@@ -26,7 +26,7 @@ table documents its attributes and how to read them. Paths are under
 | `app.task.id` / `app.task.run.id`   | automation / one run         | task lifecycle logs         |
 | `app.dispatch.id`                   | agent dispatch               | task and dispatch logs      |
 | `app.inbox_item.id`                | Inbox item                  | Inbox, delivery logs  |
-| `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | `queue.*` spans             |
+| `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | core step spans and logs    |
 | `vcs.change.id`                     | Code change number           | code change record spans    |
 
 - `gen_ai.conversation.id` also names child agents. Count root Conversations
@@ -64,14 +64,18 @@ attributes. Nested logs and spans inherit them.
 | Symptom                              | Events and spans                                                                                     | Owner                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Webhook not routed                   | `webhook.*`, `slack.event.*`, span `slack.message.ingress`                                           | `chat/ingress/slack-webhook.ts`                                 |
-| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`                | `chat/task-execution/`                                          |
+| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
 | No final Slack reply                 | `agent.turn.*`, `slack.thread.post.failed`, `slack.action.*`, spans `chat.turn`, `chat.reply`        | `chat/providers/slack/`                                         |
-| Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`                                                   |
+| Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
 | Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool`, `sandbox.*`, `bash`     | `chat/tool-support/`, `chat/sandbox/`                           |
-| Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`) | `core/turn/step.ts` |
-| Core Turn or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, span `turn.sweep`, `turn.sweep.failed` | `core/turn/sweep.ts` |
+| Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`) | `core/turn/step.ts` |
+| Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
+| Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
+| Core wake, Turn-ended or delivery retry message refused | `turn.wake.queue_message.rejected`, `turn.ended.queue_message.rejected`, `delivery.retry.queue_message.rejected` (warnings; bad or expired signature) | `core/turn/wake.ts`, `core/turn/ended.ts`, `delivery/retry.ts` |
+| Core Turn, input or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason` `queued_lost`, `lease_expired`, `input_unplaced` or `end_unpublished`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, spans `turn.sweep` and `delivery.sweep`, `turn.sweep.failed`, `turn.stop.reconcile.failed`, `turn.stop.wake.failed` | `core/turn/sweep.ts`, `delivery/sweep.ts` |
+| Core Turn wait ended late or never resumed | `app.turn.sweep.wait_expired` on span `turn.sweep`; the Turn ends `cancelled` with end reason `wait_expired` | `core/turn/wait.ts`, `core/turn/sweep.ts` |
 | Model called an unknown tool name    | `app.tool_name_miss.suggestion_count` on `gen_ai.execute_tool` (`executeTool`, `codemode`)           | `chat/tool-support/tool-name-suggestions.ts`                    |
 | Code Mode script slow or failed      | `app.codemode.*` on `gen_ai.execute_tool` (`codemode`), nested `gen_ai.execute_tool` spans           | `chat/codemode/telemetry.ts`                                    |
 | Tool search found the wrong tools    | `app.tool_search.*` on `gen_ai.execute_tool` (`searchTools`), `tool_search.rerank.failed`            | `chat/tool-support/catalog-search-rerank.ts`                    |
@@ -81,7 +85,8 @@ attributes. Nested logs and spans inherit them.
 | Conversation search lost meaning    | span `conversation_embeddings.backfill`, `app.conversation_embeddings.backfill.*`                    | `chat/conversations/embedding-backfill.ts`                      |
 | Related conversations missing/noisy | span `plugin.hook userPrompt` (`related-conversations`), `app.related-conversations.*`, `related_conversations_provider_failed`, `plugin.user_prompt.hook.failed` | `chat/related-conversations/find.ts` |
 | History search index behind         | span `event_search.backfill`, `app.event_search.backfill.*`                                          | `chat/conversations/event-search-backfill.ts`                   |
-| Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent`, `app.sandbox.bash.wait_ms` on `bash`                    | `chat/agent/tool-batch.ts`                                      |
+| Turn left its events unindexed      | span `event_search.index`, `app.event_search.index.*`                                                | `chat/conversations/event-embedding.ts`                         |
+| Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent` (a core Turn: on each tool batch's step), `app.sandbox.bash.wait_ms` on `bash` | `chat/agent/tool-batch.ts`, `turn-steps/step-telemetry.ts` |
 | Automation did not run or post       | `scheduled_automation.*`, `scheduled_automations.heartbeat.*`, `automation.blocked_notice.failed`    | `chat/scheduled-automations/`                                   |
 | Paused Turn did not resume           | `agent.dispatch.lost_lease`, span `turn.state.finish`, `app.turn.checkpoint.rejected`                | `chat/task-execution/`                                          |
 | Inbox item change not delivered     | `inbox_item.*`, span `inbox_item.deliver`                                                          | `chat/inbox-items/`                                            |
@@ -101,8 +106,9 @@ attributes. Nested logs and spans inherit them.
 | Idle period with no warmup           | `cache_warming.snapshot.*` log and metrics, `app.cache_warming.snapshot_*` on `cache_warming.warmup` | `chat/cache-warming/warmup.ts`                                  |
 | Idle period outcomes or breaker      | metrics `cache_warming.idle_period.saved_usd` (`app.cache_warming.idle_outcome`), `cache_warming.breaker` (`app.cache_warming.breaker_event`) | `chat/cache-warming/savings.ts`, `chat/cache-warming/request.ts` |
 | Slow or failed context compaction    | span `agent.context_compaction`, `app.compaction.*`, `app.turn.compaction_wait_ms` on `chat.turn`    | `chat/services/context-compaction-*.ts`                         |
-| Thread context too big or missing    | `app.thread_context.*` on `chat.reply` or `chat.turn`                                                | `chat/conversations/thread-context.ts`                          |
+| Thread context too big or missing    | `app.thread_context.*` on `chat.reply` or `chat.turn`                                                | `chat/slack/thread-context.ts`                                  |
 | Table growth or size                 | `db.table.rows`, `db.table.size` gauges by `db.collection.name`, `db.table_size.failed`              | `db/table-size.ts`                                              |
+| Provider rate limit spent           | `http.response.header.x-ratelimit-{used,remaining,reset,resource,limit}` on `http.client` spans; group by `x-ratelimit-reset` for one budget window | `instrumentation.ts` |
 | Slow or failing SQL                  | automatic `db` spans; group by `db.query.text`; `app.db.transport`                                   | `db/neon.ts`                                                    |
 | Push notification missing or late    | `notification.*`, spans `plugin.task` (`notifyReply`), `notification.inbox_item.push`, `notification.push.send` | `chat/notifications/`                                           |
 | Started plugin task retried or failed | span `plugin.task` (`app.plugin.task.attempt` is the queue delivery), `plugin.task.failed` | `chat/plugins/started-task-runner.ts` |
@@ -118,22 +124,35 @@ attributes. Nested logs and spans inherit them.
   before membership checks, never message text, names, or emails.
 - On `queue.*` spans, `messaging.*` describes the Vercel Queue, not Slack.
   `queue.process` starts a new trace.
-- Each step of a core Turn has its own trace. Its `queue.process` links to the
-  `queue.publish` that sent it. Find all steps by `app.turn.id`.
+- Each wake of a core Turn has its own trace, and can run several steps. Its
+  `queue.process` links to the `queue.publish` that sent it. Find all steps by
+  `app.turn.id`.
+- A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
+  with `app.turn.step_seq`. A step is one model request, with
+  `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and
+  log in a step has `app.turn.id`.
 - `chat.turn` continues the trace of its oldest input and links to the
   others and to `queue.process`. An Event Turn is a child of `queue.process`.
+- A core Turn gets one `chat.turn` when it ends, with `app.turn.id` and
+  `app.turn.input_count`, in its own trace with a link to the span that ended
+  it. `app.turn.delivery_lag_ms` is the time from its oldest input's send to
+  ingress. It is left out when it is negative, or when the input has no
+  received time. It runs from the first claim to the end, so it includes the Turn's
+  waits, such as for a sign-in, but not its time in the queue. Main opens one
+  `chat.turn` for each run or resume, so core has fewer, longer ones. A core
+  Turn whose first input came from Slack also gets one `chat.reply` with the
+  same times. A Turn that ended before its first claim has neither.
 - A Slack Turn queues its plugin tasks, so each `plugin.task` is in its own
   trace. Find it by `gen_ai.conversation.id`.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans
-  under its `chat.turn`.
+  under its `chat.turn`. For a core Turn, add the `sandbox.*` spans with its
+  `app.turn.id` whose parent is not a `sandbox.*` span.
 - A `db` span with `app.db.transport: http` ran over Neon's HTTP endpoint. One
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request
   bodies, or credential headers. Sandbox egress paths show `<token>`.
-- A reviewed `gen_ai.execute_tool` span has `app.guardian.decision`,
-  `app.guardian.risk_level`, `app.guardian.rule` (the block rule, or `none`),
-  and `app.guardian.user_consent` (the user authorization level). Sentry's
-  data scrubber hides a key that contains `auth`.
+- A reviewed `gen_ai.execute_tool` span has `app.guardian.decision` and,
+  when a rule blocked the action, `app.guardian.rule`.
 - `guardian.action_review` has `app.guardian.proposal.chars` (the proposal
   JSON that the size limit counts) and, when a review's model call aborts,
   `app.guardian.review.aborted_by` (`timeout` or `run`). The span covers one
@@ -196,7 +215,7 @@ sort=timestamp
 Recent failed or timed-out agent runs.
 
 ```text
-dataset=logs query='event.name:agent.turn.timed_out OR event.name:agent.turn.failed OR event.name:agent.turn.provider_error'
+dataset=logs query='event.name:agent.turn.timed_out OR event.name:agent.turn.execution.failed OR event.name:agent.turn.provider_error'
 fields=timestamp,event.name,trace_id,gen_ai.conversation.id,gen_ai.request.model,error.type
 sort=-timestamp
 ```

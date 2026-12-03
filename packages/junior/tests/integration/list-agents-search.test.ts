@@ -1,19 +1,38 @@
 import { asc, eq } from "drizzle-orm";
+import { defineJuniorPlugins } from "@/app";
+import { githubPlugin } from "@sentry/junior-github";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordCodeChange } from "@/chat/code/store";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { createPluginConversations } from "@/chat/conversations/plugin-search";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { parseSlackTeamId } from "@/chat/slack/ids";
+import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorConversationEmbeddings, juniorConversations } from "@/db/schema";
 import { slackSpawnInput } from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
 import { storeConversationMetadataFixture } from "../fixtures/conversation-metadata";
-import { seedMcpConversation } from "../fixtures/mcp-tools";
+import { seedMcpAutomation, seedMcpConversation } from "../fixtures/mcp-tools";
 import { createHarness } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
+import { patchConfig } from "../fixtures/config";
+import {
+  chatGetPermalinkOk,
+  slackError,
+} from "../fixtures/slack/factories/api";
+import { queueSlackApiResponse } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
+
+const testApp = useAppContext();
+
+const teamId = parseSlackTeamId("T123");
+if (!teamId) {
+  throw new Error("test Slack team id did not parse");
+}
 
 async function executeTool<TInput>(tool: any, input: TInput) {
   if (typeof tool?.execute !== "function") {
@@ -23,15 +42,10 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("listAgents query", () => {
-  afterEach(async () => {
-    setDashboardConversationLinkOptions(undefined);
-    await closeDb();
-  });
-
   it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
     const recordPublic = async (channelId: string, title: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -43,12 +57,12 @@ describe("listAgents query", () => {
     };
     const other = await recordPublic("CARCHIVE", "Launch decision");
     const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(testApp().sql.db(), {
       conversationId: other,
       summary,
       throughSeq: 1,
     });
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:CPRIVATE:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIVATE" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -58,10 +72,10 @@ describe("listAgents query", () => {
     });
     const requester = await recordPublic("CREQUEST", "Planning");
     // An older child agent of the requester still ranks first.
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     let child: string;
     try {
-      child = await startChildAgent({
+      child = await startChildAgent(testApp(), {
         actor: slackSpawnInput.actor,
         conversationStore: harness.conversationStore,
         idempotencyKey: "launch-child",
@@ -77,24 +91,36 @@ describe("listAgents query", () => {
     }
     // Its person takes part in this one. It matches the query less closely
     // than the other public match and still ranks before it.
-    const person = await signedInViewer("list-agents-person@example.com");
+    const person = await signedInViewer(
+      testApp(),
+      "list-agents-person@example.com",
+    );
     const personWork = "slack:CPERSON:1700000000.100000";
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: personWork,
       email: "list-agents-person@example.com",
       title: "Launch window and the decision log",
     });
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    const configured = patchConfig(testApp(), {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
 
-    const result = await executeTool(
-      createListAgentsTool({
-        conversationId: requester,
-        resolvePersonUserId: async () => person.id,
+    const tool = createListAgentsTool(configured, {
+      conversationId: requester,
+      resolvePersonUserId: async () => person.id,
+    });
+    // Default values and a limit alone still list the team.
+    expect(
+      await executeTool(tool, {
+        include_archived: false,
+        limit: 10,
+        participating: false,
+        roots_only: true,
       }),
-      { query: "launch decision" },
-    );
+    ).toEqual(await executeTool(tool, {}));
+    const result = await executeTool(tool, { query: "launch decision" });
 
     expect(result.agents).toEqual([
       expect.objectContaining({
@@ -109,6 +135,8 @@ describe("listAgents query", () => {
       {
         relation: "other",
         conversation_id: other,
+        excerpt: expect.stringContaining("**launch**"),
+        kind: "thread",
         status: "idle",
         summary: expect.stringMatching(
           /… \[\d+ more characters cut\. Read the conversation with searchConversationEvents\.\]$/,
@@ -137,11 +165,177 @@ describe("listAgents query", () => {
     expect(Number(cut)).toBe(summary.length - 1_000);
   });
 
+  it("returns bounded summary details with a dashboard link, else a best-effort Slack link", async () => {
+    // GitHub makes the label of the link. Search reads no state.
+    const { context: appContext } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const conversationId = "slack:CARCHIVE:1700000000.100000";
+    await appContext.stores.conversations.recordActivity({
+      conversationId,
+      channelName: "archive",
+      destination: {
+        platform: "slack",
+        teamId: "T123",
+        channelId: "CARCHIVE",
+      },
+      nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
+      source: "slack",
+      title: "Launch decision",
+      visibility: "public",
+    });
+    await storeConversationMetadataFixture(appContext.sql.db(), {
+      conversationId,
+      summary: "The launch decision uses a blue rollout.",
+      throughSeq: 1,
+    });
+    await createPluginAnnotations({
+      conversationId,
+      db: appContext.sql.db(),
+      plugin: "github",
+    }).upsert({
+      kind: "resource_link",
+      key: "getsentry/junior#1805",
+      url: "https://github.com/getsentry/junior/pull/1805",
+    });
+    const configured = patchConfig(appContext, {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
+    });
+
+    const tool = createListAgentsTool(configured, {
+      channels: createSlackConversationSearchChannelPort(configured, teamId),
+      conversationId: "slack:CREQUEST:1700000000.900000",
+    });
+    expect(tool.inputSchema["properties"]).toHaveProperty("channel_id");
+    const result = await executeTool(tool, {
+      after: null,
+      annotation: null,
+      before: null,
+      channel_id: null,
+      limit: null,
+      query: "launch decision",
+    });
+
+    expect(result).toEqual({
+      agents: [
+        {
+          relation: "other",
+          channel_id: "CARCHIVE",
+          channel_name: "archive",
+          conversation_id: conversationId,
+          excerpt: expect.stringContaining("**launch**"),
+          kind: "thread",
+          links: [
+            {
+              label: "getsentry/junior#1805",
+              url: "https://github.com/getsentry/junior/pull/1805",
+            },
+          ],
+          status: "idle",
+          summary: "The launch decision uses a blue rollout.",
+          subscribable: expect.objectContaining({ identifier: conversationId }),
+          title: "Launch decision",
+          updated_at: expect.any(String),
+          url: `https://junior.example.com/conversations/${encodeURIComponent(conversationId)}`,
+        },
+      ],
+    });
+
+    // Without the dashboard, the Slack thread is the link.
+    const withoutDashboard = patchConfig(configured, {
+      dashboard: undefined,
+    });
+    queueSlackApiResponse("chat.getPermalink", {
+      body: chatGetPermalinkOk({
+        permalink:
+          "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
+      }),
+    });
+    const toolWithoutDashboard = createListAgentsTool(withoutDashboard, {
+      channels: createSlackConversationSearchChannelPort(
+        withoutDashboard,
+        teamId,
+      ),
+      conversationId: "slack:CREQUEST:1700000000.900000",
+    });
+    const resultWithThreadUrl = await executeTool(toolWithoutDashboard, {
+      query: "launch decision",
+    });
+    expect(resultWithThreadUrl.agents[0]).toMatchObject({
+      url: "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
+    });
+
+    queueSlackApiResponse("chat.getPermalink", {
+      body: slackError({ error: "missing_scope" }),
+    });
+    const resultWithoutUrl = await executeTool(toolWithoutDashboard, {
+      query: "launch decision",
+    });
+    expect(resultWithoutUrl.agents[0]).not.toHaveProperty("url");
+
+    // A child agent gives the Slack channel and thread of its root.
+    const childId = "agent:launch-child";
+    await withoutDashboard.stores.conversations.createChild({
+      childConversationId: childId,
+      kind: "thread",
+      parentConversationId: conversationId,
+      nowMs: Date.parse("2026-07-01T12:01:00.000Z"),
+      source: "slack",
+      title: "Launch decision follow-up",
+    });
+    queueSlackApiResponse("chat.getPermalink", {
+      body: chatGetPermalinkOk({
+        permalink:
+          "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
+      }),
+    });
+    const childResult = await executeTool(toolWithoutDashboard, {
+      query: "follow-up",
+      roots_only: false,
+    });
+    expect(childResult.agents).toEqual([
+      expect.objectContaining({
+        channel_id: "CARCHIVE",
+        channel_name: "archive",
+        conversation_id: childId,
+        kind: "thread",
+        url: "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
+        root_conversation_id: conversationId,
+      }),
+    ]);
+
+    const patched = patchConfig(withoutDashboard, {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
+    });
+    const publicTool = createListAgentsTool(patched, {
+      conversationId: "local:test:current",
+    });
+    expect(publicTool.inputSchema["properties"]).not.toHaveProperty(
+      "channel_id",
+    );
+    expect(() =>
+      publicTool.prepareArguments({ channel_id: "CARCHIVE" }),
+    ).toThrow("Invalid tool arguments");
+    const publicResult = await executeTool(publicTool, {
+      query: "launch decision",
+    });
+    expect(publicResult.agents[0]).toMatchObject({
+      conversation_id: conversationId,
+      url: `https://junior.example.com/conversations/${encodeURIComponent(conversationId)}`,
+    });
+    expect(publicResult.agents[0]).not.toHaveProperty("channel_id");
+    expect(publicResult.agents[0]).not.toHaveProperty("channel_name");
+  });
+
   it("embeds summaries again after a model change, so search finds them by meaning", async () => {
-    const db = getDb();
+    const db = testApp().sql.db();
     const record = async (channelId: string, summary: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -186,8 +380,8 @@ describe("listAgents query", () => {
       },
     };
 
-    await runConversationEmbeddingBackfill(embedder);
-    await runConversationEmbeddingBackfill(embedder);
+    await runConversationEmbeddingBackfill(testApp(), embedder);
+    await runConversationEmbeddingBackfill(testApp(), embedder);
 
     // One batch for both summaries. The second run finds the model done.
     expect(requests).toEqual([
@@ -218,7 +412,7 @@ describe("listAgents query", () => {
       },
     ]);
 
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(testApp(), {
       conversationId: "local:test:embedding-requester",
       embedder,
     });
@@ -229,9 +423,162 @@ describe("listAgents query", () => {
     ]);
   });
 
-  it("lets plugin tools find other Conversations by Annotation", async () => {
-    const key = "getsentry/junior#691";
-    const db = getDb();
+  it("lists the other runs of its Automation as its siblings in any channel it may read", async () => {
+    const nowMs = Date.now();
+    const recordRun = async (args: {
+      automationId: string;
+      channelId: string;
+      minutesAgo: number;
+      visibility?: "private" | "public";
+    }) => {
+      const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
+      await testApp().stores.conversations.recordActivity({
+        conversationId,
+        destination: {
+          platform: "slack",
+          teamId: "T123",
+          channelId: args.channelId,
+        },
+        nowMs: nowMs - args.minutesAgo * 60_000,
+        source: "slack",
+        title: `Digest in ${args.channelId}`,
+        visibility: args.visibility ?? "public",
+      });
+      await recordAutomationExecution(testApp(), args.automationId, {
+        conversationId,
+        executionId: `${args.automationId}:${args.minutesAgo}`,
+        nowMs: nowMs - args.minutesAgo * 60_000,
+      });
+      return conversationId;
+    };
+    for (const id of ["sched_digest", "sched_other"]) {
+      await seedMcpAutomation(testApp(), {
+        email: "list-agents-runs@example.com",
+        id,
+        instruction: "Post the digest.",
+        slackUserId: "U123",
+        title: id,
+        visibility: "public",
+      });
+    }
+    // The Automation moved from COLD to CNEW.
+    const oldRun = await recordRun({
+      automationId: "sched_digest",
+      channelId: "COLD",
+      minutesAgo: 60,
+    });
+    const newRun = await recordRun({
+      automationId: "sched_digest",
+      channelId: "CNEW",
+      minutesAgo: 30,
+    });
+    await recordRun({
+      automationId: "sched_digest",
+      channelId: "CPRIVATE",
+      minutesAgo: 20,
+      visibility: "private",
+    });
+    const otherRun = await recordRun({
+      automationId: "sched_other",
+      channelId: "CNEW",
+      minutesAgo: 10,
+    });
+    const currentRun = await recordRun({
+      automationId: "sched_digest",
+      channelId: "CNEW",
+      minutesAgo: 0,
+    });
+    const tool = createListAgentsTool(testApp(), {
+      conversationId: currentRun,
+    });
+    const ids = (result: { agents: Array<{ conversation_id: string }> }) =>
+      result.agents.map((agent) => agent.conversation_id);
+
+    const team = await executeTool(tool, {});
+
+    expect(team.agents).toEqual([
+      expect.objectContaining({
+        conversation_id: newRun,
+        kind: "thread",
+        relation: "sibling",
+        subscribable: expect.objectContaining({ identifier: newRun }),
+      }),
+      expect.objectContaining({ conversation_id: oldRun, relation: "sibling" }),
+    ]);
+    // A search ranks the runs of its Automation first, as its team.
+    const found = await executeTool(tool, { query: "digest" });
+    expect(ids(found)).toEqual([newRun, oldRun, otherRun]);
+    expect(found.agents[2].relation).toBe("other");
+  });
+
+  it("finds a linked resource by its reference or link, also after its repository is renamed", async () => {
+    const { context: appContext } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const db = appContext.sql.db();
+    const conversationId = "slack:CRENAME:1700000000.100000";
+    await appContext.stores.conversations.recordActivity({
+      conversationId,
+      destination: { platform: "slack", teamId: "T123", channelId: "CRENAME" },
+      nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
+      source: "slack",
+      title: "Retry uploads",
+      visibility: "public",
+    });
+    // GitHub renamed the repository after the Conversation opened the
+    // pull request, so its Annotation keeps the old key and link.
+    await createPluginAnnotations({
+      conversationId,
+      db,
+      plugin: "github",
+    }).upsert({
+      kind: "object",
+      key: "getsentry/uploads#12",
+      objectType: "code_change",
+      subject: { id: "1200", kind: "pull_request" },
+      title: "Retry uploads",
+      url: "https://github.com/getsentry/uploads/pull/12",
+    });
+    await recordCodeChange(db, "github", {
+      number: 12,
+      openedAt: new Date("2026-07-01T12:00:00.000Z"),
+      providerId: "1200",
+      repository: { name: "getsentry/uploader", providerId: "repo-uploads" },
+      state: "open",
+      updatedAt: new Date("2026-07-02T12:00:00.000Z"),
+    });
+    const tool = createListAgentsTool(appContext, {
+      conversationId: "local:test:rename-requester",
+    });
+    const found = async (annotation: string) =>
+      (await executeTool(tool, { annotation })).agents.map(
+        (match: { conversation_id: string }) => match.conversation_id,
+      );
+
+    await expect(found("getsentry/uploader#12")).resolves.toEqual([
+      conversationId,
+    ]);
+    await expect(
+      found("https://github.com/getsentry/uploader/pull/12"),
+    ).resolves.toEqual([conversationId]);
+    // The stored key, its repository, and the stored link still match.
+    await expect(found("GetSentry/Uploads#12")).resolves.toEqual([
+      conversationId,
+    ]);
+    await expect(found("getsentry/uploads")).resolves.toEqual([conversationId]);
+    await expect(
+      found("https://github.com/getsentry/uploads/pull/12"),
+    ).resolves.toEqual([conversationId]);
+    await expect(found("getsentry/uploader#13")).resolves.toEqual([]);
+    await expect(found("getsentry/upload")).resolves.toEqual([]);
+  });
+
+  it("lets plugin tools find other Conversations by the subject of an Annotation", async () => {
+    // The Annotations name the repository by its name before a rename. The
+    // subject is GitHub's id of the pull request, which the rename keeps.
+    const key = "getsentry/junior-old#691";
+    const subject = { id: "2900691", kind: "pull_request" };
+    const db = testApp().sql.db();
     const nowMs = Date.now();
     const hourAgoMs = nowMs - 60 * 60 * 1000;
     const minuteAgoMs = nowMs - 60 * 1000;
@@ -243,22 +590,24 @@ describe("listAgents query", () => {
         db,
         plugin: "github",
       }).upsert({
-        kind: "resource_link",
+        kind: "object",
         key,
-        label: key,
-        url: "https://github.com/getsentry/junior/pull/691",
+        objectType: "code_change",
+        subject,
+        title: "Add events",
+        url: "https://github.com/getsentry/junior-old/pull/691",
       });
     const record = async (args: {
       activityAtMs: number;
       annotated?: boolean;
       archived?: boolean;
       channelId: string;
-      status?: "failed" | "paused" | "running";
+      status?: "failed" | "working";
       summary?: string;
       visibility: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -275,7 +624,7 @@ describe("listAgents query", () => {
         .update(juniorConversations)
         .set({
           archivedAt: args.archived ? new Date(args.activityAtMs) : null,
-          executionStatus: args.status ?? "idle",
+          status: args.status ?? "idle",
         })
         .where(eq(juniorConversations.conversationId, conversationId));
       if (args.summary) {
@@ -294,7 +643,7 @@ describe("listAgents query", () => {
     });
     // The requester's own child agent touched the pull request too.
     const ownChild = "agent:own-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: ownChild,
       kind: "task",
       parentConversationId: requester,
@@ -307,7 +656,7 @@ describe("listAgents query", () => {
     const working = await record({
       activityAtMs: twoMonthsAgoMs,
       channelId: "CWORKING",
-      status: "paused",
+      status: "working",
       summary: "Fixing the flaky test on the pull request.",
       visibility: "public",
     });
@@ -322,11 +671,11 @@ describe("listAgents query", () => {
       activityAtMs: nowMs,
       annotated: false,
       channelId: "CPARENT",
-      status: "running",
+      status: "working",
       visibility: "public",
     });
     const otherChild = "agent:other-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: otherChild,
       kind: "task",
       parentConversationId: parent,
@@ -354,16 +703,20 @@ describe("listAgents query", () => {
       visibility: "public",
     });
 
-    const conversations = createPluginConversations(ownChild);
+    const conversations = createPluginConversations(
+      testApp(),
+      ownChild,
+      "github",
+    );
 
     const workingMatch = {
       conversationId: working,
-      status: "paused",
+      status: "working",
       summary: "Fixing the flaky test on the pull request.",
       title: "Work in CWORKING",
       updatedAt: new Date(twoMonthsAgoMs).toISOString(),
     };
-    await expect(conversations.search({ annotation: key })).resolves.toEqual([
+    await expect(conversations.search({ subject })).resolves.toEqual([
       workingMatch,
       {
         conversationId: newer,
@@ -378,17 +731,59 @@ describe("listAgents query", () => {
         title: "Review the pull request",
         updatedAt: new Date(hourAgoMs).toISOString(),
       },
-      // A failed Turn waits for new input.
       {
         conversationId: old,
-        status: "idle",
+        status: "failed",
         title: "Work in COLD",
         updatedAt: new Date(monthAgoMs).toISOString(),
       },
     ]);
     // Newer idle matches do not push a working one past the limit.
+    await expect(conversations.search({ limit: 1, subject })).resolves.toEqual([
+      workingMatch,
+    ]);
+  });
+
+  it("lets plugin tools find a card saved without its subject by its link", async () => {
+    // A card from a pasted link can lack GitHub's id, so it has only its link.
+    const db = testApp().sql.db();
+    const url = "https://github.com/getsentry/junior/pull/691";
+    const subject = { id: "2900691", kind: "pull_request" };
+    const record = async (channelId: string) => {
+      const conversationId = `slack:${channelId}:1700000000.100000`;
+      await testApp().stores.conversations.recordActivity({
+        conversationId,
+        destination: { platform: "slack", teamId: "T123", channelId },
+        nowMs: Date.now(),
+        source: "slack",
+        title: `Work in ${channelId}`,
+        visibility: "public",
+      });
+      return conversationId;
+    };
+    const requester = await record("CREQUEST");
+    const linked = await record("CLINKED");
+    await createPluginAnnotations({
+      conversationId: linked,
+      db,
+      plugin: "github",
+    }).upsert({
+      kind: "object",
+      key: "getsentry/junior#691",
+      objectType: "code_change",
+      title: "Add events",
+      url,
+    });
+
+    const conversations = createPluginConversations(
+      testApp(),
+      requester,
+      "github",
+    );
+
     await expect(
-      conversations.search({ annotation: key, limit: 1 }),
-    ).resolves.toEqual([workingMatch]);
+      conversations.search({ subject, url: url.toUpperCase() }),
+    ).resolves.toEqual([expect.objectContaining({ conversationId: linked })]);
+    await expect(conversations.search({ subject })).resolves.toEqual([]);
   });
 });

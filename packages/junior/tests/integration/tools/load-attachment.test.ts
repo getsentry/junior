@@ -1,3 +1,4 @@
+import type { JuniorSqlExecutor } from "@/db/db";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -11,8 +12,7 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
-import { readSlackAttachmentSource } from "@/chat/slack/attachments";
+import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
 import { juniorAttachments, juniorConversations } from "@/db/schema";
@@ -25,6 +25,9 @@ import {
   queueSlackApiResponse,
   queueSlackPrivateFileDownload,
 } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "slack:C-load-attachment:1";
 const MIB = 1024 * 1024;
@@ -51,7 +54,7 @@ function chunkedBody(count: number): ReadableStream<Uint8Array> {
 /** Record a large Slack file the way ingest does: a row with no object. */
 async function recordLargeSlackFile(args: {
   conversationId?: string;
-  db: ReturnType<typeof getSqlExecutor>;
+  db: JuniorSqlExecutor;
   fileId: string;
   storage: ReturnType<typeof createMemoryAttachmentStorage>;
 }) {
@@ -70,7 +73,7 @@ async function recordLargeSlackFile(args: {
 }
 
 async function recordConversation(): Promise<void> {
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId: CONVERSATION_ID,
     destination: { channelId: "CLOAD", platform: "slack", teamId: "TLOAD" },
     nowMs: 1,
@@ -88,13 +91,12 @@ describe("loadAttachment tool", () => {
   });
 
   afterEach(async () => {
-    await closeDb();
     await fs.rm(root, { force: true, recursive: true });
   });
 
   it("restores a stored attachment to the sandbox", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const stored = await storeAttachment({
       conversationId: CONVERSATION_ID,
@@ -132,7 +134,7 @@ describe("loadAttachment tool", () => {
 
   it("writes a large attachment to the sandbox in bounded parts", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const data = Buffer.alloc(20 * MIB);
     for (let offset = 0; offset < data.byteLength; offset += MIB) {
@@ -176,7 +178,7 @@ describe("loadAttachment tool", () => {
 
   it("keeps the loaded copy and removes parts when a reload ends early", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const data = Buffer.alloc(20 * MIB, 1);
     const stored = await storeAttachment({
@@ -227,7 +229,7 @@ describe("loadAttachment tool", () => {
 
   it("stores a large Slack file on its first load and reads storage after", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -248,7 +250,7 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
       workspace,
     });
@@ -304,7 +306,7 @@ describe("loadAttachment tool", () => {
         await memory.put(input);
       },
     };
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -329,7 +331,7 @@ describe("loadAttachment tool", () => {
         createLoadAttachmentTool({
           conversationId: CONVERSATION_ID,
           db,
-          readAttachmentSource: readSlackAttachmentSource,
+          readAttachmentSource: slackAttachmentSourceReader(testApp()),
           storage,
           workspace: localWorkspace(workspaceRoot),
         }).execute?.({ attachment_id: stored.id }, {});
@@ -352,12 +354,12 @@ describe("loadAttachment tool", () => {
   it.each([
     {
       name: "purge-marked",
-      purge: async (db: ReturnType<typeof getSqlExecutor>) =>
+      purge: async (db: JuniorSqlExecutor) =>
         await requestAttachmentDeletion(db, [CONVERSATION_ID], 2),
     },
     {
       name: "in a purged conversation",
-      purge: async (db: ReturnType<typeof getSqlExecutor>) => {
+      purge: async (db: JuniorSqlExecutor) => {
         await db
           .db()
           .update(juniorConversations)
@@ -369,7 +371,7 @@ describe("loadAttachment tool", () => {
     "does not store a row that is $name by the time its bytes are written",
     async ({ purge }) => {
       const memory = createMemoryAttachmentStorage();
-      const db = getSqlExecutor();
+      const db = testApp().sql;
       // The purge commits after the load read the row, while the bytes
       // stream to storage.
       const storage = {
@@ -396,7 +398,7 @@ describe("loadAttachment tool", () => {
       const tool = createLoadAttachmentTool({
         conversationId: CONVERSATION_ID,
         db,
-        readAttachmentSource: readSlackAttachmentSource,
+        readAttachmentSource: slackAttachmentSourceReader(testApp()),
         storage,
         workspace: localWorkspace(root),
       });
@@ -421,7 +423,7 @@ describe("loadAttachment tool", () => {
 
   it("refuses a Slack file over the file limit before it downloads it", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -440,7 +442,7 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
       workspace,
     });
@@ -454,7 +456,7 @@ describe("loadAttachment tool", () => {
 
   it("reports a deleted Slack file as a tool error", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -465,7 +467,7 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
       workspace,
     });
@@ -495,18 +497,64 @@ describe("loadAttachment tool", () => {
     expect(storage.objects.size).toBe(0);
   });
 
-  it("starts a Slack download only from a row in this conversation", async () => {
+  it("loads an attachment of its parent Conversation", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
+    const parentConversationId = "slack:D-load-attachment:parent";
+    const childConversationId = "slack:D-load-attachment:parent:child";
+    await testApp().stores.conversations.recordActivity({
+      conversationId: parentConversationId,
+      destination: { channelId: "DLOAD", platform: "slack", teamId: "TLOAD" },
+      nowMs: 1,
+      source: "slack",
+      title: "Parent conversation",
+      visibility: "private",
+    });
+    await testApp().stores.conversations.createChild({
+      childConversationId,
+      kind: "thread",
+      nowMs: 2,
+      parentConversationId,
+    });
+    const stored = await storeAttachment({
+      conversationId: parentConversationId,
+      db,
+      file: {
+        data: Buffer.from("parent clip"),
+        filename: "hover-card-bug.mp4",
+        mimeType: "video/mp4",
+      },
+      storage,
+    });
+    const tool = createLoadAttachmentTool({
+      conversationId: childConversationId,
+      db,
+      storage,
+      workspace: localWorkspace(root),
+    });
+
+    const result = await tool.execute?.({ attachment_id: stored.id }, {});
+
+    const sandboxPath = `.junior/attachments/${stored.id}/hover-card-bug.mp4`;
+    expect(result).toMatchObject({ bytes: 11, path: sandboxPath });
+    expect(await fs.readFile(path.join(root, sandboxPath), "utf8")).toBe(
+      "parent clip",
+    );
+  });
+
+  it("starts a Slack download only from a row this conversation can read", async () => {
+    const storage = createMemoryAttachmentStorage();
+    const db = testApp().sql;
     await recordConversation();
-    const otherConversationId = "slack:C-load-attachment:other";
-    await getConversationStore().recordActivity({
+    // Private, in another tree and at another Destination.
+    const otherConversationId = "slack:D-load-attachment:other";
+    await testApp().stores.conversations.recordActivity({
       conversationId: otherConversationId,
-      destination: { channelId: "CLOAD", platform: "slack", teamId: "TLOAD" },
+      destination: { channelId: "DOTHER", platform: "slack", teamId: "TLOAD" },
       nowMs: 1,
       source: "slack",
       title: "Other conversation",
-      visibility: "public",
+      visibility: "private",
     });
     const elsewhere = await recordLargeSlackFile({
       conversationId: otherConversationId,
@@ -517,19 +565,19 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(testApp()),
       storage,
       workspace: localWorkspace(root),
     });
 
-    // A row id from another conversation, a raw Slack file id, and an
-    // unknown id all miss the conversation-scoped lookup.
+    // A row id of a Conversation that this one cannot read, a raw Slack
+    // file id, and an unknown id all get the same error.
     for (const attachmentId of [elsewhere.id, "F0ELSEWHERE", "att_unknown"]) {
       await expect(
         tool.execute?.({ attachment_id: attachmentId }, {}),
       ).rejects.toThrow(
         new ToolInputError(
-          "Attachment not found in this conversation. Use an attachment_id from the attachment context or a Slack read result.",
+          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
         ),
       );
     }
@@ -539,7 +587,7 @@ describe("loadAttachment tool", () => {
 
   it("refuses an attachment over the file limit before it reads storage", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const stored = await storeAttachment({
       conversationId: CONVERSATION_ID,
@@ -574,7 +622,7 @@ describe("loadAttachment tool", () => {
 
   it("fails instead of writing a truncated file when storage returns fewer bytes than expected", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     await recordConversation();
     const stored = await storeAttachment({
       conversationId: CONVERSATION_ID,

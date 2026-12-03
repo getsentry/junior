@@ -59,6 +59,7 @@ describe("Slack Turn Steering", () => {
   });
 
   test("when a repository with AGENTS.md appears in the same step as a steered mention, the running turn takes the mention", async ({
+    app,
     run,
   }) => {
     // The bash step adds a Git worktree with AGENTS.md. Junior adds the
@@ -90,7 +91,7 @@ describe("Slack Turn Steering", () => {
     );
     // Saved history: the bash result, AGENTS.md, then the steered mention at
     // the same boundary. Later steps may run before the final reply.
-    const history = await savedAgentHistory(conversation.conversationId);
+    const history = await savedAgentHistory(app, conversation.conversationId);
     const agentsAt = history.findIndex(
       (item) =>
         item.type === "user_message" && item.text.startsWith(AGENTS_MD_BLOCK),
@@ -183,9 +184,10 @@ describe("Slack Turn Steering", () => {
     ]);
     expect(conversation.reactions).not.toContain("white_check_mark");
 
-    // The stop keeps the thread, so a later mention starts a Turn again.
+    // The stop keeps the thread, so a later mention starts a Turn again. It
+    // is sent 1 ms later, so it is not in the stop's millisecond.
     const next = await conversation.continue(
-      slackMention("Reply with only the word ready."),
+      slackMention("Reply with only the word ready.", { afterMs: 1 }),
     );
     expect(next.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
   });

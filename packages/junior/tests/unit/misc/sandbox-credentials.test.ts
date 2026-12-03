@@ -1,29 +1,23 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
 
-const TEST_ENV_KEYS = [
-  "VERCEL_TOKEN",
-  "VERCEL_TEAM_ID",
-  "VERCEL_PROJECT_ID",
-] as const;
-
-function clearTestEnv(): void {
-  for (const key of TEST_ENV_KEYS) {
-    delete process.env[key];
-  }
-}
+const testApp = useAppContext();
 
 describe("getVercelSandboxCredentials", () => {
-  afterEach(() => {
-    clearTestEnv();
-  });
-
   it("returns explicit sandbox credentials when the full token triple is set", () => {
-    process.env["VERCEL_TOKEN"] = "sandbox-token";
-    process.env["VERCEL_TEAM_ID"] = "team_123";
-    process.env["VERCEL_PROJECT_ID"] = "prj_123";
+    const configured = useConfig(testApp(), {
+      sandbox: {
+        vercel: {
+          token: "sandbox-token",
+          teamId: "team_123",
+          projectId: "prj_123",
+        },
+      },
+    });
 
-    expect(getVercelSandboxCredentials()).toEqual({
+    expect(getVercelSandboxCredentials(configured)).toEqual({
       token: "sandbox-token",
       teamId: "team_123",
       projectId: "prj_123",
@@ -31,9 +25,12 @@ describe("getVercelSandboxCredentials", () => {
   });
 
   it("ignores incomplete explicit credentials and lets the SDK resolve auth", () => {
-    process.env["VERCEL_TEAM_ID"] = "team_123";
-    process.env["VERCEL_PROJECT_ID"] = "prj_123";
+    const configured = useConfig(
+      testApp(),
+      { sandbox: { vercel: { teamId: "team_123", projectId: "prj_123" } } },
+      { VERCEL_TOKEN: undefined },
+    );
 
-    expect(getVercelSandboxCredentials()).toBeUndefined();
+    expect(getVercelSandboxCredentials(configured)).toBeUndefined();
   });
 });

@@ -22,32 +22,24 @@ async function openThread(page: Page, baseURL: string) {
   return composer;
 }
 
-// Messages and linked work that the page sends, once each response is in.
-function recordWrites(page: Page) {
+// Messages that the page sends, once each response is in.
+function recordSent(page: Page) {
   const sent: string[] = [];
-  const linked: string[] = [];
   page.on("requestfinished", (request) => {
     if (request.method() !== "POST") return;
-    const { pathname } = new URL(request.url());
-    if (pathname.endsWith("/messages")) {
+    if (new URL(request.url()).pathname.endsWith("/messages")) {
       sent.push(request.postDataJSON().message);
     }
-    if (pathname.endsWith("/annotations")) {
-      linked.push(request.postDataJSON().url);
-    }
   });
-  return { linked, sent };
+  return sent;
 }
 
 function conversationUrl(baseURL: string, id: string) {
   return `${new URL(baseURL).origin}/conversations/${encodeURIComponent(id)}`;
 }
 
-test("@ finds Conversations, Tasks and files, and links the work it sends", async ({
-  page,
-  dashboard,
-}) => {
-  const { linked, sent } = recordWrites(page);
+test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
+  const sent = recordSent(page);
   const composer = await openThread(page, dashboard.baseURL);
   const mentions = page.getByRole("listbox", { name: "Mentions" });
 
@@ -90,7 +82,7 @@ test("@ finds Conversations, Tasks and files, and links the work it sends", asyn
     "pinned-rows.txt",
   );
 
-  // The same Conversation twice is linked once.
+  // The same Conversation can be referenced twice.
   await composer.pressSequentially("again @inves");
   await expect(conversations.getByRole("option").first()).toHaveText(
     /Investigate checkout latency/,
@@ -115,19 +107,6 @@ test("@ finds Conversations, Tasks and files, and links the work it sends", asyn
       `Compare <${checkout}|Investigate checkout latency> with <${nested}|Recheck pin order in Safari> and pinned-rows.txt again <${checkout}|Investigate checkout latency>`,
     ]);
   await expect(composer).toHaveText("");
-  await expect.poll(() => linked.sort()).toEqual([checkout, nested].sort());
-
-  // Work that the Conversation already links is not linked again.
-  await composer.pressSequentially("one more @inves");
-  await expect(conversations.getByRole("option").first()).toHaveText(
-    /Investigate checkout latency/,
-  );
-  await expect(mentions).not.toHaveAttribute("aria-busy", "true");
-  await composer.press("Enter");
-  await composer.press("Enter");
-  await expect.poll(() => sent).toHaveLength(2);
-  expect(linked).toHaveLength(2);
-  // The page read the card of this link for the first message.
   await cardRead;
 });
 
@@ -150,7 +129,7 @@ test("@ finds memories and sends each as a labeled link to its page", async ({
     const url = new URL(request.url());
     if (url.pathname === "/api/search") searches.push(url.searchParams);
   });
-  const { linked, sent } = recordWrites(page);
+  const sent = recordSent(page);
   const composer = await openThread(page, dashboard.baseURL);
   const mentions = page.getByRole("listbox", { name: "Mentions" });
 
@@ -180,8 +159,6 @@ test("@ finds memories and sends each as a labeled link to its page", async ({
   const memory = `${new URL(dashboard.baseURL).origin}/memories/memory-deploy-runbook`;
   await expect.poll(() => sent).toEqual([`Follow <${memory}|${label}>`]);
   await expect(composer).toHaveText("");
-  // A memory is not work, so the Conversation links nothing.
-  expect(linked).toEqual([]);
 });
 
 test("the active row stays put when a source above it loads", async ({
@@ -225,7 +202,7 @@ test("the active row stays put when a source above it loads", async ({
 });
 
 test("# finds pull requests and channels", async ({ page, dashboard }) => {
-  const { linked, sent } = recordWrites(page);
+  const sent = recordSent(page);
   const composer = await openThread(page, dashboard.baseURL);
   const references = page.getByRole("listbox", { name: "References" });
 
@@ -258,8 +235,41 @@ test("# finds pull requests and channels", async ({ page, dashboard }) => {
     .toEqual([
       `See <${PULL_REQUEST}|getsentry/junior#3842> in <#CQA456|proj-release>`,
     ]);
-  await expect.poll(() => linked).toEqual([PULL_REQUEST]);
   await readSaved;
+});
+
+test("@ and # find a Conversation and a pull request by words of the title", async ({
+  page,
+  dashboard,
+}) => {
+  const composer = await openThread(page, dashboard.baseURL);
+  const mentions = page.getByRole("listbox", { name: "Mentions" });
+  const references = page.getByRole("listbox", { name: "References" });
+
+  await composer.pressSequentially("Compare @investigate check");
+  await expect(
+    mentions
+      .getByRole("group", { name: "Conversations" })
+      .getByRole("option")
+      .first(),
+  ).toHaveText(/Investigate checkout latency/);
+  await expect(mentions).not.toHaveAttribute("aria-busy", "true");
+  await composer.press("Enter");
+  await expect(
+    composer.getByTitle("Investigate checkout latency"),
+  ).toBeVisible();
+
+  await composer.pressSequentially("with #link pull");
+  await expect(
+    references
+      .getByRole("group", { name: "Pull requests" })
+      .getByRole("option"),
+  ).toHaveText([/getsentry\/junior#3842/]);
+  await expect(references).not.toHaveAttribute("aria-busy", "true");
+  await composer.press("Enter");
+  await expect(composer.getByTitle("getsentry/junior#3842")).toHaveText(
+    "junior#3842",
+  );
 });
 
 test("# inserts a pull request only once its card says whether it is a draft", async ({

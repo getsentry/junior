@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the Junior app on one throwaway simulator, then delete it.
 #
-#   scripts/sim.sh shots <out-dir> <shot>…   install, open each shot, save PNGs
+#   scripts/sim.sh shots <out-dir> <shot>…   open each shot in a UI test, save PNGs
 #   scripts/sim.sh ui-test <Suite[/test]>…   build-for-testing, then run those UI tests
 #   scripts/sim.sh boot                      boot one and print its UDID; the caller deletes it
 #
@@ -14,12 +14,11 @@
 #
 # JUNIOR_IOS_REUSE_UDID=<udid> uses a simulator that is already booted
 # instead of booting a second one, such as one from `boot`. The run installs
-# the app there and uninstalls it at the end, and restores its appearance; it
-# never shuts that simulator down.
+# the app there and uninstalls it at the end; it never shuts that simulator
+# down.
 #
-# JUNIOR_IOS_DISPLAY=<id> picks the display that `shots` saves on a device
-# with more than one, such as iPhone Duo. `simctl io <udid> enumerate` lists
-# the ids.
+# JUNIOR_IOS_ORIENTATION=landscape makes `shots` turn the device to landscape
+# first. `simctl` cannot rotate a simulator, so the UI test does it.
 #
 # JUNIOR_IOS_SERVER=http://127.0.0.1:<port> points the app and the UI tests
 # at a mock server that you started with PORT=<port>.
@@ -30,11 +29,8 @@ lock_dir="/tmp/ios-simulator.lock"
 device_prefix="junior-throwaway"
 device_type="${JUNIOR_IOS_DEVICE:-com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro}"
 server="${JUNIOR_IOS_SERVER:-http://127.0.0.1:4317}"
-fixed_now="${JUNIOR_IOS_NOW:-2026-08-07T12:00:00Z}"
 udid=""
 reused="${JUNIOR_IOS_REUSE_UDID:-}"
-display="${JUNIOR_IOS_DISPLAY:-}"
-reused_appearance=""
 
 log() { echo "sim: $*" >&2; }
 
@@ -75,7 +71,6 @@ release() {
     for bundle in io.sentry.junior io.sentry.junior.uitests.xctrunner; do
       xcrun simctl uninstall "$reused" "$bundle" >/dev/null 2>&1 || true
     done
-    [[ -z "$reused_appearance" ]] || xcrun simctl ui "$reused" appearance "$reused_appearance" || true
     log "uninstalled the app and its test runner from $reused (left it booted)"
   elif [[ -n "$udid" ]]; then
     xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
@@ -140,7 +135,6 @@ boot_device() {
     xcrun simctl list devices booted -j | jq -e --arg u "$reused" '[.devices[][] | .udid] | index($u)' >/dev/null ||
       { log "$reused is not booted"; exit 1; }
     udid="$reused"
-    reused_appearance="$(xcrun simctl ui "$udid" appearance)"
     return
   fi
   local runtime
@@ -153,35 +147,18 @@ boot_device() {
     --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 }
 
-app_path() {
-  echo "$ios_dir/.build.noindex/DerivedData/Build/Products/Debug-iphonesimulator/Junior.app"
-}
-
 cmd_shots() {
   local out="$1"
   shift
   mkdir -p "$out"
-  "$ios_dir/scripts/xcbuild.sh" build -scheme Junior -sdk iphonesimulator \
-    -destination 'generic/platform=iOS Simulator' -quiet
-  acquire_lock
-  delete_leftovers
-  if [[ -z "$reused" ]]; then
-    wait_for_no_booted
-    wait_for_idle_cpu
-  fi
-  boot_device
-  xcrun simctl install "$udid" "$(app_path)"
-  for shot in "$@"; do
-    IFS='|' read -r name path theme <<<"$shot"
-    xcrun simctl terminate "$udid" io.sentry.junior >/dev/null 2>&1 || true
-    xcrun simctl ui "$udid" appearance "${theme:-dark}"
-    xcrun simctl launch "$udid" io.sentry.junior \
-      -JuniorServer "$server" -JuniorFixedNow "$fixed_now" \
-      -JuniorOpen "$path" -JuniorTheme "${theme:-dark}" -JuniorAccessToken mock-access-token >/dev/null
-    sleep "${JUNIOR_IOS_SHOT_DELAY:-3}"
-    xcrun simctl io "$udid" screenshot ${display:+"--display=$display"} "$out/$name.png" >/dev/null
-    log "saved $out/$name.png"
-  done
+  local shots=""
+  for shot in "$@"; do shots="${shots:+$shots;}$shot"; done
+  # xcodebuild passes TEST_RUNNER_<name> to the tests as <name>.
+  TEST_RUNNER_JUNIOR_IOS_SHOTS_DIR="$(cd "$out" && pwd)"
+  export TEST_RUNNER_JUNIOR_IOS_SHOTS_DIR
+  export TEST_RUNNER_JUNIOR_IOS_SHOTS="$shots"
+  export TEST_RUNNER_JUNIOR_IOS_ORIENTATION="${JUNIOR_IOS_ORIENTATION:-portrait}"
+  cmd_ui_test ScreenshotUITests/testShots
 }
 
 cmd_ui_test() {

@@ -1,14 +1,14 @@
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import { deliverInboxItemChange } from "@/chat/inbox-items/changes";
 import {
   canAgentChangeInboxItem,
-  PLUGIN_INBOX_ITEM_KEY_PREFIX,
+  isPluginInboxItem,
   readInboxItemAgentScope,
   requireInboxItemAssignees,
   requireInboxItemLinks,
 } from "@/chat/inbox-items/access";
 import { resolveAssignees } from "@/chat/inbox-items/assignees";
+import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
 import {
   closeInboxItem,
   ownerConversationId,
@@ -21,13 +21,13 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   INBOX_TOOL_SOURCE,
   assigneesSchema,
-  bodySchema,
   conversationIdsSchema,
   itemResult,
   ownerLinks,
   readableItem,
   inboxItemDelivery,
-  titleSchema,
+  questionContent,
+  questionsSchema,
   type InboxItemToolContext,
   type InboxItemToolServices,
 } from "@/chat/inbox-items/tool-support";
@@ -52,8 +52,12 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
   inputSchema: z
     .object({
       id: z.string().trim().min(1),
-      title: titleSchema.nullable().optional(),
-      body: bodySchema.nullable().optional(),
+      questions: questionsSchema
+        .nullable()
+        .optional()
+        .describe(
+          "Replaces every question of an open question item, in the same form as `askUserQuestion`. Omit to keep them.",
+        ),
       assignees: assigneesSchema
         .nullable()
         .optional()
@@ -93,11 +97,11 @@ export function createUpdateInboxItemTool(
   return zodTool({
     ...updateInboxItemToolDefinition,
     execute: async (input) => {
-      const db = getDb();
-      const scope = await readInboxItemAgentScope(context);
-      const item = await readableItem(input.id, scope);
+      const db = context.app.sql.db();
+      const scope = await readInboxItemAgentScope(context.app, context);
+      const item = await readableItem(context.app, input.id, scope);
       const changesContent =
-        input.title || input.body || input.assignees || input.conversation_ids;
+        input.questions || input.assignees || input.conversation_ids;
       // A retry of the same agent close finds the item closed. It still sends
       // the close: the message has a key, so only missing messages go.
       const retriesClose =
@@ -109,10 +113,10 @@ export function createUpdateInboxItemTool(
       const closesOnly = !changesContent && input.status && input.reason;
       if (item.status !== "open" && !retriesClose && !closesOnly) {
         throw new ToolInputError(
-          `Inbox item ${item.id} is already closed. To follow up, add a new item with addInboxItem.`,
+          `Inbox item ${item.id} is already closed. To follow up, ask again with askUserQuestion.`,
         );
       }
-      if (item.dedupeKey.startsWith(PLUGIN_INBOX_ITEM_KEY_PREFIX)) {
+      if (isPluginInboxItem(item)) {
         throw new ToolInputError(
           "A plugin added this item. Only the plugin or a person can change it.",
         );
@@ -136,7 +140,24 @@ export function createUpdateInboxItemTool(
       if (input.status && !input.reason) {
         throw new ToolInputError("Give a `reason` when you close an item.");
       }
+      if (
+        input.questions &&
+        (item.kind !== "action" ||
+          item.subject.kind !== INBOX_SUBJECT_KINDS.question)
+      ) {
+        throw new ToolInputError(
+          "Only an item that askUserQuestion added has questions. To ask, use askUserQuestion.",
+        );
+      }
       if (changesContent) {
+        const asked = input.questions
+          ? questionContent(input.questions)
+          : undefined;
+        // New questions keep the item's related links.
+        const related = item.request?.related;
+        const request = asked
+          ? { ...asked.request, ...(related ? { related } : undefined) }
+          : item.request;
         // The Conversation that added the item always stays linked.
         const conversationIds = [
           ...new Set([
@@ -144,9 +165,9 @@ export function createUpdateInboxItemTool(
             ...(input.conversation_ids ?? item.conversationIds),
           ]),
         ];
-        // This tool never changes visibility.
+        // The item's owner sets its visibility.
         const visibility = item.visibility;
-        await requireInboxItemLinks({
+        await requireInboxItemLinks(context.app, {
           allowedIds: new Set([
             context.conversationId,
             ...ownerLinks(item),
@@ -159,6 +180,7 @@ export function createUpdateInboxItemTool(
         });
         const assignees = input.assignees
           ? await resolveAssignees(
+              context.app,
               db,
               input.assignees,
               item.tenant,
@@ -169,9 +191,9 @@ export function createUpdateInboxItemTool(
               userIds: item.assignees.map((assignee) => assignee.userId),
             };
         if (input.assignees) {
-          await requireInboxItemAssignees({
+          await requireInboxItemAssignees(context.app, {
             assignees,
-            automationId: item.automationId,
+            automationId: item.addedByAutomationId,
             conversationIds: [context.conversationId, ...ownerLinks(item)],
             scope,
             visibility,
@@ -180,19 +202,18 @@ export function createUpdateInboxItemTool(
         const updated = await updateInboxItemContent(db, {
           assignedToEveryone: assignees.everyone,
           assigneeUserIds: assignees.userIds,
-          body: input.body ?? item.body,
+          body: asked?.body ?? item.body,
           conversationIds,
           id: item.id,
           kind: item.kind,
           nowMs: Date.now(),
-          title: input.title ?? item.title,
-          visibility,
-          ...(item.request ? { request: item.request } : undefined),
-          ...(item.subject ? { subject: item.subject } : undefined),
+          title: asked?.title ?? item.title,
+          subject: item.subject,
+          ...(request ? { request } : undefined),
         });
         if (!updated) {
           throw new ToolInputError(
-            `Inbox item ${item.id} is already closed. To follow up, add a new item with addInboxItem.`,
+            `Inbox item ${item.id} is already closed. To follow up, ask again with askUserQuestion.`,
           );
         }
       }
@@ -209,13 +230,15 @@ export function createUpdateInboxItemTool(
         if (!closed) {
           if (changesContent) {
             throw new ToolInputError(
-              `Inbox item ${item.id} is already closed. To follow up, add a new item with addInboxItem.`,
+              `Inbox item ${item.id} is already closed. To follow up, ask again with askUserQuestion.`,
             );
           }
-          return alreadyClosedResult(await readableItem(item.id, scope));
+          return alreadyClosedResult(
+            await readableItem(context.app, item.id, scope),
+          );
         }
-        const closedItem = await readableItem(item.id, scope);
-        await deliverInboxItemChange({
+        const closedItem = await readableItem(context.app, item.id, scope);
+        await deliverInboxItemChange(context.app, {
           change: { kind: "closed", reason: input.reason },
           delivery: inboxItemDelivery(services),
           exceptConversationId: context.conversationId,
@@ -224,8 +247,8 @@ export function createUpdateInboxItemTool(
         });
         return { item: itemResult(closedItem) };
       }
-      const changed = await readableItem(item.id, scope);
-      await deliverInboxItemChange({
+      const changed = await readableItem(context.app, item.id, scope);
+      await deliverInboxItemChange(context.app, {
         delivery: inboxItemDelivery(services),
         item: changed,
         nowMs: Date.now(),

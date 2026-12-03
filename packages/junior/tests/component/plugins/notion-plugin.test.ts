@@ -2,43 +2,21 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { notionPlugin } from "@sentry/junior-notion";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const { listToolsMock } = vi.hoisted(() => ({
-  listToolsMock: vi.fn(),
-}));
-
-vi.mock("@/chat/mcp/client", () => ({
-  McpAuthorizationRequiredError: class extends Error {},
-  PluginMcpClient: class {
-    async listTools() {
-      return await listToolsMock();
-    }
-
-    async close() {}
-  },
-}));
+import { describe, expect, it } from "vitest";
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
+import {
+  defineJuniorPlugins,
+  pluginCatalogConfigFromPluginSet,
+} from "@/plugins";
+import { createTestAppContext } from "../../fixtures/app-context";
+import { serveMcpServer } from "../../fixtures/mcp-http-server";
 
-const originalCwd = process.cwd();
-const allowedTools = [
-  "notion-search",
-  "notion-fetch",
-  "notion-create-pages",
-  "notion-update-page",
-  "notion-move-pages",
-];
-
-afterEach(() => {
-  process.chdir(originalCwd);
-  vi.resetModules();
-  vi.doUnmock("@/chat/discovery");
-  listToolsMock.mockReset();
-});
+const readTools = ["notion-search", "notion-fetch"];
+const writeTools = ["notion-move-pages", "notion-delete-pages"];
 
 describe("Notion plugin package", () => {
-  it("registers the shipped manifest and exposes only allowlisted MCP tools", async () => {
+  it("registers the shipped manifest and exposes every MCP tool, reviewing all but reads", async () => {
     const tempRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "junior-notion-package-"),
     );
@@ -63,57 +41,40 @@ describe("Notion plugin package", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
-
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    const { pluginCatalogRuntime } =
-      await import("@/chat/plugins/catalog-runtime");
-    const { defineJuniorPlugins, pluginCatalogConfigFromPluginSet } =
-      await import("@/plugins");
-    pluginCatalogRuntime.setConfig(
-      pluginCatalogConfigFromPluginSet(defineJuniorPlugins([notionPlugin()])),
-    );
-    const providers = pluginCatalogRuntime.getProviders();
+    const app = createTestAppContext({
+      paths: { cwd: tempRoot, pluginRoots: [] },
+      pluginConfig: pluginCatalogConfigFromPluginSet(
+        defineJuniorPlugins([notionPlugin()]),
+      ),
+    });
+    const providers = app.catalog.getProviders();
 
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.mcp).toMatchObject({
       url: "https://mcp.notion.com/mcp",
     });
-    expect(providers[0]?.manifest.mcp?.allowedTools).toEqual(allowedTools);
-    expect(providers[0]?.manifest.accounts).toEqual({
-      serviceAccount: {
-        tools: [
-          "notion-search",
-          "notion-fetch",
-          "notion-create-pages",
-          "notion-update-page",
-        ],
-      },
-    });
+    expect(providers[0]?.manifest.mcp?.allowedTools).toBeUndefined();
+    expect(providers[0]?.manifest.accounts?.serviceAccount?.tools).toEqual(
+      expect.not.arrayContaining(writeTools),
+    );
 
-    listToolsMock.mockResolvedValue([
-      ...allowedTools.map((name) => ({
-        name,
-        description: `Notion ${name}`,
-        inputSchema: { type: "object", properties: {} },
-      })),
-      {
-        name: "notion-create-database",
-        description: "Create a Notion database",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
+    serveMcpServer(
+      "https://mcp.notion.com/mcp",
+      [...readTools, ...writeTools].map((name) => ({ name })),
+    );
 
-    const manager = new McpToolManager(providers);
+    const manager = new McpToolManager(app, providers);
     await manager.activateProvider("notion");
 
-    expect(manager.getActiveToolCatalog().map((tool) => tool.rawName)).toEqual(
-      allowedTools,
-    );
+    expect(
+      manager
+        .getActiveToolCatalog()
+        .map((tool) => [tool.rawName, tool.skipReview ?? false]),
+    ).toEqual([
+      ["notion-delete-pages", false],
+      ["notion-fetch", true],
+      ["notion-move-pages", false],
+      ["notion-search", true],
+    ]);
   });
 });

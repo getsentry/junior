@@ -1,9 +1,9 @@
+import { type AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { automationEditSchema } from "@/api/schema/automation";
-import { getDb, getConversationStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createEventAutomation } from "@/chat/event-automations/store";
@@ -18,19 +18,44 @@ export const destination = {
 export const originalInstruction = "Post the weekly issue digest.";
 
 /**
+ * Create a dashboard API app over `appContext`. The
+ * `test-viewer` header picks the viewer, or `viewerEmail` when it is not set.
+ */
+export function automationEditApiApp(
+  appContext: AppContext,
+  viewerEmail: string,
+) {
+  const app = new Hono<JuniorApiEnv>();
+  app.use("*", async (context, next) => {
+    const viewer = await resolveViewerUser(
+      appContext,
+      context.req.header("test-viewer") ?? viewerEmail,
+    );
+    if (!viewer) throw new Error("Missing viewer");
+    context.set("viewer", viewer);
+    await next();
+  });
+  app.route("/", createJuniorApi({ app: appContext }));
+  return app;
+}
+
+/**
  * Create a public Automation and a dashboard API app. The `test-viewer`
  * header picks the viewer: its creator, a public reader, or a person with
  * the same Slack ID in another workspace.
  */
-export async function setupAutomationEditApi(kind: "scheduled" | "event") {
-  const fixture = createConfiguredJuniorSqlFixture();
+export async function setupAutomationEditApi(
+  appContext: AppContext,
+  kind: "scheduled" | "event",
+) {
+  const fixture = createConfiguredJuniorSqlFixture(appContext);
   await migrateSchema(fixture.sql);
   for (const [slackUserId, email, teamId] of [
     ["U123", "creator@example.com", "T123"],
     ["U456", "reader@example.com", "T123"],
     ["U123", "foreign@example.com", "TFOREIGN"],
   ] as const) {
-    await getConversationStore().recordActivity({
+    await appContext.stores.conversations.recordActivity({
       conversationId: `slack:${teamId}:${slackUserId}:edit`,
       actor: { platform: "slack", slackUserId, email, teamId },
       destination: { ...destination, teamId },
@@ -38,18 +63,9 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
       visibility: "public",
     });
   }
-  const user = await resolveViewerUser("creator@example.com");
+  const user = await resolveViewerUser(appContext, "creator@example.com");
   if (!user) throw new Error("Missing creator");
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(
-      context.req.header("test-viewer") ?? user.email,
-    );
-    if (!viewer) throw new Error("Missing viewer");
-    context.set("viewer", viewer);
-    await next();
-  });
-  app.route("/", createJuniorApi());
+  const app = automationEditApiApp(appContext, user.email);
   const id = `${kind}_edit_api`;
   const common = {
     id,
@@ -68,7 +84,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
     ],
   };
   if (kind === "scheduled") {
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(appContext, appContext.sql.db(), {
       ...common,
       creatorIdentityId: user.identities.find(
         (identity) => identity.provider === "slack",
@@ -91,7 +107,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
       },
     });
   } else {
-    await createEventAutomation(getDb(), {
+    await createEventAutomation(appContext, appContext.sql.db(), {
       ...common,
       creatorIdentityId: user.identities.find(
         (identity) => identity.provider === "slack",

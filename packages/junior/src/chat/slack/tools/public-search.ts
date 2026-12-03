@@ -8,6 +8,7 @@ import {
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { AppContext } from "@/app/context-types";
 
 const DEFAULT_LIMIT = 10;
 const DEFAULT_CONTENT_TYPES = ["messages"] as const;
@@ -414,7 +415,10 @@ export const slackPublicSearchToolDefinition = zodToolDefinition({
 });
 
 /** Create the public-channel Slack search tool. */
-export function createSlackPublicSearchTool(actionToken?: SlackActionToken) {
+export function createSlackPublicSearchTool(
+  app: Pick<AppContext, "config">,
+  actionToken?: SlackActionToken,
+) {
   return zodTool({
     ...slackPublicSearchToolDefinition,
     execute: async ({
@@ -439,7 +443,7 @@ export function createSlackPublicSearchTool(actionToken?: SlackActionToken) {
         const response = slackSearchResponseSchema.parse(
           await withSlackRetries(
             () =>
-              getSlackClient().apiCall("assistant.search.context", {
+              getSlackClient(app).apiCall("assistant.search.context", {
                 action_token: actionToken,
                 query,
                 channel_types: ["public_channel"],

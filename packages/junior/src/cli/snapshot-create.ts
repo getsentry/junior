@@ -1,12 +1,12 @@
-import { getChatConfig } from "@/chat/config";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import type { AppContext } from "@/app/context";
 import {
   resolve as resolveSnapshot,
   type ProgressPhase,
 } from "@/chat/sandbox/snapshot/resolve";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
+import type { JuniorPluginSet } from "@/plugins";
+import { withCliAppContext } from "./context";
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -31,11 +31,15 @@ function formatList(values: string[]): string {
 }
 
 function logSnapshotProfile(
+  context: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   runtime: string,
   log: (line: string) => void,
 ): void {
-  const providers = pluginCatalogRuntime.getProviders();
-  const currentProfile = profile.create(runtime);
+  const providers = context.catalog.getProviders();
+  const currentProfile = profile.create(context, runtime);
   const pluginNames = providers.map((plugin) => plugin.manifest.name).sort();
   const snapshotPluginNames = providers
     .filter(
@@ -106,44 +110,51 @@ function logSnapshotProfile(
 /** Resolve or create the default sandbox snapshot and report its progress. */
 export async function runSnapshotCreate(
   log: (line: string) => void = console.log,
+  options: { pluginSet?: JuniorPluginSet | undefined } = {},
 ): Promise<void> {
   if (process.env["JUNIOR_SKIP_SNAPSHOT"] === "1") {
     log("Skipping sandbox snapshot create (JUNIOR_SKIP_SNAPSHOT=1)");
     return;
   }
+  await withCliAppContext(
+    { pluginSet: options.pluginSet },
+    async (context) => await createSnapshot(context, log),
+  );
+}
 
+/** Resolve or create the default snapshot of one app context, with its logs. */
+export async function createSnapshot(
+  context: AppContext,
+  log: (line: string) => void,
+): Promise<void> {
   const runtime = SANDBOX_RUNTIME;
   const timeoutMs = DEFAULT_TIMEOUT_MS;
 
-  try {
-    logSnapshotProfile(runtime, log);
-    const emitted = new Set<ProgressPhase>();
-    const snapshot = await resolveSnapshot({
-      runtime,
-      timeoutMs,
-      onProgress: async (phase) => {
-        if (emitted.has(phase)) {
-          return;
-        }
-        emitted.add(phase);
-        log(progressMessage(phase));
-      },
-    });
+  logSnapshotProfile(context, runtime, log);
+  const emitted = new Set<ProgressPhase>();
+  const snapshot = await resolveSnapshot(context, {
+    runtime,
+    timeoutMs,
+    onProgress: async (phase) => {
+      if (emitted.has(phase)) {
+        return;
+      }
+      emitted.add(phase);
+      log(progressMessage(phase));
+    },
+  });
 
-    const fields = [
-      `runtime=${runtime}`,
-      `resolve_outcome=${snapshot.resolveOutcome}`,
-      `cache_hit=${snapshot.cacheHit}`,
-      `dependency_count=${snapshot.dependencyCount}`,
-      `state=${getChatConfig().state.adapter}`,
-      ...(snapshot.profileHash ? [`profile_hash=${snapshot.profileHash}`] : []),
-      ...(snapshot.snapshotId ? [`snapshot_id=${snapshot.snapshotId}`] : []),
-      ...(snapshot.rebuildReason
-        ? [`rebuild_reason=${snapshot.rebuildReason}`]
-        : []),
-    ];
-    log(`Sandbox snapshot create complete: ${fields.join(" ")}`);
-  } finally {
-    await disconnectStateAdapter();
-  }
+  const fields = [
+    `runtime=${runtime}`,
+    `resolve_outcome=${snapshot.resolveOutcome}`,
+    `cache_hit=${snapshot.cacheHit}`,
+    `dependency_count=${snapshot.dependencyCount}`,
+    `state=${context.config.state.adapter}`,
+    ...(snapshot.profileHash ? [`profile_hash=${snapshot.profileHash}`] : []),
+    ...(snapshot.snapshotId ? [`snapshot_id=${snapshot.snapshotId}`] : []),
+    ...(snapshot.rebuildReason
+      ? [`rebuild_reason=${snapshot.rebuildReason}`]
+      : []),
+  ];
+  log(`Sandbox snapshot create complete: ${fields.join(" ")}`);
 }

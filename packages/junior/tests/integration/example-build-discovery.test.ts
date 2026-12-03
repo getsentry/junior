@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, fork } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -18,9 +18,8 @@ import {
   it,
   vi,
 } from "vitest";
-
-const originalEnv = { ...process.env };
-const originalCwd = process.cwd();
+import * as z from "zod";
+import { resetTestEnv } from "../fixtures/stub-env";
 const repoRoot = path.resolve(import.meta.dirname, "../../../..");
 const exampleRoot = path.join(repoRoot, "apps/example");
 const exampleEntry = path.join(exampleRoot, "server.ts");
@@ -28,6 +27,10 @@ const examplePluginsModule = path.join(exampleRoot, "plugins.ts");
 const exampleDashboardConfig = path.join(exampleRoot, "dashboard.ts");
 const examplePackageJson = path.join(exampleRoot, "package.json");
 const exampleRequire = createRequire(exampleEntry);
+const exampleAppHost = path.join(
+  import.meta.dirname,
+  "../fixtures/example-app-host.ts",
+);
 const exampleDatabaseUrl = "postgres://configured.example.test/neon";
 const vercelEnvNames = [
   "VERCEL",
@@ -91,11 +94,37 @@ function buildJuniorPackage(): void {
   cpSync(sourceDist, installedDist, { recursive: true });
 }
 
-async function importExampleApp() {
-  const href = `${pathToFileURL(exampleEntry).href}?t=${Date.now()}`;
-  return (await import(href)).default as {
-    fetch: (request: Request) => Promise<Response>;
-  };
+const exampleResponsesSchema = z.array(
+  z.object({ status: z.number(), text: z.string() }),
+);
+
+/**
+ * Start the example app in its own process, as a host does, and return its
+ * response to each request.
+ */
+async function fetchFromExampleApp(
+  requests: Array<RequestInit & { url: string }>,
+): Promise<z.infer<typeof exampleResponsesSchema>> {
+  const host = fork(exampleAppHost, [exampleEntry, JSON.stringify(requests)], {
+    cwd: exampleRoot,
+    stdio: ["ignore", "ignore", "pipe", "ipc"],
+  });
+  let stderr = "";
+  host.stderr?.on("data", (chunk) => {
+    stderr += chunk;
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      host.once("message", (message) =>
+        resolve(exampleResponsesSchema.parse(message)),
+      );
+      host.once("exit", (code) =>
+        reject(new Error(`Example app exited with code ${code}:\n${stderr}`)),
+      );
+    });
+  } finally {
+    host.kill();
+  }
 }
 
 async function importExampleDashboardConfig() {
@@ -107,7 +136,7 @@ async function importExampleDashboardConfig() {
 
 function clearVercelEnv(): void {
   for (const name of vercelEnvNames) {
-    delete process.env[name];
+    vi.stubEnv(name, undefined);
   }
 }
 
@@ -117,65 +146,60 @@ describe.sequential("example build discovery integration", () => {
   }, 60_000);
 
   beforeEach(() => {
-    process.env["DATABASE_URL"] ??= exampleDatabaseUrl;
+    if (process.env["DATABASE_URL"] === undefined) {
+      vi.stubEnv("DATABASE_URL", exampleDatabaseUrl);
+    }
   });
 
   afterEach(() => {
-    process.chdir(originalCwd);
-    process.env = { ...originalEnv };
-    vi.resetModules();
+    vi.unstubAllEnvs();
   });
 
   it("only disables dashboard auth for local development outside Vercel", async () => {
     const config = await importExampleDashboardConfig();
 
-    process.env = { ...originalEnv, NODE_ENV: "development" };
+    resetTestEnv({ NODE_ENV: "development" });
     clearVercelEnv();
     expect(config.exampleDashboardAuthRequired()).toBe(false);
 
-    process.env = {
-      ...originalEnv,
+    resetTestEnv({
       NODE_ENV: "development",
       VERCEL: "1",
-    };
+    });
     expect(config.exampleDashboardAuthRequired()).toBe(true);
 
-    process.env = {
-      ...originalEnv,
+    resetTestEnv({
       NODE_ENV: "development",
       VERCEL: "1",
       VERCEL_ENV: "development",
-    };
+    });
     expect(config.exampleDashboardAuthRequired()).toBe(false);
 
-    process.env = {
-      ...originalEnv,
+    resetTestEnv({
       JUNIOR_DASHBOARD_AUTH_REQUIRED: "false",
-    };
+    });
     clearVercelEnv();
     expect(config.exampleDashboardAuthRequired()).toBe(false);
 
-    process.env = {
-      ...originalEnv,
+    resetTestEnv({
       JUNIOR_DASHBOARD_AUTH_REQUIRED: "false",
       VERCEL: "1",
-    };
+    });
     expect(config.exampleDashboardAuthRequired()).toBe(true);
 
-    process.env = {
-      ...originalEnv,
+    resetTestEnv({
       NODE_ENV: "development",
       JUNIOR_DASHBOARD_AUTH_REQUIRED: "true",
-    };
+    });
     clearVercelEnv();
     expect(config.exampleDashboardAuthRequired()).toBe(true);
 
-    process.env = { ...originalEnv, NODE_ENV: "production" };
+    resetTestEnv({ NODE_ENV: "production" });
     clearVercelEnv();
     expect(config.exampleDashboardAuthRequired()).toBe(true);
 
-    process.env = { ...originalEnv };
-    delete process.env["NODE_ENV"];
+    vi.unstubAllEnvs();
+    vi.stubEnv("NODE_ENV", undefined);
     clearVercelEnv();
     expect(config.exampleDashboardAuthRequired()).toBe(true);
   });
@@ -201,56 +225,54 @@ describe.sequential("example build discovery integration", () => {
   });
 
   it("serves built health and recognizes the sentry oauth callback route", async () => {
-    process.chdir(exampleRoot);
-    process.env["JUNIOR_PLUGIN_PACKAGES"] = JSON.stringify(
-      await getExamplePluginPackages(),
+    vi.stubEnv(
+      "JUNIOR_PLUGIN_PACKAGES",
+      JSON.stringify(await getExamplePluginPackages()),
     );
 
-    const app = await importExampleApp();
+    const [health, oauth] = await fetchFromExampleApp([
+      { url: "http://localhost/health" },
+      { url: "http://localhost/api/oauth/callback/sentry" },
+    ]);
 
-    const health = await app.fetch(new Request("http://localhost/health"));
-    expect(health.status).toBe(200);
-    expect(await health.json()).toMatchObject({
+    expect(health?.status).toBe(200);
+    expect(JSON.parse(health?.text ?? "")).toMatchObject({
       status: "ok",
       service: "junior",
     });
-
-    const oauth = await app.fetch(
-      new Request("http://localhost/api/oauth/callback/sentry"),
-    );
-    expect(oauth.status).toBe(400);
-    expect(await oauth.text()).toContain("missing required parameters");
+    expect(oauth?.status).toBe(400);
+    expect(oauth?.text).toContain("missing required parameters");
   }, 15_000);
 
   it("routes the queue consumer endpoint through the app", async () => {
-    process.chdir(exampleRoot);
-    process.env["JUNIOR_PLUGIN_PACKAGES"] = JSON.stringify(
-      await getExamplePluginPackages(),
+    vi.stubEnv(
+      "JUNIOR_PLUGIN_PACKAGES",
+      JSON.stringify(await getExamplePluginPackages()),
     );
 
-    const app = await importExampleApp();
-    const response = await app.fetch(
-      new Request("http://localhost/api/internal/agent/continue", {
+    const [response] = await fetchFromExampleApp([
+      {
+        url: "http://localhost/api/internal/agent/continue",
         method: "POST",
         body: "{}",
         headers: {
           "content-type": "application/json",
         },
-      }),
-    );
+      },
+    ]);
 
-    expect(response.status).toBe(400);
-    expect(await response.text()).toContain("Invalid content type");
+    expect(response?.status).toBe(400);
+    expect(response?.text).toContain("Invalid content type");
   }, 15_000);
 
   it("does not expose discovery state from the public example app", async () => {
     const packageNames = await getExamplePluginPackages();
-    process.chdir(exampleRoot);
-    process.env["JUNIOR_PLUGIN_PACKAGES"] = JSON.stringify(packageNames);
+    vi.stubEnv("JUNIOR_PLUGIN_PACKAGES", JSON.stringify(packageNames));
 
-    const app = await importExampleApp();
-    const response = await app.fetch(new Request("http://localhost/api/info"));
+    const [response] = await fetchFromExampleApp([
+      { url: "http://localhost/api/info" },
+    ]);
 
-    expect(response.status).toBe(404);
+    expect(response?.status).toBe(404);
   }, 15_000);
 });

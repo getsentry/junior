@@ -11,9 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import type {
-  ConversationFeed,
-  InboxItemPayload,
+import {
+  type ConversationFeed,
+  type InboxItemPayload,
 } from "@sentry/junior/api/schema";
 
 import type { ConversationData } from "../../conversations/queries";
@@ -30,10 +30,7 @@ import { useLeaveConversation } from "../../conversations/useLeaveConversation";
 import { LeaveConversationDialog } from "../../conversations/LeaveConversationDialog";
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
 import { useRenameConversation } from "../../conversations/useRenameConversation";
-import {
-  conversationShowsThinking,
-  isChildConversation,
-} from "../../conversations/transcript";
+import { conversationShowsThinking } from "../../conversations/transcript";
 import {
   ConversationCatchUpContext,
   useConversationCatchUp,
@@ -52,18 +49,15 @@ import {
 } from "../../conversations/conversationRoutes";
 import { ConversationHeader } from "./ConversationHeader";
 import { eventDetailsTrigger, turnContextTrigger } from "./panelTriggers";
-import { useLeadPageKind } from "../../lead/Lead";
-import {
-  LEAD_REPLY_PLACEHOLDER,
-  LeadFirstRun,
-  useLeadFirstRun,
-} from "../../lead/LeadFirstRun";
-import { LeadPageScope } from "../../lead/LeadPageProvider";
 import { ContinueInSlackDialog } from "../../conversations/ContinueInSlackDialog";
 import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
-import { SpaceChip } from "../../spaces/SpaceTile";
+import { isSpaceRoot, spaceRootMenuState } from "../../spaces/spaceRoot";
+import { useSpaceActions } from "../../spaces/SpaceActions";
+import { useSpaceData } from "../../spaces/queries";
+import { SpaceChip } from "../../spaces/SpaceChip";
+import { ConversationIcon } from "../../conversations/ConversationIcon";
+import { conversationIconId } from "../../conversations/conversationIconMark";
 import { ConversationDetailsPanel } from "./ConversationDetailsPanel";
-import { LeadSpaceDetails } from "../pages/spaces/SpaceDetails";
 import { ConversationDock } from "./ConversationDock";
 import { useConversationDetailsOpen } from "./useConversationDetailsOpen";
 import { useZenMode } from "../../components/layout/PaneNav";
@@ -89,12 +83,12 @@ import {
 } from "../../conversations/TranscriptTurnContextView";
 import { DashboardApiError } from "../../http";
 import { ConversationForkLinks } from "../../conversations/ConversationForkLinks";
-import { ChildConversationStatusPill } from "../../conversations/ChildConversationStatus";
 import {
-  ConversationStateIcon,
-  conversationDisplayState,
-} from "../../conversations/ConversationStateIcon";
+  StatusIndicator,
+  statusIndicatorState,
+} from "../../conversations/StatusIndicator";
 import { useInboxItemData } from "../../inbox/queries";
+import type { WaitingQuestion } from "../../inbox/WaitingQuestions";
 import {
   itemConversationId,
   inboxItemIdFromToolCall,
@@ -117,7 +111,10 @@ import {
   transcriptScrollClassName,
 } from "../../conversations/ChatLayout";
 import type { ConversationComposerHandle } from "../../conversations/ConversationComposer";
-import { ConversationOutline } from "../../conversations/ConversationOutline";
+import {
+  ConversationOutline,
+  useConversationOutline,
+} from "../../conversations/ConversationOutline";
 import {
   QuickQuestionPanel,
   QuickQuestionSelectionButton,
@@ -197,7 +194,7 @@ export function ConversationPage(props: {
   // The question whose transcript card shows, and the Turn that
   // asked it, so a row outside the loaded pages can load.
   const [askReveal, setAskReveal] = useState<
-    TranscriptAskReveal & { turnId?: string }
+    TranscriptAskReveal & { turnId?: string | undefined }
   >();
   // The page stays mounted across Conversations. Reveal state belongs to one.
   const [revealConversationId, setRevealConversationId] = useState(
@@ -213,14 +210,18 @@ export function ConversationPage(props: {
   // Event details and turn context also show over a Quick question.
   const showQuickQuestion =
     Boolean(quickQuestion.thread) && !eventOpen && !turnContext;
-  const { known: kindKnown, lead } = useLeadPageKind(props.detail.data);
+  const spaceRoot = isSpaceRoot(props.detail.data);
   const spaceId = props.detail.data?.space?.id;
+  // A Space root's name and archive are its Space's, so its menu acts on the
+  // Space. Its Participants are its own, like any root.
+  const rootSpace = useSpaceData(spaceRoot ? spaceId : undefined).data;
+  const spaceActions = useSpaceActions(rootSpace);
   const showDetails =
     detailsOpen && !eventOpen && !turnContext && !quickQuestion.thread;
   // Zen mode hides details without changing the choice, so leaving it
   // brings them back.
   const zen = useZenMode();
-  const detailsShown = showDetails && !zen.active && kindKnown;
+  const detailsShown = showDetails && !zen.active;
   useLayoutEffect(() => {
     if (!showDetails || !focusDetailsOnOpen.current) return;
     focusDetailsOnOpen.current = false;
@@ -282,6 +283,13 @@ export function ConversationPage(props: {
     setLinkStart(undefined);
   }, []);
   const memoryList = useConversationMemories(conversationId).data;
+  // The outline needs only the id, so it starts with the page's other
+  // reads, not after the transcript's first render, which can be slower.
+  useConversationOutline(
+    conversationId,
+    view === "rich" &&
+      (detail.data?.eventHistory.status ?? "available") === "available",
+  );
   const archive = useArchiveConversation(conversationId);
   const [confirmChildArchive, setConfirmChildArchive] = useState(false);
   const navigate = useNavigate();
@@ -392,25 +400,35 @@ export function ConversationPage(props: {
     props.pendingArchiveUpdate,
   );
   const conversationDetail = detail.data;
-  const displayState = conversation
-    ? conversationDisplayState(conversation)
+  const menuState = spaceRootMenuState(
+    { conversation, detail: conversationDetail },
+    spaceRoot ? rootSpace : undefined,
+  );
+  // A Space root's archive is its Space's.
+  const archived = Boolean(menuState.conversation?.archivedAt);
+  const archivePending = spaceRoot
+    ? spaceActions.pending.archive
+    : archive.isPending;
+  const restore = () =>
+    spaceRoot ? spaceActions.archive(false) : setArchived(false);
+  const indicatorState = conversation
+    ? statusIndicatorState(conversation)
     : undefined;
   const links = conversationLinks(conversationDetail);
+  // A Space root's title is its Space's name.
   const title =
+    (spaceRoot ? rootSpace?.name : undefined) ??
     conversationDetailTitle(detail.data) ??
     conversationDisplayTitle(conversation);
   useDocumentTitle(detail.data || conversation ? title : undefined);
   // A Task takes input only from its parent agent, and it runs without
-  // interactive auth, so it has no approval to show. Anyone can join a public
-  // Conversation by posting in it, and a member can join one in their private
-  // Space (`canAddConversationMessages` in the API). Only a member reads a
-  // private Space's Conversations, so a readable one with a Space is theirs.
+  // interactive auth, so it has no approval to show. Only a Participant
+  // posts (`canAddConversationMessages` in the API). A reader of a public
+  // root Joins first.
   const canReply =
     view === "rich" &&
     detail.data !== undefined &&
-    (detail.data.isParticipant ||
-      detail.data.visibility === "public" ||
-      Boolean(detail.data.space)) &&
+    detail.data.isParticipant &&
     detail.data.kind !== "task";
   // A navigation can ask for the reply box. Ask the footer once for it, so
   // coming back from the event log does not focus it again.
@@ -422,14 +440,6 @@ export function ConversationPage(props: {
       : undefined;
   const transcript = history.data;
   const transcriptShown = !transcriptPending && Boolean(transcript);
-  const leadFirstRun = useLeadFirstRun(
-    lead &&
-      transcriptShown &&
-      !history.hasPreviousPage &&
-      transcript?.events.length === 0 &&
-      detail.inlineMessages.length === 0,
-    replyRef,
-  );
   useEffect(() => {
     if (transcriptShown) recordTranscriptShown();
   }, [conversationId, transcriptShown]);
@@ -495,18 +505,12 @@ export function ConversationPage(props: {
     return Boolean(start);
   });
   const showQuestion = useCallback(
-    (item: InboxItemPayload) =>
+    (question: WaitingQuestion) =>
       setAskReveal((current) => ({
-        itemId: item.id,
-        // A child Conversation can add an item to this one. Its Turn is not
-        // in this transcript.
-        turnId:
-          itemConversationId(item) === conversationId
-            ? item.addedByTurnId
-            : undefined,
+        ...question,
         version: (current?.version ?? 0) + 1,
       })),
-    [conversationId],
+    [],
   );
   // A question that the reader moves to can sit outside the loaded rows.
   // Then the transcript opens at the page around its Turn, like a link.
@@ -530,7 +534,15 @@ export function ConversationPage(props: {
   const askLinkId = searchParams.get(CONVERSATION_ASK_PARAM) ?? undefined;
   const askLink = useInboxItemData(askLinkId).data;
   const showAskLink = useEffectEvent((item: InboxItemPayload) => {
-    showQuestion(item);
+    showQuestion({
+      itemId: item.id,
+      // A child Conversation can add an item to this one. Its Turn is not
+      // in this transcript.
+      turnId:
+        itemConversationId(item) === conversationId
+          ? item.addedByTurnId
+          : undefined,
+    });
     setSearchParams(
       (params) => {
         params.delete(CONVERSATION_ASK_PARAM);
@@ -635,9 +647,7 @@ export function ConversationPage(props: {
           memoryList={memoryList}
           onClose={closeDetails}
           onOpenSubagent={setSubagentTarget}
-          space={
-            lead && spaceId ? <LeadSpaceDetails spaceId={spaceId} /> : null
-          }
+          onEditSpace={spaceActions.edit}
           onSelectMemory={(entry) => {
             // Memory rows show only in the Conversation view, and search
             // can hide them.
@@ -698,9 +708,8 @@ export function ConversationPage(props: {
         <ChatLayout
           header={
             <ConversationHeader
-              lead={kindKnown ? lead : undefined}
-              spaceId={spaceId}
               agentTree={conversationDetail?.agentTree}
+              archived={archived}
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
               errors={[
@@ -728,6 +737,17 @@ export function ConversationPage(props: {
                   openDetails();
                 }
               }}
+              icon={
+                // A Space's root shows the icon that its Space shows
+                // elsewhere. No other Conversation shows its icon yet.
+                spaceRoot && detail.data ? (
+                  <ConversationIcon
+                    iconId={conversationIconId(detail.data)}
+                    name={title}
+                    size="md"
+                  />
+                ) : null
+              }
               forks={
                 detail.data?.forkedFromConversationId ||
                 detail.data?.forks?.length ? (
@@ -743,16 +763,15 @@ export function ConversationPage(props: {
               menu={{
                 actions: {
                   archive: () => {
-                    if (conversation?.archivedAt) {
-                      setArchived(false);
-                    } else if (!conversation!.parentConversationId) {
+                    if (archived) restore();
+                    else if (spaceRoot) spaceActions.archive(true);
+                    else if (!conversation!.parentConversationId)
                       setArchived(true);
-                    } else {
-                      setConfirmChildArchive(true);
-                    }
+                    else setConfirmChildArchive(true);
                   },
                   continueInSlack: () => setContinueInSlackOpen(true),
                   delivery: (paused) => delivery.mutate(paused),
+                  editSpace: spaceRoot ? spaceActions.edit : undefined,
                   eventLog: () => onViewChange(view === "raw" ? "rich" : "raw"),
                   leave: () => setConfirmLeave(true),
                   moveToSpace: () => setMovingToSpace(true),
@@ -760,9 +779,9 @@ export function ConversationPage(props: {
                   rename: () => setRenaming(true),
                   subscription: (subscribed) => subscription.mutate(subscribed),
                 },
-                conversation,
+                conversation: menuState.conversation,
                 conversationId,
-                detail: conversationDetail,
+                detail: menuState.detail,
                 eventLogOpen: view === "raw",
                 getMarkdown: conversationDetail
                   ? async () =>
@@ -772,7 +791,7 @@ export function ConversationPage(props: {
                       )
                   : undefined,
                 pending: {
-                  archive: archive.isPending,
+                  archive: archivePending,
                   delivery: delivery.isPending,
                   pin: pin.isPending,
                   subscription: subscription.isPending,
@@ -794,18 +813,14 @@ export function ConversationPage(props: {
               searchMatch={searchMatch}
               sidebarToggle={props.sidebarToggle}
               space={
-                conversation?.space ? (
+                // A Space's root is its Space, so it links to no Space.
+                conversation?.space && !spaceRoot ? (
                   <SpaceChip className="shrink-0" space={conversation.space} />
                 ) : null
               }
               state={
-                displayState ? (
-                  <ConversationStateIcon state={displayState} />
-                ) : null
-              }
-              status={
-                isChildConversation(conversationDetail) && conversation ? (
-                  <ChildConversationStatusPill status={conversation.status} />
+                indicatorState ? (
+                  <StatusIndicator state={indicatorState} />
                 ) : null
               }
               title={title}
@@ -813,7 +828,7 @@ export function ConversationPage(props: {
             />
           }
           overlay={
-            view === "rich" && !lead && !transcriptPending && outlineEvents ? (
+            view === "rich" && !transcriptPending && outlineEvents ? (
               <ConversationOutline
                 conversation={conversationDetail}
                 conversationId={conversationId}
@@ -831,9 +846,7 @@ export function ConversationPage(props: {
           }
           scroll={
             <TranscriptColumn full={view === "raw"}>
-              {leadFirstRun.shown ? (
-                <LeadFirstRun onTry={leadFirstRun.prefill} />
-              ) : transcriptPending ? (
+              {transcriptPending ? (
                 view === "raw" ? (
                   <ConversationEventLogLoading />
                 ) : (
@@ -844,7 +857,7 @@ export function ConversationPage(props: {
                   {detail.error.message}
                 </Card>
               ) : (
-                <LeadPageScope lead={lead} spaceId={spaceId}>
+                <>
                   {detail.error ? (
                     <div className="mb-3 rounded-lg border border-amber-300/15 bg-amber-300/[0.045] px-3 py-2 font-sans text-xs text-amber-100/65">
                       Transcript refresh failed. Showing the latest available
@@ -899,7 +912,7 @@ export function ConversationPage(props: {
                       view={view}
                     />
                   </ConversationCatchUpContext>
-                </LeadPageScope>
+                </>
               )}
             </TranscriptColumn>
           }
@@ -907,17 +920,18 @@ export function ConversationPage(props: {
             <ConversationDock
               canReply={canReply}
               conversationId={conversationId}
+              joining={subscription.isPending}
+              onJoin={() => subscription.mutate(true)}
+              onRestore={archived ? restore : undefined}
+              restoring={archivePending}
               detail={detail}
               focusRequest={replyFocusRequest}
               hasNewerPage={Boolean(history.newer)}
-              lead={lead}
               live={live}
               onEngage={engageComposer}
               onFocusRequestDone={setReplyFocusDoneKey}
               onPinRequest={requestPin}
-              placeholder={lead ? LEAD_REPLY_PLACEHOLDER : undefined}
               ref={replyRef}
-              spaceId={spaceId}
               view={view}
             />
           }
@@ -971,6 +985,7 @@ export function ConversationPage(props: {
           onClose={() => setContinueInSlackOpen(false)}
         />
       ) : null}
+      {spaceActions.dialogs}
       {movingToSpace ? (
         <MoveToSpaceDialog
           conversationId={conversationId}

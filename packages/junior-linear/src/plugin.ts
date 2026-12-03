@@ -1,61 +1,23 @@
 import {
   defineJuniorPlugin,
   type AfterMcpToolHookContext,
+  type GuardianResult,
   type PluginRegistration,
-  type ObjectAnnotation,
+  type AnnotatedObject,
 } from "@sentry/junior-plugin-api";
-import * as z from "zod";
 import {
   LINEAR_ISSUE_EVENTS,
   LINEAR_ISSUE_MATCH_FIELDS,
 } from "./events/issue.js";
+import { linearInboxSubjectKinds } from "./inbox-subjects.js";
+import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
+import { linearIssueLinks } from "./links/issues.js";
+import { addRequestFooter } from "./request-footer.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
 
-const namedFact = z
-  .union([z.string(), z.object({ name: z.string() })])
-  .nullish();
-const short = (value: string | undefined) => {
-  const text = value?.trim();
-  return text ? (text.length > 64 ? `${text.slice(0, 63)}…` : text) : undefined;
-};
-const factName = (value: z.output<typeof namedFact>) =>
-  short(typeof value === "string" ? value : value?.name);
-
-const issueIdentifier = z
-  .string()
-  .trim()
-  .regex(/^[a-z][a-z0-9]*-\d+$/i);
-const savedIssueSchema = z
-  .object({
-    identifier: issueIdentifier.optional(),
-    id: z.string().optional(),
-    url: z.url(),
-    title: z.string().optional(),
-    description: z.string().nullish(),
-    status: z.string().optional(),
-    assignee: namedFact,
-    priority: z
-      .union([z.string(), z.number(), z.object({ name: z.string() })])
-      .nullish(),
-    project: namedFact,
-    cycle: namedFact,
-    labels: z.array(namedFact).nullish(),
-    dueDate: z.iso.date().nullish(),
-    updatedAt: z.iso.datetime({ offset: true }).nullish(),
-  })
-  .transform((issue, ctx) => {
-    // Hosted MCP uses id for the display identifier; a UUID is not a ticket key.
-    const identifier = issueIdentifier.safeParse(issue.identifier ?? issue.id);
-    if (!identifier.success) {
-      ctx.addIssue({ code: "custom", message: "Missing issue identifier" });
-      return z.NEVER;
-    }
-    return { ...issue, identifier: identifier.data.toUpperCase() };
-  });
-
 /** Read-only Linear MCP tools that the optional service account may call. */
-const LINEAR_SERVICE_ACCOUNT_TOOLS = [
+const LINEAR_SERVICE_ACCOUNT_READ_TOOLS = [
   "extract_images",
   "get_attachment",
   "get_document",
@@ -79,92 +41,85 @@ const LINEAR_SERVICE_ACCOUNT_TOOLS = [
   "search_documentation",
 ] as const;
 
-const saveIssueResultSchema = z.union([
-  savedIssueSchema,
-  z.object({ issue: savedIssueSchema }).transform(({ issue }) => issue),
-]);
-
-/** Read Linear's JSON result without inferring issue facts from prose. */
-function readSavedIssue(result: AfterMcpToolHookContext["result"]) {
-  if (result.structuredContent !== undefined) {
-    return saveIssueResultSchema.safeParse(result.structuredContent);
-  }
-  for (const part of result.content ?? []) {
-    if (part.type !== "text") continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(part.text);
-    } catch (error) {
-      if (error instanceof SyntaxError) continue;
-      throw error;
-    }
-    const parsed = saveIssueResultSchema.safeParse(value);
-    if (parsed.success) return parsed;
-  }
-  return saveIssueResultSchema.safeParse(undefined);
-}
+/**
+ * Read-only Linear MCP tools, whose calls skip Guardian review. `whoami` stays
+ * reviewed: Linear marks it as not read-only.
+ */
+const LINEAR_READ_TOOLS = [
+  ...LINEAR_SERVICE_ACCOUNT_READ_TOOLS,
+  "get_agent_skill",
+  "get_diff",
+  "get_diff_threads",
+  "get_initiative",
+  "get_notifications",
+  "get_release",
+  "get_release_note",
+  "get_status_updates",
+  "get_template",
+  "get_triage_responsibility",
+  "get_workspace",
+  "list_agent_skills",
+  "list_custom_views",
+  "list_customer_needs",
+  "list_customers",
+  "list_diffs",
+  "list_initiative_labels",
+  "list_initiatives",
+  "list_release_notes",
+  "list_release_pipelines",
+  "list_releases",
+  "list_templates",
+] as const;
 
 /** Link created and updated Linear issues to the current Junior conversation. */
 async function annotateSavedIssue(
   ctx: AfterMcpToolHookContext,
-): Promise<{ objectAnnotations: ObjectAnnotation[] } | void> {
+): Promise<{ objectAnnotations: AnnotatedObject[] } | void> {
   if (ctx.tool.name !== "save_issue") {
     return;
   }
   if (!ctx.annotations) {
     return;
   }
-  const result = readSavedIssue(ctx.result);
+  const result = readLinearIssue(ctx.result);
   if (!result.success) {
     ctx.log.warn("linear.issue_annotation.skipped", {
       "app.reason": "unexpected_save_response",
     });
     return;
   }
-  const issue = result.data;
-  const identifier = issue.identifier;
   return {
     objectAnnotations: [
       {
-        kind: "object",
-        objectType: "task",
-        key: identifier,
-        label: identifier,
-        title: (issue.title || identifier).slice(0, 512),
-        description: issue.description?.slice(0, 4000),
-        url: issue.url,
-        status: issue.status,
-        displayType: "Issue",
-        sourceUpdatedAt: issue.updatedAt ?? undefined,
-        facts: {
-          type: "task",
-          assignees:
-            issue.assignee === undefined
-              ? undefined
-              : factName(issue.assignee)
-                ? [factName(issue.assignee)!]
-                : [],
-          priority:
-            typeof issue.priority === "number"
-              ? ["No priority", "Urgent", "High", "Normal", "Low"][
-                  issue.priority
-                ]
-              : factName(issue.priority),
-          project: factName(issue.project),
-          cycle: factName(issue.cycle),
-          dueDate: issue.dueDate ?? undefined,
-          labels: issue.labels
-            ?.slice(0, 5)
-            .map((label) => factName(label)!)
-            .filter(Boolean),
-        },
+        // save_issue changes the issue that `id` names, else creates one.
+        action: ctx.tool.arguments["id"] === undefined ? "created" : "changed",
+        ...linearSavedIssue(result.data),
       },
     ],
   };
 }
 
+/**
+ * Tell the current Guardian, which reads no call target, which teams sync to
+ * public repositories.
+ */
+function publicTeamsReviewContext(keys: string[]): string | undefined {
+  if (keys.length === 0) return undefined;
+  const list =
+    keys.length === 1
+      ? keys[0]
+      : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`;
+  return `Issues in the Linear ${keys.length === 1 ? "team" : "teams"} ${list} sync to public GitHub repositories. Other teams are internal.`;
+}
+
 /** Install options for the Linear plugin. */
 export interface LinearPluginOptions {
+  /**
+   * Exact keys of the Linear teams whose issues sync to public GitHub
+   * repositories, such as `["SDK", "DOCS"]`. Guardian counts a write to
+   * these teams as one the world can read. Other team keys are internal.
+   */
+  publicTeams?: readonly string[];
   /**
    * Facts for action review about where Linear writes go. For example, say
    * which teams sync issues to public GitHub repositories. Only Guardian reads
@@ -173,10 +128,61 @@ export interface LinearPluginOptions {
   reviewContext?: string;
 }
 
+const TEAM_KEY = /^[A-Z][A-Z0-9]*$/;
+const ISSUE_KEY = /^([A-Z][A-Z0-9]*)-\d+$/;
+
+/**
+ * What one Linear MCP write names: the `team` of a new issue, or the issue
+ * of an edit or comment. Undefined for a call that is not a write. The team
+ * is set only when the input names it by its exact key, such as `team: "PY"`
+ * or the issue `PY-12`. A team name or a UUID leaves it unknown.
+ */
+function writeTeam(
+  tool: string,
+  input: Record<string, unknown>,
+): { named: string; key?: string } | undefined {
+  if (tool !== "save_issue" && tool !== "save_comment") return undefined;
+  const issue = tool === "save_comment" ? input["issueId"] : input["id"];
+  const team = tool === "save_issue" ? input["team"] : undefined;
+  // A named team is where the issue lands, also when the call moves it.
+  const named =
+    typeof team === "string" && team
+      ? team
+      : typeof issue === "string" && issue
+        ? issue
+        : undefined;
+  if (!named) return undefined;
+  const key =
+    named === team ? TEAM_KEY.exec(named)?.[0] : ISSUE_KEY.exec(named)?.[1];
+  return key ? { named, key } : { named };
+}
+
+/**
+ * A write named by an exact team key gets that team's audience. A team
+ * name, a UUID, or no team could be any team, so it counts as `world`.
+ */
+function writeGuardian(
+  tool: "save_issue" | "save_comment",
+  input: Record<string, unknown>,
+  publicTeams: ReadonlySet<string>,
+): GuardianResult {
+  const team = writeTeam(tool, input);
+  if (!team) return { target: "Linear", audience: "world" };
+  return team.key
+    ? {
+        target: `Linear team ${team.key}`,
+        audience: publicTeams.has(team.key) ? "world" : "internal",
+      }
+    : { target: `Linear ${team.named}`, audience: "world" };
+}
+
 /** Register Linear's hosted MCP provider and conversation-link side effects. */
 export function linearPlugin(
   options: LinearPluginOptions = {},
 ): PluginRegistration {
+  const publicTeams = new Set(options.publicTeams);
+  const reviewContext =
+    options.reviewContext ?? publicTeamsReviewContext([...publicTeams]);
   return defineJuniorPlugin({
     packageName: "@sentry/junior-linear",
     events: {
@@ -206,11 +212,21 @@ export function linearPlugin(
       isEnabled: () => Boolean(linearWebhookSecret()),
       normalizeIdentifier: (identifier) => identifier.toUpperCase(),
     },
+    objectLinks: [linearIssueLinks],
     manifest: {
-      // Optional shared read account. It has no effect until an admin
-      // connects it on the dashboard Admin page.
+      // Optional shared account. It has no effect until an admin connects
+      // it on the dashboard Admin page. It can read, and save issues and
+      // comments, so scheduled automations work without a person's Linear
+      // login. Every other write, such as projects, documents, and
+      // deletes, stays per-user.
       accounts: {
-        serviceAccount: { tools: [...LINEAR_SERVICE_ACCOUNT_TOOLS] },
+        serviceAccount: {
+          tools: [
+            ...LINEAR_SERVICE_ACCOUNT_READ_TOOLS,
+            "save_issue",
+            "save_comment",
+          ],
+        },
       },
       configKeys: ["team", "project"],
       description:
@@ -222,14 +238,25 @@ export function linearPlugin(
       mcp: {
         transport: "http",
         url: "https://mcp.linear.app/mcp",
+        // Issue link cards read the issue as the viewer.
+        viewerTools: ["get_issue"],
+        guardian: { skipReview: [...LINEAR_READ_TOOLS] },
       },
       name: "linear",
-      ...(options.reviewContext
-        ? { reviewContext: options.reviewContext }
-        : undefined),
+      ...(reviewContext ? { reviewContext } : undefined),
     },
+    inboxSubjects: linearInboxSubjectKinds,
     hooks: {
+      beforeMcpTool: addRequestFooter,
       afterMcpTool: annotateSavedIssue,
+      guardian: {
+        tools: {
+          save_issue: async (input) =>
+            writeGuardian("save_issue", input, publicTeams),
+          save_comment: async (input) =>
+            writeGuardian("save_comment", input, publicTeams),
+        },
+      },
       routes(ctx) {
         return [
           createLinearWebhookRoute({

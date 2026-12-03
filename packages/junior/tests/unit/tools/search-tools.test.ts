@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import { describe, expect, it } from "vitest";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
+import { useAppContext } from "../../fixtures/app-context";
 import {
   searchCatalogTools,
   summarizeModelVisibleDescription,
@@ -9,6 +10,7 @@ import { tool } from "@/chat/tool-support/definition";
 
 // These cases never reach the rerank model, so no cost is recorded.
 const NO_COST = { owner: "none" } as const;
+const NO_RERANK = { cost: NO_COST, modelId: "test-fast-model" };
 
 function catalog() {
   return {
@@ -253,8 +255,10 @@ function mixedCatalog() {
 }
 
 describe("searchTools", () => {
+  const testApp = useAppContext();
+
   it("discovers deferred catalog tools from metadata and returns their schemas", async () => {
-    const searchTools = createSearchToolsTool(catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_RERANK);
 
     expect(searchTools.description).toContain(
       "Deferred tools are grouped by source",
@@ -324,8 +328,11 @@ describe("searchTools", () => {
   });
 
   it("returns the full schema for the first result and a params summary for the rest", async () => {
-    const search = await createSearchToolsTool(mixedCatalog(), NO_COST)
-      .execute!({ query: "create memory" }, {});
+    const search = await createSearchToolsTool(
+      testApp(),
+      mixedCatalog(),
+      NO_RERANK,
+    ).execute!({ query: "create memory" }, {});
     expect(search.tools).toEqual([
       {
         tool_name: "memory_createMemory",
@@ -343,6 +350,7 @@ describe("searchTools", () => {
 
     const source = { id: "tracker", description: "Issue tracking" };
     const searchTools = createSearchToolsTool(
+      testApp(),
       {
         tracker_updateIssue: tool({
           description: "Update an issue's state, labels, or assignee.",
@@ -397,7 +405,7 @@ describe("searchTools", () => {
           ]),
         }),
       },
-      NO_COST,
+      NO_RERANK,
     );
 
     // A source listing is not ranked, so every tool gets a summary.
@@ -429,7 +437,7 @@ describe("searchTools", () => {
   });
 
   it("filters by source and omits per-tool source in filtered results", async () => {
-    const searchTools = createSearchToolsTool(catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_RERANK);
 
     const result = await searchTools.execute!(
       { source: "memory", query: "create a memory" },
@@ -565,7 +573,11 @@ describe("searchTools", () => {
   });
 
   it("does not match partial words or unrelated production queries", async () => {
-    const searchTools = createSearchToolsTool(mixedCatalog(), NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      mixedCatalog(),
+      NO_RERANK,
+    );
 
     for (const [query, source] of [
       ["version", undefined],
@@ -588,7 +600,11 @@ describe("searchTools", () => {
   });
 
   it("lists provider tools when a production search omits its query", async () => {
-    const searchTools = createSearchToolsTool(mixedCatalog(), NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      mixedCatalog(),
+      NO_RERANK,
+    );
 
     const result = await searchTools.execute!(
       { source: "notion", max_results: 20 },
@@ -609,7 +625,7 @@ describe("searchTools", () => {
   });
 
   it("returns known sources without throwing for an unknown source", async () => {
-    const searchTools = createSearchToolsTool(catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_RERANK);
 
     const result = await searchTools.execute!(
       { source: "missing", query: "memory" },
@@ -627,7 +643,7 @@ describe("searchTools", () => {
   });
 
   it("bounds empty all-source search while listing known sources", async () => {
-    const searchTools = createSearchToolsTool(catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_RERANK);
 
     const result = await searchTools.execute!(
       { query: "", max_results: 1 },
@@ -656,7 +672,7 @@ describe("searchTools", () => {
   });
 
   it("returns compact source ids for mixed-source results", async () => {
-    const searchTools = createSearchToolsTool(catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_RERANK);
 
     const result = await searchTools.execute!(
       { query: "", max_results: 3 },

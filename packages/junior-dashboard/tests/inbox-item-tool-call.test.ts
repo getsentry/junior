@@ -1,34 +1,59 @@
 import { describe, expect, it } from "vitest";
 
-import { inboxItemIdFromToolCall } from "../src/client/inbox/inboxItemFormat";
+import {
+  inboxItemAskFromToolCall,
+  inboxItemIdFromToolCall,
+} from "../src/client/inbox/inboxItemFormat";
 
 const output = JSON.stringify({ created: true, item: { id: "item-1" } });
 
 describe("inboxItemIdFromToolCall", () => {
-  it("finds the item that addInboxItem added, directly or through executeTool", () => {
+  it("finds the item that askUserQuestion added, directly or through executeTool", () => {
     expect(
       inboxItemIdFromToolCall({
-        name: "addInboxItem",
+        name: "askUserQuestion",
         output,
         status: "completed",
       }),
     ).toBe("item-1");
     expect(
       inboxItemIdFromToolCall({
-        input: { tool_name: "addInboxItem", arguments: {} },
+        input: { tool_name: "askUserQuestion", arguments: {} },
         name: "executeTool",
         output,
         status: "completed",
       }),
     ).toBe("item-1");
-    // Transcripts from before the rename have the old tool name.
+    // Transcripts from before the renames have an old tool name.
+    for (const name of ["addInboxItem", "addReviewItem"]) {
+      expect(
+        inboxItemIdFromToolCall({ name, output, status: "completed" }),
+      ).toBe("item-1");
+    }
+  });
+
+  it("names the question of the item, or the item's id for an old result", () => {
     expect(
-      inboxItemIdFromToolCall({
-        name: "addReviewItem",
+      inboxItemAskFromToolCall({
+        name: "addInboxItem",
+        output: {
+          item: {
+            id: "item-1",
+            subject: { id: "question-1", kind: "question" },
+          },
+        },
+        status: "completed",
+      }),
+    ).toEqual({ itemId: "item-1", questionId: "question-1" });
+    // A result from before items had subjects. Its question took the item's
+    // id.
+    expect(
+      inboxItemAskFromToolCall({
+        name: "addInboxItem",
         output,
         status: "completed",
       }),
-    ).toBe("item-1");
+    ).toEqual({ itemId: "item-1", questionId: "item-1" });
   });
 
   it("ignores other tools, unfinished calls, and hidden results", () => {
@@ -42,13 +67,13 @@ describe("inboxItemIdFromToolCall", () => {
     ).toBeUndefined();
     expect(
       inboxItemIdFromToolCall({
-        name: "addInboxItem",
+        name: "askUserQuestion",
         output,
         status: "running",
       }),
     ).toBeUndefined();
     expect(
-      inboxItemIdFromToolCall({ name: "addInboxItem", status: "completed" }),
+      inboxItemIdFromToolCall({ name: "askUserQuestion", status: "completed" }),
     ).toBeUndefined();
   });
 });

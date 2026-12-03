@@ -1,27 +1,23 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import {
-  and,
-  eq,
-  exists,
-  isNotNull,
-  isNull,
-  notLike,
-  or,
-  sql,
-  type AnyColumn,
-  type SQL,
-} from "drizzle-orm";
+  inboxItemIsPrivate,
+  inboxItemIsPublic,
+  inboxItemOwnedByConversation,
+  inboxItemOwner,
+  inboxItemPublicIn,
+} from "@/chat/inbox-items/owner";
+import { and, eq, exists, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   readConversationAccessFromSql,
   type ProviderTenant,
 } from "@/api/conversations/access";
-import { getDb } from "@/chat/db";
-import { UPDATE_TODOS_TOOL_NAME } from "@/chat/todos/types";
+import { conversationVisibleTo } from "@/api/conversations/membership";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
-  juniorConversationParticipants,
+  juniorAutomationRuns,
   juniorConversations,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
@@ -32,7 +28,14 @@ import {
   conversationParticipantUserIds,
   type ResolvedAssignees,
 } from "./assignees";
-import type { InboxItem, InboxItemVisibility } from "./store";
+import type { InboxItem, InboxItemStatus, InboxItemVisibility } from "./store";
+import {
+  INBOX_SUBJECT_KINDS,
+  subjectKindPlugin,
+  subjectTodo,
+  type InboxItemSubject,
+} from "./subjects";
+import { subqueries } from "@/db/subqueries";
 
 // Every Inbox item access rule lives in this file. Callers must not copy a
 // rule.
@@ -57,6 +60,12 @@ export interface InboxItemReader {
   /** Provider tenants where the reader can see public items. */
   tenants?: readonly ProviderTenant[];
   userId?: string;
+  /**
+   * A person who sees the items for Everyone whose owner they can see
+   * (`inboxItemForEveryoneOfOwner`). Only SQL checks it: `canReadInboxItem`
+   * cannot, and `canUserReadInboxItem` checks it for one item.
+   */
+  ownerAudienceUserId?: string;
 }
 
 /** Return whether two tenants are the same. Two missing tenants match. */
@@ -86,101 +95,68 @@ export function inboxItemReaderForUser(user: User): InboxItemReader {
         : [],
     ),
     userId: user.id,
+    ownerAudienceUserId: user.id,
   };
 }
 
+// The items, and their owners, of the assigned set. The outer query reads
+// `juniorInboxItems` and `inboxItemOwner` too, so these get their own names.
+const assignedItem = alias(juniorInboxItems, "assigned_item");
+const assignedRow = alias(juniorInboxItems, "assigned_row");
+const assignedOwner = alias(juniorConversations, "assigned_owner");
+
 /**
- * SQL: a Conversation owns the Inbox item. The Conversation status and
- * feeds read the items that each Conversation owns.
+ * SQL: the Inbox item has this assigned User and one of `statuses`, the
+ * statuses that the outer query reads. A To-do's item counts only while
+ * the User can see its Conversation's private content. The set has no
+ * outer reference, so Postgres reads it once.
  */
-export function inboxItemOwnedByConversation(
-  conversationId: SQL | AnyColumn | string,
+export function inboxItemAssignedTo(
+  userId: string,
+  statuses: readonly InboxItemStatus[],
 ): SQL {
-  return and(
-    eq(juniorInboxItems.ownerKind, "conversation"),
-    eq(juniorInboxItems.ownerId, conversationId),
-  )!;
-}
-
-const todoOwner = alias(juniorConversations, "todo_owner");
-const todoRoot = alias(juniorConversations, "todo_root");
-
-/** SQL: the User is a Participant of this root Conversation. */
-function participantOf(userId: string, rootConversationId: AnyColumn): SQL {
-  return exists(
-    getDb()
-      .select({ one: sql`1` })
-      .from(juniorConversationParticipants)
-      .where(
-        and(
-          eq(
-            juniorConversationParticipants.rootConversationId,
-            rootConversationId,
-          ),
-          eq(juniorConversationParticipants.userId, userId),
-        ),
-      ),
-  );
-}
-
-/**
- * SQL: the User can see the private content of the Conversation that owns
- * the item. This is the rule of `conversationAccessFromRows`: the User is a
- * Participant of the owner when it has no parent, even with no stored root.
- * Otherwise the owner needs a valid stored root, whose Destination is public
- * or whose Participants include the User.
- */
-function ownerConversationOpenTo(userId: string): SQL {
-  return exists(
-    getDb()
-      .select({ one: sql`1` })
-      .from(todoOwner)
-      .leftJoin(
-        todoRoot,
-        and(
-          eq(todoRoot.conversationId, todoOwner.rootConversationId),
-          eq(todoRoot.rootConversationId, todoRoot.conversationId),
-          isNull(todoRoot.parentConversationId),
-          or(
-            isNotNull(todoOwner.parentConversationId),
-            eq(todoOwner.rootConversationId, todoOwner.conversationId),
-          ),
-        ),
-      )
-      .where(
-        and(
-          eq(todoOwner.conversationId, juniorInboxItems.ownerId),
-          or(
-            and(
-              isNull(todoOwner.parentConversationId),
-              participantOf(userId, todoOwner.conversationId),
-            ),
-            and(
-              isNotNull(todoRoot.conversationId),
-              or(
-                eq(todoRoot.visibility, "public"),
-                participantOf(userId, todoRoot.conversationId),
+  const db = subqueries;
+  // Find the User's items from indexes only, the status index and the
+  // assignee primary key, so the To-do check reads only those wide rows.
+  const candidates = db
+    .select({ id: assignedItem.id })
+    .from(assignedItem)
+    .where(
+      and(
+        inArray(assignedItem.status, [...statuses]),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(juniorInboxItemAssignees)
+            .where(
+              and(
+                eq(juniorInboxItemAssignees.itemId, assignedItem.id),
+                eq(juniorInboxItemAssignees.userId, userId),
               ),
             ),
-          ),
         ),
       ),
-  );
-}
-
-/**
- * SQL: the Inbox item has this assigned User. A To-do's item counts only
- * while the User can see its Conversation's private content, so a person
- * who loses access to the Conversation no longer sees or acts on it.
- */
-export function inboxItemAssignedTo(userId: string): SQL {
-  return and(
-    sql`exists (select 1 from ${juniorInboxItemAssignees} where ${juniorInboxItemAssignees.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemAssignees.userId} = ${userId})`,
-    or(
-      notLike(juniorInboxItems.dedupeKey, `${TODO_INBOX_ITEM_KEY_PREFIX}%`),
-      ownerConversationOpenTo(userId),
-    ),
-  )!;
+    );
+  const assigned = db
+    .select({ id: assignedRow.id })
+    .from(assignedRow)
+    .leftJoin(
+      assignedOwner,
+      and(
+        eq(assignedRow.ownerKind, "conversation"),
+        eq(assignedOwner.conversationId, assignedRow.ownerId),
+      ),
+    )
+    .where(
+      and(
+        inArray(assignedRow.id, candidates),
+        or(
+          ne(assignedRow.subjectKind, INBOX_SUBJECT_KINDS.todo),
+          conversationVisibleTo(assignedOwner, userId),
+        ),
+      ),
+    );
+  return sql`${juniorInboxItems.id} = any(array(${assigned}))`;
 }
 
 /**
@@ -194,16 +170,15 @@ export function inboxItemNeedsUser(userId: string): SQL {
   return and(
     eq(juniorInboxItems.status, "open"),
     eq(juniorInboxItems.kind, "action"),
-    inboxItemAssignedTo(userId),
+    inboxItemAssignedTo(userId, ["open"]),
   )!;
 }
 
 /**
  * SQL: the Inbox item waits for a person's input: an open `action` item,
  * whoever it is assigned to. An item with no assignees still waits for
- * anyone who can answer it. The Conversation that added it shows
- * `needs_input`. `junior_inbox_items_open_action_added_by_idx` has this
- * predicate.
+ * anyone who can answer it. `junior_inbox_items_open_action_added_by_idx`
+ * has this predicate.
  */
 export function inboxItemNeedsInput(): SQL {
   return and(
@@ -213,24 +188,39 @@ export function inboxItemNeedsInput(): SQL {
 }
 
 /**
- * SQL: the Inbox item sets the status of the Conversation that owns it. A
- * To-do's item waits only on its assignee, so it shows only to them, through
- * their tree state and Inbox. It does not change that status.
- */
-export function inboxItemSetsConversationStatus(): SQL {
-  return notLike(juniorInboxItems.dedupeKey, `${TODO_INBOX_ITEM_KEY_PREFIX}%`);
-}
-
-/**
  * SQL: the Inbox item is not assigned only to other people. It is assigned
  * to this User, to Everyone, or to no one. This is the assignee rule of
  * `canActOnInboxItem`; keep the two the same.
  */
-export function inboxItemForUser(userId: string): SQL {
+export function inboxItemForUser(
+  userId: string,
+  statuses: readonly InboxItemStatus[],
+): SQL {
   return or(
     eq(juniorInboxItems.assignedToEveryone, true),
     sql`not exists (select 1 from ${juniorInboxItemAssignees} where ${juniorInboxItemAssignees.itemId} = ${juniorInboxItems.id})`,
-    inboxItemAssignedTo(userId),
+    inboxItemAssignedTo(userId, statuses),
+  )!;
+}
+
+/**
+ * SQL: the private Inbox item is for Everyone, and the User can see its
+ * owner Conversation. Everyone means the people who can see the item's
+ * owner, so the members of a private Conversation see its items for
+ * Everyone. A public item reaches Everyone through its tenant (`publicIn`),
+ * which keeps it in the owner's workspace. A To-do's item is only for its
+ * assignee.
+ */
+function inboxItemForEveryoneOfOwner(userId: string): SQL {
+  return and(
+    inboxItemIsPrivate(),
+    ne(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
+    or(
+      eq(juniorInboxItems.assignedToEveryone, true),
+      sql`not exists (select 1 from ${juniorInboxItemAssignees} where ${juniorInboxItemAssignees.itemId} = ${juniorInboxItems.id})`,
+    ),
+    eq(juniorInboxItems.ownerKind, "conversation"),
+    conversationVisibleTo(inboxItemOwner, userId),
   )!;
 }
 
@@ -239,42 +229,53 @@ export function inboxItemLinkedTo(conversationId: string): SQL {
   return sql`exists (select 1 from ${juniorInboxItemConversations} where ${juniorInboxItemConversations.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemConversations.conversationId} = ${conversationId})`;
 }
 
-function publicIn(tenants: readonly ProviderTenant[]): SQL[] {
-  return tenants.map((tenant) =>
-    and(
-      eq(juniorInboxItems.visibility, "public"),
-      eq(juniorInboxItems.provider, tenant.provider),
-      eq(juniorInboxItems.providerTenantId, tenant.providerTenantId),
-    )!,
-  );
+/**
+ * SQL: a run of this Automation added the Inbox item, so later runs can
+ * read and change it. The run's Conversation owns the item. A deleted run,
+ * such as when its Automation row goes, no longer counts.
+ */
+export function inboxItemAddedByAutomation(automationId: string): SQL {
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByConversation(juniorAutomationRuns.conversationId)} and ${juniorAutomationRuns.automationId} = ${automationId})`;
+}
+
+/** SQL: a run of any Automation added the Inbox item. */
+export function inboxItemAddedByAnyAutomation(): SQL {
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByConversation(juniorAutomationRuns.conversationId)})`;
 }
 
 /**
  * SQL form of `canReadInboxItem`, for search. Keep the two the same; the
- * Inbox item access test checks that they agree.
+ * Inbox item access test checks that they agree. Only the SQL form reads
+ * `ownerAudienceUserId`. Reads the joins of `joinInboxItemOwner`.
  */
-export function inboxItemVisibleTo(reader: InboxItemReader): SQL {
+export function inboxItemVisibleTo(
+  reader: InboxItemReader,
+  statuses: readonly InboxItemStatus[],
+): SQL {
   // `or` of nothing is undefined, so `false` keeps the query closed. Do not
   // put `false` inside the `or`: Postgres then cannot turn a lone assignee
   // `exists` into a semi-join, and it scans every closed item.
   return (
     or(
-      ...publicIn(reader.tenants ?? []),
-      ...(reader.userId ? [inboxItemAssignedTo(reader.userId)] : []),
+      ...(reader.tenants?.length ? [inboxItemPublicIn(reader.tenants)] : []),
+      ...(reader.userId ? [inboxItemAssignedTo(reader.userId, statuses)] : []),
+      ...(reader.ownerAudienceUserId
+        ? [inboxItemForEveryoneOfOwner(reader.ownerAudienceUserId)]
+        : []),
       ...(reader.conversationId
         ? [inboxItemLinkedTo(reader.conversationId)]
         : []),
       ...(reader.publicConversationId
         ? [
             and(
-              eq(juniorInboxItems.visibility, "public"),
+              inboxItemIsPublic(),
               eq(juniorInboxItems.kind, "action"),
               inboxItemLinkedTo(reader.publicConversationId),
             )!,
           ]
         : []),
       ...(reader.automationId
-        ? [eq(juniorInboxItems.automationId, reader.automationId)]
+        ? [inboxItemAddedByAutomation(reader.automationId)]
         : []),
     ) ?? sql`false`
   );
@@ -304,7 +305,7 @@ export function canReadInboxItem(
       isPublicQuestion(item) &&
       item.conversationIds.includes(reader.publicConversationId)) ||
     (reader.automationId !== undefined &&
-      item.automationId === reader.automationId)
+      item.addedByAutomationId === reader.automationId)
   );
 }
 
@@ -318,10 +319,11 @@ export function canReadInboxItem(
  * stays private when its Conversation becomes public.
  */
 export async function canUserReadInboxItem(
+  app: Pick<AppContext, "sql">,
   item: InboxItem,
   user: User,
 ): Promise<boolean> {
-  const todo = inboxItemTodo(item);
+  const todo = subjectTodo(item.subject);
   if (todo) {
     // Only its assignee reads a To-do's item, while they can see the
     // Conversation (`inboxItemAssignedTo`).
@@ -329,18 +331,25 @@ export async function canUserReadInboxItem(
       return false;
     }
     const access = await readConversationAccessFromSql(
-      getDb(),
+      app.sql.db(),
       [todo.conversationId],
       user,
     );
     return access.get(todo.conversationId)?.canViewPrivateContent === true;
   }
   if (canReadInboxItem(item, inboxItemReaderForUser(user))) return true;
+  const ownerId =
+    item.visibility === "private" &&
+    item.owner.kind === "conversation" &&
+    isInboxItemForEveryone(item)
+      ? item.owner.id
+      : undefined;
   const access = await readConversationAccessFromSql(
-    getDb(),
-    item.conversationIds,
+    app.sql.db(),
+    [...item.conversationIds, ...(ownerId ? [ownerId] : [])],
     user,
   );
+  if (ownerId && access.get(ownerId)?.canViewPrivateContent) return true;
   return item.conversationIds.some((id) => {
     const conversation = access.get(id);
     return (
@@ -357,12 +366,13 @@ export async function canUserReadInboxItem(
  * `canUserReadInboxItem`.
  */
 export async function inboxItemReaderForUserInConversation(
+  app: Pick<AppContext, "sql">,
   user: User,
   conversationId: string,
 ): Promise<InboxItemReader> {
   const reader = inboxItemReaderForUser(user);
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     user,
   );
@@ -396,6 +406,7 @@ export interface InboxItemAgentScope {
  * the Inbox, not let an agent read it into another Conversation.
  */
 export async function readInboxItemAgentScope(
+  app: Pick<AppContext, "sql">,
   context: Pick<
     ToolRuntimeContext,
     "actorIsApp" | "conversationId" | "resolveActorIdentity" | "source"
@@ -413,7 +424,11 @@ export async function readInboxItemAgentScope(
       ? context.source.automationId
       : undefined;
   const current = (
-    await readConversationAccessFromSql(getDb(), [context.conversationId], user)
+    await readConversationAccessFromSql(
+      app.sql.db(),
+      [context.conversationId],
+      user,
+    )
   ).get(context.conversationId);
   const tenant = current?.tenant;
   return {
@@ -430,95 +445,26 @@ export async function readInboxItemAgentScope(
   };
 }
 
-/**
- * Dedupe keys with this prefix belong to plugins. Only the plugin that added
- * the item, or a person, can change it. An agent cannot use the prefix.
- */
-export const PLUGIN_INBOX_ITEM_KEY_PREFIX = "plugin:";
-
-/**
- * Dedupe keys with this prefix belong to Automation alerts, which core adds
- * and closes. An agent cannot use the prefix.
- */
-export const AUTOMATION_INBOX_ITEM_KEY_PREFIX = "automation:";
-
-/**
- * Dedupe keys with this prefix belong to To-dos for a person, which core
- * adds and closes as the To-do changes (`syncTodoInboxItems`). An agent
- * cannot use the prefix.
- */
-export const TODO_INBOX_ITEM_KEY_PREFIX = "todo:";
-
-/**
- * Return the To-do that an item shows, or undefined for any other item. The
- * key is `todo:<conversationId>:<todoId>`, and a Conversation id can hold
- * colons.
- */
-export function inboxItemTodo(
-  item: Pick<InboxItem, "dedupeKey">,
-): { conversationId: string; id: number } | undefined {
-  if (!item.dedupeKey.startsWith(TODO_INBOX_ITEM_KEY_PREFIX)) return undefined;
-  const rest = item.dedupeKey.slice(TODO_INBOX_ITEM_KEY_PREFIX.length);
-  const split = rest.lastIndexOf(":");
-  const id = Number(rest.slice(split + 1));
-  if (split <= 0 || !Number.isSafeInteger(id) || id <= 0) return undefined;
-  return { conversationId: rest.slice(0, split), id };
-}
-
-/**
- * Dedupe keys with this prefix belong to reply notices, which core adds for
- * the starter of a dashboard Conversation and closes when they read the
- * reply. An agent cannot use the prefix or change the item.
- */
-export const REPLY_NOTICE_KEY_PREFIX = "reply:";
-
-const USE_ANOTHER_KEY = "Use a different key.";
-
-/**
- * The dedupe key prefixes that core and plugins own, with their owner and
- * what to do instead. The add tool's input schema rejects a key that starts
- * with one of them.
- */
-export const RESERVED_INBOX_ITEM_KEY_PREFIXES = [
-  {
-    owner: "a plugin",
-    prefix: PLUGIN_INBOX_ITEM_KEY_PREFIX,
-    instead: USE_ANOTHER_KEY,
-  },
-  {
-    owner: "an Automation alert",
-    prefix: AUTOMATION_INBOX_ITEM_KEY_PREFIX,
-    instead: USE_ANOTHER_KEY,
-  },
-  {
-    owner: "a reply notice",
-    prefix: REPLY_NOTICE_KEY_PREFIX,
-    instead: USE_ANOTHER_KEY,
-  },
-  {
-    owner: "a To-do",
-    prefix: TODO_INBOX_ITEM_KEY_PREFIX,
-    instead: `Assign a To-do to the person with ${UPDATE_TODOS_TOOL_NAME} instead.`,
-  },
-] as const;
-
-/** Return the plugin that owns a dedupe key, or undefined for an agent's key. */
-export function inboxItemPlugin(dedupeKey: string): string | undefined {
-  if (!dedupeKey.startsWith(PLUGIN_INBOX_ITEM_KEY_PREFIX)) return undefined;
-  const plugin = dedupeKey
-    .slice(PLUGIN_INBOX_ITEM_KEY_PREFIX.length)
-    .split(":", 1)[0];
-  return plugin || undefined;
+/** Return the plugin that added an item, or undefined for core. */
+export function inboxItemPlugin(
+  item: Pick<InboxItem, "subject">,
+): string | undefined {
+  return subjectKindPlugin(item.subject.kind);
 }
 
 /** Return whether the item is an Automation alert. Core takes its answer. */
-export function isAutomationAlertItem(item: Pick<InboxItem, "dedupeKey">) {
-  return item.dedupeKey.startsWith(AUTOMATION_INBOX_ITEM_KEY_PREFIX);
+export function isAutomationAlertItem(item: Pick<InboxItem, "subject">) {
+  return item.subject.kind === INBOX_SUBJECT_KINDS.automation;
 }
 
 /** Return whether a plugin added the item. Its answer goes to the plugin. */
-export function isPluginInboxItem(item: Pick<InboxItem, "dedupeKey">) {
-  return inboxItemPlugin(item.dedupeKey) !== undefined;
+export function isPluginInboxItem(item: Pick<InboxItem, "subject">) {
+  return inboxItemPlugin(item) !== undefined;
+}
+
+/** Return the subject of an agent's item: its key, or a new id. */
+export function questionSubject(id: string): InboxItemSubject {
+  return { id, kind: INBOX_SUBJECT_KINDS.question };
 }
 
 /**
@@ -527,22 +473,21 @@ export function isPluginInboxItem(item: Pick<InboxItem, "dedupeKey">) {
  * Conversation, so private content never reaches its readers. A private
  * item changes only from the Conversation or Automation that added it. An
  * agent never changes an item that a plugin added, or an item that another
- * owner kind, such as an Automation, owns, or a reply notice.
+ * owner kind, such as an Automation, owns, or a reply notice: only items
+ * of the `question` kind.
  */
 export function canAgentChangeInboxItem(
   item: InboxItem,
   scope: InboxItemAgentScope,
 ): boolean {
-  if (item.dedupeKey.startsWith(PLUGIN_INBOX_ITEM_KEY_PREFIX)) return false;
-  if (item.dedupeKey.startsWith(TODO_INBOX_ITEM_KEY_PREFIX)) return false;
-  if (item.dedupeKey.startsWith(REPLY_NOTICE_KEY_PREFIX)) return false;
+  if (item.subject.kind !== INBOX_SUBJECT_KINDS.question) return false;
   if (item.owner.kind !== "conversation") return false;
   if (!isSameTenant(item.tenant, scope.tenant)) return false;
   if (item.visibility === "public") return !scope.inPrivateConversation;
   return (
     item.owner.id === scope.reader.conversationId ||
     (scope.reader.automationId !== undefined &&
-      item.automationId === scope.reader.automationId)
+      item.addedByAutomationId === scope.reader.automationId)
   );
 }
 
@@ -552,15 +497,18 @@ export function canAgentChangeInboxItem(
  * that the item already has) always pass. A private item gets no other
  * links. A public item can get other links only to public Conversations.
  */
-export async function requireInboxItemLinks(args: {
-  allowedIds: ReadonlySet<string>;
-  conversationIds: readonly string[];
-  scope: InboxItemAgentScope;
-  tenant: ProviderTenant | undefined;
-  visibility: InboxItemVisibility;
-}): Promise<void> {
+export async function requireInboxItemLinks(
+  app: Pick<AppContext, "sql">,
+  args: {
+    allowedIds: ReadonlySet<string>;
+    conversationIds: readonly string[];
+    scope: InboxItemAgentScope;
+    tenant: ProviderTenant | undefined;
+    visibility: InboxItemVisibility;
+  },
+): Promise<void> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     args.conversationIds,
     args.scope.user,
   );
@@ -588,20 +536,26 @@ export async function requireInboxItemLinks(args: {
 }
 
 /**
- * Check who an agent assigns a private item to. It cannot go to Everyone.
+ * Check who an agent assigns a private item to. It cannot go to Everyone
+ * yet: the old visibility check stays for the release before this one
+ * (migration `20261126154025_inbox_item_owners`), and a later release lets
+ * it go to the people who can see its owner (`inboxItemForEveryoneOfOwner`).
  * Each User must be the current Actor, a Participant of one of the given
  * Conversations (the current one and, for an existing item, the one that
  * added it), or the creator of the Automation that added the item. An
  * Automation run often has no Actor and no people yet, and its creator wrote
  * the work. A public item can go to anyone.
  */
-export async function requireInboxItemAssignees(args: {
-  assignees: ResolvedAssignees;
-  automationId: string | undefined;
-  conversationIds: readonly string[];
-  scope: InboxItemAgentScope;
-  visibility: InboxItemVisibility;
-}): Promise<void> {
+export async function requireInboxItemAssignees(
+  app: Pick<AppContext, "sql">,
+  args: {
+    assignees: ResolvedAssignees;
+    automationId: string | undefined;
+    conversationIds: readonly string[];
+    scope: InboxItemAgentScope;
+    visibility: InboxItemVisibility;
+  },
+): Promise<void> {
   if (args.visibility === "public") return;
   if (args.assignees.everyone) {
     throw new ToolInputError(
@@ -609,13 +563,13 @@ export async function requireInboxItemAssignees(args: {
     );
   }
   const creatorId = args.automationId
-    ? await automationCreatorUserId(getDb(), args.automationId)
+    ? await automationCreatorUserId(app.sql.db(), args.automationId)
     : undefined;
   const others = args.assignees.userIds.filter(
     (id) => id !== args.scope.user?.id && id !== creatorId,
   );
   const inConversation = await conversationParticipantUserIds(
-    getDb(),
+    app.sql.db(),
     args.conversationIds,
     others,
   );
@@ -648,12 +602,11 @@ export function canActOnInboxItem(item: InboxItem, userId: string): boolean {
 }
 
 /**
- * Return whether a User can answer an open question. Anyone who can act on
- * it can (`canActOnInboxItem`). A public question that an agent asked in a
- * Conversation is open to anyone who can see it, such as a member of its
- * public Slack channel. A private item, a To-do, a plugin's item, and an
- * Automation alert keep the assignee rule, and so do Take and Dismiss. The
- * caller checks that the User can see the item.
+ * Return whether a User can answer or dismiss an open item. Anyone who can
+ * act on it can (`canActOnInboxItem`). A public question that an agent
+ * asked in a Conversation is open to anyone who can see it, such as a
+ * member of its public Slack channel. Other items, and Take, keep the
+ * assignee rule. The caller checks that the User can see the item.
  */
 export function canAnswerInboxItem(item: InboxItem, userId: string): boolean {
   if (canActOnInboxItem(item, userId)) return true;
@@ -663,7 +616,7 @@ export function canAnswerInboxItem(item: InboxItem, userId: string): boolean {
     item.request !== undefined &&
     item.owner.kind === "conversation" &&
     !isPluginInboxItem(item) &&
-    inboxItemTodo(item) === undefined
+    item.subject.kind !== INBOX_SUBJECT_KINDS.todo
   );
 }
 

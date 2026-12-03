@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../fixtures/conversation";
@@ -22,11 +22,15 @@ import {
   user,
 } from "../fixtures/snoozes";
 import { mswServer } from "../msw/server";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const TITLE = "Review acme entry";
 const T0 = Date.parse("2026-01-02T03:00:00Z");
 
-let app: Awaited<ReturnType<typeof createGitHubApp>>;
+let app: Awaited<ReturnType<typeof createGitHubApp>>["app"];
+let appContext: AppContext;
 let fixture: ConversationFixture;
 let tasks: ReturnType<typeof createPluginTaskQueueTestAdapter>;
 
@@ -53,10 +57,10 @@ function pullRequest(overrides: Record<string, unknown> = {}) {
 }
 
 /** Snooze the viewer's pull request item until one Event wakes it. */
-async function snoozeUntil(eventType: string) {
-  const ana = await user("ana@example.com");
-  await addPullRequestItem(ROOT, [ana], TITLE);
-  const asAna = api(fixture, ana);
+async function snoozeUntil(app: AppContext, eventType: string) {
+  const ana = await user(app, "ana@example.com");
+  await addPullRequestItem(app, ROOT, [ana], TITLE);
+  const asAna = api(app, fixture, ana);
   const snoozed = await asAna.snoozeOn({ conversationId: ROOT }, [
     { eventType, outcome: "wake" },
   ]);
@@ -67,23 +71,33 @@ async function snoozeUntil(eventType: string) {
 
 /**
  * Answer GraphQL reads of the pull request with `mergeable` at `head`: the
- * merge state patch after a push, and the card reads of a page.
+ * merge state patch after a push, and the card reads of a page. `during`
+ * runs once while the first read waits on GitHub.
  */
-function stubMergeState(mergeable: string, head: string) {
+function stubMergeState(
+  mergeable: string,
+  head: string,
+  read: { during?: () => Promise<unknown>; updatedAt?: string } = {},
+) {
   const node = {
     commits: { nodes: [] },
     headRefOid: head,
     mergeable,
-    updatedAt: new Date().toISOString(),
+    reviewRequests: { nodes: [] },
+    updatedAt: read.updatedAt ?? new Date().toISOString(),
   };
   mswServer.use(
     http.post("https://api.github.com/graphql", async ({ request }) => {
       const { operationName } = (await request.json()) as {
         operationName: string;
       };
+      const during = read.during;
+      read.during = undefined;
+      await during?.();
       const card = {
         ...node,
         additions: 1,
+        assignees: { nodes: [] },
         author: { login: "byk" },
         baseRefName: "main",
         body: "",
@@ -93,7 +107,6 @@ function stubMergeState(mergeable: string, head: string) {
         isDraft: false,
         merged: false,
         number: 1,
-        reviewRequests: { nodes: [] },
         state: "OPEN",
         title: "Add acme entry",
         url: PULL_REQUEST.url,
@@ -152,8 +165,8 @@ describe("GitHub pull request snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    fixture = await createConversationFixture();
-    await conversation(ROOT, "public");
+    fixture = await createConversationFixture(testApp());
+    await conversation(testApp(), ROOT, "public");
     stubGitHubApp();
     // Match data for an Event that a snooze wants reads the commits.
     mswServer.use(
@@ -163,13 +176,14 @@ describe("GitHub pull request snoozes", () => {
       ),
     );
     tasks = createPluginTaskQueueTestAdapter();
-    app = await createGitHubApp({ pluginTaskQueue: tasks.pluginTaskQueue });
+    ({ app, context: appContext } = await createGitHubApp({
+      pluginTaskQueue: tasks.pluginTaskQueue,
+    }));
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeConversationFixture();
   });
 
   it.each([
@@ -203,7 +217,7 @@ describe("GitHub pull request snoozes", () => {
   ])(
     "wakes a snooze when the pull request $phrase",
     async ({ eventType, payload, phrase }) => {
-      const asAna = await snoozeUntil(eventType);
+      const asAna = await snoozeUntil(appContext, eventType);
 
       await sendGitHubWebhook(app, "pull_request", payload);
 
@@ -220,12 +234,15 @@ describe("GitHub pull request snoozes", () => {
   );
 
   it("wakes a snooze when a push fixes a merge conflict that only the card showed", async () => {
-    const asAna = await snoozeUntil("pull_request.merge_conflict.resolved");
+    const asAna = await snoozeUntil(
+      appContext,
+      "pull_request.merge_conflict.resolved",
+    );
     // A dashboard page reads the card, and GitHub reports the conflict
     // there. No webhook says so.
     stubMergeState("CONFLICTING", "aaa111");
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    await linkGitHubMember(appContext);
+    const read = await viewerApi(appContext, "alice@example.com");
     expect(
       (await read(PULL_REQUEST.url)).objects.get(PULL_REQUEST.url)?.facts,
     ).toMatchObject({ mergeable: false });
@@ -234,8 +251,43 @@ describe("GitHub pull request snoozes", () => {
     expect((await asAna.inbox()).inbox).toEqual([TITLE]);
   });
 
+  it("marks no merge conflict from a card read that a newer webhook replaced", async () => {
+    const asAna = await snoozeUntil(
+      appContext,
+      "pull_request.merge_conflict.resolved",
+    );
+    // A check on a pull request with no entry reads its card. A webhook
+    // lands during that read, so the conflict in the card is older.
+    stubMergeState("CONFLICTING", "aaa111", {
+      during: () =>
+        sendGitHubWebhook(app, "pull_request", {
+          action: "edited",
+          pull_request: pullRequest({ mergeable: true }),
+        }),
+      updatedAt: new Date(T0 - 60_000).toISOString(),
+    });
+    await sendGitHubWebhook(app, "check_run", {
+      action: "completed",
+      check_run: {
+        conclusion: "success",
+        head_sha: "aaa111",
+        id: 8001,
+        pull_requests: [{ id: 1000, number: 1 }],
+        status: "completed",
+      },
+    });
+    vi.setSystemTime(Date.now() + 60_000);
+    await tasks.deliver();
+
+    await push("bbb222", "MERGEABLE");
+    expect((await asAna.inbox()).inbox).toEqual([]);
+  });
+
   it("wakes a snooze when a push fixes a merge conflict that a comment found", async () => {
-    const asAna = await snoozeUntil("pull_request.merge_conflict.resolved");
+    const asAna = await snoozeUntil(
+      appContext,
+      "pull_request.merge_conflict.resolved",
+    );
 
     await comment(false);
     expect((await asAna.inbox()).inbox).toEqual([]);
@@ -244,8 +296,54 @@ describe("GitHub pull request snoozes", () => {
     expect((await asAna.inbox()).inbox).toEqual([TITLE]);
   });
 
+  it("reads an unchanged pull request again with its saved ETag, and a 304 keeps the merge conflict it found", async () => {
+    const asAna = await snoozeUntil(
+      appContext,
+      "pull_request.merge_conflict.resolved",
+    );
+    const etag = 'W/"pull-1"';
+    const answers: number[] = [];
+    mswServer.use(
+      http.get(
+        "https://api.github.com/repos/getsentry/junior/pulls/1",
+        ({ request }) => {
+          if (request.headers.get("if-none-match") === etag) {
+            answers.push(304);
+            return new HttpResponse(null, { headers: { etag }, status: 304 });
+          }
+          answers.push(200);
+          return HttpResponse.json(
+            pullRequest({ mergeable: false, mergeable_state: "dirty" }),
+            { headers: { etag } },
+          );
+        },
+      ),
+    );
+    for (const id of [4002, 4003]) {
+      await sendGitHubWebhook(app, "issue_comment", {
+        action: "created",
+        comment: { body: "Any update?", id, user: { login: "jane" } },
+        sender: { id: 3001, login: "jane" },
+        issue: {
+          number: 1,
+          pull_request: {
+            url: "https://api.github.com/repos/getsentry/junior/pulls/1",
+          },
+        },
+      });
+    }
+    expect(answers).toEqual([200, 304]);
+    expect((await asAna.inbox()).inbox).toEqual([]);
+
+    await push("bbb222", "MERGEABLE");
+    expect((await asAna.inbox()).inbox).toEqual([TITLE]);
+  });
+
   it("wakes a snooze when a comment finds that the merge conflict is gone", async () => {
-    const asAna = await snoozeUntil("pull_request.merge_conflict.resolved");
+    const asAna = await snoozeUntil(
+      appContext,
+      "pull_request.merge_conflict.resolved",
+    );
     await sendGitHubWebhook(app, "pull_request", {
       action: "labeled",
       pull_request: pullRequest({ mergeable: false }),
@@ -261,7 +359,7 @@ describe("GitHub pull request snoozes", () => {
       action: "labeled",
       pull_request: pullRequest({ mergeable: false }),
     });
-    const asAna = await snoozeUntil("pull_request.merge_conflict");
+    const asAna = await snoozeUntil(appContext, "pull_request.merge_conflict");
     // A change on the base branch fixed it. Only a conflict waiter reads.
     await comment(true);
 
@@ -274,7 +372,10 @@ describe("GitHub pull request snoozes", () => {
   });
 
   it("does not wake a snooze on a stale merge state read", async () => {
-    const asAna = await snoozeUntil("pull_request.merge_conflict.resolved");
+    const asAna = await snoozeUntil(
+      appContext,
+      "pull_request.merge_conflict.resolved",
+    );
     await sendGitHubWebhook(app, "pull_request", {
       action: "labeled",
       pull_request: pullRequest({ mergeable: false }),
@@ -299,7 +400,7 @@ describe("GitHub pull request snoozes", () => {
 
   it("wakes a snooze when a push fixes the merge conflict, and not before", async () => {
     const eventType = "pull_request.merge_conflict.resolved";
-    const asAna = await snoozeUntil(eventType);
+    const asAna = await snoozeUntil(appContext, eventType);
 
     // A push to a pull request that had no conflict sends nothing.
     await push("bbb222", "MERGEABLE");

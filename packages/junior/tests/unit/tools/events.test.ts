@@ -1,23 +1,26 @@
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eventCatalogEntry } from "@/chat/events/catalog";
+import { listWatches } from "@/chat/events/store";
 import { planToolExposure } from "@/chat/tool-exposure";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-
-const { createSubscription } = vi.hoisted(() => ({
-  createSubscription: vi.fn(),
-}));
-
-vi.mock("@/chat/events/store", () => ({
-  createWatch: createSubscription,
-}));
 
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createSearchEventTypesTool } from "@/chat/tools/search-event-types";
 import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
+
+/** The watches that the tools stored for `conversationId`. */
+const storedWatches = (conversationId = "slack:C123:1712345.0001") =>
+  listWatches(testApp(), { conversationId });
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -25,27 +28,30 @@ const rootTurnTools = turnBehavior({
   personInput: true,
 }).tools;
 
-const context: ToolRuntimeContext = {
-  turnTools: rootTurnTools,
-  conversationId: "slack:C123:1712345.0001",
-  destination: {
-    platform: "slack",
-    teamId: "T123",
-    channelId: "C123",
-  },
-  source: createSlackSource({
-    teamId: "T123",
-    channelId: "C123",
-    threadTs: "1712345.0001",
-    visibility: "public",
-  }),
-  egress: {
-    async fetch() {
-      return new Response("ok");
+function toolContext(): ToolRuntimeContext {
+  return {
+    app: testApp(),
+    turnTools: rootTurnTools,
+    conversationId: "slack:C123:1712345.0001",
+    destination: {
+      platform: "slack",
+      teamId: "T123",
+      channelId: "C123",
     },
-  },
-  workspace: {} as ToolRuntimeContext["workspace"],
-};
+    source: createSlackSource({
+      teamId: "T123",
+      channelId: "C123",
+      threadTs: "1712345.0001",
+      visibility: "public",
+    }),
+    egress: {
+      async fetch() {
+        return new Response("ok");
+      },
+    },
+    workspace: {} as ToolRuntimeContext["workspace"],
+  };
+}
 
 const GITHUB_EVENTS = {
   github: eventCatalogEntry({
@@ -77,61 +83,44 @@ const VERCEL_EVENTS = {
 };
 
 describe("event tools", () => {
-  beforeEach(() => {
-    createSubscription.mockReset();
-    createSubscription.mockResolvedValue({
-      id: "subscription-1",
-      status: "active",
-      identifier: "getsentry/junior#1",
-      events: [
-        "pull_request.checks.failed",
-        "pull_request.review.changes_requested",
-      ],
-      expiresAtMs: 1_800_000_000_000,
-    });
-  });
-
   it("returns the inverse action after creating a resource watch", async () => {
-    const tool = createWatchEventsTool(context, GITHUB_EVENTS);
+    const tool = createWatchEventsTool(toolContext(), GITHUB_EVENTS);
 
-    await expect(
-      tool.execute!(
-        {
-          identifier: "GetSentry/Junior#1",
-          namespace: "github",
-          resource_type: "pull_request",
-          label: "GitHub PR #1",
-          events: [
-            "pull_request.checks.failed",
-            "pull_request.review.changes_requested",
-          ],
-          intent: "Report failed checks and requested changes.",
-        },
-        {},
-      ),
-    ).resolves.toMatchObject({
+    const result = await tool.execute!(
+      {
+        identifier: "GetSentry/Junior#1",
+        namespace: "github",
+        resource_type: "pull_request",
+        label: "GitHub PR #1",
+        events: [
+          "pull_request.checks.failed",
+          "pull_request.review.changes_requested",
+        ],
+        intent: "Report failed checks and requested changes.",
+      },
+      {},
+    );
+
+    const [watch, ...others] = await storedWatches();
+    expect(others).toEqual([]);
+    expect(watch).toMatchObject({ identifier: "getsentry/junior#1" });
+    expect(result).toMatchObject({
       subscription_status: "active",
-      expires_at: "2027-01-15T08:00:00.000Z",
+      expires_at: new Date(watch!.expiresAtMs).toISOString(),
       stop_watching: {
         execution_tool: "executeTool",
         execution_example: {
           tool_name: "stopWatchingResources",
-          arguments: { id: "subscription-1" },
+          arguments: { id: watch!.id },
         },
       },
     });
-    expect(createSubscription).toHaveBeenCalledWith(
-      expect.objectContaining({
-        conversationId: "slack:C123:1712345.0001",
-        identifier: "getsentry/junior#1",
-      }),
-    );
   });
 
   it("stores the current conversation id for agent child turns", async () => {
     const tool = createWatchEventsTool(
       {
-        ...context,
+        ...toolContext(),
         conversationId: "agent:deadbeefcafebabe",
       },
       GITHUB_EVENTS,
@@ -149,20 +138,18 @@ describe("event tools", () => {
       {},
     );
 
-    expect(createSubscription).toHaveBeenCalledWith(
-      expect.objectContaining({
-        conversationId: "agent:deadbeefcafebabe",
-      }),
-    );
+    await expect(storedWatches("agent:deadbeefcafebabe")).resolves.toEqual([
+      expect.objectContaining({ identifier: "getsentry/junior#1" }),
+    ]);
   });
 
   it("loads only watch creation up front among resource-watch tools", () => {
     const exposure = planToolExposure({
-      listWatches: createListWatchesTool(context),
+      listWatches: createListWatchesTool(toolContext()),
       searchEventTypes: createSearchEventTypesTool(GITHUB_EVENTS),
-      stopWatchingResources: createStopWatchingResourcesTool(context),
-      watchEvents: createWatchEventsTool(context, GITHUB_EVENTS),
-      watchTimer: createWatchTimerTool(context),
+      stopWatchingResources: createStopWatchingResourcesTool(toolContext()),
+      watchEvents: createWatchEventsTool(toolContext(), GITHUB_EVENTS),
+      watchTimer: createWatchTimerTool(toolContext()),
     });
 
     expect(exposure.directTools).toHaveProperty("watchEvents");
@@ -230,11 +217,11 @@ describe("event tools", () => {
         },
       ],
     });
-    expect(createSubscription).not.toHaveBeenCalled();
+    await expect(storedWatches()).resolves.toEqual([]);
   });
 
   it("exposes active plugin namespaces as an enum", () => {
-    const tool = createWatchEventsTool(context, {
+    const tool = createWatchEventsTool(toolContext(), {
       ...VERCEL_EVENTS,
       ...GITHUB_EVENTS,
     });
@@ -257,7 +244,7 @@ describe("event tools", () => {
   });
 
   it("rejects events unsupported by the selected resource type", async () => {
-    const tool = createWatchEventsTool(context, {
+    const tool = createWatchEventsTool(toolContext(), {
       github: eventCatalogEntry({
         resourceTypes: [
           { type: "issue", supportedEvents: ["issue.closed"] },
@@ -288,11 +275,11 @@ describe("event tools", () => {
     ).rejects.toThrow(
       /github issue watch cannot be created\. "pull_request\.merged" is not an event/,
     );
-    expect(createSubscription).not.toHaveBeenCalled();
+    await expect(storedWatches()).resolves.toEqual([]);
   });
 
   it("rejects a watch duration over 30 days instead of shortening it", async () => {
-    const tool = createWatchEventsTool(context, GITHUB_EVENTS);
+    const tool = createWatchEventsTool(toolContext(), GITHUB_EVENTS);
 
     await expect(
       tool.execute!(
@@ -308,6 +295,6 @@ describe("event tools", () => {
         {},
       ),
     ).rejects.toThrow("Watches cannot exceed 30 days");
-    expect(createSubscription).not.toHaveBeenCalled();
+    await expect(storedWatches()).resolves.toEqual([]);
   });
 });

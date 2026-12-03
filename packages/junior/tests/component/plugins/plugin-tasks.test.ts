@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   createLocalSource,
@@ -5,12 +6,15 @@ import {
   defineJuniorPlugin,
   type PluginRunContext,
 } from "@sentry/junior-plugin-api";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createTestAppContext } from "../../fixtures/app-context";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import type { ConversationMessage } from "@/chat/state/conversation";
+import { useDatabase } from "../../fixtures/sql";
 
-const ORIGINAL_ENV = { ...process.env };
+useDatabase();
+
 const conversationId = "local:test:plugin-tasks";
 const sessionId = "task-session-1";
 const destination = {
@@ -63,13 +67,16 @@ class PluginTaskQueueTestAdapter {
   }
 }
 
-async function recordCompletedSession(args: {
-  conversationId: string;
-  sessionId: string;
-}): Promise<void> {
+async function recordCompletedSession(
+  app: AppContext,
+  args: {
+    conversationId: string;
+    sessionId: string;
+  },
+): Promise<void> {
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord({
+  await upsertTurnRecord(app, {
     conversationId: args.conversationId,
     destination: {
       ...destination,
@@ -105,6 +112,7 @@ async function recordCompletedSession(args: {
  * legacy `conversation.messages` thread-state field is no longer persisted.
  */
 async function seedVisibleMessages(
+  app: AppContext,
   conversationId: string,
   messages: ConversationMessage[],
 ): Promise<void> {
@@ -114,26 +122,11 @@ async function seedVisibleMessages(
     await import("@/chat/conversations/messages");
   const conversation = coerceThreadConversationState({});
   conversation.messages.push(...messages);
-  await persistConversationMessages({ conversation, conversationId });
+  await persistConversationMessages(app, {
+    conversation,
+    conversationId,
+  });
 }
-
-beforeEach(async () => {
-  process.env = {
-    ...ORIGINAL_ENV,
-    JUNIOR_STATE_ADAPTER: "memory",
-  };
-  vi.resetModules();
-});
-
-afterEach(async () => {
-  const { setPlugins } = await import("@/chat/plugins/hooks/registry");
-  const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-  setPlugins([]);
-  await disconnectStateAdapter();
-  vi.useRealTimers();
-  vi.resetModules();
-  process.env = { ...ORIGINAL_ENV };
-});
 
 describe("plugin background tasks", () => {
   it("schedules and runs session.completed tasks from durable session records", async () => {
@@ -148,29 +141,29 @@ describe("plugin background tasks", () => {
     const runActor = { name: "plugin", platform: "system" } as const;
     const queue = new PluginTaskQueueTestAdapter();
     const loadedRuns: PluginRunContext[] = [];
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-demo",
-          displayName: "Task Demo",
-          description: "Task demo",
-        },
-        tasks: {
-          processSession: {
-            async run(ctx) {
-              loadedRuns.push(await ctx.run.load());
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-demo",
+            displayName: "Task Demo",
+            description: "Task demo",
+          },
+          tasks: {
+            processSession: {
+              async run(ctx) {
+                loadedRuns.push(await ctx.run.load());
+              },
             },
           },
-        },
-      }),
-    ]);
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+        }),
+      ],
+    });
+    await builtApp.stores.conversations.recordActivity({
       conversationId: runConversationId,
       destination: runDestination,
       source: "internal",
@@ -212,13 +205,13 @@ describe("plugin background tasks", () => {
     ]);
     // The first two messages are an earlier Turn.
     const { commitMessages } = await import("@/chat/conversations/projection");
-    await commitMessages({
+    await commitMessages(builtApp, {
       conversationId: runConversationId,
       messages: piMessages.slice(0, 2),
     });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(runConversationId, runSessionId);
-    await upsertTurnRecord({
+    await recordTurnStart(builtApp, runConversationId, runSessionId);
+    await upsertTurnRecord(builtApp, {
       conversationId: runConversationId,
       destination: runDestination,
       piMessages,
@@ -229,9 +222,12 @@ describe("plugin background tasks", () => {
       state: "completed",
       surface: "internal",
     });
-    expect(await getTurnRecord(runConversationId, runSessionId)).toBeDefined();
+    expect(
+      await getTurnRecord(builtApp, runConversationId, runSessionId),
+    ).toBeDefined();
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
@@ -246,7 +242,7 @@ describe("plugin background tasks", () => {
       "junior",
     ]);
 
-    await processPluginTask(messages[0]!);
+    await processPluginTask(messages[0]!, { app: builtApp });
 
     expect(loadedRuns).toEqual([
       expect.objectContaining({
@@ -291,27 +287,28 @@ describe("plugin background tasks", () => {
     const runSource = createLocalSource(runConversationId);
     const queue = new PluginTaskQueueTestAdapter();
     const loadedRuns: PluginRunContext[] = [];
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-embedded-demo",
-          displayName: "Task Embedded Demo",
-          description: "Task embedded demo",
-        },
-        tasks: {
-          processSession: {
-            async run(ctx) {
-              loadedRuns.push(await ctx.run.load());
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-embedded-demo",
+            displayName: "Task Embedded Demo",
+            description: "Task embedded demo",
+          },
+          tasks: {
+            processSession: {
+              async run(ctx) {
+                loadedRuns.push(await ctx.run.load());
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ],
+    });
 
     // The live runtime embeds prior-thread context (here Bob's verbatim
     // message) in the same user-turn text that carries the current
@@ -330,8 +327,8 @@ describe("plugin background tasks", () => {
     ].join("\n");
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(runConversationId, runSessionId);
-    await upsertTurnRecord({
+    await recordTurnStart(builtApp, runConversationId, runSessionId);
+    await upsertTurnRecord(builtApp, {
       conversationId: runConversationId,
       destination: { ...destination, conversationId: runConversationId },
       piMessages: testPiMessages([
@@ -355,10 +352,13 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: builtApp,
+    });
 
     const transcript = loadedRuns[0]!.transcript;
     const instructionEntries = transcript.filter(
@@ -404,37 +404,37 @@ describe("plugin background tasks", () => {
     const source = { kind: "scheduled_automation" } as const;
     const loadedRuns: PluginRunContext[] = [];
     const queue = new PluginTaskQueueTestAdapter();
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-context-demo",
-          displayName: "Task Context Demo",
-          description: "Task context demo",
-        },
-        tasks: {
-          processSession: {
-            async run(ctx) {
-              loadedRuns.push(await ctx.run.load());
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-context-demo",
+            displayName: "Task Context Demo",
+            description: "Task context demo",
+          },
+          tasks: {
+            processSession: {
+              async run(ctx) {
+                loadedRuns.push(await ctx.run.load());
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ],
+    });
 
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await builtApp.stores.conversations.recordActivity({
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",
       visibility: "public",
     });
 
-    await seedVisibleMessages(slackConversationId, [
+    await seedVisibleMessages(builtApp, slackConversationId, [
       {
         id: "m-bob",
         role: "user",
@@ -452,8 +452,8 @@ describe("plugin background tasks", () => {
     ]);
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(slackConversationId, slackSessionId);
-    await upsertTurnRecord({
+    await recordTurnStart(builtApp, slackConversationId, slackSessionId);
+    await upsertTurnRecord(builtApp, {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
@@ -469,10 +469,13 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: builtApp,
+    });
 
     expect(loadedRuns[0]!.locationId).toEqual(expect.any(String));
     const transcript = loadedRuns[0]!.transcript;
@@ -525,30 +528,30 @@ describe("plugin background tasks", () => {
     });
     const loadedRuns: PluginRunContext[] = [];
     const queue = new PluginTaskQueueTestAdapter();
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-context-window-demo",
-          displayName: "Task Context Window Demo",
-          description: "Task context window demo",
-        },
-        tasks: {
-          processSession: {
-            async run(ctx) {
-              loadedRuns.push(await ctx.run.load());
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-context-window-demo",
+            displayName: "Task Context Window Demo",
+            description: "Task context window demo",
+          },
+          tasks: {
+            processSession: {
+              async run(ctx) {
+                loadedRuns.push(await ctx.run.load());
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ],
+    });
 
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await builtApp.stores.conversations.recordActivity({
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       source: "slack",
@@ -557,8 +560,8 @@ describe("plugin background tasks", () => {
 
     vi.useFakeTimers({ now: completionMs });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(slackConversationId, slackSessionId);
-    await upsertTurnRecord({
+    await recordTurnStart(builtApp, slackConversationId, slackSessionId);
+    await upsertTurnRecord(builtApp, {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
@@ -573,11 +576,11 @@ describe("plugin background tasks", () => {
       surface: "slack",
     });
     expect(
-      await getTurnRecord(slackConversationId, slackSessionId),
+      await getTurnRecord(builtApp, slackConversationId, slackSessionId),
     ).toMatchObject({ updatedAtMs: completionMs });
 
     vi.setSystemTime(completionMs + 10_000);
-    await seedVisibleMessages(slackConversationId, [
+    await seedVisibleMessages(builtApp, slackConversationId, [
       {
         id: "m-before-completion",
         role: "user",
@@ -597,10 +600,13 @@ describe("plugin background tasks", () => {
     ]);
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: builtApp,
+    });
 
     const transcript = loadedRuns[0]!.transcript;
     expect(transcript).toContainEqual({
@@ -629,31 +635,32 @@ describe("plugin background tasks", () => {
     const runSource = createLocalSource(runConversationId);
     const loadedRuns: PluginRunContext[] = [];
     const queue = new PluginTaskQueueTestAdapter();
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-actorless-demo",
-          displayName: "Task Actorless Demo",
-          description: "Task actorless demo",
-        },
-        tasks: {
-          processSession: {
-            async run(ctx) {
-              loadedRuns.push(await ctx.run.load());
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-actorless-demo",
+            displayName: "Task Actorless Demo",
+            description: "Task actorless demo",
+          },
+          tasks: {
+            processSession: {
+              async run(ctx) {
+                loadedRuns.push(await ctx.run.load());
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ],
+    });
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(runConversationId, runSessionId);
-    await upsertTurnRecord({
+    await recordTurnStart(builtApp, runConversationId, runSessionId);
+    await upsertTurnRecord(builtApp, {
       conversationId: runConversationId,
       destination: { ...destination, conversationId: runConversationId },
       piMessages: testPiMessages([
@@ -668,10 +675,13 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: builtApp,
+    });
 
     expect(loadedRuns).toHaveLength(1);
     expect(loadedRuns[0]).not.toHaveProperty("actor");
@@ -705,7 +715,6 @@ describe("plugin background tasks", () => {
     const source = { kind: "scheduled_automation" } as const;
     const loadedRuns: PluginRunContext[] = [];
     const queue = new PluginTaskQueueTestAdapter();
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
@@ -714,32 +723,33 @@ describe("plugin background tasks", () => {
       await import("@/chat/runtime/thread-state");
     const { coerceThreadConversationState } =
       await import("@/chat/state/conversation");
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-private-demo",
-          displayName: "Task Private Demo",
-          description: "Task private demo",
-        },
-        tasks: {
-          processSession: {
-            async run(ctx) {
-              loadedRuns.push(await ctx.run.load());
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-private-demo",
+            displayName: "Task Private Demo",
+            description: "Task private demo",
+          },
+          tasks: {
+            processSession: {
+              async run(ctx) {
+                loadedRuns.push(await ctx.run.load());
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ],
+    });
 
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await builtApp.stores.conversations.recordActivity({
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",
       visibility: "private",
     });
 
-    await persistThreadStateById(slackConversationId, {
+    await persistThreadStateById(builtApp, slackConversationId, {
       conversation: coerceThreadConversationState({
         conversation: {
           messages: [
@@ -756,8 +766,8 @@ describe("plugin background tasks", () => {
     });
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(slackConversationId, slackSessionId);
-    await upsertTurnRecord({
+    await recordTurnStart(builtApp, slackConversationId, slackSessionId);
+    await upsertTurnRecord(builtApp, {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
@@ -773,10 +783,13 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: builtApp,
+    });
 
     const transcript = loadedRuns[0]!.transcript;
     expect(
@@ -795,81 +808,85 @@ describe("plugin background tasks", () => {
   });
 
   it("lets task failures bubble to the queue retry boundary", async () => {
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const queue = new PluginTaskQueueTestAdapter();
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-failure-demo",
-          displayName: "Task Failure Demo",
-          description: "Task failure demo",
-        },
-        tasks: {
-          processSession: {
-            run() {
-              throw new Error("task failure marker");
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-failure-demo",
+            displayName: "Task Failure Demo",
+            description: "Task failure demo",
+          },
+          tasks: {
+            processSession: {
+              run() {
+                throw new Error("task failure marker");
+              },
             },
           },
-        },
-      }),
-    ]);
-    await recordCompletedSession({
+        }),
+      ],
+    });
+    await recordCompletedSession(builtApp, {
       conversationId: "local:test:failure",
       sessionId: "turn-1",
     });
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: "local:test:failure", sessionId: "turn-1" },
       (message) => queue.send(message),
     );
     const [message] = queue.queuedMessages();
 
-    await expect(processPluginTask(message!)).rejects.toThrow(
-      "task failure marker",
-    );
+    await expect(
+      processPluginTask(message!, { app: builtApp }),
+    ).rejects.toThrow("task failure marker");
   });
 
   it("attempts every plugin task send when one enqueue fails", async () => {
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const attempted: PluginTaskQueueMessage[] = [];
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-send-failure-demo",
-          displayName: "Task Send Failure Demo",
-          description: "Task send failure demo",
-        },
-        tasks: {
-          processSession: {
-            run() {},
+    const app = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-send-failure-demo",
+            displayName: "Task Send Failure Demo",
+            description: "Task send failure demo",
           },
-        },
-      }),
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-send-success-demo",
-          displayName: "Task Send Success Demo",
-          description: "Task send success demo",
-        },
-        tasks: {
-          processSession: {
-            run() {},
+          tasks: {
+            processSession: {
+              run() {},
+            },
           },
-        },
-      }),
-    ]);
+        }),
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-send-success-demo",
+            displayName: "Task Send Success Demo",
+            description: "Task send success demo",
+          },
+          tasks: {
+            processSession: {
+              run() {},
+            },
+          },
+        }),
+      ],
+    });
 
-    await recordCompletedSession({
+    await recordCompletedSession(app, {
       conversationId: "local:test:send-failure",
       sessionId: "turn-1",
     });
 
     await expect(
       scheduleSessionCompletedPluginTasks(
+        app,
         { conversationId: "local:test:send-failure", sessionId: "turn-1" },
         async (message) => {
           attempted.push(message);
@@ -890,37 +907,41 @@ describe("plugin background tasks", () => {
   });
 
   it("rejects task messages for unregistered plugin tasks", async () => {
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const queue = new PluginTaskQueueTestAdapter();
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "task-registration-demo",
-          displayName: "Task Registration Demo",
-          description: "Task registration demo",
-        },
-        tasks: {
-          processSession: {
-            run() {},
+    const builtApp = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "task-registration-demo",
+            displayName: "Task Registration Demo",
+            description: "Task registration demo",
           },
-        },
-      }),
-    ]);
-    await recordCompletedSession({
+          tasks: {
+            processSession: {
+              run() {},
+            },
+          },
+        }),
+      ],
+    });
+    await recordCompletedSession(builtApp, {
       conversationId: "local:test:missing",
       sessionId: "turn-1",
     });
 
     await scheduleSessionCompletedPluginTasks(
+      builtApp,
       { conversationId: "local:test:missing", sessionId: "turn-1" },
       (message) => queue.send(message),
     );
     const [message] = queue.queuedMessages();
-    setPlugins([]);
+    const secondApp = createTestAppContext({ plugins: [] });
 
-    await expect(processPluginTask(message!)).rejects.toThrow(
+    await expect(
+      processPluginTask(message!, { app: secondApp }),
+    ).rejects.toThrow(
       'Plugin task "task-registration-demo.processSession" is not registered',
     );
   });

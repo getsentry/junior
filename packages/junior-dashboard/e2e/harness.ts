@@ -4,17 +4,30 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Page, Request as PageRequest, Route } from "@playwright/test";
 import { NOW, NOW_MS } from "../src/mock-reporting/fixtures";
 import { mockSearchRows } from "./search-fixture";
 import type * as DashboardApp from "../src/app";
+import type * as Junior from "@sentry/junior";
+import type * as JuniorInstrumentation from "@sentry/junior/instrumentation";
 
 // The built dashboard. A plain string keeps the type check from needing a
 // build; `DashboardApp` gives it the source's types.
 const BUILT_APP = "../dist/app.js";
+// The built Junior package that the built dashboard imports. tsconfig paths
+// map `@sentry/junior` to source, which is a different module instance.
+const builtAppRequire = createRequire(new URL(BUILT_APP, import.meta.url));
+const BUILT_JUNIOR = pathToFileURL(
+  builtAppRequire.resolve("@sentry/junior"),
+).href;
+const BUILT_INSTRUMENTATION = pathToFileURL(
+  builtAppRequire.resolve("@sentry/junior/instrumentation"),
+).href;
 
 /**
  * Add the mailbox that a first detail read asks for, so a mocked detail report
@@ -358,9 +371,18 @@ export async function startDashboardE2eServer(
   process.env["DATABASE_URL"] ??= "postgres://localhost/junior-dashboard-e2e";
   process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
     "e2e:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
+  // The real Junior API routes that the mocks do not replace read the app
+  // context, so build one the way an app does.
+  const { initSentry }: typeof JuniorInstrumentation = await import(
+    BUILT_INSTRUMENTATION
+  );
+  initSentry();
+  const { createApp }: typeof Junior = await import(BUILT_JUNIOR);
+  const { context } = await createApp({ allowedDomains: ["example.com"] });
   const { createDashboardApp }: typeof DashboardApp = await import(BUILT_APP);
   const app = createDashboardApp({
     agentName: "Junior",
+    app: context,
     allowedDomains: ["example.com"],
     auth: {
       async getSession() {
@@ -409,13 +431,15 @@ export async function startDashboardE2eServer(
 
   return {
     baseURL,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
+    close: async () => {
+      await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         // The page is still open and keeps reusing keep-alive connections.
         // Without this, close waits on them until the test times out.
         server.closeAllConnections();
-      }),
+      });
+      await context.close();
+    },
   };
 }
 

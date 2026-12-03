@@ -1,12 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import type { StateAdapter } from "chat";
-import { getChatConfig } from "@/chat/config";
 import { logWarn, withLogContext, withSpan } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import {
-  getQueueProvider,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/chat/queue/provider";
 import type { ConversationStore } from "@/chat/conversations/store";
 import {
   conversationQueueMessageSchema,
@@ -15,8 +11,10 @@ import {
   type ConversationQueueMessage,
   type ConversationWorkQueue,
 } from "./queue";
-import { resolveConversationWorkQueueTopic } from "@/chat/queue/topics";
-import { getVercelConversationWorkQueue } from "./vercel-queue";
+import {
+  createVercelConversationWorkQueue,
+  resolveConversationWorkTopic,
+} from "./vercel-queue";
 import {
   processConversationWork,
   type ConversationWorkProcessResult,
@@ -39,7 +37,6 @@ export interface ProcessConversationQueueMessageOptions {
   queue?: ConversationWorkQueue;
   run(context: ConversationWorkerContext): Promise<ConversationWorkerResult>;
   softYieldAfterMs?: number | undefined;
-  state?: StateAdapter | undefined;
   /** Keep background work started by a turn, such as titles, alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
@@ -62,7 +59,8 @@ function parseConversationQueueMessage(
 
 /** Resolve queue visibility so redelivery waits past the host timeout boundary. */
 export function resolveConversationWorkVisibilityTimeoutSeconds(
-  functionMaxDurationSeconds = getChatConfig().functionMaxDurationSeconds,
+  app: Pick<AppContext, "config">,
+  functionMaxDurationSeconds = app.config.functionMaxDurationSeconds,
 ): number {
   return (
     functionMaxDurationSeconds +
@@ -80,13 +78,14 @@ type QueueTelemetryMetadata = Pick<
  * messaging system and destination so the inherited Slack values do not win.
  */
 function queueProcessAttributes(
+  app: Pick<AppContext, "config" | "queue">,
   metadata: QueueTelemetryMetadata | undefined,
   nowMs: number,
 ): Record<string, unknown> {
   return {
     "messaging.destination.name":
-      metadata?.topicName ?? resolveConversationWorkQueueTopic(),
-    "messaging.system": getQueueProvider().messagingSystem,
+      metadata?.topicName ?? resolveConversationWorkTopic(app),
+    "messaging.system": app.queue.messagingSystem,
     ...(metadata && {
       "messaging.message.id": metadata.messageId,
       "messaging.message.receive.latency": nowMs - metadata.createdAt.getTime(),
@@ -100,6 +99,17 @@ function queueProcessAttributes(
  * Pass the queue metadata to record time in queue and retries on the span.
  */
 export async function processConversationQueueMessage(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   message: unknown,
   options: ProcessConversationQueueMessageOptions,
   metadata?: QueueTelemetryMetadata,
@@ -112,16 +122,16 @@ export async function processConversationQueueMessage(
       { conversationId: parsed.conversationId },
       async (setSpanAttributes) => {
         try {
-          const result = await processConversationWork(parsed, {
+          const result = await processConversationWork(app, parsed, {
             beforeWorkStops: options.beforeWorkStops,
             checkInIntervalMs: options.checkInIntervalMs,
             conversationStore: options.conversationStore,
             getSlackAdapter: options.getSlackAdapter,
             nowMs: options.nowMs,
-            queue: options.queue ?? getVercelConversationWorkQueue(),
+            queue: options.queue ?? createVercelConversationWorkQueue(app),
             run: options.run,
             softYieldAfterMs: options.softYieldAfterMs,
-            state: options.state,
+            state: app.state,
           });
           setSpanAttributes({ "app.worker.outcome": result.status });
           return result;
@@ -132,11 +142,13 @@ export async function processConversationQueueMessage(
           throw error;
         }
       },
-      queueProcessAttributes(metadata, options.nowMs?.() ?? Date.now()),
+      queueProcessAttributes(app, metadata, options.nowMs?.() ?? Date.now()),
     );
   } finally {
     // Turns start title work in the background. The worker owns it.
-    options.waitUntil?.(settleConversationTitleWork(parsed.conversationId));
+    options.waitUntil?.(
+      settleConversationTitleWork(app, parsed.conversationId),
+    );
   }
 }
 
@@ -146,16 +158,27 @@ export async function processConversationQueueMessage(
  * and permanent rejection rules apply; signature checks do not.
  */
 export async function consumeConversationQueueMessage(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   message: ConversationQueueMessage,
   options: VercelConversationWorkCallbackOptions & { messageId: string },
 ): Promise<void> {
   const nowMs = Date.now();
-  await conversationWorkCallback(options).consume(message, {
+  await conversationWorkCallback(app, options).consume(message, {
     consumerGroup: "in_process",
     createdAt: new Date(nowMs),
     deliveryCount: 1,
     messageId: options.messageId,
-    topicName: resolveConversationWorkQueueTopic(options),
+    topicName: resolveConversationWorkTopic(app, options.topic),
   });
 }
 
@@ -179,9 +202,20 @@ function logConversationQueueMessageRejected(
 }
 
 function conversationWorkCallback(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   options: VercelConversationWorkCallbackOptions,
 ) {
-  return queueCallback<ConversationQueueMessage>({
+  return queueCallback<ConversationQueueMessage>(app, {
     // Conversation work stores and limits failed attempts in durable state.
     maxDeliveries: null,
     onRejected: logConversationQueueMessageRejected,
@@ -189,7 +223,7 @@ function conversationWorkCallback(
       isConversationQueueMessageRejectedError(error) ? error.reason : undefined,
     // Kill switch must ack before sign checks so a missing secret cannot retry.
     skip: (metadata) => {
-      if (getChatConfig().conversationWorkEnabled) {
+      if (app.config.conversationWorkEnabled) {
         return false;
       }
       logWarn("conversation.work.processing.disabled", {
@@ -201,18 +235,29 @@ function conversationWorkCallback(
       return true;
     },
     run: async (message, metadata) => {
-      await processConversationQueueMessage(message, options, metadata);
+      await processConversationQueueMessage(app, message, options, metadata);
     },
-    verify: verifyConversationQueueMessage,
+    verify: (value) => verifyConversationQueueMessage(app, value),
     visibilityTimeoutSeconds:
       options.visibilityTimeoutSeconds ??
-      resolveConversationWorkVisibilityTimeoutSeconds(),
+      resolveConversationWorkVisibilityTimeoutSeconds(app),
   });
 }
 
 /** Create the Vercel Queue push callback for conversation work nudges. */
 export function createVercelConversationWorkCallback(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   options: VercelConversationWorkCallbackOptions,
 ): (request: Request) => Promise<Response> {
-  return conversationWorkCallback(options).create();
+  return conversationWorkCallback(app, options).create();
 }

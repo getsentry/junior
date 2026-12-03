@@ -1,6 +1,12 @@
 import type { Attachment } from "chat";
-import { describe, expect, it } from "vitest";
-import { createJuniorRuntimeServices } from "@/chat/app/services";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createJuniorRuntimeServices,
+  type JuniorRuntimeServices,
+} from "@/chat/app/services";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function textFile(name: string, fetchData?: () => Promise<Buffer>): Attachment {
   return {
@@ -13,8 +19,12 @@ function textFile(name: string, fetchData?: () => Promise<Buffer>): Attachment {
 
 describe("resolveUserAttachments", () => {
   // No file is an image, so the service has no work for the vision model.
-  const { resolveUserAttachments } =
-    createJuniorRuntimeServices().visionContext;
+  let resolveUserAttachments: JuniorRuntimeServices["visionContext"]["resolveUserAttachments"];
+  beforeEach(() => {
+    resolveUserAttachments =
+      createJuniorRuntimeServices(testApp()).visionContext
+        .resolveUserAttachments;
+  });
 
   it("gives every file a note and never inlines file bytes", async () => {
     const attachments = await resolveUserAttachments(

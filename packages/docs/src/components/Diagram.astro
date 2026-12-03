@@ -1,0 +1,161 @@
+---
+/**
+ * A diagram drawn from Mermaid source: flow charts with branches, sequence
+ * diagrams, and state machines. Mermaid loads only on pages that use it.
+ * Until it draws, and for readers without JavaScript, the source shows.
+ * A node with the class `needs-input` or `failed` gets that status color.
+ */
+interface Props {
+  /** Names the diagram for screen readers, such as "How a turn runs". */
+  label: string;
+  /** Mermaid source, such as `flowchart LR\n  A --> B`. */
+  code: string;
+  caption?: string;
+}
+
+const { label, code, caption } = Astro.props;
+---
+
+<figure class="jr-diagram not-content">
+  <div class="jr-diagram__frame" data-diagram data-label={label}>
+    <pre class="jr-diagram__source">{code}</pre>
+    <div class="jr-diagram__drawing"></div>
+  </div>
+  {caption && <figcaption class="jr-diagram__caption">{caption}</figcaption>}
+</figure>
+
+<script>
+  import type { MermaidConfig } from "mermaid";
+
+  /** Mermaid needs literal colors, so this reads them from the theme. */
+  function themeVariables(): MermaidConfig["themeVariables"] {
+    const root = getComputedStyle(document.documentElement);
+    const token = (name: string) => root.getPropertyValue(name).trim();
+    const canvas = token("--ve-bg");
+    const panel = token("--ve-surface");
+    const text = token("--ve-text");
+    const line = token("--ve-line");
+    return {
+      background: canvas,
+      fontFamily: getComputedStyle(document.body).fontFamily,
+      fontSize: "14px",
+      textColor: text,
+      primaryColor: panel,
+      primaryTextColor: text,
+      primaryBorderColor: token("--ve-line-strong"),
+      secondaryColor: panel,
+      tertiaryColor: canvas,
+      lineColor: token("--ve-text-tertiary"),
+      edgeLabelBackground: canvas,
+      clusterBkg: panel,
+      clusterBorder: line,
+      noteBkgColor: panel,
+      noteTextColor: text,
+      noteBorderColor: line,
+    };
+  }
+
+  const frames = [...document.querySelectorAll<HTMLElement>("[data-diagram]")];
+
+  async function draw() {
+    const { default: mermaid } = await import("mermaid");
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "base",
+      look: "classic",
+      themeVariables: themeVariables(),
+    });
+    for (const [index, frame] of frames.entries()) {
+      const label = frame.dataset.label ?? "Diagram";
+      const source = frame.querySelector("pre");
+      const drawing = frame.querySelector<HTMLElement>(".jr-diagram__drawing");
+      if (!source || !drawing) continue;
+      try {
+        // Mermaid renders one diagram at a time; parallel renders collide.
+        // oxlint-disable-next-line no-await-in-loop
+        const { svg } = await mermaid.render(`jr-diagram-${index}`, source.textContent ?? "");
+        // Mermaid's "strict" security level sanitizes the SVG.
+        drawing.innerHTML = svg;
+        source.hidden = true;
+        const image = drawing.querySelector("svg");
+        image?.setAttribute("role", "img");
+        image?.setAttribute("aria-label", label);
+        // Draw at Mermaid's own size so labels stay at body size. A wide
+        // diagram scrolls sideways instead of shrinking.
+        const width = image?.viewBox.baseVal.width;
+        if (image && width) image.style.width = `${Math.ceil(width)}px`;
+        if (frame.scrollWidth > frame.clientWidth) frame.tabIndex = 0;
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        console.error(`Diagram "${label}" failed to render: ${message}`);
+      }
+    }
+  }
+
+  if (frames.length > 0) {
+    void draw();
+    // Redraw with the new colors when the theme changes.
+    new MutationObserver(() => void draw()).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+  }
+</script>
+
+<style>
+  .jr-diagram {
+    display: grid;
+    gap: 0.5rem;
+    margin-block: 1.5rem;
+  }
+
+  .jr-diagram__frame {
+    display: grid;
+    justify-content: safe center;
+    padding: 1.25rem 0.75rem;
+    overflow-x: auto;
+    background: var(--ve-bg);
+    border: 1px solid var(--ve-line);
+    border-radius: 8px;
+  }
+
+  .jr-diagram__frame:focus-visible {
+    outline: 2px solid var(--jr-accent);
+    outline-offset: 2px;
+  }
+
+  .jr-diagram__drawing :global(svg) {
+    max-width: none !important;
+    height: auto;
+  }
+
+  .jr-diagram__drawing :global(svg rect) {
+    rx: 6px;
+    ry: 6px;
+  }
+
+  .jr-diagram__drawing :global(.node.needs-input > *) {
+    stroke: var(--jr-status-needs-input) !important;
+  }
+
+  .jr-diagram__drawing :global(.node.failed > *) {
+    stroke: var(--jr-status-failed) !important;
+  }
+
+  .jr-diagram__source {
+    margin: 0;
+    font-size: var(--sl-text-sm);
+    color: var(--ve-text-secondary);
+    white-space: pre;
+  }
+
+  .jr-diagram__source[hidden] {
+    display: none;
+  }
+
+  .jr-diagram__caption {
+    font-size: var(--sl-text-xs);
+    color: var(--ve-text-tertiary);
+  }
+</style>

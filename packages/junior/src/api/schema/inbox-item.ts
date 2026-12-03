@@ -1,13 +1,22 @@
 import * as z from "zod";
-import { objectTypeSchema } from "@sentry/junior-plugin-api";
-import { inboxItemRequestSchema } from "@/chat/inbox-items/evidence";
+import {
+  PLUGIN_INBOX_ACTION_ICONS,
+  objectTypeSchema,
+  ownedObjectAnnotationSchema,
+} from "@sentry/junior-plugin-api";
+import {
+  inboxItemNoticeRequestSchema,
+  inboxItemRequestSchema,
+} from "@/chat/inbox-items/request";
 import { actorIdentitySchema } from "./conversation";
 import {
   inboxSnoozeResourceSchema,
   inboxSnoozeWakeSchema,
+  inboxViewerSnoozeSchema,
 } from "./inbox-snooze";
 
-const answerSchema = z
+/** The answer that a person gave to a question. */
+export const inboxItemAnswerSchema = z
   .object({
     other: z.string().max(4000).optional(),
     requestId: z.string().min(1),
@@ -15,7 +24,8 @@ const answerSchema = z
   })
   .strict();
 
-const personSchema = z
+/** A person that an Inbox item or a question names. */
+export const personSchema = z
   .object({
     /** Junior API path of the profile photo. */
     avatarUrl: z.string().min(1).optional(),
@@ -35,22 +45,25 @@ export const inboxItemSchema = z
     addedByLabel: z.string().min(1).optional(),
     /** Turn that added the item. Unset for a plugin item. */
     addedByTurnId: z.string().min(1).optional(),
-    answer: answerSchema.optional(),
+    answer: inboxItemAnswerSchema.optional(),
+    /** Who answered. Unset when no known person did. */
+    answeredBy: personSchema.optional(),
     /** True for an item for Everyone, also one with no assignees. */
     assignedToEveryone: z.boolean(),
     assignees: z.array(personSchema),
     automationId: z.string().min(1).optional(),
     body: z.string(),
-    /** True when the viewer can take, submit, dismiss, or mark it done. */
+    /** True when the item is for the viewer: theirs, or for Everyone. */
     canAct: z.boolean(),
     /**
-     * True when the viewer can answer the open question. A public question
-     * takes an answer from anyone who can see it, also when `canAct` is
-     * false.
+     * True when the viewer can answer or dismiss the open item. Anyone who
+     * can see a public question can, also when `canAct` is false.
      */
     canAnswer: z.boolean(),
-    /** True when the viewer can act and is not already the only assignee. */
+    /** True when `canAct` and the viewer is not already the only assignee. */
     canTake: z.boolean(),
+    /** The label of the kind action that closed it, such as Resume. */
+    closeAction: z.string().min(1).optional(),
     closeReason: z.string().min(1).optional(),
     closedAt: z.string().datetime().optional(),
     /** Unset for an open item, or when an agent closed it. */
@@ -61,7 +74,7 @@ export const inboxItemSchema = z
      * Set when the viewer snoozed the open item, and the snooze has not
      * woken. It stays open for the other people it is for.
      */
-    snoozedByViewer: z.literal(true).optional(),
+    snoozedByViewer: inboxViewerSnoozeSchema.optional(),
     id: z.string().min(1),
     kind: z.enum(["notice", "action"]),
     /** People that the title, body, and question mention. */
@@ -98,22 +111,63 @@ export const inboxItemSchema = z
       .strict()
       .optional(),
     /**
-     * Set on the reply notice of a Conversation's starter. Its body is a
-     * short preview of the reply, which its Turn's message holds in full.
+     * The question and its related links. A notice has only the related
+     * links, which say what it is about.
      */
-    replyNotice: z.literal(true).optional(),
-    request: inboxItemRequestSchema.optional(),
+    request: z
+      .union([inboxItemRequestSchema, inboxItemNoticeRequestSchema])
+      .optional(),
     /**
-     * The top of the owner Conversation's tree that the viewer can see, at
-     * any depth: the owner when it is a root, or when the viewer cannot see
-     * its root. The Inbox stacks items by it. Unset when the owner is not a
-     * Conversation; then the Inbox stacks items by their owner.
+     * The top of the owner Conversation's tree that the viewer can see. The
+     * Inbox stacks items by it. Unset when the owner is not a Conversation,
+     * or when the viewer cannot see it, such as a person on the item by a
+     * role on the subject; then the payload names no Conversation or Turn.
      */
     rootConversationId: z.string().min(1).optional(),
     status: z.enum(["open", "done", "dismissed"]),
+    /**
+     * What the item is about. `kind` says what the item asks, such as
+     * `github:pull_request_review`. The rest comes from the subject when
+     * Junior reads the item, never from a copy in the item.
+     */
     subject: z
       .object({
         id: z.string().min(1),
+        kind: z.string().min(1),
+        /**
+         * The buttons of a plugin kind, such as Resume. Each one closes the
+         * item as done with `{ action: "done", id }`.
+         */
+        actions: z
+          .array(
+            z
+              .object({
+                icon: z.enum(PLUGIN_INBOX_ACTION_ICONS).optional(),
+                id: z.string().min(1),
+                label: z.string().min(1),
+              })
+              .strict(),
+          )
+          .optional(),
+        /**
+         * What an open item asks its assignees, such as `Ready to merge`,
+         * from where its plugin stores it. Unset when its kind stores none.
+         */
+        ask: z.string().min(1).optional(),
+        /**
+         * What else the viewer's Dismiss changes on the provider, such as
+         * `Also removes you from the reviewers on GitHub.` Unset when it
+         * changes nothing there.
+         */
+        dismissNote: z.string().min(1).optional(),
+        /** The label that a plugin kind registered, such as `Pull request`. */
+        label: z.string().min(1).optional(),
+        /**
+         * The viewer's card of `url`, such as a pull request with its title
+         * and state. Unset when no link type claims `url`, the viewer
+         * cannot see it, or its provider read failed.
+         */
+        object: ownedObjectAnnotationSchema.optional(),
         /**
          * The object type of the link type that claims `url`, such as
          * `code_change` for a pull request. Unset when none claims it.
@@ -125,24 +179,10 @@ export const inboxItemSchema = z
          * Unset when no Event source claims it.
          */
         resource: inboxSnoozeResourceSchema.optional(),
-        title: z.string().min(1).optional(),
-        /**
-         * A code change title split by Conventional Commits, as the plugin
-         * that owns the code change parsed it.
-         */
-        titleParts: z
-          .object({
-            breaking: z.boolean().optional(),
-            scope: z.string().min(1).optional(),
-            text: z.string().min(1),
-            type: z.string().min(1).optional(),
-          })
-          .strict()
-          .optional(),
+        /** The web link of `id`, when `id` is one. */
         url: z.string().min(1).optional(),
       })
-      .strict()
-      .optional(),
+      .strict(),
     title: z.string().min(1),
     /**
      * The id of the To-do that the item shows, for a To-do assigned to the
@@ -317,12 +357,17 @@ export const inboxItemParamsSchema = z
 export const inboxItemActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("take") }).strict(),
   z.object({ action: z.literal("dismiss") }).strict(),
-  /** Mark the To-do of a To-do item done. */
-  z.object({ action: z.literal("done") }).strict(),
+  /**
+   * Mark the To-do of a To-do item done, or run the action `id` of the
+   * item's subject kind, such as `resume`. Either closes the item as done.
+   */
+  z
+    .object({ action: z.literal("done"), id: z.string().min(1).optional() })
+    .strict(),
   z
     .object({
       action: z.literal("submit"),
-      answer: answerSchema.omit({ requestId: true }),
+      answer: inboxItemAnswerSchema.omit({ requestId: true }),
     })
     .strict(),
 ]);

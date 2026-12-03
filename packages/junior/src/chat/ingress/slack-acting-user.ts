@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
@@ -5,7 +6,6 @@ import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
 import type { SlackInteractivePayload } from "./slack-payload";
-import { botConfig } from "@/chat/config";
 
 /**
  * Resolve the Junior User of the person who clicked a Slack control. The
@@ -13,12 +13,17 @@ import { botConfig } from "@/chat/config";
  * domain checks as a Slack mention. A person Junior does not know yet gets
  * a note to sign in.
  */
-export async function resolveSlackActingUser(args: {
-  isAuthorAllowed: (userId: string) => Promise<boolean>;
-  payload: SlackInteractivePayload;
-  state: StateAdapter;
-  tell: (slackUserId: string, text: string) => Promise<unknown>;
-}): Promise<
+export async function resolveSlackActingUser(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  args: {
+    /** The bot's `userName`, for notes to the person who clicked. */
+    botName: string;
+    isAuthorAllowed: (userId: string) => Promise<boolean>;
+    payload: SlackInteractivePayload;
+    state: StateAdapter;
+    tell: (slackUserId: string, text: string) => Promise<unknown>;
+  },
+): Promise<
   { slackUserId: string; teamId: SlackTeamId; user: User } | undefined
 > {
   const { payload } = args;
@@ -29,6 +34,7 @@ export async function resolveSlackActingUser(args: {
   }
   if (
     !(await isSlackWorkspaceMember(
+      app,
       { user: slackUserId, user_team: payload.user?.team_id },
       args.state,
     )) ||
@@ -37,12 +43,15 @@ export async function resolveSlackActingUser(args: {
     return undefined;
   }
   const user = (
-    await readActorIdentity(createSlackActor(teamId, slackUserId, undefined))
+    await readActorIdentity(
+      app,
+      createSlackActor(teamId, slackUserId, undefined),
+    )
   )?.user;
   if (!user) {
     await args.tell(
       slackUserId,
-      `${botConfig.userName} does not know your account yet. Sign in to the dashboard, then try again.`,
+      `${args.botName} does not know your account yet. Sign in to the dashboard, then try again.`,
     );
     return undefined;
   }

@@ -10,20 +10,32 @@ import {
   listWatches,
 } from "@/chat/events/store";
 import { createPluginState } from "@/chat/plugins/state";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Chat config reads the state adapter when it loads, so set it first. CI
 // runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
-vi.hoisted(() => {
+const previousEnv = vi.hoisted(() => {
+  const previous = {
+    JUNIOR_STATE_ADAPTER: process.env["JUNIOR_STATE_ADAPTER"],
+    REDIS_URL: process.env["REDIS_URL"],
+    JUNIOR_STATE_KEY_PREFIX: process.env["JUNIOR_STATE_KEY_PREFIX"],
+  };
   process.env["JUNIOR_STATE_ADAPTER"] = "redis";
   process.env["REDIS_URL"] =
     process.env["REDIS_URL"]?.trim() || "redis://localhost:6382";
   process.env["JUNIOR_STATE_KEY_PREFIX"] = `junior_test_${crypto.randomUUID()}`;
+  return previous;
 });
 
-afterAll(async () => {
-  await disconnectStateAdapter();
+// Later files in the same worker must not run on this file's Redis state.
+afterAll(() => {
+  for (const [key, value] of Object.entries(previousEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 });
 
 describe("Redis lock contention", () => {
@@ -34,7 +46,7 @@ describe("Redis lock contention", () => {
     // One agent step can call watchEvents and watchTimer at the same time.
     await Promise.all([
       ...Array.from({ length: 6 }, (_, index) =>
-        createWatch({
+        createWatch(testApp(), {
           conversationId,
           events: ["pull_request.merged"],
           expiresAtMs,
@@ -45,7 +57,7 @@ describe("Redis lock contention", () => {
           resourceType: "pull_request",
         }),
       ),
-      createTimerWatch({
+      createTimerWatch(testApp(), {
         afterMs: 60_000,
         conversationId,
         intent: "Check back.",
@@ -53,26 +65,33 @@ describe("Redis lock contention", () => {
       }),
     ]);
 
-    await expect(listWatches({ conversationId })).resolves.toHaveLength(7);
+    await expect(
+      listWatches(testApp(), { conversationId }),
+    ).resolves.toHaveLength(7);
   });
 
   it("applies parallel dispatch transitions", async () => {
     const dispatch = await createAgentDispatchTestRecord(
+      testApp(),
       `lock-contention-${randomUUID()}`,
     );
 
     // Duplicate Conversation work deliveries mark the same dispatch running.
     await Promise.all(
-      Array.from({ length: 6 }, () => markDispatchRunning(dispatch.id)),
+      Array.from({ length: 6 }, () =>
+        markDispatchRunning(testApp(), dispatch.id),
+      ),
     );
 
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(testApp(), dispatch.id),
+    ).resolves.toMatchObject({
       status: "running",
     });
   });
 
   it("reports a held plugin state lock as not acquired", async () => {
-    const state = createPluginState("briefs");
+    const state = createPluginState(testApp(), "briefs");
     const key = `brief:${randomUUID()}`;
     let entered!: () => void;
     let release!: () => void;

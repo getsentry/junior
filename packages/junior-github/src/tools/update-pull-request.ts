@@ -1,5 +1,4 @@
-import { githubObjectFacts } from "../object-facts.js";
-import { githubObjectAnnotation } from "../annotations.js";
+import { githubAnnotatedObject } from "../annotations.js";
 import {
   type Actor,
   type PluginCodeChanges,
@@ -32,6 +31,7 @@ import {
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestRequester } from "../pull-request-requesters/store.js";
 import { appendGitHubFooter } from "../conversation-footer.js";
+import { pullRequestCall } from "../tool-support/guardian-call.js";
 import {
   githubApi,
   githubErrorMessage,
@@ -266,6 +266,8 @@ export function createGitHubUpdatePullRequestTool(
     },
     description:
       "Update an existing GitHub pull request's title, body, base branch, open/closed state, or draft state. Use this instead of raw GitHub API calls when changing PR metadata or marking a PR ready for review.",
+    // Only a title or body update changes just text.
+    guardian: (input, ctx) => pullRequestCall(input, ctx, ["title", "body"]),
     inputSchema,
     outputSchema,
     async execute(
@@ -354,6 +356,7 @@ export function createGitHubUpdatePullRequestTool(
           body: z.string().nullable().optional().default(null),
           draft: z.boolean(),
           html_url: z.string(),
+          id: z.number().optional(),
           merged: z.boolean(),
           node_id: z.string().optional(),
           number: z.number(),
@@ -416,22 +419,20 @@ export function createGitHubUpdatePullRequestTool(
       };
       return {
         objectAnnotations: [
-          githubObjectAnnotation({
-            ...githubObjectFacts("code_change", {
-              ...(parsed as object),
-              draft: providerResult.draft,
+          {
+            action: "changed",
+            ...githubAnnotatedObject({
+              repo: repo.ref,
+              number: providerResult.number,
+              id:
+                providerResult.id === undefined
+                  ? undefined
+                  : String(providerResult.id),
+              title: providerResult.title,
+              url: providerResult.html_url,
+              objectType: "code_change",
             }),
-            repo: repo.ref,
-            number: providerResult.number,
-            title: providerResult.title,
-            url: providerResult.html_url,
-            objectType: "code_change",
-            status: providerResult.merged
-              ? "merged"
-              : providerResult.state === "open" && providerResult.draft
-                ? "draft"
-                : providerResult.state,
-          }),
+          },
         ],
         ...(reviewRequested !== undefined
           ? { review_requested: reviewRequested }

@@ -24,6 +24,17 @@ const AGENT_FIXTURE_ROOT = "packages/junior-evals/src/fixture/";
 const AGENT_FIXTURE_ALIAS = "@junior-evals/fixture/";
 const JUNIOR_TESTS_ROOT = "packages/junior/tests/";
 const AGENT_EVALS_ROOT = "packages/junior-evals/evals/";
+const SHARED_WORKER_TEST_ROOTS = [
+  `${JUNIOR_TESTS_ROOT}integration/`,
+  `${JUNIOR_TESTS_ROOT}fixtures/`,
+];
+// Integration tests may not mock any module. These layers may mock only an
+// external package.
+const MODULE_MOCK_TEST_ROOTS = [
+  `${JUNIOR_TESTS_ROOT}unit/`,
+  `${JUNIOR_TESTS_ROOT}component/`,
+];
+const JUNIOR_SOURCE_ROOT = "packages/junior/src/";
 // Guardian and classifier evals call one model boundary and do not run the
 // agent.
 const ISOLATED_EVAL_ROOTS = [
@@ -109,8 +120,7 @@ const AGENT_TEST_RULES = [
     id: "model-fakes",
     message:
       "tests must not fake the model; run the real agent through the agent test fixture",
-    pattern:
-      /\bvi\.(?:doMock|mock)\(\s*["'](?:@earendil-works\/pi-agent-core|@\/chat\/pi\/client)["']|\bclass\s+MockAgent\b|\b(?:createFauxCore|fauxAssistantMessage)\b|\b(?:completeDecision|completeObject|completeText)\s*:|\bhttp\.\w+\(\s*["'`]https:\/\/ai-gateway\.vercel\.sh/g,
+    count: countModelFakes,
   },
   {
     id: "runtime-config-mutation",
@@ -118,6 +128,29 @@ const AGENT_TEST_RULES = [
       "tests must not mutate runtime config or reload modules; pass options to createApp() or agent()",
     pattern:
       /\bsetPlugins\(|\bObject\.assign\(\s*botConfig\b|\bvi\.resetModules\(/g,
+  },
+  {
+    // Integration files share a worker. Vitest restores env through the
+    // `process.env` object, so a test that assigns a new one leaks env into
+    // later files.
+    id: "process-env-assignment",
+    message:
+      "integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env",
+    pathPrefix: JUNIOR_TESTS_ROOT,
+    count: (file) =>
+      SHARED_WORKER_TEST_ROOTS.some((root) => file.path.startsWith(root))
+        ? countMatches(file.contents, /\bprocess\.env\s*=(?!=)/g)
+        : 0,
+  },
+  {
+    id: "junior-module-mocks",
+    message:
+      "unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package",
+    pathPrefix: JUNIOR_TESTS_ROOT,
+    count: (file) =>
+      MODULE_MOCK_TEST_ROOTS.some((root) => file.path.startsWith(root))
+        ? countJuniorModuleMocks(file)
+        : 0,
   },
   {
     id: "runtime-composition",
@@ -312,6 +345,29 @@ function allowedAgentTestImport(filePath, source, typeOnly) {
   return resolved.startsWith(AGENT_EVALS_ROOT);
 }
 
+const MODULE_MOCK_PATTERN =
+  /\bvi\.(?:doMock|mock)\(\s*(?:import\(\s*)?["'`]([^"'`]+)["'`]/g;
+
+/** Count `vi.mock` and `vi.doMock` calls whose target is a Junior module. */
+function countJuniorModuleMocks(file) {
+  let count = 0;
+  for (const [, source] of file.contents.matchAll(MODULE_MOCK_PATTERN)) {
+    if (isJuniorModule(file.path, source)) count += 1;
+  }
+  return count;
+}
+
+function isJuniorModule(filePath, source) {
+  if (/^(?:@\/|#junior\/|@sentry\/junior(?:-[\w-]+)?(?:\/|$))/.test(source)) {
+    return true;
+  }
+  if (!source.startsWith(".")) return false;
+  const resolved = path.posix.normalize(
+    path.posix.join(path.posix.dirname(filePath), source),
+  );
+  return resolved.startsWith(JUNIOR_SOURCE_ROOT);
+}
+
 function agentRuleApplies(rule, filePath) {
   if (filePath.startsWith(AGENT_FIXTURE_ROOT)) return false;
   if (rule.exclude?.includes(filePath)) return false;
@@ -324,6 +380,81 @@ function agentRuleApplies(rule, filePath) {
     return false;
   }
   return true;
+}
+
+const MODEL_FAKE_PATTERN =
+  /\bvi\.(?:doMock|mock)\(\s*["'](?:@earendil-works\/pi-agent-core|@\/chat\/pi\/client)["']|\bclass\s+MockAgent\b|\b(?:createFauxCore|fauxAssistantMessage)\b|\b(?:completeDecision|completeObject|completeText)\s*:|\bhttp\.\w+\(\s*["'`]https:\/\/ai-gateway\.vercel\.sh|\bapp\.\w+\(\s*["'`]\/v[14]\//g;
+
+// A gateway URL kept in a constant, which an MSW handler then fakes.
+const GATEWAY_URL_CONSTANT =
+  /\bconst\s+(\w+)\s*=\s*["'`]https:\/\/ai-gateway\.vercel\.sh[^"'`]*["'`]/g;
+
+// Handlers that may answer the model. Each text starts at its match, with
+// whitespace ignored. Every entry but the gateway fixture's is meant to
+// shrink.
+const MODEL_FAKE_EXEMPTIONS = new Map([
+  // The gateway fixture forwards to the AI emulator, and answers only the
+  // embeddings that `emulate` 0.15.0 lacks. Remove the embeddings routes
+  // when upstream serves them.
+  [
+    "packages/junior/tests/fixtures/ai-gateway.ts",
+    [
+      'http.all("https://ai-gateway.vercel.sh/*"',
+      'http.post("https://ai-gateway.vercel.sh/v4/ai/embedding-model"',
+      'app.post("/v4/ai/embedding-model"',
+      'app.post("/v1/embeddings"',
+    ],
+  ],
+  // search.test.ts needs a vector and a token count per text, reranking
+  // needs scores per document, and `rejectNextEmbedding` needs a 400, which
+  // the emulator cannot script.
+  [
+    "packages/junior/tests/fixtures/retrieval-models.ts",
+    [
+      "http.post(`${GATEWAY_URL}/embedding-model`",
+      "http.post(`${GATEWAY_URL}/reranking-model`",
+    ],
+  ],
+  // The emulator answers transcription with one fixed transcript, with no
+  // speakers, sounds, or word timings.
+  [
+    "packages/junior/tests/integration/tools/transcribe-audio.test.ts",
+    ["http.post(TRANSCRIPTION_MODEL_URL"],
+  ],
+]);
+
+// Matches of MSW handlers whose URL is a gateway URL constant.
+function gatewayConstantHandlers(contents) {
+  return [...contents.matchAll(GATEWAY_URL_CONSTANT)].flatMap(([, name]) => [
+    ...contents.matchAll(
+      new RegExp(`\\bhttp\\.\\w+\\(\\s*(?:${name}\\b|\`\\$\\{${name}\\})`, "g"),
+    ),
+  ]);
+}
+
+// Whether `contents` from `index` starts with `text`, ignoring whitespace.
+function startsWithIgnoringSpace(contents, index, text) {
+  const want = text.replace(/\s+/g, "");
+  let found = 0;
+  for (let at = index; at < contents.length && found < want.length; at++) {
+    if (/\s/.test(contents[at])) continue;
+    if (contents[at] !== want[found]) return false;
+    found++;
+  }
+  return found === want.length;
+}
+
+function countModelFakes(file) {
+  const exempt = MODEL_FAKE_EXEMPTIONS.get(file.path) ?? [];
+  return [
+    ...file.contents.matchAll(MODEL_FAKE_PATTERN),
+    ...gatewayConstantHandlers(file.contents),
+  ].filter(
+    (match) =>
+      !exempt.some((text) =>
+        startsWithIgnoringSpace(file.contents, match.index, text),
+      ),
+  ).length;
 }
 
 /** Count baseline rule violations by rule and file. */

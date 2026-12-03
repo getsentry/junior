@@ -182,7 +182,7 @@ export interface DiscoverInstalledPluginPackageContentOptions {
 
 /** Discover plugin package content from explicitly declared package names. */
 export function discoverInstalledPluginPackageContent(
-  cwd: string = process.cwd(),
+  cwd: string,
   options?: DiscoverInstalledPluginPackageContentOptions,
 ): InstalledPluginPackageContent {
   const resolvedCwd = path.resolve(cwd);

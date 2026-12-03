@@ -1,12 +1,12 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
-import { getDb } from "@/chat/db";
 import { runBestEffort } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { getInboxItem, type InboxItem } from "@/chat/inbox-items/store";
+import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
@@ -39,12 +39,13 @@ function threadKey(thread: CardThread): string {
 }
 
 async function inWorkspace(
+  app: Pick<AppContext, "state">,
   teamId: string,
   getSlackAdapter: (() => SlackAdapter) | undefined,
   task: () => Promise<void>,
 ): Promise<void> {
   if (!getSlackAdapter) return await task();
-  await runWithSlackInstallation({
+  await runWithSlackInstallation(app, {
     adapter: getSlackAdapter(),
     installation: { teamId },
     task,
@@ -52,7 +53,9 @@ async function inWorkspace(
 }
 
 async function updateCard(
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   item: InboxItem,
+  subjectUrl: string | undefined,
   row: CardRow,
   shown: boolean,
   getSlackAdapter: (() => SlackAdapter) | undefined,
@@ -60,20 +63,21 @@ async function updateCard(
   const timestamp = parseSlackMessageTs(row.messageTs);
   if (!timestamp) return;
   const card = shown
-    ? buildSlackInboxItemCard(item)
-    : buildHiddenSlackInboxItemCard(item);
-  await inWorkspace(row.teamId, getSlackAdapter, () =>
-    updateSlackMessage({ ...card, channelId: row.channelId, timestamp }),
+    ? buildSlackInboxItemCard(app, item, subjectUrl)
+    : buildHiddenSlackInboxItemCard(app, item);
+  await inWorkspace(app, row.teamId, getSlackAdapter, () =>
+    updateSlackMessage(app, { ...card, channelId: row.channelId, timestamp }),
   );
 }
 
 async function resolveCardThread(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
 ): Promise<CardThread | undefined> {
   // An Automation run can own a Slack thread with an id that is not a Slack
   // thread id, and a child agent shares the thread of its parent. So the
   // thread comes from the Conversation routing.
-  const routing = await resolveConversationRouting({ conversationId });
+  const routing = await resolveConversationRouting(app, { conversationId });
   const destination = routing?.destination;
   if (destination?.platform !== "slack") return undefined;
   const thread = resolveSlackReplyTarget({
@@ -91,19 +95,21 @@ async function resolveCardThread(
 }
 
 async function postCard(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   item: InboxItem,
+  subjectUrl: string | undefined,
   thread: CardThread,
   getSlackAdapter: (() => SlackAdapter) | undefined,
 ): Promise<void> {
-  await inWorkspace(thread.teamId, getSlackAdapter, async () => {
+  await inWorkspace(app, thread.teamId, getSlackAdapter, async () => {
     // ast-grep-ignore: no-raw-slack-turn-post -- inbox item card that changes in place, not reply text
-    const posted = await postSlackMessage({
-      ...buildSlackInboxItemCard(item),
+    const posted = await postSlackMessage(app, {
+      ...buildSlackInboxItemCard(app, item, subjectUrl),
       channelId: thread.channelId,
       threadTs: thread.threadTs,
     });
     try {
-      await getDb().insert(juniorInboxItemSlackCards).values({
+      await app.sql.db().insert(juniorInboxItemSlackCards).values({
         channelId: thread.channelId,
         conversationId: thread.conversationId,
         itemId: item.id,
@@ -112,7 +118,7 @@ async function postCard(
       });
     } catch (error) {
       // A card without a row never changes, so remove it.
-      await deleteSlackMessage({
+      await deleteSlackMessage(app, {
         channelId: thread.channelId,
         timestamp: posted.ts,
       });
@@ -125,13 +131,16 @@ async function postCard(
  * Return the Conversation that a card click acts for: the Conversation that
  * gets Slack input in the card thread, the same as for a typed reply.
  */
-export async function resolveSlackInboxItemCardConversationId(card: {
-  channelId: string;
-  teamId: string;
-  threadTs: string;
-}): Promise<string> {
+export async function resolveSlackInboxItemCardConversationId(
+  app: Pick<AppContext, "stores">,
+  card: {
+    channelId: string;
+    teamId: string;
+    threadTs: string;
+  },
+): Promise<string> {
   return (
-    (await findSlackThreadOwnerId(card)) ??
+    (await findSlackThreadOwnerId(app, card)) ??
     `slack:${card.channelId}:${card.threadTs}`
   );
 }
@@ -151,18 +160,21 @@ const SYNC_LOCK_WAIT_MS = 10_000;
  * `getSlackAdapter` outside Slack work, such as in the dashboard API, so
  * each card uses the token of its workspace.
  */
-export async function syncInboxItemSlackCards(args: {
-  getSlackAdapter?: (() => SlackAdapter) | undefined;
-  itemId: string;
-}): Promise<void> {
+export async function syncInboxItemSlackCards(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  args: {
+    getSlackAdapter?: (() => SlackAdapter) | undefined;
+    itemId: string;
+  },
+): Promise<void> {
   const { getSlackAdapter, itemId } = args;
   await runBestEffort(
     async () => {
       const attempt = await withLock(
-        getStateAdapter(),
+        app.state,
         `inbox-item-slack-cards:${itemId}`,
         async () => {
-          const db = getDb();
+          const db = app.sql.db();
           const item = await getInboxItem(db, itemId);
           if (!item) return;
           const rows = await db
@@ -179,7 +191,9 @@ export async function syncInboxItemSlackCards(args: {
               ...rows.map((row) => row.conversationId),
             ]),
           ];
-          const resolved = await mapBounded(conversationIds, resolveCardThread);
+          const resolved = await mapBounded(conversationIds, (conversationId) =>
+            resolveCardThread(app, conversationId),
+          );
           const threadOf = (conversationId: string) =>
             resolved[conversationIds.indexOf(conversationId)];
           const linked = item.conversationIds.map(threadOf);
@@ -203,18 +217,32 @@ export async function syncInboxItemSlackCards(args: {
           // still changes in place, so it does not show a stale state.
           const missing = (
             await mapBounded(uncarded, async (thread) =>
-              (await isConversationDeliveryPaused(thread.conversationId))
+              (await isConversationDeliveryPaused(app, thread.conversationId))
                 ? []
                 : [thread],
             )
           ).flat();
+          // The item stores no link: a code change subject reads it from
+          // the code change records. A question has none.
+          const subjectUrl = (await readSubjectLinks(app, db, [item])).get(
+            subjectKey(item.subject),
+          );
           const results = await Promise.allSettled([
             ...rows.map((row, index) => {
               const thread = carded[index];
               const shown = !!thread && linkedThreads.has(threadKey(thread));
-              return updateCard(item, row, shown, getSlackAdapter);
+              return updateCard(
+                app,
+                item,
+                subjectUrl,
+                row,
+                shown,
+                getSlackAdapter,
+              );
             }),
-            ...missing.map((thread) => postCard(item, thread, getSlackAdapter)),
+            ...missing.map((thread) =>
+              postCard(app, item, subjectUrl, thread, getSlackAdapter),
+            ),
           ]);
           const failed = results.find((result) => result.status === "rejected");
           if (failed) throw failed.reason;

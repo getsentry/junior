@@ -1,6 +1,7 @@
+import type { AppContext } from "@/app/context";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -9,13 +10,13 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
+import { defineJuniorPlugins } from "@/app";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
+import { createTestApp } from "../../fixtures/test-app";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -127,6 +128,8 @@ const MODEL_DECIDES_CASES = [
   // Issue and issue comment tools share the update action.
   ["edit my issue comment", "github"],
   ["remember something", "memory"],
+  // The automation run list tool also has "list" and "automation" in its name.
+  ["list automations", "automations"],
   ["modify an issue", "github"],
   ["create repository", "github"],
   ["create repository", null],
@@ -185,11 +188,12 @@ const trackerPlugin = defineJuniorPlugin({
 
 type AgentTools = ReturnType<typeof createPiAgentTools>;
 
-function catalogToolDefinitions() {
+function catalogToolDefinitions(app: AppContext) {
   return createTools(
     [],
     {},
     {
+      app: app,
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -204,11 +208,18 @@ function catalogToolDefinitions() {
   ) as Record<string, AnyToolDefinition>;
 }
 
-function catalogTools(): AgentTools {
+function catalogTools(app: AppContext): AgentTools {
   return createPiAgentTools(
-    catalogToolDefinitions(),
+    app,
+    catalogToolDefinitions(app),
     new SkillSandbox([], []),
-    { spanContext: {}, searchToolsCost: { owner: "none" } },
+    {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
+    },
   );
 }
 
@@ -233,16 +244,14 @@ describe("tool search ranking", () => {
   let tools: AgentTools;
   let catalog: Record<string, AnyToolDefinition>;
 
-  beforeAll(async () => {
-    await createApp({
-      plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
-    });
-    tools = catalogTools();
-    catalog = planToolExposure(catalogToolDefinitions()).catalogTools;
-  });
+  let app: AppContext;
 
-  afterAll(async () => {
-    await closeDb();
+  beforeEach(async () => {
+    ({ context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
+    }));
+    tools = catalogTools(app);
+    catalog = planToolExposure(catalogToolDefinitions(app)).catalogTools;
   });
 
   // Compare whole tables so one run shows every ranking regression.

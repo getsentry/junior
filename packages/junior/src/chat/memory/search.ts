@@ -1,10 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import { runBestEffort } from "@/chat/logging";
 import { createPluginEmbedder } from "@/chat/plugins/model";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { usdToMicroUsdUnbiased } from "@/db/micro-usd";
 import { addStats } from "@/stats";
 import { memoryDb, searchTypedMemories } from "./store";
@@ -47,12 +46,13 @@ function queryEmbeddingKey(
 }
 
 async function recordEmbeddingCost(
+  app: Pick<AppContext, "sql">,
   model: string,
   costUsd: number,
 ): Promise<void> {
   await runBestEffort(
     () =>
-      addStats([
+      addStats(app, [
         {
           ...EMBEDDING_COST_STAT,
           count: usdToMicroUsdUnbiased(costUsd),
@@ -70,25 +70,27 @@ async function recordEmbeddingCost(
  * `junior_stats` counter. The write runs with the vector query; `settled`
  * waits for it.
  */
-function cachedQueryEmbedder(): {
+function cachedQueryEmbedder(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+): {
   embedder: PluginEmbedder;
   settled: () => Promise<void>;
 } {
-  const embedder = createPluginEmbedder("memory");
+  const embedder = createPluginEmbedder(app.config.bot, "memory");
   const costWrites: Promise<void>[] = [];
   return {
     embedder: {
       model: embedder.model,
       provider: embedder.provider,
       async embedTexts(input) {
-        const state = getStateAdapter();
+        const state = app.state;
         const key = queryEmbeddingKey(embedder.model, input);
         const cached = cachedEmbeddingSchema.safeParse(await state.get(key));
         if (cached.success) return cached.data;
         const result = await embedder.embedTexts(input);
         const { costUsd, ...embedding } = result;
         if (costUsd !== undefined) {
-          costWrites.push(recordEmbeddingCost(embedder.model, costUsd));
+          costWrites.push(recordEmbeddingCost(app, embedder.model, costUsd));
         }
         await runBestEffort(
           () => state.set(key, embedding, QUERY_EMBEDDING_TTL_MS),
@@ -110,15 +112,16 @@ function cachedQueryEmbedder(): {
  * was typed recently; when that fails, words alone match.
  */
 export async function searchPublicMemories(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   text: string,
   limit: number,
 ): Promise<MemorySearchMatch[]> {
   const query =
     text.trim().length >= VECTOR_QUERY_MIN_CHARS
-      ? cachedQueryEmbedder()
+      ? cachedQueryEmbedder(app)
       : undefined;
   const memories = await searchTypedMemories({
-    db: memoryDb(getDb()),
+    db: memoryDb(app.sql.db()),
     embedder: query?.embedder,
     limit,
     nowMs: Date.now(),

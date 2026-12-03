@@ -1,0 +1,247 @@
+---
+/**
+ * A walkthrough that shows one step at a time under a progress rail. Put
+ * each step in a `WalkthroughStep`. Without JavaScript, every step shows.
+ */
+interface Props {
+  /** Names the walkthrough for screen readers, such as "How a roll-up changes". */
+  label: string;
+}
+
+const { label } = Astro.props;
+---
+
+<section class="jr-walkthrough not-content" aria-label={label} data-walkthrough>
+  <ol class="jr-walkthrough__rail" hidden></ol>
+  <div class="jr-walkthrough__steps">
+    <slot />
+  </div>
+  <div class="jr-walkthrough__nav" hidden>
+    <button type="button" data-walkthrough-back>Back</button>
+    <button type="button" data-walkthrough-next>Next</button>
+  </div>
+</section>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-walkthrough]")) {
+    const rail = root.querySelector<HTMLOListElement>(".jr-walkthrough__rail");
+    const nav = root.querySelector<HTMLElement>(".jr-walkthrough__nav");
+    const back = root.querySelector<HTMLButtonElement>("[data-walkthrough-back]");
+    const next = root.querySelector<HTMLButtonElement>("[data-walkthrough-next]");
+    const steps = [...root.querySelectorAll<HTMLElement>("[data-walkthrough-step]")];
+    if (!rail || !nav || !back || !next || steps.length === 0) continue;
+    const backButton = back;
+    const nextButton = next;
+
+    const markers = steps.map((step, index) => {
+      const item = document.createElement("li");
+      const marker = document.createElement("button");
+      marker.type = "button";
+      marker.className = "jr-walkthrough__marker";
+      const number = document.createElement("span");
+      number.className = "jr-walkthrough__number";
+      number.textContent = String(index + 1);
+      const title = document.createElement("span");
+      title.className = "jr-walkthrough__title";
+      title.textContent = step.dataset.title ?? "";
+      marker.append(number, title);
+      marker.addEventListener("click", () => show(index));
+      item.append(marker);
+      rail.append(item);
+      return marker;
+    });
+
+    let current = 0;
+    function show(index: number) {
+      current = Math.min(Math.max(index, 0), steps.length - 1);
+      for (const [i, step] of steps.entries()) step.hidden = i !== current;
+      for (const [i, marker] of markers.entries()) {
+        marker.parentElement?.toggleAttribute("data-reached", i <= current);
+        if (i === current) marker.setAttribute("aria-current", "step");
+        else marker.removeAttribute("aria-current");
+      }
+      backButton.disabled = current === 0;
+      nextButton.disabled = current === steps.length - 1;
+    }
+
+    back.addEventListener("click", () => show(current - 1));
+    next.addEventListener("click", () => show(current + 1));
+    root.addEventListener("keydown", (event) => {
+      if (!(event.target instanceof HTMLButtonElement)) return;
+      if (event.key === "ArrowRight") show(current + 1);
+      else if (event.key === "ArrowLeft") show(current - 1);
+      else return;
+      event.preventDefault();
+    });
+
+    rail.hidden = false;
+    nav.hidden = false;
+    root.toggleAttribute("data-enhanced", true);
+    show(0);
+  }
+</script>
+
+<style>
+  .jr-walkthrough {
+    container-type: inline-size;
+    display: grid;
+    gap: 1.25rem;
+    margin-block: 1.5rem;
+    padding: 1.25rem;
+    border: 1px solid var(--ve-line);
+    border-radius: 8px;
+  }
+
+  .jr-walkthrough__rail {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 0 0 1.25rem;
+    list-style: none;
+    border-bottom: 1px solid var(--ve-line);
+  }
+
+  .jr-walkthrough__rail[hidden],
+  .jr-walkthrough__nav[hidden] {
+    display: none;
+  }
+
+  .jr-walkthrough__rail :global(li) {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    margin: 0;
+  }
+
+  /* The line into each step, from the previous marker's edge to this one's. */
+  .jr-walkthrough__rail :global(li + li::before) {
+    content: "";
+    position: absolute;
+    top: calc(0.875rem - 0.75px);
+    right: calc(50% + 1.125rem);
+    width: calc(100% - 2.25rem);
+    height: 1.5px;
+    background: var(--ve-line-strong);
+  }
+
+  .jr-walkthrough__rail :global(li[data-reached] + li[data-reached]::before) {
+    background: var(--jr-accent);
+  }
+
+  .jr-walkthrough__rail :global(.jr-walkthrough__marker) {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 0;
+    font: inherit;
+    font-size: var(--sl-text-sm);
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: center;
+    color: var(--ve-text-tertiary);
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color 150ms ease-out;
+  }
+
+  .jr-walkthrough__rail :global(.jr-walkthrough__marker:hover) {
+    color: var(--ve-text);
+  }
+
+  .jr-walkthrough__rail :global(.jr-walkthrough__number) {
+    display: inline-grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: var(--sl-text-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: var(--ve-bg);
+    border: 1.5px solid var(--ve-line-strong);
+    border-radius: 50%;
+  }
+
+  .jr-walkthrough__rail :global(li[data-reached] .jr-walkthrough__number) {
+    color: var(--jr-on-accent-solid);
+    background: var(--jr-accent-solid);
+    border-color: var(--jr-accent-solid);
+  }
+
+  .jr-walkthrough__rail :global(.jr-walkthrough__marker[aria-current="step"]) {
+    color: var(--ve-text);
+    font-weight: 600;
+  }
+
+  .jr-walkthrough__rail
+    :global(.jr-walkthrough__marker[aria-current="step"] .jr-walkthrough__number) {
+    box-shadow: 0 0 0 4px var(--jr-accent-tint);
+  }
+
+  /* Step titles show under the markers only when they fit. */
+  .jr-walkthrough__rail :global(.jr-walkthrough__title) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @container (min-width: 36rem) {
+    .jr-walkthrough__rail :global(.jr-walkthrough__title) {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+      white-space: normal;
+      padding-inline: 0.25rem;
+    }
+  }
+
+  .jr-walkthrough__steps {
+    display: grid;
+    gap: 2rem;
+  }
+
+  .jr-walkthrough__nav {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .jr-walkthrough__nav button {
+    padding: 0.4rem 0.9rem;
+    font: inherit;
+    font-size: var(--sl-text-sm);
+    font-weight: 500;
+    color: var(--ve-text);
+    background: var(--ve-surface);
+    border: 1px solid var(--ve-line);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .jr-walkthrough__nav button:hover:not(:disabled) {
+    background: var(--ve-surface-hover);
+  }
+
+  .jr-walkthrough__nav button:disabled {
+    color: var(--ve-text-tertiary);
+    cursor: default;
+  }
+
+  .jr-walkthrough__nav [data-walkthrough-next]:not(:disabled) {
+    color: var(--jr-on-accent-solid);
+    background: var(--jr-accent-solid);
+    border-color: var(--jr-accent-solid);
+  }
+
+  .jr-walkthrough :global(button:focus-visible) {
+    outline: 2px solid var(--jr-accent);
+    outline-offset: 2px;
+  }
+</style>

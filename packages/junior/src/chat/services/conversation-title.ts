@@ -1,7 +1,8 @@
+import type { AppContext } from "@/app/context-types";
+import { hasConversationMetadata } from "@/chat/conversations/kind-behavior";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
-import { getConversationStore, getDb } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import { completeText } from "@/chat/core-model";
 import { getPluginConversationTitleContext } from "@/chat/plugins/conversation-title-context";
@@ -16,13 +17,6 @@ import type {
   ThreadConversationState,
 } from "@/chat/state/conversation";
 
-const inFlightTitles = new Map<string, Promise<string | undefined>>();
-
-/** Test-only: clear in-flight title work between cases. */
-export function resetConversationTitleStateForTests(): void {
-  inFlightTitles.clear();
-}
-
 /**
  * Set-once conversation title from the earliest human message.
  *
@@ -32,21 +26,38 @@ export function resetConversationTitleStateForTests(): void {
  * input. Returns a newly persisted title, or undefined when the conversation
  * is already titled or generation does not apply.
  */
-async function ensureConversationTitle(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
-  nowMs?: number;
-}): Promise<string | undefined> {
-  const pending = inFlightTitles.get(args.conversationId);
+async function ensureConversationTitle(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string;
+    conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
+    nowMs?: number;
+  },
+): Promise<string | undefined> {
+  const titles = app.conversationTitles;
+  const pending = titles.get(args.conversationId);
   if (pending) {
     return pending;
   }
 
-  const work = ensureConversationTitleOnce(args).finally(() => {
-    inFlightTitles.delete(args.conversationId);
+  const work = ensureConversationTitleOnce(app, {
+    ...args,
+    modelId: app.config.bot.fastModelId,
+  }).finally(() => {
+    titles.delete(args.conversationId);
   });
-  inFlightTitles.set(args.conversationId, work);
+  titles.set(args.conversationId, work);
   return work;
 }
 
@@ -71,14 +82,18 @@ function getRunInputMessage(
  * failed Location read keeps the install defaults, so the title still works.
  */
 async function resolveTitleConfiguration(
+  app: Pick<AppContext, "config" | "sql">,
   destination: Destination | undefined,
 ): Promise<Record<string, unknown>> {
-  const defaults = getConfigDefaults();
+  const defaults = getConfigDefaults(app);
   if (destination?.platform !== "slack") return defaults;
   try {
     return {
       ...defaults,
-      ...(await readLocationConfigurationValues({ db: getDb(), destination })),
+      ...(await readLocationConfigurationValues({
+        db: app.sql.db(),
+        destination,
+      })),
     };
   } catch (error) {
     logWarn("conversation.title.configuration.failed", {
@@ -89,12 +104,26 @@ async function resolveTitleConfiguration(
   }
 }
 
-async function ensureConversationTitleOnce(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
-  nowMs?: number;
-}): Promise<string | undefined> {
+async function ensureConversationTitleOnce(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string;
+    conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
+    /** The bot's `fastModelId`, which writes the title. */
+    modelId: string;
+    nowMs?: number;
+  },
+): Promise<string | undefined> {
   const humanMessage = getThreadTitleSourceMessage(args.conversation);
   const runInputMessage = humanMessage
     ? undefined
@@ -103,15 +132,14 @@ async function ensureConversationTitleOnce(args: {
     return undefined;
   }
 
-  const store = args.conversationStore ?? getConversationStore();
+  const store = args.conversationStore ?? app.stores.conversations;
   try {
     const stored = await store.get({ conversationId: args.conversationId });
     // Already titled: generation is done.
     if (stored?.title?.trim()) {
       return undefined;
     }
-    // A Task is execution machinery that people do not list or message.
-    if (stored?.kind === "task") {
+    if (stored && !hasConversationMetadata(stored.kind)) {
       return undefined;
     }
     // Only dispatched runs use bot-authored input as the title source.
@@ -129,18 +157,20 @@ async function ensureConversationTitleOnce(args: {
       // Run input is task boilerplate; only human messages link objects.
       const context =
         kind === "conversation"
-          ? await getPluginConversationTitleContext({
+          ? await getPluginConversationTitleContext(app, {
               configuration: await resolveTitleConfiguration(
+                app,
                 stored?.destination,
               ),
               text: sourceText,
             })
           : undefined;
-      title = await generateShortTitle({
+      title = await generateShortTitle(app, {
         completeText,
         context,
         cost: { conversationId: args.conversationId },
         kind,
+        modelId: args.modelId,
         sourceText,
       });
     } catch (error) {
@@ -186,14 +216,27 @@ async function ensureConversationTitleOnce(args: {
  * Start title work after durable transcript writes. This is the only
  * entry that starts generation; `settleConversationTitleWork` joins it.
  */
-export function scheduleConversationTitle(args: {
-  conversation: ThreadConversationState;
-  conversationId: string | undefined;
-}): void {
+export function scheduleConversationTitle(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string | undefined;
+  },
+): void {
   if (!args.conversationId) {
     return;
   }
-  void ensureConversationTitle({
+  void ensureConversationTitle(app, {
     conversation: args.conversation,
     conversationId: args.conversationId,
   }).catch((error) => {
@@ -206,20 +249,24 @@ export function scheduleConversationTitle(args: {
  * gives this to `waitUntil` so title work has an owner.
  */
 export async function settleConversationTitleWork(
+  app: Pick<AppContext, "conversationTitles">,
   conversationId: string,
 ): Promise<void> {
-  await inFlightTitles.get(conversationId);
+  await app.conversationTitles.get(conversationId);
 }
 
 /**
  * Join in-flight generation when present, otherwise read the stored title.
  * Does not start generation; providers use this only to project a title.
  */
-export async function resolveConversationTitle(args: {
-  conversationId: string;
-  conversationStore?: Pick<ConversationStore, "get">;
-}): Promise<string | undefined> {
-  const pending = inFlightTitles.get(args.conversationId);
+export async function resolveConversationTitle(
+  app: Pick<AppContext, "conversationTitles" | "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: Pick<ConversationStore, "get">;
+  },
+): Promise<string | undefined> {
+  const pending = app.conversationTitles.get(args.conversationId);
   if (pending) {
     const generated = await pending;
     if (generated?.trim()) {
@@ -227,7 +274,7 @@ export async function resolveConversationTitle(args: {
     }
   }
 
-  const store = args.conversationStore ?? getConversationStore();
+  const store = args.conversationStore ?? app.stores.conversations;
   const stored = await store.get({ conversationId: args.conversationId });
   return stored?.title?.trim() || undefined;
 }

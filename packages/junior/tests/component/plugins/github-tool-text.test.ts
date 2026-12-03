@@ -1,26 +1,25 @@
 import { githubPlugin } from "@sentry/junior-github";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { describe, expect, it } from "vitest";
+import { defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { closeDb, getSqlExecutor } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
 } from "../../fixtures/conversation-work";
+import { useDatabase } from "../../fixtures/sql";
+import { createTestApp } from "../../fixtures/test-app";
+
+useDatabase();
 
 describe("GitHub tool text", () => {
-  afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
-  });
-
   it("sends no Slack mention syntax to GitHub", async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const linked = await upsertIdentity(getSqlExecutor(), {
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const linked = await upsertIdentity(created.context, created.context.sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -28,13 +27,18 @@ describe("GitHub tool text", () => {
       email: "requester@example.com",
       emailVerified: true,
     });
-    await upsertLinkedIdentity(getSqlExecutor(), linked.userId!, {
-      kind: "user",
-      provider: "github",
-      providerSubjectId: "gh-requester",
-      handle: "Requester",
-    });
-    await upsertIdentity(getSqlExecutor(), {
+    await upsertLinkedIdentity(
+      created.context,
+      created.context.sql,
+      linked.userId!,
+      {
+        kind: "user",
+        provider: "github",
+        providerSubjectId: "gh-requester",
+        handle: "Requester",
+      },
+    );
+    await upsertIdentity(created.context, created.context.sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -43,6 +47,7 @@ describe("GitHub tool text", () => {
     });
     const sent: unknown[] = [];
     const tools = getPluginTools({
+      app: created.context,
       turnTools: turnBehavior({
         kind: "thread",
         hasParent: false,

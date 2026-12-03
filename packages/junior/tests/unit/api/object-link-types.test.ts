@@ -5,7 +5,10 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { findObjectLinkType } from "@/api/objects/link-types";
 import { readObjectLinkTypes } from "@/api/objects/resolve";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
+import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function plugin(name: string, filters: ObjectLinkFilter[]) {
   return defineJuniorPlugin({
@@ -22,13 +25,14 @@ function plugin(name: string, filters: ObjectLinkFilter[]) {
 }
 
 function ownerOf(url: string, plugins: ReturnType<typeof plugin>[]) {
-  return findObjectLinkType(readObjectLinkTypes(plugins), new URL(url))?.owner;
+  return findObjectLinkType(
+    readObjectLinkTypes(testApp(), plugins),
+    new URL(url),
+  )?.owner;
 }
 
 describe("object link types", () => {
-  afterEach(() => {
-    setDashboardConversationLinkOptions(undefined);
-  });
+  afterEach(() => {});
 
   it("picks the most specific filter", () => {
     const plugins = [
@@ -65,10 +69,12 @@ describe("object link types", () => {
   });
 
   it("matches dashboard pages and mailto links to core types", () => {
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    const configured = patchConfig(testApp(), {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
-    const types = readObjectLinkTypes([]);
+    const types = readObjectLinkTypes(configured, []);
     expect(
       [
         "https://junior.example.com/conversations/slack%3AC1%3A1.2",
@@ -88,23 +94,64 @@ describe("object link types", () => {
 
   it("rejects two link types that claim the same URLs", () => {
     expect(() =>
-      readObjectLinkTypes([
+      readObjectLinkTypes(testApp(), [
         plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
         plugin("second", [{ host: "x.com", pathPattern: "/jack/*/*" }]),
       ]),
     ).toThrow(/"first\/item" and "second\/item" claim the same URLs/);
     expect(() =>
-      readObjectLinkTypes([
+      readObjectLinkTypes(testApp(), [
         plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
         plugin("second", [{ host: "x.com", pathPattern: "/*/likes/*" }]),
       ]),
     ).not.toThrow();
 
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    // A sign-in page that opens different pages claims different URLs.
+    const chooser = (host: string) => ({
+      host: "accounts.example.com",
+      path: "/choose",
+      target: { param: "continue", filters: [{ host }] },
     });
     expect(() =>
-      readObjectLinkTypes([plugin("mail", [{ scheme: "mailto" }])]),
+      readObjectLinkTypes(testApp(), [
+        plugin("first", [chooser("calendar.example.com")]),
+        plugin("second", [chooser("docs.example.com")]),
+      ]),
+    ).not.toThrow();
+    expect(() =>
+      readObjectLinkTypes(testApp(), [
+        plugin("first", [chooser("calendar.example.com")]),
+        plugin("second", [chooser("calendar.example.com")]),
+      ]),
+    ).toThrow(/claim the same URLs/);
+    // A broader target claims the URLs of a narrower one.
+    const chooserOf = (target: Omit<ObjectLinkFilter, "target">) => ({
+      host: "accounts.example.com",
+      path: "/choose",
+      target: { param: "continue", filters: [target] },
+    });
+    for (const broad of [
+      { host: "*.example.com" },
+      { host: "calendar.example.com" },
+      { host: "calendar.example.com", pathPrefix: "/r" },
+    ]) {
+      expect(() =>
+        readObjectLinkTypes(testApp(), [
+          plugin("first", [chooserOf(broad)]),
+          plugin("second", [
+            chooserOf({ host: "calendar.example.com", path: "/r/event" }),
+          ]),
+        ]),
+      ).toThrow(/claim the same URLs/);
+    }
+
+    const configured = patchConfig(testApp(), {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
+    });
+    expect(() =>
+      readObjectLinkTypes(configured, [plugin("mail", [{ scheme: "mailto" }])]),
     ).toThrow(/"junior\/person" and "mail\/item"/);
   });
 });

@@ -1,5 +1,6 @@
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { createAcpConversations } from "@/api/acp/conversations";
 import type { JuniorApiEnv } from "@/api/route";
@@ -8,34 +9,33 @@ import {
   actorProfileReportSchema,
   conversationDetailReportSchema,
   conversationFeedSchema,
-  leadSchema,
   spaceSchema,
 } from "@/api/schema";
+import { recordCodeChange } from "@/chat/code/store";
 import {
   createAndEnqueueConversation,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getSqlExecutor,
-} from "@/chat/db";
-import { createWatch } from "@/chat/events/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getStateAdapter } from "@/chat/state/adapter";
-import { closeConversationFixture } from "../../fixtures/conversation";
+import { juniorCodeRepositories } from "@/db/schema";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { signedInViewer } from "../../fixtures/user";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const queue = createConversationWorkQueueTestAdapter();
 
 function apiFor(email?: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    if (email) context.set("viewer", await signedInViewer(email));
+    if (email) context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: queue }));
+  app.route(
+    "/",
+    createJuniorApi({ app: testApp(), conversationWorkQueue: queue }),
+  );
   return app;
 }
 
@@ -52,21 +52,17 @@ async function createSpace(
   return spaceSchema.parse(await response.json()).id;
 }
 
-function leadPath(spaceId: string): string {
-  return `http://localhost/api/spaces/${encodeURIComponent(spaceId)}/lead`;
-}
-
-async function readLead(app: Hono<JuniorApiEnv>, spaceId: string) {
-  const response = await app.request(leadPath(spaceId));
-  expect(response.status).toBe(200);
-  return leadSchema.parse(await response.json());
+function spacePath(spaceId: string): string {
+  return `http://localhost/api/spaces/${encodeURIComponent(spaceId)}`;
 }
 
 async function readLeadId(
   app: Hono<JuniorApiEnv>,
   spaceId: string,
 ): Promise<string> {
-  return (await readLead(app, spaceId)).conversationId;
+  const response = await app.request(spacePath(spaceId));
+  expect(response.status).toBe(200);
+  return spaceSchema.parse(await response.json()).rootConversationId;
 }
 
 async function postMessage(
@@ -85,16 +81,12 @@ async function postMessage(
 }
 
 describe("Lead API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("returns one Lead for each Space, and takes messages only from members", async () => {
     const ana = apiFor("lead-api-ana@example.com");
     const bo = apiFor("lead-api-bo@example.com");
     const spaceId = await createSpace(ana, "Billing migration");
 
-    expect((await apiFor().request(leadPath(spaceId))).status).toBe(401);
+    expect((await apiFor().request(spacePath(spaceId))).status).toBe(401);
     const leadId = await readLeadId(ana, spaceId);
     expect(await readLeadId(ana, spaceId)).toBe(leadId);
     // The Lead is public like the Space, so anyone reads the same one.
@@ -126,103 +118,43 @@ describe("Lead API", () => {
     expect(
       acceptedConversationMessageSchema.parse(await sent.json()),
     ).toMatchObject({ conversationId: leadId, status: "accepted" });
+    // Only members message a Lead, as any root.
     expect((await postMessage(bo, leadId, "lead-api-bo-message")).status).toBe(
       403,
     );
-    const joined = await bo.request(
-      `http://localhost/api/spaces/${encodeURIComponent(spaceId)}/members/me`,
-      { method: "PUT" },
-    );
-    expect(joined.status).toBe(200);
-    expect((await postMessage(bo, leadId, "lead-api-bo-joined")).status).toBe(
-      200,
-    );
 
-    // Leaving ends Ana's part in the Lead, so no surface takes her messages.
-    const left = await ana.request(
-      `http://localhost/api/spaces/${encodeURIComponent(spaceId)}/members/me`,
-      { method: "DELETE" },
-    );
-    expect(left.status).toBe(200);
-    expect((await postMessage(ana, leadId, "lead-api-ana-left")).status).toBe(
-      403,
-    );
-    const state = getStateAdapter();
+    // ACP acts only in the person's own Conversations.
+    const state = testApp().state;
     await state.connect();
     await expect(
-      createAcpConversations({
-        eventStore: getConversationEventStore(),
+      createAcpConversations(testApp(), {
+        sql: testApp().sql,
+        eventStore: testApp().stores.events,
         queue,
         state,
       }).prompt({
         conversationId: leadId,
-        idempotencyKey: "lead-api-ana-acp",
+        idempotencyKey: "lead-api-cy-acp",
         text: "Check the deploy.",
-        user: await signedInViewer("lead-api-ana@example.com"),
+        user: await signedInViewer(testApp(), "lead-api-cy@example.com"),
       }),
     ).resolves.toEqual({ status: "not_found" });
-  });
-
-  it("lists the Conversations that the Lead watches, with the seq it read them at", async () => {
-    const api = apiFor("lead-api-watches@example.com");
-    const spaceId = await createSpace(api, "Deploys");
-    const before = await readLead(api, spaceId);
-    expect(before.lastSeq).toBe(-1);
-    const leadId = before.conversationId;
-    const watch = {
-      conversationId: leadId,
-      events: ["agent.update"],
-      expiresAtMs: Date.now() + 3_600_000,
-      intent: "Tell the person when it finishes.",
-    };
-    await createWatch({
-      ...watch,
-      identifier: "slack:C1:1.0",
-      label: "Conversation Checkout latency",
-      namespace: "junior",
-      resourceType: "agent",
-    });
-    // A Watch on another kind of resource is not a watched Conversation.
-    await createWatch({
-      ...watch,
-      events: ["pull_request.merged"],
-      identifier: "getsentry/junior#1",
-      label: "getsentry/junior#1",
-      namespace: "github",
-      resourceType: "pull_request",
-    });
-
-    // The Turn that adds a Watch also adds transcript events.
-    await getConversationEventStore().append(leadId, [
-      {
-        data: {
-          type: "message",
-          messageId: "lead-api-watches:reply",
-          role: "assistant",
-          text: "Watching it.",
-        },
-        createdAtMs: Date.now(),
-      },
-    ]);
-
-    const after = await readLead(api, spaceId);
-    expect(after.watchedConversationIds).toEqual(["slack:C1:1.0"]);
-    expect(after.lastSeq).toBeGreaterThan(before.lastSeq);
   });
 
   it("keeps the Lead out of the conversation lists", async () => {
     const email = "lead-api-lists@example.com";
     const api = apiFor(email);
-    const viewer = await signedInViewer(email);
+    const viewer = await signedInViewer(testApp(), email);
     const spaceId = await createSpace(api, "Release notes");
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
     // What a finished Run of the Lead writes, so the person's profile would
     // count it as a Conversation of theirs.
     const nowMs = Date.now();
-    await getConversationStore().recordExecution({
+    await testApp().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
-        getSqlExecutor(),
+        testApp(),
+        testApp().sql,
         webActorFromUser(viewer),
       ),
       conversationId: leadId,
@@ -233,6 +165,7 @@ describe("Lead API", () => {
       updatedAtMs: nowMs,
     });
     const work = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: webActorFromUser(viewer),
         idempotencyKey: "lead-api-lists-work",
@@ -251,8 +184,30 @@ describe("Lead API", () => {
         .conversations.map((conversation) => conversation.conversationId);
     expect(await feedIds("")).toEqual([work.conversationId]);
     expect(await feedIds(`?spaceId=${spaceId}`)).toEqual([]);
-    // The Lead's title is the Space's name, so a search for it would match.
-    expect(await feedIds("?q=Release")).toEqual([]);
+    // A search finds the Space by its Lead, whose title is the Space's name.
+    expect(await feedIds("?q=Release")).toEqual([leadId]);
+    // A repository's search has no membership, so it leaves the Lead out.
+    await recordCodeChange(testApp().sql.db(), "github", {
+      conversationIds: [leadId],
+      number: 1,
+      openedAt: new Date(nowMs),
+      providerId: "lead-api-lists-change",
+      repository: {
+        name: "getsentry/release-notes",
+        providerId: "lead-api-lists-repo",
+      },
+      state: "open",
+      title: "Release notes",
+      updatedAt: new Date(nowMs),
+    });
+    const [repository] = await testApp()
+      .sql.db()
+      .select({ id: juniorCodeRepositories.id })
+      .from(juniorCodeRepositories)
+      .where(eq(juniorCodeRepositories.providerId, "lead-api-lists-repo"));
+    expect(
+      await feedIds(`?codeRepositoryId=${repository!.id}&q=Release`),
+    ).toEqual([]);
 
     const profile = actorProfileReportSchema.parse(
       await (

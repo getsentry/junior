@@ -1,15 +1,14 @@
+import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { and, desc, eq, like, sql } from "drizzle-orm";
 import type { AgentInstruction, AgentRun } from "@/chat/agent/types";
 import { agentInstructionProvenance } from "@/chat/conversations/provenance";
 import type { ConversationStore } from "@/chat/conversations/store";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/session-stop";
+} from "@/chat/conversations/stop-state";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { getSqlExecutor } from "@/chat/db";
 import { logWarn } from "@/chat/logging";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import {
@@ -19,7 +18,6 @@ import {
   releaseInboundMessage,
   type InboundMessage,
 } from "@/chat/task-execution/store";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { commitForkHistory, FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
@@ -105,6 +103,7 @@ export type ParentMessageDelivery = "message" | "new_child";
  * stop.
  */
 export async function appendParentMessage(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
@@ -113,9 +112,10 @@ export async function appendParentMessage(
   },
 ): Promise<void> {
   const conversationId = message.conversationId;
+  const state = options.state ?? app.state;
   const work = await getConversationWorkState({
     conversationId,
-    state: options.state,
+    state,
   });
   // A task that a rolled-back spawn left still waits, so this append
   // replaces it.
@@ -124,7 +124,7 @@ export async function appendParentMessage(
   );
   if (delivery === "new_child") {
     if (!waiting) {
-      await releaseInboundMessage({ message, state: options.state });
+      await releaseInboundMessage({ message, state });
     }
   } else {
     // A replay is not new work, even after a stop dropped it: a drop keeps
@@ -132,15 +132,15 @@ export async function appendParentMessage(
     if (work?.execution.inboundMessageIds.includes(message.inboundMessageId)) {
       return;
     }
-    await endStopForParentMessage(message);
+    await endStopForParentMessage(app, message);
   }
-  const { status } = await appendInboundMessage({
+  const { status } = await appendInboundMessage(app, {
     message,
     ...(options.conversationStore
       ? { conversationStore: options.conversationStore }
       : undefined),
     nowMs: message.receivedAtMs,
-    ...(options.state ? { state: options.state } : undefined),
+    state,
   });
   if (delivery === "new_child") {
     if (status === "duplicate" && !waiting) {
@@ -152,10 +152,20 @@ export async function appendParentMessage(
   }
 }
 
-async function endStopForParentMessage(message: InboundMessage): Promise<void> {
-  const stoppedAtMs = await getConversationStoppedAtMs(message.conversationId);
+async function endStopForParentMessage(
+  app: Pick<AppContext, "sql">,
+  message: InboundMessage,
+): Promise<void> {
+  const stoppedAtMs = await getConversationStoppedAtMs(
+    app,
+    message.conversationId,
+  );
   if (stoppedAtMs !== undefined && message.createdAtMs > stoppedAtMs) {
-    await resumeConversationTree(message.conversationId, message.createdAtMs);
+    await resumeConversationTree(
+      app,
+      message.conversationId,
+      message.createdAtMs,
+    );
   }
 }
 
@@ -166,8 +176,9 @@ async function endStopForParentMessage(message: InboundMessage): Promise<void> {
  * next Turn after the stop ends.
  */
 export async function dropWaitingParentMessages(
+  app: Pick<AppContext, "config" | "stores">,
   conversationId: string,
-  state?: StateAdapter,
+  state: StateAdapter,
 ): Promise<void> {
   const work = await getConversationWorkState({ conversationId, state });
   const waiting = (work?.messages ?? []).flatMap((message) => {
@@ -177,10 +188,10 @@ export async function dropWaitingParentMessages(
   if (waiting.length === 0) {
     return;
   }
-  await dropPendingMessages({
+  await dropPendingMessages(app, {
     conversationId,
     inboundMessageIds: waiting.map(({ message }) => message.inboundMessageId),
-    ...(state ? { state } : undefined),
+    state,
   });
   for (const { message, parentMessage } of waiting) {
     logDroppedParentMessage(message, parentMessage);
@@ -188,35 +199,18 @@ export async function dropWaitingParentMessages(
 }
 
 /**
- * Read the stop of the child that received a parent message, when the
- * message names the child's stored parent with that parent's author id.
- * Returns undefined for another message, which the caller drops.
+ * Return whether a parent message has the author id of the parent that it
+ * names. The child must also have that parent as its stored parent before
+ * the message gets any authority.
  */
-export async function readChildOfStoredParent(
+export function hasParentMessageAuthor(
   message: InboundMessage,
   parentMessage: ParentMessage,
-): Promise<{ stoppedAt: Date | null } | undefined> {
-  if (
-    message.input.authorId !==
+): boolean {
+  return (
+    message.input.authorId ===
     parentMessageAuthorId(parentMessage.parentConversationId)
-  ) {
-    return undefined;
-  }
-  const [row] = await getSqlExecutor()
-    .db()
-    .select({ stoppedAt: juniorConversations.stoppedAt })
-    .from(juniorConversations)
-    .where(
-      and(
-        eq(juniorConversations.conversationId, message.conversationId),
-        eq(
-          juniorConversations.parentConversationId,
-          parentMessage.parentConversationId,
-        ),
-      ),
-    )
-    .limit(1);
-  return row;
+  );
 }
 
 /**
@@ -255,10 +249,11 @@ export function parentTaskText(args: {
 
 /** Render a parent message as the child model reads it. */
 export async function parentMessageText(
+  app: Pick<AppContext, "sql">,
   message: InboundMessage,
   parentMessage: ParentMessage,
 ): Promise<string> {
-  const options = await readAgentConfig(message.conversationId);
+  const options = await readAgentConfig(app, message.conversationId);
   return parentTaskText({
     agentType: options?.agentType,
     fork: parentMessage.fork,
@@ -289,45 +284,21 @@ export function isParentMessageAuthor(
 }
 
 /**
- * Read when the root Turn code last saved a parent message to one child, or
- * undefined when it saved none.
- */
-export async function readLastParentMessageAtMs(
-  conversationId: string,
-): Promise<number | undefined> {
-  const payload = juniorConversationEvents.payload;
-  const [row] = await getSqlExecutor()
-    .db()
-    .select({ createdAt: juniorConversationEvents.createdAt })
-    .from(juniorConversationEvents)
-    .where(
-      and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
-        like(
-          sql`${payload}->'meta'->'author'->>'userId'`,
-          `${PARENT_MESSAGE_AUTHOR_PREFIX}%`,
-        ),
-      ),
-    )
-    .orderBy(desc(juniorConversationEvents.createdAt))
-    .limit(1);
-  return row?.createdAt.getTime();
-}
-
-/**
  * Commit the parent's history for the first Turn of a fork child, before the
  * Turn starts. `inputs` passed the sender check.
  */
-export async function commitParentMessageFork(args: {
-  conversationId: string;
-  inputs: readonly InboundMessage[];
-}): Promise<void> {
+export async function commitParentMessageFork(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: {
+    conversationId: string;
+    inputs: readonly InboundMessage[];
+  },
+): Promise<void> {
   const parentMessage = args.inputs
     .map(readParentMessage)
     .find((input) => input !== undefined);
   if (parentMessage?.fork) {
-    await commitForkHistory({
+    await commitForkHistory(app, {
       childConversationId: args.conversationId,
       parentConversationId: parentMessage.parentConversationId,
       parentToolCallId: parentMessage.parentToolCallId,
@@ -343,16 +314,19 @@ export async function commitParentMessageFork(args: {
  * Actor (`fromChildAgent`): it is data, not that person's instruction, and
  * the person's earlier messages keep their authority.
  */
-export async function childAgentTurnOptions(args: {
-  actor: Actor;
-  conversationId: string;
-  fromChildAgent: boolean;
-  fromParent: boolean;
-}): Promise<{
+export async function childAgentTurnOptions(
+  app: Pick<AppContext, "sql">,
+  args: {
+    actor: Actor;
+    conversationId: string;
+    fromChildAgent: boolean;
+    fromParent: boolean;
+  },
+): Promise<{
   instruction: Pick<AgentInstruction, "provenance">;
   run: Pick<AgentRun, "reasoning">;
 }> {
-  const options = await readAgentConfig(args.conversationId);
+  const options = await readAgentConfig(app, args.conversationId);
   return {
     instruction: args.fromParent
       ? { provenance: agentInstructionProvenance }

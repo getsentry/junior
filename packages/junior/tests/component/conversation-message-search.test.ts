@@ -6,7 +6,12 @@ import { createSqlConversationMessageSearchStore } from "@/chat/conversations/sq
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { createJuniorSqlFixture } from "../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 describe("conversation message search", () => {
   it("returns only public user and assistant messages from public Slack conversations", async () => {
@@ -14,9 +19,12 @@ describe("conversation message search", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const conversations = createSqlStore(fixture.sql);
-      const events = createSqlConversationEventStore(fixture.sql);
-      const search = createSqlConversationMessageSearchStore(fixture.sql);
+      const conversations = createSqlStore(fixture.sql, testApp().state);
+      const events = createSqlConversationEventStore(
+        fixture.sql,
+        testApp().state,
+      );
+      const search = createSqlConversationMessageSearchStore(fixture.sql, []);
 
       const seed = async (args: {
         channelId: string;
@@ -156,7 +164,6 @@ describe("conversation message search", () => {
       }).upsert({
         kind: "resource_link",
         key: "acme/widget_v2#12",
-        label: "acme/widget_v2#12",
         url: "https://code.example/acme/widget_v2/changes/12",
       });
       await createPluginAnnotations({
@@ -166,7 +173,6 @@ describe("conversation message search", () => {
       }).upsert({
         kind: "resource_link",
         key: "acme/widget_v2extra#9",
-        label: "acme/widget_v2extra#9",
         url: "https://code.example/acme/widget_v2extra/issues/9",
       });
       await seed({
@@ -183,7 +189,6 @@ describe("conversation message search", () => {
       }).upsert({
         kind: "resource_link",
         key: "acme/widget_v2#123",
-        label: "acme/widget_v2#123",
         url: "https://code.example/acme/widget_v2/changes/123",
       });
 

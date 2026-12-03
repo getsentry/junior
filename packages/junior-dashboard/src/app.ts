@@ -14,13 +14,13 @@ import {
   updateUserSettings,
   updateViewerDisplayName,
   type UserSettings,
+  type AppContext,
   type ConversationWorkQueue,
   type JuniorApiVariables,
 } from "@sentry/junior/api";
 import { apiErrorSchema } from "@sentry/junior/api/schema";
 import {
   getBrowserSentryConfig,
-  initSentry,
   nameRequestRoute,
   routeNameMiddleware,
 } from "@sentry/junior/instrumentation";
@@ -54,7 +54,6 @@ import { isAuthPath, type AuthenticatedRoute } from "./authenticated-routes";
 import { resetMockConversationViewerState } from "./mock-reporting/fixtures";
 import { resetMockReadPositions } from "./mock-reporting/read-positions";
 import { resetMockTodos } from "./mock-reporting/todos";
-import { resetMockWatches } from "./mock-reporting/watches";
 import { resetMockSpaces } from "./mock-reporting/spaces";
 import { readMockCodeRepository } from "./mock-reporting/code-repository";
 import {
@@ -65,10 +64,7 @@ import { readMockPeopleCode } from "./mock-reporting/fixtures";
 import { readMockObjectLinks } from "./mock-reporting/objects";
 import { readMockConversationOutline } from "./mock-reporting/outline";
 import { readMockSearchRows } from "./mock-reporting/search-routes";
-import {
-  readMockInboxItemCount,
-  readMockInboxItemList,
-} from "./mock-reporting/inbox-item-routes";
+import { readMockInboxItemCount } from "./mock-reporting/inbox-item-routes";
 import { resetMockInboxItems } from "./mock-reporting/inbox-items";
 import { resetMockSends } from "./mock-reporting/sends";
 import { readMockSpaceList } from "./mock-reporting/spaces";
@@ -121,7 +117,6 @@ export function resetMockDashboardState(): void {
   resetMockTodos();
   resetMockInboxItems();
   resetMockSends();
-  resetMockWatches();
   resetMockSpaces();
 }
 
@@ -137,7 +132,6 @@ export const mockReports = {
   conversationFeedPage: readMockConversationFeedPage,
   conversationOutline: readMockConversationOutline,
   inboxItemCount: readMockInboxItemCount,
-  inboxItemList: readMockInboxItemList,
   notificationSettings: readMockNotificationSettings,
   objectLinks: readMockObjectLinks,
   peopleCode: readMockPeopleCode,
@@ -146,7 +140,7 @@ export const mockReports = {
 };
 
 export interface JuniorDashboardOptions {
-  /** The configured bot name. Core passes `botConfig.userName`. */
+  /** The configured bot name. Core passes `config.bot.userName`. */
   agentName: string;
   basePath?: string;
   baseURL?: string;
@@ -157,6 +151,8 @@ export interface JuniorDashboardOptions {
 }
 
 interface DashboardRuntimeOptions extends JuniorDashboardOptions {
+  /** The app context that core's API routes read config from. */
+  app: AppContext;
   /** The app's `allowedDomains`, from core. Auth requires at least one. */
   allowedDomains?: string[];
   authenticatedRoutes?: readonly AuthenticatedRoute[];
@@ -430,10 +426,6 @@ export function createDashboardApp(
 ): Hono<{ Variables: Variables }> {
   const options = resolveDashboardOptions(rawOptions);
 
-  if (process.env["SENTRY_DSN"]?.trim()) {
-    initSentry();
-  }
-
   const basePath = normalizeDashboardPath(
     options.basePath ?? DEFAULT_BASE_PATH,
     DEFAULT_BASE_PATH,
@@ -534,7 +526,7 @@ export function createDashboardApp(
     // Mock reporting stays local and does not require durable user rows.
     const viewer = options.mockConversations
       ? mockViewerFromSession(session)
-      : await resolveViewerUser(email);
+      : await resolveViewerUser(options.app, email);
     if (!viewer) {
       throw new Error("Authenticated dashboard user could not be resolved");
     }
@@ -580,7 +572,7 @@ export function createDashboardApp(
       (c.req.method === "GET" || c.req.method === "HEAD") &&
       pathname.startsWith("/api/") &&
       !pathname.startsWith("/api/personal-tokens")
-        ? await authenticatePersonalToken(token)
+        ? await authenticatePersonalToken(options.app, token)
         : undefined;
     const session =
       browserSession ??
@@ -689,7 +681,10 @@ export function createDashboardApp(
   }
   app.route(
     "/",
-    createJuniorApi({ conversationWorkQueue: options.conversationWorkQueue }),
+    createJuniorApi({
+      app: options.app,
+      conversationWorkQueue: options.conversationWorkQueue,
+    }),
   );
   const dashboardConfig = (): DashboardConfig => ({
     allowedDomainCount: allowedDomains.length,
@@ -705,7 +700,7 @@ export function createDashboardApp(
   // Mock reporting has no SQL identities, so it has no profile photos.
   const viewerAvatarUrl = async (userId: string | undefined) =>
     userId && !options.mockConversations
-      ? await readViewerAvatarUrl(userId)
+      ? await readViewerAvatarUrl(options.app, userId)
       : undefined;
   async function readViewerSettings(viewer: {
     email: string;
@@ -714,7 +709,8 @@ export function createDashboardApp(
     return (
       (options.mockConversations
         ? mockUserSettingsByEmail.get(viewer.email)
-        : await readUserSettings(viewer.id)) ?? DEFAULT_USER_SETTINGS
+        : await readUserSettings(options.app, viewer.id)) ??
+      DEFAULT_USER_SETTINGS
     );
   }
   async function dashboardIdentity(
@@ -794,7 +790,7 @@ export function createDashboardApp(
     const updated =
       displayName === undefined
         ? viewer
-        : await updateViewerDisplayName(viewer.id, displayName);
+        : await updateViewerDisplayName(options.app, viewer.id, displayName);
     if (!updated) {
       return jsonResponse(
         apiErrorSchema,
@@ -804,8 +800,8 @@ export function createDashboardApp(
     }
     const avatarUrl = await viewerAvatarUrl(updated.id);
     const savedSettings = changesSettings
-      ? await updateUserSettings(viewer.id, settings)
-      : await readUserSettings(viewer.id);
+      ? await updateUserSettings(options.app, viewer.id, settings)
+      : await readUserSettings(options.app, viewer.id);
     if (!savedSettings) {
       return jsonResponse(
         apiErrorSchema,

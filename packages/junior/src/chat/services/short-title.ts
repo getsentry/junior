@@ -1,4 +1,4 @@
-import { botConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 import { logWarn } from "@/chat/logging";
 
@@ -63,22 +63,27 @@ export function fallbackShortTitle(
  * `context` holds facts about objects that the source text links, such as
  * issue titles.
  */
-export async function generateShortTitle(args: {
-  completeText: typeof completeText;
-  context?: string[] | undefined;
-  cost: ConversationModelCost;
-  kind: ShortTitleKind;
-  sourceText: string;
-  signal?: AbortSignal | undefined;
-}): Promise<string | undefined> {
+export async function generateShortTitle(
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  args: {
+    completeText: typeof completeText;
+    context?: string[] | undefined;
+    cost: ConversationModelCost;
+    kind: ShortTitleKind;
+    /** The bot's `fastModelId`. */
+    modelId: string;
+    sourceText: string;
+    signal?: AbortSignal | undefined;
+  },
+): Promise<string | undefined> {
   args.signal?.throwIfAborted();
   const sourceText = args.sourceText.trim();
   if (!sourceText) return undefined;
 
   try {
-    const result = await args.completeText({
+    const result = await args.completeText(app, {
       signal: args.signal,
-      modelId: botConfig.fastModelId,
+      modelId: args.modelId,
       operation: `${args.kind}_title`,
       cost: args.cost,
       messages: [
@@ -104,7 +109,7 @@ export async function generateShortTitle(args: {
         },
       ],
       metadata: {
-        modelId: botConfig.fastModelId,
+        modelId: args.modelId,
       },
     });
     args.signal?.throwIfAborted();
@@ -124,19 +129,25 @@ export async function generateShortTitle(args: {
  * Prefer an explicit task title when provided; otherwise generate one from the
  * instruction with the fast model.
  */
-export async function resolveTaskTitle(args: {
-  completeText: typeof completeText;
-  cost: ConversationModelCost;
-  instruction: string;
-  title?: string | null | undefined;
-  signal?: AbortSignal | undefined;
-}): Promise<string | undefined> {
+export async function resolveTaskTitle(
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  args: {
+    completeText: typeof completeText;
+    cost: ConversationModelCost;
+    instruction: string;
+    /** The bot's `fastModelId`. */
+    modelId: string;
+    title?: string | null | undefined;
+    signal?: AbortSignal | undefined;
+  },
+): Promise<string | undefined> {
   const explicit = normalizeShortTitle(args.title ?? "");
   if (explicit) return explicit;
-  return generateShortTitle({
+  return generateShortTitle(app, {
     completeText: args.completeText,
     cost: args.cost,
     kind: "task",
+    modelId: args.modelId,
     sourceText: args.instruction,
     signal: args.signal,
   });

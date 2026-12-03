@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type {
   ConversationVisionState,
   ConversationVisionSummary,
@@ -16,7 +16,7 @@ function visionCacheKey(conversationId: string): string {
 const visionCacheSchema = z.object({
   schemaVersion: z.literal(VISION_CACHE_SCHEMA_VERSION),
   backfillCompletedAtMs: z.number().optional().catch(undefined),
-  byFileId: z.record(z.string(), z.unknown()).catch({}),
+  byFileId: z.record(z.string(), z.unknown()).catch(() => ({})),
 });
 
 const visionSummarySchema = z.object({
@@ -45,19 +45,21 @@ function coerceVisionCache(value: unknown): ConversationVisionState {
 
 /** Load the disposable image-analysis cache for one conversation. */
 export async function loadConversationVisionCache(
+  app: Pick<AppContext, "state">,
   conversationId: string,
 ): Promise<ConversationVisionState> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   return coerceVisionCache(await state.get(visionCacheKey(conversationId)));
 }
 
 /** Replace the disposable image-analysis cache with a bounded snapshot. */
 export async function persistConversationVisionCache(
+  app: Pick<AppContext, "state">,
   conversationId: string,
   vision: ConversationVisionState,
 ): Promise<void> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await state.set(
     visionCacheKey(conversationId),

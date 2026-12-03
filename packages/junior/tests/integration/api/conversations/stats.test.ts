@@ -7,27 +7,26 @@ import { conversationStatsReportSchema } from "@/api/schema";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { cacheKeyPrefix } from "@/chat/state/cache";
 import { juniorConversations } from "@/db/schema";
 import {
   buildJuniorSqlConversation,
   createConfiguredJuniorSqlFixture,
 } from "../../../fixtures/sql";
-import {
-  expectNoFullScan,
-  expectSqlBudget,
-  measureSql,
-} from "../../../fixtures/sql-budget";
+import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
+import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
 import { recordTurn, turnActorIdentityId } from "../people/fixture";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation stats API", () => {
   test("aggregates normalized SQL conversation dimensions", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:37:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -50,7 +49,7 @@ describe("conversation stats API", () => {
         nowMs: Date.parse("2026-06-15T11:50:00.000Z"),
       });
       await store.recordExecution({
-        actorIdentityId: await turnActorIdentityId(fixture, {
+        actorIdentityId: await turnActorIdentityId(testApp(), fixture, {
           email: "Alice@Example.com",
           platform: "slack",
           slackUserId: "U1",
@@ -79,7 +78,7 @@ describe("conversation stats API", () => {
         updatedAtMs: Date.parse("2026-06-15T11:51:00.000Z"),
       });
       await store.recordExecution({
-        actorIdentityId: await turnActorIdentityId(fixture, {
+        actorIdentityId: await turnActorIdentityId(testApp(), fixture, {
           email: "bob@example.com",
           platform: "slack",
           slackUserId: "U2",
@@ -185,7 +184,10 @@ describe("conversation stats API", () => {
         source: "internal",
         updatedAtMs: childAt.getTime(),
       });
-      const eventStore = createSqlConversationEventStore(fixture.sql);
+      const eventStore = createSqlConversationEventStore(
+        fixture.sql,
+        testApp().state,
+      );
       await eventStore.append("slack:C1:recent", [
         {
           createdAtMs: Date.parse("2026-06-15T11:52:00.000Z"),
@@ -296,7 +298,7 @@ describe("conversation stats API", () => {
           nowMs: atMs,
           source: "slack",
         });
-        await recordTurn(fixture, {
+        await recordTurn(testApp(), fixture, {
           actor,
           atMs,
           conversationId,
@@ -324,14 +326,13 @@ describe("conversation stats API", () => {
       }
 
       // One round of hour-grained reads when the report is not cached.
-      const response = await expectNoFullScan(() =>
-        expectSqlBudget(
-          () =>
-            createJuniorApi().request(
-              "http://localhost/api/conversations/stats",
-            ),
-          { statements: 5, serialRounds: 1 },
-        ),
+      await seedDashboardScale(testApp());
+      const response = await expectSqlBudget(
+        () =>
+          createJuniorApi({ app: testApp() }).request(
+            "http://localhost/api/conversations/stats",
+          ),
+        { statements: 5, serialRounds: 1 },
       );
       expect(response.status).toBe(200);
       const report = conversationStatsReportSchema.parse(await response.json());
@@ -539,7 +540,9 @@ describe("conversation stats API", () => {
         review("2026-06-15T12:44:00.000Z", "tool-after"),
       ]);
       vi.setSystemTime(new Date("2026-06-15T12:45:00.000Z"));
-      const later = await measureSql(readConversationStatsFromSql);
+      const later = await measureSql(() =>
+        readConversationStatsFromSql(testApp()),
+      );
       expect(later.sql.statements).toBe(5);
       expect(later.result.guardian.metricHours?.at(0)).toEqual(
         report.guardian.metricHours?.at(0),
@@ -562,7 +565,7 @@ describe("conversation stats API", () => {
   test("aggregates every conversation beyond the former row cap", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       await migrateSchema(fixture.sql);
@@ -586,7 +589,7 @@ describe("conversation stats API", () => {
           ),
         );
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: testApp() }).request(
         "http://localhost/api/conversations/stats",
       );
       expect(response.status).toBe(200);
@@ -601,9 +604,12 @@ describe("conversation stats API", () => {
   test("serves a cached report and refreshes it once when stale", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     const background = createWaitUntilCollector();
-    const api = createJuniorApi({ waitUntil: background.fn });
+    const api = createJuniorApi({
+      app: testApp(),
+      waitUntil: background.fn,
+    });
     const readStats = async () =>
       conversationStatsReportSchema.parse(
         await (
@@ -632,7 +638,7 @@ describe("conversation stats API", () => {
       await migrateSchema(fixture.sql);
       await addConversation(1);
       // An entry from an older report shape is reloaded once.
-      const state = getStateAdapter();
+      const state = testApp().state;
       await state.connect();
       await state.set(
         `${cacheKeyPrefix("core")}conversation-stats`,
@@ -654,9 +660,9 @@ describe("conversation stats API", () => {
       expect(fresh.result).toEqual(first);
       expect(background.pendingCount()).toBe(0);
 
-      // A stale report is served at once. Concurrent requests start one
-      // refresh between them.
-      vi.setSystemTime(new Date("2026-06-15T12:06:00.000Z"));
+      // A report from days ago is still served at once. Concurrent requests
+      // start one refresh between them.
+      vi.setSystemTime(new Date("2026-06-18T09:00:00.000Z"));
       const stale = await measureSql(async () => {
         const reports = await Promise.all([readStats(), readStats()]);
         expect(background.pendingCount()).toBe(2);
@@ -667,8 +673,11 @@ describe("conversation stats API", () => {
       expect(stale.sql.statements).toBe(5);
 
       const refreshed = await readStats();
-      expect(refreshed.generatedAt).toBe("2026-06-15T12:06:00.000Z");
-      expect(refreshed.metricDays.at(-1)?.conversations).toBe(2);
+      expect(refreshed.generatedAt).toBe("2026-06-18T09:00:00.000Z");
+      expect(
+        refreshed.metricDays.find((day) => day.date === "2026-06-15")
+          ?.conversations,
+      ).toBe(2);
     } finally {
       vi.useRealTimers();
       await fixture.close();

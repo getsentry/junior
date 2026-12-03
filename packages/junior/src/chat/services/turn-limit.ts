@@ -1,9 +1,12 @@
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import { buildTurnFailureResponse } from "@/chat/logging";
 import { formatSentryEventReference } from "@/chat/sentry-links";
-import { buildProviderFailureResponse } from "@/chat/services/turn-failure-response";
+import {
+  buildProviderFailureResponse,
+  buildTurnFailureResponse,
+} from "@/chat/services/turn-failure-response";
+import type { AppContext } from "@/app/context-types";
 
 /** Terminal failure when one turn uses too many execution slices. */
 export class TurnSliceLimitExceededError extends Error {
@@ -57,6 +60,12 @@ export const TURN_LIMIT_WRAP_UP_MESSAGE =
   "Reply now with what you finished, what is left, and how to continue.";
 
 /**
+ * Past a turn limit, a gated Turn gets this many failed answer calls before
+ * it ends without an answer.
+ */
+export const MAX_FAILED_ANSWER_CALLS_PAST_LIMIT = 2;
+
+/**
  * The wrap-up result in a gated Turn. Its answer tools still run, so it can
  * end with its progress.
  */
@@ -98,24 +107,28 @@ export function createTurnLimitGate(
 }
 
 /** Explain a terminal turn execution limit with actionable recovery guidance. */
-export function buildTurnLimitResponse(eventId: string): string {
+export function buildTurnLimitResponse(
+  app: Pick<AppContext, "config">,
+  eventId: string,
+): string {
   return (
     "I couldn't finish this request because this turn reached its execution limit. " +
     "Please try again with a smaller or more specific request. " +
-    `Reference: ${formatSentryEventReference(eventId)}.`
+    `Reference: ${formatSentryEventReference(app, eventId)}.`
   );
 }
 
 /** User-facing reply for a thrown turn error. */
 export function buildTurnErrorResponse(
+  app: Pick<AppContext, "config">,
   error: unknown,
   eventId: string,
 ): string {
   if (isTurnExecutionLimitExceededError(error)) {
-    return buildTurnLimitResponse(eventId);
+    return buildTurnLimitResponse(app, eventId);
   }
   return (
-    buildProviderFailureResponse(error, eventId) ??
-    buildTurnFailureResponse(eventId)
+    buildProviderFailureResponse(app, error, eventId) ??
+    buildTurnFailureResponse(app, eventId)
   );
 }

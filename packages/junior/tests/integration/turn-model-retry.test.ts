@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findUnreadInputs } from "@/core/turn/inbox";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
+import {
+  createTurn,
+  findDiscardedUsage,
+  findTurn,
+  TURN_PRIORITY,
+} from "@/core/turn/state";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { publishWake } from "@/core/turn/wake";
 import {
   modelCalls,
   modelOverloaded,
   modelRateLimited,
   modelRejected,
+  replyCutOff,
   setModelReplies,
   streamDisconnected,
 } from "../fixtures/ai-emulator";
@@ -14,17 +22,29 @@ import {
   MAX_ATTEMPTS,
   messageTurnId,
   storedReply,
-  userText,
 } from "../fixtures/turn-engine";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  capabilitySections,
+  createTurnHarness,
+  personText,
+  turnContext,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
-/** The delays, in seconds, of the step messages that wait for one Turn. */
-function stepDelays(forTurnId: string) {
+/** The wakes that wait for a delivery. */
+function pendingWakes() {
+  return harness.queue.pending(TURN_WAKE_TOPIC).length;
+}
+
+/** The delays, in seconds, of the wakes that wait for a delivery. */
+function wakeDelays() {
   return harness.queue
-    .pending(TURN_STEP_TOPIC)
-    .filter((message) => messageTurnId(message.payload) === forTurnId)
+    .pending(TURN_WAKE_TOPIC)
     .map((message) => message.delaySeconds ?? 0);
 }
 
@@ -36,20 +56,14 @@ function pinRetryJitter(fraction: number) {
   vi.spyOn(Math, "random").mockReturnValue(fraction);
 }
 
-/** The step messages that wait for a delivery, for one Turn. */
-function pendingSteps(forTurnId: string) {
-  return harness.queue
-    .pending(TURN_STEP_TOPIC)
-    .filter((message) => messageTurnId(message.payload) === forTurnId).length;
-}
-
 // A failed model request on the real path: an input goes through
-// scheduleInput, the host's Turn step consumer runs each step from the
-// queue, and the AI emulator injects the failure. A failure that can work
-// later queues the Turn again after a backoff; any other one fails it.
+// appendInput, the host's wake consumer runs the steps from the queue, and
+// the AI emulator injects the failure. A failure that can work later queues
+// the Turn again with `not_before` and a wake after a backoff; any other one
+// fails it.
 describe("advanceTurn after a failed model request", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
   });
 
   afterEach(async () => {
@@ -57,24 +71,101 @@ describe("advanceTurn after a failed model request", () => {
     await harness.close();
   });
 
-  it("fails the Turn with a model error that no retry fixes, and writes no history", async () => {
+  it("fails the Turn with a model error that no retry fixes, and keeps only its prompt in history", async () => {
     // Injected fault: the model provider rejects the request.
     await setModelReplies([modelRejected()]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
 
-    await harness.runStep();
+    await harness.runWake();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       endReason: "Invalid request",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureReason: "invalid_request",
       stepSeq: 0,
       leaseOwner: null,
     });
-    await expect(harness.history()).resolves.toEqual([]);
-    expect(pendingSteps(turnId)).toBe(0);
+    // Main saves the prompt before its model call, so the next Turn reads
+    // the failed Turn's input.
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
+    ]);
+    expect(pendingWakes()).toBe(0);
   });
+
+  it("keeps the provider's message, shortened, as a failed request's end reason", async () => {
+    // The host's failure notice reads the provider's words from it.
+    const words = "Your prompt was flagged under our usage policy. ";
+    const message = words.repeat(8).trim();
+    await setModelReplies([{ error: { status: 400, message } }]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+
+    const turn = await findTurn(harness.engineCtx, turnId);
+    expect(turn).toMatchObject({
+      state: "failed",
+      failureCode: "model_failed",
+    });
+    expect(turn?.endReason).toHaveLength(240);
+    expect(turn?.endReason).toBe(`${message.slice(0, 239)}…`);
+  });
+
+  it("fails the Turn when the reply hits the output token limit, and writes none of its text", async () => {
+    await setModelReplies([replyCutOff("Here is the first half")]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      endReason: "The reply hit the output token limit",
+      failureCode: "model_failed",
+      failureReason: "cut_off_output",
+      stepSeq: 0,
+    });
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
+    ]);
+    await expect(modelCalls()).resolves.toHaveLength(1);
+    const discarded = await findDiscardedUsage(harness.engineCtx, turnId);
+    expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { name: "only whitespace", text: "\n\n" },
+    { name: "only leaked thinking", text: "<thinking>Hmm.</thinking>" },
+  ])(
+    "fails the Turn when the reply has $name, and writes none of it",
+    async ({ text }) => {
+      await setModelReplies([
+        { reply: [{ type: "text", text }], finish: "stop" },
+      ]);
+      const { turnId } = await harness.send({ text: "How many Turns?" });
+
+      await harness.runWake();
+
+      await expect(harness.turn(turnId)).resolves.toMatchObject({
+        state: "failed",
+        endReason: "The model returned an empty response.",
+        failureCode: "model_failed",
+        failureReason: "empty_output",
+        stepSeq: 0,
+      });
+      await expect(harness.history()).resolves.toEqual([
+        capabilitySections(),
+        turnContext(),
+        personText("How many Turns?"),
+      ]);
+      await expect(modelCalls()).resolves.toHaveLength(1);
+      expect(pendingWakes()).toBe(0);
+    },
+  );
 
   it("runs the step again after a backoff when the model stream closes mid-reply, and writes the reply once", async () => {
     // Injected fault: the stream closes after the first chunk.
@@ -86,7 +177,7 @@ describe("advanceTurn after a failed model request", () => {
     pinRetryJitter(0);
     const { turnId } = await harness.send({ text: "How many Turns?" });
 
-    await harness.runStep();
+    await harness.runWake();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "queued",
@@ -94,11 +185,24 @@ describe("advanceTurn after a failed model request", () => {
       stepSeq: 0,
       leaseOwner: null,
     });
-    await expect(harness.history()).resolves.toEqual([]);
-    expect(stepDelays(turnId)).toEqual([2]);
+    // The step saved its prompt before the model call.
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
+    ]);
+    expect(wakeDelays()).toEqual([2]);
+    // The provider billed the input of the dropped reply.
+    const discarded = await findDiscardedUsage(harness.engineCtx, turnId);
+    expect(discarded?.costMicroUsd).toBeGreaterThan(0);
+    expect(discarded?.tokens?.inputTokens).toBeGreaterThan(0);
 
-    harness.queue.advanceTime(2);
-    await harness.runStep();
+    await harness.advanceTime(2);
+    await harness.runWake();
+
+    await expect(
+      findDiscardedUsage(harness.engineCtx, turnId),
+    ).resolves.toEqual(discarded);
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
@@ -108,9 +212,52 @@ describe("advanceTurn after a failed model request", () => {
       expect.objectContaining({ fault: "none" }),
     ]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
     ]);
+    // Compat: the second claim of step 0 writes main's rows again,
+    // and their idempotency keys keep one of each.
+    const types = (await harness.events()).map((event) => event.data.type);
+    expect(types).toEqual([
+      "message",
+      "turn_started",
+      "structured_event",
+      "system_message",
+      "user_message",
+      "user_message",
+      "assistant_message",
+    ]);
+  });
+
+  it("adds the usage of each failed reply once, also of the reply that fails the Turn", async () => {
+    await setModelReplies(
+      Array.from({ length: MAX_ATTEMPTS }, () =>
+        streamDisconnected("All done, and nothing is left."),
+      ),
+    );
+    pinRetryJitter(0);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+    const first = await findDiscardedUsage(harness.engineCtx, turnId);
+    for (let attempt = 2; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      await harness.advanceTime(wakeDelays()[0]!);
+      await harness.runWake();
+    }
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      attempts: MAX_ATTEMPTS,
+    });
+    // Each try sends the same request, so each costs the same.
+    await expect(
+      findDiscardedUsage(harness.engineCtx, turnId),
+    ).resolves.toMatchObject({
+      costMicroUsd: first!.costMicroUsd * MAX_ATTEMPTS,
+      tokens: { inputTokens: first!.tokens!.inputTokens! * MAX_ATTEMPTS },
+    });
   });
 
   it("backs off longer after each overloaded try, and fails the Turn when its tries run out", async () => {
@@ -119,32 +266,77 @@ describe("advanceTurn after a failed model request", () => {
       Array.from({ length: MAX_ATTEMPTS }, modelOverloaded),
     );
     pinRetryJitter(0);
-    const { turnId, inputId } = await harness.send({
-      text: "How many Turns?",
-    });
+    const { turnId } = await harness.send({ text: "How many Turns?" });
 
     const delays: number[] = [];
     for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
-      await harness.runStep();
-      const [delay] = stepDelays(turnId);
+      await harness.runWake();
+      const [delay] = wakeDelays();
       delays.push(delay!);
-      harness.queue.advanceTime(delay!);
+      await harness.advanceTime(delay!);
     }
-    await harness.runStep();
+    await harness.runWake();
 
     expect(delays).toEqual([2, 4, 8]);
     await expect(modelCalls()).resolves.toHaveLength(MAX_ATTEMPTS);
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureReason: "capacity",
       attempts: MAX_ATTEMPTS,
     });
-    await expect(harness.history()).resolves.toEqual([]);
-    await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId }),
+    // The retries write nothing, so the prompt is in history once.
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
     ]);
-    expect(pendingSteps(turnId)).toBe(0);
+    // An error response bills nothing.
+    await expect(
+      findDiscardedUsage(harness.engineCtx, turnId),
+    ).resolves.toEqual({ costMicroUsd: 0 });
+    await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual(
+      [],
+    );
+    expect(pendingWakes()).toBe(0);
+  });
+
+  it("ends a superseded Turn at its retryable failure, and runs the Turn ahead in the same wake", async () => {
+    // Injected fault: the model provider is overloaded.
+    await setModelReplies([modelOverloaded()]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    let aheadId = "";
+    const send = globalThis.fetch;
+    // A Turn that supersedes this one arrives while its model request runs.
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (...args) => {
+      ({ turnId: aheadId } = await createTurn(harness.engineCtx, {
+        conversationId: harness.conversationId,
+        priority: TURN_PRIORITY.supersede,
+      }));
+      return send(...args);
+    });
+
+    await harness.runWake();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+    });
+    // No retry, and the loop claims the Turn ahead with no wake of its own.
+    // The superseded Turn saved its input before the model call, so the Turn
+    // ahead answers it.
+    expect(wakeDelays()).toEqual([]);
+    await expect(harness.turn(aheadId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(
+      harness.queue
+        .pending(TURN_ENDED_TOPIC)
+        .map((message) => [messageTurnId(message.payload), message.due]),
+    ).toEqual([
+      [turnId, true],
+      [aheadId, true],
+    ]);
   });
 
   it("waits the Retry-After of a rate limit, up to a minute", async () => {
@@ -154,16 +346,49 @@ describe("advanceTurn after a failed model request", () => {
     pinRetryJitter(0);
     const { turnId } = await harness.send({ text: "How many Turns?" });
 
-    await harness.runStep();
-    expect(stepDelays(turnId)).toEqual([30]);
-    harness.queue.advanceTime(30);
-    await harness.runStep();
-    expect(stepDelays(turnId)).toEqual([60]);
-    harness.queue.advanceTime(60);
-    await harness.runStep();
+    await harness.runWake();
+    expect(wakeDelays()).toEqual([30]);
+    await harness.advanceTime(30);
+    await harness.runWake();
+    expect(wakeDelays()).toEqual([60]);
+    await harness.advanceTime(60);
+    await harness.runWake();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
+    });
+  });
+
+  it("runs no step before a backoff ends, also for a wake that comes early", async () => {
+    // Injected fault: the model provider rate limits one request.
+    const reply = createAssistantMessage({ type: "text", text: "Three." });
+    await setModelReplies([modelRateLimited(30), reply]);
+    pinRetryJitter(0);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await harness.runWake();
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "queued",
+      notBefore: expect.any(Date),
+    });
+
+    // A wake before the backoff ends, as a new input or the sweep sends.
+    await publishWake(harness.engineCtx, harness.conversationId);
+    await harness.runWake();
+
+    await expect(modelCalls()).resolves.toHaveLength(1);
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "queued",
+      attempts: 1,
+      leaseOwner: null,
+    });
+    expect(wakeDelays()).toEqual([30]);
+
+    await harness.advanceTime(30);
+    await harness.runWake();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+      notBefore: null,
     });
   });
 
@@ -171,31 +396,13 @@ describe("advanceTurn after a failed model request", () => {
     // Injected fault: the model provider is overloaded, then rate limits.
     await setModelReplies([modelOverloaded(), modelRateLimited(600)]);
     pinRetryJitter(0.999);
-    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await harness.send({ text: "How many Turns?" });
 
-    await harness.runStep();
-    expect(stepDelays(turnId)).toEqual([3]);
-    harness.queue.advanceTime(3);
-    await harness.runStep();
+    await harness.runWake();
+    expect(wakeDelays()).toEqual([3]);
+    await harness.advanceTime(3);
+    await harness.runWake();
 
-    expect(stepDelays(turnId)).toEqual([90]);
-  });
-
-  it("leaves the input unread when the model step fails", async () => {
-    // Injected fault: the model provider rejects the request.
-    await setModelReplies([modelRejected()]);
-    const { turnId, inputId } = await harness.send({
-      text: "How many Turns?",
-    });
-
-    await harness.runStep();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-    });
-    await expect(harness.history()).resolves.toEqual([]);
-    await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId }),
-    ]);
+    expect(wakeDelays()).toEqual([90]);
   });
 });

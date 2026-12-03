@@ -1,11 +1,12 @@
+import type { AppContext } from "@/app/context-types";
 import type { AgentRun } from "@/chat/agent/types";
-import { parentResultActor } from "@/chat/child-agents/parent-result";
+import { parentResultActor } from "@/chat/conversations/kind-behavior";
 import type {
   CompleteConversationTurnInput,
   ConversationTurnLifecycle,
   FailConversationTurnInput,
 } from "@/chat/conversations/turn-lifecycle";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { listWatches } from "@/chat/events/store";
 
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -49,10 +50,11 @@ export class AgentRunError extends Error {
  * `lifecycle` records the end and sends its agent update.
  */
 export async function executeTurn(
+  app: Pick<AppContext, "config" | "state">,
   agentRunner: AgentRunner,
   run: AgentRun,
   saveResult: (result: AgentRunResult) => Promise<SavedTurnResult>,
-  lifecycle: ConversationTurnLifecycle = getTurnLifecycle(),
+  lifecycle: ConversationTurnLifecycle,
 ): Promise<TurnExecutionOutcome> {
   let outcome: AgentRunOutcome;
   try {
@@ -64,8 +66,12 @@ export async function executeTurn(
     return outcome;
   }
 
+  // Read before the save, so a failed read cannot fail a Turn that already
+  // delivered its result.
+  const liveWatch =
+    (await listWatches(app, { conversationId: run.conversationId })).length > 0;
   const saved = await saveResult(outcome.result);
-  await finishTurn(lifecycle, run, saved);
+  await finishTurn(lifecycle, run, saved, outcome.result, liveWatch);
   return { status: "completed" };
 }
 
@@ -75,6 +81,8 @@ async function finishTurn(
   lifecycle: ConversationTurnLifecycle,
   run: AgentRun,
   saved: SavedTurnResult,
+  result: AgentRunResult,
+  liveWatch: boolean,
 ): Promise<void> {
   const common = {
     conversationId: run.conversationId,
@@ -98,6 +106,10 @@ async function finishTurn(
     await lifecycle.complete({
       ...common,
       ...(saved.answer ? { answer: saved.answer } : undefined),
+      ...(result.awaitingAnswer && saved.outcome !== "blocked"
+        ? { awaitingAnswer: true }
+        : undefined),
+      ...(liveWatch ? { liveWatch: true } : undefined),
       outcome: saved.outcome,
     });
   }

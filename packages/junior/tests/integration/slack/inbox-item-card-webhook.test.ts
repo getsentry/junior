@@ -1,4 +1,4 @@
-import { createAddInboxItemTool } from "@/chat/inbox-items/tools/add";
+import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,15 +6,13 @@ import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { getConversationStore, getDb } from "@/chat/db";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
 import {
   closeInboxItem,
   getInboxItem,
   INBOX_ITEM_REPLIED_REASON,
+  insertInboxItem,
 } from "@/chat/inbox-items/store";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorInboxItems } from "@/db/schema";
@@ -32,35 +30,42 @@ import { usersInfoOk } from "../../fixtures/slack/factories/api";
 
 import {
   OTHER_THREAD,
-  SHIP_REQUEST,
+  SHIP_QUESTION,
   THREAD,
   addItem,
   blocksOf,
   buttonValue,
   inboxItemCardHarness,
   setUpInboxItemCards,
+  shipQuestions,
   slackThread,
   tearDownInboxItemCards,
+  updateItem,
 } from "../../fixtures/slack/inbox-item-cards";
+import { patchConfig } from "../../fixtures/config";
+import {
+  ownedPluginInboxItems,
+  TEST_PLUGIN_INBOX_OWNER,
+} from "../../fixtures/plugin-inbox-owners";
+import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
+
+const testApp = useAppContext();
 
 describe("Slack webhook: Inbox item cards", () => {
   beforeEach(setUpInboxItemCards);
   afterEach(tearDownInboxItemCards);
 
   it("closes an item everywhere on the first click in a Slack card", async () => {
-    const { click, state } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    await slackThread(OTHER_THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await linkSlackUser("ben@example.com", "U456");
+    const { click, state } = inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
+    await slackThread(testApp(), OTHER_THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await linkSlackUser(testApp(), "ben@example.com", "U456");
 
-    const { item } = await addItem(ana, {
-      kind: "action",
-      title: "Ship release 1.2.3",
-      body: "The release checks passed.",
+    const { item } = await addItem(testApp(), ana, {
       assignees: ["everyone"],
-      dedupe_key: "release:1.2.3",
-      request: SHIP_REQUEST,
+      questions: [SHIP_QUESTION],
       conversation_ids: [OTHER_THREAD],
     });
 
@@ -83,22 +88,16 @@ describe("Slack webhook: Inbox item cards", () => {
       ["junior_review_item:answer", undefined],
     ]);
 
-    // The agent changes the choices. A click on the old card cannot pick a
-    // choice that the item no longer offers.
+    // The choices change. A click on the old card cannot pick a choice that
+    // the item no longer offers.
     const shipIt = buttonValue(posts[0], "junior_review_item:choice:0");
-    const changeChoices = (options: Array<{ label: string }>) =>
-      addItem(ana, {
-        kind: "action",
-        title: "Ship release 1.2.3",
-        body: "The release checks passed.",
-        assignees: ["everyone"],
-        dedupe_key: "release:1.2.3",
-        request: {
-          ...SHIP_REQUEST,
-          fields: [{ ...SHIP_REQUEST.fields[0]!, options }],
-        },
+    const changeChoices = async (labels: string[]) => {
+      await updateItem(testApp(), ana, {
+        id: item.id,
+        questions: shipQuestions(labels),
       });
-    await changeChoices([{ label: "Hold" }, { label: "Wait" }]);
+    };
+    await changeChoices(["Hold", "Wait"]);
     await click({
       actionId: "junior_review_item:choice:0",
       actionTs: "1712345.0002",
@@ -111,7 +110,7 @@ describe("Slack webhook: Inbox item cards", () => {
     );
     // A stale button picks the label that it shows, not the new choice in
     // its place.
-    await changeChoices([{ label: "Hold" }, { label: "Ship it" }]);
+    await changeChoices(["Hold", "Ship it"]);
     const updatesBeforeClose = slackApiOutbox.calls("chat.update").length;
 
     // Two fast clicks both see an open item, but only one adds a Turn.
@@ -148,11 +147,9 @@ describe("Slack webhook: Inbox item cards", () => {
     expect(work?.messages).toHaveLength(1);
     expect(work?.messages[0]?.input).toMatchObject({ authorId: "U123" });
     expect(work?.messages[0]?.input.text).toContain(
-      `answered inbox item "Ship release 1.2.3" (${item.id})`,
+      `answered inbox item "Ship release 1.2.3?" (${item.id})`,
     );
-    expect(work?.messages[0]?.input.text).toContain(
-      "Decision (decision): Ship it",
-    );
+    expect(work?.messages[0]?.input.text).toContain("Decision (q1): Ship it");
     // The input records the answer, so its saved Message shows as one.
     expect(work?.messages[0]?.input.reviewItemChange).toEqual({
       kind: "submitted",
@@ -161,7 +158,7 @@ describe("Slack webhook: Inbox item cards", () => {
     // The click starts input in a thread no Conversation claimed, so it
     // claims the thread for this one.
     await expect(
-      getConversationStore().getConversationIdByProviderConversation({
+      testApp().stores.conversations.getConversationIdByProviderConversation({
         provider: "slack",
         providerConversationId: "1712345.0001",
         providerDestinationId: "C123",
@@ -194,27 +191,19 @@ describe("Slack webhook: Inbox item cards", () => {
         "ana@example.com chose *Ship it*",
       );
     }
+    // The late clicks get no note: their cards show the answer.
     expect(
-      slackApiOutbox.calls("chat.postEphemeral").map((call) => call.params),
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          text: "Inbox item is closed.",
-          user: "U123",
-        }),
-        expect.objectContaining({
-          text: "Inbox item is closed.",
-          user: "U456",
-        }),
-      ]),
-    );
+      slackApiOutbox
+        .calls("chat.postEphemeral")
+        .map((call) => call.params["text"]),
+    ).toEqual(["This card changed. Use the updated card."]);
   });
 
   it("records a click in the Automation run that owns the card thread", async () => {
-    const { click, state } = inboxItemCardHarness();
+    const { click, state } = inboxItemCardHarness(testApp());
     // An Automation run owns this Slack thread under its own id.
     const run = "scheduled-automation:auto-1:run-1";
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: run,
       destination: {
         channelId: "C123",
@@ -226,23 +215,20 @@ describe("Slack webhook: Inbox item cards", () => {
       source: "slack",
       visibility: "public",
     });
-    await getConversationStore().bindProviderConversation({
+    await testApp().stores.conversations.bindProviderConversation({
       conversationId: run,
       provider: "slack",
       providerConversationId: "1712345.0001",
       providerDestinationId: "C123",
       providerTenantId: "T123",
     });
-    const ana = await linkSlackUser("ana@example.com", "U123");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const { item } = await addItem(
+      testApp(),
       ana,
       {
-        kind: "action",
-        title: "Ship release 1.2.3",
-        body: "The release checks passed.",
         assignees: ["ana@example.com"],
-        dedupe_key: "release:1.2.3",
-        request: SHIP_REQUEST,
+        questions: [SHIP_QUESTION],
       },
       run,
     );
@@ -268,47 +254,52 @@ describe("Slack webhook: Inbox item cards", () => {
     });
     expect(work?.messages).toHaveLength(1);
     expect(work?.messages[0]?.input).toMatchObject({ authorId: "U123" });
-    expect(work?.messages[0]?.input.text).toContain(
-      "Decision (decision): Ship it",
-    );
+    expect(work?.messages[0]?.input.text).toContain("Decision (q1): Ship it");
   });
 
-  it("gives a click on a plugin item's choice to the plugin, with no Turn", async () => {
+  it("gives a click on a plugin kind's action to the plugin, with no Turn", async () => {
     const answers: string[] = [];
     let fails = true;
-    await createApp({
+    const created = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
+          inboxSubjects: [
+            {
+              actions: [{ id: "resume", label: "Resume" }],
+              kind: "deploy_stopped",
+              label: "Deploys stopped",
+              owner: TEST_PLUGIN_INBOX_OWNER,
+            },
+          ],
           manifest: {
             name: "deploys",
             displayName: "Deploys",
             description: "Deploy test plugin",
           },
           hooks: {
-            inboxItemAnswered: ({ choice, dedupeKey }) => {
-              answers.push(`${dedupeKey}: ${choice}`);
+            inboxItemAction: ({ action, subject }) => {
+              answers.push(`${subject.id}: ${action}`);
               if (fails) throw new Error("deploy API is down");
             },
           },
         }),
       ]),
     });
-    const { click, state } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    await linkSlackUser("ana@example.com", "U123");
-    await createPluginInboxItems({
+    const { click, state } = inboxItemCardHarness(created.context);
+    await slackThread(created.context, THREAD, "public");
+    await linkSlackUser(created.context, "ana@example.com", "U123");
+    await ownedPluginInboxItems(created.context, {
       conversationId: THREAD,
       plugin: "deploys",
-      show: createInboxItemShow(createSlackAdapterFixture),
+      show: createInboxItemShow(created.context, createSlackAdapterFixture),
     }).upsert({
+      askedIdentityIds: ["identity:U123"],
       assigneeIdentityIds: ["identity:U123"],
       body: "Deploys of `api` stopped after 3 failures.",
-      choices: [{ label: "Resume" }],
-      dedupeKey: "deploy-stopped:api",
-      title: "Deploys stopped · api",
+      subject: { id: "api", kind: "deploy_stopped" },
     });
 
-    // The card asks the body once, and has one button and no Other….
+    // The card shows the body once, and the kind's action after Dismiss.
     const [card] = slackApiOutbox.messages();
     const text = blocksOf(card)[0]?.text ?? "";
     expect(text.split("Deploys of `api` stopped")).toHaveLength(2);
@@ -316,27 +307,33 @@ describe("Slack webhook: Inbox item cards", () => {
       blocksOf(card)
         .find((block) => block.type === "actions")
         ?.elements?.map((element) => element.action_id),
-    ).toEqual(["junior_review_item:dismiss", "junior_review_item:choice:0"]);
+    ).toEqual([
+      "junior_review_item:dismiss",
+      "junior_review_item:action:resume",
+    ]);
 
-    const [item] = await getDb().select().from(juniorInboxItems);
+    const [item] = await created.context.sql
+      .db()
+      .select()
+      .from(juniorInboxItems);
     const resume = (actionTs: string) =>
       click({
-        actionId: "junior_review_item:choice:0",
+        actionId: "junior_review_item:action:resume",
         actionTs,
         itemId: item!.id,
         userId: "U123",
-        value: buttonValue(card, "junior_review_item:choice:0"),
+        value: buttonValue(card, "junior_review_item:action:resume"),
       });
     // The plugin fails after the click closes the item. The card keeps its
     // button, and a second click calls the plugin again.
     await resume("1712345.0003").catch(() => undefined);
     fails = false;
     await resume("1712345.0004");
-    expect(answers).toEqual([
-      "deploy-stopped:api: Resume",
-      "deploy-stopped:api: Resume",
-    ]);
-    expect(await getInboxItem(getDb(), item!.id)).toMatchObject({
+    expect(answers).toEqual(["api: resume", "api: resume"]);
+    expect(
+      await getInboxItem(created.context.sql.db(), item!.id),
+    ).toMatchObject({
+      closeAction: "resume",
       status: "done",
     });
     // The plugin does the work, so the thread starts no Turn.
@@ -348,30 +345,29 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("posts one card in a thread that a linked child agent shares", async () => {
-    const { click, state } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
+    const { click, state } = inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
     // A child agent shares the thread of its parent.
     const child = "agent:card-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: child,
       kind: "thread",
       nowMs: 1,
       parentConversationId: THREAD,
       source: "internal",
     });
-    const ana = await linkSlackUser("ana@example.com", "U123");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const input = {
-      kind: "action",
-      title: "Ship release 1.2.3",
-      body: "The release checks passed.",
       assignees: ["ana@example.com"],
-      dedupe_key: "release:1.2.3",
-      request: SHIP_REQUEST,
+      questions: [SHIP_QUESTION],
     };
     // The child adds the item first, and the parent links it later. The
     // thread keeps one card.
-    await addItem(ana, input, child);
-    const { item } = await addItem(ana, input);
+    const added = await addItem(testApp(), ana, input, child);
+    const { item } = await updateItem(testApp(), ana, {
+      id: added.item.id,
+      conversation_ids: [child, THREAD],
+    });
     expect(item).toMatchObject({ conversation_ids: [child, THREAD] });
     const cards = slackApiOutbox.messages();
     expect(cards).toHaveLength(1);
@@ -395,183 +391,243 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("posts no card in a detached thread until it attaches again", async () => {
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
+    inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
     // A child agent's item reads the detach of its root.
     const child = "agent:detached-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: child,
       kind: "thread",
       nowMs: 1,
       parentConversationId: THREAD,
       source: "internal",
     });
-    await pauseConversationDelivery(THREAD);
-    const ana = await linkSlackUser("ana@example.com", "U123");
+    await pauseConversationDelivery(testApp(), THREAD);
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const input = {
-      kind: "action",
-      title: "Ship release 1.2.3",
-      body: "The release checks passed.",
       assignees: ["ana@example.com"],
-      dedupe_key: "release:1.2.3",
-      request: SHIP_REQUEST,
+      questions: [SHIP_QUESTION],
     };
-    await addItem(ana, input, child);
-    await addItem(ana, input);
+    const { item } = await addItem(testApp(), ana, input, child);
+    await updateItem(testApp(), ana, {
+      id: item.id,
+      conversation_ids: [child, THREAD],
+    });
     expect(slackApiOutbox.messages()).toHaveLength(0);
 
-    await resumeConversationDelivery(THREAD);
-    await addItem(ana, input);
+    await resumeConversationDelivery(testApp(), THREAD);
+    await updateItem(testApp(), ana, {
+      id: item.id,
+      questions: [{ ...SHIP_QUESTION, question: "Ship release 1.2.3 now?" }],
+    });
     expect(slackApiOutbox.messages()).toHaveLength(1);
   });
 
-  it("names the recommended option of a form in the card text", async () => {
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await addItem(ana, {
-      kind: "action",
-      title: "Plan the rollout",
-      body: "Pick a rollout window.",
+  it("shows each question of a card with its own choices", async () => {
+    inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await addItem(testApp(), ana, {
       assignees: ["everyone"],
-      request: {
-        question: "How should the rollout go?",
-        fields: [
-          {
-            id: "window",
-            kind: "choice",
-            label: "Window",
-            options: [
-              { label: "Tuesday 02:00 UTC", recommended: true },
-              { label: "Thursday 02:00 UTC" },
-            ],
-          },
-          { id: "notes", kind: "text", label: "Notes" },
-        ],
-      },
+      questions: [
+        {
+          question: "When should the rollout start?",
+          header: "Window",
+          options: [
+            {
+              label: "Tuesday 02:00 UTC (Recommended)",
+              description: "The quietest hour.",
+            },
+            { label: "Thursday 02:00 UTC", description: "After the freeze." },
+          ],
+        },
+        {
+          question: "Which regions go first?",
+          header: "Regions",
+          multiSelect: true,
+          options: [
+            { label: "us", description: "Most traffic." },
+            { label: "eu", description: "Least traffic." },
+          ],
+        },
+      ],
     });
 
+    // No question sits above the two: each shows its own text and choices,
+    // and a card of two questions answers in a form, not with buttons.
     const [post] = slackApiOutbox.messages();
-    expect(JSON.stringify(blocksOf(post))).toContain(
-      "Tuesday 02:00 UTC (suggested), Thursday 02:00 UTC",
+    const text = blocksOf(post).find(
+      (block) => block.type === "markdown",
+    )?.text;
+    expect(text).toContain("**Window**: When should the rollout start?");
+    expect(text).toContain("Tuesday 02:00 UTC (suggested), Thursday 02:00 UTC");
+    expect(text).toContain("**Regions**: Which regions go first?");
+    expect(
+      blocksOf(post)
+        .find((block) => block.type === "actions")
+        ?.elements?.map((element) => element.action_id),
+    ).toEqual(["junior_review_item:dismiss", "junior_review_item:answer"]);
+  });
+
+  it("lists the related links that a stored item has below its body", async () => {
+    const configured = patchConfig(testApp(), {
+      dashboard: { baseURL: "https://junior.example" },
+    });
+    inboxItemCardHarness(configured);
+    await slackThread(configured, THREAD, "public");
+    await slackThread(configured, OTHER_THREAD, "public");
+    const related = [
+      { label: "Canary [errors]", url: "https://example.com/canary" },
+      // The same link again shows once.
+      { label: "Canary", url: "https://example.com/canary" },
+      { label: "Checkout latency", conversationId: OTHER_THREAD },
+    ];
+    // Agents stored related links before `askUserQuestion`, on a question
+    // and on a notice.
+    const show = createInboxItemShow(configured);
+    const stored = [
+      {
+        body: "The canary is green.",
+        kind: "action" as const,
+        request: {
+          question: "Ship release 1.2.3?",
+          fields: [
+            {
+              id: "decision",
+              kind: "choice" as const,
+              label: "Decision",
+              options: [{ label: "Ship it" }, { label: "Hold" }],
+            },
+          ],
+          related,
+        },
+        title: "Roll out payments-v42?",
+      },
+      {
+        body: "All regions are on payments-v42.",
+        kind: "notice" as const,
+        request: { related },
+        title: "payments-v42 rolled out",
+      },
+    ];
+    for (const [index, item] of stored.entries()) {
+      const added = await insertInboxItem(configured, configured.sql.db(), {
+        ...item,
+        assignedToEveryone: true,
+        assigneeUserIds: [],
+        conversationIds: [THREAD],
+        nowMs: Date.now(),
+        owner: { id: THREAD, kind: "conversation" },
+        subject: { id: `ask:legacy-${index}`, kind: "question" },
+      });
+      await show(added!.id);
+    }
+
+    const conversation = `https://junior.example/conversations/${encodeURIComponent(OTHER_THREAD)}`;
+    const lines = slackApiOutbox.messages().map((post) => {
+      const markdown = blocksOf(post).find(
+        (block) => block.type === "markdown",
+      );
+      return markdown?.text;
+    });
+    // The links show on the card as plain links, and the title links to
+    // nothing: they do not decide the card.
+    expect(lines[0]).toContain(
+      `**Roll out payments-v42?**\n\nThe canary is green.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${conversation})\n\n`,
+    );
+    expect(lines[1]).toBe(
+      `**payments-v42 rolled out**\n\nAll regions are on payments-v42.\n\nRelated: [Canary \\[errors\\]](https://example.com/canary) · [Checkout latency](${conversation})`,
     );
   });
 
   it("orders a card Dismiss, Snooze, then the answer, with Snooze in the dashboard", async () => {
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    const configured = patchConfig(testApp(), {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
-    try {
-      inboxItemCardHarness();
-      await slackThread(THREAD, "public");
-      const ana = await linkSlackUser("ana@example.com", "U123");
-      const { item } = await addItem(ana, {
-        kind: "action",
-        title: "Ship release 1.2.3",
-        body: "The release checks passed.",
-        assignees: ["everyone"],
-        dedupe_key: "release:1.2.3",
-        request: SHIP_REQUEST,
-      });
+    inboxItemCardHarness(configured);
+    await slackThread(configured, THREAD, "public");
+    const ana = await linkSlackUser(configured, "ana@example.com", "U123");
+    const { item } = await addItem(configured, ana, {
+      assignees: ["everyone"],
+      questions: [SHIP_QUESTION],
+    });
 
-      const [post] = slackApiOutbox.messages();
-      const controls = blocksOf(post).find((block) => block.type === "actions");
-      // A Slack message looks the same to everyone, so Snooze opens the
-      // item's snooze form in the dashboard, for the person who clicks.
-      expect(
-        controls?.elements?.map((element) => [
-          element.action_id,
-          element.url ?? null,
-        ]),
-      ).toEqual([
-        ["junior_review_item:dismiss", null],
-        [
-          "junior_review_item:snooze",
-          `https://junior.example.com/inbox?item=${encodeURIComponent(item.id)}&snooze=1`,
-        ],
-        ["junior_review_item:choice:0", null],
-        ["junior_review_item:choice:1", null],
-        ["junior_review_item:answer", null],
-      ]);
-    } finally {
-      setDashboardConversationLinkOptions(undefined);
-    }
+    const [post] = slackApiOutbox.messages();
+    const controls = blocksOf(post).find((block) => block.type === "actions");
+    // A Slack message looks the same to everyone, so Snooze opens the
+    // item's snooze form in the dashboard, for the person who clicks.
+    expect(
+      controls?.elements?.map((element) => [
+        element.action_id,
+        element.url ?? null,
+      ]),
+    ).toEqual([
+      ["junior_review_item:dismiss", null],
+      [
+        "junior_review_item:snooze",
+        `https://junior.example.com/inbox?item=${encodeURIComponent(item.id)}&snooze=1`,
+      ],
+      ["junior_review_item:choice:0", null],
+      ["junior_review_item:choice:1", null],
+      ["junior_review_item:answer", null],
+    ]);
   });
 
   it("keeps a long answer inside the Slack limits of a card", async () => {
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    const configured = patchConfig(testApp(), {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
-    try {
-      const { queue } = inboxItemCardHarness();
-      await slackThread(THREAD, "public");
-      const ana = await linkSlackUser("ana@example.com", "U123");
-      const { item } = await addItem(ana, {
-        kind: "action",
-        title: "Review the release notes",
-        body: "The notes need a look.",
-        assignees: ["ana@example.com"],
-        dedupe_key: "release-notes",
-        request: {
-          question: "What should change?",
-          fields: [{ id: "notes", kind: "text", label: "Notes" }],
-        },
-      });
+    const { queue } = inboxItemCardHarness(configured);
+    await slackThread(configured, THREAD, "public");
+    const ana = await linkSlackUser(configured, "ana@example.com", "U123");
+    const { item } = await addItem(configured, ana, {
+      assignees: ["ana@example.com"],
+      questions: [SHIP_QUESTION],
+    });
 
-      await actOnInboxItem({
-        action: "submit",
-        answer: { requestId: item.id, values: { notes: ["x".repeat(3_000)] } },
-        delivery: { queue, show: createInboxItemShow() },
-        id: item.id,
-        user: ana,
-      });
+    await actOnInboxItem(configured, {
+      action: "submit",
+      answer: { requestId: item.id, other: "x".repeat(3_000), values: {} },
+      delivery: { queue, show: createInboxItemShow(configured) },
+      id: item.id,
+      user: ana,
+    });
 
-      // Slack rejects a context element over 3,000 characters, and then the
-      // card keeps its controls.
-      const [update] = slackApiOutbox.calls("chat.update");
-      const context = blocksOf(update).find(
-        (block) => block.type === "context",
-      );
-      const texts = (context?.elements ?? []).map(
-        (element) => element.text as string,
-      );
-      expect(texts).toEqual([
-        expect.stringContaining("ana@example.com answered"),
-        expect.stringContaining("|Open in the Inbox>"),
-      ]);
-      for (const text of texts) expect(text.length).toBeLessThanOrEqual(3_000);
-    } finally {
-      setDashboardConversationLinkOptions(undefined);
-    }
+    // Slack rejects a context element over 3,000 characters, and then the
+    // card keeps its controls.
+    const [update] = slackApiOutbox.calls("chat.update");
+    const context = blocksOf(update).find((block) => block.type === "context");
+    const texts = (context?.elements ?? []).map(
+      (element) => element.text as string,
+    );
+    expect(texts).toEqual([
+      expect.stringContaining("ana@example.com answered"),
+      expect.stringContaining("|Open in the Inbox>"),
+    ]);
+    for (const text of texts) expect(text.length).toBeLessThanOrEqual(3_000);
   });
 
   it("shortens the body of a long item to fit Slack's markdown limit", async () => {
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    const question = "Which checks should block the release? "
-      .repeat(75)
-      .trim();
-    const field = (id: string) => ({
-      id,
-      kind: "multi_choice",
-      label: `Checks for ${id}`.padEnd(75, "."),
-      description: "Pick every check that must pass. ".repeat(6).trim(),
-      options: Array.from({ length: 10 }, (_, index) => ({
-        label: `Check ${index} of ${id}`.padEnd(75, "."),
-      })),
-    });
-    await addItem(ana, {
-      kind: "action",
-      title: "Choose the release checks".padEnd(200, "."),
-      // Under the body cap, so only the markdown limit shortens it.
-      body: "The release has many checks. ".repeat(100).trim(),
+    inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    const question = (id: string) =>
+      `Which checks of ${id} should block the release? `.repeat(22).trim();
+    await addItem(testApp(), ana, {
       assignees: ["everyone"],
-      subject: {
-        id: "release:1.2.3",
-        url: `https://example.com/releases/${"1.2.3/".repeat(320)}`,
-      },
-      request: { question, fields: ["a", "b", "c", "d"].map(field) },
+      questions: ["a", "b", "c", "d"].map((id) => ({
+        question: question(id),
+        header: `Checks ${id}`,
+        multiSelect: true,
+        options: Array.from({ length: 4 }, (_, index) => ({
+          label: `Check ${index} of ${id}`.padEnd(75, "."),
+          description: "Pick it when this check must pass. ".repeat(5).trim(),
+        })),
+      })),
     });
 
     const [post] = slackApiOutbox.messages();
@@ -579,13 +635,15 @@ describe("Slack webhook: Inbox item cards", () => {
     expect(markdown?.text?.length).toBeLessThanOrEqual(
       SLACK_MAX_MARKDOWN_CHARS,
     );
-    expect(markdown?.text).toContain("The release has many checks.");
-    expect(markdown?.text).toContain(`${question}\n\n`);
-    expect(markdown?.text).toContain("Check 9 of d");
+    expect(markdown?.text).toContain(question("a"));
+    expect(markdown?.text).toContain("Check 3 of d");
   });
 
+  // Which open question a reply answers is a decision model choice, so the
+  // classifier eval `inbox-item-replies.eval.ts` checks it with the real model.
+  // These cases cover the rules that apply before or after that choice.
   it("keeps a question open when the person who replies may not answer it", async () => {
-    const { reply, state } = inboxItemCardHarness({
+    const { reply, state } = inboxItemCardHarness(testApp(), {
       allowedDomains: ["example.com"],
     });
     const emails: Record<string, string> = {
@@ -601,46 +659,40 @@ describe("Slack webhook: Inbox item cards", () => {
         );
       }),
     );
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await linkSlackUser("ben@example.com", "U456");
+    await slackThread(testApp(), THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await linkSlackUser(testApp(), "ben@example.com", "U456");
 
     // The agent asks without naming anyone, so the question goes to Ana.
-    const { item } = await addItem(ana, {
-      kind: "action",
-      title: "Ship release 1.2.3",
-      body: "The release checks passed.",
-      request: SHIP_REQUEST,
+    const { item } = await addItem(testApp(), ana, {
+      questions: [SHIP_QUESTION],
     });
     expect(item.assignees).toEqual(["ana@example.com"]);
 
     // Ben is not assigned, so his reply does not answer for Ana.
     await reply("U456", "1712345.0003");
-    expect((await getInboxItem(getDb(), item.id))?.status).toBe("open");
+    expect((await getInboxItem(testApp().sql.db(), item.id))?.status).toBe(
+      "open",
+    );
 
     // A Slack Actor without a Junior User asks a question with no
     // assignees. It is for Everyone, so a reply never answers it.
-    const unassigned = await (
-      createAddInboxItemTool(
-        {
-          conversationId: THREAD,
-          resolveActorIdentity: async () => ({
-            identity: { id: "identity:slack:UNOUSER" } as any,
-          }),
-          source: { kind: "slack" } as any,
-        },
-        createSlackInboxItemToolServices(
-          createConversationWorkQueueTestAdapter,
-        ),
-      ) as any
-    ).execute(
+    const unassignedTool = createAskUserQuestionTool(
       {
-        kind: "action",
-        title: "Ship release 1.2.4",
-        body: "The release checks passed.",
-        dedupe_key: "release:1.2.4",
-        request: SHIP_REQUEST,
+        app: testApp(),
+        conversationId: THREAD,
+        resolveActorIdentity: async () => ({
+          identity: { id: "identity:slack:UNOUSER" } as any,
+        }),
+        source: { kind: "slack" } as any,
       },
+      createSlackInboxItemToolServices(
+        testApp(),
+        createConversationWorkQueueTestAdapter,
+      ),
+    ) as any;
+    const unassigned = await unassignedTool.execute(
+      unassignedTool.prepareArguments({ questions: [SHIP_QUESTION] }),
       {},
     );
     expect(unassigned.item.assignees).toEqual([]);
@@ -665,9 +717,9 @@ describe("Slack webhook: Inbox item cards", () => {
       }),
     );
     await reply("U456", "1712345.0007", { mention: false });
-    expect((await getInboxItem(getDb(), unassigned.item.id))?.status).toBe(
-      "open",
-    );
+    expect(
+      (await getInboxItem(testApp().sql.db(), unassigned.item.id))?.status,
+    ).toBe("open");
 
     // Every reply still reaches the agent.
     const work = await getConversationWorkState({
@@ -683,19 +735,16 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("delivers a question that a reply closed again when the reply is retried", async () => {
-    const { postInDashboard, queue } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    await slackThread(OTHER_THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    const { item } = await addItem(ana, {
-      kind: "action",
-      title: "Ship release 1.2.3",
-      body: "The release checks passed.",
-      request: SHIP_REQUEST,
+    const { postInDashboard, queue } = inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
+    await slackThread(testApp(), OTHER_THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    const { item } = await addItem(testApp(), ana, {
+      questions: [SHIP_QUESTION],
       conversation_ids: [OTHER_THREAD],
     });
     // Ana's first reply closed the item, but its delivery did not finish.
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(testApp().sql.db(), {
       answer: {
         other: "Hold, the tests are red.",
         requestId: item.id,
@@ -712,7 +761,7 @@ describe("Slack webhook: Inbox item cards", () => {
     // the other linked thread.
     expect((await postInDashboard(ana)).status).toBe(200);
     expect(
-      JSON.stringify(blocksOf(slackApiOutbox.calls("chat.update")[0])),
+      JSON.stringify(blocksOf(slackApiOutbox.calls("chat.update").at(-1))),
     ).toContain("ana@example.com replied in the thread");
     expect(
       queue.sentRecords().map((record) => record.conversationId),

@@ -21,7 +21,13 @@ import {
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 /** Write one placeholder object so tests can check that cleanup removed it. */
 async function putObject(
@@ -72,10 +78,13 @@ describe("retention purge job: attachments", () => {
     const storage = createMemoryAttachmentStorage();
     await putObject(storage, "key-1");
 
-    const result = await runRetentionPurge(fixture.sql, {
-      attachmentStorage: storage,
-      nowMs: BASE_MS + 15 * DAY_MS,
-    });
+    const result = await runRetentionPurge(
+      { ...testApp(), sql: fixture.sql },
+      {
+        attachmentStorage: storage,
+        nowMs: BASE_MS + 15 * DAY_MS,
+      },
+    );
 
     expect(result.attachments).toBe(1);
     expect([...storage.objects.keys()]).toEqual([]);
@@ -120,10 +129,13 @@ describe("retention purge job: attachments", () => {
     await putObject(storage, "expired-key");
     await putObject(storage, "current-key");
 
-    const result = await runRetentionPurge(fixture.sql, {
-      attachmentStorage: storage,
-      nowMs: BASE_MS + 30 * DAY_MS,
-    });
+    const result = await runRetentionPurge(
+      { ...testApp(), sql: fixture.sql },
+      {
+        attachmentStorage: storage,
+        nowMs: BASE_MS + 30 * DAY_MS,
+      },
+    );
 
     expect(result.purged).toBe(0);
     expect(result.attachments).toBe(1);

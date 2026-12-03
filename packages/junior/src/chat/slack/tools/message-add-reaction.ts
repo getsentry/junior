@@ -9,6 +9,7 @@ import { createOperationKey } from "@/chat/tool-support/idempotency";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 /**
  * Create the tool that reacts to the current inbound Slack message.
@@ -16,6 +17,7 @@ import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
  * @runBuilt addReaction
  */
 export function createSlackMessageAddReactionTool(
+  app: Pick<AppContext, "config">,
   context: SlackToolContext,
   state: ToolState,
 ) {
@@ -30,7 +32,7 @@ export function createSlackMessageAddReactionTool(
       readOnlyHint: false,
     },
     // The system prompt owns the no-reply protocol. This names when a
-    // reaction is the whole reply, as `addInboxItem` does for its card.
+    // reaction is the whole reply, as `askUserQuestion` does for its card.
     description: `Add an emoji reaction to the current inbound Slack message. The person sees the reaction on their message. When the reaction is the whole reply, do not report it in text: end the Turn with \`${NO_REPLY_TOOL_NAME}\`.`,
     inputSchema: z.object({
       emoji: z
@@ -74,7 +76,7 @@ export function createSlackMessageAddReactionTool(
         };
       }
 
-      await addReactionToMessage({
+      await addReactionToMessage(app, {
         channelId: targetChannelId,
         timestamp: targetMessageTs,
         emoji: normalizedEmoji,

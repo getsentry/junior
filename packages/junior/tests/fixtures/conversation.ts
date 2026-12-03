@@ -1,9 +1,9 @@
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { type AppContext } from "@/app/context";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
@@ -24,14 +24,8 @@ import {
 } from "@/chat/app/conversation-work";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import type { ConversationStore } from "@/chat/conversations/store";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import {
   resolveMailboxTurnWork,
@@ -63,6 +57,8 @@ export const webTestActor = {
 
 export type ConversationFixture = {
   actor: typeof webTestActor;
+  /** The app that the store, queue, and state belong to. */
+  app: AppContext;
   conversationStore: ConversationStore;
   queue: ConversationWorkQueueTestAdapter;
   state: StateAdapter;
@@ -71,28 +67,24 @@ export type ConversationFixture = {
 /**
  * Wire the standard product store, queue, and state for Conversation tests.
  *
- * Callers should run `closeConversationFixture` from `afterEach`.
  */
-export async function createConversationFixture(): Promise<ConversationFixture> {
-  const conversationStore = getConversationStore();
+export async function createConversationFixture(
+  app: AppContext,
+): Promise<ConversationFixture> {
+  const conversationStore = app.stores.conversations;
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
-  const viewer = await resolveViewerUser(webTestActor.email);
+  const viewer = await resolveViewerUser(app, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   return {
     actor: { ...webTestActor, userId: viewer.id },
+    app,
     conversationStore,
     queue,
     state,
   };
-}
-
-/** Release state + SQL handles opened by `createConversationFixture`. */
-export async function closeConversationFixture(): Promise<void> {
-  await disconnectStateAdapter();
-  await closeDb();
 }
 
 /** Empty-mailbox worker attempt used by resume-routing cases. */
@@ -114,10 +106,16 @@ export type ConversationWebHarness = {
   actor: typeof webTestActor;
   agentRuns: AgentRun[];
   agentRunner: AgentRunner;
-  conversationWork: ConversationWorkCallbackOptions;
+  /** Move the harness to an app, and give that app its worker options. */
+  conversationWork: (app: AppContext) => ConversationWorkCallbackOptions;
   conversationStore: ConversationStore;
   queue: ConversationWorkQueueTestAdapter;
-  state: StateAdapter;
+  /** The app context that the harness drives now. */
+  readonly context: AppContext;
+  /** The state of the app that the harness drives now. */
+  readonly state: StateAdapter;
+  /** Worker options for the app that the harness drives now. */
+  workOptions: () => ConversationWorkCallbackOptions;
   setModelStream: (next: AgentRequestStreamFn) => void;
   /** Create a new web root conversation and enqueue the first message. */
   start: (args: {
@@ -147,67 +145,82 @@ export type ConversationWebHarness = {
  * Fake only model generation at the agent Run boundary.
  */
 export async function createConversationWebHarness(
+  appContext: AppContext,
   streamFn: AgentRequestStreamFn = streamReplies(
     "Conversation request complete.",
   ),
 ): Promise<ConversationWebHarness> {
-  const conversationStore = getConversationStore();
+  const conversationStore = appContext.stores.conversations;
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getStateAdapter();
-  await state.connect();
+  // The app that the harness drives. `conversationWork` moves the harness
+  // to the app that createApp builds, so both use one state.
+  let app: AppContext = appContext;
+  await app.state.connect();
   let modelStream = streamFn;
   const agentRuns: AgentRun[] = [];
   const agentRunner: AgentRunner = {
     run: async (request) => {
       agentRuns.push(request);
-      return await executeAgentRun(request, modelStream);
+      return await executeAgentRun(app, request, modelStream);
     },
   };
-  const work = createConversationWork({
-    agentRunner,
-    conversationStore,
-    // TODO(dcramer): Remove this Slack adapter when Conversation work no
-    // longer requires one for web input.
-    getSlackAdapter: () => createSlackAdapterFixture(),
-    queue,
-    sendPluginTask: sendVercelPluginTask,
-    state,
-  });
+  const createWork = () =>
+    createConversationWork({
+      app,
+      agentRunner,
+      conversationStore,
+      // TODO(dcramer): Remove this Slack adapter when Conversation work no
+      // longer requires one for web input.
+      getSlackAdapter: () => createSlackAdapterFixture(),
+      queue,
+      sendPluginTask: createVercelPluginTaskSender(app),
+    });
+  let work = createWork();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
-  const viewer = await resolveViewerUser(webTestActor.email);
+  const viewer = await resolveViewerUser(appContext, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (context, next) => {
-    context.set("viewer", viewer);
-    await next();
-  });
-  app.route("/", createJuniorApi());
+  // The dashboard API of the app that the harness drives now.
+  const api = () => {
+    const routes = new Hono<{ Variables: JuniorApiVariables }>();
+    routes.use("*", async (context, next) => {
+      context.set("viewer", viewer);
+      await next();
+    });
+    routes.route("/", createJuniorApi({ app }));
+    return routes;
+  };
 
   return {
     actor,
     agentRuns,
     agentRunner,
-    conversationWork: {
-      conversationStore,
-      queue,
-      run: work.run,
-      state,
+    conversationWork: (next) => {
+      app = next;
+      work = createWork();
+      return { conversationStore, queue, run: work.run };
     },
     conversationStore,
     queue,
-    state,
+    get context() {
+      return app;
+    },
+    get state() {
+      return app.state;
+    },
+    workOptions: () => ({ conversationStore, queue, run: work.run }),
     setModelStream(next: AgentRequestStreamFn) {
       modelStream = next;
     },
     start: async ({ idempotencyKey, message }) => {
       const accepted = await createAndEnqueueConversation(
+        app,
         {
           actor,
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state },
+        { conversationStore, queue, state: app.state },
       );
       return {
         conversationId: accepted.conversationId,
@@ -216,23 +229,23 @@ export async function createConversationWebHarness(
     },
     continue: async ({ conversationId, idempotencyKey, message }) => {
       const accepted = await appendAndEnqueueWebMessage(
+        app,
         {
           actor,
           conversationId,
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state },
+        { conversationStore, queue, state: app.state },
       );
       return { messageId: accepted.messageId };
     },
     drain: async () => {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i += 1) {
-        await processConversationQueueMessage(queue.takeMessage(), {
+        await processConversationQueueMessage(app, queue.takeMessage(), {
           conversationStore,
           queue,
           run: work.run,
-          state,
         });
       }
       if (queue.hasQueuedMessages()) {
@@ -240,7 +253,7 @@ export async function createConversationWebHarness(
       }
     },
     pendingMessages: async (conversationId) => {
-      const response = await app.request(
+      const response = await api().request(
         `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
       );
       if (response.status !== 200) {
@@ -253,7 +266,7 @@ export async function createConversationWebHarness(
       );
     },
     status: async (conversationId) => {
-      const response = await app.request(
+      const response = await api().request(
         `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
       );
       if (response.status !== 200) {
@@ -265,7 +278,7 @@ export async function createConversationWebHarness(
     },
     historyTexts: async (conversationId) => {
       const history =
-        await getConversationEventStore().loadMessageHistory(conversationId);
+        await appContext.stores.events.loadMessageHistory(conversationId);
       return history.events
         .filter((event) => event.data.type === "message")
         .map((event) => {
@@ -282,10 +295,12 @@ export async function createConversationWebHarness(
  * hold, as a stop looks to a run that reads it at its next step.
  */
 export async function storeConversationStop(
+  app: AppContext,
   conversationId: string,
   stoppedAtMs = Date.now(),
 ): Promise<void> {
-  await getDb()
+  await app.sql
+    .db()
     .update(juniorConversations)
     .set({ stoppedAt: new Date(stoppedAtMs) })
     .where(eq(juniorConversations.conversationId, conversationId));
@@ -293,10 +308,10 @@ export async function storeConversationStop(
 
 /** Return the texts of Messages that saved Events for a stopped Conversation. */
 export async function stoppedConversationMessageTexts(
+  app: AppContext,
   conversationId: string,
 ): Promise<string[]> {
-  const history =
-    await getConversationEventStore().loadMessageHistory(conversationId);
+  const history = await app.stores.events.loadMessageHistory(conversationId);
   return projectConversationMessages(history)
     .filter((message) => message.meta?.skippedReason === "stopped conversation")
     .map((message) => message.text);
@@ -304,6 +319,7 @@ export async function stoppedConversationMessageTexts(
 
 /** Run a mailbox Turn worker on the mailbox work of one queue message. */
 export function requireConversationTurn(
+  app: AppContext,
   worker: (
     context: ConversationWorkerContext,
     resolved: MailboxTurnWork,
@@ -312,7 +328,7 @@ export function requireConversationTurn(
   return async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    const resolved = await resolveMailboxTurnWork(context);
+    const resolved = await resolveMailboxTurnWork(app, context);
     if (!resolved) {
       throw new Error("Expected Conversation mailbox work");
     }

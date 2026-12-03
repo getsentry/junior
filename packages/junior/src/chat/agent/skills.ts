@@ -2,13 +2,19 @@
 import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import { dispatchInstructionsInvokeSkills } from "@/chat/conversations/kind-behavior";
+import { recordSkillLoaded } from "@/chat/conversations/projection";
+import { logWarn } from "@/chat/logging";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { logInfo } from "@/chat/logging";
-import { discoverSkills, type SkillMetadata } from "@/chat/skills";
+import {
+  discoverSkills,
+  logSkillDiscovery,
+  type SkillMetadata,
+} from "@/chat/skills";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import type { PiMessage } from "@/chat/pi/messages";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
 import { readTaskInstructions } from "@/chat/task-input";
+import { incrementStat } from "@/stats";
+import type { AppContext } from "@/app/context-types";
 
 let startupDiscoveryLogged = false;
 
@@ -43,26 +49,51 @@ export function loadableSkills(
   return availableSkills.filter((skill) => unlocked.has(skill.name));
 }
 
+/**
+ * Record a skill that `loadSkill` loaded: a manual-only one stays loadable
+ * for the rest of the Conversation, and the load counts in the skill stats.
+ * A failed stat does not fail the load.
+ */
+export async function recordLoadedSkill(
+  app: Pick<AppContext, "sql" | "stores">,
+  conversationId: string,
+  skill: SkillMetadata,
+): Promise<void> {
+  if (skill.disableModelInvocation) {
+    await recordSkillLoaded(app, {
+      conversationId,
+      skillName: skill.name,
+    });
+  }
+  try {
+    await incrementStat(app, {
+      namespace: skill.pluginProvider ?? "junior",
+      metric: "skill_load",
+      name: skill.name,
+    });
+  } catch (error) {
+    logWarn("skill.load.stat.failed", {
+      "app.skill.name": skill.name,
+      "app.plugin.name": skill.pluginProvider,
+      "exception.message":
+        error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 /** Discover skills for one slice; emits the startup discovery summary once per process. */
-export async function discoverRunSkills(args: {
-  skillDirs?: string[] | undefined;
-}): Promise<SkillMetadata[]> {
-  const availableSkills = await discoverSkills({
+export async function discoverRunSkills(
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  args: {
+    skillDirs?: string[] | undefined;
+  },
+): Promise<SkillMetadata[]> {
+  const availableSkills = await discoverSkills(app, {
     additionalRoots: args.skillDirs,
   });
   if (!startupDiscoveryLogged) {
     startupDiscoveryLogged = true;
-    const plugins = pluginCatalogRuntime.getProviders();
-    const roots = [
-      ...new Set(availableSkills.map((skill) => skill.skillPath)),
-    ].sort();
-    logInfo("startup.discovery.completed", {
-      "app.skill.count": availableSkills.length,
-      "app.skill.names": availableSkills.map((skill) => skill.name).sort(),
-      "app.file.directories": roots,
-      "app.plugin.count": plugins.length,
-      "app.plugin.names": plugins.map((plugin) => plugin.manifest.name).sort(),
-    });
+    logSkillDiscovery(app, availableSkills);
   }
   return availableSkills;
 }
@@ -136,16 +167,19 @@ function lastLoadedSkillName(
  * again in a resumed slice, so its tool limits and files still apply. Skills
  * from earlier Turns are never restored.
  */
-export async function restoreActiveSkill(args: {
-  currentTurnMessages: readonly PiMessage[];
-  resumed: boolean;
-  skillSandbox: SkillSandbox;
-}): Promise<void> {
+export async function restoreActiveSkill(
+  app: Pick<AppContext, "catalog">,
+  args: {
+    currentTurnMessages: readonly PiMessage[];
+    resumed: boolean;
+    skillSandbox: SkillSandbox;
+  },
+): Promise<void> {
   if (!args.resumed) {
     return;
   }
   const skillName = lastLoadedSkillName(args.currentTurnMessages);
   if (skillName) {
-    await args.skillSandbox.loadSkill(skillName);
+    await args.skillSandbox.loadSkill(app, skillName);
   }
 }

@@ -286,6 +286,14 @@ const mcpSourceSchema = z
     "oauth-client": mcpOauthClientSourceSchema.optional(),
     "allowed-tools": nonEmptyStringArraySchema("allowed-tools").optional(),
     "wrapped-tools": nonEmptyStringArraySchema("wrapped-tools").optional(),
+    guardian: z
+      .object({
+        audience: z.enum(["internal", "world"]).optional(),
+        skipReview: nonEmptyStringArraySchema("skipReview").optional(),
+      })
+      .strict()
+      .optional(),
+    "viewer-tools": nonEmptyStringArraySchema("viewer-tools").optional(),
   })
   .passthrough();
 
@@ -431,6 +439,8 @@ function manifestConfigPatch(
       );
       setDefined(mcp, "allowed-tools", config.mcp.allowedTools);
       setDefined(mcp, "wrapped-tools", config.mcp.wrappedTools);
+      setDefined(mcp, "guardian", config.mcp.guardian);
+      setDefined(mcp, "viewer-tools", config.mcp.viewerTools);
       result["mcp"] = mcp;
     }
   }
@@ -1133,6 +1143,33 @@ function normalizeMcp(
         { reservedKeys: RESERVED_AUTHORIZE_PARAM_KEYS },
       )
     : undefined;
+  const unloadedViewerTools = unloadedMcpTools(
+    {
+      allowedTools: result.data["allowed-tools"],
+      wrappedTools: result.data["wrapped-tools"],
+    },
+    result.data["viewer-tools"] ?? [],
+  );
+  if (unloadedViewerTools.length > 0) {
+    throw new Error(
+      `Plugin ${name} mcp.viewer-tools must be listed in mcp.allowed-tools or mcp.wrapped-tools: ${unloadedViewerTools.join(", ")}`,
+    );
+  }
+  const skipReview = result.data.guardian?.["skipReview"];
+  const unloadedSkipReview = skipReview
+    ? unloadedMcpTools(
+        {
+          allowedTools: result.data["allowed-tools"],
+          wrappedTools: result.data["wrapped-tools"],
+        },
+        skipReview,
+      )
+    : [];
+  if (unloadedSkipReview.length > 0) {
+    throw new Error(
+      `Plugin ${name} mcp.guardian.skipReview must be listed in mcp.allowed-tools or mcp.wrapped-tools: ${unloadedSkipReview.join(", ")}`,
+    );
+  }
 
   return {
     transport: "http",
@@ -1164,6 +1201,10 @@ function normalizeMcp(
       : undefined),
     ...(result.data["wrapped-tools"]
       ? { wrappedTools: result.data["wrapped-tools"] }
+      : undefined),
+    ...(result.data.guardian ? { guardian: result.data.guardian } : undefined),
+    ...(result.data["viewer-tools"]
+      ? { viewerTools: result.data["viewer-tools"] }
       : undefined),
   } satisfies PluginMcpConfig;
 }

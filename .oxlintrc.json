@@ -72,16 +72,6 @@
             "message": "Use @/chat/pi/client so provider calls stay traced and gateway auth stays centralized."
           },
           {
-            "name": "@/chat/pi/sdk",
-            "importNames": [
-              "completeSimple",
-              "getEnvApiKey",
-              "getModels",
-              "registerApiProvider"
-            ],
-            "message": "Use @/chat/pi/client so provider calls stay traced and gateway auth stays centralized."
-          },
-          {
             "name": "@earendil-works/pi-ai/api/anthropic-messages",
             "message": "Register anthropic providers only in @/chat/pi/client."
           }
@@ -115,6 +105,33 @@
   },
   "overrides": [
     {
+      // The requester's next action is the one decision of a pull
+      // request's Inbox ask and the one reader of its merge gates.
+      "files": [
+        "packages/junior/src/**/*.ts",
+        "packages/junior-github/src/**/*.ts",
+        "packages/junior-plugin-api/src/**/*.ts"
+      ],
+      "rules": {
+        "junior/pull-request-ask-one-decider": "error"
+      }
+    },
+    {
+      "files": ["packages/junior-github/src/**/*.ts"],
+      "rules": {
+        "junior/pull-request-merge-gates-one-reader": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/junior-github/src/webhooks/pull-request-next-action.ts"
+      ],
+      "rules": {
+        "junior/pull-request-ask-one-decider": "off",
+        "junior/pull-request-merge-gates-one-reader": "off"
+      }
+    },
+    {
       "files": ["packages/junior/src/**/*.ts"],
       "rules": {
         "junior/touch-conversation-detail": "error"
@@ -127,9 +144,8 @@
       }
     },
     {
-      // Entrypoints read env and pass it to loadConfig in src/config.ts.
+      // Entrypoints read env and pass it to loadConfig in src/config/.
       "files": [
-        "packages/junior/src/config.ts",
         "packages/junior/src/cli/**",
         "packages/junior/src/instrumentation.ts",
         "packages/junior/src/nitro.ts",
@@ -141,45 +157,22 @@
       }
     },
     {
-      // These reads still have to move into src/config.ts. Remove a file
+      // These reads still have to move into src/config/. Remove a file
       // from this list when its reads move.
       "files": [
         "packages/junior/src/app.ts",
-        "packages/junior/src/chat/agent/tools.ts",
-        "packages/junior/src/chat/cache-warming/savings.ts",
         "packages/junior/src/chat/config.ts",
-        "packages/junior/src/chat/identities/timezone.ts",
-        "packages/junior/src/chat/local/credential-sync.ts",
         "packages/junior/src/chat/logging.ts",
         "packages/junior/src/chat/mcp/jwt-bearer-provider.ts",
         "packages/junior/src/chat/mcp/oauth-provider.ts",
-        "packages/junior/src/chat/memory/registration.ts",
-        "packages/junior/src/chat/notifications/web-push.ts",
         "packages/junior/src/chat/oauth-flow.ts",
         "packages/junior/src/chat/plugins/auth/api-headers-broker.ts",
         "packages/junior/src/chat/plugins/auth/oauth-bearer-broker.ts",
         "packages/junior/src/chat/plugins/auth/oauth-service-account.ts",
         "packages/junior/src/chat/plugins/command-env.ts",
         "packages/junior/src/chat/plugins/manifest.ts",
-        "packages/junior/src/chat/queue/topics.ts",
-        "packages/junior/src/chat/runtime/dev-agent-trace.ts",
-        "packages/junior/src/chat/sandbox/docker/api.ts",
-        "packages/junior/src/chat/sandbox/docker/settings.ts",
-        "packages/junior/src/chat/sandbox/paths.ts",
-        "packages/junior/src/chat/sandbox/resources.ts",
-        "packages/junior/src/chat/sandbox/session.ts",
-        "packages/junior/src/chat/sandbox/snapshot/profile.ts",
-        "packages/junior/src/chat/sandbox/vercel/credentials.ts",
-        "packages/junior/src/chat/secrets.ts",
-        "packages/junior/src/chat/sentry-links.ts",
         "packages/junior/src/chat/sentry-telemetry.ts",
-        "packages/junior/src/chat/sign-in/allowlist.ts",
-        "packages/junior/src/chat/sign-in/auth.ts",
-        "packages/junior/src/chat/skills.ts",
-        "packages/junior/src/chat/workspaces/tools/switch.ts",
-        "packages/junior/src/dashboard-routes.ts",
         "packages/junior/src/handlers/oauth-callback.ts",
-        "packages/junior/src/handlers/sandbox-egress-signals.ts",
         "packages/junior/src/plugins.ts"
       ],
       "rules": {
@@ -288,6 +281,7 @@
                 "allowTypeImports": true,
                 "allowImportNames": [
                   "calculateContextTokens",
+                  "getCurrentSystemMessage",
                   "getInitialSystemMessage",
                   "getSystemMessageText",
                   "isRetryableAssistantError",
@@ -297,11 +291,6 @@
                   "validateToolArguments"
                 ],
                 "message": "Call models through @/chat/core-model, so each call names its operation and records its cost. For a new kind of call, add the raw call to chat/pi/client.ts and a wrapper to chat/core-model.ts. Add a Pi helper to allowImportNames only if it does not call a model."
-              },
-              {
-                "group": ["**/pi/sdk", "**/pi/sdk.js"],
-                "allowTypeImports": true,
-                "message": "Call models through @/chat/core-model, so each call names its operation and records its cost. For a new kind of call, add the raw call to chat/pi/client.ts and a wrapper to chat/core-model.ts."
               },
               {
                 "group": ["**/pi/client", "**/pi/client.js"],
@@ -417,8 +406,6 @@
         "packages/junior/tests/component/workspace-tools.test.ts",
         "packages/junior/tests/component/plugins/plugin-registry-packages.test.ts",
         "packages/junior/tests/component/sandbox/snapshot/resolve.test.ts",
-        "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
         "packages/junior/tests/component/conversations/metadata-task.test.ts",
         "packages/junior/tests/component/memory-plugin-storage.test.ts",
         "packages/junior/tests/component/plugins/plugin-registry.test.ts",
@@ -427,19 +414,14 @@
         "packages/junior/tests/component/config/chat-config.test.ts",
         "packages/junior/tests/component/skills-plugin-provider.test.ts",
         "packages/junior/tests/component/cli/chat-cli.test.ts",
-        "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts",
         "packages/junior/tests/component/cli/local-chat-composition.test.ts",
         "packages/junior/tests/component/plugins/notion-plugin.test.ts",
-        "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
         "packages/junior/tests/component/runtime/agent-run-error-path.test.ts",
         "packages/junior/tests/component/misc/sandbox-executor.test.ts",
         "packages/junior/tests/component/tools/load-skill.test.ts",
         "packages/junior/tests/component/task-execution/checkpoint.test.ts",
         "packages/junior/tests/component/plugins/amplitude-plugin.test.ts",
         "packages/junior/tests/component/slack/footer-sentry-link.test.ts",
-        "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "packages/junior/tests/component/runtime/agent-run-tool-timeout-continuation.test.ts",
-        "packages/junior/tests/component/app-sandbox-trace-config.test.ts",
         "packages/junior/tests/component/plugins/plugin-run-actors.test.ts",
         "packages/junior/tests/component/vercel-queue-dev.test.ts",
         "packages/junior/tests/component/slack/inbound-telemetry.test.ts",

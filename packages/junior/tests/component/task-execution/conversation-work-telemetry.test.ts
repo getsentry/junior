@@ -1,5 +1,5 @@
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import {
   afterAll,
   afterEach,
@@ -14,12 +14,10 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import * as Sentry from "@/chat/sentry";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
 import type { AgentRun } from "@/chat/agent/types";
-import { closeDb } from "@/chat/db";
 import { withLogContext } from "@/chat/logging";
 import { withTurnSpan } from "@/chat/task-execution/turn-telemetry";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
@@ -43,6 +41,12 @@ import {
 } from "../../fixtures/conversation-work";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
 import { createConversationFixture } from "../../fixtures/conversation";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 /** Reply "done" without running the agent. */
 const doneAgentRunner = {
@@ -98,7 +102,6 @@ describe("conversation work telemetry", () => {
 
   beforeEach(async () => {
     spans.length = 0;
-    await disconnectStateAdapter();
   });
 
   const byOp = (op: string) =>
@@ -106,16 +109,21 @@ describe("conversation work telemetry", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
-    await disconnectStateAdapter();
   });
 
   it("records Sentry queue publish and process spans for one conversation wake", async () => {
-    await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
+      message: inboundMessage("m1"),
+      nowMs: 1_000,
+    });
 
-    const queue = createVercelConversationWorkQueue({
+    const queue = createVercelConversationWorkQueue(testApp(), {
       topic: "junior_test_work",
-      client: { send: async () => ({ messageId: "msg_1" }) },
+      client: {
+        messagingSystem: "vercel_queue",
+        send: async () => ({ messageId: "msg_1" }),
+      },
     });
     // Ingress binds Slack values to the same messaging attribute keys.
     await withLogContext({ platform: "slack", destinationName: "C123" }, () =>
@@ -124,16 +132,20 @@ describe("conversation work telemetry", () => {
 
     // In-process consumption stamps queue send time from the clock.
     vi.useFakeTimers({ now: 4_250, toFake: ["Date"] });
-    await consumeConversationQueueMessage(conversationQueueMessage(), {
-      messageId: "msg_1",
-      nowMs: () => 5_000,
-      queue: createConversationWorkQueueTestAdapter(),
-      run: async (context) => {
-        await context.attempt.drain(async () => {});
-        return { status: "completed" };
+    await consumeConversationQueueMessage(
+      testApp(),
+      conversationQueueMessage(),
+      {
+        messageId: "msg_1",
+        nowMs: () => 5_000,
+        queue: createConversationWorkQueueTestAdapter(),
+        run: async (context) => {
+          await context.attempt.drain(async () => {});
+          return { status: "completed" };
+        },
+        topic: "junior_test_work",
       },
-      topic: "junior_test_work",
-    });
+    );
 
     expect(spans).toEqual([
       expect.objectContaining({
@@ -165,7 +177,7 @@ describe("conversation work telemetry", () => {
   });
 
   it("puts a Slack turn in the ingress trace of its oldest input", async () => {
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
     const queue = createConversationWorkQueueTestAdapter();
     const adapter = createSlackAdapterFixture();
@@ -181,6 +193,7 @@ describe("conversation work telemetry", () => {
             }),
           ),
           services: {
+            app: testApp(),
             getSlackAdapter: () => adapter,
             queue,
             runtime: createNoopSlackWebhookRuntime(),
@@ -189,10 +202,10 @@ describe("conversation work telemetry", () => {
         }),
       );
     }
-    await consumeConversationQueueMessage(queue.takeMessage(), {
+    await consumeConversationQueueMessage(testApp(), queue.takeMessage(), {
       messageId: "msg_1",
       queue,
-      run: createSlackConversationWorker({
+      run: createSlackConversationWorker(testApp(), {
         getSlackAdapter: () => adapter,
         runNextPausedTurn: async () => false,
         runtime: {
@@ -206,7 +219,6 @@ describe("conversation work telemetry", () => {
         },
         state,
       }),
-      state,
     });
 
     const [oldest, newest] = byOp("slack.message.ingress");
@@ -233,12 +245,13 @@ describe("conversation work telemetry", () => {
 
   it("puts a dashboard turn in the trace of the request that sent it", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const accepted = await Sentry.startNewTrace(() =>
       Sentry.startSpan(
         { name: "POST /api/conversations", op: "http.server" },
         () =>
           createAndEnqueueConversation(
+            testApp(),
             {
               actor,
               idempotencyKey: "telemetry-1",
@@ -248,16 +261,15 @@ describe("conversation work telemetry", () => {
           ),
       ),
     );
-    const worker = createConversationTurnWorker(doneAgentRunner);
-    await consumeConversationQueueMessage(queue.takeMessage(), {
+    const worker = createConversationTurnWorker(testApp(), doneAgentRunner);
+    await consumeConversationQueueMessage(testApp(), queue.takeMessage(), {
       messageId: "msg_1",
       queue,
       run: async (context) => {
-        const resolved = await resolveMailboxTurnWork(context);
+        const resolved = await resolveMailboxTurnWork(testApp(), context);
         if (!resolved) throw new Error("Expected Conversation mailbox work");
         return await worker(context, resolved);
       },
-      state,
     });
 
     const [request] = byOp("http.server");
@@ -305,14 +317,19 @@ describe("conversation work telemetry", () => {
     };
     await Sentry.startNewTrace(() =>
       Sentry.startSpan({ name: "chat.turn", op: "chat.turn" }, () =>
-        saveTurnCheckpoint({ ...checkpoint, mode: "running" }),
+        saveTurnCheckpoint(testApp(), { ...checkpoint, mode: "running" }),
       ),
     );
     // A later save from another trace, such as lost-worker recovery.
     await Sentry.startNewTrace(() =>
-      saveTurnCheckpoint({ ...checkpoint, mode: "paused", reason: "yield" }),
+      saveTurnCheckpoint(testApp(), {
+        maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
+        ...checkpoint,
+        mode: "paused",
+        reason: "yield",
+      }),
     );
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -334,9 +351,10 @@ describe("conversation work telemetry", () => {
         { name: "conversation.work.process", op: "queue.process" },
         () =>
           runNextPausedTurn(conversationId, {
+            app: testApp(),
             agentRunner: doneAgentRunner,
-            pausedTurns: createPausedTurns(),
-            sendPluginTask: sendVercelPluginTask,
+            pausedTurns: createPausedTurns(testApp()),
+            sendPluginTask: createVercelPluginTaskSender(testApp()),
           }),
       ),
     );

@@ -10,9 +10,12 @@ import {
 import { isRuntimeInputText, renderDataTag } from "@/chat/input-tags";
 import { instructionTextForProjection } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { buildConversationContext } from "@/chat/services/conversation-memory";
+import { buildConversationContext } from "@/chat/slack/thread-context";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 import { renderTaskInput } from "@/chat/task-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Untrusted text that tries to end its block, start a person's instruction,
 // and add Markdown structure. Each case puts its own closing tag first.
@@ -115,6 +118,7 @@ describe("prompt tag fencing", () => {
         "thread-context",
         buildConversationContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
+          { assistantName: testApp().config.bot.userName },
         ).text!,
       ],
       [
@@ -128,6 +132,10 @@ describe("prompt tag fencing", () => {
             },
           ],
         })!,
+      ],
+      [
+        "space-details",
+        buildTurnContextPrompt({ space: { name: payload("space-details") } })!,
       ],
     ];
 

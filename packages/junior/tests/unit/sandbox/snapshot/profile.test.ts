@@ -1,36 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const { dependenciesMock, globalPostinstall, postinstallMock } = vi.hoisted(
-  () => ({
-    dependenciesMock: vi.fn(),
-    globalPostinstall: [] as Array<{ cmd: string; args?: string[] }>,
-    postinstallMock: vi.fn(),
-  }),
-);
-
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    getRuntimeDependencies: dependenciesMock,
-    getRuntimePostinstall: postinstallMock,
-  },
-}));
-
-vi.mock("@/chat/sandbox/runtime-dependencies", () => ({
-  GLOBAL_RUNTIME_DEPENDENCIES: [],
-  GLOBAL_RUNTIME_POSTINSTALL: globalPostinstall,
-}));
-
+import {
+  GLOBAL_RUNTIME_DEPENDENCIES,
+  GLOBAL_RUNTIME_POSTINSTALL,
+} from "@/chat/sandbox/runtime-dependencies";
 import { create, isStale } from "@/chat/sandbox/snapshot/profile";
+import {
+  installPluginRuntime,
+  pluginRuntime,
+} from "../../../fixtures/plugin-runtime";
+import { useConfig } from "../../../fixtures/config";
+import { useAppContext } from "../../../fixtures/app-context";
 
 describe("snapshot dependency profile", () => {
+  const testApp = useAppContext({
+    ...pluginRuntime({}),
+    env: {
+      SANDBOX_SNAPSHOT_REBUILD_EPOCH: undefined,
+      SANDBOX_SNAPSHOT_FLOATING_MAX_AGE_MS: undefined,
+    },
+  });
+
   beforeEach(() => {
-    dependenciesMock.mockReset();
-    postinstallMock.mockReset();
-    dependenciesMock.mockReturnValue([]);
-    postinstallMock.mockReturnValue([]);
-    globalPostinstall.length = 0;
-    delete process.env["SANDBOX_SNAPSHOT_REBUILD_EPOCH"];
-    delete process.env["SANDBOX_SNAPSHOT_FLOATING_MAX_AGE_MS"];
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-10T00:00:00.000Z"));
   });
@@ -40,40 +30,45 @@ describe("snapshot dependency profile", () => {
   });
 
   it("expires floating npm selectors but keeps exact versions reusable", () => {
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "floating", version: "latest" },
-    ]);
-    const floating = create("node22");
+    const floatingApp = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "floating", version: "latest" },
+      ],
+    });
+    const floating = create(floatingApp, "node22");
     expect(floating).not.toBeNull();
     expect(
-      isStale(floating!, new Date("2026-03-01T00:00:00.000Z").getTime()),
+      isStale(
+        floatingApp,
+        floating!,
+        new Date("2026-03-01T00:00:00.000Z").getTime(),
+      ),
     ).toBe(true);
 
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "exact", version: "1.2.3" },
-    ]);
-    const exact = create("node22");
+    const exactApp = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "exact", version: "1.2.3" },
+      ],
+    });
+    const exact = create(exactApp, "node22");
     expect(exact).not.toBeNull();
     expect(
-      isStale(exact!, new Date("2025-03-01T00:00:00.000Z").getTime()),
+      isStale(exactApp, exact!, new Date("2025-03-01T00:00:00.000Z").getTime()),
     ).toBe(false);
   });
 
   it("includes pinned global postinstall without making the profile floating", () => {
-    globalPostinstall.push({ cmd: "install", args: ["docker-compose"] });
-
-    const profile = create("node22");
-    expect(profile?.postinstall).toEqual([
-      { cmd: "install", args: ["docker-compose"] },
-    ]);
+    const profile = create(testApp(), "node22");
+    expect(profile?.dependencies).toEqual(GLOBAL_RUNTIME_DEPENDENCIES);
+    expect(profile?.postinstall).toEqual(GLOBAL_RUNTIME_POSTINSTALL);
     expect(profile?.floating).toBe(false);
   });
 
   it("treats plugin postinstall profiles as floating", () => {
-    postinstallMock.mockReturnValue([
-      { cmd: "agent-browser", args: ["install"] },
-    ]);
-    const profile = create("node22");
+    const app = installPluginRuntime({
+      runtimePostinstall: [{ cmd: "agent-browser", args: ["install"] }],
+    });
+    const profile = create(app, "node22");
     expect(profile?.floating).toBe(true);
   });
 
@@ -92,13 +87,13 @@ describe("snapshot dependency profile", () => {
       ],
     };
 
-    const first = create("node22", workspace);
-    const changedSetup = create("node22", {
+    const first = create(testApp(), "node22", workspace);
+    const changedSetup = create(testApp(), "node22", {
       ...workspace,
       setupScript: "pnpm install --frozen-lockfile",
       snapshot: null,
     });
-    const changedRepo = create("node22", {
+    const changedRepo = create(testApp(), "node22", {
       ...workspace,
       repos: [{ ...workspace.repos[0]!, repo: "getsentry/junior" }],
     });
@@ -119,7 +114,7 @@ describe("snapshot dependency profile", () => {
         repo: "getsentry/relay",
       },
     ];
-    const first = create("node22", {
+    const first = create(testApp(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "",
@@ -127,7 +122,7 @@ describe("snapshot dependency profile", () => {
       snapshot: null,
       repos,
     });
-    const reordered = create("node22", {
+    const reordered = create(testApp(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "",
@@ -152,7 +147,7 @@ describe("snapshot dependency profile", () => {
       },
     ];
     const reposB = [...reposA].reverse();
-    const first = create("node22", {
+    const first = create(testApp(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "pnpm install",
@@ -160,7 +155,7 @@ describe("snapshot dependency profile", () => {
       snapshot: null,
       repos: reposA,
     });
-    const second = create("node22", {
+    const second = create(testApp(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "pnpm install",
@@ -172,9 +167,11 @@ describe("snapshot dependency profile", () => {
   });
 
   it("installs dependencies in the complete Workspace profile", () => {
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "example", version: "1.2.3" },
-    ]);
+    const firstApp = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "example", version: "1.2.3" },
+      ],
+    });
     const workspace = {
       id: "workspace-1",
       name: "sentry",
@@ -183,46 +180,60 @@ describe("snapshot dependency profile", () => {
       snapshot: null,
       repos: [],
     };
-    const first = create("node22", workspace);
+    const first = create(firstApp, "node22", workspace);
 
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "example", version: "2.0.0" },
-    ]);
-    const changed = create("node22", workspace);
+    const changedApp = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "example", version: "2.0.0" },
+      ],
+    });
+    const changed = create(changedApp, "node22", workspace);
 
     expect(first?.dependencies).toEqual([
+      ...GLOBAL_RUNTIME_DEPENDENCIES,
       { type: "npm", package: "example", version: "1.2.3" },
     ]);
     expect(first?.hash).not.toBe(changed?.hash);
   });
 
   it("changes the hash when the rebuild epoch changes", () => {
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "example", version: "1.2.3" },
-    ]);
-    process.env["SANDBOX_SNAPSHOT_REBUILD_EPOCH"] = "epoch-a";
-    const first = create("node22");
-    process.env["SANDBOX_SNAPSHOT_REBUILD_EPOCH"] = "epoch-b";
-    const second = create("node22");
+    const builtApp = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "example", version: "1.2.3" },
+      ],
+    });
+    const epochA = useConfig(builtApp, {
+      sandbox: { snapshot: { rebuildEpoch: "epoch-a" } },
+    });
+    const first = create(epochA, "node22");
+    const epochB = useConfig(epochA, {
+      sandbox: { snapshot: { rebuildEpoch: "epoch-b" } },
+    });
+    const second = create(epochB, "node22");
 
     expect(first?.hash).not.toBe(second?.hash);
   });
 
   it("omits workspace from base profile hashes when unset", async () => {
     const { createHash } = await import("node:crypto");
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "example", version: "1.2.3" },
-    ]);
+    const app = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "example", version: "1.2.3" },
+      ],
+    });
 
-    const profile = create("node22");
+    const profile = create(app, "node22");
     const expected = createHash("sha256")
       .update(
         JSON.stringify({
           version: 1,
           runtime: "node22",
           rebuildEpoch: "",
-          dependencies: [{ type: "npm", package: "example", version: "1.2.3" }],
-          postinstall: [],
+          dependencies: [
+            ...GLOBAL_RUNTIME_DEPENDENCIES,
+            { type: "npm", package: "example", version: "1.2.3" },
+          ],
+          postinstall: GLOBAL_RUNTIME_POSTINSTALL,
         }),
       )
       .digest("hex");
@@ -236,9 +247,10 @@ describe("snapshot dependency profile", () => {
             runtime: "node22",
             rebuildEpoch: "",
             dependencies: [
+              ...GLOBAL_RUNTIME_DEPENDENCIES,
               { type: "npm", package: "example", version: "1.2.3" },
             ],
-            postinstall: [],
+            postinstall: GLOBAL_RUNTIME_POSTINSTALL,
             workspace: null,
           }),
         )
@@ -247,23 +259,28 @@ describe("snapshot dependency profile", () => {
   });
 
   it("rejects conflicting npm versions", () => {
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "example", version: "1.2.3" },
-      { type: "npm", package: "example", version: "2.0.0" },
-    ]);
+    const app = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "example", version: "1.2.3" },
+        { type: "npm", package: "example", version: "2.0.0" },
+      ],
+    });
 
-    expect(() => create("node22")).toThrow(
+    expect(() => create(app, "node22")).toThrow(
       "Conflicting runtime dependency versions for example: 1.2.3 and 2.0.0",
     );
   });
 
   it("deduplicates identical dependencies", () => {
-    dependenciesMock.mockReturnValue([
-      { type: "npm", package: "example", version: "1.2.3" },
-      { type: "npm", package: "example", version: "1.2.3" },
-    ]);
+    const app = installPluginRuntime({
+      runtimeDependencies: [
+        { type: "npm", package: "example", version: "1.2.3" },
+        { type: "npm", package: "example", version: "1.2.3" },
+      ],
+    });
 
-    expect(create("node22")?.dependencies).toEqual([
+    expect(create(app, "node22")?.dependencies).toEqual([
+      ...GLOBAL_RUNTIME_DEPENDENCIES,
       { type: "npm", package: "example", version: "1.2.3" },
     ]);
   });

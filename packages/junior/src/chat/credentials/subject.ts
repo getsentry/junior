@@ -3,7 +3,7 @@ import type { PluginCredentialSubject } from "@sentry/junior-plugin-api";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { isDmChannel, normalizeSlackConversationId } from "@/chat/slack/client";
 import { isActorUserId, parseActorUserId } from "@/chat/actor";
-import { readJuniorSecret } from "@/chat/secrets";
+import type { AppContext } from "@/app/context-types";
 
 const CREDENTIAL_SUBJECT_HMAC_CONTEXT = "junior.credential_subject.v1";
 const CREDENTIAL_SUBJECT_SIGNATURE_VERSION = "v1";
@@ -52,14 +52,17 @@ export function createSlackDirectCredentialSubject(input: {
 }
 
 /** Bind a delegated user subject to the Slack DM destination being dispatched. */
-export function bindSlackDirectCredentialSubject(input: {
-  channelId: string;
-  subject: PluginCredentialSubject;
-  teamId: string;
-}): CredentialSubject | undefined {
+export function bindSlackDirectCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    subject: PluginCredentialSubject;
+    teamId: string;
+  },
+): CredentialSubject | undefined {
   const channelId = normalizeSlackConversationId(input.channelId);
   const teamId = input.teamId.trim();
-  const secret = readJuniorSecret();
+  const secret = app.config.secrets.juniorSecret;
   const { subject } = input;
   const userId = parseActorUserId(subject.userId);
   if (
@@ -91,13 +94,16 @@ export function bindSlackDirectCredentialSubject(input: {
 }
 
 /** Verify that a delegated subject was signed for the dispatch destination. */
-export function verifySlackDirectCredentialSubject(input: {
-  channelId: string;
-  subject: CredentialSubject;
-  teamId: string;
-}): boolean {
+export function verifySlackDirectCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    channelId: string;
+    subject: CredentialSubject;
+    teamId: string;
+  },
+): boolean {
   const channelId = normalizeSlackConversationId(input.channelId);
-  const secret = readJuniorSecret();
+  const secret = app.config.secrets.juniorSecret;
   if (!channelId || !secret) {
     return false;
   }
@@ -130,11 +136,14 @@ export function verifySlackDirectCredentialSubject(input: {
 }
 
 /** Bind a delegated user subject to one scheduler task dispatch. */
-export function bindScheduledAutomationCredentialSubject(input: {
-  plugin: string;
-  subject: PluginCredentialSubject;
-}): CredentialSubject | undefined {
-  const secret = readJuniorSecret();
+export function bindScheduledAutomationCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    plugin: string;
+    subject: PluginCredentialSubject;
+  },
+): CredentialSubject | undefined {
+  const secret = app.config.secrets.juniorSecret;
   const plugin = input.plugin.trim();
   const userId = parseActorUserId(input.subject.userId);
   if (
@@ -168,11 +177,14 @@ export function bindScheduledAutomationCredentialSubject(input: {
 }
 
 /** Verify that a delegated subject was signed for one scheduler task. */
-export function verifyScheduledAutomationCredentialSubject(input: {
-  plugin: string;
-  subject: CredentialSubject;
-}): boolean {
-  const secret = readJuniorSecret();
+export function verifyScheduledAutomationCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    plugin: string;
+    subject: CredentialSubject;
+  },
+): boolean {
+  const secret = app.config.secrets.juniorSecret;
   const { subject } = input;
   const binding = subject.binding;
   if (
@@ -202,16 +214,19 @@ export function verifyScheduledAutomationCredentialSubject(input: {
 }
 
 /** Bind a delegated user subject to one event automation dispatch. */
-export function bindEventAutomationCredentialSubject(input: {
-  plugin: string;
-  subject: {
-    allowedWhen: "event-automation";
-    taskId: string;
-    type: "user";
-    userId: string;
-  };
-}): CredentialSubject | undefined {
-  const secret = readJuniorSecret();
+export function bindEventAutomationCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    plugin: string;
+    subject: {
+      allowedWhen: "event-automation";
+      taskId: string;
+      type: "user";
+      userId: string;
+    };
+  },
+): CredentialSubject | undefined {
+  const secret = app.config.secrets.juniorSecret;
   const plugin = input.plugin.trim();
   const userId = parseActorUserId(input.subject.userId);
   if (
@@ -245,11 +260,14 @@ export function bindEventAutomationCredentialSubject(input: {
 }
 
 /** Verify that a delegated subject was signed for one event automation. */
-export function verifyEventAutomationCredentialSubject(input: {
-  plugin: string;
-  subject: CredentialSubject;
-}): boolean {
-  const secret = readJuniorSecret();
+export function verifyEventAutomationCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    plugin: string;
+    subject: CredentialSubject;
+  },
+): boolean {
+  const secret = app.config.secrets.juniorSecret;
   const { subject } = input;
   const binding = subject.binding;
   if (
@@ -279,12 +297,15 @@ export function verifyEventAutomationCredentialSubject(input: {
 }
 
 /** Bind the user who set a timer Watch to that one Watch. */
-export function bindTimerWatchCredentialSubject(input: {
-  conversationId: string;
-  userId: string;
-  watchId: string;
-}): CredentialSubject | undefined {
-  const secret = readJuniorSecret();
+export function bindTimerWatchCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    conversationId: string;
+    userId: string;
+    watchId: string;
+  },
+): CredentialSubject | undefined {
+  const secret = app.config.secrets.juniorSecret;
   const userId = parseActorUserId(input.userId);
   const { conversationId, watchId } = input;
   if (
@@ -315,12 +336,15 @@ export function bindTimerWatchCredentialSubject(input: {
 }
 
 /** Verify that a delegated subject was signed for one timer Watch. */
-export function verifyTimerWatchCredentialSubject(input: {
-  conversationId: string;
-  subject: CredentialSubject;
-  watchId: string;
-}): boolean {
-  const secret = readJuniorSecret();
+export function verifyTimerWatchCredentialSubject(
+  app: Pick<AppContext, "config">,
+  input: {
+    conversationId: string;
+    subject: CredentialSubject;
+    watchId: string;
+  },
+): boolean {
+  const secret = app.config.secrets.juniorSecret;
   const { subject } = input;
   const binding = subject.binding;
   if (

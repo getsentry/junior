@@ -1,7 +1,7 @@
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { type AppContext } from "@/app/context";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createConversationWork } from "@/chat/app/conversation-work";
-import { getConversationStore } from "@/chat/db";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import {
   createConversationWorkQueueTestAdapter,
@@ -9,21 +9,22 @@ import {
 } from "./conversation-work";
 
 /** Run callback wakes through production worker composition in route tests. */
-export function createOAuthWork(agentRunner: AgentRunner) {
+export function createOAuthWork(app: AppContext, agentRunner: AgentRunner) {
   const queue = createConversationWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
   const work = createConversationWork({
+    app: app,
     agentRunner,
     queue,
-    conversationStore: getConversationStore(),
+    conversationStore: app.stores.conversations,
     getSlackAdapter: () => adapter,
-    sendPluginTask: sendVercelPluginTask,
+    sendPluginTask: createVercelPluginTaskSender(app),
   });
   return {
     queue,
     async drain() {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i++) {
-        await processConversationQueueMessage(queue.takeMessage(), work);
+        await processConversationQueueMessage(app, queue.takeMessage(), work);
       }
       if (queue.hasQueuedMessages())
         throw new Error("OAuth work did not drain");

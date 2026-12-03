@@ -1,27 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSpawnedChildConversationId } from "@/chat/child-agents/ids";
-import { getConversationEventStore } from "@/chat/db";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import { consumeConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../../fixtures/conversation";
+import { createConversationFixture } from "../../fixtures/conversation";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 describe("Event Turn delivery to a Location", () => {
   afterEach(async () => {
-    await closeConversationFixture();
     vi.restoreAllMocks();
   });
 
   it("saves a child's Event reply and posts nothing to its root's Location", async () => {
     const { conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const rootConversationId = "slack:C123";
     const destination = {
       platform: "slack" as const,
@@ -49,7 +50,7 @@ describe("Event Turn delivery to a Location", () => {
         location: expect.objectContaining({ channelId: "C123" }),
       }),
     );
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
       // Production sends a child to its own worker before this one. Here the
       // Turn worker gets a child with a Destination, to check that it still
@@ -77,6 +78,7 @@ describe("Event Turn delivery to a Location", () => {
       providerMessageId: "1712346.0002",
     }));
     const worker = createConversationTurnWorker(
+      testApp(),
       {
         run: async (run) => {
           await deliverAssistantMessagesForTest(run, [
@@ -99,20 +101,19 @@ describe("Event Turn delivery to a Location", () => {
       deliverMessage,
     );
 
-    await consumeConversationQueueMessage(queue.takeMessage(), {
+    await consumeConversationQueueMessage(testApp(), queue.takeMessage(), {
       messageId: "msg_child_event",
       queue,
       run: async (context) => {
-        const resolved = await resolveMailboxTurnWork(context);
+        const resolved = await resolveMailboxTurnWork(testApp(), context);
         if (!resolved) throw new Error("Expected Conversation mailbox work");
         return await worker(context, resolved);
       },
-      state,
     });
 
     expect(deliverMessage).not.toHaveBeenCalled();
     const replies = (
-      await getConversationEventStore().loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(conversationId)
     ).flatMap((event) =>
       event.data.type === "message" && event.data.role === "assistant"
         ? [event.data.text]

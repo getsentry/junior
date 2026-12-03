@@ -22,7 +22,7 @@ import { logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import type { AppContext } from "@/app/context-types";
 import {
   buildOAuthTokenRequest,
   parseOAuthTokenResponse,
@@ -32,7 +32,6 @@ import { resolvePluginOAuthAccount } from "@/chat/plugins/credential-hooks";
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
 
-import { getStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import {
   recordAuthenticationLinked,
@@ -48,7 +47,6 @@ import {
 } from "@/chat/task-execution/turn-wake";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
-import { getSqlExecutor } from "@/chat/db";
 import {
   findUserByVerifiedEmails,
   upsertLinkedIdentity,
@@ -61,19 +59,29 @@ import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
-import { botConfig, getChatConfig } from "@/chat/config";
+import { resumeSignInTurn } from "@/turn-steps/auth-callback";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
+  /** The bot's `userName`, which brands the callback page. */
+  botName: string;
+  /** Plugin catalog that owns the provider's OAuth config. */
+  catalog: AppContext["catalog"];
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;
+  /** Continues the core Turn that waits on the sign-in, if any. */
+  engineCtx?: HostEngineContext;
 }
 
 function htmlErrorResponse(
+  botName: string,
   title: string,
   message: string,
   status: number,
 ): Response {
-  return htmlCallbackResponse(escapeHtml(title), escapeHtml(message), status);
+  return htmlCallbackResponse(escapeHtml(title), escapeHtml(message), status, {
+    botName,
+  });
 }
 
 function oauthTokenErrorAttributes(
@@ -93,27 +101,28 @@ function oauthTokenErrorAttributes(
 
 /** Return the Junior user of the person who started the OAuth connection. */
 async function resolveOAuthActorUserId(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   actor: SlackActor | WebActor,
 ): Promise<string | undefined> {
   // Dashboard sign-in verified the web actor email.
   const identityActor =
-    actor.platform === "web" ? actor : await slackProfileActor(actor);
-  const identityId = await resolveActorIdentityId(
-    getSqlExecutor(),
-    identityActor,
-  );
+    actor.platform === "web" ? actor : await slackProfileActor(app, actor);
+  const identityId = await resolveActorIdentityId(app, app.sql, identityActor);
   return identityId
-    ? (await readIdentityById(identityId))?.user?.id
+    ? (await readIdentityById(app, identityId))?.user?.id
     : undefined;
 }
 
 /** Refresh a Slack actor with the profile Slack returns for that user. */
-async function slackProfileActor(actor: SlackActor): Promise<SlackActor> {
+async function slackProfileActor(
+  app: Pick<AppContext, "config">,
+  actor: SlackActor,
+): Promise<SlackActor> {
   const slackUserId = parseSlackUserId(actor.userId);
   if (!slackUserId) {
     throw new Error("OAuth Slack actor user id is invalid");
   }
-  const profile = await lookupSlackUserProfile(slackUserId);
+  const profile = await lookupSlackUserProfile(app, slackUserId);
   return {
     platform: "slack",
     teamId: actor.teamId,
@@ -133,14 +142,17 @@ async function slackProfileActor(actor: SlackActor): Promise<SlackActor> {
  * user links the account when the actor has no user, and is saved on the
  * identity when it matches the actor's user.
  */
-async function linkOAuthAccountIdentity(args: {
-  account: PluginProviderAccount;
-  actor: SlackActor | WebActor;
-  provider: string;
-  verifiedEmails: string[];
-}): Promise<void> {
-  const executor = getSqlExecutor();
-  const actorUserId = await resolveOAuthActorUserId(args.actor);
+async function linkOAuthAccountIdentity(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  args: {
+    account: PluginProviderAccount;
+    actor: SlackActor | WebActor;
+    provider: string;
+    verifiedEmails: string[];
+  },
+): Promise<void> {
+  const executor = app.sql;
+  const actorUserId = await resolveOAuthActorUserId(app, args.actor);
   const emailMatch = await findUserByVerifiedEmails(
     executor,
     args.verifiedEmails,
@@ -150,7 +162,7 @@ async function linkOAuthAccountIdentity(args: {
     throw new Error("OAuth account has no User to link");
   }
   const email = emailMatch?.userId === userId ? emailMatch.email : undefined;
-  await upsertLinkedIdentity(executor, userId, {
+  await upsertLinkedIdentity(app, executor, userId, {
     kind: "user",
     provider: args.provider,
     providerSubjectId: args.account.id,
@@ -162,6 +174,7 @@ async function linkOAuthAccountIdentity(args: {
 
 /** Queue the pending Turn, including a newer Turn that reused this auth link. */
 async function wakeAuthorizedPluginTurn(
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   stored: OAuthStatePayload,
   options: OAuthCallbackOptions,
 ): Promise<void> {
@@ -172,7 +185,7 @@ async function wakeAuthorizedPluginTurn(
   )
     return;
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(stored.resumeConversationId),
+    await getPersistedThreadState(app, stored.resumeConversationId),
   );
   const pendingAuth = getConversationPendingAuth({
     conversation,
@@ -183,6 +196,7 @@ async function wakeAuthorizedPluginTurn(
   });
   const turnId = pendingAuth?.sessionId ?? stored.resumeSessionId;
   await wakeAuthorizedTurn(
+    app,
     {
       conversationId: stored.resumeConversationId,
       destination: stored.destination,
@@ -203,25 +217,38 @@ async function wakeAuthorizedPluginTurn(
 
 /** Complete provider authorization and queue any paused Slack Turn. */
 export async function GET(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
   options: OAuthCallbackOptions,
 ): Promise<Response> {
-  const localRelay = await relayLocalOAuthCallback(request);
+  const localRelay = await relayLocalOAuthCallback(app, request);
   if (localRelay) {
     return localRelay;
   }
-  const providerConfig = pluginCatalogRuntime.getOAuthConfig(provider);
+  const providerConfig = options.catalog.getOAuthConfig(provider);
   if (!providerConfig) {
     return htmlErrorResponse(
+      options.botName,
       "Unknown provider",
       "The OAuth provider in this link is not recognized.",
       404,
     );
   }
 
-  const providerLabel = formatProviderLabel(provider);
+  const providerLabel = formatProviderLabel(app, provider);
   const url = new URL(request.url);
   const errorParam = url.searchParams.get("error");
   const code = url.searchParams.get("code");
@@ -229,18 +256,20 @@ export async function GET(
 
   if (errorParam) {
     if (state) {
-      const cleanupAdapter = getStateAdapter();
+      const cleanupAdapter = app.state;
       await cleanupAdapter.delete(`oauth-state:${state}`);
     }
 
     if (errorParam === "access_denied") {
       return htmlErrorResponse(
+        options.botName,
         "Authorization declined",
         `You declined the ${providerLabel} authorization request. Return to the conversation and connect your ${providerLabel} account again if you change your mind.`,
         400,
       );
     }
     return htmlErrorResponse(
+      options.botName,
       "Authorization failed",
       `${providerLabel} returned an error: ${errorParam}. Return to the conversation and try again.`,
       400,
@@ -249,17 +278,19 @@ export async function GET(
 
   if (!code || !state) {
     return htmlErrorResponse(
+      options.botName,
       "Invalid request",
       "This authorization link is missing required parameters.",
       400,
     );
   }
 
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   const stateKey = `oauth-state:${state}`;
   const stored = parseOAuthStatePayload(await stateAdapter.get(stateKey));
   if (!stored) {
     return htmlErrorResponse(
+      options.botName,
       "Link expired",
       `This authorization link has expired (links are valid for 10 minutes). Return to the conversation and connect your ${providerLabel} account again to get a new link.`,
       400,
@@ -268,6 +299,7 @@ export async function GET(
 
   if (stored.provider !== provider) {
     return htmlErrorResponse(
+      options.botName,
       "Provider mismatch",
       "This authorization link does not match the expected provider.",
       400,
@@ -280,15 +312,17 @@ export async function GET(
   const clientSecret = process.env[providerConfig.clientSecretEnv]?.trim();
   if (!clientId || !clientSecret) {
     return htmlErrorResponse(
+      options.botName,
       "Configuration error",
       "OAuth client credentials are not configured on the server.",
       500,
     );
   }
 
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     return htmlErrorResponse(
+      options.botName,
       "Configuration error",
       "The server cannot determine its base URL.",
       500,
@@ -322,6 +356,7 @@ export async function GET(
       oauthTokenErrorAttributes(provider, providerConfig.tokenEndpoint),
     );
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       "Failed to exchange the authorization code. Please try again.",
       500,
@@ -338,6 +373,7 @@ export async function GET(
       ),
     );
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       "The token exchange with the provider failed. Please try again.",
       500,
@@ -361,6 +397,7 @@ export async function GET(
       ),
     );
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       "The provider returned an incomplete token response. Please try again.",
       500,
@@ -369,17 +406,18 @@ export async function GET(
 
   if (!hasRequiredOAuthScope(parsedTokenResponse.scope, requestedScope)) {
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       `The ${providerLabel} authorization did not grant the required access. Return to the conversation and connect your ${providerLabel} account again.`,
       400,
     );
   }
 
-  const userTokenStore = createUserTokenStore();
+  const userTokenStore = createUserTokenStore(app);
   let account: PluginProviderAccount | undefined;
   let verifiedEmails: string[] = [];
   try {
-    const resolved = await resolvePluginOAuthAccount({
+    const resolved = await resolvePluginOAuthAccount(app, {
       provider,
       tokenResponse: tokenData,
       tokens: parsedTokenResponse,
@@ -392,6 +430,7 @@ export async function GET(
     }
   } catch {
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       `The connected ${providerLabel} account could not be verified. Please try again.`,
       500,
@@ -409,7 +448,7 @@ export async function GET(
   ) {
     await runBestEffort(
       async () => {
-        await linkOAuthAccountIdentity({
+        await linkOAuthAccountIdentity(app, {
           account,
           actor: linkActor,
           provider,
@@ -425,7 +464,7 @@ export async function GET(
   if (resumeConversationId) {
     await runBestEffort(
       async () => {
-        await recordAuthenticationLinked({
+        await recordAuthenticationLinked(app, {
           conversationId: resumeConversationId,
           provider,
           actorId: stored.userId,
@@ -448,6 +487,31 @@ export async function GET(
     );
   }
 
+  // A core Turn that waits on this sign-in continues, and its reply is the
+  // answer, so no "connected" notice posts.
+  const { coreTurn } = stored;
+  let resumesCoreTurn = false;
+  if (coreTurn) {
+    if (!options.engineCtx) {
+      throw new Error(
+        "The OAuth callback of a core Turn's sign-in needs an engine context.",
+      );
+    }
+    resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
+      kind: "plugin",
+      provider,
+      userId: stored.userId,
+    });
+  }
+  if (coreTurn) {
+    // From any Source, and also when the Turn ended: a Turn of this person
+    // on the web can hold a prompt for this sign-in.
+    await deleteWebAuthorization(app, {
+      actorId: stored.userId,
+      conversationId: coreTurn.conversationId,
+    });
+  }
+
   // Dashboard-started connections belong to a web actor with no App Home.
   const webActor = stored.actor?.platform === "web";
   if (
@@ -458,7 +522,8 @@ export async function GET(
     waitUntil(async () => {
       try {
         await publishAppHomeView(
-          getSlackClient(),
+          app,
+          getSlackClient(app),
           stored.userId,
           userTokenStore,
         );
@@ -482,19 +547,20 @@ export async function GET(
   if (resumesWebTurn) {
     waitUntil(async () => {
       const turn = await getTurnRecord(
+        app,
         stored.resumeConversationId!,
         stored.resumeSessionId!,
       );
       // Always clear the dashboard prompt. A superseded/abandoned turn must
       // not leave a stale connect banner after OAuth completes late.
-      await deleteWebAuthorization({
+      await deleteWebAuthorization(app, {
         actorId: stored.userId,
         conversationId: stored.resumeConversationId!,
       });
       if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
         return;
       }
-      await recordAuthorizationCompleted({
+      await recordAuthorizationCompleted(app, {
         conversationId: stored.resumeConversationId!,
         kind: "plugin",
         provider: stored.provider,
@@ -506,6 +572,7 @@ export async function GET(
         }),
       });
       await wakePausedTurn(
+        app,
         {
           conversationId: stored.resumeConversationId!,
           destination: stored.destination!,
@@ -518,12 +585,12 @@ export async function GET(
       );
     });
   } else if (resumesAgentTurn) {
-    await wakeAuthorizedPluginTurn(stored, options);
-  } else if (stored.channelId && stored.threadTs) {
+    await wakeAuthorizedPluginTurn(app, stored, options);
+  } else if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
     const { channelId, threadTs } = stored;
     waitUntil(() =>
       // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
-      postSlackMessage({
+      postSlackMessage(app, {
         channelId,
         threadTs,
         text: `Your ${providerLabel} account is now connected. You can start using ${providerLabel} commands.`,
@@ -531,23 +598,25 @@ export async function GET(
     );
   }
 
-  const botName = botConfig.userName;
+  const { botName } = options;
+  const continuesOnWeb =
+    resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
   const statusMessage =
     stored.destination?.platform === "local" && !resumesWebTurn
       ? `Your request is continuing in the local ${botName} client.`
-      : resumesWebTurn
+      : continuesOnWeb
         ? `Your request is continuing in ${botName}.`
-        : resumesAgentTurn
+        : resumesAgentTurn || resumesCoreTurn
           ? "Your request is being processed in Slack."
           : `Your ${providerLabel} account is connected.`;
   const footerMessage =
-    stored.destination?.platform === "local" || resumesWebTurn || webActor
+    stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`
       : "You can close this tab and return to Slack.";
   return htmlCallbackResponse(
     escapeHtml(`${providerLabel} account connected`),
     escapeHtml(statusMessage),
     200,
-    { footerMessage: escapeHtml(footerMessage) },
+    { botName, footerMessage: escapeHtml(footerMessage) },
   );
 }

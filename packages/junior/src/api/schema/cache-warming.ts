@@ -58,46 +58,18 @@ export const cacheWarmingSavingsReportSchema = z
         date: z.string(),
         /** Saved less warmup cost. */
         netSavingsUsd: z.number(),
-        /**
-         * Filled from history: hits count only when a recorded warmup call
-         * reached the return, and the warm state split is unknown.
-         */
-        history: z.boolean(),
       }),
     ),
     totals: cacheWarmingSavingsSchema.extend({
       netSavingsUsd: z.number(),
-      /** Oracle savings of the days with live counters. */
-      liveOracleSavingsUsd: z.number().nonnegative(),
       /** Net savings over oracle savings. Null with no oracle savings. */
       effectiveness: z.number().nullable(),
-      /** Days filled from history. The totals include them. */
-      historyDays: z.number().int().nonnegative(),
     }),
   })
   .strict();
 
 export type CacheWarmingSavingsReport = z.output<
   typeof cacheWarmingSavingsReportSchema
->;
-
-export const cacheWarmingSavingsRefillSchema = z
-  .object({
-    status: z.enum(["idle", "pending", "running", "done", "failed"]),
-    startedAt: z.string().optional(),
-    finishedAt: z.string().optional(),
-    error: z.string().optional(),
-    scannedConversations: z.number().int().nonnegative().optional(),
-    totalConversations: z.number().int().nonnegative().optional(),
-  })
-  .strict();
-
-export const cacheWarmingSavingsRefillResponseSchema = z
-  .object({ refill: cacheWarmingSavingsRefillSchema })
-  .strict();
-
-export type CacheWarmingSavingsRefill = z.output<
-  typeof cacheWarmingSavingsRefillSchema
 >;
 
 export const cacheHealthQuerySchema = z

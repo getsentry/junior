@@ -2,7 +2,7 @@ import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-
 import type { User } from "@sentry/junior-plugin-api";
 import type { Conversation } from "@/chat/conversations/store";
 import type { SpaceRef } from "@/chat/spaces/conversations";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryConversationUrl } from "@/chat/sentry-links";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
@@ -40,7 +40,8 @@ import { readConversationAuxiliaryCostsFromSql } from "./auxiliary-costs";
 import { CONVERSATION_EVENT_PAGE_LIMIT } from "../schema/conversation";
 import type { ConversationDetailReport } from "../schema/conversation";
 import { objectPreviewImages } from "@/chat/images/objects";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
+import { listConversationAnnotationsById } from "@/chat/plugins/annotations";
+import { readLiveAnnotations } from "@/api/objects/live-annotations";
 import { readConversationSourceTask } from "@/chat/automations/read";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
 import { readConversationAuthors } from "./participants";
@@ -49,44 +50,47 @@ import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
 import { canPauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 
 /** Project stored metadata and a bounded event page into a signed history cursor. */
-function projectConversationDetail(args: {
-  access?: ConversationAccess | undefined;
-  appendCursor?: string;
-  /** Events hold only the events after the request's `after` cursor. */
-  appended?: boolean;
-  pinnedAtMs?: number;
-  automationTitle?: string | undefined;
-  auxiliaryCosts?: ConversationDetailReport["auxiliaryCosts"] | undefined;
-  summaryMentions?: ConversationDetailReport["summaryMentions"];
-  childAgentTotals?: ConversationDetailReport["childAgentTotals"];
-  conversation: Conversation;
-  durationMs: number;
-  firstHumanMessageText?: string | undefined;
-  annotations: NonNullable<ConversationDetailReport["annotations"]>;
-  sidebarAnnotations?:
-    | ConversationDetailReport["sidebarAnnotations"]
-    | undefined;
-  events: ConversationDetailReport["events"];
-  locationId?: string;
-  modelUsage: NonNullable<ConversationDetailReport["modelUsage"]>;
-  participants: NonNullable<ConversationDetailReport["participants"]>;
-  authors: NonNullable<ConversationDetailReport["authors"]>;
-  previousSeq?: number;
-  readPosition?: ConversationDetailReport["readPosition"];
-  space: SpaceRef | null;
-  sourceTask?: ConversationDetailReport["sourceTask"];
-  status: ConversationDetailReport["status"];
-  teamDomainByTeamId?: ReadonlyMap<string, string>;
-  unreadAfterSeq?: number;
-  unreadPage?: ConversationDetailReport["unreadPage"];
-  usage: ConversationDetailReport["cumulativeUsage"];
-}): ConversationDetailReport {
+function projectConversationDetail(
+  app: Pick<AppContext, "config">,
+  args: {
+    access?: ConversationAccess | undefined;
+    appendCursor?: string;
+    /** Events hold only the events after the request's `after` cursor. */
+    appended?: boolean;
+    pinnedAtMs?: number;
+    automationTitle?: string | undefined;
+    auxiliaryCosts?: ConversationDetailReport["auxiliaryCosts"] | undefined;
+    summaryMentions?: ConversationDetailReport["summaryMentions"];
+    childAgentTotals?: ConversationDetailReport["childAgentTotals"];
+    conversation: Conversation;
+    durationMs: number;
+    firstHumanMessageText?: string | undefined;
+    annotations: NonNullable<ConversationDetailReport["annotations"]>;
+    sidebarAnnotations?:
+      | ConversationDetailReport["sidebarAnnotations"]
+      | undefined;
+    events: ConversationDetailReport["events"];
+    locationId?: string;
+    modelUsage: NonNullable<ConversationDetailReport["modelUsage"]>;
+    participants: NonNullable<ConversationDetailReport["participants"]>;
+    authors: NonNullable<ConversationDetailReport["authors"]>;
+    previousSeq?: number;
+    readPosition?: ConversationDetailReport["readPosition"];
+    space: SpaceRef | null;
+    sourceTask?: ConversationDetailReport["sourceTask"];
+    status: ConversationDetailReport["status"];
+    teamDomainByTeamId?: ReadonlyMap<string, string>;
+    unreadAfterSeq?: number;
+    unreadPage?: ConversationDetailReport["unreadPage"];
+    usage: ConversationDetailReport["cumulativeUsage"];
+  },
+): ConversationDetailReport {
   const { conversation } = args;
   const conversationId = conversation.conversationId;
   const transcriptPurgedAtMs = conversation.transcriptPurgedAtMs;
   const canExposePayload = args.access?.canViewPrivateContent ?? false;
   const modelUsage = transcriptPurgedAtMs === undefined ? args.modelUsage : [];
-  const sentryConversationUrl = buildSentryConversationUrl(conversationId);
+  const sentryConversationUrl = buildSentryConversationUrl(app, conversationId);
 
   return {
     ...conversationSummaryFromStoredConversation({
@@ -121,7 +125,7 @@ function projectConversationDetail(args: {
       : undefined),
     ...(args.previousSeq !== undefined
       ? {
-          previousCursor: encodeConversationCursor({
+          previousCursor: encodeConversationCursor(app, {
             conversationId,
             seq: args.previousSeq,
           }),
@@ -137,7 +141,7 @@ function projectConversationDetail(args: {
     ...(args.readPosition ? { readPosition: args.readPosition } : undefined),
     ...(args.unreadAfterSeq !== undefined
       ? {
-          unreadCursor: encodeConversationCursor({
+          unreadCursor: encodeConversationCursor(app, {
             conversationId,
             seq: args.unreadAfterSeq,
           }),
@@ -151,6 +155,18 @@ function projectConversationDetail(args: {
 }
 
 async function readConversationDetailFromSql(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   conversationId: string,
   options: {
     after?: string | undefined;
@@ -161,26 +177,28 @@ async function readConversationDetailFromSql(
     viewer?: User;
   },
 ): Promise<ConversationDetailReport | undefined> {
-  const readAccess = createConversationAccessReader(getDb(), options.viewer);
-  const { record, state } =
+  const executor = app.sql;
+  const db = executor.db();
+  const readAccess = createConversationAccessReader(db, options.viewer);
+  const { record, state, subtree } =
     options.stored ??
     (await readConversationDetailState(
+      db,
       conversationId,
       options.viewer,
       readAccess,
     ));
-  if (!record) return undefined;
+  if (!record || !subtree) return undefined;
   const { access, readPosition } = state;
   const canExposePayload = access?.canViewPrivateContent ?? false;
 
-  const executor = getSqlExecutor();
   const isPurged = record.conversation.transcriptPurgedAtMs !== undefined;
   // A poll extends the events that it has only while they still project the
   // same way. The first read of a visit asks for the unread page, which needs
   // the latest page.
   const after =
     options.after && !options.unreadPage && !isPurged
-      ? decodeConversationCursor({ conversationId, cursor: options.after })
+      ? decodeConversationCursor(app, { conversationId, cursor: options.after })
       : undefined;
   const afterSeq =
     after && after.transcript === state.transcriptVersion
@@ -193,7 +211,7 @@ async function readConversationDetailFromSql(
   > => {
     if (isPurged) return { events: [] };
     if (afterSeq !== undefined) {
-      const newer = await readConversationEventPageAfter(executor, {
+      const newer = await readConversationEventPageAfter(app, {
         afterSeq,
         canExposePayload,
         conversationId,
@@ -204,7 +222,7 @@ async function readConversationDetailFromSql(
         return { appended: true, events: newer.events };
       }
     }
-    return readConversationEventPage(executor, {
+    return readConversationEventPage(app, {
       canExposePayload,
       conversationId,
       latestTurns: options.latestTurns,
@@ -227,6 +245,7 @@ async function readConversationDetailFromSql(
     page,
   ] = await Promise.all([
     readConversationAgentTree(
+      app,
       {
         conversationId,
         ...(record.conversation.parentConversationId
@@ -235,30 +254,44 @@ async function readConversationDetailFromSql(
       },
       readAccess,
     ),
-    listConversationAnnotations(getDb(), conversationId).then((saved) =>
-      saved.map((annotation) => {
-        const previewImages = objectPreviewImages(annotation);
+    // Only a viewer who can see private content gets the annotations, so
+    // only they read the objects. A page load reads only the caches.
+    (canExposePayload
+      ? listConversationAnnotationsById(db, subtree).then((saved) =>
+          readLiveAnnotations(
+            app,
+            options.viewer,
+            saved.get(conversationId) ?? [],
+            "title",
+            { cacheOnly: true },
+          ),
+        )
+      : Promise.resolve([])
+    ).then((live) =>
+      live.map((annotation) => {
+        const previewImages = objectPreviewImages(app, annotation);
         return previewImages ? { ...annotation, previewImages } : annotation;
       }),
     ),
-    readAutomationTitlesByConversationId([record.conversation]),
-    readConversationAuxiliaryCostsFromSql(getDb(), [conversationId]),
-    readFirstHumanMessageTexts(getDb(), [record.conversation]),
+    readAutomationTitlesByConversationId(app, [record.conversation]),
+    readConversationAuxiliaryCostsFromSql(app, db, subtree),
+    readFirstHumanMessageTexts(db, [record.conversation]),
     isPurged
       ? Promise.resolve([])
-      : readConversationModelUsageFromSql(executor, { conversationId }),
-    readConversationTreeMetricsFromSql(getDb(), [conversationId]),
-    readConversationAuthors(getDb(), conversationId),
-    readConversationSourceTask({
+      : readConversationModelUsageFromSql(app, executor, subtree),
+    readConversationTreeMetricsFromSql(db, subtree),
+    readConversationAuthors(db, conversationId),
+    readConversationSourceTask(app, {
       conversationId,
       ...(options.viewer ? { viewer: options.viewer } : undefined),
     }),
     resolveSlackTeamDomains(
+      app,
       record.conversation.location?.provider === "slack"
         ? [record.conversation.location.teamId]
         : [],
     ),
-    readConversationTreeStates(getDb(), [conversationId], options.viewer?.id),
+    readConversationTreeStates(app, db, subtree),
     readPage(),
   ]);
   // Events hold the latest page. A reader who is further behind starts from
@@ -276,8 +309,10 @@ async function readConversationDetailFromSql(
   const [{ events, summaryMentions }, unreadPage, sidebarAnnotations] =
     await Promise.all([
       startSpan({ name: "Attach conversation mentions", op: "function" }, () =>
-        attachConversationMentions(executor, conversationId, {
-          events: page.events.map(formatConversationEventText),
+        attachConversationMentions(app, executor, conversationId, {
+          events: page.events.map((event) =>
+            formatConversationEventText(app, event),
+          ),
           ...(summary ? { summary } : undefined),
         }),
       ),
@@ -286,14 +321,14 @@ async function readConversationDetailFromSql(
       // request, which reports the same failure on its own route. So a failed
       // page must not fail the detail.
       options.unreadPage && unreadAfterSeq !== undefined
-        ? readConversationEventPageAround(executor, {
+        ? readConversationEventPageAround(app, {
             canExposePayload,
             conversationId,
             limit: options.limit,
             seq: unreadAfterSeq,
           })
             .then((around) =>
-              conversationEventPageReport(executor, {
+              conversationEventPageReport(app, executor, {
                 conversationId,
                 eventHistory: conversationEventHistory({ canExposePayload }),
                 page: around,
@@ -303,6 +338,7 @@ async function readConversationDetailFromSql(
         : undefined,
       canExposePayload
         ? listConversationSidebarAnnotations(
+            app,
             [conversationId],
             new Map([[conversationId, annotations]]),
           ).then((byConversation) => byConversation[conversationId])
@@ -313,14 +349,14 @@ async function readConversationDetailFromSql(
   const metrics = metricsByConversation.get(conversationId);
   const auxiliaryCosts = auxiliaryCostsByConversation.get(conversationId);
   const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
-  const detail: Parameters<typeof projectConversationDetail>[0] = {
+  const detail: Parameters<typeof projectConversationDetail>[1] = {
     ...record,
     access,
     ...(page.appended ? { appended: true } : undefined),
     ...(isPurged
       ? undefined
       : {
-          appendCursor: encodeConversationCursor({
+          appendCursor: encodeConversationCursor(app, {
             conversationId,
             seq: page.events.at(-1)?.seq ?? appendedAfterSeq ?? -1,
             transcript: state.transcriptVersion,
@@ -354,8 +390,9 @@ async function readConversationDetailFromSql(
   };
   const report = startSpan(
     { name: "Project conversation detail", op: "function" },
-    () => projectConversationDetail(detail),
+    () => projectConversationDetail(app, detail),
   );
+  const isRoot = access?.rootConversationId === conversationId;
   return {
     ...report,
     ...state.forks,
@@ -364,8 +401,13 @@ async function readConversationDetailFromSql(
     ...(report.isParticipant && state.autoArchive !== undefined
       ? { autoArchive: state.autoArchive }
       : undefined),
-    ...(report.isParticipant && state.subscribed !== undefined
-      ? { subscribed: state.subscribed }
+    // Only a root is joined or left. A child follows its root. A person who
+    // is not a Participant of a public root can Join it.
+    ...(isRoot &&
+    (report.isParticipant
+      ? state.subscribed !== undefined
+      : access?.visibility === "public")
+      ? { subscribed: report.isParticipant && state.subscribed === true }
       : undefined),
     ...(canContinueInSlack(record.conversation, access)
       ? { canContinueInSlack: true as const }
@@ -373,7 +415,7 @@ async function readConversationDetailFromSql(
     ...(canInviteToConversation(access)
       ? { canInvite: true as const }
       : undefined),
-    ...(leaveEndsAccess(access)
+    ...(isRoot && leaveEndsAccess(access)
       ? { leaveEndsAccess: true as const }
       : undefined),
     ...(report.isParticipant &&
@@ -393,6 +435,18 @@ const DETAIL_LATEST_TURNS = 3;
  * events hold the latest Turns, up to the default limit.
  */
 export async function readConversationDetail(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   conversationId: string,
   options: {
     /** An `appendCursor`: return only newer events when it still applies. */
@@ -405,7 +459,7 @@ export async function readConversationDetail(
     viewer?: User;
   } = {},
 ): Promise<ConversationDetailReport | undefined> {
-  return await readConversationDetailFromSql(conversationId, {
+  return await readConversationDetailFromSql(app, conversationId, {
     ...options,
     ...(options.limit === undefined
       ? {

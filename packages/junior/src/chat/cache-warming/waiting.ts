@@ -3,10 +3,12 @@
  * Inbox item, or another Watch. Junior reads it once, when an idle period
  * starts, not on each warmup.
  */
+import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { listChildAgents } from "@/chat/child-agents/list";
 import { listWatches, type Watch } from "@/chat/events/store";
 import type { WaitingOn } from "./model";
+import { ASK_TOOL_NAMES } from "@/chat/inbox-items/request";
 
 /**
  * Idle time at which the earliest timer Watch of the Conversation is due,
@@ -23,11 +25,7 @@ export function earliestTimerDueIdleMs(
   return dueIdleMs <= maxDueIdleMs ? dueIdleMs : undefined;
 }
 
-// A Turn that started before Review items became Inbox items has the old
-// tool name in its history.
-const ADD_INBOX_ITEM_TOOL_NAMES = new Set(["addInboxItem", "addReviewItem"]);
-
-// Whether the Turn called `addInboxItem` after its last user message. A
+// Whether the Turn called `askUserQuestion` after its last user message. A
 // message that steers the Turn is a user message too, so only the calls
 // after it count. Calls inside `codemode` or `executeTool` do not count.
 function askedInboxItem(
@@ -39,8 +37,7 @@ function askedInboxItem(
     if (
       message.role === "assistant" &&
       message.content.some(
-        (part) =>
-          part.type === "toolCall" && ADD_INBOX_ITEM_TOOL_NAMES.has(part.name),
+        (part) => part.type === "toolCall" && ASK_TOOL_NAMES.has(part.name),
       )
     ) {
       return true;
@@ -58,16 +55,17 @@ function askedInboxItem(
  * an Inbox item does not count.
  */
 export async function readPendingWork(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
   messages: Context["messages"],
   final: AssistantMessage,
   idleNeedsPendingWork: boolean,
 ): Promise<{ watches: Watch[]; waitingOn?: WaitingOn }> {
   const [watches, children] = await Promise.all([
-    listWatches({ conversationId }),
-    listChildAgents(conversationId),
+    listWatches(app, { conversationId }),
+    listChildAgents(app, conversationId),
   ]);
-  if (children.some((child) => child.status === "running")) {
+  if (children.some((child) => child.running)) {
     return { watches, waitingOn: "child" };
   }
   if (idleNeedsPendingWork) {

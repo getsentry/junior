@@ -7,7 +7,6 @@ import {
   buildSlackReplyBlocks,
   buildSlackReplyFooter,
 } from "@/chat/slack/footer";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
 import {
   addReactionToMessage,
   postSlackEphemeralMessage,
@@ -24,6 +23,12 @@ import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Slack contract: outbound normalization", () => {
   const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
@@ -56,17 +61,20 @@ describe("Slack contract: outbound normalization", () => {
     await client?.close();
   });
 
+  // An earlier file in the worker can end with a span still active. Its
+  // scope does not have this client, so bind the client to each test.
   beforeEach(() => {
+    if (client) Sentry.setCurrentClient(client);
     spans.length = 0;
     events.length = 0;
     process.env["SLACK_BOT_TOKEN"] =
       process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token";
-    setPlugins([]);
+    createTestAppContext();
     resetSlackApiMockState();
   });
 
   it("normalizes adapter-scoped ids and disables unfurls before chat.postMessage", async () => {
-    await postSlackMessage({
+    await postSlackMessage(testApp(), {
       channelId: "slack:C123",
       text: "hello",
     });
@@ -119,7 +127,7 @@ describe("Slack contract: outbound normalization", () => {
         },
       });
       const post = () =>
-        postSlackMessage({
+        postSlackMessage(testApp(), {
           channelId: "C123",
           threadTs: "1700000000.000100",
           text: "private-message",
@@ -178,7 +186,10 @@ describe("Slack contract: outbound normalization", () => {
     });
 
     await expect(
-      postSlackMessage({ channelId: "C123", text: "private-message" }),
+      postSlackMessage(testApp(), {
+        channelId: "C123",
+        text: "private-message",
+      }),
     ).rejects.toMatchObject({ apiError: "invalid_metadata_schema" });
 
     expect(spans).toHaveLength(1);
@@ -192,7 +203,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("rejects Task fields on Item entities before chat.postMessage", async () => {
     await expect(
-      postSlackMessage({
+      postSlackMessage(testApp(), {
         channelId: "C123",
         text: "The object is ready.",
         entities: [
@@ -213,11 +224,11 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("passes block payloads with a top-level fallback text", async () => {
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
-    await postSlackMessage({
+    await postSlackMessage(testApp(), {
       channelId: "slack:C123",
       text: "hello",
       blocks: buildSlackReplyBlocks("hello", footer),
@@ -249,57 +260,55 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("lets plugins replace the footer conversation link", async () => {
-    const previous = setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "dashboard",
-          displayName: "Dashboard",
-          description: "Dashboard",
-        },
-        hooks: {
-          slackConversationLink(ctx) {
-            return {
-              url: `https://junior.example.com/conversations/${encodeURIComponent(ctx.conversationId)}`,
-            };
+    const app = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "dashboard",
+            displayName: "Dashboard",
+            description: "Dashboard",
           },
-        },
+          hooks: {
+            slackConversationLink(ctx) {
+              return {
+                url: `https://junior.example.com/conversations/${encodeURIComponent(ctx.conversationId)}`,
+              };
+            },
+          },
+        }),
+      ],
+    });
+    const footer = buildSlackReplyFooter(app, {
+      conversationId: "slack:C123:1700000000.000100",
+    });
+
+    await postSlackMessage(app, {
+      channelId: "slack:C123",
+      text: "hello",
+      blocks: buildSlackReplyBlocks("hello", footer),
+    });
+
+    expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
+      expect.objectContaining({
+        params: expect.objectContaining({
+          blocks: [
+            {
+              type: "markdown",
+              text: "hello",
+            },
+            {
+              type: "context",
+              elements: [
+                {
+                  type: "mrkdwn",
+                  text: "*ID:* <https://junior.example.com/conversations/slack%3AC123%3A1700000000.000100|slack:C123:1700000000.000100>",
+                },
+              ],
+            },
+          ],
+        }),
       }),
     ]);
-    try {
-      const footer = buildSlackReplyFooter({
-        conversationId: "slack:C123:1700000000.000100",
-      });
-
-      await postSlackMessage({
-        channelId: "slack:C123",
-        text: "hello",
-        blocks: buildSlackReplyBlocks("hello", footer),
-      });
-
-      expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
-        expect.objectContaining({
-          params: expect.objectContaining({
-            blocks: [
-              {
-                type: "markdown",
-                text: "hello",
-              },
-              {
-                type: "context",
-                elements: [
-                  {
-                    type: "mrkdwn",
-                    text: "*ID:* <https://junior.example.com/conversations/slack%3AC123%3A1700000000.000100|slack:C123:1700000000.000100>",
-                  },
-                ],
-              },
-            ],
-          }),
-        }),
-      ]);
-    } finally {
-      setPlugins(previous);
-    }
   });
 
   it("normalizes adapter-scoped ids before file upload completion", async () => {
@@ -315,7 +324,7 @@ describe("Slack contract: outbound normalization", () => {
       }),
     });
 
-    await uploadFilesToThread({
+    await uploadFilesToThread(testApp(), {
       channelId: "slack:C123",
       threadTs: "1700000000.000100",
       files: [{ data: Buffer.from("hello"), filename: "hello.txt" }],
@@ -337,7 +346,7 @@ describe("Slack contract: outbound normalization", () => {
       throw new Error("Test message timestamp must be a valid Slack ts");
     }
 
-    await addReactionToMessage({
+    await addReactionToMessage(testApp(), {
       channelId: "slack:C123",
       timestamp,
       emoji: ":wave:",
@@ -356,7 +365,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("rejects synthetic unknown users before chat.postEphemeral", async () => {
     await expect(
-      postSlackEphemeralMessage({
+      postSlackEphemeralMessage(testApp(), {
         channelId: "slack:C123",
         userId: "unknown",
         text: "hello",

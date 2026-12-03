@@ -1,30 +1,13 @@
 /**
- * Caps how often one Event automation can start a run.
- *
- * The cap applies to each Automation, not to a trigger type. A noisy trigger
- * blocks only the Automation that it fires. Each run costs a full agent Turn,
- * and Event automations do not use the consecutive automated-turn limit.
- * `botConfig.maxEventAutomationRuns` sets the cap, and
- * `botConfig.eventAutomationRunWindowMs` sets the rolling window.
- *
- * Each run appends one entry with its run key to a short list in the state
- * adapter. Then it counts the run keys from the last window up to the first
- * entry with its own key. The append is atomic, so the list order decides
- * which runs fit, even when Events arrive at the same moment. The first runs up to the cap
- * pass, and the rest are refused. A provider retry has the same run key, so it
- * gets the same answer and does not count again. No lock is needed.
- *
- * A run does not append its key when the list already has it. A trigger with
- * no identifier gets one copy of an Event for each scope, such as each
- * project of a metric alert, and all copies have one run key. Repeated
- * entries would fill the list and block the automation, so the limit stays
- * the same however broad the trigger is. Two copies at the same moment can
- * still both append, and they count as one run.
+ * Caps runs per Event automation, so a noisy trigger blocks only its own; Event
+ * runs skip the consecutive automated-turn limit. A run appends its key to a
+ * state list and counts keys in the window up to its first entry. The atomic
+ * append orders runs without a lock, and a retry gets the same answer. A listed
+ * key is not appended again, so per-scope copies of an Event count once.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { botConfig } from "@/chat/config";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 const RUN_LIST_PREFIX = "junior:event_automation_runs:v1";
 // Extra entries kept past the cap. A run looks for its own entry, so it must
@@ -43,19 +26,20 @@ function runListKey(automationId: string): string {
   return `${RUN_LIST_PREFIX}:${automationId}`;
 }
 
-function runListMaxLength(): number {
-  return botConfig.maxEventAutomationRuns + RUN_LIST_BURST_ROOM;
+function runListMaxLength(app: Pick<AppContext, "config">): number {
+  return app.config.bot.maxEventAutomationRuns + RUN_LIST_BURST_ROOM;
 }
 
 async function appendRunEntry(
+  app: Pick<AppContext, "config">,
   state: StateAdapter,
   automationId: string,
   entry: RunEntry,
 ): Promise<void> {
   await state.connect();
   await state.appendToList(runListKey(automationId), entry, {
-    maxLength: runListMaxLength(),
-    ttlMs: botConfig.eventAutomationRunWindowMs,
+    maxLength: runListMaxLength(app),
+    ttlMs: app.config.bot.eventAutomationRunWindowMs,
   });
 }
 
@@ -77,10 +61,12 @@ function describeRunWindow(windowMs: number): string {
 }
 
 /** Reason stored on an Event automation that the run limit blocked. */
-export function eventAutomationRunLimitReason(): string {
-  const window = describeRunWindow(botConfig.eventAutomationRunWindowMs);
+export function eventAutomationRunLimitReason(
+  app: Pick<AppContext, "config">,
+): string {
+  const window = describeRunWindow(app.config.bot.eventAutomationRunWindowMs);
   return (
-    `This automation reached its limit of ${botConfig.maxEventAutomationRuns} runs per ${window}. ` +
+    `This automation reached its limit of ${app.config.bot.maxEventAutomationRuns} runs per ${window}. ` +
     "Check that its trigger is not too broad, then resume it."
   );
 }
@@ -99,15 +85,19 @@ function hasRunKey(entries: readonly RunEntry[], runKey: string): boolean {
  * Count one run of an Event automation, or refuse when its window is full.
  *
  * `runKey` is the dispatch idempotency key, so a provider retry of the same
- * Event does not count again.
+ * Event does not count again. Two same-moment copies can both append, but
+ * they count as one run.
  */
-export async function admitEventAutomationRun(args: {
-  automationId: string;
-  nowMs: number;
-  runKey: string;
-  state?: StateAdapter;
-}): Promise<"allowed" | "limited"> {
-  const state = args.state ?? getStateAdapter();
+export async function admitEventAutomationRun(
+  app: Pick<AppContext, "config" | "state">,
+  args: {
+    automationId: string;
+    nowMs: number;
+    runKey: string;
+    state?: StateAdapter;
+  },
+): Promise<"allowed" | "limited"> {
+  const state = args.state ?? app.state;
   await state.connect();
   const readEntries = async () => {
     const values = await state.getList(runListKey(args.automationId));
@@ -118,12 +108,12 @@ export async function admitEventAutomationRun(args: {
     return { entries, length: values.length };
   };
   if (!hasRunKey((await readEntries()).entries, args.runKey)) {
-    await appendRunEntry(state, args.automationId, {
+    await appendRunEntry(app, state, args.automationId, {
       atMs: args.nowMs,
       id: args.runKey,
     });
   }
-  const windowStartMs = args.nowMs - botConfig.eventAutomationRunWindowMs;
+  const windowStartMs = args.nowMs - app.config.bot.eventAutomationRunWindowMs;
   const { entries, length } = await readEntries();
   // Only runs after the last reset count. A retry finds its entry there too,
   // so a resume or revive also clears the answer for an earlier delivery.
@@ -136,7 +126,7 @@ export async function admitEventAutomationRun(args: {
   const oldest = entries[0];
   const full =
     lastReset === -1 &&
-    length >= runListMaxLength() &&
+    length >= runListMaxLength(app) &&
     oldest !== undefined &&
     "atMs" in oldest &&
     oldest.atMs > windowStartMs;
@@ -147,7 +137,7 @@ export async function admitEventAutomationRun(args: {
       runKeys.add(entry.id);
     }
     if (entry.id === args.runKey) {
-      return full || runKeys.size > botConfig.maxEventAutomationRuns
+      return full || runKeys.size > app.config.bot.maxEventAutomationRuns
         ? "limited"
         : "allowed";
     }
@@ -165,8 +155,8 @@ export async function admitEventAutomationRun(args: {
  * old full count and block it again.
  */
 export async function clearEventAutomationRuns(
+  app: Pick<AppContext, "config" | "state">,
   automationId: string,
-  state: StateAdapter = getStateAdapter(),
 ): Promise<void> {
-  await appendRunEntry(state, automationId, { reset: true });
+  await appendRunEntry(app, app.state, automationId, { reset: true });
 }

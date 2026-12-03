@@ -6,6 +6,7 @@
  * normalize text/queued context and decide reply vs silence while keeping
  * Pi/MCP internals and durable session storage behind injected services.
  */
+import type { AppContext } from "@/app/context-types";
 import type { Message, MessageContext, Thread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
@@ -65,7 +66,7 @@ import {
 } from "@/chat/runtime/turn-input";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import {
-  getTurnLifecycle,
+  createTurnLifecycle,
   type FailConversationTurnInput,
 } from "@/chat/conversations/turn-lifecycle";
 import { mapBounded } from "@/chat/fan-out";
@@ -138,6 +139,11 @@ type RuntimeLogContext = Record<string, unknown> & {
 };
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
+  /** Records Turn starts and ends in the Conversation events. */
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;
   getBotUserId: () => string | undefined;
@@ -219,6 +225,7 @@ function getQueuedMessages(
   context: MessageContext | undefined,
   options: {
     botUserId?: string | undefined;
+    botUserName: string;
     explicitMention: boolean;
   },
 ): QueuedTurnMessage[] {
@@ -228,6 +235,7 @@ function getQueuedMessages(
       stripLeadingSteeringOverride(content.topLevelText),
       {
         botUserId: options.botUserId,
+        botUserName: options.botUserName,
         stripLeadingSlackMentionToken:
           options.explicitMention || Boolean(message.isMention),
       },
@@ -245,6 +253,7 @@ function getQueuedMessagesFromSlackMessages(
   messages: Message[],
   options: {
     botUserId?: string | undefined;
+    botUserName: string;
     explicitMention: boolean;
   },
 ): QueuedTurnMessage[] {
@@ -275,6 +284,7 @@ function createAcceptedSteeringDrain(
   hooks: ReplyHooks,
   options: {
     botUserId?: string | undefined;
+    botUserName: string;
     explicitMention: boolean;
     onAcceptedForProcessing?: (messages: Message[]) => Promise<void>;
     onSkipped?: (messages: SteeringMessageDecision[]) => Promise<void>;
@@ -372,7 +382,7 @@ export function createSlackTurnRuntime<
 >(
   deps: SlackTurnRuntimeDependencies<TPreparedState>,
 ): SlackTurnRuntime<TPreparedState, TAssistantEvent> {
-  const turnLifecycle = getTurnLifecycle();
+  const turnLifecycle = createTurnLifecycle(deps.app);
   const logContext = (args: {
     channelId?: string | undefined;
     actorId?: string | undefined;
@@ -420,7 +430,7 @@ export function createSlackTurnRuntime<
     hooks: ReplyHooks,
   ) => {
     return (invocation: TurnToolInvocation): void => {
-      if (shouldKeepProcessingReactionForToolInvocation(invocation)) {
+      if (shouldKeepProcessingReactionForToolInvocation(deps.app, invocation)) {
         processingReaction.keep();
       }
       hooks.onToolInvocation?.(invocation);
@@ -459,7 +469,7 @@ export function createSlackTurnRuntime<
           }
         }
 
-        const started = await startProcessingReaction({
+        const started = await startProcessingReaction(deps.app, {
           thread,
           message: targetMessage,
         });
@@ -490,10 +500,10 @@ export function createSlackTurnRuntime<
         throw new Error("Slack fallback error reply requires a channel id");
       }
       const threadTs = getThreadTs(args.message);
-      await sendSlackReply({
+      await sendSlackReply(deps.app, {
         channelId,
         conversationId: args.conversationId,
-        text: buildTurnErrorResponse(args.error, args.eventId),
+        text: buildTurnErrorResponse(deps.app, args.error, args.eventId),
         ...(threadTs ? { threadTs } : undefined),
       });
     } catch (postError) {
@@ -529,6 +539,7 @@ export function createSlackTurnRuntime<
       stripLeadingSteeringOverride(content.topLevelText),
       {
         botUserId: deps.getBotUserId(),
+        botUserName: deps.assistantUserName,
         stripLeadingSlackMentionToken: Boolean(message.isMention),
       },
     );
@@ -766,6 +777,7 @@ export function createSlackTurnRuntime<
           }
           const queuedMessages = getQueuedMessages(hooks.messageContext, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: true,
           });
           let queuedProcessingReactionsStarted = false;
@@ -785,6 +797,7 @@ export function createSlackTurnRuntime<
           };
           const drainSteeringMessages = createAcceptedSteeringDrain(hooks, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: true,
             onAcceptedForProcessing: async (messages) => {
               await mapBounded(messages, (drainedMessage) =>
@@ -912,7 +925,7 @@ export function createSlackTurnRuntime<
         }
         // Index after the fallback reply, even when posting it throws.
         if (failedTurnEnded) {
-          await indexEndedTurnEvents({
+          await indexEndedTurnEvents(deps.app, {
             conversationId,
             turnId: buildDeterministicTurnId(message.id),
           });
@@ -973,6 +986,7 @@ export function createSlackTurnRuntime<
             stripLeadingSteeringOverride(content.topLevelText),
             {
               botUserId: deps.getBotUserId(),
+              botUserName: deps.assistantUserName,
               stripLeadingSlackMentionToken: Boolean(message.isMention),
             },
           );
@@ -989,6 +1003,7 @@ export function createSlackTurnRuntime<
           };
           const queuedMessages = getQueuedMessages(hooks.messageContext, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: Boolean(message.isMention),
           });
           const combinedText = combineTurnText(queuedMessages, currentText);
@@ -1059,7 +1074,7 @@ export function createSlackTurnRuntime<
           // the decision unsubscribes the thread (!stop).
           if (
             !turnIsExplicitMention &&
-            !isExperimentalFeatureEnabled("passive-routing")
+            !isExperimentalFeatureEnabled(deps.app, "passive-routing")
           ) {
             const decision = await deps.decideSubscribedReply({
               rawText: combinedText.rawText,
@@ -1156,6 +1171,7 @@ export function createSlackTurnRuntime<
             deps.getPreparedConversationContext(preparedState);
           const drainSteeringMessages = createAcceptedSteeringDrain(hooks, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: Boolean(message.isMention),
             onAcceptedForProcessing: async (messages) => {
               await mapBounded(messages, (drainedMessage) =>
@@ -1310,7 +1326,7 @@ export function createSlackTurnRuntime<
         }
         // Index after the fallback reply, even when posting it throws.
         if (failedTurnEnded) {
-          await indexEndedTurnEvents({
+          await indexEndedTurnEvents(deps.app, {
             conversationId,
             turnId: buildDeterministicTurnId(message.id),
           });

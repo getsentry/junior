@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
 import type { Actor, StoredSlackActor } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -86,6 +87,7 @@ function systemIdentityFromSource(
  * Conversation has no actor.
  */
 export async function resolveConversationActorIdentityId(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   conversation: Conversation,
 ): Promise<string | undefined> {
@@ -104,6 +106,7 @@ export async function resolveConversationActorIdentityId(
   const actor = actorFromStoredActor(conversation.actor);
   if (actor) {
     return await resolveActorIdentityId(
+      app,
       executor,
       actor,
       conversation.updatedAtMs,
@@ -111,7 +114,8 @@ export async function resolveConversationActorIdentityId(
   }
   const fallback = systemIdentityFromSource(conversation.source);
   return fallback
-    ? (await upsertIdentity(executor, fallback, conversation.updatedAtMs)).id
+    ? (await upsertIdentity(app, executor, fallback, conversation.updatedAtMs))
+        .id
     : undefined;
 }
 

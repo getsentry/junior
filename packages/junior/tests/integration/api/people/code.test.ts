@@ -1,7 +1,8 @@
+import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -17,28 +18,33 @@ import {
 } from "@/chat/plugins/viewer";
 import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { createTestApp } from "../../../fixtures/test-app";
 
-function viewerApi(email: string) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+function viewerApi(app: AppContext, email: string) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
+    const viewer = await resolveViewerUser(app, email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
-  return app;
+  api.route("/", createJuniorApi({ app }));
+  return api;
 }
 
 describe("people code API", () => {
   // The GitHub plugin builds the code links.
+  let app: AppContext;
+
   beforeEach(async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    ({ context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
   });
 
   test("attributes code changes through conversation actors and requesters", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(app);
+    const store = createSqlStore(fixture.sql, app.state);
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
@@ -131,6 +137,7 @@ describe("people code API", () => {
       // Bob's Conversation opened it, but Alice asked for it, as in a Thread
       // that someone else started.
       const alice = await resolveViewerUserFromSql(
+        app,
         fixture.sql.db(),
         "alice@example.com",
       );
@@ -147,7 +154,7 @@ describe("people code API", () => {
       await recordCodeChange(fixture.sql.db(), "github", aliceFreshChange);
       await recordCodeChange(fixture.sql.db(), "github", bobChange);
       await recordCodeChange(fixture.sql.db(), "github", aliceRequestedChange);
-      const codeChanges = createPluginCodeChanges("github");
+      const codeChanges = createPluginCodeChanges(app, "github");
       await codeChanges.associateRequesters({
         identityIds: [alice!.identities[0]!.id],
         providerId: aliceRequestedChange.providerId,
@@ -168,7 +175,7 @@ describe("people code API", () => {
         at: new Date("2026-08-01T09:00:00.000Z"),
       });
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: app }).request(
         "http://localhost/api/people/alice@example.com/code",
       );
       expect(response.status).toBe(200);
@@ -209,7 +216,7 @@ describe("people code API", () => {
       });
 
       // A person with no User gets an empty report.
-      const unknown = await createJuniorApi().request(
+      const unknown = await createJuniorApi({ app: app }).request(
         "http://localhost/api/people/nobody@example.com/code",
       );
       expect(unknown.status).toBe(200);
@@ -223,8 +230,8 @@ describe("people code API", () => {
   });
 
   test("names the source of each change that the reader may read", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(app);
+    const store = createSqlStore(fixture.sql, app.state);
     try {
       await migrateSchema(fixture.sql);
       const actor = {
@@ -267,10 +274,11 @@ describe("people code API", () => {
         visibility: "public",
       });
       const user = await resolveViewerUserFromSql(
+        app,
         fixture.sql.db(),
         "alice@example.com",
       );
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(app, fixture.sql.db(), {
         id: "sched_sweep",
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: nowMs - 60_000,
@@ -298,7 +306,7 @@ describe("people code API", () => {
         task: { kind: "instruction", instruction: "Bump dependencies." },
         updatedAtMs: nowMs,
       });
-      await recordAutomationExecution("sched_sweep", {
+      await recordAutomationExecution(app, "sched_sweep", {
         conversationId: "agent-dispatch:sweep-run",
         executionId: "sweep-run",
         nowMs,
@@ -355,7 +363,7 @@ describe("people code API", () => {
         );
 
       // A participant reads the private source too.
-      expect(await stacks(viewerApi("alice@example.com"))).toEqual({
+      expect(await stacks(viewerApi(app, "alice@example.com"))).toEqual({
         1: {
           id: "slack:C1:fix",
           kind: "conversation",
@@ -379,7 +387,7 @@ describe("people code API", () => {
       });
       // Anyone else gets no stack for a private source, so its title stays
       // hidden.
-      expect((await stacks(createJuniorApi()))[2]).toBeUndefined();
+      expect((await stacks(createJuniorApi({ app: app })))[2]).toBeUndefined();
     } finally {
       await fixture.close();
     }

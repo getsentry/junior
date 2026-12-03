@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    // Exception to the strict base: the .d.ts files of drizzle-orm, unstorage, srvx, nitro, just-bash, and other dependencies
+    // Exception to the strict base: the .d.ts files of drizzle-orm, unstorage, srvx, nitro, and other dependencies
     // fail type checks (for example, drizzle-orm imports optional drivers
     // such as `gel` that are not installed). Remove this line when
     // `tsc --noEmit -p . --skipLibCheck false` passes.
@@ -19,8 +19,11 @@
     "resolveJsonModule": true,
     "allowJs": false,
     "noEmit": true,
+    // `@sentry/junior` maps to source, so a tsx run that imports both
+    // source and app files, such as the local CLI, loads one copy of Junior.
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@sentry/junior": ["./src/app.ts"]
     },
     "types": ["node", "vitest/globals"],
     "incremental": true

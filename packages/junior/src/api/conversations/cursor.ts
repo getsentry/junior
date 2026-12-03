@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
-import { readJuniorSecret } from "@/chat/secrets";
+import type { AppContext } from "@/app/context-types";
 
 const CURSOR_CONTEXT = "junior-conversation-report-cursor";
 
@@ -18,8 +18,8 @@ type ConversationCursorPayload = z.infer<
   typeof conversationCursorPayloadSchema
 >;
 
-function cursorSecret(): string {
-  const secret = readJuniorSecret();
+function cursorSecret(app: Pick<AppContext, "config">): string {
+  const secret = app.config.secrets.juniorSecret;
   if (!secret) {
     throw new Error("Cannot sign conversation cursor without JUNIOR_SECRET");
   }
@@ -27,31 +27,35 @@ function cursorSecret(): string {
 }
 
 /** Sign one encoded cursor with the domain-separated server secret. */
-function signature(payload: string): string {
-  return createHmac("sha256", cursorSecret())
+function signature(app: Pick<AppContext, "config">, payload: string): string {
+  return createHmac("sha256", cursorSecret(app))
     .update(`${CURSOR_CONTEXT}:${payload}`)
     .digest("base64url");
 }
 
 /** Encode an authenticated, conversation-bound event position for an API cursor. */
 export function encodeConversationCursor(
+  app: Pick<AppContext, "config">,
   payload: Omit<ConversationCursorPayload, "version">,
 ): string {
   const encoded = Buffer.from(
     JSON.stringify({ ...payload, version: 1 }),
     "utf8",
   ).toString("base64url");
-  return `${encoded}.${signature(encoded)}`;
+  return `${encoded}.${signature(app, encoded)}`;
 }
 
 /** Decode an authenticated reporting cursor for the expected conversation. */
-export function decodeConversationCursor(args: {
-  conversationId: string;
-  cursor: string;
-}): { seq: number; transcript?: string } | undefined {
+export function decodeConversationCursor(
+  app: Pick<AppContext, "config">,
+  args: {
+    conversationId: string;
+    cursor: string;
+  },
+): { seq: number; transcript?: string } | undefined {
   const [encoded, actualSignature, extra] = args.cursor.split(".");
   if (!encoded || !actualSignature || extra !== undefined) return undefined;
-  const expected = Buffer.from(signature(encoded));
+  const expected = Buffer.from(signature(app, encoded));
   const actual = Buffer.from(actualSignature);
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     return undefined;

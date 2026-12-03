@@ -1,21 +1,93 @@
-// The one place the host reads the process globals that core needs.
-import type { ChatConfig } from "@/chat/config";
-import { getSqlExecutor } from "@/chat/db";
-import { getQueueProvider } from "@/chat/queue/provider";
-import type { EngineContext } from "@/core/engine-context";
+import type { StateAdapter } from "chat";
+import type { AppContext } from "@/app/context-types";
+import { logException, logWarn } from "@/chat/logging";
+import type {
+  EngineContext,
+  EngineLogger,
+  RecordTurnEnd,
+} from "@/core/engine-context";
+import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
+import {
+  requestAfterTurnEnded,
+  type TurnBackgroundCompactionDeps,
+} from "./background-compaction";
+import { recordAgentUpdate } from "./agent-update";
+import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
+import { engineTracer } from "./tracer";
+import { turnEndTelemetry } from "./turn-end-telemetry";
+
+/**
+ * The engine context with the host's own state: main's state adapter, whose
+ * identity cache the host's Conversation event writes clear, and main's
+ * background compaction queue.
+ */
+export type HostEngineContext = EngineContext & {
+  state: StateAdapter;
+  backgroundCompactionQueue?: BackgroundCompactionQueue;
+};
+
+/** Writes core's log events with main's logger. */
+export const engineLogger: EngineLogger = {
+  warn: (event, attributes) => logWarn(event, attributes),
+  exception: (error, event, attributes) => {
+    logException(error, event, attributes);
+  },
+};
+
+/**
+ * The host's facts of a core Turn that completed or failed, written in the
+ * commit that ends it: a child agent's update, with its outbox row bound for
+ * the parent.
+ */
+export function turnEndRecorder(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+): RecordTurnEnd {
+  return async ({ executor }, turn) => {
+    await recordAgentUpdate(app, { executor, state: app.state }, turn);
+  };
+}
 
 /** Builds the context that core's Turn engine runs with. */
-export function createEngineContext(config: ChatConfig): EngineContext {
+export function createEngineContext(
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  {
+    backgroundCompaction,
+  }: {
+    /** Unset: core Turns request no background summary. */
+    backgroundCompaction?: {
+      app: TurnBackgroundCompactionDeps["app"];
+      queue: BackgroundCompactionQueue;
+    };
+  } = {},
+): HostEngineContext {
+  const telemetry = turnEndTelemetry({ executor: app.sql }, app.config.bot);
   return {
-    executor: getSqlExecutor(),
-    queue: getQueueProvider(),
+    executor: app.sql,
+    queue: app.queue,
+    state: app.state,
+    log: engineLogger,
+    tracer: engineTracer,
     // The id that the process's spans carry as `service.instance.id`. The
     // lease epoch, not the owner, fences the writes.
     owner: SERVICE_INSTANCE_ID,
     // The host stops a step at the function's max duration, so the lease ends
     // then too. The queue sends the message again 30 s after that, and the
     // claim of that delivery finds the lease expired.
-    leaseMs: config.functionMaxDurationSeconds * 1000,
+    leaseMs: app.config.functionMaxDurationSeconds * 1000,
+    recordTurnEnd: turnEndRecorder(app),
+    reportTurnEnded: async (report) => {
+      await telemetry(report);
+      await countTowardAutomatedTurnLimit(app, { executor: app.sql }, report);
+      if (backgroundCompaction) {
+        await requestAfterTurnEnded(
+          { ...backgroundCompaction, bot: app.config.bot },
+          { executor: app.sql },
+          report,
+        );
+      }
+    },
+    queueSecret: app.config.secrets.juniorSecret,
+    backgroundCompactionQueue: backgroundCompaction?.queue,
   };
 }

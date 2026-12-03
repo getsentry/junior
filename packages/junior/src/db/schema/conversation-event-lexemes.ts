@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   foreignKey,
   index,
@@ -43,5 +44,10 @@ export const juniorConversationEventLexemes = pgTable(
       "gin",
       table.lexemes,
     ),
+    // Events with text. The embedding reads list them without reading each
+    // tsvector, which Postgres stores out of line when it is large.
+    index("junior_conversation_event_lexemes_text_idx")
+      .on(table.conversationId, table.seq)
+      .where(sql`length(${table.lexemes}) > 0`),
   ],
 );

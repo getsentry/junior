@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { log } from "@/chat/logging";
 
 const ORIGINAL_NODE_ENV = process.env["NODE_ENV"];
 const ORIGINAL_CI = process.env["CI"];
@@ -17,27 +18,9 @@ function stripAnsi(value: string): string {
   return value.replace(ANSI_ESCAPE_RE, "");
 }
 
-async function loadLoggingModule() {
-  vi.resetModules();
-  vi.doMock("@/chat/sentry", () => ({
-    captureException: () => undefined,
-    captureMessage: () => undefined,
-    getActiveSpan: () => undefined,
-    logger: {},
-    setTag: () => undefined,
-    setUser: () => undefined,
-    spanToJSON: () => ({}),
-    withScope: (callback: (scope: { setExtra: () => void }) => void) =>
-      callback({ setExtra() {} }),
-  }));
-  return await import("@/chat/logging");
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
-  vi.resetModules();
-  vi.doUnmock("@/chat/sentry");
   process.env["NODE_ENV"] = ORIGINAL_NODE_ENV;
   if (ORIGINAL_CI === undefined) {
     delete process.env["CI"];
@@ -53,7 +36,7 @@ afterEach(() => {
 });
 
 describe("console log formatting", () => {
-  it("uses a compact summary in development worker runtimes", async () => {
+  it("uses a compact summary in development worker runtimes", () => {
     process.env["NODE_ENV"] = "development";
     delete process.env["CI"];
     delete process.env["JUNIOR_LOG_FORMAT"];
@@ -64,7 +47,6 @@ describe("console log formatting", () => {
     const infoSpy = vi
       .spyOn(console, "info")
       .mockImplementation(() => undefined);
-    const { log } = await loadLoggingModule();
 
     log.info(
       "plugin.manifest.loaded",
@@ -87,7 +69,7 @@ describe("console log formatting", () => {
     expect(line).not.toContain("file.directory=");
   });
 
-  it("labels plugin heartbeat summary fields", async () => {
+  it("labels plugin heartbeat summary fields", () => {
     process.env["NODE_ENV"] = "development";
     delete process.env["CI"];
     delete process.env["JUNIOR_LOG_FORMAT"];
@@ -98,7 +80,6 @@ describe("console log formatting", () => {
     const infoSpy = vi
       .spyOn(console, "info")
       .mockImplementation(() => undefined);
-    const { log } = await loadLoggingModule();
 
     log.info(
       "plugin.heartbeat.dispatched",
@@ -116,7 +97,7 @@ describe("console log formatting", () => {
     );
   });
 
-  it("keeps the structured formatter in production", async () => {
+  it("keeps the structured formatter in production", () => {
     process.env["NODE_ENV"] = "production";
     delete process.env["CI"];
     delete process.env["JUNIOR_LOG_FORMAT"];
@@ -127,7 +108,6 @@ describe("console log formatting", () => {
     const infoSpy = vi
       .spyOn(console, "info")
       .mockImplementation(() => undefined);
-    const { log } = await loadLoggingModule();
 
     log.info(
       "plugin.manifest.loaded",

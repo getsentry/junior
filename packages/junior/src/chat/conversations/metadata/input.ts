@@ -1,11 +1,12 @@
+import type { AppContext } from "@/app/context-types";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
 import { arrayContains, eq } from "drizzle-orm";
 import type { ConversationReportEvent } from "@/api/schema/conversation";
 import { readConversationEventPage } from "@/api/conversations/event-page";
+import { annotationLabel } from "@/api/objects/live-annotations";
 import { codeChangeUrl } from "@/chat/code/links";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
   transcriptEntriesFromReportEvents,
@@ -29,11 +30,14 @@ export type ConversationMetadataInput = {
     mergedAt?: string;
     closedAt?: string;
   }[];
-  resources: { label: string; url: string; status?: string }[];
+  resources: { label: string; url: string }[];
 };
 
 async function readReportEventsThrough(
-  executor: JuniorSqlDatabase,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   throughSeq: number,
 ): Promise<ConversationReportEvent[]> {
@@ -41,7 +45,7 @@ async function readReportEventsThrough(
   let beforeSeq: number | undefined = throughSeq + 1;
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   do {
-    const page = await readConversationEventPage(executor, {
+    const page = await readConversationEventPage(app, {
       beforeSeq,
       canExposePayload: true,
       conversationId,
@@ -63,17 +67,22 @@ async function readReportEventsThrough(
  * metadata that never saw it.
  */
 export async function conversationMetadataInputFromSql(
-  executor: JuniorSqlDatabase,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   throughSeq: number,
 ): Promise<ConversationMetadataInput> {
-  const db = executor.db();
-  const conversation = await createSqlStore(executor).get({ conversationId });
+  const db = app.sql.db();
+  const conversation = await createSqlStore(app.sql, app.state).get({
+    conversationId,
+  });
   if (!conversation) {
     throw new Error(`Conversation ${conversationId} is unavailable`);
   }
   const [events, annotations, codeChanges] = await Promise.all([
-    readReportEventsThrough(executor, conversationId, throughSeq),
+    readReportEventsThrough(app, conversationId, throughSeq),
     listConversationAnnotations(db, conversationId),
     db
       .select({
@@ -110,7 +119,7 @@ export async function conversationMetadataInputFromSql(
       : undefined),
     entries: transcriptEntriesFromReportEvents(events),
     codeChanges: codeChanges.flatMap((change) => {
-      const url = codeChangeUrl(change);
+      const url = codeChangeUrl(app, change);
       if (!url) return [];
       return [
         {
@@ -128,23 +137,20 @@ export async function conversationMetadataInputFromSql(
         },
       ];
     }),
-    resources: annotations.flatMap((annotation) =>
-      annotation.url
-        ? [
-            {
-              // An object label is only its id, such as `owner/repo#123`.
-              label:
-                annotation.kind === "object" &&
-                annotation.title !== annotation.label
-                  ? `${annotation.label} · ${annotation.title}`
-                  : annotation.label,
-              url: annotation.url,
-              ...(annotation.status
-                ? { status: annotation.status }
-                : undefined),
-            },
-          ]
-        : [],
-    ),
+    resources: annotations.flatMap((annotation) => {
+      const { url } = annotation;
+      if (!url) return [];
+      // The plugin label is short, such as `owner/repo#123`.
+      const label = annotationLabel(app, { ...annotation, url });
+      return [
+        {
+          label:
+            annotation.kind === "object" && annotation.title !== label
+              ? `${label} · ${annotation.title}`
+              : label,
+          url,
+        },
+      ];
+    }),
   };
 }

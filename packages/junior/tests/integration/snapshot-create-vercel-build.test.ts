@@ -27,21 +27,27 @@ const { appRoot, originalEnv } = await vi.hoisted(async () => {
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { runSnapshotCreate } from "@/cli/snapshot-create";
+import { useAppContext } from "../fixtures/app-context";
 
-afterAll(async () => {
-  await disconnectStateAdapter();
+const testApp = useAppContext();
+
+afterAll(() => {
   fs.rmSync(appRoot, { force: true, recursive: true });
-  process.env = originalEnv;
+  // Restore the env in place: Vitest's env proxy breaks when a test assigns
+  // a new object to process.env.
+  for (const key of Object.keys(process.env)) {
+    if (!Object.hasOwn(originalEnv, key)) delete process.env[key];
+  }
+  Object.assign(process.env, originalEnv);
 });
 
 describe("junior snapshot create in a Vercel build", () => {
   it("reuses the snapshot that the deployed runtime stored", async () => {
-    const current = profile.create(SANDBOX_RUNTIME)!;
+    const current = profile.create(testApp(), SANDBOX_RUNTIME)!;
     // The deployed runtime built this snapshot earlier. Disconnect to drop
     // its state adapter, so the build reads through a new one.
-    await setCachedSnapshot({
+    await setCachedSnapshot(testApp(), {
       profileHash: current.hash,
       snapshotId: "snap_runtime",
       runtime: SANDBOX_RUNTIME,
@@ -49,7 +55,7 @@ describe("junior snapshot create in a Vercel build", () => {
       dependencyCount: current.dependencies.length,
       buildDurationMs: 1,
     });
-    await disconnectStateAdapter();
+    await testApp().state.close();
 
     const logs: string[] = [];
     await runSnapshotCreate((line) => logs.push(line));

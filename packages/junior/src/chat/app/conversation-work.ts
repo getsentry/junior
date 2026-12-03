@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import type { StateAdapter } from "chat";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -19,7 +19,7 @@ import {
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { logException, withLogContext } from "@/chat/logging";
 import { resumeForPersonInput } from "@/chat/conversations/session-stop";
-import { ownsLocation } from "@/chat/conversations/kind-behavior";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { runConversation } from "@/chat/task-execution/run-conversation";
 import {
@@ -35,12 +35,12 @@ type SlackRuntime = ReturnType<typeof createSlackRuntime>;
 
 interface ConversationWorkOptions {
   agentRunner: AgentRunner;
+  app: AppContext;
   conversationStore: ConversationStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ConversationWorkQueue;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  state?: StateAdapter;
   /** Keeps background work started by turns, such as titles, alive. */
   waitUntil?: (task: Promise<unknown>) => void;
   /**
@@ -62,12 +62,12 @@ export function createConversationWork(
 ): ConversationWorkCallbackOptions & {
   runtime: SlackRuntime;
 } {
-  const pausedTurns = createPausedTurns({
+  const pausedTurns = createPausedTurns(options.app, {
     conversationStore: options.conversationStore,
     queue: options.queue,
-    ...(options.state ? { state: options.state } : undefined),
   });
   const baseRuntime = createSlackRuntime({
+    app: options.app,
     getSlackAdapter: options.getSlackAdapter,
     pausedTurns,
     sendPluginTask: options.sendPluginTask,
@@ -78,27 +78,29 @@ export function createConversationWork(
     waitUntil: options.waitUntil,
   });
   const runtime = options.wrapRuntime?.(baseRuntime) ?? baseRuntime;
-  const slackWorker = createSlackConversationWorker({
+  const slackWorker = createSlackConversationWorker(options.app, {
     getSlackAdapter: options.getSlackAdapter,
     runNextPausedTurn: async (conversationId, runOptions) =>
       await runNextPausedTurn(
         conversationId,
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           pausedTurns,
           sendPluginTask: options.sendPluginTask,
         },
         runOptions,
       ),
     runtime,
-    state: options.state,
+    state: options.app.state,
   });
-  const dispatchWorker = createAgentDispatchConversationWorker({
+  const dispatchWorker = createAgentDispatchConversationWorker(options.app, {
     resumeTurn: async (dispatch, hooks) => {
       await runNextPausedTurn(
         getDispatchConversationId(dispatch),
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           inputMessageIds: [getDispatchInputMessageId(dispatch.id)],
           routingContext: buildDispatchRoutingContext(dispatch),
           pausedTurns,
@@ -110,12 +112,13 @@ export function createConversationWork(
     runTurn: runtime.runDispatchTurn,
   });
   const conversationTurnWorker = createConversationTurnWorker(
+    options.app,
     options.agentRunner,
-    createSlackSystemTurnDelivery({
+    createSlackSystemTurnDelivery(options.app, {
       getSlackAdapter: options.getSlackAdapter,
-      state: options.state,
+      state: options.app.state,
     }),
-    { queue: options.queue, state: options.state },
+    { queue: options.queue, state: options.app.state },
   );
   const runWithStopCascade = async (
     context: ConversationWorkerContext,
@@ -126,12 +129,17 @@ export function createConversationWork(
     let stopSignal: AbortSignal | undefined;
     const stopLateChildAgents = async () => {
       if (stopSignal?.aborted) {
-        await stopChildAgentsOf(context.conversationId, options.state);
+        await stopChildAgentsOf(
+          options.app,
+          context.conversationId,
+          options.app.state,
+        );
       }
     };
     let result: ConversationWorkerResult;
     try {
       result = await runConversation(
+        options.app,
         {
           ...context,
           stopSignal: readStopSignal
@@ -142,7 +150,7 @@ export function createConversationWork(
           destinations: { slack: slackWorker },
           runDispatch: dispatchWorker,
           runTurn: conversationTurnWorker,
-          state: options.state,
+          state: options.app.state,
         },
       );
     } catch (error) {
@@ -162,17 +170,16 @@ export function createConversationWork(
   const run = async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    // A person's input ends a stop, on a root or a child.
+    // New work ends a stop or a limit hold, on a root or a child.
     await resumeForPersonInput(
+      options.app,
       context.conversationId,
       context.attempt.messages,
     );
     const conversation = await options.conversationStore.get({
       conversationId: context.conversationId,
     });
-    // A Conversation with its own Location, such as a Slack Conversation
-    // that moved into a Space, runs as a root, so it still gets Slack work.
-    const topLevel = !conversation || ownsLocation(conversation);
+    const topLevel = !conversation || isTopLevel(conversation);
     // Bind the tree root once, so spans of child agents count by root.
     return await withLogContext(
       {
@@ -184,13 +191,13 @@ export function createConversationWork(
     );
   };
   return {
-    beforeWorkStops: failStoppedDispatch,
+    beforeWorkStops: (conversationId) =>
+      failStoppedDispatch(options.app, conversationId),
     conversationStore: options.conversationStore,
     getSlackAdapter: options.getSlackAdapter,
     queue: options.queue,
     run,
     runtime,
-    state: options.state,
     waitUntil: options.waitUntil,
   };
 }

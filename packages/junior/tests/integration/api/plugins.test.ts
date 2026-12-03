@@ -1,28 +1,26 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { pluginsSchema } from "@/api/schema";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import { createTestAppContext } from "../../fixtures/app-context";
 
 describe("plugins API route", () => {
-  afterEach(() => {
-    pluginCatalogRuntime.setConfig(undefined);
-  });
-
   test("projects safe metadata from configured plugin manifests", async () => {
-    pluginCatalogRuntime.setConfig({
-      inlineManifests: [
-        {
-          manifest: {
-            configKeys: ["github.organization"],
-            description: "GitHub development workflows.",
-            displayName: "GitHub",
-            name: "github",
+    const builtApp = createTestAppContext({
+      pluginConfig: {
+        inlineManifests: [
+          {
+            manifest: {
+              configKeys: ["github.organization"],
+              description: "GitHub development workflows.",
+              displayName: "GitHub",
+              name: "github",
+            },
           },
-        },
-      ],
+        ],
+      },
     });
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: builtApp }).request(
       "http://localhost/api/plugins",
     );
 

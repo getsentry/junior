@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import {
   historyReplacementSchema,
   type HistoryReplacement,
@@ -37,7 +38,10 @@ import {
   stripPayloadAuthorIdentityId,
 } from "./event-actor";
 import { juniorConversationEvents } from "@/db/schema";
-import { encodeHistoryPayload } from "../history-payload";
+import {
+  encodeAgentHistoryPayload,
+  isAgentHistoryData,
+} from "@/core/history/rows";
 import { restoreArchivedPath } from "./conversation-tree";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import {
@@ -47,10 +51,15 @@ import {
   unseenEvents,
   type NewEventRow,
 } from "@/conversation-events/store";
+import { touchConversationDetail } from "./detail-version";
 import { writeMessageLinks } from "./message-links";
 import {
+  eventStatus,
+  setConversationStatus,
+  type ConversationStatusWrite,
+} from "./stored-status";
+import {
   recordConversationParticipant,
-  recordMentionedParticipants,
   rootConversationIsArchived,
 } from "./participants";
 
@@ -66,8 +75,6 @@ const messageHistoryEventTypes = [
   "message_updated",
   "message_handled",
 ] as const;
-
-const HUMAN_INSTRUCTION_PLATFORMS = new Set(["slack", "local", "web"]);
 
 /**
  * True when a Turn input message is addressed to Junior, which subscribes its
@@ -88,12 +95,6 @@ function eventAddressesJunior(data: ConversationEventData): boolean {
  * activity clocks, but they must not unarchive on their own.
  */
 function eventUnarchivesConversation(data: ConversationEventData): boolean {
-  if (data.type === "user_message") {
-    const provenance = data.provenance;
-    if (provenance.authority !== "instruction") return false;
-    const platform = provenance.actor?.platform;
-    return platform === undefined || HUMAN_INSTRUCTION_PLATFORMS.has(platform);
-  }
   // message_updated is hydration/delivery on an existing row, not a new human.
   if (data.type !== "message") {
     return false;
@@ -116,6 +117,19 @@ function eventUnarchivesConversation(data: ConversationEventData): boolean {
   return true;
 }
 
+/**
+ * Encode event data as a row payload: core's types with core's encoding, the
+ * host's types as they are.
+ */
+export function encodeEventPayload(data: ConversationEventData): {
+  schemaVersion: number;
+  payload: Record<string, unknown>;
+} {
+  if (isAgentHistoryData(data)) return encodeAgentHistoryPayload(data);
+  const { type: _, ...payload } = data;
+  return { schemaVersion: 1, payload };
+}
+
 /** Validate and encode one event as a row for shared event storage. */
 function rowFromEvent(
   event: PersistedConversationEvent,
@@ -123,7 +137,7 @@ function rowFromEvent(
 ): NewEventRow {
   const stripped = stripPayloadAuthorIdentityId(event.data);
   const data = conversationEventDataSchema.parse(stripped);
-  const encoded = encodeHistoryPayload(data);
+  const encoded = encodeEventPayload(data);
   return {
     type: data.type,
     schemaVersion: encoded.schemaVersion,
@@ -185,15 +199,21 @@ function messagesSummarizedEventFromRow(
 
 class SqlConversationEventStore implements ConversationEventStore {
   private readonly executor: JuniorSqlDatabase;
+  /** The state whose identity cache Identity writes clear. */
+  private readonly app: { state: StateAdapter };
 
-  constructor(executor: JuniorSqlDatabase) {
+  constructor(executor: JuniorSqlDatabase, state: StateAdapter) {
     this.executor = executor;
+    this.app = { state };
   }
 
   async append(
     conversationId: string,
     events: NewConversationEvent[],
-    options: { activity?: "preserve" } = {},
+    options: {
+      activity?: "preserve";
+      status?: ConversationStatusWrite;
+    } = {},
   ): Promise<Array<Pick<ConversationEvent, "seq" | "historyVersion">>> {
     const parsed = events.map((event) =>
       newConversationEventSchema.parse(event),
@@ -226,6 +246,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
         for (const event of pending) {
           const actorIdentityId = await resolveEventActorIdentityId(
+            this.app,
             this.executor,
             {
               conversationId,
@@ -242,6 +263,7 @@ class SqlConversationEventStore implements ConversationEventStore {
           await readEventCursor(this.executor, conversationId),
           newRows,
         );
+        await touchConversationDetail(this.executor.db(), [conversationId]);
         await writeMessageLinks(this.executor, conversationId, rows);
         if (
           pending.some(
@@ -262,6 +284,21 @@ class SqlConversationEventStore implements ConversationEventStore {
           }
         }
         /* oxlint-enable no-await-in-loop */
+        // A retry of events that are stored already sets no status. Only a
+        // Turn's end passes a status, and it appends one event.
+        const status =
+          options.status ??
+          pending
+            .map((event) => eventStatus(event.data))
+            .filter((write) => write !== undefined)
+            .at(-1);
+        if (status) {
+          await setConversationStatus(
+            this.executor.db(),
+            [conversationId],
+            status,
+          );
+        }
         return rows.map((row) => ({
           seq: row.seq,
           historyVersion: row.historyVersion,
@@ -271,9 +308,8 @@ class SqlConversationEventStore implements ConversationEventStore {
   }
 
   /**
-   * Add the authors of Turn input messages to the conversation, and the
-   * people that they mention in a public one. Only people who start a Turn,
-   * or whom they mention, join it. Thread context, such as backfilled
+   * Add the authors of Turn input messages to the conversation. Only people
+   * who start a Turn join it. Thread context, such as backfilled
    * or skipped messages, and Event Messages keep their author without
    * membership.
    */
@@ -311,20 +347,16 @@ class SqlConversationEventStore implements ConversationEventStore {
       // not address this Conversation, so they do not join it.
       if (data.meta?.["eventType"]) continue;
       const unarchives = eventUnarchivesConversation(data);
-      const isPerson = await recordConversationParticipant(this.executor, {
+      // Only a Participant restores an archive, as only one may Unarchive.
+      // A Slack Message adds its author first. A web Message does not.
+      const isParticipant = await recordConversationParticipant(this.executor, {
         actorIdentityId: row.actorIdentityId,
         conversationId,
         atMs: row.createdAt.getTime(),
+        message: true,
         resubscribe: eventAddressesJunior(data) || (rootArchived && unarchives),
       });
-      restores ||= isPerson && unarchives;
-      if (isPerson) {
-        await recordMentionedParticipants(this.executor, {
-          atMs: row.createdAt.getTime(),
-          conversationId,
-          text: data.text,
-        });
-      }
+      restores ||= isParticipant && unarchives;
     }
     /* oxlint-enable no-await-in-loop */
     // Archive is shared, so any person's message restores it for everyone.
@@ -363,6 +395,7 @@ class SqlConversationEventStore implements ConversationEventStore {
           cursor,
           rowFromEvent(parsed),
         );
+        await touchConversationDetail(this.executor.db(), [conversationId]);
         return {
           status: "replaced" as const,
           historyVersion: row.historyVersion,
@@ -733,6 +766,7 @@ class SqlConversationEventStore implements ConversationEventStore {
 /** Create a SQL-backed canonical conversation event store. */
 export function createSqlConversationEventStore(
   executor: JuniorSqlDatabase,
+  state: StateAdapter,
 ): ConversationEventStore {
-  return new SqlConversationEventStore(executor);
+  return new SqlConversationEventStore(executor, state);
 }

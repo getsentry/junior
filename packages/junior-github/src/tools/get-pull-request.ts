@@ -1,6 +1,6 @@
-import { githubObjectKey } from "../annotations.js";
 import { readDraftReadiness } from "../draft-readiness.js";
 import {
+  type ObjectSubject,
   type PluginConversationToolContext,
   type PluginEgress,
   definePluginTool,
@@ -13,6 +13,10 @@ import * as z from "zod";
 import { subscribableResourceSchema } from "@sentry/junior-plugin-api";
 import { gitHubPullRequestSubscribable } from "../events/pull-request.js";
 import { PULL_REQUEST_CHECKS } from "../graphql-documents.js";
+import {
+  GITHUB_INBOX_SUBJECTS,
+  pullRequestSubject,
+} from "../inbox-subjects.js";
 import { checkContextState } from "../pull-request-review-again.js";
 import { githubApi, parseRepo, repoPath } from "../tool-support/github-api.js";
 
@@ -65,9 +69,9 @@ const relatedConversationSchema = z.object({
     .optional()
     .describe("Root of a child agent."),
   status: z
-    .enum(["pending", "running", "paused", "idle"])
+    .enum(["working", "needs_input", "failed", "stopped", "idle", "done"])
     .describe(
-      "What its agent does now. pending: waiting to run. running or paused: working. idle: waits for a message.",
+      "What its work needs now. working: a Turn is queued or runs. needs_input: it waits on a person. failed: its latest Turn failed. stopped: it was stopped. idle: its latest Turn ended, and its work is not known to be done. done: its work is done.",
     ),
   title: z.string().optional(),
   summary: z.string().optional().describe("Conversation summary."),
@@ -220,12 +224,14 @@ function truncate(text: string, maxLength: number): string {
  */
 async function readRelatedConversations(
   conversations: PluginConversationToolContext | undefined,
-  annotation: string,
+  subject: ObjectSubject,
+  url: string,
 ): Promise<RelatedConversation[]> {
   if (!conversations) return [];
   const matches = await conversations.search({
-    annotation,
     limit: RELATED_CONVERSATIONS_MAX,
+    subject,
+    url,
   });
   return matches.map((match) => ({
     conversation_id: match.conversationId,
@@ -283,6 +289,9 @@ export const gitHubGetPullRequestTool = definePluginTool({
         draft: z.boolean(),
         head: z.object({ ref: z.string(), sha: commitShaSchema }),
         html_url: z.string(),
+        // GitHub's id of the pull request (`databaseId`), which a rename
+        // keeps.
+        id: z.number().int(),
         merged: z.boolean().optional().default(false),
         number: z.number(),
         state: z.string(),
@@ -293,7 +302,11 @@ export const gitHubGetPullRequestTool = definePluginTool({
       readPullRequestChecks(ctx.egress, repo, providerResult.number),
       readRelatedConversations(
         ctx.conversations,
-        githubObjectKey(repo.ref, providerResult.number),
+        pullRequestSubject(
+          GITHUB_INBOX_SUBJECTS.pullRequest,
+          String(providerResult.id),
+        ),
+        providerResult.html_url,
       ),
     ]);
     // Only a draft can still ask its code owners by being marked ready.

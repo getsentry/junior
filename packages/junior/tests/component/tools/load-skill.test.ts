@@ -1,9 +1,10 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const originalCwd = process.cwd();
+import { describe, expect, it } from "vitest";
+import { discoverSkills } from "@/chat/skills";
+import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
+import { createTestAppContext } from "../../fixtures/app-context";
 
 async function writeSkill(pluginDir: string, name: string) {
   const skillDir = path.join(pluginDir, "skills", name);
@@ -23,19 +24,11 @@ async function writeSkill(pluginDir: string, name: string) {
   return skillDir;
 }
 
-afterEach(() => {
-  process.chdir(originalCwd);
-  vi.resetModules();
-  vi.doUnmock("@/chat/discovery");
-  vi.doUnmock("@/chat/plugins/package-discovery");
-});
-
 describe("loadSkill tool", () => {
   it("does not advertise MCP for non-MCP plugin skills", async () => {
     const tempRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "junior-load-skill-"),
     );
-    process.chdir(tempRoot);
 
     const pluginDir = path.join(tempRoot, "sentry-plugin");
     await fs.mkdir(pluginDir, { recursive: true });
@@ -50,25 +43,11 @@ describe("loadSkill tool", () => {
     );
     await writeSkill(pluginDir, "sentry");
 
-    vi.doMock("@/chat/discovery", () => ({
-      pluginRoots: () => [pluginDir],
-      skillRoots: () => [],
-    }));
-    vi.doMock("@/chat/plugins/package-discovery", () => ({
-      discoverInstalledPluginPackageContent: () => ({
-        packageNames: [],
-        packages: [],
-        manifestRoots: [],
-        skillRoots: [],
-        tracingIncludes: [],
-      }),
-    }));
+    const app = createTestAppContext({
+      paths: { cwd: tempRoot, skillRoots: [], pluginRoots: [pluginDir] },
+    });
 
-    const { discoverSkills } = await import("@/chat/skills");
-    const { createLoadSkillTool } =
-      await import("@/chat/tools/skill/load-skill");
-
-    const skills = await discoverSkills();
+    const skills = await discoverSkills(app);
     expect(skills).toEqual([
       expect.objectContaining({
         name: "sentry",
@@ -76,7 +55,7 @@ describe("loadSkill tool", () => {
       }),
     ]);
 
-    const result = await createLoadSkillTool(skills).execute!(
+    const result = await createLoadSkillTool(app, skills).execute!(
       { skill_name: "sentry" },
       {},
     );

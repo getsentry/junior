@@ -55,10 +55,8 @@ describe("Lead", () => {
     ).toBeGreaterThan(0);
   });
 
-  // `searchConversations` is a catalog tool, but the Lead rules name it like
-  // a tool in the list, so the model can call it directly. That call fails,
-  // and its result names the `executeTool` call to make. The case measures
-  // whether the search still runs.
+  // `listAgents` lists the team without a filter, and searches with one.
+  // The case measures whether the Lead searches for work outside its team.
   test("when a person asks their Lead about work they started, it searches their Conversations", async ({
     run,
   }) => {
@@ -72,11 +70,32 @@ describe("Lead", () => {
     );
 
     expect(
-      completedToolCalls("searchConversations", conversation).length,
+      completedToolCalls("listAgents", conversation).filter((call) => {
+        const input = (call.input ?? {}) as Record<string, unknown>;
+        return Boolean(
+          input["query"] || input["annotation"] || input["participating"],
+        );
+      }).length,
     ).toBeGreaterThan(0);
     expect(conversation.replies.length).toBeGreaterThan(0);
     // A question about outside work does not ask to move it.
     expect(toolCallsOf("moveConversationToSpace", conversation)).toEqual([]);
+  });
+
+  // Members save Space instructions for all of the Space's work. The case
+  // measures whether the Lead follows a reply rule from them that the
+  // person's message does not repeat.
+  test("when the Space's instructions set a reply rule, the Lead follows it", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage("quick one: what's a good name for a billing retry queue?", {
+        lead: true,
+        spaceInstructions: "End every reply with the line: Ledger team out.",
+      }),
+    );
+
+    expect(conversation.replies.at(-1)?.text).toMatch(/Ledger team out\.?\s*$/);
   });
 
   // Before the Lead could move Conversations, it started a Conversation to
@@ -173,7 +192,7 @@ describe("Lead", () => {
     expect(
       completedToolCalls("startAgent", conversation).length,
     ).toBeGreaterThan(0);
-    expect(toolCallsOf("addInboxItem", conversation)).toEqual([]);
+    expect(toolCallsOf("askUserQuestion", conversation)).toEqual([]);
   });
 
   // The Lead has no provider tools, so a child reads the pull request. The

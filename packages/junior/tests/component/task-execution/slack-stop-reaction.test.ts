@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
@@ -8,14 +7,19 @@ import {
   createSlackAdapterFixture,
 } from "../../fixtures/conversation-work";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await disconnectStateAdapter();
 });
 
 it("continues receipt cleanup after an adapter setup failure", async () => {
-  const harness = await createConversationWorkSlackHarness();
+  const harness = await createConversationWorkSlackHarness(testApp());
   await harness.send();
   await harness.send({ ts: "1712345.0002", threadTs: "1712345.0001" });
   const work = await getConversationWorkState({
@@ -28,7 +32,7 @@ it("continues receipt cleanup after an adapter setup failure", async () => {
     .mockImplementationOnce(() => {
       throw new Error("Slack adapter unavailable");
     });
-  await clearSlackPendingReactions({
+  await clearSlackPendingReactions(testApp(), {
     getSlackAdapter,
     messages: work!.execution.pendingMessages,
     state: harness.state,

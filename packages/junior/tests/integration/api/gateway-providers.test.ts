@@ -1,34 +1,47 @@
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
+import { createAppContext, type AppContext } from "@/app/context";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { gatewayProvidersSchema } from "@/api/schema";
-import { botConfig } from "@/chat/config";
-import { closeDb, getDb } from "@/chat/db";
+import { readChatConfig } from "@/chat/config";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
-import { resolveGatewayModel } from "@/chat/pi/client";
-import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import type { Api, Model, StreamOptions } from "@earendil-works/pi-ai/compat";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
-import { getStateAdapter } from "@/chat/state/adapter";
+import { emulatedModelClient, setModelRules } from "../../fixtures/ai-emulator";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const BASE_URL = "https://junior.example.com";
+const MODEL_ID = readChatConfig(process.env).bot.modelId;
 const ADMIN = "admin@example.com";
 const PERSON = "person@example.com";
 const UNLISTED_MODEL = "openai/gpt-6-astra";
 const SERVED: Record<string, string[]> = {
-  [botConfig.modelId]: ["anthropic", "bedrock", "claudeaws", "vertex"],
+  [MODEL_ID]: ["anthropic", "bedrock", "claudeaws", "vertex"],
   [UNLISTED_MODEL]: ["azure", "openai"],
 };
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -44,34 +57,39 @@ async function setEnabled(
 }
 
 // The Messages request body that one model call sends to the gateway.
-const send = withEnabledGatewayProviders(
-  async (model: Model<Api>, _context: unknown, options?: StreamOptions) => {
-    const payload = { model: model.id, messages: [] };
-    return (await options?.onPayload?.(payload, model)) ?? payload;
-  },
-);
-const sentBody = (modelId: string) => send(resolveGatewayModel(modelId), {});
+async function echoPayload(
+  model: Model<Api>,
+  _context: unknown,
+  options?: StreamOptions,
+) {
+  const payload = { model: model.id, messages: [] };
+  return (await options?.onPayload?.(payload, model)) ?? payload;
+}
+const sentBody = (modelId: string) =>
+  withEnabledGatewayProviders(testApp(), echoPayload)(
+    resolveGatewayModel(modelId),
+    {},
+  );
 
 describe("gateway providers API", () => {
   beforeEach(async () => {
     // Stands in for the gateway endpoints list of each model.
-    const cache = createCache(getStateAdapter(), "gateway-served-providers");
+    const cache = createCache(testApp().state, "gateway-served-providers");
     for (const [modelId, providers] of Object.entries(SERVED)) {
       await cache.getOrLoad(modelId, async () => ({
         value: providers,
         ttlMs: 60 * 60_000,
       }));
     }
-    await resolveViewerUser(ADMIN);
-    await resolveViewerUser(PERSON);
-    await setUserAdminFromSql(getDb(), ADMIN, true);
+    await resolveViewerUser(testApp(), ADMIN);
+    await resolveViewerUser(testApp(), PERSON);
+    await setUserAdminFromSql(testApp(), testApp().sql.db(), ADMIN, true);
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     await setEnabled(await authenticatedApi(ADMIN), null);
-    await closeDb();
   });
 
   it("keeps model calls on the enabled providers that serve each model", async () => {
@@ -91,13 +109,13 @@ describe("gateway providers API", () => {
       providers: ["anthropic", "bedrock", "claudeaws", "vertex"],
       models: [
         {
-          id: botConfig.modelId,
+          id: MODEL_ID,
           providers: ["anthropic", "bedrock", "claudeaws", "vertex"],
         },
       ],
     });
-    expect(await sentBody(botConfig.modelId)).toEqual({
-      model: botConfig.modelId,
+    expect(await sentBody(MODEL_ID)).toEqual({
+      model: MODEL_ID,
       messages: [],
     });
 
@@ -106,8 +124,8 @@ describe("gateway providers API", () => {
     expect(gatewayProvidersSchema.parse(await saved.json()).enabled).toEqual([
       "anthropic",
     ]);
-    expect(await sentBody(botConfig.modelId)).toEqual({
-      model: botConfig.modelId,
+    expect(await sentBody(MODEL_ID)).toEqual({
+      model: MODEL_ID,
       messages: [],
       providerOptions: { gateway: { only: ["anthropic"] } },
     });
@@ -121,8 +139,8 @@ describe("gateway providers API", () => {
   it("keeps the setting when the provider lookup fails", async () => {
     const admin = await authenticatedApi(ADMIN);
     await setEnabled(admin, ["anthropic"]);
-    await getStateAdapter().delete(
-      `${cacheKeyPrefix("gateway-served-providers")}${botConfig.modelId}`,
+    await testApp().state.delete(
+      `${cacheKeyPrefix("gateway-served-providers")}${MODEL_ID}`,
     );
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(null, { status: 503 }),
@@ -130,38 +148,105 @@ describe("gateway providers API", () => {
 
     expect((await setEnabled(admin, ["bedrock"])).status).toBe(500);
     expect(
-      await getStateAdapter().get("junior:gateway:enabled_providers"),
+      await testApp().state.get("junior:gateway:enabled_providers"),
     ).toEqual(["anthropic"]);
   });
 
   it("reuses the setting in process memory for a minute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const admin = await authenticatedApi(ADMIN);
-    const state = getStateAdapter();
+    const state = testApp().state;
     await setEnabled(admin, ["anthropic"]);
     const only = (providers: string[]) => ({
-      model: botConfig.modelId,
+      model: MODEL_ID,
       messages: [],
       providerOptions: { gateway: { only: providers } },
     });
-    expect(await sentBody(botConfig.modelId)).toEqual(only(["anthropic"]));
+    expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
 
     // Another process saves a new list. This process keeps its copy, and a
     // model call makes no state read.
     await state.set("junior:gateway:enabled_providers", ["bedrock"]);
     const reads = vi.spyOn(state, "get");
-    expect(await sentBody(botConfig.modelId)).toEqual(only(["anthropic"]));
+    expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
     expect(reads).not.toHaveBeenCalled();
 
     vi.setSystemTime(Date.now() + 61_000);
-    expect(await sentBody(botConfig.modelId)).toEqual(only(["bedrock"]));
+    expect(await sentBody(MODEL_ID)).toEqual(only(["bedrock"]));
     expect(reads).toHaveBeenCalled();
 
     // A save in this process applies to the next model call right away.
     await setEnabled(admin, null);
-    expect(await sentBody(botConfig.modelId)).toEqual({
-      model: botConfig.modelId,
+    expect(await sentBody(MODEL_ID)).toEqual({
+      model: MODEL_ID,
       messages: [],
     });
+  });
+
+  it("sends each app's model calls through that app's own state", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await setModelRules([{ reply: [{ type: "text", text: "ok" }] }]);
+    const baseApp = testApp();
+    const reads = new Map<string, MockInstance<AppContext["state"]["get"]>>();
+    const watch = (name: string, app: AppContext) => {
+      reads.set(name, vi.spyOn(app.state, "get"));
+      return app;
+    };
+    const newApp = (name: string) =>
+      watch(
+        name,
+        createAppContext({
+          config: baseApp.config,
+          env: baseApp.env,
+          paths: baseApp.paths,
+          sandboxProvider: createSandboxProvider,
+        }),
+      );
+    // One model call of `app`: whether it failed, and the apps whose state
+    // it read for the setting.
+    const modelCall = async (app: AppContext) => {
+      for (const spy of reads.values()) spy.mockClear();
+      const reply = await emulatedModelClient(app).complete(
+        {
+          model: { id: MODEL_ID, reasoning: "none", recordContent: false },
+          session: "model-streams",
+          context: {
+            messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
+          },
+        },
+        new AbortController().signal,
+      );
+      const read = [...reads]
+        .filter(([, spy]) =>
+          spy.mock.calls.some(
+            ([key]) => key === "junior:gateway:enabled_providers",
+          ),
+        )
+        .map(([name]) => name);
+      return { failed: reply.failure !== undefined, read };
+    };
+    watch("test", baseApp);
+
+    const appA = newApp("A");
+    try {
+      expect(await modelCall(appA)).toEqual({ failed: false, read: ["A"] });
+      const appB = newApp("B");
+      try {
+        // A's copy of the setting is fresh, but B reads its own state.
+        expect(await modelCall(appB)).toEqual({ failed: false, read: ["B"] });
+        expect(await modelCall(appA)).toEqual({ failed: false, read: [] });
+      } finally {
+        await appB.close();
+      }
+      // Let every copy expire, so each call reads its app's state again.
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(await modelCall(appA)).toEqual({ failed: false, read: ["A"] });
+      // A closed app's call tries only its own state, which throws, so the
+      // call fails and reaches no other app.
+      expect(await modelCall(appB)).toEqual({ failed: true, read: ["B"] });
+    } finally {
+      await appA.close();
+    }
+    expect(await modelCall(baseApp)).toEqual({ failed: false, read: ["test"] });
   });
 });

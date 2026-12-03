@@ -1,71 +1,59 @@
+import type { AppContext } from "@/app/context-types";
 import type { Platform } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { readPersonality, readSystemPromptFiles } from "@/chat/prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import {
   buildModeSections,
   buildPluginSections,
-  type SystemPromptTable,
 } from "@/chat/system-prompt-table";
-import { isMissingVirtualModule } from "@/virtual-module";
-
-const SYSTEM_PROMPTS_MODULE = "#junior/system-prompts";
-
-/** Tell whether this code runs in a `juniorNitro()` build. */
-async function hasVirtualConfig(): Promise<boolean> {
-  try {
-    await import("#junior/config");
-    return true;
-  } catch (error) {
-    if (!isMissingVirtualModule(error, "#junior/config")) {
-      throw error;
-    }
-    return false;
-  }
-}
-
-async function readBuiltSystemPromptTable(): Promise<
-  SystemPromptTable | undefined
-> {
-  try {
-    const mod: { systemPrompts: SystemPromptTable } =
-      await import("#junior/system-prompts");
-    return mod.systemPrompts;
-  } catch (error) {
-    if (!isMissingVirtualModule(error, SYSTEM_PROMPTS_MODULE)) {
-      throw error;
-    }
-    // A build that bundles `#junior/config` must also bundle the system
-    // prompts. Without this check, it would run plugin hooks per Turn.
-    if (await hasVirtualConfig()) {
-      throw new Error(
-        `${SYSTEM_PROMPTS_MODULE} is missing from this juniorNitro() build`,
-        { cause: error },
-      );
-    }
-    return undefined;
-  }
-}
 
 /**
  * Give the system prompt of every Turn on this deployment for one platform
  * and Prompt mode. A `juniorNitro()` build reads it from the table that the
- * build made, and throws if the table is missing. With no build, such as in
- * `nitro dev`, the CLI and tests, it builds the sections of that platform and
- * mode from the registered plugins.
+ * build made. With no build, such as in `nitro dev`, the CLI and tests, it
+ * builds the sections of that platform and mode from the registered plugins
+ * and the files in `app.paths.home`.
  */
 export async function buildDeploymentSystemPrompt(
+  app: Pick<
+    AppContext,
+    | "builtSystemPrompts"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   platform: Platform,
   mode: PromptMode,
+  botName: string,
 ): Promise<string> {
-  const built = await readBuiltSystemPromptTable();
+  const built = app.builtSystemPrompts;
   const sections = built
-    ? built[platform][mode]
+    ? built.systemPrompts[platform][mode]
     : buildModeSections({
         platform,
         mode,
-        botName: botConfig.userName,
-        pluginSections: await buildPluginSections(getRegistrations(), platform),
+        botName,
+        pluginSections: await buildPluginSections(
+          getRegistrations(app),
+          platform,
+        ),
+        files: readSystemPromptFiles(app.paths.home),
       });
   return sections.map((section) => section.text).join("\n\n");
+}
+
+/**
+ * Give the personality that this deployment's system prompt holds: from the
+ * build, or with no build, from `SOUL.md` in `app.paths.home`.
+ */
+export function readDeploymentPersonality(
+  app: Pick<AppContext, "builtSystemPrompts" | "paths">,
+): string {
+  const built = app.builtSystemPrompts;
+  return built ? built.personality : readPersonality(app.paths.home);
 }

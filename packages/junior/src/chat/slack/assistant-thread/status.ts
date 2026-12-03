@@ -1,5 +1,4 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { botConfig } from "@/chat/config";
 import {
   createAssistantStatusScheduler,
   type AssistantStatusSession,
@@ -9,6 +8,7 @@ import {
   createSlackAdapterStatusSender,
   createSlackWebApiStatusSender,
 } from "@/chat/slack/assistant-thread/status-send";
+import type { AppContext } from "@/app/context-types";
 export {
   makeAssistantStatus,
   type AssistantStatusSpec,
@@ -26,7 +26,8 @@ export function createSlackAdapterAssistantStatusSession(args: {
   channelId?: string | undefined;
   threadTs?: string | undefined;
   getSlackAdapter: () => Pick<SlackAdapter, "setAssistantStatus">;
-  loadingMessages?: string[];
+  /** Slack's rotating loading texts, from the bot config. */
+  loadingMessages: string[];
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
   clearTimer?: (timer: TimerHandle) => void;
@@ -38,7 +39,7 @@ export function createSlackAdapterAssistantStatusSession(args: {
       threadTs: args.threadTs,
       getSlackAdapter: args.getSlackAdapter,
     }),
-    loadingMessages: args.loadingMessages ?? botConfig.loadingMessages,
+    loadingMessages: args.loadingMessages,
     now: args.now,
     setTimer: args.setTimer,
     clearTimer: args.clearTimer,
@@ -50,21 +51,25 @@ export function createSlackAdapterAssistantStatusSession(args: {
  * Create a Web API-backed session for Slack's assistant loading state in
  * resume/callback flows that do not use the adapter thread object.
  */
-export function createSlackWebApiAssistantStatusSession(args: {
-  channelId?: string;
-  threadTs?: string | undefined;
-  loadingMessages?: string[];
-  now?: () => number;
-  setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
-  clearTimer?: (timer: TimerHandle) => void;
-  random?: () => number;
-}): AssistantStatusSession {
+export function createSlackWebApiAssistantStatusSession(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelId?: string;
+    threadTs?: string | undefined;
+    /** Slack's rotating loading texts, from the bot config. */
+    loadingMessages: string[];
+    now?: () => number;
+    setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
+    clearTimer?: (timer: TimerHandle) => void;
+    random?: () => number;
+  },
+): AssistantStatusSession {
   return createAssistantStatusScheduler({
-    sendStatus: createSlackWebApiStatusSender({
+    sendStatus: createSlackWebApiStatusSender(app, {
       channelId: args.channelId,
       threadTs: args.threadTs,
     }),
-    loadingMessages: args.loadingMessages ?? botConfig.loadingMessages,
+    loadingMessages: args.loadingMessages,
     now: args.now,
     setTimer: args.setTimer,
     clearTimer: args.clearTimer,

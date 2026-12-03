@@ -1,39 +1,27 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
-import type { PluginDefinition } from "@/chat/plugins/types";
+import { describe, expect, it, vi } from "vitest";
+import { issueProviderCredentialLease } from "@/chat/capabilities/factory";
+import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
+import { createTestAppContext } from "../../fixtures/app-context";
 
-const createBrokerMock = vi.fn<PluginCatalogRuntime["createBroker"]>();
-const getProvidersMock = vi.fn<() => PluginDefinition[]>();
 const USER_CREDENTIAL_CONTEXT = {
   actor: { type: "user" as const, userId: "U123" },
 };
 
-vi.mock("@/chat/capabilities/catalog", () => ({
-  logCapabilityCatalogLoadedOnce: vi.fn(),
-}));
-
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    createBroker: createBrokerMock,
-    getProviders: () => getProvidersMock(),
-  } satisfies Pick<PluginCatalogRuntime, "createBroker" | "getProviders">,
-}));
-
-vi.mock("@/chat/state/adapter", () => ({
-  getStateAdapter: () => ({
-    get: vi.fn(),
-    set: vi.fn(),
-    delete: vi.fn(),
-  }),
-}));
+// Install an app with these plugins, and spy on its broker creation.
+function installPlugins(
+  inlineManifests: InlinePluginManifestDefinition[],
+  broker: { issue: () => Promise<unknown> },
+) {
+  const app = createTestAppContext({
+    pluginConfig: { inlineManifests },
+  });
+  const createBroker = vi
+    .spyOn(app.catalog, "createBroker")
+    .mockReturnValue(broker as ReturnType<typeof app.catalog.createBroker>);
+  return { app, createBroker };
+}
 
 describe("capability factory", () => {
-  afterEach(() => {
-    createBrokerMock.mockReset();
-    getProvidersMock.mockReset();
-    vi.resetModules();
-  });
-
   it("uses normal plugin brokers for credential providers", async () => {
     const broker = {
       issue: vi.fn(async () => ({
@@ -43,37 +31,36 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    createBrokerMock.mockReturnValue(broker);
-    getProvidersMock.mockReturnValue([
-      {
-        manifest: {
-          name: "example",
-          displayName: "Example",
-          description: "Example",
-          configKeys: [],
-          domains: ["api.example.com"],
-          apiHeaders: {
-            Authorization: "Bearer ${EXAMPLE_API_HEADER}",
-            "X-Api-Version": "2026-01-01",
-          },
-          commandEnv: {
-            EXAMPLE_API_KEY: "host_managed_credential",
+    const { app, createBroker } = installPlugins(
+      [
+        {
+          manifest: {
+            name: "example",
+            displayName: "Example",
+            description: "Example",
+            configKeys: [],
+            domains: ["api.example.com"],
+            envVars: { EXAMPLE_API_HEADER: {} },
+            apiHeaders: {
+              Authorization: "Bearer ${EXAMPLE_API_HEADER}",
+              "X-Api-Version": "2026-01-01",
+            },
+            commandEnv: {
+              EXAMPLE_API_KEY: "host_managed_credential",
+            },
           },
         },
-        dir: "/tmp/example",
-        skillsDir: "/tmp/example/skills",
-      },
-    ]);
+      ],
+      broker,
+    );
 
-    const { issueProviderCredentialLease } =
-      await import("@/chat/capabilities/factory");
-    const lease = await issueProviderCredentialLease({
+    const lease = await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "example",
       reason: "test:api-headers",
     });
 
-    expect(createBrokerMock).toHaveBeenCalledWith("example", {
+    expect(createBroker).toHaveBeenCalledWith(expect.anything(), "example", {
       userTokenStore: expect.any(Object),
     });
     expect(broker.issue).toHaveBeenCalledWith({
@@ -92,47 +79,42 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    createBrokerMock.mockReturnValue(broker);
-    getProvidersMock.mockReturnValue([
-      {
-        manifest: {
-          name: "github",
-          displayName: "GitHub",
-          description: "GitHub",
-          configKeys: [],
-          domains: ["api.github.com"],
-        },
-        dir: "/tmp/github",
-        skillsDir: "/tmp/github/skills",
-      },
-      {
-        manifest: {
-          name: "sentry",
-          displayName: "Sentry",
-          description: "Sentry",
-          configKeys: [],
-          credentials: {
-            type: "oauth-bearer",
-            domains: ["sentry.io"],
-            authTokenEnv: "SENTRY_AUTH_TOKEN",
+    const { app, createBroker } = installPlugins(
+      [
+        {
+          manifest: {
+            name: "github",
+            displayName: "GitHub",
+            description: "GitHub",
+            configKeys: [],
+            domains: ["api.github.com"],
           },
         },
-        dir: "/tmp/sentry",
-        skillsDir: "/tmp/sentry/skills",
-      },
-    ]);
+        {
+          manifest: {
+            name: "sentry",
+            displayName: "Sentry",
+            description: "Sentry",
+            configKeys: [],
+            credentials: {
+              type: "oauth-bearer",
+              domains: ["sentry.io"],
+              authTokenEnv: "SENTRY_AUTH_TOKEN",
+            },
+          },
+        },
+      ],
+      broker,
+    );
 
-    const { issueProviderCredentialLease } =
-      await import("@/chat/capabilities/factory");
-
-    await issueProviderCredentialLease({
+    await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "sentry",
       reason: "test:oauth",
     });
 
-    expect(createBrokerMock).toHaveBeenCalledTimes(1);
-    expect(createBrokerMock).toHaveBeenCalledWith("sentry", {
+    expect(createBroker).toHaveBeenCalledTimes(1);
+    expect(createBroker).toHaveBeenCalledWith(expect.anything(), "sentry", {
       userTokenStore: expect.any(Object),
     });
   });

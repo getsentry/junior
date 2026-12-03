@@ -1,0 +1,528 @@
+// Delivery of a Turn's messages to their Destinations. Core writes an outbox
+// row for each message and Destination and says when the Turn ended. Each
+// Destination of a Conversation is a stream whose rows go out in event order
+// under the stream's lock, so a retry on one does not hold the others. Each
+// send commits its own row, so a failure sends no other post again.
+import type { AppContext } from "@/app/context-types";
+import { and, asc, eq, sql } from "drizzle-orm";
+import * as z from "zod";
+import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
+import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { logException } from "@/chat/logging";
+import type { QueueConsumer } from "@/chat/queue/provider";
+import { findTurnSource } from "@/core/turn/inbox";
+import { wakeForInput } from "@/core/turn/schedule";
+import { replyText } from "@/core/turn/replies";
+import { runAnswerReplyText } from "@/turn-steps/run-answer";
+import {
+  compat__bindReplyThread,
+  compat__failureNoticeText,
+  compat__writeReplySettled,
+  compat__writeTurnEnded,
+} from "@/delivery/compat__turn-ended";
+import {
+  deliverToConversation,
+  type ConversationWake,
+} from "@/delivery/conversation";
+import {
+  conversationDestinationSchema,
+  watchDestinationSchema,
+} from "@/delivery/destination";
+import {
+  publishDeliveryRetry,
+  readDeliveryRetryMessages,
+  type DeliveryStream,
+} from "@/delivery/retry";
+import { deliverToWatch } from "@/delivery/watch";
+import {
+  juniorConversationEvents,
+  juniorTurnOutbox,
+  juniorTurns,
+} from "@/db/schema";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
+
+// What delivery reads, and what it writes to another Conversation's inbox
+// or Watch.
+type DeliveryApp = Pick<
+  AppContext,
+  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+>;
+
+/** Sends a Turn's replies to their Destinations, one at a time. */
+export type Delivery = {
+  /**
+   * Sends one reply to its Destination. It throws `DeliveryRetryableError`
+   * when a later try can work, and any other error when it cannot.
+   */
+  send: (reply: {
+    conversationId: string;
+    destination: Destination;
+    text: string;
+    /** The event of the Turn reply that `text` is. A notice has none. */
+    replyEventSeq?: number;
+  }) => Promise<{
+    providerMessageId?: string;
+    /** The provider thread that the reply started, such as a Slack thread. */
+    providerConversationId?: string;
+  }>;
+};
+
+/**
+ * A send that failed but can work on a later try. The sender sets
+ * `retryAfterMs` when the provider says when to try again.
+ */
+export class DeliveryRetryableError extends Error {
+  readonly retryAfterMs: number | undefined;
+
+  constructor(
+    message: string,
+    options: { cause?: unknown; retryAfterMs?: number | undefined } = {},
+  ) {
+    super(message, { cause: options.cause });
+    this.name = "DeliveryRetryableError";
+    this.retryAfterMs = options.retryAfterMs;
+  }
+}
+
+// Another delivery of the stream holds the lock. It sends the rows that are
+// pending when it looks again, so this one only checks back soon.
+const LOCK_MISS_DELAY_MS = 1_000;
+// A row fails after this many retryable failures, so the rows after it are
+// not stuck behind it.
+const MAX_DELIVERY_ATTEMPTS = 5;
+// A retryable send waits longer after each attempt, unless the sender's error
+// says when to retry.
+const RETRY_BASE_DELAY_MS = 1_000;
+const RETRY_MAX_DELAY_MS = 60_000;
+
+const tryLockResultSchema = z.object({
+  rows: z.tuple([z.object({ locked: z.boolean() })]),
+});
+
+/**
+ * Sends the Conversation's pending outbox rows, one stream per Destination,
+ * each in event order. `botName` authors the replies in main's events.
+ */
+export async function deliverConversation(
+  app: DeliveryApp,
+  {
+    executor,
+    queue,
+    state,
+    queueSecret,
+    tracer,
+  }: Pick<
+    HostEngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "state"
+  >,
+  conversationId: string,
+  delivery: Delivery,
+  botName: string,
+): Promise<void> {
+  const streams = await executor
+    .db()
+    .selectDistinct({ destinationKey: juniorTurnOutbox.destinationKey })
+    .from(juniorTurnOutbox)
+    .where(
+      and(
+        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.state, "pending"),
+      ),
+    )
+    .orderBy(asc(juniorTurnOutbox.destinationKey));
+  for (const { destinationKey } of streams) {
+    // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
+    await deliverStream(
+      app,
+      { executor, queue, queueSecret, tracer, state },
+      { conversationId, destinationKey },
+      delivery,
+      botName,
+    );
+  }
+}
+
+/**
+ * The queue consumer of the messages that try a stream again. The host mounts
+ * it on `engineCtx.queue`.
+ */
+export function deliveryRetryConsumer(
+  app: DeliveryApp,
+  engineCtx: HostEngineContext,
+  delivery: Delivery,
+  botName: string,
+): QueueConsumer {
+  return readDeliveryRetryMessages(engineCtx, (stream) =>
+    deliverStream(app, engineCtx, stream, delivery, botName),
+  );
+}
+
+/**
+ * Sends the stream's pending rows in event order. To try again later, it
+ * sends the stream's retry message, with a delay.
+ */
+async function deliverStream(
+  app: DeliveryApp,
+  {
+    executor,
+    queue,
+    queueSecret,
+    tracer,
+    state,
+  }: Pick<
+    HostEngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "state"
+  >,
+  stream: DeliveryStream,
+  delivery: Delivery,
+  botName: string,
+): Promise<void> {
+  const settledTurnIds = new Set<string>();
+  while (true) {
+    // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
+    const next = await executor.transaction(() =>
+      sendNextRow(app, { executor, state }, stream, delivery, botName),
+    );
+    if (next.kind === "watch") {
+      // oxlint-disable-next-line no-await-in-loop -- After the pick's commit.
+      await deliverToWatch(
+        app,
+        { executor, state },
+        { ...next, conversationId: stream.conversationId },
+      );
+      settledTurnIds.add(next.turnId);
+      continue;
+    }
+    if (next.kind === "settled") {
+      settledTurnIds.add(next.turnId);
+      if (next.wake) {
+        // oxlint-disable-next-line no-await-in-loop -- After the row's commit.
+        await wakeForInput(
+          { queue, queueSecret, tracer },
+          {
+            conversationId: next.wake.conversationId,
+            idempotencyKey: next.wake.inboundMessageId,
+          },
+        );
+      }
+      continue;
+    }
+    if (next.kind === "later") {
+      // oxlint-disable-next-line no-await-in-loop -- The loop ends here.
+      await publishDeliveryRetry({ queue, queueSecret, tracer }, stream, {
+        delayMs: next.delayMs,
+        ...(next.idempotencyKey && { idempotencyKey: next.idempotencyKey }),
+      });
+    }
+    break;
+  }
+  // Compat: main's end event of a Turn comes after its last reply settles,
+  // which a retry can do long after the Turn-ended message.
+  for (const turnId of settledTurnIds) {
+    // oxlint-disable-next-line no-await-in-loop -- Few Turns settle in one pass.
+    await compat__writeTurnEnded(
+      { executor, state },
+      { conversationId: stream.conversationId, turnId },
+      botName,
+    );
+  }
+}
+
+type NextRow =
+  | { kind: "idle" }
+  | {
+      kind: "settled";
+      turnId: string;
+      /** The inbox to wake after the commit. */
+      wake?: ConversationWake;
+    }
+  | { kind: "later"; delayMs: number; idempotencyKey?: string }
+  | {
+      /** A row bound for a Watch, to send after this transaction. */
+      kind: "watch";
+      rowId: string;
+      eventSeq: number;
+      turnId: string;
+      watchId: string;
+    };
+
+/** One retry message per row and attempt, however often it is sent. */
+function retryKey(rowId: string, attempts: number): string {
+  return `delivery-retry:${rowId}:${attempts}`;
+}
+
+/**
+ * Sends the stream's first pending row, if this transaction gets the
+ * stream's lock, the row's Turn has ended and its retry wait is over. A
+ * retryable failure leaves the row pending, so the stream's rows after it
+ * wait.
+ */
+async function sendNextRow(
+  app: DeliveryApp,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
+  { conversationId, destinationKey }: DeliveryStream,
+  delivery: Pick<Delivery, "send">,
+  botName: string,
+): Promise<NextRow> {
+  const db = executor.db();
+  const lock = tryLockResultSchema.parse(
+    await db.execute(
+      sql`select pg_try_advisory_xact_lock(hashtext(${`junior:delivery:${conversationId}:${destinationKey}`})) as locked`,
+    ),
+  );
+  if (!lock.rows[0].locked) {
+    return { kind: "later", delayMs: LOCK_MISS_DELAY_MS };
+  }
+  const [row] = await db
+    .select({
+      id: juniorTurnOutbox.id,
+      turnId: juniorTurnOutbox.turnId,
+      eventSeq: juniorTurnOutbox.eventSeq,
+      destination: juniorTurnOutbox.destination,
+      attempts: juniorTurnOutbox.attempts,
+      turnState: juniorTurns.state,
+      // The database's clock sets and reads the wait, so app clocks agree.
+      waitMs:
+        sql<number>`greatest(0, ceil(extract(epoch from (${juniorTurnOutbox.nextAttemptAt} - now())) * 1000))`.mapWith(
+          Number,
+        ),
+    })
+    .from(juniorTurnOutbox)
+    .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnOutbox.turnId))
+    .where(
+      and(
+        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.destinationKey, destinationKey),
+        eq(juniorTurnOutbox.state, "pending"),
+      ),
+    )
+    .orderBy(asc(juniorTurnOutbox.eventSeq))
+    .limit(1);
+  // The row's Turn is still running. Its end sends the message that sends it.
+  if (!row || row.turnState === "queued" || row.turnState === "running") {
+    return { kind: "idle" };
+  }
+  // A redelivered message during the wait sends nothing early. Its retry
+  // message is sent again in case the first send was lost after the commit.
+  if (row.waitMs > 0) {
+    return {
+      kind: "later",
+      delayMs: row.waitMs,
+      idempotencyKey: retryKey(row.id, row.attempts),
+    };
+  }
+  const toWatch = watchDestinationSchema.safeParse(row.destination);
+  if (toWatch.success) {
+    return {
+      kind: "watch",
+      rowId: row.id,
+      eventSeq: row.eventSeq,
+      turnId: row.turnId,
+      watchId: toWatch.data.watchId,
+    };
+  }
+  const toConversation = conversationDestinationSchema.safeParse(
+    row.destination,
+  );
+  if (toConversation.success) {
+    return await sendToConversation(
+      app,
+      { executor },
+      { ...row, conversationId },
+    );
+  }
+  // As main, a detached Conversation gets no Event Turn reply, now or after
+  // the person attaches it again. A person's own Turn still replies.
+  if (
+    (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
+    (await isConversationDeliveryPaused(app, conversationId))
+  ) {
+    await db
+      .update(juniorTurnOutbox)
+      .set({ state: "skipped", nextAttemptAt: null, updatedAt: new Date() })
+      .where(eq(juniorTurnOutbox.id, row.id));
+    return { kind: "settled", turnId: row.turnId };
+  }
+  const markFailed = async (error: string) => {
+    await db
+      .update(juniorTurnOutbox)
+      .set({
+        state: "failed",
+        error,
+        nextAttemptAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(juniorTurnOutbox.id, row.id));
+    return { kind: "settled", turnId: row.turnId } as const;
+  };
+  // Core stores the Destination without reading it, so a Source can write one
+  // that this deployment cannot send to.
+  const parsed = destinationSchema.safeParse(row.destination);
+  if (!parsed.success) {
+    logException(parsed.error, "turn.delivery.failed", {
+      "gen_ai.conversation.id": conversationId,
+    });
+    return markFailed("The Destination is not valid");
+  }
+  const destination = parsed.data;
+  const [event] = await db
+    .select()
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, conversationId),
+        eq(juniorConversationEvents.seq, row.eventSeq),
+      ),
+    );
+  const noticeText = event ? compat__failureNoticeText(event) : undefined;
+  const text =
+    noticeText ??
+    (event ? (replyText(event) ?? runAnswerReplyText(event)) : undefined);
+  if (!text) {
+    return markFailed("The event is not a reply");
+  }
+  // Compat: main's message for the event, once all its rows settle.
+  const writeSettled = async (createdAtMs: number) => {
+    if (noticeText === undefined) {
+      await compat__writeReplySettled(
+        { executor, state },
+        {
+          botName,
+          conversationId,
+          turnId: row.turnId,
+          eventSeq: row.eventSeq,
+          text,
+          createdAtMs,
+        },
+      );
+    }
+  };
+  let result: Awaited<ReturnType<Delivery["send"]>>;
+  try {
+    result = await delivery.send({
+      conversationId,
+      destination,
+      text,
+      // A notice carries no cards.
+      ...(noticeText === undefined
+        ? { replyEventSeq: row.eventSeq }
+        : undefined),
+    });
+  } catch (error) {
+    const attempts = row.attempts + 1;
+    if (
+      error instanceof DeliveryRetryableError &&
+      attempts < MAX_DELIVERY_ATTEMPTS
+    ) {
+      const delayMs = retryDelayMs(error, attempts);
+      await db
+        .update(juniorTurnOutbox)
+        .set({
+          attempts,
+          nextAttemptAt: sql`now() + make_interval(secs => ${delayMs / 1000})`,
+          updatedAt: new Date(),
+        })
+        .where(eq(juniorTurnOutbox.id, row.id));
+      return {
+        kind: "later",
+        delayMs,
+        idempotencyKey: retryKey(row.id, attempts),
+      };
+    }
+    logException(error, "turn.delivery.failed", {
+      "gen_ai.conversation.id": conversationId,
+    });
+    await db
+      .update(juniorTurnOutbox)
+      .set({
+        state: "failed",
+        attempts,
+        nextAttemptAt: null,
+        error: error instanceof Error ? error.message : String(error),
+        updatedAt: new Date(),
+      })
+      .where(eq(juniorTurnOutbox.id, row.id));
+    await writeSettled(Date.now());
+    return { kind: "settled", turnId: row.turnId };
+  }
+  // A failed write after the send is not a failed send, so it is not caught.
+  const now = new Date();
+  await db
+    .update(juniorTurnOutbox)
+    .set({
+      state: "sent",
+      nextAttemptAt: null,
+      sentAt: now,
+      updatedAt: now,
+      providerMessageId: result.providerMessageId ?? null,
+    })
+    .where(eq(juniorTurnOutbox.id, row.id));
+  if (result.providerConversationId) {
+    await compat__bindReplyThread(
+      { executor },
+      {
+        conversationId,
+        destination,
+        providerConversationId: result.providerConversationId,
+      },
+    );
+  }
+  await writeSettled(now.getTime());
+  return { kind: "settled", turnId: row.turnId };
+}
+
+// A row bound for another Conversation's inbox is written in this
+// transaction, so it cannot fail halfway: it has no retry.
+async function sendToConversation(
+  app: DeliveryApp,
+  { executor }: Pick<HostEngineContext, "executor">,
+  row: { id: string; conversationId: string; eventSeq: number; turnId: string },
+): Promise<NextRow> {
+  const db = executor.db();
+  const [event] = await db
+    .select({
+      type: juniorConversationEvents.type,
+      payload: juniorConversationEvents.payload,
+    })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, row.conversationId),
+        eq(juniorConversationEvents.seq, row.eventSeq),
+      ),
+    );
+  const result = event
+    ? await deliverToConversation(app, {
+        conversationId: row.conversationId,
+        turnId: row.turnId,
+        event: { ...event.payload, type: event.type },
+      })
+    : ({ state: "failed", error: "The event is not an agent update" } as const);
+  const now = new Date();
+  await db
+    .update(juniorTurnOutbox)
+    .set({
+      state: result.state,
+      nextAttemptAt: null,
+      updatedAt: now,
+      ...(result.state === "sent" ? { sentAt: now } : undefined),
+      ...(result.state === "failed" ? { error: result.error } : undefined),
+    })
+    .where(eq(juniorTurnOutbox.id, row.id));
+  return {
+    kind: "settled",
+    turnId: row.turnId,
+    ...(result.state === "sent" ? { wake: result.wake } : undefined),
+  };
+}
+
+/**
+ * The wait before the next try of a retryable send. The cap keeps a row that
+ * waits for its retry well inside the sweep's stale window.
+ */
+function retryDelayMs(error: DeliveryRetryableError, attempts: number): number {
+  return Math.min(
+    error.retryAfterMs ?? RETRY_BASE_DELAY_MS * 2 ** (attempts - 1),
+    RETRY_MAX_DELAY_MS,
+  );
+}

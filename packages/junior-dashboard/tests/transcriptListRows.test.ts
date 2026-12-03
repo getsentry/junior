@@ -8,7 +8,6 @@ import {
   UNREAD_MARKER_KEY,
 } from "../src/client/conversations/transcriptListRows";
 import type { RenderedTranscriptEntry } from "../src/client/conversations/transcriptRenderModel";
-import { routineEventEntryKeys } from "../src/client/conversations/TranscriptActivityGroup";
 
 function entryRow(seq: number): TranscriptListRow {
   const key = `entry-${seq}`;
@@ -212,11 +211,11 @@ describe("transcriptListRows", () => {
       entries: [
         messageEntry(1, "user"),
         toolEntry(2),
-        toolEntry(3, "addInboxItem"),
+        toolEntry(3, "askUserQuestion"),
         toolEntry(4),
         messageEntry(5),
         messageEntry(6, "user"),
-        toolEntry(7, "addInboxItem"),
+        toolEntry(7, "askUserQuestion"),
       ],
       keyPrefix: "c",
       knownActivityKeys: new Map(),
@@ -238,14 +237,14 @@ describe("transcriptListRows", () => {
     const rows = transcriptListRows({
       entries: [
         messageEntry(1, "user"),
-        toolEntry(2, "addInboxItem", "item-a"),
-        toolEntry(3, "addInboxItem", "item-a"),
+        toolEntry(2, "askUserQuestion", "item-a"),
+        toolEntry(3, "askUserQuestion", "item-a"),
         messageEntry(4),
         messageEntry(5, "user"),
-        toolEntry(6, "addInboxItem", "item-b"),
+        toolEntry(6, "askUserQuestion", "item-b"),
         messageEntry(7),
         messageEntry(8, "user"),
-        toolEntry(9, "addInboxItem", "item-b"),
+        toolEntry(9, "askUserQuestion", "item-b"),
       ],
       keyPrefix: "c",
       knownActivityKeys: new Map(),
@@ -267,7 +266,7 @@ describe("transcriptListRows", () => {
       entries: [
         messageEntry(1, "user"),
         messageEntry(2),
-        toolEntry(3, "addInboxItem"),
+        toolEntry(3, "askUserQuestion"),
       ],
       keyPrefix: "c",
       knownActivityKeys: new Map(),
@@ -321,18 +320,16 @@ describe("transcriptListRows", () => {
     ]);
   });
 
-  it("folds routine Watch Events and keeps the latest one that needs a person", () => {
+  it("folds every Event message into activity, including ones that need a person or get a reply", () => {
     const rows = transcriptListRows({
       entries: [
         messageEntry(1, "user"),
         messageEntry(2),
-        watchEventEntry(3, "plan", "done"),
-        watchEventEntry(4, "plan", "waiting"),
-        watchEventEntry(5, "pr"),
-        watchEventEntry(6, "plan", "done"),
+        watchEventEntry(3, "plan", "waiting"),
+        watchEventEntry(4, "pr"),
+        toolEntry(5),
+        messageEntry(6),
         watchEventEntry(7, "investigate", "failed"),
-        watchEventEntry(8, "plan", "waiting"),
-        messageEntry(9),
       ],
       keyPrefix: "c",
       knownActivityKeys: new Map(),
@@ -341,83 +338,17 @@ describe("transcriptListRows", () => {
     expect(rowSummary(rows)).toEqual([
       { keys: ["1:message:0"], kind: "entry", seq: 1 },
       { keys: ["2:message:0"], kind: "entry", seq: 2 },
-      // A later update settles the first "needs you".
       {
-        keys: ["3:message:0", "4:message:0", "5:message:0", "6:message:0"],
+        keys: ["3:message:0", "4:message:0", "5:tool:0"],
         kind: "activity",
-        seq: 6,
+        seq: 5,
       },
-      { keys: ["7:message:0"], kind: "entry", seq: 7 },
-      { keys: ["8:message:0"], kind: "entry", seq: 8 },
-      { keys: ["9:message:0"], kind: "entry", seq: 9 },
+      { keys: ["6:message:0"], kind: "entry", seq: 6 },
+      { keys: ["7:message:0"], kind: "activity", seq: 7 },
     ]);
   });
 
-  it("keeps the Watch Event that a reply answers", () => {
-    const quietReply = messageEntry(7);
-    if (quietReply.kind === "message") quietReply.message.quiet = true;
-    const rows = transcriptListRows({
-      entries: [
-        watchEventEntry(1, "pr"),
-        watchEventEntry(2, "pr"),
-        toolEntry(3),
-        messageEntry(4),
-        watchEventEntry(5, "pr"),
-        toolEntry(6),
-        quietReply,
-      ],
-      keyPrefix: "c",
-      knownActivityKeys: new Map(),
-    });
-
-    expect(rowSummary(rows)).toEqual([
-      { keys: ["1:message:0"], kind: "activity", seq: 1 },
-      { keys: ["2:message:0"], kind: "entry", seq: 2 },
-      { keys: ["3:tool:0"], kind: "activity", seq: 3 },
-      { keys: ["4:message:0"], kind: "entry", seq: 4 },
-      // A quiet reply answers nothing a reader needs.
-      {
-        keys: ["5:message:0", "6:tool:0", "7:message:0"],
-        kind: "activity",
-        seq: 7,
-      },
-    ]);
-  });
-
-  it("keeps the answered Watch Event when another Turn input comes between", () => {
-    const result = messageEntry(2, "user");
-    if (result.kind === "message")
-      result.message.eventType = "agent_invocation.result";
-    const keys = routineEventEntryKeys([
-      watchEventEntry(1, "pr"),
-      result,
-      messageEntry(3),
-    ]);
-
-    expect(keys.has("1:message:0")).toBe(false);
-  });
-
-  it("keeps a Watch Event that needs a person when its Turn got no reply", () => {
-    const entries = [
-      watchEventEntry(1, "pr"),
-      watchEventEntry(2, "plan", "waiting"),
-    ];
-    for (const entry of entries) {
-      if (entry.kind === "message") entry.message.noReply = true;
-    }
-    const rows = transcriptListRows({
-      entries,
-      keyPrefix: "c",
-      knownActivityKeys: new Map(),
-    });
-
-    expect(rowSummary(rows)).toEqual([
-      { keys: ["1:message:0"], kind: "activity", seq: 1 },
-      { keys: ["2:message:0"], kind: "entry", seq: 2 },
-    ]);
-  });
-
-  it("keeps the Tasks of a Turn under its reply when a routine Event follows", () => {
+  it("keeps the Tasks of a Turn under its reply when an Event follows", () => {
     const rows = transcriptListRows({
       entries: [
         messageEntry(1, "user"),

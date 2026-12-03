@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { CONVERSATION_ID } from "../fixtures/conversation-work";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /**
  * Contract test for the transport substituted by durable-queue integration tests.
@@ -11,9 +14,9 @@ describe("conversation queue transport", () => {
   it("sends a signed wake with delay and idempotency", async () => {
     process.env["JUNIOR_SECRET"] = "conversation-work-secret";
     const send = vi.fn(async () => ({ messageId: "msg_123" }));
-    const queue = createVercelConversationWorkQueue({
+    const queue = createVercelConversationWorkQueue(testApp(), {
       topic: "junior_test_work",
-      client: { send },
+      client: { messagingSystem: "vercel_queue", send },
     });
 
     await expect(

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { ATTACHMENT_DIR } from "@/chat/sandbox/paths";
 import path from "node:path";
 import * as z from "zod";
@@ -8,7 +9,7 @@ import {
 } from "@/chat/attachments/download";
 import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { readLiveAttachment } from "@/chat/attachments/store";
+import { readAccessibleAttachment } from "@/chat/attachments/access";
 import { attachmentIdParam } from "@/chat/attachments/tool-params";
 import {
   transcribeFromUrl,
@@ -114,16 +115,19 @@ function leadingLines(
  *
  * @runBuilt transcribeAudio
  */
-export function createTranscribeAudioTool(args: {
-  conversationId: string;
-  db: JuniorSqlDatabase;
-  modelCost: ConversationModelCost;
-  modelId: string;
-  /** Downloads a file that Junior recorded without storing it yet. */
-  readAttachmentSource?: ReadAttachmentSource;
-  storage: SignedDownloadStorage;
-  workspace: Pick<SandboxWorkspace, "writeFiles">;
-}) {
+export function createTranscribeAudioTool(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    db: JuniorSqlDatabase;
+    modelCost: ConversationModelCost;
+    modelId: string;
+    /** Downloads a file that Junior recorded without storing it yet. */
+    readAttachmentSource?: ReadAttachmentSource;
+    storage: SignedDownloadStorage;
+    workspace: Pick<SandboxWorkspace, "writeFiles">;
+  },
+) {
   return zodTool({
     exposure: "deferred",
     source: AUDIO_TOOL_SOURCE,
@@ -142,14 +146,14 @@ export function createTranscribeAudioTool(args: {
     }),
     outputSchema: transcribeAudioOutputSchema,
     execute: async ({ attachment_id }, { signal }) => {
-      const attachment = await readLiveAttachment({
+      const attachment = await readAccessibleAttachment({
         attachmentId: attachment_id,
         conversationId: args.conversationId,
         db: args.db,
       });
       if (!attachment || attachment.storageProvider !== args.storage.provider) {
         throw new ToolInputError(
-          "Attachment not found in this conversation. Use an attachment_id from the attachment context or a Slack read result.",
+          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
         );
       }
       if (!mayHaveAudio(attachment.contentType)) {
@@ -172,7 +176,7 @@ export function createTranscribeAudioTool(args: {
         expiresAtMs: Date.now() + DOWNLOAD_URL_TTL_MS,
         key: storageKey,
       });
-      const transcript = await transcribeFromUrl({
+      const transcript = await transcribeFromUrl(app, {
         cost: args.modelCost,
         modelId: args.modelId,
         operation: "transcription",

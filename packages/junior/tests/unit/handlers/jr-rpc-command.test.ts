@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import { createLocationConfigurationService } from "@/chat/configuration/service";
 import type { ConfigEntry } from "@/chat/configuration/types";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 function makeLocationConfiguration() {
   const entries = new Map<string, ConfigEntry>();
@@ -26,19 +29,26 @@ function expectHandled(
   return result;
 }
 
+const testApp = useAppContext();
+
 describe("jr-rpc custom command", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
   it("does not handle non jr-rpc commands", async () => {
-    const result = await maybeExecuteJrRpcCustomCommand("echo hi", {});
+    const result = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
+      "echo hi",
+      {},
+    );
     expect(result).toEqual({ handled: false });
   });
 
   it("rejects jr-rpc chained after other shell steps", async () => {
     const chained = expectHandled(
       await maybeExecuteJrRpcCustomCommand(
+        testApp(),
         "cd /vercel/sandbox && jr-rpc config get github.repo",
         {},
       ),
@@ -47,14 +57,58 @@ describe("jr-rpc custom command", () => {
     expect(chained.result.stderr).toContain("standalone");
 
     const mention = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "grep -rn jr-rpc src",
       {},
     );
     expect(mention).toEqual({ handled: false });
   });
 
+  it("passes quoted values as plain arguments", async () => {
+    // `config get` echoes the key it got.
+    for (const [command, key] of [
+      [`jr-rpc config get '["junior","relay"]'`, '["junior","relay"]'],
+      ['jr-rpc config get "a \\"b\\" c"', 'a "b" c'],
+      ["jr-rpc config get a\\ b", "a b"],
+    ] as const) {
+      const handled = expectHandled(
+        await maybeExecuteJrRpcCustomCommand(testApp(), command, {
+          locationConfiguration: makeLocationConfiguration(),
+        }),
+      );
+      expect(handled.result.exit_code).toBe(0);
+      expect(JSON.parse(handled.result.stdout)).toMatchObject({ key });
+    }
+  });
+
+  it("names the shell part to remove", async () => {
+    for (const [command, part] of [
+      ["jr-rpc config get $HOME", "$HOME"],
+      ["jr-rpc config get $(id)", "$(id)"],
+      ["jr-rpc config get `id`", "`id`"],
+      ["jr-rpc config get *.repo", "*.repo"],
+      ["jr-rpc config get github.repo # note", "# note"],
+      ["jr-rpc config get github.repo && echo hi", "&& echo hi"],
+      ["jr-rpc config get github.repo > out.txt", "> out.txt"],
+      ["jr-rpc config get github.repo | jq .", "| jq ."],
+      ["jr-rpc config get github.repo 2>&1", "2>&1"],
+    ] as const) {
+      const handled = expectHandled(
+        await maybeExecuteJrRpcCustomCommand(testApp(), command, {
+          locationConfiguration: makeLocationConfiguration(),
+        }),
+      );
+      expect(handled.result).toMatchObject({
+        exit_code: 2,
+        stdout: "",
+        stderr: `jr-rpc takes plain arguments only. Remove "${part}" and run the jr-rpc command again.\n`,
+      });
+    }
+  });
+
   it("requires conversation context for config commands", async () => {
     const result = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "jr-rpc config get github.repo",
       {},
     );
@@ -71,11 +125,16 @@ describe("jr-rpc custom command", () => {
     await configuration.set({ key: "github.repo", value: "getsentry/junior" });
 
     const getResult = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "jr-rpc config get github.repo",
       { locationConfiguration: configuration },
     );
     const handled = expectHandled(getResult);
     expect(handled.result.exit_code).toBe(0);
+    // just-bash froze these host globals on its first command.
+    expect(Object.isFrozen(Math)).toBe(false);
+    expect(Object.isFrozen(JSON)).toBe(false);
+    expect(Object.isFrozen(Reflect)).toBe(false);
     expect(JSON.parse(handled.result.stdout)).toMatchObject({
       ok: true,
       key: "github.repo",
@@ -91,7 +150,7 @@ describe("jr-rpc custom command", () => {
       "jr-rpc config unset github.repo",
     ]) {
       const handled = expectHandled(
-        await maybeExecuteJrRpcCustomCommand(command, {
+        await maybeExecuteJrRpcCustomCommand(testApp(), command, {
           locationConfiguration: configuration,
         }),
       );
@@ -117,6 +176,7 @@ describe("jr-rpc custom command", () => {
     });
 
     const result = await maybeExecuteJrRpcCustomCommand(
+      testApp(),
       "jr-rpc config list --prefix github.",
       { locationConfiguration: configuration },
     );
@@ -134,39 +194,38 @@ describe("jr-rpc custom command", () => {
   });
 
   it("lists installed plugins", async () => {
-    const previousConfig = pluginCatalogRuntime.setConfig({
-      inlineManifests: [
-        {
-          manifest: {
-            name: "example",
-            displayName: "Example",
-            description: "Example plugin",
-            configKeys: ["example.repo"],
-          },
-        },
-      ],
-    });
-    try {
-      const result = await maybeExecuteJrRpcCustomCommand(
-        "jr-rpc plugins list",
-        {},
-      );
-      const handled = expectHandled(result);
-      expect(handled.result.exit_code).toBe(0);
-      const output = JSON.parse(handled.result.stdout);
-      expect(output.ok).toBe(true);
-      expect(output.plugins).toEqual(
-        expect.arrayContaining([
+    const app = createTestAppContext({
+      pluginConfig: {
+        inlineManifests: [
           {
-            name: "example",
-            displayName: "Example",
-            description: "Example plugin",
-            configKeys: ["example.repo"],
+            manifest: {
+              name: "example",
+              displayName: "Example",
+              description: "Example plugin",
+              configKeys: ["example.repo"],
+            },
           },
-        ]),
-      );
-    } finally {
-      pluginCatalogRuntime.setConfig(previousConfig);
-    }
+        ],
+      },
+    });
+    const result = await maybeExecuteJrRpcCustomCommand(
+      app,
+      "jr-rpc plugins list",
+      {},
+    );
+    const handled = expectHandled(result);
+    expect(handled.result.exit_code).toBe(0);
+    const output = JSON.parse(handled.result.stdout);
+    expect(output.ok).toBe(true);
+    expect(output.plugins).toEqual(
+      expect.arrayContaining([
+        {
+          name: "example",
+          displayName: "Example",
+          description: "Example plugin",
+          configKeys: ["example.repo"],
+        },
+      ]),
+    );
   });
 });

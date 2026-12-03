@@ -2,9 +2,8 @@
 
 An agent starts other agents to do work for it: a Task for work that it
 delegates, or a Thread for one work item that people own, message, and
-steer. A Lead starts the work of its Space the same way. Each agent is a
-Conversation, and every kind uses one set of tools, one update, and one
-end-of-Turn contract. A person can see and steer each agent.
+steer. Each agent is a Conversation, and every kind uses one set of tools,
+one update, and one end-of-Turn contract. A person can see and steer each agent.
 
 ## Jobs
 
@@ -29,6 +28,11 @@ end-of-Turn contract. A person can see and steer each agent.
 
 **Teams and tools**
 
+- `writes-stay-here` An agent delegates reading, not writing. A Task
+  researches, investigates, or reviews, and returns what it found. The
+  agent that owns the work makes its changes, such as code changes and pull
+  requests, so one agent holds the decisions behind each change. A child
+  makes changes only when people want to steer that work as its own Thread.
 - `team` A team is an agent and its child agents. A team sets who manages
   an agent, not who can read it. Visibility and access come from the root,
   as `../policies/conversation-access.md` states.
@@ -44,10 +48,9 @@ end-of-Turn contract. A person can see and steer each agent.
   person moves it into, out of, or between Spaces.
 - `any-shape` The contract does not depend on how many Spaces a person is
   in, or on which kind is the top of a person's work.
-- `limits` A parent other than a Lead has at most 8 active child agents.
+- `limits` A parent has at most 8 active child agents.
   Only `limits.maxAgentDepth` levels of child agents can start their own.
-  The children of a Lead count as roots for this limit. The default is 1, so a root's child can start children. With 0, only a root
-  can.
+  With 0, only a root can.
 
 **Authority**
 
@@ -74,27 +77,30 @@ end-of-Turn contract. A person can see and steer each agent.
   tool, because its reply goes to people in a channel. Stray text never
   posts.
 - `final-text` The final text of a Turn is part of the update that the
-  agent sends. Only a Conversation that has its own Location delivers it
-  there: a root, or a Conversation that moved into a Space. A Lead delivers
-  it to its Space. Other children show their Turns to people. Final text that was cut off,
-  such as by a length limit or an abort, is a failure, not a reply.
+  agent sends. Only a root delivers it to its Location. Children show their
+  Turns to people. Final text that was cut off, such as by a length limit or
+  an abort, is a failure, not a reply.
   `messageAgent` sends text to another agent at any time. It is not the
   reply, and it does not end the Turn.
 - `always-reports` A child agent always tells the agent that started it how
   each Turn ended: its reply, or what it is blocked on. Only a person's
-  Turn or an Automation run can end quietly.
+  Turn or an Automation run can end quietly. A person's Turn starts when a
+  person messages that agent's own Conversation. A task, a `messageAgent`
+  message, or an Event is not one, even when it carries a person's request.
 - `one-update` Every agent sends one update type, `agent.update`, when a
   Turn ends, waits on a person, is blocked, fails, or stops. Its status is
-  `done`, `waiting`, `blocked`, `failed`, or `stopped`. It holds the reply,
-  the `noReply` note, the question, the missing part, or the failure, so
-  the receiver can act with no read of history. Nothing in it depends on
-  the kind.
+  `done`, `needs_input`, `blocked`, `failed`, or `stopped`. It holds the
+  reply, the `noReply` note, the question, the missing part, or the
+  failure, so the receiver can act with no read of history. Nothing in it
+  depends on the kind.
 - `watch-is-start` An agent that starts another watches it, and a watcher
   gets the same update as the agent that started the target. Each update
   starts a Turn, unless the watch makes it quiet, and then it is a
   Conversation note.
 - `child-owns-watches` A child owns its Watch work, so the parent does not
   steer each Event.
+- `parent-resets-limit` A task or message from its parent resets a child's
+  count of automated Turns, as a person's message does for a root.
 - `no-early-done` A parent never sees a running child as done. Each result
   names the siblings that did not report yet.
 - `push-not-poll` An agent waits for updates. It does not check an agent
@@ -109,7 +115,7 @@ end-of-Turn contract. A person can see and steer each agent.
 - `asker-asks` Any agent, also a child, asks a person only with an Inbox
   item, and only for approval, access, or a decision that is the person's.
   The answer goes to the agent that asked, as the person's own input, and
-  to no other Conversation. The agent that started it gets a `waiting`
+  to no other Conversation. The agent that started it gets a `needs_input`
   update and does not ask again.
 
 **Stops**
@@ -125,26 +131,18 @@ end-of-Turn contract. A person can see and steer each agent.
 
 **Done and archive**
 
-- `child-done` A child agent is done when it delivered a completed result
-  for the latest work from its parent, and nothing in it or below it runs,
-  waits on a person, failed in its latest Turn, or has an active Watch.
-  What the agent says does not make it done. A done Thread shows under
-  Done in the Threads panel, and new work takes it out.
+- `child-done` A child agent is done when the roll-up of its tree is
+  `done`, as the `roll-up` rule in
+  [Conversation status](./conversation-status.md) states. What the agent
+  says does not make it done. A done Thread shows under Done in the Threads
+  panel, and new work takes it out.
 - `tree-auto-archive` Auto-archive treats every Conversation in a tree the
   same way. With the root's setting and grace period, it archives a done
-  child before its parent. It never archives a Lead, or a child that a
-  person messaged after its parent last gave it work.
-- `person-use` An agent cannot archive a Thread that a person messaged
-  after the agent last gave it work.
+  child before its parent.
 - `auto-restore` New work from its parent, or a new ask for a person,
   restores an auto-archived child. Only a person restores a Conversation
   that a person or an agent archived.
 - `archive-stops` Archiving a Conversation stops it and its child agents.
-
-## Open questions
-
-- Can a root Conversation be done, or only idle? A root has no task from a
-  parent, so nothing yet says when its work is complete.
 
 ## Gaps
 
@@ -162,9 +160,11 @@ end-of-Turn contract. A person can see and steer each agent.
 - `asker-asks`: an Inbox answer goes, as the person, to every Conversation
   that the item links, not only to the agent that asked.
 - `asker-asks`: when a person's Turn in a Thread adds an Inbox item, the
-  parent gets no `waiting` update. Only a watcher gets it.
+  parent gets no `needs_input` update. Only a watcher gets it.
 - `one-update`: a Turn that only Watch Events started sends no update to a
   Watch, also when it replies. Only the agent that started it gets one.
+- `one-update`: an update that waits on a person has the status `waiting`,
+  not `needs_input`.
 - `watch-is-start`: a parent cannot make the updates of its child agents
   quiet.
 - `push-not-poll`, `steering`: few agent tool results say the next step for
@@ -184,7 +184,5 @@ end-of-Turn contract. A person can see and steer each agent.
   agent stays until a person or its parent archives it.
   getsentry/junior#4409 tracks it.
 - `auto-restore`: a parent's message does not restore an archived child,
-  and an archived child does not count in its tree's state, so a child
+  and an archived child does not count in its tree's roll-up, so a child
   that needs a person can stay hidden.
-- `archive-stops`: `archiveAgent` refuses a working Thread, and the
-  dashboard archives a working Conversation and leaves it running.

@@ -8,6 +8,7 @@ import { sentryAgentMarkdown } from "@sentry/starlight-theme/agent-markdown";
 export default defineConfig({
   site: "https://junior.sentry.dev",
   redirects: {
+    "/concepts/conversation-status": "/concepts/conversations/lifecycle",
     "/extend/memory-plugin": "/operate/memory",
     "/get-started": "/start-here/quickstart",
     "/get-started/index": "/start-here/quickstart",
@@ -20,6 +21,7 @@ export default defineConfig({
     "/extend/amplitude": "/extend/amplitude-plugin",
     "/extend/cloudflare": "/extend/cloudflare-plugin",
     "/extend/datadog": "/extend/datadog-plugin",
+    "/extend/excalidraw": "/extend/excalidraw-plugin",
     "/extend/figma": "/extend/figma-plugin",
     "/extend/hex": "/extend/hex-plugin",
     "/extend/pagerduty": "/extend/pagerduty-plugin",
@@ -54,8 +56,8 @@ export default defineConfig({
         "Production docs for Junior, the Slack bot runtime for Hono and Nitro apps.",
       favicon: "/favicon.png",
       customCss: [
-        "@fontsource/caveat/500.css",
-        "@fontsource/caveat/700.css",
+        "@fontsource-variable/inter/wght.css",
+        "@fontsource-variable/outfit/wght.css",
         "./src/styles/custom.css",
       ],
       social: [
@@ -94,14 +96,32 @@ export default defineConfig({
           label: "Concepts",
           items: [
             { label: "Execution Model", link: "/concepts/execution-model/" },
-            { label: "Conversations", link: "/concepts/conversations/" },
+            {
+              label: "Conversations",
+              items: [
+                { label: "Overview", link: "/concepts/conversations/" },
+                {
+                  label: "Lifecycle",
+                  link: "/concepts/conversations/lifecycle/",
+                },
+              ],
+            },
             {
               label: "Skills & Plugins",
               link: "/concepts/skills-and-plugins/",
             },
             {
               label: "Security & Authority",
-              link: "/concepts/security-and-authority/",
+              items: [
+                {
+                  label: "Overview",
+                  link: "/concepts/security-and-authority/",
+                },
+                {
+                  label: "Guardian",
+                  link: "/concepts/security-and-authority/guardian/",
+                },
+              ],
             },
             {
               label: "Credentials & OAuth",
@@ -140,6 +160,10 @@ export default defineConfig({
               link: "/extend/cloudflare-plugin/",
             },
             { label: "Datadog Plugin", link: "/extend/datadog-plugin/" },
+            {
+              label: "Excalidraw Plugin",
+              link: "/extend/excalidraw-plugin/",
+            },
             { label: "Figma Plugin", link: "/extend/figma-plugin/" },
             { label: "TTS Plugin", link: "/extend/tts-plugin/" },
             { label: "GitHub Plugin", link: "/extend/github-plugin/" },
@@ -230,7 +254,28 @@ export default defineConfig({
           ],
         },
       ],
-      plugins: [sentryStarlightTheme(), sentryAgentMarkdown()],
+      // The shared theme is dark only. Junior's Product style has light and
+      // dark, so keep the theme picker and add a light code theme.
+      expressiveCode: {
+        themes: [monochromeCodeTheme, "github-light"],
+        useStarlightDarkModeSwitch: true,
+        styleOverrides: {
+          codeBackground: "var(--ve-code-bg)",
+          codeForeground: "var(--ve-text)",
+          focusBorder: "var(--jr-accent)",
+          frames: {
+            editorActiveTabBackground: "var(--ve-code-bg)",
+            editorBackground: "var(--ve-code-bg)",
+            editorTabBarBackground: "var(--ve-code-bg)",
+            terminalBackground: "var(--ve-code-bg)",
+            terminalTitlebarBackground: "var(--ve-code-bg)",
+          },
+        },
+      },
+      plugins: [
+        sentryStarlightTheme({ hideThemeSelect: false }),
+        sentryAgentMarkdown(),
+      ],
     }),
     // Starlight adds mdx({ optimize: true }). With Astro's Satteri MDX
     // pipeline, that renders Expressive Code's inline <style> as an empty

@@ -1,0 +1,72 @@
+---
+/**
+ * A Conversation status with the indicator that the dashboard shows for it.
+ * Statuses that the dashboard shows nothing for get no indicator here.
+ */
+import type { ConversationStatus } from "./types.ts";
+
+interface Props {
+  status: ConversationStatus;
+}
+
+const { status } = Astro.props;
+const shown = status === "needs_input" || status === "failed" || status === "working";
+---
+
+<span class="jr-status">
+  {shown && <span class={`jr-status__dot jr-status__dot--${status}`} aria-hidden="true" />}
+  <code>{status}</code>
+</span>
+
+<style>
+  .jr-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+  }
+
+  /* Inline-code styling, also where the badge sits outside Markdown. */
+  .jr-status code {
+    padding: 0.1em 0.35em;
+    font-size: 0.85em;
+    background: var(--sl-color-bg-inline-code);
+    border-radius: 4px;
+  }
+
+  .jr-status__dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  /* The dashboard's indicator: small solid dots, and a ring for working. */
+  .jr-status__dot--needs_input {
+    background: var(--jr-status-needs-input);
+  }
+
+  .jr-status__dot--failed {
+    background: var(--jr-status-failed);
+  }
+
+  .jr-status__dot--working {
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid var(--ve-text-secondary);
+    animation: jr-status-pulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes jr-status-pulse {
+    50% {
+      transform: scale(1.3);
+      opacity: 0.55;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .jr-status__dot--working {
+      animation: none;
+    }
+  }
+</style>

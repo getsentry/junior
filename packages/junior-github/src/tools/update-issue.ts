@@ -1,5 +1,4 @@
-import { githubObjectFacts } from "../object-facts.js";
-import { githubObjectAnnotation } from "../annotations.js";
+import { githubAnnotatedObject } from "../annotations.js";
 import {
   type Actor,
   type PluginWorkOwner,
@@ -14,6 +13,7 @@ import {
   type PluginToolOutput,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
+import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import { watchGitHubIssue } from "../events/issue.js";
 import {
@@ -95,6 +95,7 @@ const providerIssueSchema = z.object({
     .transform((assignees) => assignees?.map(({ login }) => login) ?? []),
   body: z.string().nullable().optional().default(null),
   html_url: z.string(),
+  id: z.number().optional(),
   number: z.number(),
   state: z.string(),
   title: z.string(),
@@ -119,6 +120,7 @@ export const gitHubUpdateIssueTool = definePluginTool({
   description:
     "Update an existing GitHub issue's title, body, or open/closed state, or assign it to the requester. Use this instead of raw GitHub API calls when changing issue metadata.",
   inputSchema,
+  guardian: (input, ctx) => repositoryCall(input.repo, ctx, input.issue),
   outputSchema,
   async execute(
     input,
@@ -237,15 +239,20 @@ export const gitHubUpdateIssueTool = definePluginTool({
     });
     return {
       objectAnnotations: [
-        githubObjectAnnotation({
-          ...githubObjectFacts("task", parsed),
-          repo: repo.ref,
-          number: providerResult.number,
-          title: providerResult.title,
-          url: providerResult.html_url,
-          objectType: "task",
-          status: providerResult.state,
-        }),
+        {
+          action: "changed",
+          ...githubAnnotatedObject({
+            repo: repo.ref,
+            number: providerResult.number,
+            id:
+              providerResult.id === undefined
+                ? undefined
+                : String(providerResult.id),
+            title: providerResult.title,
+            url: providerResult.html_url,
+            objectType: "task",
+          }),
+        },
       ],
       target: "updateIssue",
       assignees: providerResult.assignees,

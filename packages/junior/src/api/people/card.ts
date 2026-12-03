@@ -1,10 +1,11 @@
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
+import type { StateAdapter } from "chat";
 import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDashboardPersonLink } from "@/chat/dashboard-link";
-import { conversationStatusSql } from "@/chat/conversations/sql/status";
-import { getDb } from "@/chat/db";
-import { getStateAdapter } from "@/chat/state/adapter";
+import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
 import { createCache } from "@/chat/state/cache";
 import {
   juniorConversationMetrics,
@@ -34,8 +35,8 @@ const CARD_TTL_MS = 60_000;
 
 // One row per Turn of a verified person since `since`, with its root
 // Conversation. Every Run has one `duration_ms` row.
-function personCardTurns(email: string, since: Date) {
-  return getDb()
+function personCardTurns(db: JuniorDatabase, email: string, since: Date) {
+  return db
     .select({
       occurredAt: juniorConversationMetrics.occurredAt,
       rootConversationId: sql<string>`coalesce(
@@ -67,12 +68,17 @@ function personCardTurns(email: string, since: Date) {
 }
 
 async function readPersonActivity(
+  db: JuniorDatabase,
   email: string,
   viewer: User,
   nowMs: number,
 ): Promise<PersonCardReport["activity"]> {
-  const turns = personCardTurns(email, new Date(nowMs - RECENT_DAYS * DAY_MS));
-  const lastTurns = getDb()
+  const turns = personCardTurns(
+    db,
+    email,
+    new Date(nowMs - RECENT_DAYS * DAY_MS),
+  );
+  const lastTurns = db
     .select({
       lastTurnAt: sql<Date>`max(${turns.occurredAt})`.as("card_last_turn_at"),
       rootConversationId: turns.rootConversationId,
@@ -80,7 +86,7 @@ async function readPersonActivity(
     .from(turns)
     .groupBy(turns.rootConversationId)
     .as("person_card_roots");
-  const recentRows = await getDb()
+  const recentRows = await db
     .select({
       archivedAt: juniorConversations.archivedAt,
       channelName: juniorConversations.channelName,
@@ -96,7 +102,7 @@ async function readPersonActivity(
       ),
       parentConversationId: juniorConversations.parentConversationId,
       source: juniorConversations.source,
-      status: conversationStatusSql(juniorConversations),
+      status: conversationStatusColumn(juniorConversations),
       stoppedAt: juniorConversations.stoppedAt,
       title: juniorConversations.title,
       updatedAt: juniorConversations.updatedAt,
@@ -115,7 +121,7 @@ async function readPersonActivity(
   // The card names only Conversations that the viewer may read: public
   // ones, and private ones that they take part in.
   const access = await readConversationAccessFromSql(
-    getDb(),
+    db,
     recentRows.map((row) => row.conversationId),
     viewer,
   );
@@ -160,6 +166,9 @@ async function readPersonActivity(
  * person again reads nothing.
  */
 export async function readPersonCard(
+  app: Pick<AppContext, "config" | "plugins" | "state">,
+  db: JuniorDatabase,
+  state: StateAdapter,
   email: string,
   viewer: User,
 ): Promise<PersonCardReport> {
@@ -170,26 +179,23 @@ export async function readPersonCard(
       mergedChanges: [],
     };
   }
-  const link = getDashboardPersonLink(normalizedEmail);
+  const link = getDashboardPersonLink(app, normalizedEmail);
   const key = `${viewer.id}:${createHash("sha256").update(normalizedEmail).digest("hex")}`;
-  return createCache(getStateAdapter(), "person-cards").getOrLoad(
-    key,
-    async () => {
-      const [card, activity, mergedChanges] = await Promise.all([
-        link ? resolvePersonLink(new URL(link)) : undefined,
-        readPersonActivity(normalizedEmail, viewer, Date.now()),
-        // The People profile lists the same code changes to every viewer.
-        readPersonMergedChanges({
-          email: normalizedEmail,
-          limit: PERSON_CARD_RECENT_LIMIT,
-        }),
-      ]);
-      const value: PersonCardReport = {
-        activity,
-        ...(card ? { card: { ...card, plugin: "junior" } } : undefined),
-        mergedChanges,
-      };
-      return { ttlMs: CARD_TTL_MS, value };
-    },
-  );
+  return createCache(state, "person-cards").getOrLoad(key, async () => {
+    const [card, activity, mergedChanges] = await Promise.all([
+      link ? resolvePersonLink(app, db, new URL(link)) : undefined,
+      readPersonActivity(db, normalizedEmail, viewer, Date.now()),
+      // The People profile lists the same code changes to every viewer.
+      readPersonMergedChanges(app, db, {
+        email: normalizedEmail,
+        limit: PERSON_CARD_RECENT_LIMIT,
+      }),
+    ]);
+    const value: PersonCardReport = {
+      activity,
+      ...(card ? { card: { ...card, plugin: "junior" } } : undefined),
+      mergedChanges,
+    };
+    return { ttlMs: CARD_TTL_MS, value };
+  });
 }

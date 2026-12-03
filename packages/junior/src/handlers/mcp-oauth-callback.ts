@@ -6,7 +6,7 @@
  * Slack callbacks save authorization readiness and wake the conversation
  * worker. Only that worker can change agent history or resume the Turn.
  */
-import { getStateAdapter } from "@/chat/state/adapter";
+import type { AppContext } from "@/app/context-types";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 
@@ -29,7 +29,6 @@ import {
   recordAuthenticationLinked,
   recordAuthorizationCompleted,
 } from "@/chat/conversations/projection";
-import { botConfig } from "@/chat/config";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 
@@ -44,6 +43,11 @@ import type { WaitUntilFn } from "@/handlers/types";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import {
+  readSignInAttempt,
+  resumeSignInTurn,
+} from "@/turn-steps/auth-callback";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 function callbackPages(botName: string) {
   return {
@@ -86,8 +90,12 @@ function callbackPages(botName: string) {
 }
 
 interface McpOAuthCallbackOptions {
+  /** The bot's `userName`, which brands the callback page. */
+  botName: string;
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;
+  /** Continues a core Turn that waits on the sign-in. */
+  engineCtx?: HostEngineContext;
 }
 
 class McpOAuthAttemptExpiredError extends Error {
@@ -98,10 +106,10 @@ class McpOAuthAttemptExpiredError extends Error {
 }
 
 function htmlResponse(
+  botName: string,
   kind: keyof ReturnType<typeof callbackPages>,
   options?: { local?: boolean },
 ): Response {
-  const botName = botConfig.userName;
   const pages = callbackPages(botName);
   const page =
     kind === "success" && options?.local
@@ -115,20 +123,25 @@ function htmlResponse(
       ? `You can close this tab and return to ${botName}.`
       : undefined;
   return htmlCallbackResponse(page.title, page.message, page.status, {
+    botName,
     footerMessage,
   });
 }
 
 /** Queue the exact MCP authorization attempt without changing thread state. */
-async function wakeAuthorizedMcpTurn(args: {
-  authSession: McpAuthSessionState;
-  provider: string;
-  queue?: ConversationWorkQueue | undefined;
-}): Promise<void> {
+async function wakeAuthorizedMcpTurn(
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  args: {
+    authSession: McpAuthSessionState;
+    provider: string;
+    queue?: ConversationWorkQueue | undefined;
+  },
+): Promise<void> {
   const { authSession, provider } = args;
   if (!authSession.destination) return;
 
   await wakeAuthorizedTurn(
+    app,
     {
       conversationId: authSession.conversationId,
       destination: authSession.destination,
@@ -159,15 +172,29 @@ async function wakeAuthorizedMcpTurn(args: {
 type McpAuthorizationAttempt = "waiting" | "ended" | "expired";
 
 async function readMcpAuthorizationAttempt(
+  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
+  engineCtx: HostEngineContext | undefined,
 ): Promise<McpAuthorizationAttempt> {
+  if (authSession.coreTurn) {
+    return await readSignInAttempt(
+      coreEngineContext(engineCtx),
+      authSession.coreTurn,
+      {
+        kind: "mcp",
+        provider,
+        userId: authSession.userId,
+        authSessionId: authSession.authSessionId,
+      },
+    );
+  }
   const conversationId = mcpConversationId(authSession);
   if (!conversationId) {
     return "expired";
   }
 
-  const currentState = await getPersistedThreadState(conversationId);
+  const currentState = await getPersistedThreadState(app, conversationId);
   const conversation = coerceThreadConversationState(currentState);
   const pendingAuth = getConversationPendingAuth({
     conversation,
@@ -184,9 +211,23 @@ async function readMcpAuthorizationAttempt(
     : "expired";
 }
 
+function coreEngineContext(
+  engineCtx: HostEngineContext | undefined,
+): HostEngineContext {
+  if (!engineCtx) {
+    throw new Error(
+      "The MCP OAuth callback of a core Turn's sign-in needs an engine context.",
+    );
+  }
+  return engineCtx;
+}
+
 function mcpConversationId(
   authSession: McpAuthSessionState,
 ): string | undefined {
+  if (authSession.coreTurn) {
+    return authSession.coreTurn.conversationId;
+  }
   if (
     authSession.destination?.platform === "local" ||
     authSession.source?.kind === "web"
@@ -201,16 +242,18 @@ function mcpConversationId(
 
 /** Commit one shared credential mutation only while no newer attempt replaced this one. */
 async function runCurrentMcpCredentialMutation<T>(
+  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
   mutation: () => Promise<T>,
+  engineCtx: HostEngineContext | undefined,
 ): Promise<T> {
   const conversationId = mcpConversationId(authSession);
   if (!conversationId) {
     throw new McpOAuthAttemptExpiredError();
   }
 
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   const lock = await acquireActiveLock(stateAdapter, conversationId);
   if (!lock) {
@@ -220,7 +263,12 @@ async function runCurrentMcpCredentialMutation<T>(
   }
   try {
     if (
-      (await readMcpAuthorizationAttempt(authSession, provider)) === "expired"
+      (await readMcpAuthorizationAttempt(
+        app,
+        authSession,
+        provider,
+        engineCtx,
+      )) === "expired"
     ) {
       throw new McpOAuthAttemptExpiredError();
     }
@@ -232,12 +280,16 @@ async function runCurrentMcpCredentialMutation<T>(
 
 /** Exchange MCP credentials and queue the authorized Turn before reporting success. */
 export async function GET(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "queue" | "sql" | "state" | "stores"
+  >,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
   options: McpOAuthCallbackOptions,
 ): Promise<Response> {
-  const localRelay = await relayLocalOAuthCallback(request);
+  const localRelay = await relayLocalOAuthCallback(app, request);
   if (localRelay) {
     return localRelay;
   }
@@ -247,20 +299,22 @@ export async function GET(
   const error = url.searchParams.get("error")?.trim();
 
   if (!state) {
-    return htmlResponse("missing_state");
+    return htmlResponse(options.botName, "missing_state");
   }
   if (error) {
     // Provider denied or failed auth. Clear client/discovery only while this
     // attempt still owns the conversation lock, matching success-path writes.
     try {
-      const pendingSession = await getMcpAuthSession(state);
+      const pendingSession = await getMcpAuthSession(app, state);
       if (pendingSession && pendingSession.provider === provider) {
         try {
           await runCurrentMcpCredentialMutation(
+            app,
             pendingSession,
             provider,
             async () => {
               const credentials = await getMcpStoredOAuthCredentials(
+                app,
                 pendingSession.userId,
                 provider,
               );
@@ -274,11 +328,13 @@ export async function GET(
                 ? { tokens: credentials.tokens }
                 : {};
               await putMcpStoredOAuthCredentials(
+                app,
                 pendingSession.userId,
                 provider,
                 nextCredentials,
               );
             },
+            options.engineCtx,
           );
         } catch (cleanupError) {
           if (!(cleanupError instanceof McpOAuthAttemptExpiredError)) {
@@ -289,7 +345,7 @@ export async function GET(
             );
           }
         }
-        await deleteMcpAuthSession(pendingSession.authSessionId);
+        await deleteMcpAuthSession(app, pendingSession.authSessionId);
       }
     } catch (cleanupError) {
       logException(
@@ -300,44 +356,52 @@ export async function GET(
         },
       );
     }
-    return htmlResponse("provider_error");
+    return htmlResponse(options.botName, "provider_error");
   }
   if (!code) {
-    return htmlResponse("missing_code");
+    return htmlResponse(options.botName, "missing_code");
   }
 
   try {
-    const pendingSession = await getMcpAuthSession(state);
+    const pendingSession = await getMcpAuthSession(app, state);
     const attempt =
       pendingSession?.provider === provider
-        ? await readMcpAuthorizationAttempt(pendingSession, provider)
+        ? await readMcpAuthorizationAttempt(
+            app,
+            pendingSession,
+            provider,
+            options.engineCtx,
+          )
         : "expired";
     if (!pendingSession || attempt === "expired") {
       if (pendingSession) {
-        await deleteMcpAuthSession(pendingSession.authSessionId);
+        await deleteMcpAuthSession(app, pendingSession.authSessionId);
       }
-      return htmlResponse("expired");
+      return htmlResponse(options.botName, "expired");
     }
 
     const authSession = await finalizeMcpAuthorization(
+      app,
       provider,
       state,
       code,
       async (mutation) =>
         await runCurrentMcpCredentialMutation(
+          app,
           pendingSession,
           provider,
           mutation,
+          options.engineCtx,
         ),
     );
     let providerLabel: string | undefined;
     try {
-      providerLabel = formatProviderLabel(provider);
+      providerLabel = formatProviderLabel(app, provider);
     } catch {
       providerLabel = undefined;
     }
     try {
-      await recordAuthenticationLinked({
+      await recordAuthenticationLinked(app, {
         conversationId: authSession.conversationId,
         provider,
         actorId: authSession.userId,
@@ -355,29 +419,49 @@ export async function GET(
       });
     }
     try {
-      await deleteMcpAuthSession(authSession.authSessionId);
+      await deleteMcpAuthSession(app, authSession.authSessionId);
     } catch (cleanupError) {
       logException(cleanupError, "mcp.oauth_callback.session_cleanup.failed", {
         "app.credential.provider": provider,
       });
     }
 
-    if (authSession.source?.kind === "web" && authSession.destination) {
+    const { coreTurn } = authSession;
+    if (coreTurn) {
+      // As on a plugin's sign-in, the core Turns that it covers continue,
+      // and a web prompt for it clears even when its Turn ended.
+      await resumeSignInTurn(
+        app,
+        coreEngineContext(options.engineCtx),
+        coreTurn,
+        {
+          kind: "mcp",
+          provider,
+          userId: authSession.userId,
+          authSessionId: authSession.authSessionId,
+        },
+      );
+      await deleteWebAuthorization(app, {
+        actorId: authSession.userId,
+        conversationId: coreTurn.conversationId,
+      });
+    } else if (authSession.source?.kind === "web" && authSession.destination) {
       waitUntil(async () => {
         const turn = await getTurnRecord(
+          app,
           authSession.conversationId,
           authSession.sessionId,
         );
         // Always clear the dashboard prompt. A superseded/abandoned turn must
         // not leave a stale connect banner after OAuth completes late.
-        await deleteWebAuthorization({
+        await deleteWebAuthorization(app, {
           actorId: authSession.userId,
           conversationId: authSession.conversationId,
         });
         if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
           return;
         }
-        await recordAuthorizationCompleted({
+        await recordAuthorizationCompleted(app, {
           conversationId: authSession.conversationId,
           kind: "mcp",
           provider,
@@ -389,6 +473,7 @@ export async function GET(
           }),
         });
         await wakePausedTurn(
+          app,
           {
             conversationId: authSession.conversationId,
             destination: authSession.destination!,
@@ -401,7 +486,7 @@ export async function GET(
         );
       });
     } else if (authSession.destination?.platform !== "local") {
-      await wakeAuthorizedMcpTurn({
+      await wakeAuthorizedMcpTurn(app, {
         authSession,
         queue: options.conversationWorkQueue,
         provider,
@@ -409,9 +494,9 @@ export async function GET(
     }
 
     if (attempt === "ended") {
-      return htmlResponse("connected");
+      return htmlResponse(options.botName, "connected");
     }
-    return htmlResponse("success", {
+    return htmlResponse(options.botName, "success", {
       // Web roots keep a local destination for conversation-only delivery.
       // Only the CLI path should get the local-client success copy.
       local:
@@ -420,13 +505,13 @@ export async function GET(
     });
   } catch (callbackError) {
     if (callbackError instanceof McpOAuthAttemptExpiredError) {
-      await deleteMcpAuthSession(state);
-      return htmlResponse("expired");
+      await deleteMcpAuthSession(app, state);
+      return htmlResponse(options.botName, "expired");
     }
     logException(callbackError, "mcp.oauth_callback.failed", {
       "app.credential.provider": provider,
       ...getMcpProviderErrorAttributes(callbackError),
     });
-    return htmlResponse("failure");
+    return htmlResponse(options.botName, "failure");
   }
 }

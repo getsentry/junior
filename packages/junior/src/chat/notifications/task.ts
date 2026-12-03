@@ -8,17 +8,20 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations, juniorIdentities } from "@/db/schema";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationEventStore } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
   clearInboxItemDeliveries,
   recordRepeatInboxItemPush,
 } from "@/chat/inbox-items/deliveries";
 import {
   closeReadReplyNotice,
+  closeWaitingReplyNotice,
   hasReadLatestReply,
   upsertReplyNotice,
 } from "@/chat/inbox-items/reply-notice";
 import { isInboxItemOpen } from "@/chat/inbox-items/store";
+import { isConversationWaitingOnUser } from "@/chat/inbox-items/waiting";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
@@ -29,18 +32,18 @@ import {
   sendPushNotificationToUser,
   type PushNotificationPayload,
 } from "./web-push";
-import { botConfig } from "@/chat/config";
 
 /**
  * Return the stored reply of the Turn: the text that the person sees. The
  * run transcript has the raw model text, which can be a no-reply marker.
  */
 async function readTurnReply(
+  app: Pick<AppContext, "stores">,
   run: PluginRunContext,
 ): Promise<ConversationMessage | undefined> {
   const prefix = `${run.runId}:assistant:`;
   const messages = projectConversationMessages(
-    await getConversationEventStore().loadMessageHistory(run.conversationId),
+    await app.stores.events.loadMessageHistory(run.conversationId),
   );
   return messages
     .filter(
@@ -58,6 +61,7 @@ async function readTurnReply(
  * sign-in email, so read its user by that email.
  */
 async function starterUserId(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   run: PluginRunContext,
 ): Promise<string | undefined> {
@@ -73,7 +77,7 @@ async function starterUserId(
   if (root?.userId) return root.userId;
   if (run.actorUserId) return run.actorUserId;
   if (run.actor?.platform !== "web" || !run.actor.email) return undefined;
-  return (await findUserByEmailFromSql(db, run.actor.email))?.id;
+  return (await findUserByEmailFromSql(app, db, run.actor.email))?.id;
 }
 
 async function readConversationTitle(
@@ -95,8 +99,10 @@ type SkipReason =
   | "no_user"
   | "not_configured"
   | "outside_hours"
+  | "provider_event"
   | "read"
-  | "slack_paused";
+  | "slack_paused"
+  | "waiting";
 
 function skip(reason: SkipReason): void {
   setSpanAttributes({
@@ -113,15 +119,31 @@ function skip(reason: SkipReason): void {
  * and push the notice to them.
  *
  * Only Conversations without a Location qualify. A Conversation with a
- * Location, such as a Slack thread, already notifies people there.
+ * Location, such as a Slack thread, already notifies people there. A Turn
+ * that a provider Event started, such as a pull request review, adds no
+ * notice: the Event goes to the agent and takes no attention. A core Event,
+ * such as a child agent's update, still does: its reply can be the result
+ * that the starter waits for.
  */
-async function notifyReply(context: PluginTaskContext): Promise<void> {
+async function notifyReply(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "state" | "stores"
+  >,
+  context: PluginTaskContext,
+): Promise<void> {
   const run = await context.run.load();
   if (run.locationId) return skip("has_location");
-  const reply = await readTurnReply(run);
+  if (
+    run.source.kind === "event" &&
+    run.source.namespace !== CORE_EVENT_NAMESPACE
+  ) {
+    return skip("provider_event");
+  }
+  const reply = await readTurnReply(app, run);
   if (!reply) return skip("no_reply");
   const db = context.db as JuniorDatabase;
-  const userId = await starterUserId(db, run);
+  const userId = await starterUserId(app, db, run);
   if (!userId) return skip("no_user");
 
   // A starter who watched the reply arrive has read it already. Their read
@@ -135,26 +157,38 @@ async function notifyReply(context: PluginTaskContext): Promise<void> {
     return skip("read");
   }
 
+  // An open action that waits on the starter, such as a question card or a
+  // review request, already has their attention. The check reads the wait
+  // as "Waiting on you" does, so the two agree.
+  if (await isConversationWaitingOnUser(db, run.conversationId, userId)) {
+    await closeWaitingReplyNotice(db, {
+      conversationId: run.conversationId,
+      nowMs: Date.now(),
+      userId,
+    });
+    return skip("waiting");
+  }
+
   // The notice and the push hold only a short plain-text preview. Logs
   // hold only counts.
   const title =
-    (await readConversationTitle(db, run.conversationId)) ?? botConfig.userName;
+    (await readConversationTitle(db, run.conversationId)) ??
+    app.config.bot.userName;
   const body = notificationPreview(reply.text) || "New reply";
-  const itemId = await upsertReplyNotice(db, {
+  const itemId = await upsertReplyNotice(app, db, {
     body,
     conversationId: run.conversationId,
     nowMs: Date.now(),
     starterUserId: userId,
-    title,
     turnId: run.runId,
   });
 
-  const config = readWebPushConfig();
+  const config = readWebPushConfig(app);
   if (!config) return skip("not_configured");
-  const url = getDashboardConversationLink(run.conversationId);
+  const url = getDashboardConversationLink(app, run.conversationId);
   if (!url) return skip("no_dashboard");
   const nowMs = Date.now();
-  const pause = await readNotificationPause(db, userId, nowMs);
+  const pause = await readNotificationPause(app, db, userId, nowMs);
   await recordRepeatInboxItemPush(db, {
     event: "reply",
     itemId,
@@ -196,18 +230,28 @@ async function notifyReply(context: PluginTaskContext): Promise<void> {
   });
 }
 
+/** The registration name of this core feature. */
+export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
+
 /** Core task that sends reply notifications to installed dashboard apps. */
-export const notificationsTaskRegistration: PluginRegistration = {
-  manifest: {
-    name: "notifications",
-    displayName: "Notifications",
-    description: "Push notifications for dashboard replies",
-  },
-  tasks: {
-    notifyReply: {
-      async run(context) {
-        await notifyReply(context);
+export function notificationsTaskRegistration(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "state" | "stores"
+  >,
+): PluginRegistration {
+  return {
+    manifest: {
+      name: NOTIFICATIONS_REGISTRATION_NAME,
+      displayName: "Notifications",
+      description: "Push notifications for dashboard replies",
+    },
+    tasks: {
+      notifyReply: {
+        async run(context) {
+          await notifyReply(app, context);
+        },
       },
     },
-  },
-};
+  };
+}

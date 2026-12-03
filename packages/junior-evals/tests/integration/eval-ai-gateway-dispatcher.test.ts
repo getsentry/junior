@@ -1,12 +1,14 @@
 import http from "node:http";
 import { normalizeContext } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  streamAnthropic,
-  type Message as PiAiMessage,
-  type Model,
-} from "@/chat/pi/sdk";
-import { resolveGatewayModel } from "@/chat/pi/client";
+// The dispatcher sits under the raw Messages stream, so this test calls it.
+// oxlint-disable-next-line no-restricted-imports
+import { stream as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
+import type {
+  Message as PiAiMessage,
+  Model,
+} from "@earendil-works/pi-ai/compat";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import { nextProviderRetry } from "@/chat/services/provider-retry";
 import { installEvalAiGatewayDispatcher } from "../../src/eval-ai-gateway-dispatcher";

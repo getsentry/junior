@@ -219,7 +219,11 @@ export function ConversationWorkspace(props: {
   const homePane = (
     <main
       className={cn(
-        "h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)] overflow-hidden",
+        "h-full min-h-0 w-full overflow-hidden",
+        // A phone hides the header row, so the create view takes the only row.
+        sidebarFits
+          ? "grid-rows-[auto_minmax(0,1fr)]"
+          : "grid-rows-[minmax(0,1fr)]",
         pendingCreate ? "hidden" : "grid",
       )}
     >
@@ -264,10 +268,13 @@ export function ConversationWorkspace(props: {
   // Esc goes back to the list when nothing else takes it: open Details, a
   // menu or dialog, a docked question, or a text box. It runs first, in
   // the capture phase, because a focused tooltip stops Esc from bubbling.
+  // A held Esc repeats after its first press closed a layer, so a repeat
+  // never goes back.
   useEffect(() => {
     if (!selectedId) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.repeat)
+        return;
       const target = event.target instanceof Element ? event.target : null;
       if (
         target?.closest(

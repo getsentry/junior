@@ -1,26 +1,29 @@
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import {
   resolveViewerUserFromSql,
   updateViewerDisplayNameFromSql,
 } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { createJuniorSqlFixture } from "../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 describe("viewer user", () => {
-  // Each test has its own database, so the identity cache must start empty.
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("resolves a known user with its linked identities and no new row", async () => {
     const fixture = await createJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const created = await resolveViewerUserFromSql(db, "Person@Example.com");
+      const created = await resolveViewerUserFromSql(
+        testApp(),
+        db,
+        "Person@Example.com",
+      );
       expect(created?.identities).toEqual([]);
       const now = new Date();
       await db.insert(juniorIdentities).values(
@@ -35,7 +38,11 @@ describe("viewer user", () => {
         })),
       );
 
-      const known = await resolveViewerUserFromSql(db, "person@example.com");
+      const known = await resolveViewerUserFromSql(
+        testApp(),
+        db,
+        "person@example.com",
+      );
 
       expect(known).toMatchObject({
         email: "Person@Example.com",
@@ -56,10 +63,15 @@ describe("viewer user", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const viewer = await resolveViewerUserFromSql(db, "person@example.com");
+      const viewer = await resolveViewerUserFromSql(
+        testApp(),
+        db,
+        "person@example.com",
+      );
       expect(viewer).toBeDefined();
 
       const updated = await updateViewerDisplayNameFromSql(
+        testApp(),
         db,
         viewer!.id,
         "Person Example",

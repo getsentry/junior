@@ -1,3 +1,4 @@
+import { type AppContext } from "@/app/context";
 import {
   createSlackRuntime,
   type CreateSlackRuntimeOptions,
@@ -5,13 +6,14 @@ import {
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import type { StateAdapter } from "chat";
 import { FakeSlackAdapter } from "./slack-harness";
 
 export function createTestChatRuntime(
+  app: AppContext,
   args: {
     conversationStore?: ConversationStore;
     now?: CreateSlackRuntimeOptions["now"];
@@ -27,15 +29,16 @@ export function createTestChatRuntime(
   return {
     slackAdapter,
     slackRuntime: createSlackRuntime({
+      app: app,
       getSlackAdapter: () => slackAdapter,
       now: args.now,
-      pausedTurns: createPausedTurns({
+      pausedTurns: createPausedTurns(app, {
         conversationStore: args.conversationStore,
         queue: args.queue,
         state: args.state,
       }),
       // The production default, unless the test watches plugin tasks.
-      sendPluginTask: args.sendPluginTask ?? sendVercelPluginTask,
+      sendPluginTask: args.sendPluginTask ?? createVercelPluginTaskSender(app),
       services: args.services,
     }),
   };

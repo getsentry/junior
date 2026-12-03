@@ -274,7 +274,7 @@ export async function readFailedCallRun(args: {
 
 /**
  * Ids of the active Watches of one Conversation, read through
- * `GET /api/conversations/:id/watches` as the dashboard does.
+ * `GET /api/conversations/:id/watches`.
  */
 export async function readWatchIds(
   api: RequestApp,

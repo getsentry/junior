@@ -1,6 +1,6 @@
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -9,18 +9,15 @@ import {
   conversationDetailReportSchema,
   conversationFeedSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-  getSqlExecutor,
-} from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -44,9 +41,9 @@ function slackUserId(name: string): string {
 /** A dashboard viewer who is also a Slack user, by default in this workspace. */
 async function person(name: string, teamId = "T1") {
   const email = `${name}@example.com`;
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
-  const identityId = await resolveActorIdentityId(getSqlExecutor(), {
+  const identityId = await resolveActorIdentityId(testApp(), testApp().sql, {
     email,
     platform: "slack",
     teamId,
@@ -60,6 +57,7 @@ async function person(name: string, teamId = "T1") {
   app.route(
     "/",
     createJuniorApi({
+      app: testApp(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -88,10 +86,10 @@ async function person(name: string, teamId = "T1") {
       expect(response.status).toBe(200);
       return conversationDetailReportSchema.parse(await response.json());
     },
-    /** Invite a mentioned person by Slack user id. Returns the response. */
-    async invite(slackUserId: string) {
+    /** Invite a person by their User id. Returns the response. */
+    async invite(invitee: { viewer: { id: string } }) {
       return await api(`/${CONVERSATION_ID}/invites`, {
-        body: JSON.stringify({ slackUserId }),
+        body: JSON.stringify({ userId: invitee.viewer.id }),
         headers: { "content-type": "application/json" },
         method: "POST",
       });
@@ -138,6 +136,7 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
     providerSubjectId: actor.identityId,
   };
   const context = {
+    app: testApp(),
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -157,7 +156,7 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
 async function say(someone: Person, mentionsJunior: boolean, text?: string) {
   nowMs += 1_000;
   const messageId = `message-${nowMs}`;
-  await getConversationEventStore().append(CONVERSATION_ID, [
+  await testApp().stores.events.append(CONVERSATION_ID, [
     {
       createdAtMs: nowMs,
       data: {
@@ -190,7 +189,7 @@ async function sharedThread(
 ) {
   // The starter's Slack actor has no email, so no User exists yet and they
   // get no participant row. `person(starter)` links a User later.
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     ...(starter
       ? {
           actor: {
@@ -217,10 +216,6 @@ async function sharedThread(
 }
 
 describe("conversation subscription", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("unsubscribing removes it from only your feed, and you keep access", async () => {
     const { ana, ben } = await sharedThread();
 
@@ -315,7 +310,7 @@ describe("conversation subscription", () => {
     const cleo = await person("cleo");
     expect(await cleo.feed()).toEqual([]);
 
-    const invited = await ana.invite(slackUserId("cleo"));
+    const invited = await ana.invite(cleo);
     expect(invited.status).toBe(200);
     expect(await invited.json()).toEqual({ added: true });
     expect(await cleo.feed()).toEqual([CONVERSATION_ID]);
@@ -323,34 +318,33 @@ describe("conversation subscription", () => {
 
     // An existing Participant keeps their own choice to unsubscribe.
     await ben.setSubscribed(false);
-    expect(await (await ana.invite(slackUserId("ben"))).json()).toEqual({
+    expect(await (await ana.invite(ben)).json()).toEqual({
       added: false,
     });
     expect(await ben.feed()).toEqual([]);
   });
 
-  it("a dashboard Message that mentions a person adds them, like Invite", async () => {
-    const { ana, ben } = await sharedThread();
+  it("only a Participant may Invite: a reader of a public conversation Joins first", async () => {
+    await sharedThread();
     const cleo = await person("cleo");
-    await ben.setSubscribed(false);
+    const dana = await person("dana");
 
-    await ana.post(`<@${slackUserId("cleo")}> <@${slackUserId("ben")}> look`);
-    expect(await cleo.feed()).toEqual([CONVERSATION_ID]);
-    expect(await ben.feed()).toEqual([]);
+    const refused = await cleo.invite(dana);
+    expect(refused.status).toBe(403);
+    expect(await dana.feed()).toEqual([]);
+
+    await cleo.setSubscribed(true);
+    expect(await (await cleo.invite(dana)).json()).toEqual({ added: true });
+    expect(await dana.feed()).toEqual([CONVERSATION_ID]);
   });
 
-  it("a Slack Message that mentions a person adds them, like Invite", async () => {
-    const { ana, ben } = await sharedThread();
+  it("a Message that mentions a person adds nobody: only Invite does", async () => {
+    const { ana } = await sharedThread();
     const cleo = await person("cleo");
-    await ben.setSubscribed(false);
 
-    await say(
-      ana,
-      false,
-      `<@${slackUserId("cleo")}> <@${slackUserId("ben")}> look`,
-    );
-    expect(await cleo.feed()).toEqual([CONVERSATION_ID]);
-    expect(await ben.feed()).toEqual([]);
+    await ana.post(`<@${slackUserId("cleo")}> look`);
+    await say(ana, true, `<@${slackUserId("cleo")}> look`);
+    expect(await cleo.feed()).toEqual([]);
   });
 
   it("a Message in a private conversation adds nobody it mentions", async () => {
@@ -366,18 +360,25 @@ describe("conversation subscription", () => {
     const { ana } = await sharedThread(undefined, "private");
     const cleo = await person("cleo");
 
-    const invited = await ana.invite(slackUserId("cleo"));
+    const invited = await ana.invite(cleo);
     expect(invited.status).toBe(404);
     expect(await cleo.feed()).toEqual([]);
     expect(await cleo.feed("?q=shared")).toEqual([]);
   });
 
-  it("Invite names a person of the conversation's Slack workspace", async () => {
+  it("Invite adds any User, in another Slack workspace or with no Slack account", async () => {
     const { ana } = await sharedThread();
     const dana = await person("dana", "T2");
+    const eve = await resolveViewerUser(testApp(), "eve@example.com");
 
-    expect((await ana.invite(slackUserId("dana"))).status).toBe(404);
-    expect(await dana.feed()).toEqual([]);
+    expect(await (await ana.invite(dana)).json()).toEqual({ added: true });
+    expect(await dana.feed()).toEqual([CONVERSATION_ID]);
+    expect(await (await ana.invite({ viewer: eve! })).json()).toEqual({
+      added: true,
+    });
+    expect((await ana.invite({ viewer: { id: "missing-user" } })).status).toBe(
+      404,
+    );
   });
 
   it("Invite on an archived conversation is refused", async () => {
@@ -386,7 +387,7 @@ describe("conversation subscription", () => {
     await ana.setSubscribed(false);
     await ben.setSubscribed(false);
 
-    expect((await ana.invite(slackUserId("cleo"))).status).toBe(409);
+    expect((await ana.invite(cleo)).status).toBe(409);
     expect(await cleo.feed("?status=archived")).toEqual([]);
   });
 });
@@ -410,9 +411,9 @@ async function privateDashboardConversation() {
   };
   const path = `/${encodeURIComponent(conversationId)}`;
   const as = (someone: Person) => ({
-    invite: (name: string) =>
+    invite: (invitee: Person) =>
       someone.api(`${path}/invites`, {
-        body: JSON.stringify({ slackUserId: slackUserId(name) }),
+        body: JSON.stringify({ userId: invitee.viewer.id }),
         headers: { "content-type": "application/json" },
         method: "POST",
       }),
@@ -435,10 +436,6 @@ async function privateDashboardConversation() {
 }
 
 describe("private conversation membership", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("any Participant can Invite a person, which shares it", async () => {
     const { ana, as } = await privateDashboardConversation();
     const ben = await person("ben");
@@ -450,16 +447,16 @@ describe("private conversation membership", () => {
     });
 
     // Someone outside cannot add themselves or anyone else.
-    expect((await as(ben).invite("cleo")).status).toBe(404);
+    expect((await as(ben).invite(cleo)).status).toBe(404);
 
     const before = await as(ana).version();
-    expect(await (await as(ana).invite("ben")).json()).toEqual({
+    expect(await (await as(ana).invite(ben)).json()).toEqual({
       added: true,
     });
     expect(await as(ben).reads()).toBe(true);
     // Ana's open page polls the version, and the Participants changed.
     expect(await as(ana).version()).not.toBe(before);
-    expect(await (await as(ben).invite("cleo")).json()).toEqual({
+    expect(await (await as(ben).invite(cleo)).json()).toEqual({
       added: true,
     });
     expect(await as(cleo).reads()).toBe(true);
@@ -468,7 +465,7 @@ describe("private conversation membership", () => {
   it("a Participant leaves on their own and loses access", async () => {
     const { ana, as } = await privateDashboardConversation();
     const ben = await person("ben");
-    await as(ana).invite("ben");
+    await as(ana).invite(ben);
 
     // Nobody can remove another person: leave acts only on the caller.
     expect((await as(ben).leave()).status).toBe(200);
@@ -480,11 +477,13 @@ describe("private conversation membership", () => {
   it("the person who started it stays out after they leave", async () => {
     const { ana, as, conversationId } = await privateDashboardConversation();
     const ben = await person("ben");
-    await as(ana).invite("ben");
+    await as(ana).invite(ben);
     expect((await as(ana).leave()).status).toBe(200);
 
     // A later Turn writes the root again.
-    await getConversationStore().recordActivity({ conversationId });
+    await testApp().stores.conversations.recordActivity({
+      conversationId,
+    });
     expect(await as(ana).reads()).toBe(false);
     expect(await as(ben).reads()).toBe(true);
   });
@@ -492,7 +491,7 @@ describe("private conversation membership", () => {
   it("the last subscriber leaving archives it for everyone", async () => {
     const { ana, as, conversationId } = await privateDashboardConversation();
     const ben = await person("ben");
-    await as(ana).invite("ben");
+    await as(ana).invite(ben);
     const benPath = `/${encodeURIComponent(conversationId)}/subscription`;
     expect(
       (

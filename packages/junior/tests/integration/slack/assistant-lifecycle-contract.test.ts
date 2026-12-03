@@ -1,4 +1,4 @@
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { AssistantThreadStartedEvent } from "@slack/types";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import {
@@ -9,12 +9,15 @@ import {
 } from "../../fixtures/conversation-work";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSlackRuntime } from "@/chat/app/factory";
-import { botConfig } from "@/chat/config";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
+import { createPausedTurns } from "@/chat/task-execution/turn-wake";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const DM_CHANNEL_ID = "D12345";
 const DM_THREAD_TS = "1700000100.000100";
@@ -35,8 +38,10 @@ describe("Slack contract: assistant lifecycle delivery", () => {
       signingSecret: "test-signing-secret",
     });
     const slackRuntime = createSlackRuntime({
+      app: testApp(),
+      pausedTurns: createPausedTurns(testApp()),
       getSlackAdapter: () => slack,
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(testApp()),
     });
 
     await slackRuntime.handleAssistantThreadStarted({
@@ -51,7 +56,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
         params: expect.objectContaining({
           channel_id: DM_CHANNEL_ID,
           thread_ts: DM_THREAD_TS,
-          title: botConfig.userName,
+          title: testApp().config.bot.userName,
         }),
       }),
     ]);
@@ -77,12 +82,15 @@ describe("Slack contract: assistant lifecycle delivery", () => {
     const state = createMemoryState();
     const queue = createConversationWorkQueueTestAdapter();
     const services = {
+      app: testApp(),
       getSlackAdapter: () => slack,
       state,
       queue,
       runtime: createSlackRuntime({
+        app: testApp(),
+        pausedTurns: createPausedTurns(testApp()),
         getSlackAdapter: () => slack,
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(testApp()),
       }),
     };
     const event = {

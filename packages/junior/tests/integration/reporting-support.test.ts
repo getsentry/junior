@@ -1,4 +1,7 @@
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFreshAppContext } from "../fixtures/app-context";
+import { resetTestEnv } from "../fixtures/stub-env";
 
 const ORIGINAL_ENV = { ...process.env };
 const TEST_DATABASE_URL = ORIGINAL_ENV["DATABASE_URL"];
@@ -8,32 +11,26 @@ if (!TEST_DATABASE_URL) {
 }
 
 describe("reporting support", () => {
+  let app: AppContext;
   beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       DATABASE_URL: TEST_DATABASE_URL,
       JUNIOR_STATE_ADAPTER: "memory",
-    };
+    });
     vi.resetModules();
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
+    app = await createFreshAppContext();
   });
 
   afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    const { closeDb } = await import("@/chat/db");
-    await closeDb();
-    await disconnectStateAdapter();
     vi.resetModules();
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
   });
 
   it("lists recent conversations through the conversation reporting API", async () => {
-    const { getConversationStore } = await import("@/chat/db");
     const { readConversationFeed } = await import("@/api/conversations/list");
     const conversationId = "slack:C-reporting-support:plugin-feed";
 
-    await getConversationStore().recordActivity({
+    await app.stores.conversations.recordActivity({
       conversationId,
       channelName: "reporting-support-incidents",
       destination: {
@@ -47,7 +44,7 @@ describe("reporting support", () => {
       visibility: "public",
     });
 
-    const summary = (await readConversationFeed()).conversations.find(
+    const summary = (await readConversationFeed(app)).conversations.find(
       (item) => item.conversationId === conversationId,
     );
     expect(summary).toMatchObject({
@@ -55,17 +52,16 @@ describe("reporting support", () => {
       conversationId,
       displayTitle: expect.any(String),
       surface: "slack",
-      status: "done",
+      status: "idle",
     });
   });
 
   it("mirrors local turn sessions into the SQL conversation store", async () => {
     const { recordTurnSummary } =
       await import("@/chat/task-execution/turn-cursor");
-    const { getConversationStore } = await import("@/chat/db");
     const conversationId = "local:reporting-support:run";
 
-    await recordTurnSummary({
+    await recordTurnSummary(app, {
       conversationId,
       destination: { platform: "local", conversationId },
       turnId: "reporting-support-local-turn",
@@ -76,7 +72,7 @@ describe("reporting support", () => {
     });
 
     await expect(
-      getConversationStore().get({ conversationId }),
+      app.stores.conversations.get({ conversationId }),
     ).resolves.toMatchObject({ conversationId, source: "local" });
   });
 
@@ -106,10 +102,9 @@ describe("reporting support", () => {
       visibility: undefined,
     },
   ])("redacts $name", async (testCase) => {
-    const { getConversationStore } = await import("@/chat/db");
     const { readConversationFeed } = await import("@/api/conversations/list");
 
-    await getConversationStore().recordActivity({
+    await app.stores.conversations.recordActivity({
       conversationId: testCase.conversationId,
       channelName: testCase.channelName,
       destination: {
@@ -125,7 +120,7 @@ describe("reporting support", () => {
         : undefined),
     });
 
-    const summaries = (await readConversationFeed()).conversations;
+    const summaries = (await readConversationFeed(app)).conversations;
     const serialized = JSON.stringify(summaries);
     const summary = summaries.find(
       (item) => item.conversationId === testCase.conversationId,

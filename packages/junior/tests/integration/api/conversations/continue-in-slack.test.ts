@@ -1,13 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
   continueConversationInSlackResponseSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getDb } from "@/chat/db";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
@@ -16,9 +15,8 @@ import {
   getConversationWorkState,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import { juniorDestinations } from "@/db/schema";
+import { juniorConversations, juniorDestinations } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -38,6 +36,9 @@ import {
 } from "../../../fixtures/slack/factories/api";
 import { signedInViewer } from "../../../fixtures/user";
 import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const THREAD_TS = "1712345.0100";
 const THREAD_URL = "https://example.slack.com/archives/C123/p17123450100";
@@ -50,10 +51,16 @@ const SLACK_DESTINATION = {
 function viewerApp(fixture: ConversationFixture) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
-    context.set("viewer", await signedInViewer(fixture.actor.email));
+    context.set("viewer", await signedInViewer(testApp(), fixture.actor.email));
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: testApp(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return app;
 }
 
@@ -91,7 +98,8 @@ async function publicChannelLocationId(
     destination: SLACK_DESTINATION,
     visibility: "public",
   });
-  const [row] = await getDb()
+  const [row] = await testApp()
+    .sql.db()
     .select({ id: juniorDestinations.id })
     .from(juniorDestinations)
     .where(
@@ -122,13 +130,10 @@ function queueSlackMove() {
 }
 
 describe("continue a dashboard conversation in Slack", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("starts a thread that Slack replies and dashboard messages share", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(testApp());
     const { conversationId } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: fixture.actor,
         idempotencyKey: "continue-in-slack",
@@ -178,6 +183,7 @@ describe("continue a dashboard conversation in Slack", () => {
     // Queued and later dashboard messages carry the Slack Destination, so
     // the worker does not write the dashboard Destination back.
     await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor: fixture.actor,
         conversationId,
@@ -207,6 +213,7 @@ describe("continue a dashboard conversation in Slack", () => {
         }),
       ),
       services: {
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue: fixture.queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -222,9 +229,60 @@ describe("continue a dashboard conversation in Slack", () => {
     ).toEqual([conversationId]);
   });
 
-  it("sends a dashboard message that races the move to Slack", async () => {
-    const fixture = await createConversationFixture();
+  it("gives an earlier child the Slack Destination of its root", async () => {
+    const fixture = await createConversationFixture(testApp());
     const { conversationId } = await createAndEnqueueConversation(
+      testApp(),
+      {
+        actor: fixture.actor,
+        idempotencyKey: "child-root",
+        message: "Draft the rollout plan.",
+      },
+      fixture,
+    );
+    const childConversationId = `${conversationId}:child`;
+    await fixture.conversationStore.createChild({
+      childConversationId,
+      kind: "task",
+      parentConversationId: conversationId,
+    });
+    const locationId = await publicChannelLocationId(fixture);
+
+    queueSlackMove();
+    const response = await continueInSlack(
+      viewerApp(fixture),
+      conversationId,
+      locationId,
+    );
+    expect(response.status).toBe(200);
+    const rows = await testApp()
+      .sql.db()
+      .select({
+        conversationId: juniorConversations.conversationId,
+        destinationId: juniorConversations.destinationId,
+        location: juniorConversations.location,
+      })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.rootConversationId, conversationId));
+    const place = {
+      destinationId: locationId,
+      location: expect.objectContaining({
+        id: locationId,
+        threadTs: THREAD_TS,
+      }),
+    };
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { conversationId, ...place },
+        { conversationId: childConversationId, ...place },
+      ]),
+    );
+  });
+
+  it("sends a dashboard message that races the move to Slack", async () => {
+    const fixture = await createConversationFixture(testApp());
+    const { conversationId } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: fixture.actor,
         idempotencyKey: "race-root",
@@ -246,6 +304,7 @@ describe("continue a dashboard conversation in Slack", () => {
     };
 
     const sent = await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor: fixture.actor,
         conversationId,
@@ -267,8 +326,9 @@ describe("continue a dashboard conversation in Slack", () => {
   });
 
   it("waits for a running Turn", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(testApp());
     const { conversationId } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: fixture.actor,
         idempotencyKey: "busy-root",
@@ -276,7 +336,7 @@ describe("continue a dashboard conversation in Slack", () => {
       },
       fixture,
     );
-    const lease = await startConversationWork({
+    const lease = await startConversationWork(testApp(), {
       conversationId,
       conversationStore: fixture.conversationStore,
       state: fixture.state,
@@ -297,8 +357,9 @@ describe("continue a dashboard conversation in Slack", () => {
   });
 
   it("keeps private dashboard conversations out of Slack", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(testApp());
     const { conversationId } = await createAndEnqueueConversation(
+      testApp(),
       {
         actor: fixture.actor,
         idempotencyKey: "private-root",

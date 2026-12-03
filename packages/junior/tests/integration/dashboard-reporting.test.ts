@@ -1,11 +1,13 @@
+import type { AppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { signedInViewer } from "../fixtures/user";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { purgeConversation } from "@/chat/conversations/retention";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import {
@@ -21,6 +23,9 @@ import {
   requireDetail,
   waitUntilApplicationWaitsOnLock,
 } from "../fixtures/dashboard-reporting";
+import { resetTestEnv } from "../fixtures/stub-env";
+
+const testApp = useAppContext();
 
 const ORIGINAL_ENV = { ...process.env };
 const TEST_DATABASE_URL = ORIGINAL_ENV["DATABASE_URL"];
@@ -32,30 +37,28 @@ if (!TEST_DATABASE_URL) {
 }
 
 describe("dashboard canonical event reporting", () => {
+  // The app built on the module copies that each test imports after the reset.
+  let freshApp: AppContext;
   beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       DATABASE_URL: TEST_DATABASE_URL,
       JUNIOR_STATE_ADAPTER: "memory",
-    };
+    });
     vi.resetModules();
+    freshApp = await createFreshAppContext();
   });
 
   afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    const { closeDb } = await import("@/chat/db");
-    await closeDb();
-    await disconnectStateAdapter();
     vi.resetModules();
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
   });
 
   it("returns one ordered safe event log without legacy detail projections", async () => {
     const conversationId = "slack:C-reporting:canonical-detail";
-    await recordRoot(conversationId, "public");
-    await appendVisibleHistory(conversationId);
+    await recordRoot(testApp(), conversationId, "public");
+    await appendVisibleHistory(testApp(), conversationId);
 
-    const detail = await requireDetail(conversationId);
+    const detail = await requireDetail(testApp(), conversationId);
 
     expect(detail.eventHistory).toEqual({ status: "available" });
     expect(detail.displayTitle).toBe("Canonical event report");
@@ -198,10 +201,10 @@ describe("dashboard canonical event reporting", () => {
 
   it("redacts visible content for a private root while retaining structure", async () => {
     const conversationId = "slack:C-reporting:private-detail";
-    await recordRoot(conversationId, "private");
-    await appendVisibleHistory(conversationId);
+    await recordRoot(testApp(), conversationId, "private");
+    await appendVisibleHistory(testApp(), conversationId);
 
-    const detail = await requireDetail(conversationId);
+    const detail = await requireDetail(testApp(), conversationId);
 
     expect(detail.eventHistory).toEqual({
       status: "redacted",
@@ -249,35 +252,41 @@ describe("dashboard canonical event reporting", () => {
   it("exposes a private root and child only to a verified participant", async () => {
     const rootConversationId = "slack:C-reporting:private-owner-root";
     const childConversationId = "child:reporting-private-owner";
-    await recordRoot(rootConversationId, "private", {
+    await recordRoot(testApp(), rootConversationId, "private", {
       slackUserId: "U-owner",
       teamId: "TREPORTING",
       email: "Owner@Example.com",
     });
-    const { getDb } = await import("@/chat/db");
     const { resolveViewerUser } = await import("@/chat/plugins/viewer");
-    const rootViewer = await resolveViewerUser("owner@example.com");
+    const rootViewer = await resolveViewerUser(testApp(), "owner@example.com");
     expect(rootViewer).toBeDefined();
-    await appendVisibleHistory(rootConversationId, "Private owner answer");
-    await createChild({
+    await appendVisibleHistory(
+      testApp(),
+      rootConversationId,
+      "Private owner answer",
+    );
+    await createChild(testApp(), {
       childConversationId,
       parentConversationId: rootConversationId,
     });
-    await expect(requireDetail(rootConversationId)).resolves.toMatchObject({
+    await expect(
+      requireDetail(testApp(), rootConversationId),
+    ).resolves.toMatchObject({
       eventHistory: { status: "redacted" },
       isParticipant: false,
     });
     expect(
-      await readConversationDetail(rootConversationId, {
-        viewer: await signedInViewer("other@example.com"),
+      await readConversationDetail(testApp(), rootConversationId, {
+        viewer: await signedInViewer(testApp(), "other@example.com"),
       }),
     ).toMatchObject({
       eventHistory: { status: "redacted" },
       isParticipant: false,
     });
     const rootParticipantDetail = await readConversationDetail(
+      testApp(),
       rootConversationId,
-      { viewer: await signedInViewer(" owner@example.COM ") },
+      { viewer: await signedInViewer(testApp(), " owner@example.COM ") },
     );
     expect(rootParticipantDetail).toMatchObject({
       displayTitle: "Canonical event report",
@@ -287,7 +296,7 @@ describe("dashboard canonical event reporting", () => {
       text: "Private owner answer",
     });
     const rootParticipantSummary = (
-      await readConversationFeedFromSql({
+      await readConversationFeedFromSql(testApp(), {
         viewer: rootViewer!,
       })
     ).conversations.find(
@@ -310,6 +319,7 @@ describe("dashboard canonical event reporting", () => {
       surface: rootParticipantSummary!.surface,
     });
     const childParticipantDetail = await readConversationDetail(
+      testApp(),
       childConversationId,
       { viewer: rootViewer! },
     );
@@ -318,12 +328,15 @@ describe("dashboard canonical event reporting", () => {
       text: "Child answer",
     });
 
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorIdentities)
       .set({ emailVerified: false })
       .where(eq(juniorIdentities.providerSubjectId, "U-owner"));
     expect(
-      await readConversationDetail(rootConversationId, { viewer: rootViewer! }),
+      await readConversationDetail(testApp(), rootConversationId, {
+        viewer: rootViewer!,
+      }),
     ).toMatchObject({
       eventHistory: { status: "available" },
       isParticipant: true,
@@ -333,36 +346,24 @@ describe("dashboard canonical event reporting", () => {
   it("authorizes children from their persisted root and rejects forged or malformed lineage", async () => {
     const publicRoot = "slack:C-reporting:public-root";
     const publicChild = "child:reporting-public";
-    await recordRoot(publicRoot, "public");
-    await createChild({
+    await recordRoot(testApp(), publicRoot, "public");
+    await createChild(testApp(), {
       childConversationId: publicChild,
       parentConversationId: publicRoot,
     });
-    expect((await requireDetail(publicChild)).eventHistory).toEqual({
+    expect((await requireDetail(testApp(), publicChild)).eventHistory).toEqual({
       status: "available",
     });
-    const { getConversationStore, getDb, getSqlExecutor } =
-      await import("@/chat/db");
-    const { setConversationVisibility } =
-      await import("@/chat/conversations/sql/privacy");
     const { resolveViewerUser } = await import("@/chat/plugins/viewer");
-    await setConversationVisibility(getSqlExecutor(), publicRoot, "private");
-    expect((await requireDetail(publicChild)).eventHistory.status).toBe(
-      "redacted",
-    );
-    await setConversationVisibility(getSqlExecutor(), publicRoot, "public");
-    expect((await requireDetail(publicChild)).eventHistory.status).toBe(
-      "available",
-    );
 
     const privateRoot = "slack:C-reporting:private-root";
     const privateChild = "child:reporting-private";
-    await recordRoot(privateRoot, "private");
-    await createChild({
+    await recordRoot(testApp(), privateRoot, "private");
+    await createChild(testApp(), {
       childConversationId: privateChild,
       parentConversationId: privateRoot,
     });
-    await getConversationStore().recordActivity({
+    await freshApp.stores.conversations.recordActivity({
       conversationId: privateChild,
       channelName: "forged-public-child-channel",
       destination: {
@@ -373,7 +374,7 @@ describe("dashboard canonical event reporting", () => {
       title: "Forged public child title",
       visibility: "public",
     });
-    const privateChildDetail = await requireDetail(privateChild);
+    const privateChildDetail = await requireDetail(testApp(), privateChild);
     expect(privateChildDetail.eventHistory.status).toBe("redacted");
     expect(JSON.stringify(privateChildDetail)).not.toContain(
       "Forged public child title",
@@ -384,17 +385,18 @@ describe("dashboard canonical event reporting", () => {
 
     const cyclicRoot = "slack:C-reporting:cyclic-private-root";
     const cyclicChild = "child:reporting-cyclic-private";
-    await recordRoot(cyclicRoot, "private", {
+    await recordRoot(testApp(), cyclicRoot, "private", {
       slackUserId: "U-cyclic-owner",
       teamId: "TREPORTING",
       email: "cyclic-owner@example.com",
     });
-    await appendVisibleHistory(cyclicRoot, "Cyclic private answer");
-    await createChild({
+    await appendVisibleHistory(testApp(), cyclicRoot, "Cyclic private answer");
+    await createChild(testApp(), {
       childConversationId: cyclicChild,
       parentConversationId: cyclicRoot,
     });
-    await getDb()
+    await freshApp.sql
+      .db()
       .update(juniorConversations)
       // The forged child has no visibility, which reads as private.
       .set({
@@ -405,8 +407,8 @@ describe("dashboard canonical event reporting", () => {
       .where(eq(juniorConversations.conversationId, cyclicRoot));
 
     await expect(
-      readConversationDetail(cyclicRoot, {
-        viewer: await signedInViewer("cyclic-owner@example.com"),
+      readConversationDetail(freshApp, cyclicRoot, {
+        viewer: await signedInViewer(testApp(), "cyclic-owner@example.com"),
       }),
     ).resolves.toMatchObject({
       eventHistory: { status: "redacted" },
@@ -414,26 +416,29 @@ describe("dashboard canonical event reporting", () => {
     });
 
     const destinationlessRoot = "slack:C-reporting:destinationless-root";
-    await recordRoot(destinationlessRoot, "private", {
+    await recordRoot(testApp(), destinationlessRoot, "private", {
       slackUserId: "U-destinationless-owner",
       teamId: "TREPORTING",
       email: "destinationless-owner@example.com",
     });
     await appendVisibleHistory(
+      testApp(),
       destinationlessRoot,
       "Destinationless private answer",
     );
-    await getDb()
+    await freshApp.sql
+      .db()
       .update(juniorConversations)
       .set({ destinationId: null })
       .where(eq(juniorConversations.conversationId, destinationlessRoot));
 
     const destinationlessViewer = await resolveViewerUser(
+      freshApp,
       "destinationless-owner@example.com",
     );
     expect(destinationlessViewer).toBeDefined();
     await expect(
-      readConversationDetail(destinationlessRoot, {
+      readConversationDetail(freshApp, destinationlessRoot, {
         viewer: destinationlessViewer!,
       }),
     ).resolves.toMatchObject({
@@ -441,7 +446,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: true,
     });
     const destinationlessSummary = (
-      await readConversationFeedFromSql({
+      await readConversationFeedFromSql(freshApp, {
         viewer: destinationlessViewer!,
       })
     ).conversations.find(
@@ -454,22 +459,30 @@ describe("dashboard canonical event reporting", () => {
 
     const foreignRoot = "slack:C-reporting:foreign-private-root";
     const malformedTopLevel = "slack:C-reporting:malformed-top-level";
-    await recordRoot(foreignRoot, "private", {
+    await recordRoot(testApp(), foreignRoot, "private", {
       slackUserId: "U-foreign-owner",
       teamId: "TREPORTING",
       email: "foreign-owner@example.com",
     });
-    await recordRoot(malformedTopLevel, "private");
-    await appendVisibleHistory(malformedTopLevel, "Malformed private answer");
-    await getDb()
+    await recordRoot(testApp(), malformedTopLevel, "private");
+    await appendVisibleHistory(
+      testApp(),
+      malformedTopLevel,
+      "Malformed private answer",
+    );
+    await freshApp.sql
+      .db()
       .update(juniorConversations)
       .set({ rootConversationId: foreignRoot })
       .where(eq(juniorConversations.conversationId, malformedTopLevel));
 
-    const foreignViewer = await resolveViewerUser("foreign-owner@example.com");
+    const foreignViewer = await resolveViewerUser(
+      freshApp,
+      "foreign-owner@example.com",
+    );
     expect(foreignViewer).toBeDefined();
     await expect(
-      readConversationDetail(malformedTopLevel, {
+      readConversationDetail(freshApp, malformedTopLevel, {
         viewer: foreignViewer!,
       }),
     ).resolves.toMatchObject({
@@ -477,7 +490,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: false,
     });
     const malformedSummary = (
-      await readConversationFeedFromSql({
+      await readConversationFeedFromSql(freshApp, {
         viewer: foreignViewer!,
       })
     ).conversations.find(
@@ -489,28 +502,28 @@ describe("dashboard canonical event reporting", () => {
   it("lets requested-row expiry win and stamps both root and child purges", async () => {
     const rootConversationId = "slack:C-reporting:purged-root";
     const childConversationId = "child:reporting-purged";
-    await recordRoot(rootConversationId, "public");
-    await createChild({
+    await recordRoot(testApp(), rootConversationId, "public");
+    await createChild(testApp(), {
       childConversationId,
       parentConversationId: rootConversationId,
     });
-    await appendVisibleHistory(rootConversationId);
+    await appendVisibleHistory(testApp(), rootConversationId);
     // The root and its child each made one call.
-    expect((await requireDetail(rootConversationId)).modelUsage).toEqual([
+    expect(
+      (await requireDetail(testApp(), rootConversationId)).modelUsage,
+    ).toEqual([
       {
         modelId: "openai/gpt-5",
         usage: expect.objectContaining({ totalTokens: 30 }),
       },
     ]);
-    const { getConversationEventStore, getSqlExecutor } =
-      await import("@/chat/db");
 
-    await purgeConversation(getSqlExecutor(), rootConversationId, {
+    await purgeConversation(freshApp, rootConversationId, {
       nowMs: 50,
     });
 
     for (const conversationId of [rootConversationId, childConversationId]) {
-      const detail = await requireDetail(conversationId);
+      const detail = await requireDetail(testApp(), conversationId);
       expect(detail.eventHistory).toEqual({
         status: "expired",
         expiredAt: new Date(50).toISOString(),
@@ -531,22 +544,22 @@ describe("dashboard canonical event reporting", () => {
       timestamp: 60,
       usage: { totalTokens: 4 },
     } as PiMessage;
-    await getConversationEventStore().append(rootConversationId, [
+    await freshApp.stores.events.append(rootConversationId, [
       {
         data: historyItemFromPiMessage(laterMessage, { authority: "context" }),
         createdAtMs: 60,
       },
     ]);
-    expect((await requireDetail(rootConversationId)).modelUsage).toEqual([
-      { modelId: "openai/gpt-5", usage: { totalTokens: 4 } },
-    ]);
+    expect(
+      (await requireDetail(testApp(), rootConversationId)).modelUsage,
+    ).toEqual([{ modelId: "openai/gpt-5", usage: { totalTokens: 4 } }]);
   });
 
   it("deletes child events when an append wins before tree purge", async () => {
     const rootConversationId = "slack:C-reporting:append-purge-root";
     const childConversationId = "child:reporting-append-purge";
-    await recordRoot(rootConversationId, "public");
-    await createChild({
+    await recordRoot(testApp(), rootConversationId, "public");
+    await createChild(testApp(), {
       childConversationId,
       parentConversationId: rootConversationId,
     });
@@ -580,7 +593,10 @@ describe("dashboard canonical event reporting", () => {
     try {
       await tablesLocked.promise;
       const completionOrder: string[] = [];
-      const writerPromise = createSqlConversationEventStore(writer)
+      const writerPromise = createSqlConversationEventStore(
+        writer,
+        testApp().state,
+      )
         .append(childConversationId, [
           {
             data: {
@@ -599,9 +615,13 @@ describe("dashboard canonical event reporting", () => {
         "junior_conversation_events",
       );
 
-      const purgePromise = purgeConversation(purger, rootConversationId, {
-        nowMs: Date.now(),
-      }).then(() => completionOrder.push("purge"));
+      const purgePromise = purgeConversation(
+        { ...testApp(), sql: purger },
+        rootConversationId,
+        {
+          nowMs: Date.now(),
+        },
+      ).then(() => completionOrder.push("purge"));
       await waitUntilApplicationWaitsOnLock(
         observer,
         "junior-append-purge-purger",

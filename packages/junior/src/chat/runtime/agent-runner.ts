@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import type { MessageAttachment } from "@/chat/attachments/input";
@@ -20,10 +21,12 @@ export interface AgentRunner {
 /** Compose the agent executor with stable host dependencies. */
 export function createAgentRunner(
   execute: (
+    app: AppContext,
     run: AgentRun,
     streamFn?: AgentRequestStreamFn,
   ) => Promise<AgentRunOutcome>,
-  options?: {
+  options: {
+    app: AppContext;
     attachmentStorage?: AttachmentStorage;
     backgroundCompactionQueue?: BackgroundCompactionQueue;
     bindMessageAgent?: AgentEnvironment["bindMessageAgent"];
@@ -33,13 +36,16 @@ export function createAgentRunner(
     tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   },
 ): AgentRunner {
-  const attachmentStorage = options?.attachmentStorage;
-  const backgroundCompactionQueue = options?.backgroundCompactionQueue;
-  const conversationWorkQueue = options?.conversationWorkQueue;
-  const streamFn = options?.streamFn;
-  const tracePropagation = options?.tracePropagation;
-  const bindSpawnAgent = options?.bindSpawnAgent;
-  const bindMessageAgent = options?.bindMessageAgent;
+  const {
+    app,
+    attachmentStorage,
+    backgroundCompactionQueue,
+    bindMessageAgent,
+    bindSpawnAgent,
+    conversationWorkQueue,
+    streamFn,
+    tracePropagation,
+  } = options;
   return {
     run: async (run) => {
       const nextRun: AgentRun = {
@@ -71,7 +77,7 @@ export function createAgentRunner(
           await import("@/chat/attachments/model-input");
         const storage = nextRun.environment?.attachmentStorage;
         if (!storage) throw new Error("Attachment storage is unavailable.");
-        return await loadInputAttachments({
+        return await loadInputAttachments(app, {
           attachments,
           conversationId: run.conversationId,
           storage,
@@ -108,7 +114,7 @@ export function createAgentRunner(
             ),
         };
       }
-      return await execute(nextRun, streamFn);
+      return await execute(app, nextRun, streamFn);
     },
   };
 }

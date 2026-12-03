@@ -1,7 +1,6 @@
 /** Sign and check queue messages before public callbacks run them. */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
-import { readJuniorSecret } from "@/chat/secrets";
 
 export const QUEUE_SIGNATURE_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -58,6 +57,7 @@ export function signQueueMessage<
   Message extends object,
   Version extends string,
 >(
+  secret: string | undefined,
   config: QueueSignConfig<Message, Version>,
   message: Message,
   nowMs = Date.now(),
@@ -66,8 +66,7 @@ export function signQueueMessage<
   signatureVersion: Version;
   signedAtMs: number;
 } {
-  const key = readJuniorSecret();
-  if (!key) {
+  if (!secret) {
     throw new Error("Cannot sign queue message without JUNIOR_SECRET");
   }
   if (!Number.isFinite(nowMs)) {
@@ -81,7 +80,7 @@ export function signQueueMessage<
     signature: digest({
       context: config.context,
       parts: config.parts(message),
-      secret: key,
+      secret,
       separator,
       signedAtMs: nowMs,
     }),
@@ -93,6 +92,7 @@ export function verifyQueueMessage<
   Message extends object,
   Version extends string,
 >(
+  secret: string | undefined,
   config: QueueSignConfig<Message, Version>,
   value: unknown,
   nowMs = Date.now(),
@@ -115,8 +115,7 @@ export function verifyQueueMessage<
     return { status: "rejected", reason: "malformed" };
   }
 
-  const key = readJuniorSecret();
-  if (!key) {
+  if (!secret) {
     return { status: "unavailable", reason: "missing_secret" };
   }
   if (!Number.isFinite(nowMs)) {
@@ -131,7 +130,7 @@ export function verifyQueueMessage<
   const expected = digest({
     context: config.context,
     parts: config.parts(message.data),
-    secret: key,
+    secret,
     separator: config.separator ?? "\0",
     signedAtMs: signed.data.signedAtMs,
   });

@@ -49,7 +49,7 @@ export const paneEntryClass = (
     // A count adds its own column, so a row without one gives its title the
     // full width, with no gap left for a count.
     icon ? "grid-cols-[1rem_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]",
-    "grid min-w-0 grid-flow-col items-center gap-x-3 rounded-lg px-3 font-sans text-sm no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
+    "grid min-w-0 grid-flow-col items-center gap-x-2 rounded-lg px-3 font-sans text-sm no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
     phone ? "h-11" : "h-8",
     mark === "page"
       ? "bg-dashboard-accent/[0.12]"
@@ -94,6 +94,7 @@ function Entry(props: {
             : undefined
         }
         className={paneEntryClass(mark, props.phone)}
+        state={link.state}
         to={props.phone ? props.phoneTo : link.to}
       >
         <Icon

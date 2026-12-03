@@ -6,6 +6,7 @@
 # create_signing` once, with the workflow's environment.
 
 require "json"
+require "shellwords"
 require "tmpdir"
 
 BUNDLE_ID = "io.sentry.junior"
@@ -86,9 +87,19 @@ platform :ios do
       clean: true,
       xcodebuild_formatter: "xcbeautify",
       xcargs: "CURRENT_PROJECT_VERSION=#{build} MARKETING_VERSION=#{beta["version"]} " \
-        "JUNIOR_CHANNEL=#{beta["channel"]} JUNIOR_COMMIT=#{beta["commit"]}",
+        "JUNIOR_CHANNEL=#{beta["channel"]} JUNIOR_COMMIT=#{beta["commit"]} " \
+        "SENTRY_DSN=#{Shellwords.escape(ENV.fetch("SENTRY_DSN", ""))}",
       export_options: { provisioningProfiles: { BUNDLE_ID => PROFILE } }
     )
+
+    # sentry-cli reads SENTRY_ORG, SENTRY_PROJECT, and SENTRY_AUTH_TOKEN from
+    # the environment (ios-beta.yml).
+    if ENV["SENTRY_AUTH_TOKEN"].to_s.empty?
+      UI.important("No SENTRY_AUTH_TOKEN: Sentry gets no dSYMs for this build.")
+    else
+      dsyms = File.join(lane_context[SharedValues::XCODEBUILD_ARCHIVE], "dSYMs")
+      sh("sentry-cli", "debug-files", "upload", "--include-sources", dsyms)
+    end
 
     upload_to_testflight(
       api_key: key,

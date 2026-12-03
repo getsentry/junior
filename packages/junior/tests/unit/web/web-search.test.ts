@@ -2,22 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { generateText } from "ai";
 import { createGatewayProvider } from "@ai-sdk/gateway";
-import { resolveGatewayCredential } from "@/chat/pi/gateway-auth";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
+
 vi.mock("ai", () => ({
   generateText: vi.fn(),
 }));
 
 vi.mock("@ai-sdk/gateway", () => ({
   createGatewayProvider: vi.fn(),
-}));
-
-vi.mock("@/chat/pi/gateway-auth", () => ({
-  resolveGatewayCredential: vi.fn(),
 }));
 
 describe("createWebSearchTool", () => {
@@ -32,21 +30,17 @@ describe("createWebSearchTool", () => {
 
   beforeEach(() => {
     vi.mocked(createGatewayProvider).mockReturnValue(gatewayProvider as never);
-    vi.mocked(resolveGatewayCredential).mockResolvedValue({
-      mode: "none",
-      token: "unauthenticated",
-    });
+    vi.stubEnv("AI_GATEWAY_API_KEY", "gateway-key");
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    await closeDb();
   });
 
   it("uses AI Gateway parallel search, maps tool results, and records the cost", async () => {
     const conversationId = "local:test:web-search-cost";
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       destination: { platform: "local", conversationId },
       conversationId,
       nowMs: 1_000,
@@ -71,7 +65,7 @@ describe("createWebSearchTool", () => {
       ],
     } as never);
 
-    const tool = createWebSearchTool("anthropic/claude-sonnet-4.6", {
+    const tool = createWebSearchTool(testApp(), "anthropic/claude-sonnet-4.6", {
       conversationId,
     });
     if (typeof tool.execute !== "function") {
@@ -84,7 +78,7 @@ describe("createWebSearchTool", () => {
     );
 
     expect(createGatewayProvider).toHaveBeenCalledWith({
-      apiKey: "unauthenticated",
+      apiKey: "gateway-key",
     });
     expect(gatewayProvider.tools.parallelSearch).toHaveBeenCalledWith({
       mode: "agentic",
@@ -110,8 +104,7 @@ describe("createWebSearchTool", () => {
         },
       ],
     });
-    const events =
-      await getConversationEventStore().loadHistory(conversationId);
+    const events = await testApp().stores.events.loadHistory(conversationId);
     expect(events.map((event) => event.data)).toEqual([
       {
         type: "structured_event",
@@ -124,15 +117,14 @@ describe("createWebSearchTool", () => {
   });
 
   it("passes the shared OIDC credential into the gateway provider", async () => {
-    vi.mocked(resolveGatewayCredential).mockResolvedValue({
-      mode: "oidc",
-      token: "oidc-token",
-    });
+    vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
     vi.mocked(generateText).mockResolvedValueOnce({
       toolResults: [],
     } as never);
 
-    const tool = createWebSearchTool(defaultModelId, { owner: "none" });
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
+      owner: "none",
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }
@@ -140,7 +132,7 @@ describe("createWebSearchTool", () => {
     await tool.execute({ query: "oidc query" }, {});
 
     expect(createGatewayProvider).toHaveBeenCalledWith({
-      apiKey: "oidc-token",
+      apiKey: VERCEL_DEPLOYMENT_OIDC_TOKEN,
     });
   });
 
@@ -149,7 +141,9 @@ describe("createWebSearchTool", () => {
       new Error('400 Invalid input: expected "function"'),
     );
 
-    const tool = createWebSearchTool(defaultModelId, { owner: "none" });
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
+      owner: "none",
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }
@@ -168,7 +162,9 @@ describe("createWebSearchTool", () => {
         }) as never,
     );
 
-    const tool = createWebSearchTool(defaultModelId, { owner: "none" });
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
+      owner: "none",
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }
@@ -197,7 +193,9 @@ describe("createWebSearchTool", () => {
       });
     }) as never);
 
-    const tool = createWebSearchTool(defaultModelId, { owner: "none" });
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
+      owner: "none",
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }
@@ -208,9 +206,7 @@ describe("createWebSearchTool", () => {
       (error: unknown) => error,
     );
     // Credential resolution is async before generateText starts.
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(capturedSignal?.aborted).toBe(false);
+    await vi.waitFor(() => expect(capturedSignal?.aborted).toBe(false));
     await vi.advanceTimersByTimeAsync(60_000);
     await expect(settled).resolves.toMatchObject({
       message: "webSearch timed out",
@@ -228,7 +224,9 @@ describe("createWebSearchTool", () => {
       return Promise.resolve({ toolResults: [] });
     }) as never);
 
-    const tool = createWebSearchTool(defaultModelId, { owner: "none" });
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
+      owner: "none",
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }
@@ -262,7 +260,9 @@ describe("createWebSearchTool", () => {
         }) as never,
     );
 
-    const tool = createWebSearchTool(defaultModelId, { owner: "none" });
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
+      owner: "none",
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }
@@ -289,7 +289,9 @@ describe("createWebSearchTool", () => {
       ),
     );
 
-    const tool = createWebSearchTool(defaultModelId, { owner: "none" });
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
+      owner: "none",
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }

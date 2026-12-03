@@ -4,49 +4,50 @@
  * The target runs it as the event system Actor, so the sender's Actor and
  * credentials never reach the target.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import type { Actor } from "@/chat/actor";
 import {
   canAccessConversation,
   readConversationAccessFromSql,
 } from "@/api/conversations/access";
-import { getConversationStore, getDb } from "@/chat/db";
+import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { renderDataTag } from "@/chat/input-tags";
-import { readLeadSpace } from "@/chat/lead/conversation";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import {
+  renderDataTag,
+  TOP_LEVEL_AGENT_USE,
+  TOP_LEVEL_AGENT_WRITER,
+} from "@/chat/input-tags";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { InboundMessage } from "@/chat/task-execution/store";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
 
-const AGENT_MESSAGE_EVENT_NAMESPACE = "junior";
-
 /**
  * Check that a top-level agent can message another top-level agent under
  * `policies/conversation-access.md`. Public agents can message each other.
  * A private agent can message only agents at its own Destination, such as
- * another thread in the same private Slack channel, or in its own private
- * Space. A Space's Lead messages a root outside its Space only when the
- * member who asked is a Participant of that root.
+ * another thread in the same private Slack channel.
  * Every target that the sender cannot reach gets the same error, so the
  * error does not show that a private Conversation exists.
  */
-async function requireTopLevelAgentAccess(args: {
-  askingActor?: Actor | undefined;
-  senderConversationId: string;
-  to: string;
-}): Promise<void> {
+async function requireTopLevelAgentAccess(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    senderConversationId: string;
+    to: string;
+  },
+): Promise<void> {
   const notReachable = new AgentMessageTargetError(
     `"${args.to}" is not "${PARENT_AGENT_TARGET}", a child agent of this conversation, or a top-level agent that you can message`,
   );
   if (args.to === args.senderConversationId) {
     throw new AgentMessageTargetError(`"${args.to}" is this conversation`);
   }
-  const conversationStore = getConversationStore();
+  const conversationStore = app.stores.conversations;
   const [senderConversation, target] = await Promise.all([
     conversationStore.get({ conversationId: args.senderConversationId }),
     conversationStore.get({ conversationId: args.to }),
@@ -59,7 +60,7 @@ async function requireTopLevelAgentAccess(args: {
   if (!target || target.parentConversationId) {
     throw notReachable;
   }
-  const access = await readConversationAccessFromSql(getDb(), [
+  const access = await readConversationAccessFromSql(app.sql.db(), [
     args.senderConversationId,
     args.to,
   ]);
@@ -77,29 +78,13 @@ async function requireTopLevelAgentAccess(args: {
   // nothing private.
   if (receiver.visibility === "public" && sender.visibility !== "public") {
     throw new AgentMessageTargetError(
-      `"${args.to}" is a public conversation and this conversation is private. A private conversation can message only conversations in its own channel, DM, or private Space`,
+      `"${args.to}" is a public conversation and this conversation is private. A private conversation can message only conversations in its own channel or DM`,
     );
-  }
-  const leadSpaceId = (await readLeadSpace(args.senderConversationId))?.id;
-  if (leadSpaceId && target.spaceId !== leadSpaceId) {
-    const person = args.askingActor
-      ? (await readActorIdentity(args.askingActor))?.user
-      : undefined;
-    const personAccess = person
-      ? (await readConversationAccessFromSql(getDb(), [args.to], person)).get(
-          args.to,
-        )
-      : undefined;
-    if (!personAccess?.isParticipant) {
-      throw new AgentMessageTargetError(
-        `"${args.to}" is outside this Space. You can message a conversation outside this Space only for a member who takes part in it and asked for this Turn`,
-      );
-    }
   }
 }
 
-// Another agent wrote the text, so it is escaped data. The system prompt
-// says how to answer it.
+// Another agent wrote the text, so it is escaped data. The lead sentence
+// says how to answer it, because the reply of this Turn never reaches it.
 function renderTopLevelMessageInput(args: {
   senderConversationId: string;
   text: string;
@@ -110,30 +95,31 @@ function renderTopLevelMessageInput(args: {
       conversation_id: args.senderConversationId,
       source: "top_level_agent",
     },
-    "Another top-level agent",
+    TOP_LEVEL_AGENT_WRITER,
     args.text.trim(),
+    TOP_LEVEL_AGENT_USE,
   );
 }
 
-/**
- * Send one message from a top-level agent to another top-level agent and
- * wake the target. The access check runs on each call. A stopped target
- * holds the message, so once the automated-turn limit stops one of two
- * agents, they cannot keep each other running. Repeat calls with the same
- * `messageKey` are safe.
- */
-export async function enqueueTopLevelAgentMessage(args: {
-  /** The person whose input started this Turn, if a person started it. */
-  askingActor?: Actor | undefined;
+/** One message from a top-level agent to another top-level agent. */
+type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
-  queue: ConversationWorkQueue;
   senderConversationId: string;
-  state?: StateAdapter | undefined;
   text: string;
   to: string;
-}): Promise<void> {
-  await requireTopLevelAgentAccess(args);
+};
+
+/**
+ * The target's input for one message from a top-level agent to another
+ * top-level agent. The access check runs on each call. Its id comes from
+ * `messageKey`.
+ */
+export async function topLevelAgentMessageInput(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: TopLevelAgentMessage,
+): Promise<InboundMessage> {
+  await requireTopLevelAgentAccess(app, args);
   const nowMs = args.nowMs ?? Date.now();
   const inboundMessageId = `agent-message:${args.senderConversationId}:${args.messageKey}`;
   const summary = `Top-level agent ${args.senderConversationId} sent a message.`;
@@ -143,32 +129,52 @@ export async function enqueueTopLevelAgentMessage(args: {
       eventKey: inboundMessageId,
       eventType: TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE,
       identifier: args.senderConversationId,
-      namespace: AGENT_MESSAGE_EVENT_NAMESPACE,
+      namespace: CORE_EVENT_NAMESPACE,
       trustedSummary: summary,
     },
   };
-  await enqueueAutomatedInput({
-    message: {
-      conversationId: args.to,
-      createdAtMs: nowMs,
-      delivery: "defer",
-      inboundMessageId,
-      input: {
-        // One author per sender, so messages of one sender share a Turn and
-        // never join a Turn of watch Events.
-        authorId: `agent-message:${args.senderConversationId}`,
-        authorIdentityId: SYSTEM_IDENTITY_ID,
-        metadata,
-        text: renderTopLevelMessageInput({
-          senderConversationId: args.senderConversationId,
-          text: args.text,
-        }),
-      },
-      receivedAtMs: nowMs,
-      source: "event",
+  return {
+    conversationId: args.to,
+    createdAtMs: nowMs,
+    delivery: "defer",
+    inboundMessageId,
+    input: {
+      // One author per sender, so messages of one sender share a Turn and
+      // never join a Turn of watch Events.
+      authorId: `agent-message:${args.senderConversationId}`,
+      authorIdentityId: SYSTEM_IDENTITY_ID,
+      metadata,
+      text: renderTopLevelMessageInput({
+        senderConversationId: args.senderConversationId,
+        text: args.text,
+      }),
     },
+    receivedAtMs: nowMs,
+    source: "event",
+  };
+}
+
+/**
+ * Send one message from a top-level agent to another top-level agent and
+ * wake the target. A target that holds automated input holds the message,
+ * so once one of two agents reaches the automated-turn limit, they cannot
+ * keep each other running. Repeat calls with the same `messageKey` are
+ * safe.
+ */
+export async function enqueueTopLevelAgentMessage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: TopLevelAgentMessage & {
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  await enqueueAutomatedInput(app, {
+    message: await topLevelAgentMessageInput(app, args),
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
-    state: args.state,
+    state: args.state ?? app.state,
   });
 }

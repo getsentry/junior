@@ -1,32 +1,11 @@
-let installDefaults: Record<string, unknown> = {};
+import type { AppContext } from "@/app/context-types";
 
-function cloneDefaults(
-  defaults: Record<string, unknown>,
+/**
+ * Return the install-wide configuration defaults (empty object when none set).
+ * Each call returns a copy, so a caller cannot change config.
+ */
+export function getConfigDefaults(
+  app: Pick<AppContext, "config">,
 ): Record<string, unknown> {
-  return structuredClone(defaults);
-}
-
-/** Store install-wide configuration defaults. */
-export function setConfigDefaults(defaults: unknown): void {
-  if (defaults === undefined) {
-    installDefaults = {};
-    return;
-  }
-
-  if (
-    typeof defaults !== "object" ||
-    defaults === null ||
-    Array.isArray(defaults)
-  ) {
-    throw new Error(
-      "configDefaults must be an object keyed by plugin config key",
-    );
-  }
-
-  installDefaults = cloneDefaults(Object.fromEntries(Object.entries(defaults)));
-}
-
-/** Return the install-wide configuration defaults (empty object when none set). */
-export function getConfigDefaults(): Record<string, unknown> {
-  return cloneDefaults(installDefaults);
+  return structuredClone(app.config.configDefaults);
 }

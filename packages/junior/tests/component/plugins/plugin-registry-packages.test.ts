@@ -1,33 +1,37 @@
+import type { AppContext } from "@/app/context";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
+import { createTestAppContext } from "../../fixtures/app-context";
 
-const originalCwd = process.cwd();
 let configuredPackageNames: string[] = [];
 
-async function setPackages(packageNames: string[]): Promise<void> {
+function setPackages(appRoot: string, packageNames: string[]): AppContext {
   configuredPackageNames = packageNames;
-  await setConfig({ packages: packageNames });
+  return setConfig(appRoot, { packages: packageNames });
 }
 
-async function setConfig(config: PluginCatalogConfig): Promise<void> {
-  const { pluginCatalogRuntime } =
-    await import("@/chat/plugins/catalog-runtime");
-  pluginCatalogRuntime.setConfig({
-    ...config,
-    packages: config.packages ?? configuredPackageNames,
+// Packages resolve from the app root's node_modules. The app has no local
+// plugins.
+function setConfig(appRoot: string, config: PluginCatalogConfig): AppContext {
+  return createTestAppContext({
+    paths: { cwd: appRoot, pluginRoots: [] },
+    pluginConfig: {
+      ...config,
+      packages: config.packages ?? configuredPackageNames,
+    },
   });
 }
 
-async function expectRegistryLoadFailure(
+function expectRegistryLoadFailure(
+  appRoot: string,
   packageNames: string[],
   message: string,
-): Promise<void> {
-  await setPackages(packageNames);
-  const { pluginCatalogRuntime: registry } =
-    await import("@/chat/plugins/catalog-runtime");
+): void {
+  const app = setPackages(appRoot, packageNames);
+  const registry = app.catalog;
   expect(() => registry.getProviders()).toThrow(message);
 }
 
@@ -542,9 +546,6 @@ async function writeBundlingOnlyPlugin(tempRoot: string): Promise<void> {
 
 afterEach(() => {
   configuredPackageNames = [];
-  process.chdir(originalCwd);
-  vi.resetModules();
-  vi.doUnmock("@/chat/discovery");
 });
 
 describe("plugin registry package discovery", () => {
@@ -564,17 +565,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-demo"]);
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const app = setPackages(tempRoot, ["@acme/junior-plugin-demo"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.name).toBe("demo");
@@ -607,17 +600,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-implicit-version"]);
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const app = setPackages(tempRoot, ["@acme/junior-plugin-implicit-version"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.runtimeDependencies).toEqual([
@@ -641,24 +626,17 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-bundle-only"]);
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const app = setPackages(tempRoot, ["@acme/junior-plugin-bundle-only"]);
+    const context = app;
+    const registry = context.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.name).toBe("demo");
     expect(providers[0]?.manifest.configKeys).toEqual([]);
     expect(providers[0]?.manifest.credentials).toBeUndefined();
     expect(() =>
-      registry.createBroker("demo", {
+      registry.createBroker(context, "demo", {
         userTokenStore: {
           get: async () => undefined,
           set: async () => {},
@@ -685,17 +663,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-system-url"]);
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const app = setPackages(tempRoot, ["@acme/junior-plugin-system-url"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.runtimeDependencies).toEqual([
@@ -724,17 +694,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-postinstall"]);
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const app = setPackages(tempRoot, ["@acme/junior-plugin-postinstall"]);
+    const registry = app.catalog;
     const providers = registry.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.runtimePostinstall).toEqual([
@@ -761,15 +723,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-invalid-domain"],
       "credentials.domains entries must be valid domain names",
     );
@@ -792,15 +748,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-alpha", "@acme/junior-plugin-beta"],
       'Duplicate provider domain "api.example.com" in plugin "beta" already declared by plugin "alpha"',
     );
@@ -823,19 +773,12 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages([
+    setPackages(tempRoot, [
       "@acme/junior-plugin-alpha",
       "@acme/junior-plugin-beta",
     ]);
-    await setConfig({
+    const app = setConfig(tempRoot, {
       manifests: {
         beta: {
           credentials: {
@@ -844,8 +787,7 @@ describe("plugin registry package discovery", () => {
         },
       },
     });
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const registry = app.catalog;
     expect(
       registry.getProviders().map((plugin) => ({
         name: plugin.manifest.name,
@@ -855,6 +797,55 @@ describe("plugin registry package discovery", () => {
       { name: "alpha", domains: ["api.example.com"] },
       { name: "beta", domains: ["beta.example.com"] },
     ]);
+  });
+
+  it("rejects a sandbox env var that two plugins declare, not one plugin reusing its own", async () => {
+    const tempRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "junior-plugin-package-"),
+    );
+    await writePackagedPluginsWithSharedDomain(tempRoot);
+    await fs.writeFile(
+      path.join(tempRoot, "package.json"),
+      JSON.stringify({
+        name: "temp-junior-app",
+        private: true,
+        dependencies: {
+          "@acme/junior-plugin-alpha": "1.0.0",
+          "@acme/junior-plugin-beta": "1.0.0",
+        },
+      }),
+      "utf8",
+    );
+    setPackages(tempRoot, [
+      "@acme/junior-plugin-alpha",
+      "@acme/junior-plugin-beta",
+    ]);
+    const error =
+      'Duplicate sandbox env var "ALPHA_AUTH_TOKEN" in plugin "beta" already declared by plugin "alpha"';
+
+    const duplicate = setConfig(tempRoot, {
+      manifests: {
+        beta: {
+          credentials: {
+            authTokenEnv: "ALPHA_AUTH_TOKEN",
+            domains: ["beta.example.com"],
+          },
+        },
+      },
+    });
+    expect(() => duplicate.catalog.getProviders()).toThrow(error);
+
+    const managed = setConfig(tempRoot, {
+      manifests: {
+        beta: {
+          commandEnv: { BETA_AUTH_TOKEN: "host_managed_credential" },
+          credentials: { domains: ["beta.example.com"] },
+        },
+      },
+    });
+    expect(
+      managed.catalog.getProviders().map((plugin) => plugin.manifest.name),
+    ).toEqual(["alpha", "beta"]);
   });
 
   it("rejects PluginCatalogConfig manifest overrides for missing plugins", async () => {
@@ -873,24 +864,16 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-demo"]);
-    await setConfig({
+    setPackages(tempRoot, ["@acme/junior-plugin-demo"]);
+    const app = setConfig(tempRoot, {
       manifests: {
         missing: {
           description: "Typo",
         },
       },
     });
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const registry = app.catalog;
 
     expect(() => registry.getProviders()).toThrow(
       "plugins.manifests.missing does not match a loaded plugin",
@@ -914,15 +897,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-first", "@acme/junior-plugin-second"],
       'Duplicate plugin name "demo"',
     );
@@ -944,15 +921,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-invalid-auth-env"],
       "auth-token-env must be an uppercase env var name",
     );
@@ -974,15 +945,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-invalid-postinstall"],
       "runtime-postinstall cmd must be a single executable token",
     );
@@ -1004,15 +969,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-invalid-oauth"],
       "oauth.authorize-endpoint must use https",
     );
@@ -1034,17 +993,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-oauth-overrides"]);
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const app = setPackages(tempRoot, ["@acme/junior-plugin-oauth-overrides"]);
+    const registry = app.catalog;
     const provider = registry.getProviders()[0];
     expect(provider?.manifest.credentials).toMatchObject({
       type: "oauth-bearer",
@@ -1088,15 +1039,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-bad-api-headers"],
       "Plugin demo credentials.api-headers.Authorization is not allowed",
     );
@@ -1121,17 +1066,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await setPackages(["@acme/junior-plugin-mcp"]);
-    const { pluginCatalogRuntime: registry } =
-      await import("@/chat/plugins/catalog-runtime");
+    const app = setPackages(tempRoot, ["@acme/junior-plugin-mcp"]);
+    const registry = app.catalog;
     const provider = registry.getProviders()[0];
     expect(provider?.manifest.mcp).toEqual({
       transport: "http",
@@ -1162,15 +1099,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-mcp-invalid-allowed-tools"],
       "Plugin demo mcp.allowed-tools must be an array of strings when provided",
     );
@@ -1192,15 +1123,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-mcp-forbidden-header"],
       "Plugin demo mcp.headers.Authorization is not allowed",
     );
@@ -1229,17 +1154,9 @@ describe("plugin registry package discovery", () => {
         }),
         "utf8",
       );
-      process.chdir(tempRoot);
 
-      vi.resetModules();
-      vi.doMock("@/chat/discovery", async (importOriginal) => ({
-        ...(await importOriginal<typeof import("@/chat/discovery")>()),
-        pluginRoots: () => [],
-      }));
-
-      await setPackages(["@acme/junior-plugin-mcp-template"]);
-      const { pluginCatalogRuntime: registry } =
-        await import("@/chat/plugins/catalog-runtime");
+      const app = setPackages(tempRoot, ["@acme/junior-plugin-mcp-template"]);
+      const registry = app.catalog;
       const provider = registry.getProviders()[0];
       expect(provider?.manifest.mcp?.url).toBe(
         "https://mcp.example.com/api/unstable/mcp-server/mcp?toolsets=core",
@@ -1279,17 +1196,9 @@ describe("plugin registry package discovery", () => {
         }),
         "utf8",
       );
-      process.chdir(tempRoot);
 
-      vi.resetModules();
-      vi.doMock("@/chat/discovery", async (importOriginal) => ({
-        ...(await importOriginal<typeof import("@/chat/discovery")>()),
-        pluginRoots: () => [],
-      }));
-
-      await setPackages(["@acme/junior-plugin-mcp-template"]);
-      const { pluginCatalogRuntime: registry } =
-        await import("@/chat/plugins/catalog-runtime");
+      const app = setPackages(tempRoot, ["@acme/junior-plugin-mcp-template"]);
+      const registry = app.catalog;
       const provider = registry.getProviders()[0];
       expect(provider?.manifest.mcp?.url).toBe(
         "https://mcp.us5.example.com/api/unstable/mcp-server/mcp?toolsets=core",
@@ -1326,15 +1235,9 @@ describe("plugin registry package discovery", () => {
         }),
         "utf8",
       );
-      process.chdir(tempRoot);
 
-      vi.resetModules();
-      vi.doMock("@/chat/discovery", async (importOriginal) => ({
-        ...(await importOriginal<typeof import("@/chat/discovery")>()),
-        pluginRoots: () => [],
-      }));
-
-      await expectRegistryLoadFailure(
+      expectRegistryLoadFailure(
+        tempRoot,
         ["@acme/junior-plugin-mcp-template"],
         "Plugin demo mcp.url env var JUNIOR_TEST_MCP_HOST is unset and has no default in env-vars",
       );
@@ -1366,15 +1269,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-mcp-template"],
       "Plugin demo mcp.url references env var JUNIOR_TEST_UNDECLARED_HOST which is not declared in env-vars",
     );
@@ -1400,15 +1297,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-mcp-bad-env"],
       'Plugin demo env-vars key "lowercase-name" must match [A-Z_][A-Z0-9_]*',
     );
@@ -1430,15 +1321,9 @@ describe("plugin registry package discovery", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
 
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    await expectRegistryLoadFailure(
+    expectRegistryLoadFailure(
+      tempRoot,
       ["@acme/junior-plugin-mcp-invalid-transport"],
       'Plugin demo mcp.transport must be "http"',
     );

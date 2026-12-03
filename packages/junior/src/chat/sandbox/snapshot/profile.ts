@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { Workspace } from "@/chat/workspaces/types";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
 import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,
@@ -9,10 +9,8 @@ import {
   GLOBAL_RUNTIME_DEPENDENCIES,
   GLOBAL_RUNTIME_POSTINSTALL,
 } from "@/chat/sandbox/runtime-dependencies";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 
 const VERSION = 1;
-const DEFAULT_FLOATING_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Profile = {
   hash: string;
@@ -68,17 +66,6 @@ function mergeDependencies(
   return merged;
 }
 
-function floatingMaxAgeMs(): number {
-  const raw = process.env["SANDBOX_SNAPSHOT_FLOATING_MAX_AGE_MS"];
-  if (!raw?.trim()) {
-    return DEFAULT_FLOATING_MAX_AGE_MS;
-  }
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed >= 0
-    ? parsed
-    : DEFAULT_FLOATING_MAX_AGE_MS;
-}
-
 /** Locale-independent string order for stable profile hashes. */
 function compareCodePoints(left: string, right: string): number {
   if (left < right) return -1;
@@ -106,19 +93,26 @@ function workspaceRecipe(workspace: Workspace) {
 }
 
 /** Build the complete profile that selects one reusable sandbox snapshot. */
-export function create(runtime: string, workspace?: Workspace): Profile | null {
+export function create(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
+  runtime: string,
+  workspace?: Workspace,
+): Profile | null {
   const declared = {
     dependencies: mergeDependencies([
       ...GLOBAL_RUNTIME_DEPENDENCIES,
-      ...pluginCatalogRuntime.getRuntimeDependencies(),
+      ...app.catalog.getRuntimeDependencies(),
     ]),
     postinstall: [
       ...GLOBAL_RUNTIME_POSTINSTALL,
-      ...pluginCatalogRuntime.getRuntimePostinstall(),
+      ...app.catalog.getRuntimePostinstall(),
     ],
   };
   const { dependencies, postinstall } =
-    getSandboxProvider().selectSnapshotRuntime?.(declared) ?? declared;
+    app.sandboxProvider.selectSnapshotRuntime?.(declared) ?? declared;
   const pluginPostinstall = postinstall.filter(
     (command) => !GLOBAL_RUNTIME_POSTINSTALL.includes(command),
   );
@@ -126,8 +120,7 @@ export function create(runtime: string, workspace?: Workspace): Profile | null {
     return null;
   }
 
-  const rebuildEpoch =
-    process.env["SANDBOX_SNAPSHOT_REBUILD_EPOCH"]?.trim() ?? "";
+  const { rebuildEpoch } = app.config.sandbox.snapshot;
   // Plugin postinstall commands may fetch mutable artifacts, so profiles
   // containing them expire on the same schedule as floating npm selectors.
   const floating =
@@ -159,17 +152,25 @@ export function create(runtime: string, workspace?: Workspace): Profile | null {
 
 /** Return the current dependency profile hash without building its snapshot. */
 export function hash(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   runtime: string,
   workspace?: Workspace,
 ): string | undefined {
-  return create(runtime, workspace)?.hash;
+  return create(app, runtime, workspace)?.hash;
 }
 
 /** Decide whether a cached snapshot has outlived a floating profile. */
-export function isStale(profile: Profile, createdAtMs: number): boolean {
+export function isStale(
+  app: Pick<AppContext, "config">,
+  profile: Profile,
+  createdAtMs: number,
+): boolean {
   if (!profile.floating) {
     return false;
   }
-  const maxAgeMs = floatingMaxAgeMs();
+  const maxAgeMs = app.config.sandbox.snapshot.floatingMaxAgeMs;
   return maxAgeMs === 0 || Date.now() - createdAtMs > maxAgeMs;
 }

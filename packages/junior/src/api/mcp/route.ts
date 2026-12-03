@@ -2,6 +2,7 @@
  * Own the remote MCP HTTP edge: discovery metadata, OAuth endpoints, and the
  * Streamable HTTP route at `/api/mcp`.
  */
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -37,6 +38,7 @@ export const MCP_ROUTE_PATHS = [
 type McpHttpHandlerOptions = {
   /** The app's `allowedDomains`. */
   allowedDomains: readonly string[];
+  app: AppContext;
   /** Attachment storage for messages that MCP clients send. */
   attachmentStorage: AttachmentStorage;
   /** Configured public origin. Unset allows only loopback request origins. */
@@ -111,7 +113,7 @@ export function createMcpHttpHandler(
         allowedDomains: options.allowedDomains,
         ifNoDomains: "deny",
       })
-        ? await resolveViewerUser(grant.email)
+        ? await resolveViewerUser(options.app, grant.email)
         : undefined;
     if (!grant || !user) return unauthorized(requestUrls, token !== undefined);
     // The stateless transport has no session to stream or delete.
@@ -119,6 +121,7 @@ export function createMcpHttpHandler(
       return new Response(null, { status: 405, headers: { allow: "POST" } });
     }
     return await handleMcpServerRequest(c.req.raw, {
+      app: options.app,
       attachmentStorage: options.attachmentStorage,
       queue: options.queue,
       scopes: grant.scopes,

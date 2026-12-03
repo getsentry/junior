@@ -95,6 +95,9 @@ test.describe("new UI", () => {
         /Billing migration$/,
         /Mobile app$/,
         /Pricing launch$/,
+        // In flight: what needs input or failed, then work.
+        /^Deployment investigation failed$/,
+        /^Sandbox validation$/,
         new RegExp(checkout),
       ]);
       // Like the badge: the "Pull request ready for review" notice does not
@@ -182,7 +185,7 @@ test.describe("new UI", () => {
 
     const auditItem = asks.locator("[data-inbox-card]");
     await auditItem.getByRole("radio", { name: "Reject" }).click();
-    await auditItem.getByLabel("Anything else?").fill("Ask legal first.");
+    await auditItem.getByLabel("Additional notes").fill("Ask legal first.");
     await screenshot(page, "inbox-row-answer", {
       lightTheme: true,
       view: "desktop",
@@ -540,14 +543,14 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
     const row = page
       .locator("[data-inbox-row]")
-      .filter({ hasText: prReview.subject.title });
+      .filter({ hasText: prReview.subject.object.title });
     // The head leads with the subject's title, so the second line does not
     // say it again.
     await expect(
-      row.getByText(prReview.subject.title, { exact: true }),
+      row.getByText(prReview.subject.object.title, { exact: true }),
     ).toHaveCount(0);
     await expect(row.locator("[data-code-change-title]")).toContainText(
-      prReview.subject.title,
+      prReview.subject.object.title,
     );
     await expect(row).not.toContainText(prReview.title);
   });
@@ -710,8 +713,8 @@ test.describe("new UI", () => {
     // The message names the person it mentions, as the transcript does.
     await expect(message).toContainText("Ada Lovelace");
     await expect(message).not.toContainText("U0MOCKADA");
-    // The question comes first, right under its label, then Junior's
-    // message, then the form, which ends with Send on the right.
+    // Junior's message comes first, then the question right under its
+    // label, then the form, which ends with Send on the right.
     const ask = page.locator("[data-inbox-item]").filter({ has: message });
     const send = ask.getByRole("button", { name: "Send" });
     const order = await ask.evaluate((section, asked) => {
@@ -729,9 +732,9 @@ test.describe("new UI", () => {
         form: at(form),
       };
     }, asked.request.question);
-    expect(order.question).toBeGreaterThanOrEqual(0);
-    expect(order.question).toBeLessThan(order.message);
-    expect(order.message).toBeLessThan(order.form);
+    expect(order.message).toBeGreaterThanOrEqual(0);
+    expect(order.message).toBeLessThan(order.question);
+    expect(order.question).toBeLessThan(order.form);
     expect(order.last).toBe("Send");
     await expect(send).toBeVisible();
     await expect(message).not.toContainText("Checking the canary first.");

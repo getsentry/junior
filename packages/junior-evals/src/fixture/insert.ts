@@ -6,12 +6,12 @@
  * they never run turns and they contain no assertions. Add one when a test
  * needs a new kind of setup data.
  */
+import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import { createSlackDestination } from "@/chat/destination";
 import { createEventAutomation } from "@/chat/event-automations/store";
 import { createWatch } from "@/chat/events/store";
@@ -34,6 +34,7 @@ import {
   type ScheduledAutomation,
 } from "@/chat/scheduled-automations/types";
 import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
+import { juniorAutomationRuns } from "@/db/schema";
 import { fixtureId } from "./ids";
 import type { InboxItem, SlackAuthor } from "./inputs";
 import { DEFAULT_SLACK_AUTHOR, SLACK_TEAM_ID, slackAuthorEmail } from "./slack";
@@ -100,8 +101,11 @@ function resolveAuthor(author: SlackAuthor | undefined) {
 }
 
 /** Store the Slack person as Junior's identity for them. */
-async function insertSlackIdentity(author: Required<SlackAuthor>) {
-  return await upsertIdentity(getSqlExecutor(), {
+async function insertSlackIdentity(
+  app: AppContext,
+  author: Required<SlackAuthor>,
+) {
+  return await upsertIdentity(app, app.sql, {
     displayName: author.fullName,
     email: slackAuthorEmail(author),
     emailVerified: true,
@@ -118,16 +122,19 @@ async function insertSlackIdentity(author: Required<SlackAuthor>) {
  * trusts an Event author by the account id that GitHub sends as
  * `sender.id`, never by login.
  */
-export async function insertLinkedGitHubIdentity(args: {
-  author?: SlackAuthor;
-  id: number;
-  login: string;
-}): Promise<void> {
-  const slack = await insertSlackIdentity(resolveAuthor(args.author));
+export async function insertLinkedGitHubIdentity(
+  app: AppContext,
+  args: {
+    author?: SlackAuthor;
+    id: number;
+    login: string;
+  },
+): Promise<void> {
+  const slack = await insertSlackIdentity(app, resolveAuthor(args.author));
   if (!slack.userId) {
     throw new Error("Slack identity has no User to link");
   }
-  await upsertLinkedIdentity(getSqlExecutor(), slack.userId, {
+  await upsertLinkedIdentity(app, app.sql, slack.userId, {
     handle: args.login,
     kind: "user",
     provider: "github",
@@ -142,10 +149,11 @@ export async function insertLinkedGitHubIdentity(args: {
  * the channel are private.
  */
 async function insertCreationThread(
+  app: AppContext,
   destination: SlackChannel,
 ): Promise<string> {
   const conversationId = `slack:${destination.channelId}:${FIXTURE_MESSAGE_TS}`;
-  await getConversationStore().recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId,
     destination,
     sessionSource: createSlackSource({
@@ -164,24 +172,27 @@ async function insertCreationThread(
  * Store a scheduled automation that a Slack person created. It is weekly and
  * next runs in a week unless `due` or `once` says otherwise.
  */
-export async function insertScheduledAutomation(args: {
-  createdBy?: SlackAuthor;
-  credentialMode?: "creator" | "system";
-  destination: SlackChannel;
-  /** Make the automation due, so the next `heartbeat()` runs it. */
-  due?: boolean;
-  /** Run one time instead of every week. */
-  once?: boolean;
-  /**
-   * Where a successful run sends its message. The default is `destination`.
-   * An empty list stores no outcomes, so a successful run posts nothing.
-   */
-  sendTo?: SlackChannel[];
-  /** An instruction, or the task of a skill run. */
-  task: string | AutomationTask;
-}): Promise<{ id: string }> {
+export async function insertScheduledAutomation(
+  app: AppContext,
+  args: {
+    createdBy?: SlackAuthor;
+    credentialMode?: "creator" | "system";
+    destination: SlackChannel;
+    /** Make the automation due, so the next `heartbeat()` runs it. */
+    due?: boolean;
+    /** Run one time instead of every week. */
+    once?: boolean;
+    /**
+     * Where a successful run sends its message. The default is `destination`.
+     * An empty list stores no outcomes, so a successful run posts nothing.
+     */
+    sendTo?: SlackChannel[];
+    /** An instruction, or the task of a skill run. */
+    task: string | AutomationTask;
+  },
+): Promise<{ id: string }> {
   const author = resolveAuthor(args.createdBy);
-  const identity = await insertSlackIdentity(author);
+  const identity = await insertSlackIdentity(app, author);
   const nowMs = Date.now();
   const id = `sched_${fixtureId("scheduled-automation", 20)}`;
   const automation: ScheduledAutomation = {
@@ -227,8 +238,8 @@ export async function insertScheduledAutomation(args: {
         : args.task,
     updatedAtMs: nowMs - 60_000,
   };
-  await insertCreationThread(args.destination);
-  await saveScheduledAutomation(getDb(), automation);
+  await insertCreationThread(app, args.destination);
+  await saveScheduledAutomation(app, app.sql.db(), automation);
   return { id };
 }
 
@@ -236,18 +247,21 @@ export async function insertScheduledAutomation(args: {
  * Store an event automation that a Slack person created. It posts its result
  * to `destination` when an event matches `trigger`.
  */
-export async function insertEventAutomation(args: {
-  createdBy?: SlackAuthor;
-  credentialMode?: "creator" | "system";
-  destination: SlackChannel;
-  task: string;
-  trigger: EventAutomation["trigger"];
-}): Promise<{ id: string }> {
+export async function insertEventAutomation(
+  app: AppContext,
+  args: {
+    createdBy?: SlackAuthor;
+    credentialMode?: "creator" | "system";
+    destination: SlackChannel;
+    task: string;
+    trigger: EventAutomation["trigger"];
+  },
+): Promise<{ id: string }> {
   const author = resolveAuthor(args.createdBy);
-  const identity = await insertSlackIdentity(author);
+  const identity = await insertSlackIdentity(app, author);
   const id = `evt_${fixtureId("event-automation", 20)}`;
-  await insertCreationThread(args.destination);
-  await createEventAutomation(getDb(), {
+  await insertCreationThread(app, args.destination);
+  await createEventAutomation(app, app.sql.db(), {
     id,
     createdAtMs: Date.now() - 60_000,
     createdBy: {
@@ -271,39 +285,50 @@ export async function insertEventAutomation(args: {
  * `destination`. It is assigned to the Slack person `assignee`. With
  * `automationId`, later runs of that Automation can see and change it.
  */
-export async function insertInboxItem(args: {
-  assignee?: SlackAuthor;
-  automationId?: string;
-  body: string;
-  dedupeKey: string;
-  destination: SlackChannel;
-  kind: InboxItemContent["kind"];
-  request?: InboxItemContent["request"];
-  subject?: InboxItemContent["subject"];
-  title: string;
-}): Promise<{ id: string }> {
-  const identity = await insertSlackIdentity(resolveAuthor(args.assignee));
+export async function insertInboxItem(
+  app: AppContext,
+  args: {
+    assignee?: SlackAuthor;
+    automationId?: string;
+    body: string;
+    destination: SlackChannel;
+    kind: InboxItemContent["kind"];
+    request?: InboxItemContent["request"];
+    subject: InboxItemContent["subject"];
+    title: string;
+  },
+): Promise<{ id: string }> {
+  const identity = await insertSlackIdentity(app, resolveAuthor(args.assignee));
   if (!identity.userId) {
     throw new Error("insertInboxItem() needs an assignee with a User");
   }
-  const conversationId = await insertCreationThread(args.destination);
-  const item = await insertStoredInboxItem(getDb(), {
+  const conversationId = await insertCreationThread(app, args.destination);
+  // The item belongs to the Automation whose run owns its Conversation.
+  if (args.automationId) {
+    await app.sql
+      .db()
+      .insert(juniorAutomationRuns)
+      .values({
+        automationId: args.automationId,
+        completedAtMs: Date.now() - 60_000,
+        conversationId,
+        id: fixtureId("automation-run", 20),
+        status: "completed",
+      });
+  }
+  const item = await insertStoredInboxItem(app, app.sql.db(), {
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [identity.userId],
     body: args.body,
     conversationIds: [conversationId],
-    dedupeKey: args.dedupeKey,
     kind: args.kind,
     nowMs: Date.now() - 60_000,
-    tenant: { provider: "slack", providerTenantId: args.destination.teamId },
+    subject: args.subject,
     title: args.title,
-    visibility: "public",
-    ...(args.automationId ? { automationId: args.automationId } : undefined),
     ...(args.request ? { request: args.request } : undefined),
-    ...(args.subject ? { subject: args.subject } : undefined),
   });
-  if (!item) throw new Error(`Inbox item ${args.dedupeKey} is already open`);
+  if (!item) throw new Error(`Inbox item ${args.subject.id} is already open`);
   return { id: item.id };
 }
 
@@ -311,24 +336,30 @@ export async function insertInboxItem(args: {
  * Store an open Inbox item that an earlier Turn of a web Conversation
  * added. It is assigned to the dashboard person `viewerEmail`.
  */
-export async function insertWebInboxItem(args: {
-  conversationId: string;
-  item: InboxItem;
-  viewerEmail: string;
-}): Promise<{ id: string }> {
-  const user = await resolveViewerUserFromSql(getDb(), args.viewerEmail);
+export async function insertWebInboxItem(
+  app: AppContext,
+  args: {
+    conversationId: string;
+    item: InboxItem;
+    viewerEmail: string;
+  },
+): Promise<{ id: string }> {
+  const user = await resolveViewerUserFromSql(
+    app,
+    app.sql.db(),
+    args.viewerEmail,
+  );
   if (!user) throw new Error(`No User for ${args.viewerEmail}`);
-  const item = await insertStoredInboxItem(getDb(), {
+  const item = await insertStoredInboxItem(app, app.sql.db(), {
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [user.id],
     body: args.item.body,
     conversationIds: [args.conversationId],
-    dedupeKey: `ask:${fixtureId("inbox-item", 20)}`,
     kind: args.item.request ? "action" : "notice",
     nowMs: Date.now() - 60_000,
+    subject: { id: fixtureId("inbox-item", 20), kind: "question" },
     title: args.item.title,
-    visibility: "public",
     ...(args.item.request ? { request: args.item.request } : undefined),
   });
   if (!item) throw new Error(`Inbox item ${args.item.title} is already open`);
@@ -340,19 +371,23 @@ export async function insertWebInboxItem(args: {
  * matching event, such as `conversation.continue(githubWebhook(...))`,
  * delivers to that Conversation.
  */
-export async function insertWatch(args: {
-  conversation: { conversationId: string };
-  events: string[];
-  guidance?: Partial<Record<string, string>>;
-  identifier: string;
-  intent: string;
-  label: string;
-  namespace?: string;
-  quietEvents?: string[];
-  resourceType: string;
-}): Promise<{ id: string }> {
+export async function insertWatch(
+  app: AppContext,
+  args: {
+    conversation: { conversationId: string };
+    events: string[];
+    guidance?: Partial<Record<string, string>>;
+    identifier: string;
+    intent: string;
+    label: string;
+    namespace?: string;
+    quietEvents?: string[];
+    resourceType: string;
+  },
+): Promise<{ id: string }> {
   const nowMs = Date.now();
   const watch = await createWatch(
+    app,
     {
       conversationId: args.conversation.conversationId,
       events: args.events,
@@ -374,16 +409,19 @@ export async function insertWatch(args: {
  * Add the Watch that the GitHub plugin adds after Junior opens a pull
  * request, with the default intent. A draft also gets the draft guidance.
  */
-export async function insertGitHubPullRequestWatch(args: {
-  conversation: { conversationId: string };
-  draft: boolean;
-  pullRequest: string;
-}): Promise<{ id: string }> {
+export async function insertGitHubPullRequestWatch(
+  app: AppContext,
+  args: {
+    conversation: { conversationId: string };
+    draft: boolean;
+    pullRequest: string;
+  },
+): Promise<{ id: string }> {
   const watch = gitHubPullRequestCreateWatch(
     gitHubPullRequestSubscription(undefined)!,
     { draft: args.draft },
   );
-  return await insertWatch({
+  return await insertWatch(app, {
     conversation: args.conversation,
     ...watch,
     identifier: args.pullRequest,
@@ -396,15 +434,18 @@ export async function insertGitHubPullRequestWatch(args: {
  * Store a memory that a Slack person asked for, as the memory plugin stores
  * it. The agent needs the memory plugin to recall it in later Conversations.
  */
-export async function insertMemory(args: {
-  author?: SlackAuthor;
-  content: string;
-  kind?: "knowledge" | "preference" | "procedure";
-  /** What the memory is about. Defaults to the person. */
-  subjectType?: "conversation" | "user";
-}): Promise<{ id: string }> {
+export async function insertMemory(
+  app: AppContext,
+  args: {
+    author?: SlackAuthor;
+    content: string;
+    kind?: "knowledge" | "preference" | "procedure";
+    /** What the memory is about. Defaults to the person. */
+    subjectType?: "conversation" | "user";
+  },
+): Promise<{ id: string }> {
   const author = resolveAuthor(args.author);
-  const identity = await insertSlackIdentity(author);
+  const identity = await insertSlackIdentity(app, author);
   if (!identity.userId) {
     throw new Error(`The Slack person ${author.userId} has no User`);
   }
@@ -413,7 +454,7 @@ export async function insertMemory(args: {
   const store = createMemoryStore(
     // Junior and the plugin type the same Drizzle client with separate schemas.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
-    getDb() as unknown as MemoryDb,
+    app.sql.db() as unknown as MemoryDb,
     {
       actor: {
         platform: "slack",
@@ -430,7 +471,10 @@ export async function insertMemory(args: {
       }),
       userId: identity.userId,
     },
-    { embedder: createPluginEmbedder("memory"), now: nextMemoryMs },
+    {
+      embedder: createPluginEmbedder(app.config.bot, "memory"),
+      now: nextMemoryMs,
+    },
   );
   const input = {
     content: args.content,
@@ -449,18 +493,21 @@ export async function insertMemory(args: {
  * Credentials are in the state store, which tests share, so the credential is
  * removed when the test finishes.
  */
-export async function insertCredential(args: {
-  accessToken: string;
-  author?: SlackAuthor;
-  /** Store an access token that is expired, so its next use refreshes it. */
-  expired?: boolean;
-  /** The plugin name, such as `sentry`. */
-  provider: string;
-  refreshToken: string;
-  scope: string;
-}): Promise<void> {
+export async function insertCredential(
+  app: AppContext,
+  args: {
+    accessToken: string;
+    author?: SlackAuthor;
+    /** Store an access token that is expired, so its next use refreshes it. */
+    expired?: boolean;
+    /** The plugin name, such as `sentry`. */
+    provider: string;
+    refreshToken: string;
+    scope: string;
+  },
+): Promise<void> {
   const { userId } = resolveAuthor(args.author);
-  const store = createUserTokenStore();
+  const store = createUserTokenStore(app);
   await store.set(userId, args.provider, {
     accessToken: args.accessToken,
     expiresAt: args.expired ? Date.now() - 1 : Date.now() + 60 * 60 * 1000,
@@ -474,12 +521,15 @@ export async function insertCredential(args: {
  * Create an install-wide Workspace recipe. Workspaces are install-wide, so
  * the recipe is deleted when the test finishes.
  */
-export async function insertWorkspace(args: {
-  name: string;
-  repos: Array<{ provider: "github"; repo: string }>;
-}): Promise<void> {
-  const workspace = await createWorkspace(args);
+export async function insertWorkspace(
+  app: AppContext,
+  args: {
+    name: string;
+    repos: Array<{ provider: "github"; repo: string }>;
+  },
+): Promise<void> {
+  const workspace = await createWorkspace(app, args);
   onTestFinished(async () => {
-    await deleteWorkspace(workspace.id);
+    await deleteWorkspace(app, workspace.id);
   });
 }

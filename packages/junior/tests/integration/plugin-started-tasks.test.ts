@@ -1,46 +1,27 @@
+import type { AppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type PluginStartedTaskContext,
 } from "@sentry/junior-plugin-api";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE } from "@/deployment";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { mswServer } from "../msw/server";
+import { useAppContext } from "../fixtures/app-context";
+import { freeLocalPort } from "../fixtures/local-port";
+import { createTestApp } from "../fixtures/test-app";
 
-// Chat config reads the queue API URL when it loads, so pick the port first.
-const { port, previousEnv } = await vi.hoisted(async () => {
-  const { createServer: createPortProbe } = await import("node:net");
-  const probe = createPortProbe();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const address = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  if (!address || typeof address === "string") {
-    throw new Error("No free port for the local queue server");
-  }
-  const previousEnv = {
-    JUNIOR_QUEUE_API_URL: process.env["JUNIOR_QUEUE_API_URL"],
-  };
-  process.env["JUNIOR_QUEUE_API_URL"] = `http://127.0.0.1:${address.port}`;
-  return { port: address.port, previousEnv };
-});
+const testApp = useAppContext();
 
-afterAll(() => {
-  for (const [name, value] of Object.entries(previousEnv)) {
-    if (value === undefined) {
-      delete process.env[name];
-    } else {
-      process.env[name] = value;
-    }
-  }
-});
+// Each test starts its own local queue server on this port.
+const port = await freeLocalPort();
 
 let server: LocalVercelQueueServer | undefined;
 
@@ -127,7 +108,7 @@ function demoPlugin(store: DemoStore) {
 }
 
 async function deliverWebhook(
-  app: Awaited<ReturnType<typeof createApp>>,
+  app: Awaited<ReturnType<typeof createApp>>["app"],
   body: {
     delaySeconds?: number;
     key: string;
@@ -155,11 +136,12 @@ async function waitFor(check: () => boolean, timeoutMs = 20_000) {
 
 describe("plugin tasks that a route starts", () => {
   /** Start the app with the local Vercel Queues server pushing to its task route. */
-  async function startQueuedApp(store: DemoStore) {
-    await disconnectStateAdapter();
-    const app = await createApp({
+  async function startQueuedApp(appContext: AppContext, store: DemoStore) {
+    await appContext.state.close();
+    const { app } = await createTestApp({
       conversationWorkQueue: () => createConversationWorkQueueTestAdapter(),
       plugins: defineJuniorPlugins([demoPlugin(store)]),
+      queue: { apiUrl: `http://127.0.0.1:${port}` },
       waitUntil: createWaitUntilCollector().fn,
     });
     const url = `http://app.localhost${JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE}`;
@@ -201,7 +183,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("retries a failed inline write with backoff and applies it once", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
     // Longer than the 256 characters that Vercel Queues accepts as an
     // idempotency key.
@@ -228,7 +210,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("acknowledges the task after its fifth failed delivery", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
 
     // Injected fault: the provider store stays down.
@@ -246,7 +228,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("waits the start delay before the first delivery", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
     const sentDelays: string[] = [];
     mswServer.events.on("request:start", ({ request }) => {
       const delay = request.headers.get("Vqs-Delay-Seconds");
@@ -266,7 +248,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("lets a started task start another task", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(store);
+    const app = await startQueuedApp(testApp(), store);
 
     // Injected fault: the provider store fails the inline write.
     store.failuresLeft = 1;

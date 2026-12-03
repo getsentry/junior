@@ -4,7 +4,6 @@ import { findMockConversationDetail, mockSpaceList } from "./mock-reports";
 import { expect, test } from "./test";
 
 const BILLING = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
-const DOCS = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a23";
 // A private Space that the viewer and Avery are in.
 const PRICING = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a24";
 // A child of the mock dashboard QA Conversation.
@@ -55,20 +54,15 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
     name: "Conversation details",
   });
   await expect(
-    details.getByText(
-      "Move invoicing to the new billing provider without double charges.",
-    ),
-  ).toBeVisible();
-  // Both of its Threads are done, so they show once Done opens.
-  const threads = details.getByRole("region", { exact: true, name: "Threads" });
-  await threads.getByRole("button", { name: "Done · 2" }).click();
-  await expect(
-    threads.getByRole("link", { name: /Plan the billing migration/ }),
-  ).toBeVisible();
-  await expect(
-    details.getByRole("region", { name: "Members" }).getByText("Avery Chen"),
+    details
+      .getByRole("region", { name: "Participants" })
+      .getByRole("button", { name: /^Participants, .*Avery Chen/ }),
   ).toBeVisible();
   await screenshot(page, "space-page", { view: "desktop" });
+  await details
+    .getByRole("region", { exact: true, name: "Agents" })
+    .getByRole("button", { name: /^All \d+$/ })
+    .click();
 
   // A Thread row opens it, and Back returns to the Space.
   await details
@@ -77,6 +71,37 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
   await expect(page).toHaveURL(/\/conversations\//);
   await page.getByRole("link", { name: "Back to Space" }).click();
   await expect(page).toHaveURL(`${dashboard.baseURL}${BILLING}`);
+});
+
+test("the command palette finds a Space by its name and opens its page", async ({
+  dashboard,
+  page,
+}) => {
+  await page.setViewportSize(desktop);
+  await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Go to conversation" });
+  await palette.getByRole("combobox").fill("billing");
+  // The Space shows apart from the Conversation in it that also matches.
+  const space = palette
+    .getByRole("group", { name: "Spaces" })
+    .getByRole("option", { name: "Billing migration" });
+  await expect(space).toBeVisible();
+  await expect(
+    palette
+      .getByRole("group", { name: "Conversations" })
+      .getByRole("option", { name: /Plan the billing migration/ }),
+  ).toBeVisible();
+  await screenshot(page, "palette-space", {
+    target: palette,
+    view: "desktop",
+  });
+
+  await space.click();
+  await expect(page).toHaveURL(`${dashboard.baseURL}${BILLING}`);
+  await expect(
+    page.getByRole("heading", { name: "Billing migration" }),
+  ).toBeVisible();
 });
 
 test("the pane marks the Space of an open Conversation", async ({
@@ -141,11 +166,11 @@ test("each pane row shows what its Space's Conversations need", async ({
   dashboard,
   page,
 }) => {
-  // One state for each Space, as the API rolls them up for the viewer.
+  // One state for each Space, as the API rolls them up.
   const states: Record<string, object> = {
-    "Billing migration": { latestTurnFailed: true, treeState: "needs_you" },
-    "Mobile app": { latestTurnFailed: true, treeState: "working" },
-    "Pricing launch": { latestTurnFailed: false, treeState: "working" },
+    "Billing migration": { treeState: "needs_input" },
+    "Mobile app": { treeState: "failed" },
+    "Pricing launch": { treeState: "working" },
   };
   await page.route("**/api/spaces", async (route) => {
     const body = await mockSpaceList(route);
@@ -162,14 +187,13 @@ test("each pane row shows what its Space's Conversations need", async ({
   const row = (name: string) => spaces.getByRole("link", { name });
   const expectStates = async () => {
     await expect(
-      row("Billing migration").getByRole("img", { name: "Waiting on you" }),
-    ).toBeVisible();
-    // A failure outranks work that still runs.
-    await expect(
-      row("Mobile app").getByRole("img", { name: "A Thread failed" }),
+      row("Billing migration").getByRole("img", { name: "Needs input" }),
     ).toBeVisible();
     await expect(
-      row("Pricing launch").getByRole("status", { name: "Working" }),
+      row("Mobile app").getByRole("img", { name: "Failed" }),
+    ).toBeVisible();
+    await expect(
+      row("Pricing launch").getByRole("img", { name: "Working" }),
     ).toBeVisible();
   };
   await page.setViewportSize(desktop);
@@ -189,38 +213,6 @@ test("each pane row shows what its Space's Conversations need", async ({
   });
 });
 
-test("a Space's page shows its settings when they are opened", async ({
-  dashboard,
-  page,
-}) => {
-  await page.setViewportSize(desktop);
-  await page.goto(`${dashboard.baseURL}${BILLING}`);
-  const details = page.getByRole("complementary", {
-    name: "Conversation details",
-  });
-  const settings = details.getByRole("region", { name: "Settings" });
-  // Settings load only when opened.
-  await expect(settings.getByText("github.repo")).toHaveCount(0);
-  await settings.getByRole("button", { name: "Show" }).click();
-  await expect(settings.getByText("github.repo")).toBeVisible();
-  await expect(settings.getByText("getsentry/junior")).toBeVisible();
-  await screenshot(page, "space-settings", {
-    target: settings,
-    view: "desktop",
-  });
-  // Junior changes settings, so the page has no controls for them.
-  await expect(settings.getByRole("textbox")).toHaveCount(0);
-
-  await page.goto(`${dashboard.baseURL}${DOCS}`);
-  const docsSettings = page
-    .getByRole("complementary", { name: "Conversation details" })
-    .getByRole("region", { name: "Settings" });
-  await docsSettings.getByRole("button", { name: "Show" }).click();
-  await expect(
-    docsSettings.getByText("No settings. Ask Junior to set one."),
-  ).toBeVisible();
-});
-
 test("another Space's page does not show the last Space's Threads", async ({
   dashboard,
   page,
@@ -233,7 +225,10 @@ test("another Space's page does not show the last Space's Threads", async ({
   const billingRow = details.getByRole("link", {
     name: /Plan the billing migration/,
   });
-  await details.getByRole("button", { name: "Done · 2" }).click();
+  await details
+    .getByRole("region", { exact: true, name: "Agents" })
+    .getByRole("button", { name: /^All \d+$/ })
+    .click();
   await expect(billingRow).toBeVisible();
 
   // Hold the next Lead's Threads, so the page shows them loading.
@@ -254,81 +249,78 @@ test("another Space's page does not show the last Space's Threads", async ({
     .getByRole("list", { name: "Spaces" })
     .getByRole("link", { name: "Mobile app" })
     .click();
-  await expect(details.getByText("Riley Park")).toBeVisible();
+  await expect(details.getByRole("img", { name: /^Riley Park/ })).toBeVisible();
   await expect(billingRow).toHaveCount(0);
   release();
-  // Its one Thread is done, so it shows once Done opens.
-  await details.getByRole("button", { name: "Done · 1" }).click();
+  // Each Space's details start on the overview.
+  await details
+    .getByRole("region", { exact: true, name: "Agents" })
+    .getByRole("button", { name: /^All \d+$/ })
+    .click();
   await expect(
     details.getByRole("link", { name: /SDK changelog summary 8/ }),
   ).toBeVisible();
 });
 
-test("a non-member opens a Space and joins it", async ({ dashboard, page }) => {
-  await page.goto(`${dashboard.baseURL}${DOCS}`);
-  await expect(
-    page.getByRole("heading", { name: "Docs refresh" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Join Docs refresh to message its Lead."),
-  ).toBeVisible();
-  await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
-  await page.getByRole("button", { name: "Join" }).click();
-  await expect(page.getByLabel("Continue this conversation")).toBeVisible();
-  await expect(
-    page.getByRole("list", { name: "Spaces" }).getByRole("link", {
-      name: "Docs refresh",
-    }),
-  ).toBeVisible();
-
-  // A member can leave from the Space menu.
-  await page.getByRole("button", { name: "Space menu" }).click();
-  await page.getByRole("menuitem", { name: "Leave Space" }).click();
-  await expect(page.getByRole("button", { name: "Join" })).toBeVisible();
-});
-
-test("a phone header names the Space and holds its actions", async ({
-  dashboard,
-  page,
-}) => {
-  await page.setViewportSize(mobile);
-  await page.goto(`${dashboard.baseURL}${DOCS}`);
-  await expect(
-    page.getByRole("heading", { name: "Docs refresh" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Join" }).click();
-  await page.getByRole("button", { name: "Space menu" }).click();
-  await expect(
-    page.getByRole("menuitem", { name: "Leave Space" }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Back to the Inbox entries" }).click();
-  await expect(page).toHaveURL(/\/inbox$/);
-});
-
-test("archiving a Space asks first, and a restore brings back its composer", async ({
+test("a member leaves a public Space from the Conversation menu", async ({
   dashboard,
   page,
 }) => {
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await page.getByRole("button", { name: "Space menu" }).click();
-  await page.getByRole("menuitem", { name: "Archive Space" }).click();
+  const pane = page.getByRole("list", { name: "Spaces" }).getByRole("link", {
+    name: "Billing migration",
+  });
+  await expect(pane).toBeVisible();
+  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await conversationMenuRow(page, "Leave").click();
+  await expect(pane).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // A public Space stays open. Leave keeps them a Participant of its Lead,
+  // so they can still post.
+  await expect(page.getByLabel("Continue this conversation")).toBeVisible();
+});
+
+test("a phone header names the Space and holds its menu", async ({
+  dashboard,
+  page,
+}) => {
+  await page.setViewportSize(mobile);
+  await page.goto(`${dashboard.baseURL}${BILLING}`);
+  await expect(
+    page.getByRole("heading", { name: "Billing migration" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await expect(conversationMenuRow(page, "Leave")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Back to the Inbox entries" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+});
+
+test("archiving a Space asks first and takes it out of the pane until a restore", async ({
+  dashboard,
+  page,
+}) => {
+  await page.goto(`${dashboard.baseURL}${BILLING}`);
+  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await conversationMenuRow(page, "Archive").click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("stops and archives every conversation");
   await confirm.getByRole("button", { name: "Archive" }).click();
-  await expect(
-    page.getByText("This Space is archived. Restore it to message its Lead."),
-  ).toBeVisible();
+  const pane = page.getByRole("list", { name: "Spaces" }).getByRole("link", {
+    name: "Billing migration",
+  });
+  await expect(pane).toHaveCount(0);
+  const archivedTag = page
+    .getByTestId("conversation-transcript")
+    .getByTitle("Archived", { exact: true });
+  await expect(archivedTag).toBeVisible();
+  // The composer waits for a restore.
+  await expect(page.getByText("This Space is archived.")).toBeVisible();
   await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
-  // An archived Space leaves the pane.
-  await expect(
-    page.getByRole("list", { name: "Spaces" }).getByRole("link", {
-      name: "Billing migration",
-    }),
-  ).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Space menu" }).click();
-  await page.getByRole("menuitem", { name: "Restore Space" }).click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
+  await expect(archivedTag).toHaveCount(0);
 });
 
 test("creating a Space opens it", async ({ dashboard, page }) => {
@@ -343,7 +335,7 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
     .getByRole("textbox", { name: "Name" })
     .fill("Checkout reliability");
   await dialog
-    .getByRole("textbox", { name: "Description" })
+    .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
   await screenshot(page, "space-create", { view: "desktop" });
   await create.click();
@@ -352,52 +344,65 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
     page.getByRole("heading", { name: "Checkout reliability" }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("complementary", { name: "Conversation details" })
-      .getByText("Keep checkout fast and error-free."),
-  ).toBeVisible();
-  // Its new Lead introduces itself.
-  await expect(
-    page.getByRole("heading", { name: "This Space's Lead" }),
-  ).toBeVisible();
-  await expect(
     page.getByRole("list", { name: "Spaces" }).getByRole("link", {
       name: "Checkout reliability",
     }),
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("a member edits a Space from its menu or from the pane", async ({
+test("a member edits a Space from its Lead and from the pane", async ({
   dashboard,
   page,
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await page.getByRole("button", { name: "Space menu" }).click();
-  await page.getByRole("menuitem", { name: "Edit Space" }).click();
-  const dialog = page.getByRole("dialog", { name: "Edit Space" });
-  const name = dialog.getByRole("textbox", { name: "Name" });
-  const save = dialog.getByRole("button", { name: "Save" });
-  await expect(name).toHaveValue("Billing migration");
-  await expect(
-    dialog.getByRole("textbox", { name: "Description" }),
-  ).toHaveValue(
+  // The Lead's details show the instructions that its Space follows.
+  const instructions = page
+    .getByRole("complementary", { name: "Conversation details" })
+    .getByRole("region", { name: "Instructions" });
+  await expect(instructions).toContainText(
     "Move invoicing to the new billing provider without double charges.",
   );
-  // A Space keeps the visibility it was created with.
-  await expect(dialog.getByRole("radiogroup")).toHaveCount(0);
-  await expect(save).toBeDisabled();
-  await name.fill("Billing cutover");
-  await screenshot(page, "space-edit", { lightTheme: true });
-  await save.click();
-  await expect(dialog).toHaveCount(0);
+  await screenshot(page, "space-instructions", { view: "desktop" });
+  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await conversationMenuRow(page, "Edit Space").click();
+  const leadDialog = page.getByRole("dialog", { name: "Edit Space" });
+  await leadDialog
+    .getByRole("textbox", { name: "Name" })
+    .fill("Billing cutover");
+  await leadDialog
+    .getByRole("textbox", { name: "Instructions" })
+    .fill("Cut invoicing over without double charges.");
+  await leadDialog.getByRole("button", { name: "Save" }).click();
+  await expect(leadDialog).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Billing cutover" }),
   ).toBeVisible();
+  await expect(instructions).toContainText(
+    "Cut invoicing over without double charges.",
+  );
   const spaces = page.getByRole("list", { name: "Spaces" });
   await expect(
     spaces.getByRole("link", { name: "Billing cutover" }),
   ).toHaveAttribute("aria-current", "page");
+
+  await spaces
+    .getByRole("link", { name: "Billing cutover" })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit Space" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit Space" });
+  const name = dialog.getByRole("textbox", { name: "Name" });
+  const save = dialog.getByRole("button", { name: "Save" });
+  await expect(name).toHaveValue("Billing cutover");
+  await expect(
+    dialog.getByRole("textbox", { name: "Instructions" }),
+  ).toHaveValue("Cut invoicing over without double charges.");
+  // A Space keeps the visibility it was created with.
+  await expect(dialog.getByRole("radiogroup")).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await screenshot(page, "space-edit", { lightTheme: true });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 
   // A Space's row in the pane has the same menu, and the page stays.
   await spaces
@@ -493,10 +498,7 @@ for (const [kind, conversationId] of [
   });
 }
 
-test("creating a private Space shows its lock, and its last member cannot leave", async ({
-  dashboard,
-  page,
-}) => {
+test("creating a private Space shows its lock", async ({ dashboard, page }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
   await page.getByRole("button", { name: "New Space" }).click();
@@ -507,30 +509,25 @@ test("creating a private Space shows its lock, and its last member cannot leave"
   await screenshot(page, "space-create-private", { view: "desktop" });
   await dialog.getByRole("button", { name: "Create Space" }).click();
   await expect(page).toHaveURL(/\/spaces\/[0-9a-f-]{36}$/);
-  // The lock shows on the Space's header and on both private pane rows.
+  // The lock shows on both private pane rows.
   await expect(
     page.getByRole("img", { name: "Private Space" }).filter({ visible: true }),
-  ).toHaveCount(3);
-
-  await page.getByRole("button", { name: "Space menu" }).click();
-  await page.getByRole("menuitem", { name: "Leave Space" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "The last member can't leave a private Space.",
-  );
-  await expect(page).toHaveURL(/\/spaces\/[0-9a-f-]{36}$/);
+  ).toHaveCount(2);
 });
 
-test("a member adds people to a private Space with the people picker", async ({
+test("a member invites people to a private Space's Lead", async ({
   dashboard,
   page,
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${PRICING}`);
-  const members = page
+  await page
     .getByRole("complementary", { name: "Conversation details" })
-    .getByRole("region", { name: "Members" });
-  await members.getByRole("button", { name: "Add" }).click();
-  const search = members.getByRole("combobox", { name: "Add members" });
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ })
+    .click();
+  const members = page.getByRole("dialog", { name: "Participants" });
+  const search = members.getByRole("combobox", { name: "Invite people" });
   const settled = members.getByRole("listbox", { includeHidden: true });
   await expect(search).toBeFocused();
   // Part of an email finds a person.
@@ -539,32 +536,30 @@ test("a member adds people to a private Space with the people picker", async ({
   await expect(
     members.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
+  // Choosing a person Invites them, and the list shows them.
   await search.press("Enter");
   await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
-  // A Member shows, but cannot be chosen.
-  await search.fill("avery");
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
+  ).toBeVisible();
+  // A Participant shows, but cannot be chosen.
+  await search.fill("casey");
   await expect(settled).toHaveAttribute("aria-busy", "false");
-  const avery = members.getByRole("option", { name: /Avery Chen/ });
-  await expect(avery).toHaveAttribute("aria-disabled", "true");
-  await expect(avery).toContainText("Member");
+  const casey = members.getByRole("option", { name: /Casey Nguyen/ });
+  await expect(casey).toHaveAttribute("aria-disabled", "true");
+  await expect(casey).toContainText("Participant");
   await screenshot(page, "space-add-members", {
     lightTheme: true,
     target: members,
     view: "desktop",
   });
   await search.press("Enter");
-  await search.press("Escape");
+  await expect(search).toHaveValue("casey");
   await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
-
-  await members.getByRole("button", { exact: true, name: "Add" }).click();
-  await expect(search).toHaveCount(0);
-  await expect(members.getByText("Casey Nguyen")).toBeVisible();
-  await expect(
-    members.getByRole("heading", { level: 3, name: "Members 3" }),
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
   ).toBeVisible();
 });
 
@@ -573,11 +568,14 @@ test("leaving a private Space leaves the page, and a non-member cannot find it",
   page,
 }) => {
   await page.goto(`${dashboard.baseURL}${PRICING}`);
-  // A member talks to the Lead of a private Space without being one of
-  // its Participants first.
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
-  await page.getByRole("button", { name: "Space menu" }).click();
-  await page.getByRole("menuitem", { name: "Leave Space" }).click();
+  // Leaving a private Lead asks first, like any private root.
+  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await conversationMenuRow(page, "Leave").click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Leave" })
+    .click();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(
     page

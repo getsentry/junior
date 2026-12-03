@@ -22,6 +22,9 @@ import {
 } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { seedPeople, turnActorIdentityId } from "./fixture";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function recordTurnCost(
   store: ReturnType<typeof createSqlStore>,
@@ -51,14 +54,14 @@ async function recordTurnCost(
 function authenticatedApi(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(testApp(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -67,18 +70,22 @@ describe("personal spend API", () => {
 
   test("reads seven and thirty day spend as it changes", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00.000Z") });
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
       const alice = {
         email: "alice@example.com",
         platform: "slack",
         slackUserId: "U1",
         teamId: "T1",
       } satisfies StoredSlackActor;
-      const actorIdentityId = await turnActorIdentityId(fixture, alice);
+      const actorIdentityId = await turnActorIdentityId(
+        testApp(),
+        fixture,
+        alice,
+      );
       await store.recordActivity({
         actor: alice,
         conversationId: "slack:C1:older",
@@ -207,11 +214,11 @@ describe("personal spend API", () => {
 
   test("counts dashboard conversations and skips system identities", async () => {
     const nowMs = Date.parse("2026-06-15T12:00:00.000Z");
-    const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
       const webConversationId = createConversationId({
         actorEmail: "alice@example.com",
         idempotencyKey: "web-spend",
@@ -222,14 +229,18 @@ describe("personal spend API", () => {
         platform: "web",
         userId: "alice@example.com",
       } satisfies WebActor;
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(testApp(), {
         actor: webAlice,
         conversationId: webConversationId,
         conversationStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
       await recordTurnCost(store, {
-        actorIdentityId: await resolveActorIdentityId(fixture.sql, webAlice),
+        actorIdentityId: await resolveActorIdentityId(
+          testApp(),
+          fixture.sql,
+          webAlice,
+        ),
         conversationId: webConversationId,
         costUsd: 0.05,
         atMs: Date.parse("2026-06-14T09:00:00.000Z"),
@@ -274,7 +285,11 @@ describe("personal spend API", () => {
 
       // Seeded Slack spend is 0.25 + 0.17; the web conversation adds 0.05.
       expect(
-        await readPersonalSpendFromSql("alice@example.com", nowMs),
+        await readPersonalSpendFromSql(
+          testApp().sql.db(),
+          "alice@example.com",
+          nowMs,
+        ),
       ).toMatchObject({
         sevenDaysUsd: 0.47,
         thirtyDaysUsd: 0.47,
@@ -285,7 +300,7 @@ describe("personal spend API", () => {
   });
 
   test("requires a verified viewer", async () => {
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       "http://localhost/api/people/me/spend",
     );
     expect(response.status).toBe(401);

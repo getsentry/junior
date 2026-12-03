@@ -1,36 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
-const { addReactionToMessage, removeReactionFromMessage } = vi.hoisted(() => ({
-  addReactionToMessage:
-    vi.fn<typeof import("@/chat/slack/outbound").addReactionToMessage>(),
-  removeReactionFromMessage:
-    vi.fn<typeof import("@/chat/slack/outbound").removeReactionFromMessage>(),
-}));
+import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
+import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { useAppContext } from "../../../fixtures/app-context";
+import { useLogRecords } from "../../../fixtures/logging";
+import { useSentryCapture } from "../../../fixtures/sentry";
+import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
+import {
+  queueSlackApiError,
+  queueSlackApiResponse,
+} from "../../../msw/handlers/slack-api";
 
-vi.mock("@/chat/slack/outbound", () => ({
-  addReactionToMessage,
-  removeReactionFromMessage,
-}));
+const records = useLogRecords();
+const sentry = useSentryCapture();
 
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  logException: vi.fn(),
-  logWarn: vi.fn(),
-}));
-
-vi.mock("@/chat/config", () => ({
-  getChatConfig: () => ({
+const testApp = useAppContext({
+  options: {
     slack: {
       processingReactionEmoji: "eyes",
       completedReactionEmoji: "white_check_mark",
     },
-  }),
-}));
-
-import { logException, logWarn } from "@/chat/logging";
-import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
-import { SlackActionError } from "@/chat/slack/client";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+  },
+});
 
 function slackTs(value: string) {
   const ts = parseSlackMessageTs(value);
@@ -40,66 +31,61 @@ function slackTs(value: string) {
   return ts;
 }
 
-describe("Slack processing reaction", () => {
-  beforeEach(() => {
-    addReactionToMessage.mockReset();
-    removeReactionFromMessage.mockReset();
-    addReactionToMessage.mockResolvedValue({ ok: true });
-    removeReactionFromMessage.mockResolvedValue({ ok: true });
-    vi.mocked(logException).mockClear();
-    vi.mocked(logWarn).mockClear();
-  });
+// The reactions that reached Slack, in order.
+function reactionCalls() {
+  return slackApiOutbox
+    .calls()
+    .filter(
+      (call) =>
+        call.method === "reactions.add" || call.method === "reactions.remove",
+    )
+    .map((call) => ({
+      method: call.method,
+      channel: call.params["channel"],
+      name: call.params["name"],
+    }));
+}
 
+describe("Slack processing reaction", () => {
   it("removes the processing reaction and adds done on complete", async () => {
-    const reaction = await startProcessingReactionForMessage({
+    const reaction = await startProcessingReactionForMessage(testApp(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007301.000000"),
     });
 
     await reaction.complete();
 
-    expect(addReactionToMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        channelId: "C0PROCESSING",
-        emoji: "eyes",
-      }),
-    );
-    expect(removeReactionFromMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        channelId: "C0PROCESSING",
-        emoji: "eyes",
-      }),
-    );
-    expect(addReactionToMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        channelId: "C0PROCESSING",
-        emoji: "white_check_mark",
-      }),
-    );
+    expect(reactionCalls()).toEqual([
+      { method: "reactions.add", channel: "C0PROCESSING", name: "eyes" },
+      { method: "reactions.remove", channel: "C0PROCESSING", name: "eyes" },
+      {
+        method: "reactions.add",
+        channel: "C0PROCESSING",
+        name: "white_check_mark",
+      },
+    ]);
   });
 
   it("still adds done when removing the processing reaction fails", async () => {
-    removeReactionFromMessage.mockRejectedValueOnce(
-      new Error("no_reaction found"),
-    );
+    queueSlackApiError("reactions.remove", { error: "no_reaction" });
 
-    const reaction = await startProcessingReactionForMessage({
+    const reaction = await startProcessingReactionForMessage(testApp(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007302.000000"),
     });
 
     await reaction.complete();
 
-    expect(removeReactionFromMessage).toHaveBeenCalledTimes(1);
-    expect(addReactionToMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        emoji: "white_check_mark",
-      }),
-    );
+    expect(slackApiOutbox.reactionRemovals()).toHaveLength(1);
+    expect(reactionCalls().at(-1)).toEqual({
+      method: "reactions.add",
+      channel: "C0PROCESSING",
+      name: "white_check_mark",
+    });
   });
 
   it("keeps the processing reaction when keep() is called", async () => {
-    const reaction = await startProcessingReactionForMessage({
+    const reaction = await startProcessingReactionForMessage(testApp(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007303.000000"),
     });
@@ -107,59 +93,47 @@ describe("Slack processing reaction", () => {
     reaction.keep();
     await reaction.complete();
 
-    expect(removeReactionFromMessage).not.toHaveBeenCalled();
-    expect(addReactionToMessage).toHaveBeenCalledTimes(1);
-    expect(addReactionToMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        emoji: "eyes",
-      }),
-    );
+    expect(reactionCalls()).toEqual([
+      { method: "reactions.add", channel: "C0PROCESSING", name: "eyes" },
+    ]);
   });
 
   it("logs a deleted message or ack timeout as a warning and captures other failures", async () => {
-    addReactionToMessage
-      .mockRejectedValueOnce(
-        new SlackActionError(
-          "An API error occurred: message_not_found",
-          "not_found",
-          { apiError: "message_not_found" },
-        ),
-      )
-      .mockRejectedValueOnce(
-        new SlackActionError(
-          "A request error occurred: timeout of 1000ms exceeded",
-          "internal_error",
-          { networkCode: "ECONNABORTED" },
-        ),
-      )
-      .mockRejectedValueOnce(
-        new SlackActionError(
-          "An API error occurred: invalid_auth",
-          "internal_error",
-          {
-            apiError: "invalid_auth",
-          },
-        ),
-      );
+    queueSlackApiError("reactions.add", { error: "message_not_found" });
+    // Slack answers after the 1 second ack deadline.
+    let releaseSlowReaction = () => {};
+    queueSlackApiResponse("reactions.add", {
+      body: { ok: true },
+      waitFor: new Promise<void>((resolve) => {
+        releaseSlowReaction = resolve;
+      }),
+    });
+    queueSlackApiError("reactions.add", { error: "invalid_auth" });
+    onTestFinished(() => releaseSlowReaction());
 
     for (const ts of [
       "1700007304.000000",
       "1700007305.000000",
       "1700007306.000000",
     ]) {
-      await startProcessingReactionForMessage({
+      await startProcessingReactionForMessage(testApp(), {
         channelId: "C0PROCESSING",
         timestamp: slackTs(ts),
         timeoutMs: 1_000,
       });
     }
 
-    expect(logWarn).toHaveBeenCalledTimes(2);
-    expect(logException).toHaveBeenCalledTimes(1);
-    expect(logException).toHaveBeenCalledWith(
-      expect.objectContaining({ apiError: "invalid_auth" }),
-      "slack.processing.reaction_add.failed",
-      expect.any(Object),
+    expect(
+      records
+        .filter(
+          (record) =>
+            record.eventName === "slack.processing.reaction_add.failed",
+        )
+        .map((record) => record.level),
+    ).toEqual(["warn", "warn", "error"]);
+    expect(sentry.events).toHaveLength(1);
+    expect(sentry.events[0]?.exception?.values?.[0]?.value).toContain(
+      "invalid_auth",
     );
   });
 });

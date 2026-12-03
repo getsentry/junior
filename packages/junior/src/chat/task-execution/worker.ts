@@ -1,8 +1,8 @@
-import { ownsLocation } from "@/chat/conversations/kind-behavior";
+import type { AppContext } from "@/app/context-types";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
 import {
   logException,
   logInfo,
@@ -10,10 +10,8 @@ import {
   setSpanAttributes,
   withLogContext,
 } from "@/chat/logging";
-import {
-  getConversationStoppedAtMs,
-  saveHeldInput,
-} from "@/chat/conversations/session-stop";
+import { saveHeldInput } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
@@ -123,7 +121,7 @@ export interface ProcessConversationWorkOptions {
   queue: ConversationWorkQueue;
   run(context: ConversationWorkerContext): Promise<ConversationWorkerResult>;
   softYieldAfterMs?: number | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }
 
 function now(options: ProcessConversationWorkOptions): number {
@@ -136,14 +134,17 @@ function now(options: ProcessConversationWorkOptions): number {
  * Consumption is logged here so every dead-lettered message leaves a
  * `conversation.work.dead_lettered` trail with its terminal attempt count.
  */
-async function recordFailedDeliveryAttempt(args: {
-  conversationId: string;
-  leaseToken: string;
-  nowMs: number;
-  messageIds: string[];
-  options: ProcessConversationWorkOptions;
-}): Promise<AttemptFailure> {
-  const failure = await recordAttemptFailure({
+async function recordFailedDeliveryAttempt(
+  app: Pick<AppContext, "config" | "stores">,
+  args: {
+    conversationId: string;
+    leaseToken: string;
+    nowMs: number;
+    messageIds: string[];
+    options: ProcessConversationWorkOptions;
+  },
+): Promise<AttemptFailure> {
+  const failure = await recordAttemptFailure(app, {
     conversationId: args.conversationId,
     inboundMessageIds: args.messageIds,
     leaseToken: args.leaseToken,
@@ -210,7 +211,6 @@ function startLeaseCheckIn(args: {
     void checkInConversationWork({
       conversationId: args.conversationId,
       leaseToken: args.leaseToken,
-      conversationStore: args.options.conversationStore,
       nowMs,
       state: args.options.state,
     }).then(
@@ -234,13 +234,16 @@ function startLeaseCheckIn(args: {
  * The stored stop time of the Conversation is the source of truth. The stop
  * marker only makes a running model call end sooner.
  */
-function createConversationStopSignal(args: {
-  conversationId: string;
-  initiallyStopped: boolean;
-  options: ProcessConversationWorkOptions;
-  runId: string;
-  startedAtMs: number;
-}) {
+function createConversationStopSignal(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    initiallyStopped: boolean;
+    options: ProcessConversationWorkOptions;
+    runId: string;
+    startedAtMs: number;
+  },
+) {
   const controller = new AbortController();
   let checking = false;
   let failureCaptured = false;
@@ -277,7 +280,10 @@ function createConversationStopSignal(args: {
   return {
     async checkStored(): Promise<void> {
       if (controller.signal.aborted) return;
-      const stoppedAtMs = await getConversationStoppedAtMs(args.conversationId);
+      const stoppedAtMs = await getConversationStoppedAtMs(
+        app,
+        args.conversationId,
+      );
       if (stoppedAtMs !== undefined && stoppedAtMs >= args.startedAtMs) {
         requestStop();
       }
@@ -307,15 +313,17 @@ function createConversationStopSignal(args: {
 
 /** Process one queue wake-up for a conversation. */
 export async function processConversationWork(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
   return withLogContext({ conversationId: message.conversationId }, () =>
-    processConversationWorkInContext(message, options),
+    processConversationWorkInContext(app, message, options),
   );
 }
 
 async function processConversationWorkInContext(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
@@ -342,7 +350,7 @@ async function processConversationWorkInContext(
   setSpanAttributes({ "app.worker.pending_count": pendingCount });
   if (!initial?.needsRun) {
     if (initial) {
-      await clearConsumedConversationWake({
+      await clearConsumedConversationWake(app, {
         conversationId,
         conversationStore: options.conversationStore,
         nowMs: now(options),
@@ -351,26 +359,25 @@ async function processConversationWorkInContext(
     }
     return { status: "no_work" };
   }
-  // Mailbox wakes may omit Destination. Read it only from a Conversation
-  // that has its own Location. Another child stores its root's Destination,
-  // but its work keeps none, so invocation and dispatch workers stay free of
-  // provider Destinations.
+  // Mailbox wakes may omit Destination. Read it only from a root. A child
+  // stores its root's Destination, but its work keeps none, so invocation
+  // and dispatch workers stay free of provider Destinations.
   let destination = initial.destination;
   if (!destination && options.conversationStore) {
     const stored = await options.conversationStore.get({ conversationId });
-    if (stored && ownsLocation(stored)) {
+    if (stored && isTopLevel(stored)) {
       destination = stored.destination;
     }
   }
 
-  const lease = await startConversationWork({
+  const lease = await startConversationWork(app, {
     conversationId,
     conversationStore: options.conversationStore,
     nowMs: now(options),
     state: options.state,
   });
   if (lease.status === "no_work") {
-    await clearConsumedConversationWake({
+    await clearConsumedConversationWake(app, {
       conversationId,
       conversationStore: options.conversationStore,
       nowMs: now(options),
@@ -380,7 +387,7 @@ async function processConversationWorkInContext(
   }
   if (lease.status === "active") {
     const nudgeNowMs = now(options);
-    await ensureConversationWake({
+    await ensureConversationWake(app, {
       conversationId,
       conversationStore: options.conversationStore,
       delayMs: CONVERSATION_WORK_DEFER_DELAY_MS,
@@ -399,8 +406,7 @@ async function processConversationWorkInContext(
   const startedAtMs = now(options);
   const softYieldDeadlineMs =
     startedAtMs +
-    (options.softYieldAfterMs ??
-      getChatConfig().conversationWorkSoftYieldAfterMs);
+    (options.softYieldAfterMs ?? app.config.conversationWorkSoftYieldAfterMs);
   let attemptMessageIds: string[] = [];
   let attemptSelectedMessageIds = new Set<string>();
   let attemptStartInterruptIds = new Set<string>();
@@ -424,7 +430,7 @@ async function processConversationWorkInContext(
     handle: (messages: InboundMessage[]) => Promise<readonly string[] | void>,
     drainOptions?: { deferred?: boolean },
   ) =>
-    drainConversationMailbox({
+    drainConversationMailbox(app, {
       conversationId,
       leaseToken: lease.leaseToken,
       conversationStore: options.conversationStore,
@@ -466,7 +472,6 @@ async function processConversationWorkInContext(
     const checkedIn = await checkInConversationWork({
       conversationId,
       leaseToken: lease.leaseToken,
-      conversationStore: options.conversationStore,
       nowMs: now(options),
       state: options.state,
     });
@@ -477,7 +482,7 @@ async function processConversationWorkInContext(
   };
   const yieldWork = async (): Promise<ConversationWorkProcessResult> => {
     const yieldNowMs = now(options);
-    await ensureConversationWake({
+    await ensureConversationWake(app, {
       conversationId,
       conversationStore: options.conversationStore,
       idempotencyKey: nudgeIdempotencyKey("yield", conversationId, yieldNowMs),
@@ -486,7 +491,7 @@ async function processConversationWorkInContext(
       replaceExistingWake: true,
       state: options.state,
     });
-    const released = await releaseConversationWork({
+    const released = await releaseConversationWork(app, {
       conversationId,
       leaseToken: lease.leaseToken,
       conversationStore: options.conversationStore,
@@ -519,7 +524,7 @@ async function processConversationWorkInContext(
         leaseLost
       ) {
         markLeaseLost();
-        await requestLostLeaseRecovery({
+        await requestLostLeaseRecovery(app, {
           conversationId,
           destination,
           leaseToken: lease.leaseToken,
@@ -549,7 +554,7 @@ async function processConversationWorkInContext(
       }
 
       if (resumePending && attemptMessages.length === 0) {
-        const resumeStarted = await beginConversationResume({
+        const resumeStarted = await beginConversationResume(app, {
           conversationId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -558,7 +563,7 @@ async function processConversationWorkInContext(
         });
         if (!resumeStarted) {
           markLeaseLost();
-          await requestLostLeaseRecovery({
+          await requestLostLeaseRecovery(app, {
             conversationId,
             destination,
             leaseToken: lease.leaseToken,
@@ -583,7 +588,7 @@ async function processConversationWorkInContext(
           state: options.state,
         });
         if (claim.status === "held") {
-          await saveHeldInput(conversationId, claim.messages);
+          await saveHeldInput(app, conversationId, claim.messages);
           if (claim.pendingCount === 0 && !resumePending) {
             break;
           }
@@ -594,7 +599,7 @@ async function processConversationWorkInContext(
       }
       attemptSelectedMessageIds = new Set(attemptMessageIds);
       const ack = async (): Promise<void> => {
-        const acknowledged = await ackMessages({
+        const acknowledged = await ackMessages(app, {
           conversationId,
           inboundMessageIds: attemptMessageIds,
           leaseToken: lease.leaseToken,
@@ -609,7 +614,7 @@ async function processConversationWorkInContext(
           );
         }
       };
-      const stop = createConversationStopSignal({
+      const stop = createConversationStopSignal(app, {
         conversationId,
         initiallyStopped: await hasConversationStop({
           conversationId,
@@ -649,7 +654,7 @@ async function processConversationWorkInContext(
       resumeIfStopped ||= stop.isEnabled();
       hasRun = true;
       if (result.status === "lost_lease") {
-        await requestLostLeaseRecovery({
+        await requestLostLeaseRecovery(app, {
           conversationId,
           destination,
           leaseToken: lease.leaseToken,
@@ -659,7 +664,7 @@ async function processConversationWorkInContext(
         return { status: "lost_lease" };
       }
       if (leaseLost) {
-        await requestLostLeaseRecovery({
+        await requestLostLeaseRecovery(app, {
           conversationId,
           destination,
           leaseToken: lease.leaseToken,
@@ -669,7 +674,7 @@ async function processConversationWorkInContext(
         return { status: "lost_lease" };
       }
       if (result.status === "completed" && stop.wasObserved()) {
-        const stopped = await completeConversationStop({
+        const stopped = await completeConversationStop(app, {
           conversationId,
           conversationStore: options.conversationStore,
           leaseToken: lease.leaseToken,
@@ -679,7 +684,7 @@ async function processConversationWorkInContext(
         });
         if (stopped.status === "lost_lease") {
           markLeaseLost();
-          await requestLostLeaseRecovery({
+          await requestLostLeaseRecovery(app, {
             conversationId,
             destination,
             leaseToken: lease.leaseToken,
@@ -690,7 +695,7 @@ async function processConversationWorkInContext(
         }
       }
       if (result.status === "yielded") {
-        const sliceRequested = await requestAnotherSlice({
+        const sliceRequested = await requestAnotherSlice(app, {
           conversationId,
           destination,
           leaseToken: lease.leaseToken,
@@ -706,7 +711,7 @@ async function processConversationWorkInContext(
 
       if (result.status === "deferred") {
         const deferredNowMs = now(options);
-        const released = await releaseConversationWork({
+        const released = await releaseConversationWork(app, {
           conversationId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -716,7 +721,7 @@ async function processConversationWorkInContext(
         if (!released) {
           return { status: "lost_lease" };
         }
-        const wake = await ensureConversationWake({
+        const wake = await ensureConversationWake(app, {
           conversationId,
           conversationStore: options.conversationStore,
           delayMs: result.delayMs,
@@ -737,7 +742,7 @@ async function processConversationWorkInContext(
       // A run that returns without durably handling any attempted message is a
       // failed delivery attempt, even when the runner swallowed its error.
       if (attemptMessageIds.length > 0) {
-        const failure = await recordFailedDeliveryAttempt({
+        const failure = await recordFailedDeliveryAttempt(app, {
           conversationId,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -754,7 +759,7 @@ async function processConversationWorkInContext(
               work: leasedWork,
             });
           }
-          await deadLetterAttempt({
+          await deadLetterAttempt(app, {
             conversationId,
             leaseToken: lease.leaseToken,
             conversationStore: options.conversationStore,
@@ -792,7 +797,7 @@ async function processConversationWorkInContext(
     }
     /* oxlint-enable no-await-in-loop */
 
-    const completion = await completeConversationWork({
+    const completion = await completeConversationWork(app, {
       conversationId,
       leaseToken: lease.leaseToken,
       madeProgress: !failedWithoutProgress,
@@ -808,7 +813,7 @@ async function processConversationWorkInContext(
     }
     if (completion === "pending") {
       const nudgeNowMs = now(options);
-      const wake = await ensureConversationWake({
+      const wake = await ensureConversationWake(app, {
         conversationId,
         conversationStore: options.conversationStore,
         idempotencyKey: nudgeIdempotencyKey(
@@ -839,7 +844,7 @@ async function processConversationWorkInContext(
     try {
       const failure =
         attemptMessageIds.length > 0
-          ? await recordFailedDeliveryAttempt({
+          ? await recordFailedDeliveryAttempt(app, {
               conversationId,
               leaseToken: lease.leaseToken,
               nowMs: errorNowMs,
@@ -855,7 +860,7 @@ async function processConversationWorkInContext(
             work: initial,
           });
         }
-        await deadLetterAttempt({
+        await deadLetterAttempt(app, {
           conversationId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -863,14 +868,14 @@ async function processConversationWorkInContext(
           state: options.state,
         });
       } else if (failure?.status === "recorded") {
-        await releaseConversationWork({
+        await releaseConversationWork(app, {
           conversationId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: errorNowMs,
           state: options.state,
         });
-        await ensureConversationWake({
+        await ensureConversationWake(app, {
           conversationId,
           conversationStore: options.conversationStore,
           idempotencyKey: nudgeIdempotencyKey(
@@ -886,7 +891,7 @@ async function processConversationWorkInContext(
       } else {
         const retry = failure
           ? failure.status
-          : await recordConversationRetry({
+          : await recordConversationRetry(app, {
               beforeWorkStops: options.beforeWorkStops,
               conversationId,
               leaseToken: lease.leaseToken,
@@ -905,7 +910,7 @@ async function processConversationWorkInContext(
           recoveryRecorded = true;
           return { status: "failed" };
         }
-        const sliceRequested = await requestAnotherSlice({
+        const sliceRequested = await requestAnotherSlice(app, {
           conversationId,
           destination,
           leaseToken: lease.leaseToken,
@@ -914,7 +919,7 @@ async function processConversationWorkInContext(
           state: options.state,
         });
         if (sliceRequested) {
-          await ensureConversationWake({
+          await ensureConversationWake(app, {
             conversationId,
             conversationStore: options.conversationStore,
             idempotencyKey: nudgeIdempotencyKey(
@@ -928,7 +933,7 @@ async function processConversationWorkInContext(
             state: options.state,
           });
         }
-        await releaseConversationWork({
+        await releaseConversationWork(app, {
           conversationId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,

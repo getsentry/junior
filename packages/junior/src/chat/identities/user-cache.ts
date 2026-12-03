@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 /**
  * Cache of each User and their user Identities, and of the linked handles
  * that person lookups find. Every signed-in request resolves its viewer,
@@ -12,9 +13,12 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
-import type { PluginLinkedHandleLookup } from "@sentry/junior-plugin-api";
+import {
+  CACHE_LOAD_TIMEOUT_MS,
+  type PluginLinkedHandleLookup,
+  untilAborted,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
@@ -72,14 +76,14 @@ function versionKey(userId: string): string {
 // one version covers every linked handle.
 const LINKED_HANDLE_VERSION_KEY = `${cacheKeyPrefix(USER_CACHE_NAMESPACE)}linked-handle-version`;
 
-function cache() {
-  return createCache(getStateAdapter(), USER_CACHE_NAMESPACE);
+function cache(app: { state: StateAdapter }) {
+  return createCache(app.state, USER_CACHE_NAMESPACE);
 }
 
 // Each write sets a new version, so a read that started before the write
 // saves its rows under a version that no later read uses.
-async function readVersion(key: string) {
-  const state = getStateAdapter();
+async function readVersion(app: { state: StateAdapter }, key: string) {
+  const state = app.state;
   const stored = versionSchema.safeParse(await state.get(key));
   if (stored.success) return stored.data;
   const created = { token: randomUUID(), writtenAtMs: 0 };
@@ -87,8 +91,11 @@ async function readVersion(key: string) {
   return versionSchema.parse(await state.get(key));
 }
 
-async function writeVersion(key: string): Promise<void> {
-  await getStateAdapter().set(
+async function writeVersion(
+  app: { state: StateAdapter },
+  key: string,
+): Promise<void> {
+  await app.state.set(
     key,
     { token: randomUUID(), writtenAtMs: Date.now() },
     2 * USER_TTL_MS,
@@ -168,12 +175,13 @@ async function loadUser(
 
 /** Read one User and their user Identities by User id. */
 async function readCachedUser(
+  app: { state: StateAdapter },
   db: JuniorDatabase,
   userId: string,
 ): Promise<CachedUser | undefined> {
-  const version = await readVersion(versionKey(userId));
+  const version = await readVersion(app, versionKey(userId));
   const settled = isSettled(version);
-  const cached = await cache().getOrLoad(
+  const cached = await cache(app).getOrLoad(
     `user:${userId}:${version.token}`,
     async () => {
       const value = await loadUser(db, userId);
@@ -190,10 +198,11 @@ async function readCachedUser(
  * A missing User is not cached: a first sign-in can create it at any time.
  */
 export async function readCachedUserByEmail(
+  app: { state: StateAdapter },
   db: JuniorDatabase,
   normalizedEmail: string,
 ): Promise<CachedUser | undefined> {
-  const userId = await cache().getOrLoad(
+  const userId = await cache(app).getOrLoad(
     emailKey(normalizedEmail),
     async () => {
       const rows = await db
@@ -205,7 +214,7 @@ export async function readCachedUserByEmail(
       return id ? { value: id, ttlMs: USER_TTL_MS } : { value: null };
     },
   );
-  return userId ? await readCachedUser(db, userId) : undefined;
+  return userId ? await readCachedUser(app, db, userId) : undefined;
 }
 
 function emailKey(normalizedEmail: string): string {
@@ -221,31 +230,36 @@ function emailKey(normalizedEmail: string): string {
  * Identity, as an unlink deletes it.
  */
 export async function readCachedUserByIdentityId(
+  app: { state: StateAdapter },
   db: JuniorDatabase,
   identityId: string,
 ): Promise<CachedUser | undefined> {
-  const userId = await cache().getOrLoad(`identity:${identityId}`, async () => {
-    const rows = await db
-      .select({ userId: juniorIdentities.userId })
-      .from(juniorIdentities)
-      .where(
-        and(
-          eq(juniorIdentities.id, identityId),
-          eq(juniorIdentities.kind, "user"),
-        ),
-      )
-      .limit(1);
-    const id = rows[0]?.userId ?? null;
-    return { value: id, ttlMs: id ? USER_TTL_MS : MISSING_TTL_MS };
-  });
-  return userId ? await readCachedUser(db, userId) : undefined;
+  const userId = await cache(app).getOrLoad(
+    `identity:${identityId}`,
+    async () => {
+      const rows = await db
+        .select({ userId: juniorIdentities.userId })
+        .from(juniorIdentities)
+        .where(
+          and(
+            eq(juniorIdentities.id, identityId),
+            eq(juniorIdentities.kind, "user"),
+          ),
+        )
+        .limit(1);
+      const id = rows[0]?.userId ?? null;
+      return { value: id, ttlMs: id ? USER_TTL_MS : MISSING_TTL_MS };
+    },
+  );
+  return userId ? await readCachedUser(app, db, userId) : undefined;
 }
 
 /** Clear the cached User of one Identity after a write gives it a User. */
 export async function clearCachedIdentityUser(
+  app: { state: StateAdapter },
   identityId: string,
 ): Promise<void> {
-  await cache().delete(`identity:${identityId}`);
+  await cache(app).delete(`identity:${identityId}`);
 }
 
 /**
@@ -255,6 +269,7 @@ export async function clearCachedIdentityUser(
  * when a person joins or links an account, so it is loaded each time.
  */
 export async function readCachedLinkedHandle(
+  app: { state: StateAdapter },
   lookup: {
     provider: string;
     providers: string[];
@@ -263,7 +278,7 @@ export async function readCachedLinkedHandle(
   },
   load: () => Promise<PluginLinkedHandleLookup>,
 ): Promise<PluginLinkedHandleLookup> {
-  const version = await readVersion(LINKED_HANDLE_VERSION_KEY);
+  const version = await readVersion(app, LINKED_HANDLE_VERSION_KEY);
   const settled = isSettled(version);
   // The query can be long, so the key holds its hash.
   const lookupHash = createHash("sha256")
@@ -275,10 +290,15 @@ export async function readCachedLinkedHandle(
       ]),
     )
     .digest("hex");
-  return await cache().getOrLoad<PluginLinkedHandleLookup>(
+  return await cache(app).getOrLoad<PluginLinkedHandleLookup>(
     `linked-handle:${lookup.provider}:${version.token}:${lookupHash}`,
     async () => {
-      const value = await load();
+      // The lookup searches Slack, stored accounts, and plugins at once, so
+      // the load stops waiting for it instead of ending each search.
+      const value = await untilAborted(
+        load(),
+        AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
+      );
       return value.status === "found" && settled
         ? { value, ttlMs: LINKED_HANDLE_TTL_MS, staleIfError: true }
         : { value };
@@ -287,14 +307,19 @@ export async function readCachedLinkedHandle(
 }
 
 /** Clear the cached User after a write to their row or user Identities. */
-export async function clearCachedUser(userId: string): Promise<void> {
-  await writeVersion(versionKey(userId));
+export async function clearCachedUser(
+  app: { state: StateAdapter },
+  userId: string,
+): Promise<void> {
+  await writeVersion(app, versionKey(userId));
 }
 
 /**
  * Clear every cached linked handle after a write that links, changes, or
  * unlinks an Identity of any provider.
  */
-export async function clearCachedLinkedHandles(): Promise<void> {
-  await writeVersion(LINKED_HANDLE_VERSION_KEY);
+export async function clearCachedLinkedHandles(app: {
+  state: StateAdapter;
+}): Promise<void> {
+  await writeVersion(app, LINKED_HANDLE_VERSION_KEY);
 }

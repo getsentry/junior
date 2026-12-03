@@ -277,6 +277,9 @@ function measure(outputPath) {
         JUNIOR_STATE_ADAPTER: "memory",
         NODE_ENV: "development",
         TSX_TSCONFIG_PATH: path.join(JUNIOR_ROOT, "tsconfig.json"),
+        // Load the app's plugins through tsx, so they share Junior's source
+        // modules instead of loading the built package beside them.
+        JITI_TRY_NATIVE: "true",
       },
       encoding: "utf8",
       // The Turn logs errors for the side model calls that the fake fails.

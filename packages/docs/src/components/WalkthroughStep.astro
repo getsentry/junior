@@ -1,0 +1,41 @@
+---
+/** One step of a `Walkthrough`: a title and what happens in it. */
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<div class="jr-walkthrough-step" data-walkthrough-step data-title={title}>
+  <h3>{title}</h3>
+  <slot />
+</div>
+
+<style>
+  .jr-walkthrough-step {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .jr-walkthrough-step[hidden] {
+    display: none;
+  }
+
+  .jr-walkthrough-step h3 {
+    margin: 0;
+    font-size: var(--sl-text-h4);
+    color: var(--ve-text);
+  }
+
+  .jr-walkthrough-step :global(p) {
+    margin: 0;
+  }
+
+  .jr-walkthrough-step :global(p > code) {
+    padding: 0.1em 0.35em;
+    font-size: 0.85em;
+    background: var(--sl-color-bg-inline-code);
+    border-radius: 4px;
+  }
+</style>

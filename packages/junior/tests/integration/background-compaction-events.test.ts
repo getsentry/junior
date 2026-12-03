@@ -7,12 +7,13 @@ import {
   type SystemMessage,
 } from "@earendil-works/pi-ai";
 import { Type } from "@sinclair/typebox";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildAgentModelRequest } from "@/chat/agent/context-summary";
-import { botConfig } from "@/chat/config";
-import { getConversationEventStore } from "@/chat/db";
-import { getGatewayApiKey, resolveGatewayModel } from "@/chat/pi/client";
+import { readChatConfig } from "@/chat/config";
+import { getGatewayApiKey } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import {
+  agentRequestPrefix,
   processBackgroundCompaction,
   requestBackgroundCompaction,
 } from "@/chat/services/background-compaction";
@@ -20,13 +21,16 @@ import type { BackgroundCompactionMessage } from "@/chat/services/background-com
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { openConversationProjection } from "@/chat/conversations/projection";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
-import { closeConversationFixture } from "../fixtures/conversation";
 import {
+  readAgentHistory,
   writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "local:web:background-compaction";
 
@@ -51,10 +55,8 @@ function compaction(summary: string): HistoryReplacement {
 }
 
 describe("background compaction events", () => {
-  afterEach(closeConversationFixture);
-
   it("round-trips bookkeeping events without adding model context", async () => {
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("Remember the blue option.", 1) },
       {
@@ -116,7 +118,7 @@ describe("background compaction events", () => {
       },
     ]);
 
-    const projection = await openConversationProjection({
+    const projection = await openConversationProjection(testApp(), {
       conversationId: CONVERSATION_ID,
     });
     expect(projection.messages).toEqual([
@@ -129,7 +131,7 @@ describe("background compaction events", () => {
   });
 
   it("writes nothing when the expected history version is stale", async () => {
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
@@ -162,7 +164,7 @@ describe("background compaction events", () => {
       historyVersion: 2,
       seq: afterConflict[1]!.seq + 1,
     });
-    const projection = await openConversationProjection({
+    const projection = await openConversationProjection(testApp(), {
       conversationId: CONVERSATION_ID,
     });
     expect(projection.messages).toMatchObject([
@@ -171,7 +173,7 @@ describe("background compaction events", () => {
   });
 });
 
-const MODEL_ID = botConfig.modelId;
+const MODEL_ID = readChatConfig(process.env).bot.modelId;
 
 function assistant(text: string, input = 0, costUsd = 0): AssistantMessage {
   return {
@@ -278,8 +280,10 @@ async function completeTurn(
   agent: Agent,
 ): Promise<BackgroundCompactionMessage[]> {
   const sent: BackgroundCompactionMessage[] = [];
-  await requestBackgroundCompaction({
-    agent,
+  await requestBackgroundCompaction(testApp(), {
+    contextWindowTokens: testApp().config.bot.contextWindowTokens,
+    history: readAgentHistory(agent.state.messages),
+    prefix: () => agentRequestPrefix(agent),
     conversationId: CONVERSATION_ID,
     conversationPrivacy: "private",
     modelId: MODEL_ID,
@@ -290,7 +294,7 @@ async function completeTurn(
 
 async function bookkeeping() {
   const history =
-    await getConversationEventStore().loadCurrentHistory(CONVERSATION_ID);
+    await testApp().stores.events.loadCurrentHistory(CONVERSATION_ID);
   return history.flatMap((event) =>
     event.data.type === "compaction_requested" ||
     event.data.type === "compaction_prepared"
@@ -300,8 +304,6 @@ async function bookkeeping() {
 }
 
 describe("background compaction job", () => {
-  afterEach(closeConversationFixture);
-
   it("prepares a summary with the request prefix of the last agent request", async () => {
     // Each Turn saves the capability sections that changed at its start.
     const history: PiMessage[] = [
@@ -319,14 +321,17 @@ describe("background compaction job", () => {
         timestamp: 2,
       },
     ];
-    const stored = await getConversationEventStore().append(
+    const stored = await testApp().stores.events.append(
       CONVERSATION_ID,
       history.map((message) => ({
         createdAtMs: message.timestamp,
         data: historyItemFromPiMessage(message, contextProvenance),
       })),
     );
-    const mark = getAgentBackgroundCompactionMarkTokens(MODEL_ID);
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL_ID,
+      testApp().config.bot.contextWindowTokens,
+    );
 
     await expect(completeTurn(liveAgent(mark - 1, history))).resolves.toEqual(
       [],
@@ -344,7 +349,9 @@ describe("background compaction job", () => {
     await expect(completeTurn(liveAgent(mark, history))).resolves.toEqual([]);
 
     const model = replies(["<summary>The person picked blue.</summary>"]);
-    await processBackgroundCompaction(sent[0]!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(testApp(), sent[0]!, {
+      streamFn: model.streamFn,
+    });
 
     // The provider reads the same system prompt and tools, so it can read
     // the cached prefix. Only the summary instruction is added.
@@ -376,26 +383,31 @@ describe("background compaction job", () => {
     // A ready summary waits for the compaction threshold.
     await expect(completeTurn(liveAgent(mark))).resolves.toEqual([]);
     // A repeated delivery writes nothing.
-    await processBackgroundCompaction(sent[0]!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(testApp(), sent[0]!, {
+      streamFn: model.streamFn,
+    });
     expect(model.calls).toHaveLength(1);
   });
 
   it("records a fixed failure label and stops after two failed attempts", async () => {
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
-    const mark = getAgentBackgroundCompactionMarkTokens(MODEL_ID);
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL_ID,
+      testApp().config.bot.contextWindowTokens,
+    );
 
     const [firstJob] = await completeTurn(liveAgent(mark));
-    await processBackgroundCompaction(firstJob!, {
+    await processBackgroundCompaction(testApp(), firstJob!, {
       streamFn: replies(["No tags.", "Still no tags."]).streamFn,
     });
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 2, data: userMessage("Second question.", 2) },
     ]);
     const [secondJob] = await completeTurn(liveAgent(mark));
-    await processBackgroundCompaction(secondJob!, {
+    await processBackgroundCompaction(testApp(), secondJob!, {
       streamFn: replies(["No tags.", { error: "Internal server error" }])
         .streamFn,
     });
@@ -419,13 +431,16 @@ describe("background compaction job", () => {
   });
 
   it("keeps a ready summary for later Turns below the threshold", async () => {
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
-    const mark = getAgentBackgroundCompactionMarkTokens(MODEL_ID);
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL_ID,
+      testApp().config.bot.contextWindowTokens,
+    );
     const [job] = await completeTurn(liveAgent(mark));
-    await processBackgroundCompaction(job!, {
+    await processBackgroundCompaction(testApp(), job!, {
       streamFn: replies(["<summary>Earlier work.</summary>"]).streamFn,
     });
 
@@ -448,29 +463,41 @@ describe("background compaction job", () => {
   });
 
   it("writes nothing when the history was replaced before the job ran", async () => {
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const [job] = await completeTurn(
-      liveAgent(getAgentBackgroundCompactionMarkTokens(MODEL_ID)),
+      liveAgent(
+        getAgentBackgroundCompactionMarkTokens(
+          MODEL_ID,
+          testApp().config.bot.contextWindowTokens,
+        ),
+      ),
     );
     await events.replaceHistory(CONVERSATION_ID, compaction("Foreground."));
 
     const model = replies(["<summary>Late.</summary>"]);
-    await processBackgroundCompaction(job!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(testApp(), job!, {
+      streamFn: model.streamFn,
+    });
 
     expect(model.calls).toHaveLength(0);
     await expect(bookkeeping()).resolves.toEqual([]);
   });
 
   it("writes nothing when the history is replaced during the summary call", async () => {
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
     const [job] = await completeTurn(
-      liveAgent(getAgentBackgroundCompactionMarkTokens(MODEL_ID)),
+      liveAgent(
+        getAgentBackgroundCompactionMarkTokens(
+          MODEL_ID,
+          testApp().config.bot.contextWindowTokens,
+        ),
+      ),
     );
     const model = replies(["<summary>Late.</summary>"]);
     const streamFn: AgentRequestStreamFn = async (...args) => {
@@ -478,14 +505,14 @@ describe("background compaction job", () => {
       return await model.streamFn(...args);
     };
 
-    await processBackgroundCompaction(job!, { streamFn });
+    await processBackgroundCompaction(testApp(), job!, { streamFn });
 
     expect(model.calls).toHaveLength(1);
     await expect(bookkeeping()).resolves.toEqual([]);
   });
 
   it("summarizes the replacement history when it keeps older messages", async () => {
-    const events = getConversationEventStore();
+    const events = testApp().stores.events;
     const [first] = await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("Remember the blue option.", 1) },
     ]);
@@ -507,7 +534,12 @@ describe("background compaction job", () => {
     const [replacement] = await events.loadCurrentHistory(CONVERSATION_ID);
 
     const [job] = await completeTurn(
-      liveAgent(getAgentBackgroundCompactionMarkTokens(MODEL_ID)),
+      liveAgent(
+        getAgentBackgroundCompactionMarkTokens(
+          MODEL_ID,
+          testApp().config.bot.contextWindowTokens,
+        ),
+      ),
     );
     expect(job).toEqual({
       conversationId: CONVERSATION_ID,
@@ -515,7 +547,9 @@ describe("background compaction job", () => {
       markSeq: replacement!.seq,
     });
     const model = replies(["<summary>The person picked blue.</summary>"]);
-    await processBackgroundCompaction(job!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(testApp(), job!, {
+      streamFn: model.streamFn,
+    });
 
     expect(model.calls[0]!.messages[0]).toMatchObject({
       role: "user",

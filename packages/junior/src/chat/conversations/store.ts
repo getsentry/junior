@@ -4,7 +4,6 @@ import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { StoredSlackActor } from "@/chat/actor";
 import type { SessionSource } from "@/chat/source";
 import type { AgentTurnUsage } from "@/chat/usage";
-import type { AgentStatus } from "@/chat/conversations/agent-status";
 
 export type ConversationSource =
   | "api"
@@ -32,8 +31,13 @@ export type ChildConversationKind = Extract<
   "thread" | "task"
 >;
 
-/** Conversation execution status. */
-export type ConversationStatus = Exclude<AgentStatus, "stopped">;
+/** Conversation execution status, internal to the worker. */
+export type ConversationExecutionStatus =
+  | "pending"
+  | "running"
+  | "paused"
+  | "idle"
+  | "failed";
 
 /** Cumulative duration and usage that one Run reported. */
 export interface ConversationRunMetrics {
@@ -45,7 +49,7 @@ export interface ConversationExecution {
   lastCheckpointAtMs?: number | undefined;
   lastEnqueuedAtMs?: number | undefined;
   runId?: string | undefined;
-  status: ConversationStatus;
+  status: ConversationExecutionStatus;
   updatedAtMs?: number | undefined;
 }
 
@@ -78,26 +82,20 @@ export interface Conversation {
   lastActivityAtMs: number;
   /**
    * Parent Conversation. Only `setConversationSpace` changes it: a
-   * Conversation in a Space is a child of the Space's Lead.
+   * Conversation in a Space is a child of the Space's root.
    */
   parentConversationId?: string;
   /**
    * Top-level Conversation of this work, read from storage: itself when it
-   * has no parent or its parent is a Lead. Its child agents keep it when it
-   * moves.
+   * has no parent or its parent is a Space's root. Its child agents keep it
+   * when it moves.
    */
   rootConversationId?: string;
   /**
-   * Space of a Lead, or of a Lead's child, read from its Lead. Other
-   * Conversations have none: a child agent is in the Space of its root. Only
-   * a Lead stores it.
+   * Space of the tree, read from its root. A Conversation outside a Space
+   * has none. Only the Space's root stores it.
    */
   spaceId?: string;
-  /**
-   * Set on a child whose Location is its own, not a copy of its parent's,
-   * such as a Slack Conversation that moved into a Space.
-   */
-  ownLocation?: true;
   /**
    * When the Conversation was archived for everyone. Only archive, auto-archive,
    * pin, and a person's message write it; `upsertConversation` does not.
@@ -270,6 +268,8 @@ export interface ConversationStore {
      */
     visibility?: ConversationPrivacy | undefined;
   }): Promise<void>;
+  /** Fail queued or running work whose execution record is lost. */
+  failLostExecution(args: { conversationId: string }): Promise<void>;
   listByActivity(args?: {
     limit?: number;
     offset?: number;

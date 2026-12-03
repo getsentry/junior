@@ -1,7 +1,4 @@
-import {
-  getDispatchIdForConversation,
-  getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+import type { AppContext } from "@/app/context-types";
 import { readAutomationExecutionByConversationId } from "@/chat/automations/execution-stats";
 import { readConversationRoot } from "@/chat/conversations/root";
 
@@ -13,42 +10,24 @@ export interface ConversationAutomationRun {
 }
 
 /**
- * Return the Automation run of one Automation Conversation. The SQL run row
- * lasts as long as the Automation, but a Watch can outlive the dispatch
- * record. The dispatch record covers a run whose row does not link its
- * Conversation yet.
+ * Return the Automation run of one Automation Conversation. Each run's row
+ * links its Conversation before the run's agent acts, and the row lasts as
+ * long as the Automation.
  */
 export async function readConversationAutomationRun(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<ConversationAutomationRun | undefined> {
-  const run = await readAutomationExecutionByConversationId({
+  const run = await readAutomationExecutionByConversationId(app, {
     conversationId,
   });
-  if (run) {
-    return {
-      automationId: run.automationId,
-      automationRunId: run.runId,
-      kind: run.kind,
-    };
-  }
-  const dispatchId = getDispatchIdForConversation(conversationId);
-  const source = dispatchId
-    ? (await getDispatchRecord(dispatchId))?.source
+  return run
+    ? {
+        automationId: run.automationId,
+        automationRunId: run.runId,
+        kind: run.kind,
+      }
     : undefined;
-  if (
-    (source?.kind !== "scheduled_automation" &&
-      source?.kind !== "event_automation") ||
-    !source.automationId
-  ) {
-    return undefined;
-  }
-  return {
-    automationId: source.automationId,
-    ...(source.automationRunId
-      ? { automationRunId: source.automationRunId }
-      : undefined),
-    kind: source.kind === "scheduled_automation" ? "scheduled" : "event",
-  };
 }
 
 /**
@@ -56,10 +35,12 @@ export async function readConversationAutomationRun(
  * its root. A child agent at any depth does its root run's work.
  */
 export async function readRootAutomationRun(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<ConversationAutomationRun | undefined> {
-  const root = await readConversationRoot(conversationId);
+  const root = await readConversationRoot(app, conversationId);
   return await readConversationAutomationRun(
+    app,
     root?.conversationId ?? conversationId,
   );
 }

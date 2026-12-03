@@ -10,7 +10,11 @@ import {
 } from "../src/public-assets";
 
 const packageRoot = path.resolve(import.meta.dirname, "..");
-const juniorRoot = path.resolve(packageRoot, "../junior");
+// The Junior package that the dashboard resolves. The app links the same
+// copy, so the build bundles one Junior and the dashboard reads its context.
+const juniorRoot = fs.realpathSync(
+  path.join(packageRoot, "node_modules", "@sentry", "junior"),
+);
 const pluginApiRoot = path.resolve(packageRoot, "../junior-plugin-api");
 const nitroBin = path.join(packageRoot, "node_modules", ".bin", "nitro");
 
@@ -18,6 +22,27 @@ function linkPackage(root: string, name: string, target: string): void {
   const linkPath = path.join(root, "node_modules", ...name.split("/"));
   fs.mkdirSync(path.dirname(linkPath), { recursive: true });
   fs.symlinkSync(target, linkPath, "dir");
+}
+
+// Copy the dashboard the way it is published. The workspace folder has a
+// tsconfig that maps Junior to source, so building from it bundles a second
+// copy of Junior.
+function copyDashboardPackage(root: string): string {
+  const target = path.join(root, "dashboard");
+  fs.mkdirSync(target);
+  fs.copyFileSync(
+    path.join(packageRoot, "package.json"),
+    path.join(target, "package.json"),
+  );
+  fs.cpSync(path.join(packageRoot, "dist"), path.join(target, "dist"), {
+    recursive: true,
+  });
+  fs.symlinkSync(
+    path.join(packageRoot, "node_modules"),
+    path.join(target, "node_modules"),
+    "dir",
+  );
+  return target;
 }
 
 function writeFixture(root: string): void {
@@ -56,8 +81,10 @@ export default defineConfig({
   fs.writeFileSync(
     path.join(root, "server.ts"),
     `import { createApp, defineJuniorPlugins } from "@sentry/junior";
+import { initSentry } from "@sentry/junior/instrumentation";
 
-const app = await createApp({
+initSentry();
+const { app } = await createApp({
   dashboard: {
     authRequired: false,
     allowedDomains: ["sentry.io"],
@@ -80,7 +107,7 @@ export default {
 
   linkPackage(root, "nitro", path.join(packageRoot, "node_modules", "nitro"));
   linkPackage(root, "@sentry/junior", juniorRoot);
-  linkPackage(root, "@sentry/junior-dashboard", packageRoot);
+  linkPackage(root, "@sentry/junior-dashboard", copyDashboardPackage(root));
   linkPackage(root, "@sentry/junior-plugin-api", pluginApiRoot);
 }
 

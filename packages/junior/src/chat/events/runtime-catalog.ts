@@ -1,5 +1,4 @@
-import { botConfig } from "@/chat/config";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
+import type { AppContext } from "@/app/context-types";
 import {
   CORE_EVENT_NAMESPACE,
   eventCatalogEntry,
@@ -19,12 +18,14 @@ import {
  * `junior` namespace, Slack channel-message events under the `slack`
  * namespace, plus every enabled plugin registration. Plugins may not use the `junior` or `slack` namespaces.
  */
-export function getEventCatalog(): EventCatalog {
+export function buildEventCatalog(
+  app: Pick<AppContext, "config" | "plugins">,
+): EventCatalog {
   const snapshot = workspaceSnapshotEvents();
   const agent = agentEvents();
   const catalog: Record<string, EventCatalog[string]> = {
     [CORE_EVENT_NAMESPACE]: eventCatalogEntry({
-      displayName: botConfig.userName,
+      displayName: app.config.bot.userName,
       resourceTypes: [
         ...snapshot.resourceTypes,
         ...agent.resourceTypes,
@@ -54,7 +55,7 @@ export function getEventCatalog(): EventCatalog {
       displayName: "Slack",
     }),
   };
-  for (const plugin of getPlugins()) {
+  for (const plugin of app.plugins) {
     const registration = plugin.events;
     if (!registration || registration.isEnabled?.() === false) {
       continue;

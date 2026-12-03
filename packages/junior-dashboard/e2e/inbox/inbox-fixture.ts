@@ -1,10 +1,17 @@
 /** Inbox items and an API mock shared by the Inbox e2e specs. */
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { attentionCount } from "./automation-fixture";
-import { PULL_REQUEST_RESOURCE } from "../../src/mock-reporting/snooze-resources";
+import type { InboxSnoozeTrigger } from "@sentry/junior/api/schema";
+import {
+  mockViewerSnooze,
+  PULL_REQUEST_RESOURCE,
+} from "../../src/mock-reporting/snooze-resources";
 import { mockSearchRows } from "../search-fixture";
 import { mockObjectLinks, mockPeopleCode } from "../mock-reports";
+
+/** The name of any status indicator. A row that needs nothing has none. */
+export const anyStatus = /^(Needs input|Failed|Working)$/;
 
 export const viewer = {
   displayName: "Dashboard User",
@@ -27,6 +34,61 @@ const base = {
   updatedAt: "2026-08-07T08:30:00.000Z",
   visibility: "public" as const,
 };
+
+/**
+ * The subject of a pull request item, as the API sends it: its kind, the
+ * label of the kind, and the card that the API read for its URL, with the
+ * title that GitHub has now.
+ */
+export function pullRequestSubject(input: {
+  ask?: string;
+  id?: string;
+  kind: string;
+  label?: string;
+  /** False while the pull request conflicts with its target branch. */
+  mergeable?: boolean;
+  resource?: typeof PULL_REQUEST_RESOURCE;
+  title: string;
+  titleParts?: {
+    breaking?: boolean;
+    scope?: string;
+    text: string;
+    type?: string;
+  };
+  url: string;
+}) {
+  const [, repository, number] =
+    /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(input.url) ??
+    [];
+  const key = `${repository}#${number}`;
+  return {
+    id: input.id ?? input.url,
+    kind: input.kind,
+    ...(input.ask ? { ask: input.ask } : undefined),
+    ...(input.label ? { label: input.label } : undefined),
+    object: {
+      displayType: "Pull request",
+      facts: {
+        type: "code_change" as const,
+        ...(input.mergeable === undefined
+          ? undefined
+          : { mergeable: input.mergeable }),
+        ...(input.titleParts ? { titleParts: input.titleParts } : undefined),
+      },
+      key,
+      kind: "object" as const,
+      label: key,
+      objectType: "code_change" as const,
+      plugin: "github",
+      status: "open",
+      title: input.title,
+      url: input.url,
+    },
+    objectType: "code_change" as const,
+    ...(input.resource ? { resource: input.resource } : undefined),
+    url: input.url,
+  };
+}
 
 export const conversationId = "slack:CQA123:1770003600.000200";
 
@@ -51,6 +113,7 @@ export const rollout = {
     ],
   },
   title: "Approve the payments-v42 rollout",
+  subject: { id: "item-rollout", kind: "question" as const },
 };
 
 // A To-do that the checkout Conversation's agent gave the viewer. Its item
@@ -65,6 +128,7 @@ export const todoForYou = {
   title: "Confirm the rollback window",
   todoId: 13,
   visibility: "private" as const,
+  subject: { id: "13", kind: "todo" },
 };
 
 export const license = {
@@ -84,6 +148,7 @@ export const license = {
     ],
   },
   title: "Review the acme license entry",
+  subject: { id: "item-license", kind: "question" as const },
 };
 
 export const audit = {
@@ -91,6 +156,7 @@ export const audit = {
   createdAt: "2026-08-07T09:10:00.000Z",
   id: "item-audit",
   title: "Review the globex license entry",
+  subject: { id: "item-audit", kind: "question" as const },
 };
 
 export const prReady = {
@@ -98,12 +164,12 @@ export const prReady = {
   body: "Junior opened a pull request for the payments retry fix.",
   id: "item-pr-ready",
   kind: "notice" as const,
-  subject: {
+  subject: pullRequestSubject({
     id: "acme/payments#42",
-    objectType: "code_change" as const,
+    kind: "question",
     title: "fix(payments): Retry declined webhooks",
     url: "https://github.com/acme/payments/pull/42",
-  },
+  }),
   title: "Pull request ready for review",
 };
 
@@ -114,12 +180,14 @@ export const answered = {
     values: { decision: ["Approve"], reason: ["MIT license, no change."] },
   },
   body: "The initech entry changed its license.",
+  answeredBy: viewer,
   closedAt: "2026-08-07T09:40:00.000Z",
   createdAt: "2026-08-07T09:30:00.000Z",
   closedBy: viewer,
   id: "item-initech",
   status: "done" as const,
   title: "Review the initech license entry",
+  subject: { id: "item-initech", kind: "question" as const },
 };
 
 const dismissedNotice = {
@@ -132,6 +200,7 @@ const dismissedNotice = {
   kind: "notice" as const,
   status: "dismissed" as const,
   title: "Digest skipped two alerts",
+  subject: { id: "item-digest", kind: "question" as const },
 };
 
 // The agent added this item in the Conversation, so a message there closes it.
@@ -144,6 +213,7 @@ export const migration = {
   createdAt: "2026-08-07T10:20:00.000Z",
   id: "item-migration",
   title: "Pick the billing migration window",
+  subject: { id: "item-migration", kind: "question" as const },
 };
 
 // The Events of a GitHub pull request subject, as the API lists them.
@@ -160,13 +230,14 @@ export const prMerge = {
   createdAt: "2026-08-07T11:00:00.000Z",
   id: "item-pr-merge",
   kind: "action" as const,
-  subject: {
-    id: "https://github.com/getsentry/payments/pull/42",
-    objectType: "code_change" as const,
+  subject: pullRequestSubject({
+    kind: "github:pull_request",
+    ask: "Ready to merge",
+    label: "Pull request",
     resource: pullRequestResource,
     title: "Retry checkout writes after lock timeouts",
     url: "https://github.com/getsentry/payments/pull/42",
-  },
+  }),
   title: "Ready to merge · #42",
 };
 
@@ -179,25 +250,29 @@ export const prReview = {
   conversationIds: [],
   createdAt: "2026-08-07T09:00:00.000Z",
   id: "item-pr-review",
-  subject: {
-    id: "https://github.com/getsentry/payments/pull/91",
-    objectType: "code_change" as const,
+  subject: pullRequestSubject({
+    kind: "github:pull_request",
+    ask: "Review requested",
+    label: "Pull request",
     resource: pullRequestResource,
     title: "Pin the release train",
     url: "https://github.com/getsentry/payments/pull/91",
-  },
+  }),
   title: "Review requested · #91",
 };
 
 // The release Conversation saved the card of this pull request, with its
 // description.
 const releaseConversationId = "slack:CQA456:1770021600.000600";
-const pinPullRequest = {
-  id: "https://github.com/getsentry/payments/pull/91",
-  objectType: "code_change" as const,
+const pinPullRequest = pullRequestSubject({
+  kind: "github:pull_request",
+  ask: "Review requested",
+  label: "Pull request",
+  // The live card says that it conflicts with main.
+  mergeable: false,
   title: "Pin the release train to payments 4.2 (#91)",
   url: "https://github.com/getsentry/payments/pull/91",
-};
+});
 
 // The GitHub plugin's review ask, as it writes it: the URL alone on a line.
 export const pinReview = {
@@ -233,6 +308,7 @@ export const releaseNotes = {
   id: "item-release-notes",
   kind: "notice" as const,
   title: "Release notes drafted",
+  subject: { id: "item-release-notes", kind: "question" as const },
 };
 
 // A notice for Everyone in another Conversation: FYI, so a sweep clears it.
@@ -247,6 +323,7 @@ export const digest = {
   id: "item-digest-open",
   kind: "notice" as const,
   title: "Digest skipped two noisy alerts",
+  subject: { id: "item-digest-open", kind: "question" as const },
 };
 
 // An ask for Everyone in its own Conversation: up for grabs until someone
@@ -273,6 +350,7 @@ export const grab = {
     ],
   },
   title: "Cover the Friday deploy",
+  subject: { id: "item-grab", kind: "question" as const },
 };
 
 /**
@@ -288,6 +366,7 @@ export function automationAlert(automationId: string, title: string) {
     owner: { id: automationId, kind: "automation" },
     // An Automation's item has no root Conversation. JSON drops the key.
     rootConversationId: undefined,
+    subject: { id: automationId, kind: "automation" },
     title,
   };
 }
@@ -312,6 +391,82 @@ export function failedRunAlert(automationId: string, title: string) {
         },
       ],
     },
+  };
+}
+
+/** The fields of an item that its question comes from. */
+type AskItem = {
+  answer?: unknown;
+  assignedToEveryone?: boolean;
+  answeredBy?: { displayName?: string; email: string; userId: string };
+  body: string;
+  closedAt?: string;
+  createdAt: string;
+  id: string;
+  owner: { id: string };
+  request?: unknown;
+  status?: string;
+  subject?: { id?: string; kind?: string };
+  title: string;
+  updatedAt: string;
+};
+
+/**
+ * The questions that `items` ask in the Conversation of a
+ * `/api/conversations/:id/questions` request, as the API answers it: only
+ * the requested ids, newest first.
+ */
+export function conversationQuestions(route: Route, items: readonly AskItem[]) {
+  const url = new URL(route.request().url());
+  const conversationId = decodeURIComponent(url.pathname.split("/").at(-2)!);
+  const ids = url.searchParams.get("ids")?.split(",") ?? [];
+  return {
+    conversationId,
+    questions: items
+      .filter(
+        (item) =>
+          item.subject?.kind === "question" &&
+          item.owner.id === conversationId &&
+          ids.includes(item.subject.id ?? item.id),
+      )
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map((item) => ({
+        body: item.body,
+        createdAt: item.createdAt,
+        id: item.subject?.id ?? item.id,
+        title: item.title,
+        updatedAt: item.updatedAt,
+        // A closed item closed its question.
+        ...(item.status && item.status !== "open"
+          ? { closedAt: item.closedAt ?? item.updatedAt }
+          : undefined),
+        ...(item.answer
+          ? {
+              answer: item.answer,
+              answeredAt: item.closedAt ?? item.updatedAt,
+              ...(item.answeredBy
+                ? {
+                    answeredBy: {
+                      email: item.answeredBy.email,
+                      userId: item.answeredBy.userId,
+                      ...(item.answeredBy.displayName
+                        ? { displayName: item.answeredBy.displayName }
+                        : undefined),
+                    },
+                  }
+                : undefined),
+            }
+          : undefined),
+        ...(item.request ? { request: item.request } : undefined),
+        // The viewer can act on every open mock item.
+        ...(!item.status || item.status === "open"
+          ? {
+              assignedToEveryone: item.assignedToEveryone ?? false,
+              canAct: true,
+              canAnswer: true,
+            }
+          : undefined),
+      })),
   };
 }
 
@@ -346,8 +501,18 @@ export async function mockInboxItems(
     now?: () => number | Promise<number>;
     open?: unknown[];
     pageSize?: number;
-    /** Snoozes that exist before the page loads. */
-    snoozes?: ({ untilMs: number } & (
+    /**
+     * Snoozes that exist before the page loads, made at the page's pinned
+     * clock. One without `untilMs` waits for its triggers, or with
+     * `untilClosed`, for its items to close. One with `untilSetTime` reads
+     * like a timed snooze made before the server stored its time.
+     */
+    snoozes?: ({
+      triggers?: InboxSnoozeTrigger[];
+      untilClosed?: true;
+      untilMs?: number;
+      untilSetTime?: true;
+    } & (
       | { conversationId: string; inboxItemId?: string }
       | { inboxItemId: string }
     ))[];
@@ -387,21 +552,62 @@ export async function mockInboxItems(
       )
       .map((i) => i.id);
   /**
-   * When each snoozed item wakes, by item id: as on the server, a snooze
-   * holds the open items of its subject, and a later item is not snoozed.
+   * Each snoozed item's snooze and when it wakes, by item id: as on the
+   * server, a snooze holds the open items of its subject, and a later item
+   * is not snoozed. A snooze with no time waits for its Event.
    */
-  const snoozes = new Map(
-    (options.snoozes ?? []).flatMap((snooze) =>
-      itemsOf(snooze).map((id) => [id, snooze.untilMs] as const),
-    ),
-  );
+  const snoozes = new Map<
+    string,
+    { snooze: ReturnType<typeof mockViewerSnooze>; untilMs: number }
+  >();
+  const snooze = (
+    subject: { conversationId?: string; inboxItemId?: string },
+    body: Parameters<typeof mockViewerSnooze>[0],
+    nowMs: number,
+  ) => {
+    const inboxItemIds = itemsOf(subject);
+    for (const id of inboxItemIds) {
+      const item = open.find((i) => i.id === id) as
+        | { subject?: { url?: string } }
+        | undefined;
+      snoozes.set(id, {
+        snooze: mockViewerSnooze(body, item?.subject?.url, nowMs),
+        untilMs: body.wakeAt ? Date.parse(body.wakeAt) : Infinity,
+      });
+    }
+    return inboxItemIds;
+  };
+  for (const {
+    triggers,
+    untilClosed,
+    untilMs,
+    untilSetTime,
+    ...subject
+  } of options.snoozes ?? []) {
+    const ids = snooze(
+      subject,
+      {
+        triggers,
+        untilClosed,
+        wakeAt: untilMs ? new Date(untilMs).toISOString() : undefined,
+      },
+      NOW_MS,
+    );
+    for (const id of untilSetTime ? ids : []) {
+      const { snooze: made, untilMs: at } = snoozes.get(id)!;
+      const { wakeAt: _wakeAt, ...rest } = made;
+      snoozes.set(id, { snooze: { ...rest, untilSetTime }, untilMs: at });
+    }
+  }
   /** Snoozes made or undone, which move the versions token as on the server. */
   let snoozeChanges = 0;
   /** The items that a snooze hides now. */
   const snoozedRows = async () => {
     const nowMs = await (options.now ?? (() => NOW_MS))();
     return new Set(
-      [...snoozes].flatMap(([id, untilMs]) => (untilMs > nowMs ? [id] : [])),
+      [...snoozes].flatMap(([id, { untilMs }]) =>
+        untilMs > nowMs ? [id] : [],
+      ),
     );
   };
   const asleep = (sleeping: Set<string>, item: { id: string }) =>
@@ -411,10 +617,11 @@ export async function mockInboxItems(
     const body = request.postDataJSON();
     if (request.method() === "POST") {
       // One snooze per open item that it hides; it replaces the last one.
-      const inboxItemIds = itemsOf(body);
-      // A snooze with no time waits for its Event.
-      const untilMs = body.wakeAt ? Date.parse(body.wakeAt) : Infinity;
-      for (const id of inboxItemIds) snoozes.set(id, untilMs);
+      const inboxItemIds = snooze(
+        body,
+        body,
+        await (options.now ?? (() => NOW_MS))(),
+      );
       snoozeChanges++;
       return route.fulfill({ json: { inboxItemIds }, status: 201 });
     }
@@ -456,6 +663,13 @@ export async function mockInboxItems(
         title: i.title,
       })),
   });
+  // The transcript reads the questions of its Conversation, which hold the
+  // answers given in this test.
+  await page.route("**/api/conversations/*/questions?*", (route) =>
+    route.fulfill({
+      json: conversationQuestions(route, [...open, ...closedNow, ...archived]),
+    }),
+  );
   await page.route("**/api/inbox-items**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^.*\/api\/inbox-items/, "");
@@ -476,7 +690,9 @@ export async function mockInboxItems(
             .length,
           needsViewer: needsViewer.length,
           codeChanges: needsViewer.filter(
-            (i) => i.subject?.objectType === "code_change",
+            (i) =>
+              i.subject?.objectType === "code_change" &&
+              i.subject.kind !== "question",
           ).length,
           // One per Conversation row, as Snoozed lists them.
           snoozed: new Set(
@@ -529,9 +745,14 @@ export async function mockInboxItems(
       // The cursor is the index of the first item of the page.
       const start = Number(url.searchParams.get("cursor") ?? 0);
       const end = start + (options.pageSize ?? list.length);
+      // Each item that the viewer snoozed says what ends its snooze.
+      const withSnooze = (i: (typeof list)[number]) =>
+        asleep(sleeping, i)
+          ? { ...i, snoozedByViewer: snoozes.get(i.id)!.snooze }
+          : i;
       return route.fulfill({
         json: {
-          items: list.slice(start, end),
+          items: list.slice(start, end).map(withSnooze),
           ...(end < list.length ? { nextCursor: String(end) } : undefined),
         },
       });
@@ -557,7 +778,14 @@ export async function mockInboxItems(
       }
       if (options.keepOpen) return route.fulfill({ json: item });
       open = open.filter((i) => i.id !== id);
-      if (item) closedNow.push({ ...item, status: "done" });
+      if (item)
+        closedNow.push({
+          ...item,
+          ...(body?.action === "submit"
+            ? { answer: body.answer, answeredBy: viewer }
+            : undefined),
+          status: "done",
+        });
       return route.fulfill({ json: { ...item, status: "done" } });
     }
     const item = [...open, ...closedNow, ...archived].find(
@@ -681,7 +909,16 @@ export function rowHead(scope: Page | Locator, title: string) {
  */
 export async function openRow(head: Locator) {
   const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
-  const open = row.getByRole("link", { name: "Open conversation" }).first();
+  // A phone opens the row in a sheet.
+  const open = row
+    .getByRole("link", { name: "Open conversation" })
+    .or(
+      head
+        .page()
+        .getByRole("dialog")
+        .getByRole("link", { name: "Open conversation" }),
+    )
+    .first();
   await head.hover();
   if (!(await open.isVisible())) {
     const expand = row.locator('[aria-controls^="inbox-row-"]').first();

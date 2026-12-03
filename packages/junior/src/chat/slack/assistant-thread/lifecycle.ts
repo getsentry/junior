@@ -1,5 +1,4 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { botConfig } from "@/chat/config";
 import { normalizeSlackConversationId } from "@/chat/slack/client";
 
 interface AssistantThreadLifecycleEvent {
@@ -11,18 +10,18 @@ interface AssistantThreadLifecycleEvent {
 
 async function syncAssistantThreadContext(
   event: AssistantThreadLifecycleEvent,
-  options: { setInitialTitle: boolean },
+  options: { initialTitle: string | undefined },
 ): Promise<void> {
   const channelId = normalizeSlackConversationId(event.channelId);
   if (!channelId) {
     throw new Error("Assistant thread initialization requires a channel ID");
   }
   const slack = event.getSlackAdapter();
-  if (options.setInitialTitle) {
+  if (options.initialTitle) {
     await slack.setAssistantTitle(
       channelId,
       event.threadTs,
-      botConfig.userName,
+      options.initialTitle,
     );
   }
   await slack.setSuggestedPrompts(channelId, event.threadTs, [
@@ -38,16 +37,18 @@ async function syncAssistantThreadContext(
   ]);
 }
 
-/** Initialize a newly started Slack assistant thread. */
+/** Initialize a new Slack assistant thread, titled with the bot name. */
 export async function initializeAssistantThread(
-  event: AssistantThreadLifecycleEvent,
+  event: AssistantThreadLifecycleEvent & { assistantName: string },
 ): Promise<void> {
-  await syncAssistantThreadContext(event, { setInitialTitle: true });
+  await syncAssistantThreadContext(event, {
+    initialTitle: event.assistantName,
+  });
 }
 
 /** Refresh Slack assistant thread context without resetting the thread title. */
 export async function refreshAssistantThreadContext(
   event: AssistantThreadLifecycleEvent,
 ): Promise<void> {
-  await syncAssistantThreadContext(event, { setInitialTitle: false });
+  await syncAssistantThreadContext(event, { initialTitle: undefined });
 }

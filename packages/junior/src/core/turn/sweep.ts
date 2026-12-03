@@ -1,77 +1,104 @@
-// The last resort for work that no queue message will reach. Every change
-// of a Turn writes first and publishes its message after, so a crash between
-// the two leaves the Turn waiting forever. The same holds for a reply's
-// outbox row and its delivery message. The sweep sends that message again. A
-// step message sent twice claims nothing, and a delivery message sent twice
-// finds nothing left to send, so a false find costs one message. Each find is
-// a warning: when the sweep finds work, a publish or a queue redelivery is
-// failing.
-import { logWarn } from "@/chat/logging";
-import { findStalledDeliveries } from "@/core/delivery/outbox";
-import { publishDelivery } from "@/core/delivery/queue";
+// The last resort for Turns, inputs and Turn-ended messages that nothing
+// else will reach. Every change writes first and publishes after, so a crash
+// between the two leaves the work waiting forever. The sweep wakes the
+// Conversation again, or sends the message, once. A false find costs one
+// message. Each find is a warning: a publish or a redelivery is failing.
 import type { EngineContext } from "@/core/engine-context";
-import { countMetric, withSpan } from "@/core/telemetry";
-import { publishTurnStep } from "@/core/turn/queue";
+import { findStaleUnpublishedEnds, publishEndedTurns } from "@/core/turn/ended";
+import { findUnplacedConversations } from "@/core/turn/inbox";
 import { findStalledTurns } from "@/core/turn/state";
+import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
+import { publishWake } from "@/core/turn/wake";
 
-// Longer than any delay that core asks of the queue, so a Turn this old is
-// stalled, not waiting.
+// Longer than any delay that core asks of the queue, so a Turn or input this
+// old is stalled, not waiting.
 const STALE_MS = 5 * 60_000;
 const BATCH = 100;
 
+type Stalled = {
+  turnId?: string;
+  conversationId: string;
+  reason: string;
+  stalledMs: number;
+};
+
 /**
- * Sends the step message again for each Turn that no message will reach, and
- * the delivery message again for each Conversation whose replies no message
- * will send.
+ * Wakes, once each, the Conversations of Turns that no message will reach
+ * and of inputs that no placement will reach, ends expired waits, and sends
+ * the Turn-ended messages that are not sent.
  */
 export async function sweepTurns(
-  ctx: Pick<EngineContext, "executor" | "queue">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "reportTurnEnded" | "queueSecret" | "tracer" | "log"
+  >,
 ): Promise<void> {
-  await withSpan(
+  await ctx.tracer.withSpan(
     "turn.sweep",
     {},
     async (span) => {
-      const turns = await findStalledTurns(ctx, {
-        staleMs: STALE_MS,
-        limit: BATCH,
-      });
-      for (const turn of turns) {
-        // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishTurnStep(ctx, turn.turnId);
-        reportRequeued(turn);
+      const options = { staleMs: STALE_MS, limit: BATCH };
+      const [turns, unplaced, expired, unpublished] = await Promise.all([
+        findStalledTurns(ctx, options),
+        findUnplacedConversations(ctx, options),
+        findExpiredWaits(ctx, { limit: BATCH }),
+        findStaleUnpublishedEnds(ctx, options),
+      ]);
+      // A wait too long for a queue delay ends here. The heartbeat runs the
+      // sweep each minute.
+      let ended = 0;
+      for (const conversationId of expired) {
+        // oxlint-disable-next-line no-await-in-loop -- Each takes its Conversation's lock, one at a time.
+        ended += (await expireWaits(ctx, conversationId)).length;
       }
-      const deliveries = await findStalledDeliveries(ctx, {
-        staleMs: STALE_MS,
-        limit: BATCH,
-      });
-      for (const delivery of deliveries) {
+      const published = new Set<string>();
+      for (const found of unpublished) {
+        if (!published.has(found.conversationId)) {
+          published.add(found.conversationId);
+          // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
+          await publishEndedTurns(ctx, found.conversationId);
+        }
+        reportRequeued(ctx, { ...found, reason: "end_unpublished" });
+      }
+      const byConversation = new Map<string, Stalled>();
+      for (const found of [
+        ...turns,
+        ...unplaced.map((conversation) => ({
+          ...conversation,
+          reason: "input_unplaced",
+        })),
+      ]) {
+        if (!byConversation.has(found.conversationId)) {
+          byConversation.set(found.conversationId, found);
+        }
+      }
+      for (const found of byConversation.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishDelivery(ctx, {
-          conversationId: delivery.conversationId,
-          turnId: delivery.turnId,
-        });
-        reportRequeued({ ...delivery, reason: "delivery_lost" });
+        await publishWake(ctx, found.conversationId);
+        reportRequeued(ctx, found);
       }
       span.setAttributes({
-        "app.turn.sweep.requeued": turns.length + deliveries.length,
+        "app.turn.sweep.requeued": byConversation.size,
+        "app.turn.sweep.wait_expired": ended,
         "app.turn.sweep.batch_full":
-          turns.length === BATCH || deliveries.length === BATCH,
+          turns.length === BATCH ||
+          unplaced.length === BATCH ||
+          expired.length === BATCH ||
+          unpublished.length === BATCH,
       });
     },
     { newTrace: true },
   );
 }
 
-function reportRequeued(found: {
-  turnId: string;
-  conversationId: string;
-  reason: string;
-  stalledMs: number;
-}): void {
-  countMetric("turn.sweep.requeued", {
+function reportRequeued(
+  { log, tracer }: Pick<EngineContext, "log" | "tracer">,
+  found: Stalled,
+): void {
+  tracer.countMetric("turn.sweep.requeued", {
     "app.turn.sweep.reason": found.reason,
   });
-  logWarn("turn.sweep.requeued", {
+  log.warn("turn.sweep.requeued", {
     "app.turn.id": found.turnId,
     "gen_ai.conversation.id": found.conversationId,
     "app.turn.sweep.reason": found.reason,

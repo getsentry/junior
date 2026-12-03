@@ -1,35 +1,42 @@
 import {
   BACKGROUND_COMPACTION_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
+  DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
   PLUGIN_TASK_QUEUE_TOPIC,
-  resolveConversationWorkQueueTopic,
   WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
-import { DELIVERY_TOPIC } from "@/core/delivery/topic";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
+  JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
-  JUNIOR_DELIVERY_CALLBACK_ROUTE,
+  JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
-  JUNIOR_TURN_STEP_CALLBACK_ROUTE,
+  JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
 } from "@/deployment";
 
 // Only build code reads this list: the Vercel queue triggers and the dev
 // queue server. So it lives in build/ and may name the topics of chat and of
-// core, and chat/ never imports core.
+// core and delivery, and chat/ never imports core.
 
 /**
- * Return the callback route of each queue topic. The queue pushes each
- * message of a topic to its route.
+ * Return the callback route of each queue consumer group. The queue pushes
+ * each message of a topic to every route of that topic.
  */
 export function queueCallbackRoutes(): { route: string; topic: string }[] {
   return [
     {
       route: JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
-      topic: resolveConversationWorkQueueTopic(),
+      // The runtime resolves the same env var in its queue config.
+      topic:
+        process.env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() ||
+        DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
     },
     {
       route: JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
@@ -47,7 +54,18 @@ export function queueCallbackRoutes(): { route: string; topic: string }[] {
       route: JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
       topic: BACKGROUND_COMPACTION_QUEUE_TOPIC,
     },
-    { route: JUNIOR_TURN_STEP_CALLBACK_ROUTE, topic: TURN_STEP_TOPIC },
-    { route: JUNIOR_DELIVERY_CALLBACK_ROUTE, topic: DELIVERY_TOPIC },
+    { route: JUNIOR_TURN_WAKE_CALLBACK_ROUTE, topic: TURN_WAKE_TOPIC },
+    { route: JUNIOR_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    // Their own consumer groups, which get every Turn-ended message too.
+    {
+      route: JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+      topic: TURN_ENDED_TOPIC,
+    },
+    { route: JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    { route: JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    {
+      route: JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
+      topic: DELIVERY_RETRY_TOPIC,
+    },
   ];
 }

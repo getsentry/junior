@@ -1,0 +1,78 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "48e3923b-53c9-42ba-ab12-078c5c6c1cbe",
+  "prevIds": ["8619f463-5fdf-44b5-a1bf-d90084606cbd"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_memory_embeddings",
+        "junior_memory_embeddings_current_hash_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_memory_embeddings_current_hash_idx",
+        "n|idx|public.junior_memory_embeddings_current_hash_idx",
+        "e|idx|public.junior_memory_embeddings_current_hash_idx",
+        "n|rel|public.junior_memory_embeddings_current_hash_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_memory_embeddings",
+        "n|sch|public",
+        "n|col|public.junior_memory_embeddings.memory_id",
+        "n|col|public.junior_memory_embeddings.provider",
+        "n|col|public.junior_memory_embeddings.model",
+        "n|col|public.junior_memory_embeddings.content_hash"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_memory_embeddings",
+        "name": "junior_memory_embeddings_current_hash_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "memory_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "provider",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "model",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "content_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

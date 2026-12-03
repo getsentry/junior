@@ -1,49 +1,48 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   getSlackClient,
   runWithSlackInstallationToken,
   SlackActionError,
 } from "@/chat/slack/client";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
 
-const getSlackBotTokenMock = vi.hoisted(() =>
-  vi.fn<() => string | undefined>(),
-);
-
-vi.mock("@/chat/config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/config")>()),
-  getSlackBotToken: () => getSlackBotTokenMock(),
-}));
+const testApp = useAppContext();
 
 describe("getSlackClient token resolution", () => {
-  beforeEach(() => {
-    getSlackBotTokenMock.mockReset();
-  });
-
   it("uses the ambient destination installation token over the env token", () => {
-    getSlackBotTokenMock.mockReturnValue("xoxb-env-token");
+    const configured = useConfig(testApp(), {
+      slack: { botToken: "xoxb-env-token" },
+    });
 
     const token = runWithSlackInstallationToken(
       "xoxb-installation-token",
-      () => getSlackClient().token,
+      () => getSlackClient(configured).token,
     );
 
     expect(token).toBe("xoxb-installation-token");
   });
 
   it("falls back to the env token for single-workspace deployments", () => {
-    getSlackBotTokenMock.mockReturnValue("xoxb-env-token");
+    const configured = useConfig(testApp(), {
+      slack: { botToken: "xoxb-env-token" },
+    });
 
-    expect(getSlackClient().token).toBe("xoxb-env-token");
+    expect(getSlackClient(configured).token).toBe("xoxb-env-token");
   });
 
   it("fails a workspace-scoped call when no installation token can be resolved", () => {
-    getSlackBotTokenMock.mockReturnValue(undefined);
+    const configured = useConfig(
+      testApp(),
+      {},
+      { SLACK_BOT_TOKEN: undefined, SLACK_BOT_USER_TOKEN: undefined },
+    );
 
     runWithWorkspaceTeamId("T0OTHERWORKSPACE", () => {
       let caught: unknown;
       try {
-        getSlackClient();
+        getSlackClient(configured);
       } catch (error) {
         caught = error;
       }

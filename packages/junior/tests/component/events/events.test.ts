@@ -1,25 +1,16 @@
+import type { AppContext } from "@/app/context";
 import { createHmac } from "node:crypto";
 import { renderEventBatchInputs } from "@/chat/events/notification";
-import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import type { StateAdapter } from "chat";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { describe, expect, it, vi } from "vitest";
+import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/chat/event-automations/store";
-import {
-  getConfigDefaults,
-  setConfigDefaults,
-} from "@/chat/configuration/defaults";
-import { getPlugins, setPlugins } from "@/chat/plugins/hooks/registry";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -36,7 +27,17 @@ import {
   SLACK_DESTINATION,
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 import { readProxyProperty } from "../../fixtures/proxy-property";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 function createRecordingStateAdapter() {
   const values = new Map<string, unknown>();
@@ -63,15 +64,19 @@ function createRecordingStateAdapter() {
   };
 }
 
-function createGithubPrSubscription(input: {
-  events: string[];
-  expiresAtMs?: number;
-  intent?: string;
-  match?: { isDraft: boolean };
-  nowMs?: number;
-  state?: StateAdapter;
-}) {
+function createGithubPrSubscription(
+  app: AppContext,
+  input: {
+    events: string[];
+    expiresAtMs?: number;
+    intent?: string;
+    match?: { isDraft: boolean };
+    nowMs?: number;
+    state?: StateAdapter;
+  },
+) {
   return createWatch(
+    app,
     {
       conversationId: CONVERSATION_ID,
       events: input.events,
@@ -88,24 +93,16 @@ function createGithubPrSubscription(input: {
 }
 
 describe("event delivery", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
-  });
-
   it("enqueues matching events as conversation mailbox messages", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       intent: "Watch the PR Junior opened for CI failures.",
     });
 
     await expect(
       ingestEvent(
+        testApp(),
         {
           eventKey: "delivery-1:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -136,6 +133,7 @@ describe("event delivery", () => {
       },
     ]);
     const work = await getConversationWorkState({
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages).toHaveLength(1);
@@ -162,10 +160,11 @@ describe("event delivery", () => {
 
   it("enqueues matching watches for every conversation id", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const threadWatch = await createGithubPrSubscription({
+    const threadWatch = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
     const opaqueWatch = await createWatch(
+      testApp(),
       {
         conversationId: "agent:deadbeefcafebabe",
         events: ["pull_request.checks.failed"],
@@ -181,6 +180,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        testApp(),
         {
           eventKey: "delivery-multi:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -214,38 +214,23 @@ describe("event delivery", () => {
     const previousInstallationId = process.env["GITHUB_INSTALLATION_ID"];
     const previousSecret = process.env["GITHUB_WEBHOOK_SECRET"];
     const previousSlackBotToken = process.env["SLACK_BOT_TOKEN"];
-    const previousPlugins = getPlugins();
-    const previousConfigDefaults = getConfigDefaults();
-    const previousPluginCatalogConfig =
-      pluginCatalogRuntime.setConfig(undefined);
-    pluginCatalogRuntime.setConfig(previousPluginCatalogConfig);
-    const previousDashboardOptions =
-      setDashboardConversationLinkOptions(undefined);
-    setDashboardConversationLinkOptions(previousDashboardOptions);
+    const builtApp = createTestAppContext();
     let eventAutomationId: string | undefined;
 
     try {
       process.env["GITHUB_INSTALLATION_ID"] = "456";
       process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
       process.env["SLACK_BOT_TOKEN"] = "xoxb-event-test";
-      const state = createMemoryState();
       const queue = createConversationWorkQueueTestAdapter();
       const nowMs = Date.now();
-      const subscription = await createGithubPrSubscription({
-        events: ["pull_request.comment.created"],
-        expiresAtMs: nowMs + 60_000,
-        intent: "Watch the PR Junior opened for reviewer comments.",
-        nowMs,
-        state,
-      });
       eventAutomationId = `evt_webhook_bridge_${nowMs}`;
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(builtApp, builtApp.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: SLACK_DESTINATION.teamId,
         providerSubjectId: "U123",
       });
-      await createEventAutomation(getDb(), {
+      await createEventAutomation(builtApp, builtApp.sql.db(), {
         id: eventAutomationId,
         createdAtMs: nowMs,
         createdBy: { slackUserId: "U123" },
@@ -286,12 +271,11 @@ describe("event delivery", () => {
         .update(body)
         .digest("hex")}`;
 
-      const app = await createApp({
-        conversationWork: {
+      const { app, context } = await createTestApp({
+        conversationWork: () => ({
           queue,
           run: async () => ({ status: "completed" }),
-          state,
-        },
+        }),
         plugins: defineJuniorPlugins([
           githubPlugin({
             pullRequestEvents: {
@@ -305,6 +289,13 @@ describe("event delivery", () => {
             trustedAuthors: ["Reviewer"],
           }),
         ]),
+      });
+      const subscription = await createGithubPrSubscription(context, {
+        events: ["pull_request.comment.created"],
+        expiresAtMs: nowMs + 60_000,
+        intent: "Watch the PR Junior opened for reviewer comments.",
+        nowMs,
+        state: context.state,
       });
       const response = await app.fetch(
         new Request("https://example.test/api/webhooks/github", {
@@ -341,6 +332,7 @@ describe("event delivery", () => {
       expect(dispatchRecord).toBeDefined();
       const dispatch = dispatchRecord
         ? await getDispatchRecord(
+            context,
             dispatchRecord.conversationId.replace(/^agent-dispatch:/, ""),
           )
         : undefined;
@@ -355,7 +347,7 @@ describe("event delivery", () => {
       expect(dispatch?.input).toContain("Address actionable review feedback.");
       const work = await getConversationWorkState({
         conversationId: CONVERSATION_ID,
-        state,
+        state: context.state,
       });
       // `trustedAuthors` lists the commenter, so their text names them
       // without the not-verified mark. It is still context for the task.
@@ -381,12 +373,12 @@ describe("event delivery", () => {
       );
     } finally {
       if (eventAutomationId) {
-        await deleteEventAutomation(getDb(), eventAutomationId);
+        await deleteEventAutomation(
+          builtApp,
+          builtApp.sql.db(),
+          eventAutomationId,
+        );
       }
-      setPlugins(previousPlugins);
-      pluginCatalogRuntime.setConfig(previousPluginCatalogConfig);
-      setConfigDefaults(previousConfigDefaults);
-      setDashboardConversationLinkOptions(previousDashboardOptions);
       if (previousSecret === undefined) {
         delete process.env["GITHUB_WEBHOOK_SECRET"];
       } else {
@@ -407,12 +399,13 @@ describe("event delivery", () => {
 
   it("completes subscriptions after terminal event delivery", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.merged"],
       intent: "Report when the PR lands.",
     });
 
     await ingestEvent(
+      testApp(),
       {
         eventKey: "delivery-2:merged",
         eventType: "pull_request.merged",
@@ -426,7 +419,7 @@ describe("event delivery", () => {
     );
 
     await expect(
-      listWatches({
+      listWatches(testApp(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_600,
       }),
@@ -438,6 +431,7 @@ describe("event delivery", () => {
   it("keeps one issue subscription active across multiple issue states", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     const subscription = await createWatch(
+      testApp(),
       {
         conversationId: CONVERSATION_ID,
         events: ["issue.closed", "issue.reopened"],
@@ -457,6 +451,7 @@ describe("event delivery", () => {
     ].entries()) {
       await expect(
         ingestEvent(
+          testApp(),
           {
             eventKey: `github:delivery-issue-${index}:${eventType}`,
             eventType,
@@ -475,10 +470,13 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toHaveLength(1);
     await expect(
-      getConversationWorkState({ conversationId: CONVERSATION_ID }),
+      getConversationWorkState({
+        state: testApp().state,
+        conversationId: CONVERSATION_ID,
+      }),
     ).resolves.toMatchObject({ messages: [{}, {}] });
     await expect(
-      listWatches({
+      listWatches(testApp(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_600,
       }),
@@ -489,7 +487,7 @@ describe("event delivery", () => {
 
   it("does not enqueue duplicate event idempotency keys twice", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
     const event = {
@@ -502,13 +500,13 @@ describe("event delivery", () => {
     };
 
     await expect(
-      ingestEvent(event, {
+      ingestEvent(testApp(), event, {
         nowMs: 1_500,
         queue,
       }),
     ).resolves.toEqual({ enqueued: 1 });
     await expect(
-      ingestEvent(event, {
+      ingestEvent(testApp(), event, {
         nowMs: 1_600,
         queue,
       }),
@@ -522,6 +520,7 @@ describe("event delivery", () => {
       },
     ]);
     const work = await getConversationWorkState({
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages).toHaveLength(1);
@@ -529,11 +528,11 @@ describe("event delivery", () => {
 
   it("does not enqueue cancelled subscriptions", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
 
-    await cancelWatch({
+    await cancelWatch(testApp(), {
       conversationId: CONVERSATION_ID,
       id: subscription.id,
       nowMs: 1_200,
@@ -541,6 +540,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        testApp(),
         {
           eventKey: "delivery-4:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -556,34 +556,56 @@ describe("event delivery", () => {
   });
 
   it("cancels every active subscription for a conversation", async () => {
-    await createGithubPrSubscription({
+    await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
-    await createGithubPrSubscription({
+    await createGithubPrSubscription(testApp(), {
       events: ["pull_request.merged"],
     });
 
-    await cancelSubscriptions({
+    await cancelSubscriptions(testApp(), {
       conversationId: CONVERSATION_ID,
       nowMs: 1_200,
     });
     await expect(
-      listWatches({
+      listWatches(testApp(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_300,
       }),
     ).resolves.toEqual([]);
   });
 
+  it("reads Watch records that another release wrote with unknown fields", async () => {
+    const state = testApp().state;
+    await state.connect();
+    const subscription = await createGithubPrSubscription(testApp(), {
+      events: ["pull_request.checks.failed"],
+      state,
+    });
+    await state.set(
+      `junior:resource_event_subscription:v5:record:${subscription.id}`,
+      { ...subscription, fieldFromNewerRelease: { kind: "unknown" } },
+    );
+
+    await expect(
+      listWatches(testApp(), {
+        conversationId: CONVERSATION_ID,
+        nowMs: 1_500,
+        state,
+      }),
+    ).resolves.toEqual([subscription]);
+  });
+
   it("drops events that do not satisfy subscription match facts", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await createGithubPrSubscription({
+    await createGithubPrSubscription(testApp(), {
       events: ["pull_request.opened"],
       match: { isDraft: false },
     });
 
     await expect(
       ingestEvent(
+        testApp(),
         {
           eventKey: "delivery-draft",
           eventType: "pull_request.opened",
@@ -600,6 +622,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        testApp(),
         {
           eventKey: "delivery-ready",
           eventType: "pull_request.opened",
@@ -616,10 +639,10 @@ describe("event delivery", () => {
   });
 
   it("does not deliver from a stale match after cancellation", async () => {
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
-    const matches = await findMatchingWatches({
+    const matches = await findMatchingWatches(testApp(), {
       eventType: "pull_request.checks.failed",
       nowMs: 1_500,
       namespace: "github",
@@ -627,7 +650,7 @@ describe("event delivery", () => {
     });
     expect(matches).toEqual([expect.objectContaining({ id: subscription.id })]);
 
-    await cancelWatch({
+    await cancelWatch(testApp(), {
       conversationId: CONVERSATION_ID,
       id: subscription.id,
       nowMs: 1_600,
@@ -635,7 +658,7 @@ describe("event delivery", () => {
 
     const deliver = vi.fn(async () => true);
     await expect(
-      deliverWatch({
+      deliverWatch(testApp(), {
         deliver,
         eventType: "pull_request.checks.failed",
         nowMs: 1_700,
@@ -649,7 +672,7 @@ describe("event delivery", () => {
 
   it("waits for a contended delivery lock before delivering all matches", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const baseState = getStateAdapter();
+    const baseState = testApp().state;
     await baseState.connect();
     let contendedSubscriptionId: string | undefined;
     let contendedAttempts = 0;
@@ -687,11 +710,12 @@ describe("event delivery", () => {
         }
       },
     } as StateAdapter;
-    const contendedSubscription = await createGithubPrSubscription({
+    const contendedSubscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       state,
     });
     await createWatch(
+      testApp(),
       {
         conversationId: "slack:C456:1712345.0002",
         events: ["pull_request.checks.failed"],
@@ -708,6 +732,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        testApp(),
         {
           eventKey: "delivery-5:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -737,14 +762,14 @@ describe("event delivery", () => {
 
   it("keeps the subscription lock leased during a long delivery", async () => {
     vi.useFakeTimers({ now: 1_000 });
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       state,
     });
     let finishDelivery: (() => void) | undefined;
-    const delivery = deliverWatch({
+    const delivery = deliverWatch(testApp(), {
       eventType: "pull_request.checks.failed",
       nowMs: 1_500,
       namespace: "github",
@@ -772,7 +797,7 @@ describe("event delivery", () => {
 
   it("recovers after a transient subscription lock heartbeat failure", async () => {
     vi.useFakeTimers({ now: 1_000 });
-    const baseState = getStateAdapter();
+    const baseState = testApp().state;
     await baseState.connect();
     let extendAttempts = 0;
     const state = new Proxy(baseState, {
@@ -793,11 +818,11 @@ describe("event delivery", () => {
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       state,
     });
-    const delivery = deliverWatch({
+    const delivery = deliverWatch(testApp(), {
       eventType: "pull_request.checks.failed",
       nowMs: 1_500,
       namespace: "github",
@@ -817,7 +842,7 @@ describe("event delivery", () => {
   });
 
   it("does not complete a subscription refreshed during terminal delivery", async () => {
-    const subscription = await createGithubPrSubscription({
+    const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.merged"],
       expiresAtMs: 2_000_000,
       intent: "Report when the PR lands.",
@@ -825,7 +850,7 @@ describe("event delivery", () => {
     });
 
     await expect(
-      deliverWatch({
+      deliverWatch(testApp(), {
         eventType: "pull_request.merged",
         nowMs: 1_500,
         namespace: "github",
@@ -833,7 +858,7 @@ describe("event delivery", () => {
         subscription,
         terminal: true,
         deliver: async () => {
-          await createGithubPrSubscription({
+          await createGithubPrSubscription(testApp(), {
             events: ["pull_request.merged"],
             expiresAtMs: 3_000_000,
             intent: "Keep watching the refreshed PR subscription.",
@@ -845,7 +870,7 @@ describe("event delivery", () => {
     ).resolves.toBe(true);
 
     await expect(
-      listWatches({
+      listWatches(testApp(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_600,
       }),
@@ -860,13 +885,14 @@ describe("event delivery", () => {
 
   it("does not enqueue expired subscriptions", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await createGithubPrSubscription({
+    await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       expiresAtMs: 1_400,
     });
 
     await expect(
       ingestEvent(
+        testApp(),
         {
           eventKey: "delivery-5:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -886,7 +912,7 @@ describe("event delivery", () => {
     const expiresAtMs = nowMs + 30 * 24 * 60 * 60 * 1000;
     const { state, set } = createRecordingStateAdapter();
 
-    await createGithubPrSubscription({
+    await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       expiresAtMs,
       nowMs,

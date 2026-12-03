@@ -1,19 +1,19 @@
+import type { AppContext } from "@/app/context";
 import nodeHttp from "node:http";
 import net from "node:net";
 import tls from "node:tls";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import * as z from "zod";
 import { dockerJson } from "@/chat/sandbox/docker/api";
-import { dockerSandboxProvider } from "@/chat/sandbox/docker/provider";
+import { createDockerSandboxProvider } from "@/chat/sandbox/docker/provider";
 import { egressCaPem } from "@/chat/sandbox/docker/egress";
 import { RELAY_PROXY_HOST, usesEgressRelay } from "@/chat/sandbox/docker/relay";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { stopSession, type SandboxSession } from "@/chat/sandbox/workspace";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { mswServer } from "../msw/server";
 
 /** Credentialed domain. Its upstream is the echo handler below. */
@@ -49,11 +49,14 @@ async function curlJson(session: SandboxSession, url: string) {
 }
 
 /** Return the port of this process's egress proxy for one sandbox. */
-async function proxyPort(session: SandboxSession): Promise<number> {
+async function proxyPort(
+  app: AppContext,
+  session: SandboxSession,
+): Promise<number> {
   if (usesEgressRelay()) {
     const relay = await dockerJson<{
       Config: { Labels: Record<string, string> };
-    }>({
+    }>(app, {
       path: `/containers/${session.sandboxId}-egress/json`,
     });
     return Number(relay.Config.Labels["dev.junior.sandbox.relay-target"]);
@@ -103,14 +106,17 @@ async function countLoopbackHits(fn: () => Promise<void>): Promise<number> {
  * Send one credentialed request straight to the proxy from this process,
  * which is not a sandbox. Return what the proxy sent back.
  */
-async function unauthenticatedProxyReply(port: number): Promise<string> {
+async function unauthenticatedProxyReply(
+  app: AppContext,
+  port: number,
+): Promise<string> {
   const socket = usesEgressRelay()
     ? // A relay client that trusts the proxy but has no client certificate.
       tls.connect({
         host: "127.0.0.1",
         port,
         servername: RELAY_PROXY_HOST,
-        ca: await egressCaPem(),
+        ca: await egressCaPem(app),
       })
     : // A direct client from an address that is not a sandbox.
       net.connect({ host: "127.0.0.1", port });
@@ -135,9 +141,10 @@ async function unauthenticatedProxyReply(port: number): Promise<string> {
 describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
   "Docker sandbox provider",
   () => {
-    beforeAll(async () => {
+    let appContext: AppContext;
+    beforeEach(async () => {
       const { createApp, defineJuniorPlugins } = await import("@/app");
-      await createApp({
+      ({ context: appContext } = await createApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -170,12 +177,9 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
         waitUntil(task) {
           if (typeof task === "function") void task();
         },
-      });
-      await getStateAdapter().connect();
-    });
-
-    afterAll(async () => {
-      await disconnectStateAdapter();
+      }));
+      onTestFinished(() => appContext.close());
+      await appContext.state.connect();
     });
 
     it(
@@ -187,13 +191,17 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
         );
         const sessions: SandboxSession[] = [];
         try {
-          const session = await dockerSandboxProvider.createSession({
+          const session = await createDockerSandboxProvider(
+            appContext,
+          ).createSession({
             runtime: SANDBOX_RUNTIME,
             timeoutMs: SANDBOX_TIMEOUT_MS,
           });
           sessions.push(session);
           await session.writeFiles([{ path: "notes/a.txt", content: "kept" }]);
-          const resumed = await dockerSandboxProvider.getSession({
+          const resumed = await createDockerSandboxProvider(
+            appContext,
+          ).getSession({
             name: session.sandboxId,
           });
           expect(
@@ -203,8 +211,8 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           // Production binds the credential token to the session id after
           // the sandbox exists, then updates the policy.
           await session.update({
-            networkPolicy: buildSandboxEgressNetworkPolicy({
-              credentialToken: createSandboxEgressCredentialToken({
+            networkPolicy: buildSandboxEgressNetworkPolicy(appContext, {
+              credentialToken: createSandboxEgressCredentialToken(appContext, {
                 credentials: { actor: { type: "user", userId: "U123" } },
                 egressId: session.sessionId,
                 ttlMs: 60_000,
@@ -258,7 +266,10 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           // Only sandboxes, or their relays with a client certificate, can
           // use the proxy.
           expect(
-            await unauthenticatedProxyReply(await proxyPort(session)),
+            await unauthenticatedProxyReply(
+              appContext,
+              await proxyPort(appContext, session),
+            ),
           ).toBe("");
 
           // Pass-through never reaches an address that is not public. The
@@ -291,7 +302,9 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           expect(other.stdout).toBe("200");
 
           const { snapshotId } = await session.snapshot();
-          const booted = await dockerSandboxProvider.createSession({
+          const booted = await createDockerSandboxProvider(
+            appContext,
+          ).createSession({
             snapshotId,
             timeoutMs: SANDBOX_TIMEOUT_MS,
           });

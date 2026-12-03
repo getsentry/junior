@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppContext } from "@/app/context";
+import { describe, expect, it, vi } from "vitest";
 import {
   createSlackTurnRuntime,
   type SlackTurnRuntimeDependencies,
@@ -9,21 +10,24 @@ import {
   createTestMessage,
   createTestDestination,
 } from "../../fixtures/slack-harness";
+import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
-const failTurn = vi.hoisted(() => vi.fn(async () => undefined));
+useDatabase();
 
-vi.mock("@/chat/conversations/turn-lifecycle", () => ({
-  getTurnLifecycle: () => ({ fail: failTurn }),
-}));
+const testApp = useAppContext();
 
 interface TestState {
   prepared: boolean;
 }
 
 function createMockDeps(
+  app: AppContext,
   overrides?: Partial<SlackTurnRuntimeDependencies<TestState>>,
 ): SlackTurnRuntimeDependencies<TestState> {
   return {
+    app: app,
     assistantUserName: "test-bot",
     cancelWatches: vi.fn().mockResolvedValue(undefined),
     getBotUserId: () => "U0APP",
@@ -48,16 +52,19 @@ function createMockDeps(
   };
 }
 
-describe("createSlackTurnRuntime", () => {
-  beforeEach(() => {
-    failTurn.mockClear();
-  });
+async function turnFailureCodes(conversationId: string) {
+  return (await testApp().stores.events.loadHistory(conversationId)).flatMap(
+    (event) =>
+      event.data.type === "turn_failed" ? [event.data.failureCode] : [],
+  );
+}
 
+describe("createSlackTurnRuntime", () => {
   describe("handleNewMention", () => {
     it("subscribes thread and calls executeSlackTurn with explicitMention: true", async () => {
-      const deps = createMockDeps();
+      const deps = createMockDeps(testApp());
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({ text: "hey bot" });
 
       await runtime.handleNewMention(thread, message, {
@@ -78,9 +85,9 @@ describe("createSlackTurnRuntime", () => {
     });
 
     it("forwards queued SDK context as ordered turn messages", async () => {
-      const deps = createMockDeps();
+      const deps = createMockDeps(testApp());
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const skipped = createTestMessage({
         id: "m-skipped",
         text: "<@U0APP> first queued bit",
@@ -139,7 +146,7 @@ describe("createSlackTurnRuntime", () => {
     ])(
       "$name",
       async ({ ackBeforeFailure, isFinalAttempt, shouldPostFallback }) => {
-        const deps = createMockDeps({
+        const deps = createMockDeps(testApp(), {
           executeSlackTurn: vi.fn(async (_thread, _message, hooks) => {
             if (ackBeforeFailure) {
               await hooks.ack?.();
@@ -148,7 +155,7 @@ describe("createSlackTurnRuntime", () => {
           }),
         });
         const runtime = createSlackTurnRuntime<TestState>(deps);
-        const thread = await createTestThread({});
+        const thread = await createTestThread(testApp(), {});
         const message = createTestMessage({ id: "m-failed-turn" });
 
         await runtime.handleNewMention(thread, message, {
@@ -157,7 +164,9 @@ describe("createSlackTurnRuntime", () => {
           isFinalAttempt,
         });
 
-        expect(failTurn).toHaveBeenCalledTimes(shouldPostFallback ? 1 : 0);
+        expect(await turnFailureCodes(thread.id)).toEqual(
+          shouldPostFallback ? ["agent_run_failed"] : [],
+        );
         expect(thread.posts).toHaveLength(shouldPostFallback ? 1 : 0);
         expect(
           thread.posts.some((post) =>
@@ -173,51 +182,46 @@ describe("createSlackTurnRuntime", () => {
 
   describe("handleSubscribedMessage", () => {
     it("skips non-mention replies before prepare when passive-routing is off", async () => {
-      const { setExperimentalFeatures } = await import("@/chat/experimental");
-      setExperimentalFeatures(undefined);
-      try {
-        const deps = createMockDeps({
-          decideSubscribedReply: vi.fn().mockResolvedValue({
+      const configured = patchConfig(testApp(), { experimental: {} });
+      const deps = createMockDeps(configured, {
+        decideSubscribedReply: vi.fn().mockResolvedValue({
+          shouldReply: false,
+          reason: "passive_disabled:passive-routing",
+        }),
+      });
+      const runtime = createSlackTurnRuntime<TestState>(deps);
+      const thread = await createTestThread(configured, {});
+      const message = createTestMessage({
+        text: "what did you just say?",
+        isMention: false,
+      });
+
+      await runtime.handleSubscribedMessage(thread, message, {
+        conversationId: thread.id,
+        destination: createTestDestination(thread),
+      });
+
+      expect(deps.prepareTurnState).not.toHaveBeenCalled();
+      expect(deps.decideSubscribedReply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          isExplicitMention: false,
+          text: "what did you just say?",
+        }),
+      );
+      expect(deps.recordSkippedSubscribedTurn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          decision: {
             shouldReply: false,
             reason: "passive_disabled:passive-routing",
-          }),
-        });
-        const runtime = createSlackTurnRuntime<TestState>(deps);
-        const thread = await createTestThread({});
-        const message = createTestMessage({
-          text: "what did you just say?",
-          isMention: false,
-        });
-
-        await runtime.handleSubscribedMessage(thread, message, {
-          conversationId: thread.id,
-          destination: createTestDestination(thread),
-        });
-
-        expect(deps.prepareTurnState).not.toHaveBeenCalled();
-        expect(deps.decideSubscribedReply).toHaveBeenCalledWith(
-          expect.objectContaining({
-            isExplicitMention: false,
-            text: "what did you just say?",
-          }),
-        );
-        expect(deps.recordSkippedSubscribedTurn).toHaveBeenCalledWith(
-          expect.objectContaining({
-            decision: {
-              shouldReply: false,
-              reason: "passive_disabled:passive-routing",
-            },
-          }),
-        );
-        expect(deps.executeSlackTurn).not.toHaveBeenCalled();
-      } finally {
-        setExperimentalFeatures({ "passive-routing": true });
-      }
+          },
+        }),
+      );
+      expect(deps.executeSlackTurn).not.toHaveBeenCalled();
     });
 
     it("does not unsubscribe the thread when resource cleanup fails", async () => {
       const cleanupError = new Error("resource cleanup failed");
-      const deps = createMockDeps({
+      const deps = createMockDeps(testApp(), {
         cancelWatches: vi.fn().mockRejectedValue(cleanupError),
         decideSubscribedReply: vi.fn().mockResolvedValue({
           shouldReply: false,
@@ -226,7 +230,7 @@ describe("createSlackTurnRuntime", () => {
         }),
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({});
       await thread.subscribe();
 
@@ -248,11 +252,11 @@ describe("createSlackTurnRuntime", () => {
     });
 
     it("removes the leading bot mention before preparing the turn", async () => {
-      const deps = createMockDeps({
+      const deps = createMockDeps(testApp(), {
         getBotUserId: () => "U123",
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({
         text: "<@U123> stripped text",
         isMention: true,
@@ -274,11 +278,11 @@ describe("createSlackTurnRuntime", () => {
     });
 
     it("passes conversationContext from getPreparedConversationContext to decideSubscribedReply", async () => {
-      const deps = createMockDeps({
+      const deps = createMockDeps(testApp(), {
         getPreparedConversationContext: vi.fn(() => "some context"),
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({});
 
       await runtime.handleSubscribedMessage(thread, message, {
@@ -294,7 +298,7 @@ describe("createSlackTurnRuntime", () => {
 
   describe("handleAssistantThreadStarted", () => {
     it("calls initializeAssistantThread with correct fields", async () => {
-      const deps = createMockDeps();
+      const deps = createMockDeps(testApp());
       const runtime = createSlackTurnRuntime<TestState>(deps);
 
       await runtime.handleAssistantThreadStarted({
@@ -315,7 +319,7 @@ describe("createSlackTurnRuntime", () => {
 
   describe("handleAssistantContextChanged", () => {
     it("calls refreshAssistantThreadContext with correct fields", async () => {
-      const deps = createMockDeps();
+      const deps = createMockDeps(testApp());
       const runtime = createSlackTurnRuntime<TestState>(deps);
 
       await runtime.handleAssistantContextChanged({
@@ -334,7 +338,7 @@ describe("createSlackTurnRuntime", () => {
     });
 
     it("forwards source channel context when provided", async () => {
-      const deps = createMockDeps();
+      const deps = createMockDeps(testApp());
       const runtime = createSlackTurnRuntime<TestState>(deps);
 
       await runtime.handleAssistantContextChanged({

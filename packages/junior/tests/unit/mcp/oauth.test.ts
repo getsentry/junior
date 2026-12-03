@@ -1,85 +1,68 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const ORIGINAL_ENV = { ...process.env };
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext({
+  env: { JUNIOR_BASE_URL: "https://junior.example.com" },
+  pluginConfig: {
+    inlineManifests: [
+      {
+        manifest: {
+          name: "demo",
+          displayName: "Demo",
+          description: "Demo plugin",
+          configKeys: [],
+          mcp: { transport: "http", url: "https://mcp.example.com" },
+        },
+      },
+    ],
+  },
+});
+
 const ORIGINAL_FETCH = globalThis.fetch;
-const closeMock = vi.fn();
-const finishAuthMock = vi.fn();
-const transportOptions: Array<{ fetch?: typeof fetch }> = [];
+const { closeMock, finishAuthMock, transportOptions } = vi.hoisted(() => ({
+  closeMock: vi.fn(),
+  finishAuthMock: vi.fn(),
+  transportOptions: [] as Array<{ fetch?: typeof fetch }>,
+}));
 const SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
   channelId: "C123",
 } as const;
 
-function buildPlugin() {
-  return {
-    dir: "/tmp/plugins/demo",
-    skillsDir: "/tmp/plugins/demo/skills",
-    manifest: {
-      name: "demo",
-      displayName: "Demo",
-      description: "Demo plugin",
-      configKeys: [],
-      mcp: {
-        transport: "http" as const,
-        url: "https://mcp.example.com",
-      },
-    },
-  };
-}
+vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
+  StreamableHTTPClientTransport: class StreamableHTTPClientTransport {
+    constructor(_url: URL, options: { fetch?: typeof fetch } = {}) {
+      transportOptions.push(options);
+    }
+
+    async finishAuth(code: string) {
+      return await finishAuthMock(code, transportOptions.at(-1));
+    }
+
+    async close() {
+      return await closeMock();
+    }
+  },
+}));
 
 describe("createMcpOAuthClientProvider", () => {
-  beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      JUNIOR_BASE_URL: "https://junior.example.com",
-      JUNIOR_STATE_ADAPTER: "memory",
-    };
-    vi.resetModules();
-    vi.doMock("@/chat/plugins/catalog-runtime", () => ({
-      pluginCatalogRuntime: {
-        getDefinition: (provider: string) =>
-          provider === "demo" ? buildPlugin() : undefined,
-      },
-    }));
-    vi.doMock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
-      StreamableHTTPClientTransport: class StreamableHTTPClientTransport {
-        constructor(_url: URL, options: { fetch?: typeof fetch } = {}) {
-          transportOptions.push(options);
-        }
-
-        async finishAuth(code: string) {
-          return await finishAuthMock(code, transportOptions.at(-1));
-        }
-
-        async close() {
-          return await closeMock();
-        }
-      },
-    }));
+  beforeEach(() => {
     closeMock.mockReset();
     closeMock.mockResolvedValue(undefined);
     finishAuthMock.mockReset();
     transportOptions.length = 0;
-
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
   });
 
-  afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-    vi.doUnmock("@/chat/plugins/catalog-runtime");
-    vi.doUnmock("@modelcontextprotocol/sdk/client/streamableHttp.js");
-    vi.resetModules();
+  afterEach(() => {
     globalThis.fetch = ORIGINAL_FETCH;
-    process.env = { ...ORIGINAL_ENV };
   });
 
   it("creates isolated lazy authorization attempts for the same turn", async () => {
     const { getMcpAuthSession } = await import("@/chat/mcp/auth-store");
     const { createMcpOAuthClientProvider } = await import("@/chat/mcp/oauth");
 
-    const firstProvider = await createMcpOAuthClientProvider({
+    const firstProvider = await createMcpOAuthClientProvider(testApp(), {
       provider: "demo",
       conversationId: "conversation-1",
       destination: SLACK_DESTINATION,
@@ -91,7 +74,7 @@ describe("createMcpOAuthClientProvider", () => {
       configuration: { region: "us" },
     });
 
-    const secondProvider = await createMcpOAuthClientProvider({
+    const secondProvider = await createMcpOAuthClientProvider(testApp(), {
       provider: "demo",
       conversationId: "conversation-1",
       destination: SLACK_DESTINATION,
@@ -106,10 +89,10 @@ describe("createMcpOAuthClientProvider", () => {
 
     expect(secondProvider.authSessionId).not.toBe(firstProvider.authSessionId);
     await expect(
-      getMcpAuthSession(firstProvider.authSessionId),
+      getMcpAuthSession(testApp(), firstProvider.authSessionId),
     ).resolves.toBeUndefined();
     await expect(
-      getMcpAuthSession(secondProvider.authSessionId),
+      getMcpAuthSession(testApp(), secondProvider.authSessionId),
     ).resolves.toBeUndefined();
 
     await firstProvider.saveCodeVerifier("code-verifier");
@@ -118,7 +101,7 @@ describe("createMcpOAuthClientProvider", () => {
     );
 
     await expect(
-      getMcpAuthSession(firstProvider.authSessionId),
+      getMcpAuthSession(testApp(), firstProvider.authSessionId),
     ).resolves.toMatchObject({
       schemaVersion: 2,
       authSessionId: firstProvider.authSessionId,
@@ -135,7 +118,7 @@ describe("createMcpOAuthClientProvider", () => {
       codeVerifier: "code-verifier",
     });
     await expect(
-      getMcpAuthSession(secondProvider.authSessionId),
+      getMcpAuthSession(testApp(), secondProvider.authSessionId),
     ).resolves.toBeUndefined();
   });
 
@@ -171,7 +154,7 @@ describe("createMcpOAuthClientProvider", () => {
     const { createMcpOAuthClientProvider, finalizeMcpAuthorization } =
       await import("@/chat/mcp/oauth");
     const { McpProviderError } = await import("@/chat/mcp/errors");
-    const authProvider = await createMcpOAuthClientProvider({
+    const authProvider = await createMcpOAuthClientProvider(testApp(), {
       provider: "demo",
       conversationId: "conversation-1",
       sessionId: "turn-1",
@@ -181,6 +164,7 @@ describe("createMcpOAuthClientProvider", () => {
     await authProvider.saveCodeVerifier("code-verifier");
 
     const error = await finalizeMcpAuthorization(
+      testApp(),
       "demo",
       authProvider.authSessionId,
       "authorization-code",

@@ -1,22 +1,18 @@
 import type { FileUpload } from "chat";
 import sharp from "sharp";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/chat/pi/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/client")>()),
-  completeText: vi.fn(),
-  resolveGatewayModel: vi.fn((modelId: string) => modelId),
-}));
-
-vi.mock("@/chat/prompt", () => ({
-  JUNIOR_PERSONALITY: "test persona",
-}));
-
-import { completeText } from "@/chat/pi/client";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
+import {
+  modelCalls,
+  modelRejected,
+  setModelRules,
+} from "../../fixtures/ai-emulator";
+import { installGateway } from "../../fixtures/ai-gateway";
+import { useAppContext } from "../../fixtures/app-context";
 
-const mockCompleteText = vi.mocked(completeText);
+const testApp = useAppContext();
 const PNG_BYTES = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 
 function sandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
@@ -27,7 +23,15 @@ function sandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
   };
 }
 
+const TEST_ENRICHMENT_MODEL_ID = "anthropic/claude-haiku-4.5";
+
+/** The enrichment model answers with `text`. */
+async function enrichmentReplies(text: string): Promise<void> {
+  await setModelRules([{ reply: [{ type: "text", text }] }]);
+}
+
 const defaultImageOptions = {
+  enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
   modelId: "openai/gpt-image-2",
   modelCost: { owner: "none" } as const,
   sandbox: sandbox(),
@@ -65,6 +69,10 @@ function writeGeneratedFiles(files: FileUpload[]) {
 }
 
 describe("createImageGenerateTool", () => {
+  beforeEach(async () => {
+    await installGateway();
+  });
+
   afterEach(() => {
     delete process.env["AI_GATEWAY_API_KEY"];
     delete process.env["VERCEL_OIDC_TOKEN"];
@@ -73,12 +81,13 @@ describe("createImageGenerateTool", () => {
 
   it("uses the configured image generation model", async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-key";
-    mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
+    await enrichmentReplies("enriched prompt");
     const fetchMock = gatewayFetch([imageResponse()]);
     vi.spyOn(Date, "now").mockReturnValue(1_737_000_000_000);
 
     const uploads: FileUpload[] = [];
     const tool = createImageGenerateTool(
+      testApp(),
       {
         writeGeneratedFiles: (files: FileUpload[]) => {
           uploads.push(...files);
@@ -118,9 +127,10 @@ describe("createImageGenerateTool", () => {
 
   it("recommends sendFiles when active file-send support is available", async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-key";
-    mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
+    await enrichmentReplies("enriched prompt");
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       { ...defaultImageOptions, canSendFilesToActiveConversation: true },
       { fetch: gatewayFetch([imageResponse()]) },
@@ -137,7 +147,7 @@ describe("createImageGenerateTool", () => {
 
   it("returns an actionable error when model is not image-capable", async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-key";
-    mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
+    await enrichmentReplies("enriched prompt");
     const fetchMock = gatewayFetch([
       Response.json(
         {
@@ -152,8 +162,10 @@ describe("createImageGenerateTool", () => {
     ]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
+        enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
         modelId: "google/gemini-3-pro-image",
         modelCost: { owner: "none" },
         sandbox: sandbox(),
@@ -169,12 +181,11 @@ describe("createImageGenerateTool", () => {
 
   it("forwards enriched prompt to image API when enrichment succeeds", async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-key";
-    mockCompleteText.mockResolvedValueOnce({
-      text: "a dark, high-contrast dog with glowing eyes",
-    } as any);
+    await enrichmentReplies("a dark, high-contrast dog with glowing eyes");
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -192,10 +203,11 @@ describe("createImageGenerateTool", () => {
 
   it("falls back to raw prompt when enrichment returns empty text", async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-key";
-    mockCompleteText.mockResolvedValueOnce({ text: "   " } as any);
+    await enrichmentReplies("   ");
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -208,10 +220,11 @@ describe("createImageGenerateTool", () => {
 
   it("falls back to raw prompt when enrichment fails", async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-key";
-    mockCompleteText.mockRejectedValueOnce(new Error("LLM unavailable"));
+    await setModelRules([modelRejected()]);
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -227,6 +240,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,
@@ -239,7 +253,7 @@ describe("createImageGenerateTool", () => {
       {},
     );
 
-    expect(mockCompleteText).not.toHaveBeenCalled();
+    expect(await modelCalls()).toEqual([]);
     const body = requestBody(fetchMock);
     expect(body.prompt).toBe("change the sign text");
     expect(body.files).toEqual([
@@ -253,9 +267,10 @@ describe("createImageGenerateTool", () => {
 
   it("returns no images when the model generates none", async () => {
     process.env["AI_GATEWAY_API_KEY"] = "test-key";
-    mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
+    await enrichmentReplies("enriched prompt");
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       defaultImageOptions,
       {
@@ -291,6 +306,7 @@ describe("createImageGenerateTool", () => {
     expect(largePng.byteLength).toBeGreaterThan(3 * 1024 * 1024);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,
@@ -338,6 +354,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([]);
 
     const tool = createImageGenerateTool(
+      testApp(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,

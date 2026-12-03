@@ -1,15 +1,7 @@
 import { AwsClient } from "aws4fetch";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import {
@@ -24,10 +16,12 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // The `s3` service in compose.yaml and in CI runs versitygw on this port.
 const S3_ENDPOINT = "http://localhost:7072";
@@ -78,7 +72,7 @@ function s3Storage(secretAccessKey = S3_SECRET_ACCESS_KEY) {
 }
 
 async function recordPublicConversation(conversationId: string) {
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: "CS3", platform: "slack", teamId: "TS3" },
     nowMs: 1,
@@ -91,10 +85,6 @@ async function recordPublicConversation(conversationId: string) {
 describe("S3 attachment storage", () => {
   beforeAll(async () => {
     await sendBucketRequest("PUT");
-  });
-
-  afterEach(async () => {
-    await closeDb();
   });
 
   afterAll(async () => {
@@ -212,7 +202,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:attachment";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     const stored = await storeAttachment({
       conversationId,
       db,
@@ -227,6 +217,7 @@ describe("S3 attachment storage", () => {
     const app = new Hono<JuniorApiEnv>().route(
       "/api/conversations",
       createConversationRoutes({
+        app: testApp(),
         attachmentStorage: storage,
         queue: createConversationWorkQueueTestAdapter(),
         waitUntil: () => undefined,
@@ -257,7 +248,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:stream";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     const chunks = () => [Buffer.from("deploy "), Buffer.from("failed")];
     const opens = new Map<number, number>();
     const file = (bytes: number) => ({
@@ -326,7 +317,7 @@ describe("S3 attachment storage", () => {
     let opens = 0;
     const stored = await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: testApp().sql,
       file: {
         bytes: 13,
         filename: "deploy.log",
@@ -344,7 +335,7 @@ describe("S3 attachment storage", () => {
     const record = await readLiveAttachment({
       attachmentId: stored.id,
       conversationId,
-      db: getSqlExecutor(),
+      db: testApp().sql,
     });
     expect(record?.bytes).toBe(13);
     const body = await s3.get(record!.storageKey!);
@@ -356,7 +347,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:deferred";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getSqlExecutor();
+    const db = testApp().sql;
     const deferred = await storeAttachment({
       conversationId,
       db,
@@ -420,7 +411,7 @@ describe("S3 attachment storage", () => {
     await expect(
       storeAttachment({
         conversationId,
-        db: getSqlExecutor(),
+        db: testApp().sql,
         file: {
           data: Buffer.from("evil"),
           filename: "../../../../../artifacts/existing.png",
@@ -441,7 +432,7 @@ describe("S3 attachment storage", () => {
 
     const write = storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: testApp().sql,
       file: {
         data: Buffer.from("secret"),
         filename: "private-name.txt",

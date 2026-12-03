@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { Readable } from "node:stream";
+import type { AppContext } from "@/app/context-types";
 
 // Module overview: a small Docker Engine API client over the local unix
 // socket. It uses `node:http`, so the Docker provider needs no SDK.
@@ -29,8 +30,8 @@ export interface DockerRequest {
 }
 
 /** Return the unix socket path of the Docker daemon from `DOCKER_HOST`. */
-function dockerSocketPath(): string {
-  const host = process.env["DOCKER_HOST"]?.trim();
+function dockerSocketPath(app: Pick<AppContext, "config">): string {
+  const { host } = app.config.sandbox.docker;
   if (!host) return DEFAULT_SOCKET_PATH;
   if (!host.startsWith("unix://")) {
     throw new Error(
@@ -51,6 +52,7 @@ function requestPath(input: DockerRequest): string {
 
 /** Send one request and return the response stream with its status. */
 export function dockerStream(
+  app: Pick<AppContext, "config">,
   input: DockerRequest,
 ): Promise<http.IncomingMessage> {
   input.signal?.throwIfAborted();
@@ -60,7 +62,7 @@ export function dockerStream(
     input.body !== undefined && !raw ? JSON.stringify(input.body) : undefined;
   return new Promise((resolve, reject) => {
     const request = http.request({
-      socketPath: dockerSocketPath(),
+      socketPath: dockerSocketPath(app),
       // The daemon closes idle connections. A reused keep-alive socket then
       // fails with EPIPE, so each request opens its own connection.
       agent: false,
@@ -102,23 +104,30 @@ async function errorFrom(response: http.IncomingMessage): Promise<never> {
 }
 
 /** Send one request and return its body. Error statuses throw `DockerApiError`. */
-export async function dockerRequest(input: DockerRequest): Promise<Buffer> {
-  const response = await dockerStream(input);
+export async function dockerRequest(
+  app: Pick<AppContext, "config">,
+  input: DockerRequest,
+): Promise<Buffer> {
+  const response = await dockerStream(app, input);
   if ((response.statusCode ?? 0) >= 400) return await errorFrom(response);
   return await readStream(response);
 }
 
 /** Send one request and parse its JSON body. */
-export async function dockerJson<T>(input: DockerRequest): Promise<T> {
-  const body = await dockerRequest(input);
+export async function dockerJson<T>(
+  app: Pick<AppContext, "config">,
+  input: DockerRequest,
+): Promise<T> {
+  const body = await dockerRequest(app, input);
   return (body.length > 0 ? JSON.parse(body.toString("utf8")) : {}) as T;
 }
 
 /** Send one request and return the response stream. Error statuses throw. */
 export async function dockerOkStream(
+  app: Pick<AppContext, "config">,
   input: DockerRequest,
 ): Promise<http.IncomingMessage> {
-  const response = await dockerStream(input);
+  const response = await dockerStream(app, input);
   if ((response.statusCode ?? 0) >= 400) return await errorFrom(response);
   return response;
 }

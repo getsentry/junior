@@ -1,8 +1,8 @@
 // Storage of a Conversation's events: one ordered list that core and the host
 // both append to. It knows no event types. Each writer validates and encodes
-// its own rows. Call these under `withConversationEventLock`.
+// its own rows, and does its own side effects. Call these under
+// `withConversationEventLock`.
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { conversationDetailTouch } from "@/chat/conversations/sql/detail-version";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { sanitizePostgresJson } from "@/db/postgres-json";
 import { juniorConversationEvents } from "@/db/schema";
@@ -16,6 +16,8 @@ export type NewEventRow = {
   payload: Record<string, unknown>;
   idempotencyKey?: string | undefined;
   actorIdentityId?: string | undefined;
+  /** The Turn that writes the row, when a Turn writes it. */
+  turnId?: string | undefined;
   createdAtMs: number;
 };
 
@@ -127,13 +129,11 @@ async function insertAt(
     type: row.type,
     payload: sanitizePostgresJson(row.payload),
     actorIdentityId: row.actorIdentityId ?? null,
+    turnId: row.turnId ?? null,
     createdAt: new Date(row.createdAtMs),
   }));
   if (values.length === 0) return [];
-  const db = executor.db();
-  await db
-    .with(conversationDetailTouch(db, [conversationId]))
-    .insert(juniorConversationEvents)
-    .values(values);
+  // oxlint-disable-next-line junior/touch-conversation-detail -- Each writer touches the detail: main's history store, and the host after a core step.
+  await executor.db().insert(juniorConversationEvents).values(values);
   return values;
 }

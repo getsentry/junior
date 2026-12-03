@@ -31,6 +31,7 @@ export default defineConfig({
         "src/index.ts",
       ),
       "@sentry/junior-vercel": pluginSource("junior-vercel"),
+      "@sentry/junior-vimeo": pluginSource("junior-vimeo"),
     },
     // Vite 8 resolves tsconfig `paths` natively here:
     // https://vite.dev/config/shared-options.html#resolve-tsconfigpaths
@@ -39,12 +40,17 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    provide: { liveAiGateway: false },
     globalSetup: [path.resolve(__dirname, "postgres-global-setup.ts")],
     include: ["tests/**/*.test.ts"],
     setupFiles: [
+      path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
       path.resolve(juniorPackageRoot, "tests/msw/setup.ts"),
       path.resolve(juniorPackageRoot, "tests/fixtures/postgres/setup.ts"),
-      path.resolve(juniorPackageRoot, "tests/fixtures/experimental-setup.ts"),
+      path.resolve(
+        juniorPackageRoot,
+        "tests/fixtures/integration-database-setup.ts",
+      ),
     ],
   },
 });

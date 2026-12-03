@@ -1,4 +1,4 @@
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import type { AppContext } from "@/app/context-types";
 
 interface VercelSandboxCredentials {
   teamId: string;
@@ -10,12 +10,10 @@ interface VercelSandboxCredentials {
  * Resolve explicit Vercel Sandbox credentials, or return undefined to let
  * the SDK read ambient Vercel auth from its own environment detection.
  */
-export function getVercelSandboxCredentials():
-  | VercelSandboxCredentials
-  | undefined {
-  const token = toOptionalTrimmed(process.env["VERCEL_TOKEN"]);
-  const teamId = toOptionalTrimmed(process.env["VERCEL_TEAM_ID"]);
-  const projectId = toOptionalTrimmed(process.env["VERCEL_PROJECT_ID"]);
+export function getVercelSandboxCredentials(
+  app: Pick<AppContext, "config">,
+): VercelSandboxCredentials | undefined {
+  const { token, teamId, projectId } = app.config.sandbox.vercel;
 
   if (token && teamId && projectId) {
     return { token, teamId, projectId };

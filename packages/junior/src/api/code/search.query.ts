@@ -1,3 +1,5 @@
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import {
   and,
   asc,
@@ -10,7 +12,6 @@ import {
 } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
-import { getDb } from "@/chat/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import {
   juniorCodeChanges,
@@ -21,7 +22,7 @@ import {
   codeChangeSearchDocument,
   codeRepositorySearchDocument,
 } from "@/db/schema/code";
-import { rootVisibleToViewer } from "../conversations/membership";
+import { conversationVisibleTo } from "../conversations/membership";
 import type { MentionableCodeChange } from "../schema/code";
 
 // One menu of changes. More rows do not help a person who is still typing.
@@ -43,6 +44,8 @@ const linked = alias(juniorConversations, "linked_conversation");
  * `junior_code_repositories_search_idx` in one statement.
  */
 export async function readCodeChangeSearchFromSql(
+  app: Pick<AppContext, "plugins">,
+  db: JuniorDatabase,
   query: string,
   viewerUserId: string,
 ): Promise<MentionableCodeChange[]> {
@@ -54,13 +57,12 @@ export async function readCodeChangeSearchFromSql(
         CODE_CHANGE_SEARCH_TERMS,
       );
   // A menu entry links to the change, so skip providers with no links.
-  const providers = linkedCodeProviders();
+  const providers = linkedCodeProviders(app);
   if (terms.length === 0 || providers.length === 0) return [];
   // The terms hold only letters and digits, so they cannot add tsquery
   // syntax.
   const everyTerm = terms.map((term) => `${term}:*`).join(" & ");
   const anyTerm = terms.map((term) => `${term}:*`).join(" | ");
-  const db = getDb();
   const changeDocument = codeChangeSearchDocument(juniorCodeChanges);
   const repositoryDocument = codeRepositorySearchDocument(
     juniorCodeRepositories,
@@ -122,7 +124,7 @@ export async function readCodeChangeSearchFromSql(
         and(
           sql`${linked.conversationId} = any(${juniorCodeChanges.conversationIds})`,
           listedConversation(),
-          rootVisibleToViewer(viewerUserId),
+          conversationVisibleTo(juniorConversations, viewerUserId),
         ),
       ),
   );
@@ -161,7 +163,7 @@ export async function readCodeChangeSearchFromSql(
       .limit(CODE_CHANGE_SEARCH_LIMIT);
   });
   return rows.flatMap(({ provider, ...row }) => {
-    const url = codeChangeUrl({ ...row, provider });
+    const url = codeChangeUrl(app, { ...row, provider });
     return url ? [{ ...row, url }] : [];
   });
 }

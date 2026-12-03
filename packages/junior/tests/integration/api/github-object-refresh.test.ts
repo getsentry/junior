@@ -1,7 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
-import { closeDb } from "@/chat/db";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cardNode,
   checkRuns,
@@ -9,6 +7,7 @@ import {
   GITHUB_API,
   GITHUB_REPO,
   linkGitHubMember,
+  patchQueries,
   pullRequest,
   sendGitHubWebhook,
   stubGitHubApp,
@@ -18,24 +17,16 @@ import {
 } from "../../fixtures/github-objects";
 import { createPluginTaskQueueTestAdapter } from "../../fixtures/plugin-task-queue";
 import { mswServer } from "../../msw/server";
+import { patchConfig } from "../../fixtures/config";
 
 const DASHBOARD = "https://junior.example.com";
+const ON_DASHBOARD = { dashboard: { baseURL: DASHBOARD } };
 const BOT_EMAIL = "41898282+junior-test[bot]@users.noreply.github.com";
 
 describe("GitHub pull request cache refresh", () => {
-  let previousDashboard: ReturnType<typeof setDashboardConversationLinkOptions>;
-
-  beforeEach(() => {
-    previousDashboard = setDashboardConversationLinkOptions({
-      baseURL: DASHBOARD,
-    });
-  });
-
   afterEach(async () => {
-    setDashboardConversationLinkOptions(previousDashboard);
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("shows merge state and checks as pending after a push, then one patch task fills them", async () => {
@@ -70,10 +61,10 @@ describe("GitHub pull request cache refresh", () => {
       ],
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -111,9 +102,12 @@ describe("GitHub pull request cache refresh", () => {
 
     vi.setSystemTime(start + 60_000);
     await tasks.deliver();
-    // The page query has no card for #34, so it read on its own. Then one
-    // query reads only the merge state and checks, not the whole entry.
+    // The page query has no card for #34, so it read on its own. Its entry
+    // has no review decision, so the next page asks for the card again.
+    // Then one query reads only the merge state and checks, not the whole
+    // entry.
     expect(queries).toEqual([
+      { numbers: [34], operationName: "PullRequestCards" },
       { numbers: [34], operationName: "PullRequestCards" },
       { numbers: [34], operationName: "PullRequestHeadFacts" },
     ]);
@@ -142,7 +136,7 @@ describe("GitHub pull request cache refresh", () => {
     });
     vi.setSystemTime(start + 120_000);
     await tasks.deliver();
-    expect(queries).toHaveLength(3);
+    expect(patchQueries(queries)).toHaveLength(2);
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
       checks: { failed: 1, passed: 5, pending: 0 },
       mergeable: false,
@@ -174,10 +168,10 @@ describe("GitHub pull request cache refresh", () => {
       ]),
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const urls = [35, 34].map((number) => `${GITHUB_REPO}/pull/${number}`);
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -227,10 +221,10 @@ describe("GitHub pull request cache refresh", () => {
       }),
     );
     const queries = stubGraphql({ cards: [34, 35, 36].map(cardNode) });
-    const app = await createGitHubApp();
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp();
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const urls = [34, 35, 36].map((number) => `${GITHUB_REPO}/pull/${number}`);
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -245,14 +239,20 @@ describe("GitHub pull request cache refresh", () => {
       });
     }
 
-    // Webhooks keep pull request entries fresh for an hour.
+    // Webhooks keep pull request entries fresh for an hour. They have no
+    // review decision, so the first page asks GitHub for it once.
     vi.setSystemTime(start + 30 * 60_000);
     await read(...urls);
-    expect([reads, queries]).toEqual([[], []]);
+    await read(...urls);
+    expect([reads, queries]).toEqual([
+      [],
+      [{ numbers: [34, 35, 36], operationName: "PullRequestCards" }],
+    ]);
 
-    vi.setSystemTime(start + 61 * 60_000);
+    vi.setSystemTime(start + 91 * 60_000);
     const cards = (await read(...urls)).objects;
     expect(queries).toEqual([
+      { numbers: [34, 35, 36], operationName: "PullRequestCards" },
       { numbers: [34, 35, 36], operationName: "PullRequestCards" },
     ]);
     expect(reads).toEqual([]);
@@ -283,10 +283,10 @@ describe("GitHub pull request cache refresh", () => {
     const queries = stubGraphql({
       cards: (asked) => (asked.length > 13 ? 502 : nodes),
     });
-    await createGitHubApp();
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { context: created } = await createGitHubApp();
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const urls = numbers.map((number) => `${GITHUB_REPO}/pull/${number}`);
 
     const cards = (await read(...urls)).objects;
@@ -344,10 +344,10 @@ describe("GitHub pull request cache refresh", () => {
         return HttpResponse.json({ message: "Server Error" }, { status: 502 });
       }),
     );
-    const app = await createGitHubApp();
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp();
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
     vi.setSystemTime(start);
@@ -388,10 +388,10 @@ describe("GitHub pull request cache refresh", () => {
       }),
     );
     stubGraphql({});
-    await createGitHubApp();
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { context: created } = await createGitHubApp();
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -444,10 +444,10 @@ describe("GitHub pull request cache refresh", () => {
     );
     const queries = stubGraphql({ patches: [patch] });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -492,10 +492,10 @@ describe("GitHub pull request cache refresh", () => {
       ),
     );
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -535,10 +535,10 @@ describe("GitHub pull request cache refresh", () => {
     );
     stubGraphql({});
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
     vi.setSystemTime(start);
@@ -572,6 +572,7 @@ describe("GitHub pull request cache refresh", () => {
     vi.stubEnv("GITHUB_APP_BOT_EMAIL", BOT_EMAIL);
     const card = (mergeable: string) => ({
       additions: 34,
+      assignees: { nodes: [] },
       author: { login: "junior-test[bot]" },
       baseRefName: "main",
       body: "Cache GitHub objects.",
@@ -594,10 +595,10 @@ describe("GitHub pull request cache refresh", () => {
     const answers = [card("UNKNOWN"), card("MERGEABLE")];
     const queries = stubGraphql({ cards: () => [answers.shift()!] });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -663,10 +664,10 @@ describe("GitHub pull request cache refresh", () => {
       ],
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -699,8 +700,7 @@ describe("GitHub pull request cache refresh", () => {
     });
     vi.setSystemTime(start + 6 * 60_000);
     expect(await tasks.deliver()).toBe(1);
-    // One card read, then six patch reads.
-    expect(queries).toHaveLength(7);
+    expect(patchQueries(queries)).toHaveLength(6);
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
       mergeable: true,
     });
@@ -720,10 +720,10 @@ describe("GitHub pull request cache refresh", () => {
       ),
     );
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -780,10 +780,10 @@ describe("GitHub pull request cache refresh", () => {
       ],
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -810,20 +810,31 @@ describe("GitHub pull request cache refresh", () => {
     });
     vi.setSystemTime(start + 120_000);
     await tasks.deliver();
-    expect(queries).toHaveLength(3);
+    expect(patchQueries(queries)).toHaveLength(2);
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
       checks: { failed: 0, passed: 4, pending: 0 },
       mergeable: true,
     });
   });
-  it("keeps known checks and merge state when a webhook on the same head says mergeable null", async () => {
+  it("keeps known checks, merge state, review and approvers when a webhook on the same head says mergeable null", async () => {
     stubGitHubApp();
-    const queries = stubGraphql({ cards: [cardNode(34)] });
+    const queries = stubGraphql({
+      cards: [
+        {
+          ...cardNode(34),
+          assignees: { nodes: [{ login: "sam" }] },
+          latestOpinionatedReviews: {
+            nodes: [{ author: { login: "riley" }, state: "APPROVED" }],
+          },
+          reviewDecision: "APPROVED",
+        },
+      ],
+    });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-01-02T06:00:00Z");
@@ -845,9 +856,14 @@ describe("GitHub pull request cache refresh", () => {
     expect(queries.map((query) => query.operationName)).toEqual([
       "PullRequestCards",
     ]);
+    // Only the page read has the review decision and approvers, and
+    // webhooks keep them.
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
+      approvers: ["riley"],
+      assignees: ["sam"],
       checks: { failed: 0, passed: 2, pending: 0 },
       mergeable: true,
+      review: "approved",
     });
   });
   it("keeps known checks and patches the merge state after a base retarget", async () => {
@@ -867,10 +883,10 @@ describe("GitHub pull request cache refresh", () => {
       ],
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-01-02T06:00:00Z");
@@ -926,10 +942,10 @@ describe("GitHub pull request cache refresh", () => {
       patches: Array.from({ length: 5 }, () => [unknown]),
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const app = await createGitHubApp(tasks);
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    const { app, context: created } = await createGitHubApp(tasks);
+    const configured = patchConfig(created, ON_DASHBOARD);
+    await linkGitHubMember(configured);
+    const read = await viewerApi(configured, "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-01-02T06:00:00Z");

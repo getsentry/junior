@@ -1,5 +1,11 @@
-import { X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import {
   keepPreviousData,
   useQuery,
@@ -14,12 +20,7 @@ import { useDebouncedValue } from "../debouncedValue";
 import { fetchDashboardJson } from "../http";
 import { cn } from "../styles";
 import { ActorAvatar } from "./ActorAvatar";
-import {
-  movePickerActive,
-  pickerName,
-  pickerOptions,
-} from "./peoplePickerOptions";
-import { Button } from "./ui/button";
+import { movePickerActive, pickerName } from "./peoplePickerOptions";
 import { FieldError } from "./ui/field";
 import { Input } from "./ui/input";
 import { Spinner } from "./ui/spinner";
@@ -28,19 +29,16 @@ import { Spinner } from "./ui/spinner";
 const SEARCH_DEBOUNCE_MS = 150;
 // A person who types a name waits for the next keystroke, not fresh data.
 const SEARCH_STALE_MS = 30_000;
-// One add starts a request for each chosen person, so it takes a few.
-const MAX_CHOSEN = 10;
 // A person types until the one they want is near the top.
 const SEARCH_LIMIT = 5;
 // The results and the search status float over the content below the search
-// box, so they do not push it down as they open.
+// box, so they do not push it down as they open. The host leaves room for
+// them below the box.
 const FLOATING_CLASS =
   "absolute inset-x-0 top-full z-10 mt-1 rounded-md border border-input bg-secondary shadow-lg";
 
-/** The Space or Conversation that the picker adds people to. */
-export type PeoplePickerTarget =
-  | { spaceId: string }
-  | { conversationId: string };
+/** The Conversation that the picker adds people to. */
+export type PeoplePickerTarget = { conversationId: string };
 
 /** Query key of the people picker searches for one target. */
 function userSearchKey(target: PeoplePickerTarget) {
@@ -48,21 +46,17 @@ function userSearchKey(target: PeoplePickerTarget) {
 }
 
 /**
- * Choose people by name, handle, or email, then add them all at once. Each
- * chosen person shows as a chip. The search marks a person who already
- * belongs, and they cannot be chosen. `add` adds one person; a person it
- * fails for stays chosen, with an error, and the rest are done.
+ * Find a person by name, handle, or email, and add them as soon as they are
+ * chosen. The search marks a person who already belongs, and they cannot be
+ * chosen. A failed add keeps the search, with an error.
  */
 export function PeoplePicker(props: {
   add(user: UserSearchResult): Promise<void>;
-  /** Names the search box, such as "Add members". */
+  /** Names the search box, such as "Invite people". */
   label: string;
-  /** Says that a person already belongs, such as "Member". */
+  /** Says that a person already belongs, such as "Participant". */
   memberLabel: string;
   onCancel(): void;
-  onDone(): void;
-  /** Text of the button that adds the chosen people. */
-  submitLabel: string;
   target: PeoplePickerTarget;
 }) {
   const ids = useId();
@@ -70,16 +64,14 @@ export function PeoplePicker(props: {
   const errorId = `${ids}-error`;
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
-  const [chosen, setChosen] = useState<UserSearchResult[]>([]);
   const [active, setActive] = useState(-1);
-  const [adding, setAdding] = useState(false);
-  // User ids that the last add failed for. Each one stays chosen.
-  const [failedIds, setFailedIds] = useState<string[]>([]);
-  const failed = chosen
-    .filter((user) => failedIds.includes(user.userId))
-    .map(pickerName);
+  const [adding, setAdding] = useState<UserSearchResult>();
+  const [failed, setFailed] = useState<UserSearchResult>();
+  // Enter while a search runs waits for its results, so it does not Invite
+  // a person from the last search.
+  const [enterQueued, setEnterQueued] = useState(false);
   const search = useUserSearch(props.target, query.trim());
-  const options = pickerOptions(search.users, chosen);
+  const options = search.users;
   // A new result list highlights its first person who can be chosen.
   const [shownOptions, setShownOptions] = useState(options);
   if (
@@ -89,45 +81,49 @@ export function PeoplePicker(props: {
     setShownOptions(options);
     setActive(movePickerActive(options, -1, 1));
   }
-  const full = chosen.length >= MAX_CHOSEN;
-  const open = query.trim().length > 0;
-  const listed = open && !full && options.length > 0;
-  // Near the bottom of a phone's details sheet, the list can open below the
-  // fold. Scroll only then.
+  const open = query.trim().length > 0 && !adding;
+  const listed = open && options.length > 0;
+  // Near the bottom of a phone sheet, the list can open below the fold.
+  // Scroll only then.
   const listboxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (listed) listboxRef.current?.scrollIntoView({ block: "nearest" });
   }, [listed, options.length]);
 
-  const choose = (user: UserSearchResult) => {
-    // A person chosen while an add runs would not be in that add.
-    if (user.isMember || full || adding) return;
-    setChosen((current) => [...current, user]);
-    setQuery("");
-    setFailedIds([]);
-  };
-  const unchoose = (userId: string) =>
-    setChosen((current) => current.filter((user) => user.userId !== userId));
-
-  const submit = async () => {
-    if (chosen.length === 0 || adding) return;
-    setAdding(true);
-    const results = await Promise.allSettled(
-      chosen.slice(0, MAX_CHOSEN).map(props.add),
-    );
-    setAdding(false);
+  const choose = async (user: UserSearchResult) => {
+    if (user.isMember || adding) return;
+    setAdding(user);
+    setFailed(undefined);
+    const sent = query;
+    try {
+      await props.add(user);
+      // Keep text typed for the next person while this Invite ran.
+      setQuery((current) => (current === sent ? "" : current));
+    } catch {
+      setFailed(user);
+    } finally {
+      setAdding(undefined);
+    }
     await queryClient.invalidateQueries({
       queryKey: userSearchKey(props.target),
     });
-    const left = chosen.filter(
-      (_, index) => results[index]!.status === "rejected",
-    );
-    if (left.length === 0) {
-      props.onDone();
-      return;
-    }
-    setChosen(left);
-    setFailedIds(left.map((user) => user.userId));
+  };
+
+  const chooseActive = useEffectEvent(() => {
+    const option = listed ? options[active] : undefined;
+    if (option) void choose(option);
+  });
+  useEffect(() => {
+    if (!enterQueued || search.pending) return;
+    setEnterQueued(false);
+    chooseActive();
+  }, [enterQueued, search.pending]);
+
+  // A new search drops the last error and any queued Enter.
+  const changeQuery = (text: string) => {
+    setQuery(text);
+    setFailed(undefined);
+    setEnterQueued(false);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -139,83 +135,56 @@ export function PeoplePicker(props: {
       );
     } else if (event.key === "Enter") {
       event.preventDefault();
-      // Rows from the last query are stale until the new search answers.
-      const option = listed && !search.pending ? options[active] : undefined;
-      if (option) choose(option);
-      else if (!open) void submit();
+      if (search.pending) {
+        setEnterQueued(true);
+        return;
+      }
+      const option = listed ? options[active] : undefined;
+      if (option) void choose(option);
     } else if (event.key === "Escape") {
       // Escape clears the search first, then closes the picker.
       event.preventDefault();
       event.stopPropagation();
-      if (query) setQuery("");
+      if (query || failed) changeQuery("");
       else props.onCancel();
-    } else if (
-      event.key === "Backspace" &&
-      !query &&
-      event.currentTarget.selectionStart === 0
-    ) {
-      setChosen((current) => current.slice(0, -1));
     }
   };
 
   const activeUser = listed ? options[active] : undefined;
   return (
-    <form
-      className="grid gap-2 pb-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
+    <div className="grid min-w-0 gap-1">
       <div className="relative min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-input bg-dashboard-ink p-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/25">
-          {chosen.length > 0 ? (
-            <ul aria-label="Chosen people" className="contents list-none">
-              {chosen.map((user) => (
-                <li
-                  className="flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md bg-dashboard-fill-strong pl-1.5 font-sans text-sm text-foreground"
-                  key={user.userId}
-                >
-                  <ActorAvatar
-                    imageUrl={user.avatarUrl}
-                    name={pickerName(user)}
-                    size="list"
-                  />
-                  <span className="min-w-0 truncate">{pickerName(user)}</span>
-                  <button
-                    aria-label={`Remove ${pickerName(user)}`}
-                    className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-dashboard-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                    disabled={adding}
-                    onClick={() => unchoose(user.userId)}
-                    type="button"
-                  >
-                    <X aria-hidden="true" size={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+        <div className="flex min-w-0 items-center gap-1.5 rounded-md border border-input bg-dashboard-ink p-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/25">
           <Input
             aria-activedescendant={
               activeUser ? `${ids}-option-${activeUser.userId}` : undefined
             }
             aria-autocomplete="list"
+            aria-busy={adding ? true : undefined}
             aria-controls={listboxId}
-            aria-describedby={failed.length > 0 ? errorId : undefined}
+            aria-describedby={failed ? errorId : undefined}
             aria-expanded={listed}
             aria-label={props.label}
             autoComplete="off"
             autoFocus
             // 16px text on a phone, so the browser does not zoom in on focus.
             className="h-8 w-auto min-w-32 flex-1 border-0 bg-transparent px-1.5 py-0 text-base focus:ring-0 sm:text-sm"
-            disabled={adding}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              changeQuery(event.target.value);
+            }}
             onKeyDown={onKeyDown}
-            placeholder={chosen.length > 0 ? "" : "Name, handle, or email"}
+            placeholder="Add people by name, handle, or email"
             role="combobox"
             spellCheck={false}
             value={query}
           />
+          {adding ? (
+            <Spinner
+              aria-hidden="true"
+              className="mr-1.5 size-3.5 shrink-0 text-dashboard-text-muted"
+              role={undefined}
+            />
+          ) : null}
         </div>
         <div
           aria-busy={search.pending}
@@ -243,9 +212,7 @@ export function PeoplePicker(props: {
                   key={user.userId}
                   // Keep focus in the search box.
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    if (!search.pending) choose(user);
-                  }}
+                  onClick={() => void choose(user)}
                   onMouseMove={() => {
                     if (!user.isMember && index !== active) setActive(index);
                   }}
@@ -281,9 +248,7 @@ export function PeoplePicker(props: {
             )}
             role="status"
           >
-            {full ? (
-              `Add these ${MAX_CHOSEN} people first.`
-            ) : search.pending ? (
+            {search.pending ? (
               <>
                 <Spinner
                   aria-hidden="true"
@@ -300,20 +265,10 @@ export function PeoplePicker(props: {
           </p>
         ) : null}
       </div>
-      <div className="flex min-w-0 items-center justify-end gap-2">
-        <FieldError className="mr-auto min-w-0" id={errorId}>
-          {failed.length > 0 ? `Could not add ${failed.join(", ")}.` : null}
-        </FieldError>
-        <Button
-          disabled={chosen.length === 0 || adding}
-          type="submit"
-          variant="default"
-        >
-          {adding ? <Spinner aria-hidden="true" role={undefined} /> : null}
-          {props.submitLabel}
-        </Button>
-      </div>
-    </form>
+      <FieldError id={errorId}>
+        {failed ? `Could not add ${pickerName(failed)}.` : null}
+      </FieldError>
+    </div>
   );
 }
 

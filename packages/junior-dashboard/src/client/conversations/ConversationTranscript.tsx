@@ -24,9 +24,7 @@ import {
 } from "../components/ui/empty";
 import { Card } from "../components/layout/Card";
 import { unavailableTranscriptLabel } from "../format";
-import { KnownObjectsProvider } from "../display-text/DisplayText";
-import { ObjectAttachProvider } from "./ObjectAttach";
-import { ConversationSummary } from "./ConversationSummary";
+import { DisplayText, KnownObjectsProvider } from "../display-text/DisplayText";
 import { transcriptMessagesFromEvents } from "./eventTranscript";
 import type {
   ConversationTranscript,
@@ -70,10 +68,6 @@ import {
   TranscriptAutomationTriggerView,
 } from "./TranscriptAutomationTriggerView";
 import { TranscriptTypingIndicator } from "./TranscriptTypingIndicator";
-import {
-  isConversationWatchReport,
-  LeadWatchReport,
-} from "../lead/LeadWatchReport";
 import { groupTranscriptMessages } from "./transcriptRenderModel";
 import { transcriptRowAnchor } from "./conversationRoutes";
 import { useTranscriptSearch } from "./transcriptSearch";
@@ -101,6 +95,7 @@ import { TranscriptTimestampProvider } from "./TranscriptTimestamp";
 import type { TranscriptUnreadRange } from "./transcriptReadPosition";
 import { ComfortableDensityContext } from "./conversationDensity";
 import { formatTime, getDashboardTimeZone } from "../time";
+import { isSpaceRoot } from "../spaces/spaceRoot";
 
 type TranscriptEntry = ReturnType<typeof groupTranscriptMessages>[number];
 type TranscriptContextEntry = Extract<TranscriptEntry, { kind: "context" }>;
@@ -212,19 +207,17 @@ export const ConversationTranscriptView = memo(
           messages={messages}
         >
           <KnownObjectsProvider annotations={annotations}>
-            <ObjectAttachProvider conversation={props.conversation}>
-              <section className="min-w-0 pt-1">
-                <SegmentEvents
-                  onOpenSubagentTranscript={props.onOpenSubagentTranscript}
-                  conversation={props.conversation}
-                  messages={messages}
-                  responding={props.responding}
-                  revealSeq={props.revealSeq}
-                  scrollAnchorKey={props.scrollAnchorKey}
-                  unread={props.unread}
-                />
-              </section>
-            </ObjectAttachProvider>
+            <section className="min-w-0 pt-1">
+              <SegmentEvents
+                onOpenSubagentTranscript={props.onOpenSubagentTranscript}
+                conversation={props.conversation}
+                messages={messages}
+                responding={props.responding}
+                revealSeq={props.revealSeq}
+                scrollAnchorKey={props.scrollAnchorKey}
+                unread={props.unread}
+              />
+            </section>
           </KnownObjectsProvider>
         </TranscriptImagesProvider>
       </TranscriptTimestampProvider>
@@ -318,11 +311,7 @@ function ExpiredTranscriptView(props: {
           <h3 className="mt-0 mb-3 font-display text-lg font-medium text-dashboard-text">
             Summary
           </h3>
-          <ConversationSummary
-            mentions={summaryMentions}
-            summary={summary}
-            variant="full"
-          />
+          <DisplayText mentions={summaryMentions} text={summary} />
         </Card>
       ) : null}
       <Empty className="flex items-start gap-3 border-dashed border-dashboard-border-emphasis bg-dashboard-fill-soft">
@@ -367,7 +356,7 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
   );
   return (
     <TranscriptEntryList
-      dayLabels={props.conversation.kind === "lead"}
+      dayLabels={isSpaceRoot(props.conversation)}
       entries={entries}
       // Open rows and row sizes belong to one Conversation.
       key={props.conversation.conversationId}
@@ -399,12 +388,6 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
           <TranscriptAutomationTriggerView
             message={entry.message}
             sourceTask={props.conversation.sourceTask}
-          />
-        ) : props.conversation.kind === "lead" &&
-          isConversationWatchReport(entry.message) ? (
-          <LeadWatchReport
-            message={entry.message}
-            timestamp={entry.message.timestamp}
           />
         ) : isReceivedAgentMessage(entry.message) ? (
           <TranscriptReceivedAgentMessage

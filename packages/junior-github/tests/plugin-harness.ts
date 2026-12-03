@@ -4,7 +4,11 @@ import type {
   ConversationChangeBatch,
   EventInput,
   EventPublisher,
+  GuardianContext,
   HeartbeatHookContext,
+  ObjectSubject,
+  PluginHttpCache,
+  PluginInboxItemRecord,
   PluginReviewNotice,
   PluginStartedTaskContext,
   PluginState,
@@ -13,9 +17,15 @@ import type {
 import { expect } from "vitest";
 import { githubPlugin } from "../src/index";
 import { conversationChangesThrough } from "./conversation-changes";
-import type { GitHubFixture } from "./github-db";
+import { shownAsk, type GitHubFixture } from "./github-db";
 
 /** A signed GitHub webhook delivery. */
+
+/** The key of a plugin item's subject in the harness: `<kind>:<id>`. */
+export function subjectKey(subject: { id: string; kind: string }): string {
+  return `${subject.kind}:${subject.id}`;
+}
+
 export function signedRequest(input: {
   body: unknown;
   deliveryId: string;
@@ -34,6 +44,77 @@ export function signedRequest(input: {
     body,
   });
 }
+
+/** A plugin cache in memory with no TTL, so a test reads what a hook wrote. */
+export function memoryCache(): HeartbeatHookContext["cache"] {
+  const cacheEntries = new Map<string, unknown>();
+  return {
+    async get<T>(key: string) {
+      return cacheEntries.get(key) as T | undefined;
+    },
+    async getMany<T>(keys: readonly string[]) {
+      return keys.map((key) => cacheEntries.get(key) as T | undefined);
+    },
+    async getOrLoad<T>(
+      key: string,
+      load: () => Promise<{ value: T }>,
+      options?: { refresh?: boolean },
+    ) {
+      if (!options?.refresh && cacheEntries.has(key)) {
+        return cacheEntries.get(key) as T;
+      }
+      const { value } = await load();
+      cacheEntries.set(key, value);
+      return value;
+    },
+    async update<T>(
+      key: string,
+      next: (current: T | undefined) => { value: T } | undefined,
+    ) {
+      const entry = next(cacheEntries.get(key) as T | undefined);
+      if (entry) cacheEntries.set(key, entry.value);
+    },
+    async delete(key) {
+      cacheEntries.delete(key);
+    },
+  };
+}
+
+/**
+ * What a `guardian` reads in a test: repositories that GitHub reports with
+ * `visibility`, and code-change records that hold this work's pull request
+ * only when `own` is true.
+ */
+export function guardianContext(
+  options: { own?: boolean; visibility?: { private: boolean } } = {},
+): GuardianContext {
+  return {
+    cache: memoryCache(),
+    egress: {
+      async fetch() {
+        return options.visibility
+          ? Response.json(options.visibility)
+          : Response.json({ message: "Not Found" }, { status: 404 });
+      },
+    },
+    codeChanges: {
+      async list() {
+        return options.own ? [{} as never] : [];
+      },
+    },
+    async conversationIds() {
+      return ["conversation-1"];
+    },
+  };
+}
+
+/**
+ * Core owns the HTTP cache, so these reads go to GitHub as they are. Core
+ * integration tests cover the saved ETags.
+ */
+export const passThroughHttpCache: PluginHttpCache = {
+  fetch: async ({ send }) => await send({}),
+};
 
 /** Plugin state in memory, with expiry. */
 export function memoryState(): PluginState {
@@ -79,6 +160,9 @@ export function createPluginHarness(
   fixture: GitHubFixture,
   /** The people that the plugin reads. Nobody, unless a test sets them. */
   users: PluginStartedTaskContext["users"] = {
+    async findLinkedIdentityIds() {
+      return new Map();
+    },
     async readIdentity() {
       return undefined;
     },
@@ -91,6 +175,8 @@ export function createPluginHarness(
     }>,
     /** Batches of annotation and Inbox item changes, in order. */
     batches: [] as ConversationChangeBatch[],
+    /** Objects that a heartbeat said changed, so open pages read them again. */
+    changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
     /** Tasks that the plugin started and that have not run yet. */
@@ -98,7 +184,8 @@ export function createPluginHarness(
     /** Inbox items added. A change to an open item adds none. */
     notices: [] as Array<{
       conversationId: string;
-      notice: PluginReviewNotice;
+      /** With the ask that the Inbox shows when the item changes. */
+      notice: PluginReviewNotice & { ask?: string | undefined };
     }>,
     published: [] as EventInput[],
     /** Watches that the plugin made, with the events published before. */
@@ -123,8 +210,29 @@ export function createPluginHarness(
   const failures = { publish: 0, upsert: 0 };
   const state = memoryState();
   const { codeChanges } = fixture.codeIndex;
-  /** Dedupe keys of the open inbox items. */
-  const openNotices = new Set<string>();
+  /**
+   * The items of each subject, newest first, with the assignees of the
+   * open one, like core's item history.
+   */
+  const items = new Map<
+    string,
+    Array<PluginInboxItemRecord & { assignees: string[] }>
+  >();
+  let itemCount = 0;
+  const openItem = (key: string) => {
+    const latest = items.get(key)?.[0];
+    return latest?.status === "open" ? latest : undefined;
+  };
+  /** Close the open item of a subject, and return whether one was open. */
+  const closeItem = (
+    key: string,
+    close: Pick<PluginInboxItemRecord, "action" | "closedAtMs" | "status">,
+  ): boolean => {
+    const item = openItem(key);
+    if (!item) return false;
+    Object.assign(item, { closedAtMs: Date.now(), ...close });
+    return true;
+  };
   const events: EventPublisher = {
     async hasMatch(candidates) {
       return candidates.some(
@@ -148,59 +256,69 @@ export function createPluginHarness(
   const inboxItems: HeartbeatHookContext["inboxItems"] = {
     forConversation(conversationId) {
       return {
+        async history(subject) {
+          return (items.get(subjectKey(subject)) ?? []).map(
+            ({ assignees: _assignees, ...record }) => ({ ...record }),
+          );
+        },
         async upsert(notice) {
           if (failures.upsert > 0) {
             failures.upsert -= 1;
             throw new Error("The Inbox is down");
           }
-          // Like core, an open item with the key only gets new content.
-          if (openNotices.has(notice.dedupeKey)) return;
-          openNotices.add(notice.dedupeKey);
-          recorded.notices.push({ conversationId, notice });
+          // Like core: a person joins only when asked, and the item
+          // closes when nobody is left. `notices` records each item that
+          // opens and each ask that pushes.
+          const key = subjectKey(notice.subject);
+          const on = openItem(key);
+          const assignees = notice.assigneeIdentityIds.filter(
+            (id) =>
+              notice.askedIdentityIds.includes(id) ||
+              on?.assignees.includes(id),
+          );
+          if (assignees.length === 0) {
+            if (closeItem(key, { status: "done" })) {
+              recorded.closedNotices.push(key);
+            }
+            return;
+          }
+          if (on) {
+            on.assignees = assignees;
+            if (notice.askedIdentityIds.length === 0) return;
+          } else {
+            itemCount += 1;
+            items.set(key, [
+              { assignees, id: `item-${itemCount}`, status: "open" },
+              ...(items.get(key) ?? []),
+            ]);
+          }
+          recorded.notices.push({
+            conversationId,
+            notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
+          });
         },
         async close(input) {
-          if (!openNotices.delete(input.dedupeKey)) return false;
-          recorded.closedNotices.push(input.dedupeKey);
+          const key = subjectKey(input.subject);
+          if (!closeItem(key, { status: input.status })) return false;
+          recorded.closedNotices.push(key);
           return true;
         },
       };
     },
   };
-  // An in-memory cache with no TTL, so a test can read what a hook wrote.
-  const cacheEntries = new Map<string, unknown>();
-  const cache: HeartbeatHookContext["cache"] = {
-    async get<T>(key: string) {
-      return cacheEntries.get(key) as T | undefined;
-    },
-    async getOrLoad<T>(
-      key: string,
-      load: () => Promise<{ value: T }>,
-      options?: { refresh?: boolean },
-    ) {
-      if (!options?.refresh && cacheEntries.has(key)) {
-        return cacheEntries.get(key) as T;
-      }
-      const { value } = await load();
-      cacheEntries.set(key, value);
-      return value;
-    },
-    async update<T>(
-      key: string,
-      next: (current: T | undefined) => { value: T } | undefined,
-    ) {
-      const entry = next(cacheEntries.get(key) as T | undefined);
-      if (entry) cacheEntries.set(key, entry.value);
-    },
-    async delete(key) {
-      cacheEntries.delete(key);
-    },
-  };
+  const cache = memoryCache();
 
   async function deliver(request: Request): Promise<void> {
     const unused = () => {
       throw new Error("GitHub webhooks do not dispatch agents");
     };
     const annotations: HeartbeatHookContext["annotations"] = {
+      async listObjects() {
+        return [];
+      },
+      async nameObject() {},
+      async objectsMoved() {},
+      async objectChanged() {},
       forConversation() {
         return {
           async upsert() {},
@@ -216,8 +334,8 @@ export function createPluginHarness(
       annotations,
       cache,
       codeChanges,
+      httpCache: passThroughHttpCache,
       conversationChanges: conversationChangesThrough({
-        annotations,
         batches: recorded.batches,
         inboxItems,
       }),
@@ -244,6 +362,14 @@ export function createPluginHarness(
       throw new Error("The GitHub heartbeat does not use this");
     };
     const annotations: HeartbeatHookContext["annotations"] = {
+      async listObjects() {
+        return [];
+      },
+      async nameObject() {},
+      async objectsMoved() {},
+      async objectChanged(subject) {
+        recorded.changedObjects.push(subject);
+      },
       forConversation(conversationId) {
         return {
           async upsert(annotation) {
@@ -262,7 +388,6 @@ export function createPluginHarness(
       cache,
       codeChanges,
       conversationChanges: conversationChangesThrough({
-        annotations,
         batches: recorded.batches,
         inboxItems,
       }),
@@ -283,6 +408,7 @@ export function createPluginHarness(
           recorded.startedTasks.push(input);
         },
       },
+      users,
     });
   }
 
@@ -295,7 +421,13 @@ export function createPluginHarness(
       const task = githubPlugin().tasks?.[started.name];
       if (!task?.payload) throw new Error(`No started task ${started.name}`);
       await task.run({
-        annotations: { forConversation: unused },
+        annotations: {
+          forConversation: unused,
+          listObjects: async () => [],
+          nameObject: unused,
+          objectChanged: unused,
+          objectsMoved: async () => {},
+        },
         cache,
         codeChanges,
         conversationChanges: { apply: unused },
@@ -323,18 +455,24 @@ export function createPluginHarness(
   }
 
   /**
-   * A person picks a choice on an open item. Like core, the item closes
-   * first, then the plugin gets the answer.
+   * A person runs a kind action on an open item. Like core, the item closes
+   * first, then the plugin gets the action.
    */
-  async function answer(input: {
-    choice: string;
+  async function act(input: {
+    action: string;
     conversationId: string;
-    dedupeKey: string;
     itemId: string;
     nowMs: number;
+    subject: { id: string; kind: string };
   }): Promise<void> {
-    expect(openNotices.delete(input.dedupeKey)).toBe(true);
-    await githubPlugin().hooks!.inboxItemAnswered!({
+    const key = subjectKey(input.subject);
+    expect(openItem(key)?.id).toBe(input.itemId);
+    closeItem(key, {
+      action: input.action,
+      closedAtMs: input.nowMs,
+      status: "done",
+    });
+    await githubPlugin().hooks!.inboxItemAction!({
       ...input,
       cache,
       codeChanges,
@@ -371,14 +509,17 @@ export function createPluginHarness(
     });
   }
 
-  /** A person's Dismiss: core closes the item and tells the plugin nothing. */
-  const dismiss = (dedupeKey: string) => {
-    openNotices.delete(dedupeKey);
+  /**
+   * A person's Dismiss of an item that only they are on: core closes it and
+   * tells the plugin nothing.
+   */
+  const dismiss = (key: string) => {
+    closeItem(key, { status: "dismissed" });
   };
 
   return {
     ...recorded,
-    answer,
+    act,
     cache,
     deliver,
     dismiss,

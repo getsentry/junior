@@ -22,7 +22,8 @@ public channels for context.
 - Junior reads another channel only when it is public. A private channel is
   readable only from a Conversation in it.
 - A post from another app runs only an Automation that names the app. It
-  never starts a Turn.
+  never starts a Turn, unless the app lists its bot user in
+  `slack.allowedBotUserIds`.
 
 ## Gaps
 

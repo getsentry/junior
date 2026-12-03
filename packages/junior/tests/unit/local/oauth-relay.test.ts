@@ -1,18 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   createLocalOAuthState,
   relayLocalOAuthCallback,
 } from "@/chat/local/oauth-relay";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
 
-const ORIGINAL_SECRET = process.env["JUNIOR_SECRET"];
-
-afterEach(() => {
-  if (ORIGINAL_SECRET === undefined) {
-    delete process.env["JUNIOR_SECRET"];
-  } else {
-    process.env["JUNIOR_SECRET"] = ORIGINAL_SECRET;
-  }
-});
+const testApp = useAppContext();
 
 /** Flip a middle signature character so JWT verification must reject the state. */
 function corruptLocalOAuthState(state: string): string {
@@ -33,13 +27,15 @@ function corruptLocalOAuthState(state: string): string {
 
 describe("local OAuth relay", () => {
   it("redirects a signed provider callback to the owning loopback server", async () => {
-    process.env["JUNIOR_SECRET"] = "test-secret";
-    const state = await createLocalOAuthState(43123);
+    const configured = useConfig(testApp(), {
+      secrets: { juniorSecret: "test-secret" },
+    });
+    const state = await createLocalOAuthState(configured, 43123);
     const request = new Request(
       `https://junior.example.com/api/oauth/callback/github?code=oauth-code&state=${encodeURIComponent(state)}`,
     );
 
-    const response = await relayLocalOAuthCallback(request);
+    const response = await relayLocalOAuthCallback(configured, request);
 
     expect(response?.status).toBe(302);
     expect(response?.headers.get("location")).toBe(
@@ -48,12 +44,15 @@ describe("local OAuth relay", () => {
   });
 
   it("rejects tampered and already-relayed state", async () => {
-    process.env["JUNIOR_SECRET"] = "test-secret";
-    const state = await createLocalOAuthState(43123);
+    const configured = useConfig(testApp(), {
+      secrets: { juniorSecret: "test-secret" },
+    });
+    const state = await createLocalOAuthState(configured, 43123);
     const tampered = corruptLocalOAuthState(state);
 
     expect(
       await relayLocalOAuthCallback(
+        configured,
         new Request(
           `https://junior.example.com/api/oauth/callback/github?code=oauth-code&state=${encodeURIComponent(tampered)}`,
         ),
@@ -61,6 +60,7 @@ describe("local OAuth relay", () => {
     ).toBeUndefined();
     expect(
       await relayLocalOAuthCallback(
+        configured,
         new Request(
           `http://127.0.0.1:43123/api/oauth/callback/github?code=oauth-code&state=${encodeURIComponent(state)}&jr_local_relay=complete`,
         ),

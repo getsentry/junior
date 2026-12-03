@@ -57,6 +57,9 @@ const label = z.union([z.string(), z.object({ name: z.string() })]);
 const objectFields = {
   body: z.string().nullable().optional(),
   html_url: z.string(),
+  // GitHub's id of the object, which names it when its repository is
+  // renamed. An entry that an older release cached has none.
+  id: z.number().int().positive().optional(),
   number: z.number().int().positive(),
   state: z.string(),
   title: z.string(),
@@ -89,6 +92,10 @@ const githubCheckCountsSchema = z.object({
 export const githubPullRequestFieldsSchema = z.object({
   ...objectFields,
   additions: count.optional(),
+  // The writers whose latest review approves. Only GraphQL reads have it,
+  // so a webhook merge keeps it, and a review webhook's patch reads it.
+  approved_by: z.array(person).optional(),
+  assignees: z.array(person).optional(),
   base: z.object({ ref: z.string() }).optional(),
   changed_files: count.optional(),
   checks: z.union([githubCheckCountsSchema, z.literal("pending")]).optional(),
@@ -101,12 +108,74 @@ export const githubPullRequestFieldsSchema = z.object({
     .optional(),
   merged: z.boolean().optional(),
   requested_reviewers: z.array(person).optional(),
+  // GitHub's review decision. Only GraphQL reads have it, and a webhook
+  // payload does not, so a webhook merge keeps it. `null` is a read with no
+  // decision. Unset is not read yet, or cleared by a review webhook until
+  // its patch reads it again (`pull-request-patches.ts`).
+  review: z
+    .enum(["approved", "changes_requested", "required"])
+    .nullable()
+    .optional(),
 });
 
 export type GitHubIssueFields = z.infer<typeof githubIssueFieldsSchema>;
 export type GitHubPullRequestFields = z.infer<
   typeof githubPullRequestFieldsSchema
 >;
+
+/** The pull request fields without GitHub's review decision. */
+export function withoutGitHubReview(
+  fields: GitHubPullRequestFields,
+): GitHubPullRequestFields {
+  const { review: _, ...rest } = fields;
+  return rest;
+}
+
+// A card read takes at most a page budget (`pull-request-prefetch.ts`), so
+// a mark this old cannot overlap one.
+const REVIEW_CLEARED_TTL_MS = 60_000;
+
+function reviewClearedKey(key: string): string {
+  return `review-cleared:${key}`;
+}
+
+/**
+ * Record that a review webhook cleared the review decision of a pull
+ * request entry. Call it before the entry write, so a card read that
+ * GitHub answered before the change does not store the old decision
+ * (`clearGitHubReviewAfterRead`).
+ */
+export async function markGitHubReviewCleared(
+  cache: PluginCache,
+  key: string,
+): Promise<void> {
+  await cache.update<number>(reviewClearedKey(key), () => ({
+    ttlMs: REVIEW_CLEARED_TTL_MS,
+    value: Date.now(),
+  }));
+}
+
+/**
+ * Clear the review decision `review` that a card read started at
+ * `startedAtMs` stored, when a review webhook came since. The read writes
+ * first and checks after, so a webhook either comes before the check, which
+ * clears the decision here, or clears it itself after the write. A
+ * different decision is from a later read, so it stays.
+ */
+export async function clearGitHubReviewAfterRead(
+  cache: PluginCache,
+  key: string,
+  read: { review: GitHubPullRequestFields["review"]; startedAtMs: number },
+): Promise<void> {
+  if (read.review === undefined) return;
+  const clearedAt = await cache.get<number>(reviewClearedKey(key));
+  if (clearedAt === undefined || clearedAt < read.startedAtMs) return;
+  await cache.update<GitHubPullRequestFields | null>(key, (current) =>
+    !current || current.review !== read.review
+      ? undefined
+      : { ...GITHUB_PULL_REQUEST_CACHE, value: withoutGitHubReview(current) },
+  );
+}
 
 /**
  * The cache entry of pull request fields read from GitHub. An open pull
@@ -134,26 +203,105 @@ export function githubObjectCacheKey(
 }
 
 /**
- * Clear a conflict that the pull request entry still knows for `headSha`,
- * after a read that is not the entry's own, such as a webhook or heartbeat
- * merge conflict check, finds it mergeable. Otherwise the next push marks
- * the fixed conflict again from the entry (`webhooks/object-cache.ts`).
+ * Write the merge state that a read which is not the entry's own, such as
+ * a webhook or heartbeat merge conflict check, finds for `headSha`. It
+ * changes only a known merge state of that head commit: a pending one waits
+ * for its patch. Otherwise the next push marks a fixed conflict again from
+ * the entry (`webhooks/object-cache.ts`), and a new conflict shows late.
  */
-export async function clearGitHubCachedConflict(
+export async function writeGitHubCachedMergeable(
   cache: PluginCache,
   ref: { number: number; repositoryFullName: string },
-  headSha: string,
+  read: { headSha: string; mergeable: boolean },
 ): Promise<void> {
   await cache.update<GitHubPullRequestFields | null>(
     githubObjectCacheKey("pulls", ref.repositoryFullName, ref.number),
     (current) =>
-      current?.mergeable === false && current.head?.sha === headSha
+      current?.mergeable === !read.mergeable &&
+      current.head?.sha === read.headSha
         ? {
             ...GITHUB_PULL_REQUEST_CACHE,
-            value: { ...current, mergeable: true },
+            value: { ...current, mergeable: read.mergeable },
           }
         : undefined,
   );
+}
+
+/**
+ * Store the fields of a full pull request read, such as a card query, in
+ * its entry, unless the entry is newer. Then clear a review decision that a
+ * review webhook during the read made stale. Returns whether the entry
+ * took the read and whether it changed.
+ */
+export async function storeGitHubPullRequestFields(
+  cache: PluginCache,
+  key: string,
+  fields: GitHubPullRequestFields,
+  startedAtMs: number,
+): Promise<{ changed: boolean; stored: boolean }> {
+  let stored = false;
+  let changed = false;
+  await cache.update<GitHubPullRequestFields | null>(key, (current) => {
+    if (isOlderGitHubObject(current, fields)) return undefined;
+    stored = true;
+    const entry = githubPullRequestEntry({ ...current, ...fields });
+    changed = JSON.stringify(current) !== JSON.stringify(entry.value);
+    return entry;
+  });
+  // A review webhook during the read changes the decision after GitHub
+  // answered, often with the same `updated_at`.
+  if (stored) {
+    await clearGitHubReviewAfterRead(cache, key, {
+      review: fields.review,
+      startedAtMs,
+    });
+  }
+  return { changed, stored };
+}
+
+/**
+ * Write the review state that another read of GitHub found, such as the
+ * next-action read, into an entry of the same head commit that is not
+ * newer than the read. An unset `review` keeps the entry's decision.
+ * Returns whether the entry changed.
+ */
+export async function writeGitHubPullRequestReviewState(
+  cache: PluginCache,
+  key: string,
+  read: {
+    draft: boolean;
+    headSha: string;
+    requestedReviewers: string[];
+    review?: GitHubPullRequestFields["review"];
+    startedAtMs: number;
+    updatedAt: string;
+  },
+): Promise<boolean> {
+  let changed = false;
+  await cache.update<GitHubPullRequestFields | null>(key, (current) => {
+    if (
+      !current ||
+      current.head?.sha !== read.headSha ||
+      isOlderGitHubObject(current, { updated_at: read.updatedAt })
+    ) {
+      return undefined;
+    }
+    const value: GitHubPullRequestFields = {
+      ...current,
+      draft: read.draft,
+      requested_reviewers: read.requestedReviewers.map((login) => ({ login })),
+      ...(read.review !== undefined && { review: read.review }),
+    };
+    changed = JSON.stringify(current) !== JSON.stringify(value);
+    return changed ? { ...GITHUB_PULL_REQUEST_CACHE, value } : undefined;
+  });
+  if (changed) {
+    await clearGitHubReviewAfterRead(cache, key, {
+      review: read.review,
+      startedAtMs: read.startedAtMs,
+    });
+  }
+  return changed;
 }
 
 /** Whether `next` is older than `current`, so it must not replace it. */

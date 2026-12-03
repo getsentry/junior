@@ -7,13 +7,11 @@
  */
 import type { ObjectLinkContext } from "@sentry/junior-plugin-api";
 import pLimit, { type LimitFunction } from "p-limit";
-import type * as z from "zod";
 import { pullRequestCards } from "./graphql-documents.js";
 import {
-  type GitHubPullRequestFields,
   githubObjectCacheKey,
-  githubPullRequestEntry,
-  isOlderGitHubObject,
+  githubPullRequestFieldsSchema,
+  storeGitHubPullRequestFields,
 } from "./object-cache.js";
 import {
   aliasedPullRequests,
@@ -42,29 +40,31 @@ function cacheKey(ref: PullRequestRef): string {
   return githubObjectCacheKey("pulls", `${ref.owner}/${ref.name}`, ref.number);
 }
 
-// The cache entries that are not fresh, of repositories the viewer sees.
+// Whether a fresh entry still needs a read: an open pull request whose
+// review decision is not read yet, or any pull request whose approvers are
+// not. Webhooks and REST reads have neither, and a review webhook clears
+// the decision (`webhooks/object-cache.ts`).
+function needsReview(entry: unknown): boolean {
+  const fields = githubPullRequestFieldsSchema.safeParse(entry);
+  return (
+    fields.success &&
+    (fields.data.approved_by === undefined ||
+      (fields.data.state === "open" && fields.data.review === undefined))
+  );
+}
+
+// The cache entries that are not fresh, or have no review read, of
+// repositories the viewer sees.
 async function missingRefs(
   ctx: ObjectLinkContext,
   refs: PullRequestRef[],
 ): Promise<PullRequestRef[]> {
   const missing = await pLimit(PREFETCH_CONCURRENCY).map(refs, async (ref) => {
-    if ((await ctx.cache.get(cacheKey(ref))) !== undefined) return false;
+    const entry = await ctx.cache.get(cacheKey(ref));
+    if (entry !== undefined && !needsReview(entry)) return false;
     return await viewerCanSeeRepository(ctx, ref);
   });
   return refs.filter((_, index) => missing[index]);
-}
-
-async function storeCard(
-  ctx: ObjectLinkContext,
-  key: string,
-  node: z.output<typeof pullRequestCardNodeSchema>,
-): Promise<void> {
-  const fields = githubPullRequestFieldsFromNode(node);
-  await ctx.cache.update<GitHubPullRequestFields | null>(key, (current) =>
-    isOlderGitHubObject(current, fields)
-      ? undefined
-      : githubPullRequestEntry({ ...current, ...fields }),
-  );
 }
 
 async function loadChunk(
@@ -72,7 +72,8 @@ async function loadChunk(
   refs: PullRequestRef[],
   deadlineMs: number,
 ): Promise<void> {
-  const leftMs = deadlineMs - Date.now();
+  const startedAtMs = Date.now();
+  const leftMs = deadlineMs - startedAtMs;
   if (leftMs <= 0) throw new Error("The page has no time left for cards");
   const response = await githubApi(ctx.egress, {
     body: {
@@ -96,7 +97,14 @@ async function loadChunk(
   );
   await pLimit(PREFETCH_CONCURRENCY).map(refs, async (ref, index) => {
     const node = nodes[index];
-    if (node) await storeCard(ctx, cacheKey(ref), node);
+    if (node) {
+      await storeGitHubPullRequestFields(
+        ctx.cache,
+        cacheKey(ref),
+        githubPullRequestFieldsFromNode(node),
+        startedAtMs,
+      );
+    }
   });
 }
 

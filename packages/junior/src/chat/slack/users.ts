@@ -6,6 +6,7 @@ import {
   withSlackRetries,
 } from "@/chat/slack/client";
 import type { SlackBotId, SlackUserId } from "@/chat/slack/ids";
+import type { AppContext } from "@/app/context-types";
 
 /** Normalized Slack user profile with custom fields from the Slack workspace. */
 export interface SlackUserProfile {
@@ -105,13 +106,15 @@ function nameFields(user: SlackUserRaw): string[] {
 
 /** Look up a Slack user by ID, returning the full profile including custom fields. */
 export async function lookupSlackUserProfile(
+  app: Pick<AppContext, "config">,
   userId: SlackUserId,
+  signal?: AbortSignal,
 ): Promise<SlackUserProfile> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const result = await withSlackRetries(
     () => client.users.info({ user: userId }),
     3,
-    { action: "users.info" },
+    { action: "users.info", signal },
   );
 
   const user = result.user;
@@ -129,12 +132,14 @@ export async function lookupSlackUserProfile(
  * or a user of another workspace. Other lookup errors propagate.
  */
 export async function lookupActiveSlackWorkspaceMember(
+  app: Pick<AppContext, "config">,
   userId: SlackUserId,
   teamId: string,
+  signal?: AbortSignal,
 ): Promise<SlackUserProfile | undefined> {
   let user: SlackUserProfile;
   try {
-    user = await lookupSlackUserProfile(userId);
+    user = await lookupSlackUserProfile(app, userId, signal);
   } catch (error: unknown) {
     if (
       error instanceof SlackActionError &&
@@ -153,12 +158,16 @@ export async function lookupActiveSlackWorkspaceMember(
 }
 
 /** Look up a Slack bot by ID. Returns undefined when Slack has no such bot. */
-export async function lookupSlackBot(botId: SlackBotId) {
+export async function lookupSlackBot(
+  app: Pick<AppContext, "config">,
+  botId: SlackBotId,
+  signal?: AbortSignal,
+) {
   try {
     const result = await withSlackRetries(
-      () => getSlackClient().bots.info({ bot: botId }),
+      () => getSlackClient(app).bots.info({ bot: botId }),
       3,
-      { action: "bots.info" },
+      { action: "bots.info", signal },
     );
     return result.bot;
   } catch (error) {
@@ -174,9 +183,10 @@ export async function lookupSlackBot(botId: SlackBotId) {
 
 /** Look up a Slack user by email. Returns null when no user matches. */
 export async function lookupSlackUserByEmail(
+  app: Pick<AppContext, "config">,
   email: string,
 ): Promise<SlackUserProfile | null> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
 
   let result;
   try {
@@ -269,18 +279,21 @@ function compareNameMatches(
   return (left.user.name ?? "").localeCompare(right.user.name ?? "");
 }
 
-async function listWorkspaceUsers(options: {
-  maxPages: number;
-  includeDeleted: boolean;
-  includeBots: boolean;
-  score: (member: SlackUserRaw) => number;
-}): Promise<{
+async function listWorkspaceUsers(
+  app: Pick<AppContext, "config">,
+  options: {
+    maxPages: number;
+    includeDeleted: boolean;
+    includeBots: boolean;
+    score: (member: SlackUserRaw) => number;
+  },
+): Promise<{
   matches: Array<{ user: SlackUserRaw; score: number }>;
   searched_pages: number;
   searched_user_count: number;
   truncated: boolean;
 }> {
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const matches: Array<{ user: SlackUserRaw; score: number }> = [];
   let cursor: string | undefined;
   let pages = 0;
@@ -332,13 +345,16 @@ async function listWorkspaceUsers(options: {
 }
 
 /** Search workspace users by name with bounded pagination through `users.list`. */
-export async function searchSlackUsers(options: {
-  query: string;
-  limit?: number;
-  maxPages?: number;
-  includeDeleted?: boolean;
-  includeBots?: boolean;
-}): Promise<SlackUserSearchResult> {
+export async function searchSlackUsers(
+  app: Pick<AppContext, "config">,
+  options: {
+    query: string;
+    limit?: number;
+    maxPages?: number;
+    includeDeleted?: boolean;
+    includeBots?: boolean;
+  },
+): Promise<SlackUserSearchResult> {
   const {
     query,
     limit = 10,
@@ -347,7 +363,7 @@ export async function searchSlackUsers(options: {
     includeBots = false,
   } = options;
   const queryLower = query.toLowerCase().trim();
-  const listed = await listWorkspaceUsers({
+  const listed = await listWorkspaceUsers(app, {
     maxPages,
     includeDeleted,
     includeBots,

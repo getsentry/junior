@@ -1,17 +1,19 @@
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
-import { getConversationEventStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list API activity preview", () => {
   test("cuts long messages without splitting a mention or a character", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       const messages = {
         // The cut falls inside a word.
         "slack:C123:long": "words ".repeat(5_000),
@@ -31,7 +33,7 @@ describe("conversation list API activity preview", () => {
           destination: { platform: "slack", teamId: "T123", channelId: "C123" },
           visibility: "public",
         });
-        await getConversationEventStore().append(conversationId, [
+        await testApp().stores.events.append(conversationId, [
           {
             createdAtMs: 1_000 + index,
             data: {
@@ -44,7 +46,7 @@ describe("conversation list API activity preview", () => {
         ]);
       }
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: testApp() }).request(
         "http://localhost/api/conversations",
       );
       expect(response.status).toBe(200);

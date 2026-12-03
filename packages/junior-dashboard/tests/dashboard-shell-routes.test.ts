@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
@@ -7,6 +8,12 @@ import {
   embeddedBootstrap,
   resetDashboardEnv,
 } from "./dashboard-test-helpers";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+let appContext: AppContext;
+beforeEach(() => {
+  appContext = createTestAppContext();
+});
 
 const { readUserSettings, readViewerAvatarUrl, resolveViewerUser } = vi.hoisted(
   () => ({
@@ -17,7 +24,7 @@ const { readUserSettings, readViewerAvatarUrl, resolveViewerUser } = vi.hoisted(
     readViewerAvatarUrl: vi.fn(
       async (): Promise<string | undefined> => undefined,
     ),
-    resolveViewerUser: vi.fn(async (email: string) => ({
+    resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
       email,
       id: `user:${email}`,
       identities: [] as [],
@@ -31,8 +38,9 @@ vi.mock("@sentry/junior/api", async (importOriginal) => ({
   resolveViewerUser,
 }));
 
-function dashboard(session: DashboardSession | null) {
+function dashboard(context: AppContext, session: DashboardSession | null) {
   return createDashboardApp({
+    app: context,
     agentName: "Junior",
     allowedDomains: ["sentry.io"],
     auth: auth(session),
@@ -51,7 +59,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders the authenticated ops deck shell", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -97,7 +105,7 @@ describe("dashboard shell routes", () => {
   it("embeds the same core data that /api/me and /api/config return", async () => {
     readViewerAvatarUrl.mockResolvedValueOnce("/api/people/me/avatar");
     readViewerAvatarUrl.mockResolvedValueOnce("/api/people/me/avatar");
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -117,7 +125,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("escapes viewer text in the embedded core data", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -137,7 +145,7 @@ describe("dashboard shell routes", () => {
 
   it("renders the shell without core data when the viewer read fails", async () => {
     resolveViewerUser.mockRejectedValueOnce(new Error("database unavailable"));
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -153,7 +161,11 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders the configured agent name from the dashboard shell", async () => {
-    const app = createDashboardApp({ agentName: "Marky", authRequired: false });
+    const app = createDashboardApp({
+      app: appContext,
+      agentName: "Marky",
+      authRequired: false,
+    });
 
     const shell = await app.fetch(new Request("http://localhost/"));
     const html = await shell.text();
@@ -164,6 +176,7 @@ describe("dashboard shell routes", () => {
 
   it("escapes the configured agent name in HTML and inline JavaScript", async () => {
     const app = createDashboardApp({
+      app: appContext,
       agentName: '</script><script>alert("xss")</script>',
       authRequired: false,
     });
@@ -179,7 +192,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders React Router dashboard page routes", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -221,7 +234,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("does not serve retired dashboard page routes", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -235,7 +248,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("serves content-hashed browser files without auth and caches them for a year", async () => {
-    const app = dashboard(null);
+    const app = dashboard(appContext, null);
     const assetResponse = (file: string) =>
       app.fetch(
         new Request(`http://localhost/_junior/dashboard/assets/${file}`),
@@ -281,7 +294,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("serves the official dashboard avatar with revalidation", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
         emailVerified: true,
@@ -307,7 +320,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("serves fixed object images without auth and rejects unknown assets", async () => {
-    const app = dashboard(null);
+    const app = dashboard(appContext, null);
     const response = await app.fetch(
       new Request(
         "http://localhost/_junior/dashboard/object-icons/v1/git-pull-request-closed.png",
@@ -330,7 +343,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("serves the dashboard favicon without auth noise", async () => {
-    const app = dashboard(null);
+    const app = dashboard(appContext, null);
 
     const response = await app.fetch(
       new Request("http://localhost/favicon.ico"),
@@ -342,6 +355,7 @@ describe("dashboard shell routes", () => {
 
   it("serves the installable shell manifest without auth", async () => {
     const app = createDashboardApp({
+      app: appContext,
       agentName: "Marky",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -381,6 +395,7 @@ describe("dashboard shell routes", () => {
 
   it("serves the notification service worker for the dashboard scope without auth", async () => {
     const app = createDashboardApp({
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -402,7 +417,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("serves the install icon without auth", async () => {
-    const app = dashboard(null);
+    const app = dashboard(appContext, null);
 
     const response = await app.fetch(
       new Request("http://localhost/_junior/dashboard/icon-512.png"),
@@ -417,7 +432,7 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders a browser-readable forbidden page for denied dashboard routes", async () => {
-    const app = dashboard({
+    const app = dashboard(appContext, {
       user: {
         email: "person@example.com",
         emailVerified: true,

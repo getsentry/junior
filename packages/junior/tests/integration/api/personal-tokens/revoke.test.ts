@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -7,19 +7,21 @@ import {
   personalTokenListSchema,
   revokePersonalTokenResponseSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function authenticatedApi(email = "person@example.com") {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(testApp(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -33,10 +35,6 @@ async function createToken(app: ReturnType<typeof authenticatedApi>) {
 }
 
 describe("personal token revoke API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("revokes an owned token and removes it from the active list", async () => {
     const app = authenticatedApi();
     const token = await createToken(app);

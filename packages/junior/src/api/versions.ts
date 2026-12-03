@@ -1,8 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
-import { inboxItemsNeedingUserVersionQuery } from "@/chat/inbox-items/store";
+import { inboxItemsNeedingUserVersionQuery } from "@/chat/inbox-items/waiting";
 import { juniorUsers } from "@/db/schema";
 import { conversationVersionsQuery } from "./conversations/detail-etag";
 import { conversationFeedVersionQuery } from "./conversations/list";
@@ -39,10 +38,10 @@ function conversationDetailsVersionQuery(
  * that report answers any viewer, with private content redacted.
  */
 export async function readVersions(
+  db: JuniorDatabase,
   viewer: User,
   options: { conversationIds: readonly string[] },
 ): Promise<Versions> {
-  const db = getDb();
   const [row] = await db
     .select({
       conversationDetails: conversationDetailsVersionQuery(

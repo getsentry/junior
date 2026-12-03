@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { automationTaskText } from "@/chat/automations/task";
 import {
   and,
@@ -87,6 +88,7 @@ async function readRun(
  * is dispatched. Later writes keep the stored version.
  */
 async function writeRun(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   run: ScheduledRun,
   automationVersion?: SQL,
@@ -101,9 +103,11 @@ async function writeRun(
     automationId: stored.taskId,
     claimedAtMs: stored.claimedAtMs,
     completedAtMs: stored.completedAtMs ?? null,
-    conversationId: dispatchConversationId
-      ? existingConversationId(dispatchConversationId)
-      : null,
+    // The dispatch links the run before it enqueues the run's work, so a
+    // run that fails after that keeps the link to the work it started.
+    ...(dispatchConversationId
+      ? { conversationId: existingConversationId(dispatchConversationId) }
+      : undefined),
     costMicroUsd: dispatchConversationId
       ? conversationCostOf(dispatchConversationId)
       : null,
@@ -119,7 +123,7 @@ async function writeRun(
     .values({ id: stored.id, ...columns })
     .onConflictDoUpdate({ target: juniorAutomationRuns.id, set: columns });
   if (stored.completedAtMs !== undefined) {
-    await refreshAutomationLastRun(db, stored.taskId);
+    await refreshAutomationLastRun(app, db, stored.taskId);
   }
 }
 
@@ -249,6 +253,7 @@ function statusAfterTerminalOccurrence(args: {
 }
 
 async function skipMissedRun(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: {
     nowMs: number;
@@ -277,7 +282,7 @@ async function skipMissedRun(
     status: "skipped",
     taskId: current.id,
   };
-  await writeRun(db, skipped);
+  await writeRun(app, db, skipped);
   const isRunNow = current.runNowAtMs === args.scheduledForMs;
   let nextRunAtMs: number | undefined;
   if (!duplicateOf) {
@@ -290,6 +295,7 @@ async function skipMissedRun(
   }
   const status = statusAfterTerminalOccurrence({ nextRunAtMs });
   await saveScheduledAutomationInLock(
+    app,
     db,
     {
       ...current,
@@ -306,6 +312,7 @@ async function skipMissedRun(
 
 /** Claim one due scheduler run under the deployed global claim lock. */
 export async function claimDueScheduledRun(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: { nowMs: number },
 ): Promise<ScheduledRun | undefined> {
@@ -364,7 +371,7 @@ export async function claimDueScheduledRun(
               attempt: incompleteRun.attempt + 1,
               claimedAtMs: args.nowMs,
             };
-            await writeRun(taskTx, reclaimed);
+            await writeRun(app, taskTx, reclaimed);
             return reclaimed;
           }
           const finishedRun = await readRun(taskTx, runId);
@@ -376,7 +383,7 @@ export async function claimDueScheduledRun(
               finishedRun.status === "completed" ||
               finishedRun.status === "failed"
             ) {
-              await advanceScheduledAutomationAfterRun(taskTx, {
+              await advanceScheduledAutomationAfterRun(app, taskTx, {
                 errorMessage: finishedRun.errorMessage,
                 nowMs: args.nowMs,
                 run: finishedRun,
@@ -386,7 +393,7 @@ export async function claimDueScheduledRun(
             return undefined;
           }
           if (scheduledForMs + MISSED_RUN_MAX_AGE_MS < args.nowMs) {
-            const skipped = await skipMissedRun(taskTx, {
+            const skipped = await skipMissedRun(app, taskTx, {
               nowMs: args.nowMs,
               scheduledForMs,
               task,
@@ -402,7 +409,7 @@ export async function claimDueScheduledRun(
             status: "pending",
             taskId: task.id,
           };
-          await writeRun(taskTx, next);
+          await writeRun(app, taskTx, next);
           return next;
         },
       );
@@ -419,6 +426,7 @@ export async function claimDueScheduledRun(
 }
 
 async function updateRun(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   runId: string,
   update: (run: ScheduledRun) => ScheduledRun | undefined,
@@ -432,7 +440,7 @@ async function updateRun(
     if (!current) return undefined;
     const next = update(current);
     if (!next) return undefined;
-    await writeRun(tx, next, automationVersion);
+    await writeRun(app, tx, next, automationVersion);
     return next;
   });
 }
@@ -450,6 +458,7 @@ function canFinishRun(
  * version of `task` that the dispatch ran.
  */
 export async function markScheduledRunDispatched(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: {
     claimedAtMs: number;
@@ -460,6 +469,7 @@ export async function markScheduledRunDispatched(
   },
 ): Promise<ScheduledRun | undefined> {
   return await updateRun(
+    app,
     db,
     args.runId,
     (run) =>
@@ -477,6 +487,7 @@ export async function markScheduledRunDispatched(
 
 /** Complete a run only for its active start timestamp. */
 export async function markScheduledRunCompleted(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: {
     completedAtMs: number;
@@ -485,7 +496,7 @@ export async function markScheduledRunCompleted(
     startedAtMs: number;
   },
 ): Promise<ScheduledRun | undefined> {
-  return await updateRun(db, args.runId, (run) =>
+  return await updateRun(app, db, args.runId, (run) =>
     canFinishRun(run, args.startedAtMs)
       ? {
           ...run,
@@ -499,6 +510,7 @@ export async function markScheduledRunCompleted(
 
 /** Fail a claimed or running run only for its active transition guard. */
 export async function markScheduledRunFailed(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: {
     completedAtMs: number;
@@ -507,7 +519,7 @@ export async function markScheduledRunFailed(
     runId: string;
   },
 ): Promise<ScheduledRun | undefined> {
-  return await updateRun(db, args.runId, (run) =>
+  return await updateRun(app, db, args.runId, (run) =>
     canFinishRun(run, args.startedAtMs)
       ? {
           ...run,
@@ -521,6 +533,7 @@ export async function markScheduledRunFailed(
 
 /** Block a claimed or running run only for its active transition guard. */
 export async function markScheduledRunBlocked(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: {
     completedAtMs: number;
@@ -529,7 +542,7 @@ export async function markScheduledRunBlocked(
     startedAtMs?: number;
   },
 ): Promise<ScheduledRun | undefined> {
-  return await updateRun(db, args.runId, (run) =>
+  return await updateRun(app, db, args.runId, (run) =>
     canFinishRun(run, args.startedAtMs)
       ? {
           ...run,
@@ -543,10 +556,11 @@ export async function markScheduledRunBlocked(
 
 /** Skip a pending run only before dispatch begins. */
 export async function markScheduledRunSkipped(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: { completedAtMs: number; errorMessage: string; runId: string },
 ): Promise<ScheduledRun | undefined> {
-  return await updateRun(db, args.runId, (run) =>
+  return await updateRun(app, db, args.runId, (run) =>
     run.status === "pending"
       ? {
           ...run,
@@ -565,6 +579,7 @@ export async function markScheduledRunSkipped(
  * paused automation keeps the reason and stays paused.
  */
 export async function advanceScheduledAutomationAfterRun(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   args: {
     errorMessage?: string | undefined;
@@ -584,6 +599,7 @@ export async function advanceScheduledAutomationAfterRun(
     }
     if (current.status === "paused") {
       await saveScheduledAutomationInLock(
+        app,
         tx,
         {
           ...current,
@@ -611,6 +627,7 @@ export async function advanceScheduledAutomationAfterRun(
         nextRunAtMs = getNextRunAtMs(current, current.nextRunAtMs, args.nowMs);
       }
       await saveScheduledAutomationInLock(
+        app,
         tx,
         {
           ...current,
@@ -635,6 +652,7 @@ export async function advanceScheduledAutomationAfterRun(
       current.nextRunAtMs !== args.run.scheduledForMs
     ) {
       await saveScheduledAutomationInLock(
+        app,
         tx,
         {
           ...current,
@@ -650,6 +668,7 @@ export async function advanceScheduledAutomationAfterRun(
         ? undefined
         : getNextRunAtMs(current, args.run.scheduledForMs, args.nowMs);
     await saveScheduledAutomationInLock(
+      app,
       tx,
       {
         ...current,

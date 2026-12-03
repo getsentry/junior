@@ -6,13 +6,16 @@ import { createSqlStore } from "@/chat/conversations/sql/store";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list API summaries", () => {
   test("shows the latest summary only where private content is visible", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
       const summarizedId = "slack:C123:summarized";
       const unsummarizedId = "slack:C123:unsummarized";
       const privateId = "slack:D123:private";
@@ -41,7 +44,10 @@ describe("conversation list API summaries", () => {
       }
 
       const response = await expectSqlBudget(
-        () => createJuniorApi().request("http://localhost/api/conversations"),
+        () =>
+          createJuniorApi({ app: testApp() }).request(
+            "http://localhost/api/conversations",
+          ),
         { statements: 14, serialRounds: 2 },
       );
       expect(response.status).toBe(200);

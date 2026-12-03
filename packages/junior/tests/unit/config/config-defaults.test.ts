@@ -1,84 +1,82 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    isConfigKey: (key: string) =>
-      ["sentry.org", "sentry.project", "github.org", "github.repo"].includes(
-        key,
-      ),
-  },
-}));
+import { describe, expect, it } from "vitest";
+import { getConfigDefaults } from "@/chat/configuration/defaults";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
 
-import {
-  getConfigDefaults,
-  setConfigDefaults,
-} from "@/chat/configuration/defaults";
-
-afterEach(() => {
-  setConfigDefaults(undefined);
-});
+const testApp = useAppContext();
 
 describe("install config defaults", () => {
   it("returns an empty object when no defaults are set", () => {
-    expect(getConfigDefaults()).toEqual({});
+    const configured = useConfig(testApp());
+    expect(getConfigDefaults(configured)).toEqual({});
   });
 
   it("stores and retrieves defaults", () => {
-    setConfigDefaults({ "sentry.org": "sentry", "github.repo": "myorg/repo" });
-    expect(getConfigDefaults()).toEqual({
+    const configured = useConfig(testApp(), {
+      configDefaults: { "sentry.org": "sentry", "github.repo": "myorg/repo" },
+    });
+    expect(getConfigDefaults(configured)).toEqual({
       "sentry.org": "sentry",
       "github.repo": "myorg/repo",
     });
   });
 
-  it("clears defaults when called with undefined", () => {
-    setConfigDefaults({ "sentry.org": "sentry" });
-    setConfigDefaults(undefined);
-    expect(getConfigDefaults()).toEqual({});
-  });
-
   it("stores unregistered plugin config keys", () => {
-    setConfigDefaults({ "unknown.key": "value" });
+    const configured = useConfig(testApp(), {
+      configDefaults: { "unknown.key": "value" },
+    });
 
-    expect(getConfigDefaults()).toEqual({ "unknown.key": "value" });
+    expect(getConfigDefaults(configured)).toEqual({
+      "unknown.key": "value",
+    });
   });
 
   it("rejects null defaults", () => {
-    expect(() => setConfigDefaults(null)).toThrow(
+    expect(() => useConfig(testApp(), { configDefaults: null })).toThrow(
       "configDefaults must be an object keyed by plugin config key",
     );
   });
 
   it("rejects array defaults", () => {
-    expect(() => setConfigDefaults([])).toThrow(
+    expect(() => useConfig(testApp(), { configDefaults: [] })).toThrow(
       "configDefaults must be an object keyed by plugin config key",
     );
   });
 
   it("does not mutate the input object", () => {
     const input = { "sentry.org": "sentry" };
-    setConfigDefaults(input);
+    const configured = useConfig(testApp(), { configDefaults: input });
     input["sentry.org"] = "changed";
-    expect(getConfigDefaults()["sentry.org"]).toBe("sentry");
+    expect(getConfigDefaults(configured)["sentry.org"]).toBe("sentry");
   });
 
   it("does not share nested input values", () => {
     const input = {
       "sentry.org": { slug: "sentry" },
     };
-    setConfigDefaults(input);
+    const configured = useConfig(testApp(), { configDefaults: input });
     input["sentry.org"].slug = "changed";
-    expect(getConfigDefaults()["sentry.org"]).toEqual({ slug: "sentry" });
+    expect(getConfigDefaults(configured)["sentry.org"]).toEqual({
+      slug: "sentry",
+    });
   });
 
   it("does not expose mutable defaults", () => {
-    setConfigDefaults({ "sentry.org": "sentry" });
-    getConfigDefaults()["sentry.org"] = "changed";
-    expect(getConfigDefaults()["sentry.org"]).toBe("sentry");
+    const configured = useConfig(testApp(), {
+      configDefaults: { "sentry.org": "sentry" },
+    });
+    getConfigDefaults(configured)["sentry.org"] = "changed";
+    expect(getConfigDefaults(configured)["sentry.org"]).toBe("sentry");
   });
 
   it("does not expose nested mutable defaults", () => {
-    setConfigDefaults({ "sentry.org": { slug: "sentry" } });
-    (getConfigDefaults()["sentry.org"] as { slug: string }).slug = "changed";
-    expect(getConfigDefaults()["sentry.org"]).toEqual({ slug: "sentry" });
+    const configured = useConfig(testApp(), {
+      configDefaults: { "sentry.org": { slug: "sentry" } },
+    });
+    (getConfigDefaults(configured)["sentry.org"] as { slug: string }).slug =
+      "changed";
+    expect(getConfigDefaults(configured)["sentry.org"]).toEqual({
+      slug: "sentry",
+    });
   });
 });

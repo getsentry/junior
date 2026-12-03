@@ -1,7 +1,11 @@
 import { and, desc, eq, gte, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import { topLevelConversation } from "./listed";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { hasAnnotationKey } from "./annotation-filter";
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import {
+  hasMatchingAnnotation,
+  resolveAnnotationFilter,
+} from "./annotation-filter";
 import {
   juniorConversationEvents,
   juniorConversations,
@@ -18,9 +22,14 @@ const EXCERPT_WITHOUT_QUERY_CHARS = 240;
 
 class SqlConversationMessageSearchStore implements ConversationMessageSearchStore {
   private readonly executor: JuniorSqlDatabase;
+  private readonly plugins: readonly PluginRegistration[];
 
-  constructor(executor: JuniorSqlDatabase) {
+  constructor(
+    executor: JuniorSqlDatabase,
+    plugins: readonly PluginRegistration[],
+  ) {
     this.executor = executor;
+    this.plugins = plugins;
   }
 
   async search(args: {
@@ -82,9 +91,13 @@ class SqlConversationMessageSearchStore implements ConversationMessageSearchStor
     }
     if (args.filters.annotation) {
       conditions.push(
-        hasAnnotationKey(
+        hasMatchingAnnotation(
           juniorConversations.conversationId,
-          args.filters.annotation,
+          await resolveAnnotationFilter(
+            db,
+            args.filters.annotation,
+            this.plugins,
+          ),
         ),
       );
     }
@@ -146,6 +159,7 @@ class SqlConversationMessageSearchStore implements ConversationMessageSearchStor
 /** Create a SQL-backed public workspace message search store. */
 export function createSqlConversationMessageSearchStore(
   executor: JuniorSqlDatabase,
+  plugins: readonly PluginRegistration[],
 ): ConversationMessageSearchStore {
-  return new SqlConversationMessageSearchStore(executor);
+  return new SqlConversationMessageSearchStore(executor, plugins);
 }

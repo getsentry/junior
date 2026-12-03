@@ -17,8 +17,16 @@ export const JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE =
 export const JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE = "/api/internal/cache/warmups";
 export const JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE =
   "/api/internal/context/compactions";
-export const JUNIOR_TURN_STEP_CALLBACK_ROUTE = "/api/internal/turn/steps";
-export const JUNIOR_DELIVERY_CALLBACK_ROUTE = "/api/internal/turn/deliveries";
+export const JUNIOR_TURN_WAKE_CALLBACK_ROUTE = "/api/internal/turn/wakes";
+export const JUNIOR_TURN_ENDED_CALLBACK_ROUTE = "/api/internal/turn/ended";
+export const JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE =
+  "/api/internal/automations/turn-ended";
+export const JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE =
+  "/api/internal/slack/turn-ended";
+export const JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE =
+  "/api/internal/turn/end-tasks";
+export const JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE =
+  "/api/internal/delivery/retries";
 export const LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION =
   "api/internal/agent/continue.ts";
 

@@ -1,22 +1,24 @@
 import { Hono } from "hono";
 import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import {
-  addSpaceMemberBodySchema,
   archiveSpaceBodySchema,
+  conversationLeaveResponseSchema,
+  conversationSubscriptionBodySchema,
+  conversationSubscriptionResponseSchema,
   conversationParamsSchema,
   createSpaceBodySchema,
   setConversationSpaceBodySchema,
   setConversationSpaceResponseSchema,
-  spaceConfigurationSchema,
   spaceListQuerySchema,
   spaceListSchema,
-  spaceMemberListSchema,
   spaceParamsSchema,
   spaceSchema,
   updateSpaceBodySchema,
+  type ActorIdentity,
   type ConversationDetailReport,
   type ConversationFeed,
-  type SpaceConfigurationReport,
+  type ConversationFeedItem,
+  type ConversationReportEvent,
   type SpaceRefReport,
   type SpaceReport,
   type SpaceVisibilityReport,
@@ -27,11 +29,11 @@ import {
   NOW_MS,
   readMockConversationDetail,
   readMockConversationFeed,
+  readMockLeadFeedRows,
   setMockConversationArchived,
 } from "./fixtures";
-import { mockLeadSpaceId } from "./sends";
-
-type SpaceConfigEntry = SpaceConfigurationReport["entries"][number];
+import { mockLeadEvents } from "./lead-transcript";
+import { createMockLead, mockLeadId, mockLeadSpaceId } from "./sends";
 
 type MockMember = {
   avatarUrl: string | null;
@@ -43,46 +45,39 @@ type MockSpace = {
   /** Conversations that the Space's archive archived, for its restore. */
   archived: string[];
   archivedAt: string | null;
-  /** Configuration values by key. */
-  configuration: Map<string, Omit<SpaceConfigEntry, "key">>;
   createdAt: string;
-  description: string | null;
+  instructions: string | null;
   id: string;
   name: string;
   /** Members other than the viewer. */
   others: MockMember[];
   viewerMember: boolean;
+  /**
+   * Like the API, a Leave of a public Lead keeps the viewer's Participant
+   * row. Only a private Leave drops it.
+   */
+  viewerParticipant: boolean;
   visibility: SpaceVisibilityReport;
 };
 
 /** A member of every seeded Space but Docs refresh. */
-export const AVERY: MockMember = {
+const AVERY: MockMember = {
   avatarUrl: null,
   displayName: "Avery Chen",
   email: "avery@sentry.io",
 };
 /** A member of Mobile app and Docs refresh. */
-export const RILEY: MockMember = {
+const RILEY: MockMember = {
   avatarUrl: null,
   displayName: "Riley Park",
   email: "riley@sentry.io",
 };
 
-/** A person who is in no seeded Space, whom a member can add. */
-const CASEY: MockMember = {
-  avatarUrl: null,
-  displayName: "Casey Nguyen",
-  email: "casey@example.com",
-};
-
-/** The people whom a member can add by email, other than the viewer. */
-const MOCK_PEOPLE = [AVERY, RILEY, CASEY];
-
 /**
  * The seeded Spaces. The viewer is a member of all but Docs refresh. Pricing
  * launch is private.
  */
-export const MOCK_SPACE_IDS = {
+const MOCK_SPACE_IDS = {
   billing: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21",
   docs: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a23",
   ios: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a22",
@@ -96,52 +91,54 @@ function seedSpaces(): MockSpace[] {
     {
       archived: [],
       archivedAt: null,
-      configuration: new Map([
-        ["github.repo", { updatedAt: at(2), value: "getsentry/junior" }],
-      ]),
       createdAt: at(30),
-      description:
+      instructions:
         "Move invoicing to the new billing provider without double charges.",
       id: MOCK_SPACE_IDS.billing,
       name: "Billing migration",
       others: [AVERY],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: "public",
     },
     {
       archived: [],
       archivedAt: null,
-      configuration: new Map(),
       createdAt: at(20),
-      description: null,
+      instructions: null,
       id: MOCK_SPACE_IDS.ios,
       name: "Mobile app",
       others: [AVERY, RILEY],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: "public",
     },
     {
       archived: [],
       archivedAt: null,
-      configuration: new Map(),
       createdAt: at(10),
-      description: "Refresh the onboarding docs for the new setup flow.",
+      instructions: "Refresh the onboarding docs for the new setup flow.",
       id: MOCK_SPACE_IDS.docs,
       name: "Docs refresh",
       others: [RILEY],
       viewerMember: false,
+
+      viewerParticipant: false,
       visibility: "public",
     },
     {
       archived: [],
       archivedAt: null,
-      configuration: new Map(),
       createdAt: at(5),
-      description: "Plan the new pricing tiers before the announcement.",
+      instructions: "Plan the new pricing tiers before the announcement.",
       id: MOCK_SPACE_IDS.pricing,
       name: "Pricing launch",
       others: [AVERY],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: "private",
     },
   ];
@@ -191,16 +188,46 @@ function spaceRef(spaceId: string | undefined): SpaceRefReport | null {
   return space ? { id: space.id, name: space.name } : null;
 }
 
-/** Label each feed row with its Space, as the API does. */
+/**
+ * Label each feed row with its Space, as the API does. A row in a Space is
+ * a child of its Lead there.
+ */
 export function withMockSpaces(feed: ConversationFeed): ConversationFeed {
   return {
     ...feed,
-    conversations: feed.conversations.map((row) => ({
-      ...row,
-      space: spaceRef(mockConversationSpaces.get(row.conversationId)),
-      visibility: visibilityOf(row.conversationId, row.visibility),
-    })),
+    conversations: feed.conversations.map((row) => {
+      const spaceId = mockConversationSpaces.get(row.conversationId);
+      return {
+        ...row,
+        ...(spaceId
+          ? { parentConversationId: mockLeadId(spaceId) }
+          : undefined),
+        space: spaceRef(spaceId),
+        visibility: visibilityOf(row.conversationId, row.visibility),
+      };
+    }),
   };
+}
+
+/**
+ * The Leads that a search may find: those of the Spaces that the viewer is a
+ * member of, labeled with their Space, as in the API.
+ */
+export function readMockSearchedLeads(): ConversationFeedItem[] {
+  return readMockLeadFeedRows().flatMap((row) => {
+    const space = readMockSpace(mockLeadSpaceId(row.conversationId) ?? "");
+    return space?.viewerMember
+      ? [
+          {
+            ...row,
+            archivedAt: space.archivedAt,
+            displayTitle: space.name,
+            space: { id: space.id, name: space.name },
+            visibility: space.visibility,
+          },
+        ]
+      : [];
+  });
 }
 
 /** Keep the feed rows of one Space. */
@@ -216,16 +243,9 @@ export function filterMockConversationsBySpace(
   };
 }
 
-/** A mock row's tree state. A row with none reads one from its own status. */
+/** A mock row's roll-up. A row with none reads its own status. */
 export function mockTreeState(row: ConversationFeed["conversations"][number]) {
-  return (
-    row.treeState ??
-    (row.status === "needs_input"
-      ? "needs_you"
-      : row.turnActive || row.status === "working"
-        ? "working"
-        : "done")
-  );
+  return row.treeState ?? row.status;
 }
 
 /**
@@ -236,13 +256,94 @@ export function withMockSpace<T extends ConversationDetailReport>(
   detail: T,
 ): T {
   const rootId = detail.agentTree?.[0]?.conversationId ?? detail.conversationId;
+  const leadSpaceId = mockLeadSpaceId(detail.conversationId);
+  const leadSpace = leadSpaceId ? readMockSpace(leadSpaceId) : undefined;
+  const rootSpace = mockSpaces.get(mockLeadSpaceId(rootId) ?? "");
+  const movedSpace = mockSpaces.get(
+    mockConversationSpaces.get(detail.conversationId) ?? "",
+  );
   return {
     ...detail,
+    // A Space root has its Space's name, and a Space archive archives it.
+    ...(leadSpace
+      ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
+      : undefined),
+    // A Conversation moved into a Space is a child of its root, as in the API.
+    ...(movedSpace
+      ? {
+          agentTree: [
+            {
+              conversationId: mockLeadId(movedSpace.id),
+              kind: "thread" as const,
+              label: movedSpace.name,
+            },
+            {
+              conversationId: detail.conversationId,
+              kind: detail.kind,
+              label: detail.displayTitle,
+            },
+          ],
+          canFork: false,
+          parentConversationId: mockLeadId(movedSpace.id),
+        }
+      : undefined),
     space: spaceRef(
       mockConversationSpaces.get(rootId) ?? mockLeadSpaceId(rootId),
     ),
     visibility: visibilityOf(detail.conversationId, detail.visibility),
+    ...(rootSpace ? leadParticipation(rootSpace, detail) : undefined),
   };
+}
+
+/**
+ * The Participants of a mock Lead: its Space's members, as in the API. Its
+ * first Actor is the viewer, a member while they have not left.
+ */
+function leadParticipation(
+  space: MockSpace,
+  detail: ConversationDetailReport,
+): Partial<ConversationDetailReport> {
+  const member = space.viewerMember;
+  const participants: ActorIdentity[] = [
+    ...(member && detail.actorIdentity ? [detail.actorIdentity] : []),
+    ...space.others.map((other) => ({
+      email: other.email,
+      fullName: other.displayName,
+    })),
+  ];
+  return {
+    // Match the API: only a Participant may Invite. Set the key either way,
+    // so it replaces the Lead fixture's own canInvite.
+    canInvite: space.viewerParticipant ? true : undefined,
+    isParticipant: space.viewerParticipant,
+    participants,
+    subscribed: member,
+    visibility: space.visibility,
+    ...(space.visibility === "private" && member
+      ? { leaveEndsAccess: true as const }
+      : undefined),
+  };
+}
+
+/**
+ * Add a person to a mock Lead's Participants, the members of its Space.
+ * Returns undefined for a Conversation that is not a Lead.
+ */
+export function addMockLeadParticipant(
+  conversationId: string,
+  person: { email: string; fullName: string },
+): { added: boolean } | undefined {
+  const space = mockSpaces.get(mockLeadSpaceId(conversationId) ?? "");
+  if (!space) return undefined;
+  if (space.others.some((other) => other.email === person.email)) {
+    return { added: false };
+  }
+  space.others.push({
+    avatarUrl: null,
+    displayName: person.fullName,
+    email: person.email,
+  });
+  return { added: true };
 }
 
 /**
@@ -287,11 +388,44 @@ export function startMockConversationInSpace(
 
 /**
  * Add `PUT /conversations/:conversationId/space`, which moves a root into a
- * Space, or into none with null, with the API's rules.
+ * Space, or into none with null, with the API's rules, and Leave and
+ * Subscribe of a Lead, which change its Space's membership.
  */
-export function addMockConversationSpaceRoute(
+export function addMockConversationSpaceRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
+  app.post("/conversations/:conversationId/leave", (c) => {
+    const params = conversationParamsSchema.safeParse(c.req.param());
+    if (!params.success) return errorResponse("Invalid route parameters.", 400);
+    const space = mockSpaces.get(
+      mockLeadSpaceId(params.data.conversationId) ?? "",
+    );
+    if (!space?.viewerMember)
+      return errorResponse("Conversation not found.", 404);
+    space.viewerMember = false;
+    if (space.visibility === "private") space.viewerParticipant = false;
+    return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
+  });
+  app.patch("/conversations/:conversationId/subscription", async (c, next) => {
+    const params = conversationParamsSchema.safeParse(c.req.param());
+    const space = params.success
+      ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
+      : undefined;
+    if (!space) return next();
+    const body = conversationSubscriptionBodySchema.safeParse(
+      await c.req.json(),
+    );
+    if (!body.success) return errorResponse("Invalid request body.", 400);
+    // Match the API: only a public Lead takes a Join from a non-Participant.
+    if (!space.viewerParticipant && space.visibility === "private")
+      return errorResponse("Conversation not found.", 404);
+    space.viewerMember = body.data.subscribed;
+    if (body.data.subscribed) space.viewerParticipant = true;
+    return jsonResponse(conversationSubscriptionResponseSchema, {
+      archivedAt: null,
+      subscribed: body.data.subscribed,
+    });
+  });
   app.put("/conversations/:conversationId/space", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     const body = setConversationSpaceBodySchema.safeParse(await c.req.json());
@@ -303,7 +437,8 @@ export function addMockConversationSpaceRoute(
       return errorResponse("Conversation not found.", 404);
     if (
       (conversation.kind !== "thread" && conversation.kind !== "automation") ||
-      conversation.parentConversationId
+      conversation.parentConversationId ||
+      mockLeadSpaceId(conversationId)
     )
       return errorResponse(
         "Only a top-level conversation moves. A child is in the Space of its root.",
@@ -342,15 +477,95 @@ export function addMockConversationSpaceRoute(
   });
 }
 
-const TREE_STATE_ORDER = ["needs_you", "working", "done"] as const;
+const identity = (member: { displayName: string; email: string }) => ({
+  email: member.email,
+  fullName: member.displayName,
+});
+
+/**
+ * The first events of a seeded Space's Lead. Billing migration has the
+ * fixture transcript, which Avery and the viewer both talk in. Docs
+ * refresh, which the viewer is not in, has one exchange with Riley. A Space
+ * without seeds starts empty.
+ */
+function seededLeadEvents(
+  spaceId: string,
+  viewer: ActorIdentity,
+): ConversationReportEvent[] | undefined {
+  if (spaceId === MOCK_SPACE_IDS.billing) {
+    return mockLeadEvents(viewer, identity(AVERY));
+  }
+  if (spaceId !== MOCK_SPACE_IDS.docs) return undefined;
+  const at = (minutes: number) =>
+    new Date(NOW_MS - minutes * 60_000).toISOString();
+  const turnId = "mock-docs-lead-outline";
+  return [
+    {
+      createdAt: at(90),
+      data: {
+        type: "message",
+        messageId: `${turnId}-request`,
+        role: "user",
+        source: "web",
+        actorIdentity: identity(RILEY),
+        text: "Which onboarding pages still describe the old setup flow?",
+      },
+      seq: 0,
+    },
+    {
+      createdAt: at(90),
+      data: {
+        type: "turn_lifecycle",
+        turnId,
+        state: "started",
+        inputMessageIds: [`${turnId}-request`],
+      },
+      seq: 1,
+    },
+    {
+      createdAt: at(89),
+      data: {
+        type: "message",
+        messageId: `${turnId}-reply`,
+        role: "assistant",
+        text: "Three: Quick start, Install the SDK, and Verify your setup. Tell me if you want a conversation started to rewrite them.",
+      },
+      seq: 2,
+    },
+    {
+      createdAt: at(89),
+      data: { type: "turn_lifecycle", turnId, state: "succeeded" },
+      seq: 3,
+    },
+  ];
+}
+
+/**
+ * Make the Lead of each mock Space that does not have one yet. The API makes
+ * it with its Space, but a mock Lead's first Actor is the signed-in viewer.
+ */
+export function createMockLeads(viewer: User): void {
+  const actorIdentity = {
+    email: viewer.email,
+    fullName: viewer.displayName ?? viewer.email,
+  };
+  for (const space of mockSpaces.values()) {
+    createMockLead({
+      actorIdentity,
+      events: seededLeadEvents(space.id, actorIdentity) ?? [],
+      spaceId: space.id,
+      title: space.name,
+    });
+  }
+}
+
+const TREE_STATE_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
 /**
  * Roll up the state of a Space's active feed rows, as the API's Space list
  * does.
  */
-function spaceState(
-  spaceId: string,
-): Pick<SpaceReport, "latestTurnFailed" | "treeState"> {
+function spaceState(spaceId: string): Pick<SpaceReport, "treeState"> {
   const rows = readMockConversationFeed().conversations.filter(
     (row) =>
       !row.archivedAt &&
@@ -358,7 +573,6 @@ function spaceState(
   );
   const states = rows.map(mockTreeState);
   return {
-    latestTurnFailed: rows.some((row) => row.latestTurnFailed),
     treeState:
       TREE_STATE_ORDER.find((state) => states.includes(state)) ?? "done",
   };
@@ -368,32 +582,15 @@ function view(space: MockSpace): SpaceReport {
   return {
     archivedAt: space.archivedAt,
     createdAt: space.createdAt,
-    description: space.description,
+    instructions: space.instructions,
     id: space.id,
     memberCount: space.others.length + (space.viewerMember ? 1 : 0),
     name: space.name,
     updatedAt: space.archivedAt ?? space.createdAt,
     viewerIsMember: space.viewerMember,
     visibility: space.visibility,
+    rootConversationId: mockLeadId(space.id),
   };
-}
-
-function members(space: MockSpace, viewer: User) {
-  const others = space.others.map((member) => ({
-    ...member,
-    userId: `mock-user:${member.email}`,
-  }));
-  return space.viewerMember
-    ? [
-        {
-          avatarUrl: null,
-          displayName: viewer.displayName ?? null,
-          email: viewer.email,
-          userId: viewer.id,
-        },
-        ...others,
-      ]
-    : others;
 }
 
 /**
@@ -423,14 +620,6 @@ function setArchived(space: MockSpace, archived: boolean): void {
     setMockConversationArchived(conversationId, false, true);
   }
   space.archived = [];
-}
-
-function configurationResponse(space: MockSpace): Response {
-  return jsonResponse(spaceConfigurationSchema, {
-    entries: [...space.configuration]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => ({ key, ...entry })),
-  });
 }
 
 /** Find the Space of a route, or the API's error for it. */
@@ -472,7 +661,9 @@ export function createMockSpaceRoutes(): Hono<{
 }> {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    if (!c.get("viewer")) return errorResponse("Authentication required.", 401);
+    const viewer = c.get("viewer");
+    if (!viewer) return errorResponse("Authentication required.", 401);
+    createMockLeads(viewer);
     return next();
   });
   app.get("/", (c) => {
@@ -486,16 +677,18 @@ export function createMockSpaceRoutes(): Hono<{
     const space: MockSpace = {
       archived: [],
       archivedAt: null,
-      configuration: new Map(),
       createdAt: new Date().toISOString(),
-      description: body.data.description ?? null,
+      instructions: body.data.instructions ?? null,
       id: crypto.randomUUID(),
       name: body.data.name,
       others: [],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: body.data.visibility,
     };
     mockSpaces.set(space.id, space);
+    createMockLeads(c.get("viewer")!);
     return jsonResponse(spaceSchema, view(space), { status: 201 });
   });
   app.get("/:spaceId", (c) => {
@@ -504,14 +697,6 @@ export function createMockSpaceRoutes(): Hono<{
       ? space
       : jsonResponse(spaceSchema, view(space));
   });
-  app.get("/:spaceId/members", (c) => {
-    const space = findSpace(c.req.param());
-    return space instanceof Response
-      ? space
-      : jsonResponse(spaceMemberListSchema, {
-          members: members(space, c.get("viewer")!),
-        });
-  });
   app.patch("/:spaceId", async (c) => {
     const space = findSpace(c.req.param());
     if (space instanceof Response) return space;
@@ -519,50 +704,14 @@ export function createMockSpaceRoutes(): Hono<{
       return errorResponse("Join the Space to change it.", 403);
     const body = updateSpaceBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
-    const { description, name, visibility } = body.data;
+    const { instructions, name, visibility } = body.data;
     if (visibility !== undefined)
       return errorResponse(
         "A Space's visibility is set when it is created. Create a new Space for a different audience.",
         400,
       );
     if (name !== undefined) space.name = name;
-    if (description !== undefined) space.description = description;
-    return jsonResponse(spaceSchema, view(space));
-  });
-  // A person cannot find a private Space to join it, so a member adds them.
-  app.post("/:spaceId/members", async (c) => {
-    const space = findSpace(c.req.param());
-    if (space instanceof Response) return space;
-    if (!space.viewerMember)
-      return errorResponse("Join the Space to change it.", 403);
-    const body = addSpaceMemberBodySchema.safeParse(await c.req.json());
-    if (!body.success) return errorResponse("Invalid request body.", 400);
-    const email = body.data.email.toLowerCase();
-    const viewer = c.get("viewer")!;
-    const person = MOCK_PEOPLE.find((member) => member.email === email);
-    if (!person && email !== viewer.email.toLowerCase())
-      return errorResponse("No person has that email.", 404);
-    if (person && !space.others.includes(person)) space.others.push(person);
-    return jsonResponse(spaceSchema, view(space));
-  });
-  // An archived Space can be joined too, as in the API.
-  app.put("/:spaceId/members/me", (c) => {
-    const space = findSpace(c.req.param());
-    if (space instanceof Response) return space;
-    space.viewerMember = true;
-    return jsonResponse(spaceSchema, view(space));
-  });
-  app.delete("/:spaceId/members/me", (c) => {
-    const space = findSpace(c.req.param());
-    if (space instanceof Response) return space;
-    // Nobody could read a private Space with no members.
-    if (
-      space.visibility === "private" &&
-      space.viewerMember &&
-      space.others.length === 0
-    )
-      return errorResponse("The last member can't leave a private Space.", 409);
-    space.viewerMember = false;
+    if (instructions !== undefined) space.instructions = instructions;
     return jsonResponse(spaceSchema, view(space));
   });
   app.patch("/:spaceId/archive", async (c) => {
@@ -574,10 +723,6 @@ export function createMockSpaceRoutes(): Hono<{
     if (!body.success) return errorResponse("Invalid request body.", 400);
     setArchived(space, body.data.archived);
     return jsonResponse(spaceSchema, view(space));
-  });
-  app.get("/:spaceId/configuration", (c) => {
-    const space = findSpace({ spaceId: c.req.param("spaceId") });
-    return space instanceof Response ? space : configurationResponse(space);
   });
   return app;
 }

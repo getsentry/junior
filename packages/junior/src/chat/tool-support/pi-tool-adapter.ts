@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
@@ -23,6 +24,7 @@ import type { SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import {
   disabledToolMessage,
+  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
@@ -36,15 +38,20 @@ import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import {
-  renderToolResultNudge,
+  toolExecutionInput,
+  type PluginHookRunner,
+} from "@/chat/plugins/hooks/runner";
+import {
+  withToolResultNudges,
   type ToolResultNudge,
 } from "@/chat/plugins/after-tool-hooks";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
+import type { SearchToolsRerank } from "@/chat/tool-support/catalog-search-rerank";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
+import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import {
   reviewToolActions,
   ToolActionRejectedError,
@@ -62,7 +69,6 @@ import { createCodeModeTool } from "@/chat/tools/codemode";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import { capToolResult } from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { ConversationModelCost } from "@/chat/core-model";
 
 /**
  * How long a preempted tool may take to return its own aborted result. Keep it
@@ -104,27 +110,6 @@ async function untilPreempted<T>(
 }
 
 type NormalizedToolResult = ReturnType<typeof normalizeToolResult>;
-
-/**
- * Add plugin guidance after the tool's own content. Details stay the same, so
- * structured (JSON) output is not changed.
- */
-function withToolResultNudges(
-  result: NormalizedToolResult,
-  nudges: ToolResultNudge[],
-): NormalizedToolResult {
-  if (nudges.length === 0) return result;
-  return {
-    ...result,
-    content: [
-      ...result.content,
-      ...nudges.map((nudge) => ({
-        type: "text" as const,
-        text: renderToolResultNudge(nudge),
-      })),
-    ],
-  };
-}
 
 /** Services that every tool call uses, for direct, catalog, and script calls. */
 export interface ToolPipelineOptions {
@@ -209,7 +194,10 @@ interface PreparedToolCall {
  * action review, credentials and auth handling, then the executor, under one
  * `gen_ai.execute_tool` span.
  */
-export function createToolPipeline(options: ToolPipelineOptions) {
+export function createToolPipeline(
+  app: Pick<AppContext, "config">,
+  options: ToolPipelineOptions,
+) {
   const {
     sandbox,
     spanContext,
@@ -223,7 +211,7 @@ export function createToolPipeline(options: ToolPipelineOptions) {
     actionReview,
     workspace,
   } = options;
-  const shouldTrace = shouldEmitDevAgentTrace();
+  const shouldTrace = shouldEmitDevAgentTrace(app);
   const effectiveConversationPrivacy = conversationPrivacy ?? "private";
   const serializeToolPayload = (
     payload: unknown,
@@ -289,21 +277,7 @@ export function createToolPipeline(options: ToolPipelineOptions) {
         })
       : { input: params, env: {} };
     const toolInput = beforeTool.input;
-    const executionInput = {
-      ...toolInput,
-      ...(Object.keys(beforeTool.env).length > 0
-        ? {
-            env: {
-              ...(toolInput["env"] &&
-              typeof toolInput["env"] === "object" &&
-              !Array.isArray(toolInput["env"])
-                ? toolInput["env"]
-                : undefined),
-              ...beforeTool.env,
-            },
-          }
-        : undefined),
-    };
+    const executionInput = toolExecutionInput(beforeTool);
     await onToolCall?.(toolCallId, toolName, toolInput);
     return {
       action: { toolCallId, toolName, tool: toolDef, input: toolInput },
@@ -324,33 +298,12 @@ export function createToolPipeline(options: ToolPipelineOptions) {
       tool: toolDef,
       input: toolInput,
     } = prepared.action;
-    if (!review.allowed) {
-      const { error } = review;
-      if (error instanceof ToolActionRejectedError) {
-        setSpanAttributes({
-          "app.guardian.decision": error.decision,
-          ...(error.riskLevel
-            ? { "app.guardian.risk_level": error.riskLevel }
-            : undefined),
-          ...(error.rule ? { "app.guardian.rule": error.rule } : undefined),
-          ...(error.userAuthorization
-            ? { "app.guardian.user_consent": error.userAuthorization }
-            : undefined),
-        });
-      }
-      throw error;
+    const guardianAttributes = guardianSpanAttributes(review);
+    if (guardianAttributes) {
+      setSpanAttributes(guardianAttributes);
     }
-    if (review.decision) {
-      // `user_consent`, not `user_authorization`: Sentry's data scrubber
-      // hides a key that contains `auth`.
-      setSpanAttributes({
-        "app.guardian.decision": review.decision.decision,
-        "app.guardian.risk_level": review.decision.riskLevel,
-        ...(review.decision.rule
-          ? { "app.guardian.rule": review.decision.rule }
-          : undefined),
-        "app.guardian.user_consent": review.decision.userAuthorization,
-      });
+    if (!review.allowed) {
+      throw review.error;
     }
     const sandboxInput = buildSandboxInput(toolName, executionInput);
     const isSandbox = Boolean(sandboxTools?.supports(toolName));
@@ -764,10 +717,10 @@ export type ToolPipeline = ReturnType<typeof createToolPipeline>;
 export interface PiAgentToolsOptions {
   spanContext: LogContext;
   /**
-   * Who pays for the tool search rerank call. Callers without a Conversation
-   * pass `{ owner: "none" }`.
+   * The tool search rerank call. Callers without a Conversation pass
+   * `cost: { owner: "none" }`.
    */
-  searchToolsCost: ConversationModelCost;
+  searchToolsRerank: SearchToolsRerank;
   onStatus?:
     | ((status: AssistantStatusSpec) => void | Promise<void>)
     | undefined;
@@ -784,7 +737,10 @@ export interface PiAgentToolsOptions {
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
   actionReview?: ToolActionReview;
-  codeMode?: Pick<CodeModeToolOptions, "countToolCall"> & {
+  codeMode?: Pick<
+    CodeModeToolOptions,
+    "countToolCall" | "maxToolCallsPerTurn"
+  > & {
     /** Keeps the full text of a model-facing result that was cut. */
     workspace?: Pick<SandboxWorkspace, "writeFiles">;
   };
@@ -796,11 +752,12 @@ export interface PiAgentToolsOptions {
  * tool, which runs scripts over this pipeline.
  */
 export function createPiAgentTools(
+  app: Pick<AppContext, "config" | "stores">,
   tools: Record<string, AnyToolDefinition>,
   sandbox: SkillSandbox,
   {
     spanContext,
-    searchToolsCost,
+    searchToolsRerank,
     onStatus,
     sandboxTools,
     pluginAuthOrchestration,
@@ -825,11 +782,12 @@ export function createPiAgentTools(
     throw new Error(`${CODEMODE_TOOL_NAME} is reserved for Code Mode`);
   }
   visibleTools[SEARCH_TOOLS_NAME] = createSearchToolsTool(
+    app,
     plannedTools.catalogTools,
-    searchToolsCost,
+    searchToolsRerank,
   );
   visibleTools[EXECUTE_TOOL_NAME] = createExecuteToolTool();
-  const pipeline = createToolPipeline({
+  const pipeline = createToolPipeline(app, {
     catalogTools: plannedTools.catalogTools,
     sandbox,
     spanContext,
@@ -852,6 +810,7 @@ export function createPiAgentTools(
     ];
     visibleTools[CODEMODE_TOOL_NAME] = createCodeModeTool({
       countToolCall: codeMode.countToolCall,
+      maxToolCallsPerTurn: codeMode.maxToolCallsPerTurn,
       modelOnlyTools,
       pipeline,
       scriptTools: plannedTools.scriptTools,
@@ -863,12 +822,10 @@ export function createPiAgentTools(
     description: toolDef.description,
     parameters: toolDef.inputSchema as AgentTool["parameters"],
     prepareArguments: toolDef.prepareArguments,
-    // A direct call is reviewed alone, so a tool that may need review runs
-    // one at a time. Code Mode reviews a drain as one batch instead.
-    executionMode:
-      toolDef.approvalMode === "auto" || toolDef.approvalMode === "review"
-        ? "sequential"
-        : toolDef.executionMode,
+    // Code Mode reviews a drain as one batch instead.
+    executionMode: isSequentialTool(toolDef)
+      ? "sequential"
+      : toolDef.executionMode,
     execute: async (
       toolCallId: unknown,
       params: unknown,

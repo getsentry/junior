@@ -2,49 +2,71 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { createRedisState } from "@chat-adapter/state-redis";
 import type { RedisStateAdapter } from "@chat-adapter/state-redis";
 import type { Lock, QueueEntry, StateAdapter } from "chat";
-import { getChatConfig } from "@/chat/config";
+import type { ChatConfig } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
+import {
+  REDIS_STATE_KEY_PREFIX,
+  REDIS_STATE_VALUE_KEY_PREFIX,
+} from "@/chat/state/redis-keys";
 
 const ACTIVE_LOCK_HEARTBEAT_MS = 30_000;
-// The Redis adapter keeps `get` and `set` values as JSON under
-// `{prefix}:cache:{key}`. The batch reads and writes below use the same keys.
-const REDIS_STATE_KEY_PREFIX = "chat-sdk";
 
-let stateAdapter: StateAdapter | undefined;
-let redisStateAdapter: RedisStateAdapter | undefined;
-
-/** Lazily connect state operations, including queued-adapter lock heartbeats. */
-function createConnectingStateAdapter(base: StateAdapter): StateAdapter {
-  const connected = async <T>(operation: () => Promise<T>): Promise<T> => {
-    await base.connect();
-    return await operation();
+/**
+ * Open the base adapter on first use and connect before each operation,
+ * including queued-adapter lock heartbeats. After `close`, every use throws:
+ * a closed app must not open a new adapter behind its owner's back.
+ */
+function createConnectingStateAdapter(
+  open: () => StateAdapter,
+): StateAdapter & { close(): void } {
+  let current: StateAdapter | undefined;
+  let closed = false;
+  const base = (): StateAdapter => {
+    if (closed) throw new Error("state adapter is closed");
+    return (current ??= open());
+  };
+  const connected = async <T>(
+    operation: (adapter: StateAdapter) => Promise<T>,
+  ): Promise<T> => {
+    const adapter = base();
+    await adapter.connect();
+    return await operation(adapter);
   };
 
   return {
     appendToList: (key, value, options) =>
-      connected(() => base.appendToList(key, value, options)),
-    connect: () => base.connect(),
-    disconnect: () => base.disconnect(),
-    subscribe: (threadId) => connected(() => base.subscribe(threadId)),
-    unsubscribe: (threadId) => connected(() => base.unsubscribe(threadId)),
-    isSubscribed: (threadId) => connected(() => base.isSubscribed(threadId)),
+      connected((adapter) => adapter.appendToList(key, value, options)),
+    connect: async () => await base().connect(),
+    disconnect: async () => await current?.disconnect(),
+    close: () => {
+      closed = true;
+    },
+    subscribe: (threadId) =>
+      connected((adapter) => adapter.subscribe(threadId)),
+    unsubscribe: (threadId) =>
+      connected((adapter) => adapter.unsubscribe(threadId)),
+    isSubscribed: (threadId) =>
+      connected((adapter) => adapter.isSubscribed(threadId)),
     acquireLock: (threadId, ttlMs) =>
-      connected(() => base.acquireLock(threadId, ttlMs)),
-    releaseLock: (lock) => connected(() => base.releaseLock(lock)),
-    extendLock: (lock, ttlMs) => connected(() => base.extendLock(lock, ttlMs)),
+      connected((adapter) => adapter.acquireLock(threadId, ttlMs)),
+    releaseLock: (lock) => connected((adapter) => adapter.releaseLock(lock)),
+    extendLock: (lock, ttlMs) =>
+      connected((adapter) => adapter.extendLock(lock, ttlMs)),
     forceReleaseLock: (threadId) =>
-      connected(() => base.forceReleaseLock(threadId)),
+      connected((adapter) => adapter.forceReleaseLock(threadId)),
     enqueue: (threadId, entry, maxSize) =>
-      connected(() => base.enqueue(threadId, entry, maxSize)),
-    dequeue: (threadId) => connected(() => base.dequeue(threadId)),
-    queueDepth: (threadId) => connected(() => base.queueDepth(threadId)),
-    get: (key) => connected(() => base.get(key)),
-    getList: (key) => connected(() => base.getList(key)),
-    set: (key, value, ttlMs) => connected(() => base.set(key, value, ttlMs)),
+      connected((adapter) => adapter.enqueue(threadId, entry, maxSize)),
+    dequeue: (threadId) => connected((adapter) => adapter.dequeue(threadId)),
+    queueDepth: (threadId) =>
+      connected((adapter) => adapter.queueDepth(threadId)),
+    get: (key) => connected((adapter) => adapter.get(key)),
+    getList: (key) => connected((adapter) => adapter.getList(key)),
+    set: (key, value, ttlMs) =>
+      connected((adapter) => adapter.set(key, value, ttlMs)),
     setIfNotExists: (key, value, ttlMs) =>
-      connected(() => base.setIfNotExists(key, value, ttlMs)),
-    delete: (key) => connected(() => base.delete(key)),
+      connected((adapter) => adapter.setIfNotExists(key, value, ttlMs)),
+    delete: (key) => connected((adapter) => adapter.delete(key)),
   };
 }
 
@@ -259,71 +281,84 @@ function withOptionalPrefix(base: StateAdapter, prefix: string | undefined) {
   return prefix ? createPrefixedStateAdapter(base, prefix) : base;
 }
 
-function createStateAdapter(): StateAdapter {
-  const config = getChatConfig();
+/** The state adapter of an app context. */
+export interface AppState extends StateAdapter {
+  /** The Redis adapter under this state, when config selects Redis. */
+  redis(): RedisStateAdapter | undefined;
+  /** The prefix that this state puts before each key, from its config. */
+  readonly keyPrefix: string | undefined;
+  /** Disconnect the adapter. Every later use throws. */
+  close(): Promise<void>;
+}
+
+/**
+ * Build the state adapter that config selects. It connects on first use.
+ * After `close`, every use throws "state adapter is closed".
+ */
+export function createAppState(
+  config: Pick<ChatConfig, "bot" | "state">,
+): AppState {
   const activeLockMaxAgeMs = config.bot.turnTimeoutMs + ACTIVE_LOCK_TTL_MS;
-
-  if (config.state.adapter === "memory") {
-    redisStateAdapter = undefined;
-    return createQueuedStateAdapter(
-      createConnectingStateAdapter(
-        withOptionalPrefix(createMemoryState(), config.state.keyPrefix),
-      ),
-      { activeLockMaxAgeMs },
-    );
-  }
-
-  if (!config.state.redisUrl) {
-    throw new Error("REDIS_URL is required for durable Slack thread state");
-  }
-
-  const redisState = createRedisState({
-    keyPrefix: REDIS_STATE_KEY_PREFIX,
-    url: config.state.redisUrl,
-  });
-  redisStateAdapter = redisState;
-  return createQueuedStateAdapter(
-    createConnectingStateAdapter(
-      withOptionalPrefix(redisState, config.state.keyPrefix),
-    ),
-    { activeLockMaxAgeMs },
-  );
-}
-
-function getOptionalRedisStateAdapter(): RedisStateAdapter | undefined {
-  getStateAdapter();
-  return redisStateAdapter;
-}
-
-export async function getConnectedStateContext(): Promise<{
-  redisStateAdapter?: RedisStateAdapter | undefined;
-  stateAdapter: StateAdapter;
-}> {
-  const adapter = getStateAdapter();
-  await adapter.connect();
+  let redis: RedisStateAdapter | undefined;
+  const open = (): StateAdapter => {
+    if (config.state.adapter === "memory") {
+      redis = undefined;
+      return withOptionalPrefix(createMemoryState(), config.state.keyPrefix);
+    }
+    if (!config.state.redisUrl) {
+      throw new Error("REDIS_URL is required for durable Slack thread state");
+    }
+    redis = createRedisState({
+      keyPrefix: REDIS_STATE_KEY_PREFIX,
+      url: config.state.redisUrl,
+    });
+    return withOptionalPrefix(redis, config.state.keyPrefix);
+  };
+  const connecting = createConnectingStateAdapter(open);
+  const queued = createQueuedStateAdapter(connecting, { activeLockMaxAgeMs });
   return {
-    redisStateAdapter: getOptionalRedisStateAdapter(),
-    stateAdapter: adapter,
+    ...queued,
+    redis: () => redis,
+    keyPrefix: config.state.keyPrefix,
+    close: async () => {
+      await queued.disconnect();
+      connecting.close();
+    },
   };
 }
 
-/** Return the Redis adapter only when the caller is using the default state adapter. */
-export async function getDefaultRedisStateAdapterFor(
-  adapter: StateAdapter,
-): Promise<RedisStateAdapter | undefined> {
-  if (adapter !== stateAdapter) {
+function isAppState(state: StateAdapter): state is AppState {
+  return "redis" in state && typeof state.redis === "function";
+}
+
+/** The connected Redis adapter under an app state, with that state's key prefix. */
+export interface ConnectedRedisState {
+  adapter: RedisStateAdapter;
+  keyPrefix: string | undefined;
+}
+
+/**
+ * Return the Redis adapter under an app state, connected, when config selects
+ * Redis. Callers build raw Redis keys with the prefix it returns, so the keys
+ * always belong to the state that owns the client.
+ */
+export async function connectedRedisState(
+  state: StateAdapter,
+): Promise<ConnectedRedisState | undefined> {
+  if (!isAppState(state)) {
     return undefined;
   }
-  const context = await getConnectedStateContext();
-  return context.stateAdapter === adapter
-    ? context.redisStateAdapter
-    : undefined;
+  await state.connect();
+  const adapter = state.redis();
+  return adapter ? { adapter, keyPrefix: state.keyPrefix } : undefined;
 }
 
 /** The Redis key that the default Redis adapter uses for one state value key. */
-export function redisStateKey(key: string): string {
-  const prefix = getChatConfig().state.keyPrefix;
-  return `${REDIS_STATE_KEY_PREFIX}:cache:${prefix ? `${prefix}:` : ""}${key}`;
+export function redisStateKey(
+  keyPrefix: string | undefined,
+  key: string,
+): string {
+  return `${REDIS_STATE_VALUE_KEY_PREFIX}${keyPrefix ? `${keyPrefix}:` : ""}${key}`;
 }
 
 /** Read state values in one Redis round trip. Other adapters read each key. */
@@ -332,11 +367,13 @@ export async function getStateValues(
   keys: readonly string[],
 ): Promise<unknown[]> {
   if (keys.length === 0) return [];
-  const redis = await getDefaultRedisStateAdapterFor(state);
+  const redis = await connectedRedisState(state);
   if (!redis) {
     return await mapBounded(keys, (key) => state.get(key));
   }
-  const values = await redis.getClient().mGet(keys.map(redisStateKey));
+  const values = await redis.adapter
+    .getClient()
+    .mGet(keys.map((key) => redisStateKey(redis.keyPrefix, key)));
   return values.map((value) => {
     if (value === null) return null;
     // Match `RedisStateAdapter.get`, which returns a value that is not JSON as is.
@@ -355,34 +392,16 @@ export async function setStateValues(
   ttlMs: number,
 ): Promise<void> {
   if (entries.length === 0) return;
-  const redis = await getDefaultRedisStateAdapterFor(state);
+  const redis = await connectedRedisState(state);
   if (!redis) {
     await mapBounded(entries, ({ key, value }) => state.set(key, value, ttlMs));
     return;
   }
-  const pipeline = redis.getClient().multi();
+  const pipeline = redis.adapter.getClient().multi();
   for (const { key, value } of entries) {
-    pipeline.set(redisStateKey(key), JSON.stringify(value), { PX: ttlMs });
+    pipeline.set(redisStateKey(redis.keyPrefix, key), JSON.stringify(value), {
+      PX: ttlMs,
+    });
   }
   await pipeline.execAsPipeline();
-}
-
-export function getStateAdapter(): StateAdapter {
-  if (!stateAdapter) {
-    stateAdapter = createStateAdapter();
-  }
-  return stateAdapter;
-}
-
-export async function disconnectStateAdapter(): Promise<void> {
-  if (!stateAdapter) {
-    return;
-  }
-
-  try {
-    await stateAdapter.disconnect();
-  } finally {
-    stateAdapter = undefined;
-    redisStateAdapter = undefined;
-  }
 }

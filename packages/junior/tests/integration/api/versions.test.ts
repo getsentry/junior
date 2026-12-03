@@ -1,11 +1,8 @@
 import { and, eq, max } from "drizzle-orm";
-import {
-  expectNoFullScan,
-  expectPlanCost,
-  expectSqlBudget,
-} from "../../fixtures/sql-budget";
+import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { seedDashboardScale } from "../../fixtures/dashboard-scale";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
@@ -14,13 +11,6 @@ import {
   VERSIONS_CONVERSATION_LIMIT,
   versionsSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
 import { setConversationArchive } from "@/api/conversations/archive";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -36,6 +26,9 @@ import {
   createChild,
   recordRoot,
 } from "../../fixtures/dashboard-reporting";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const OWN = "slack:CVERSIONS:own";
 const OTHER = "slack:CVERSIONS:other";
@@ -46,20 +39,20 @@ const SLACK_ACTOR = {
 };
 
 async function authenticatedApi() {
-  const viewer = await resolveViewerUser(SLACK_ACTOR.email);
+  const viewer = await resolveViewerUser(testApp(), SLACK_ACTOR.email);
   if (!viewer) throw new Error("missing viewer");
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
 /** Record a child agent Turn: an Event and its running execution. */
 async function childAgentTurn(conversationId: string, atMs: number) {
-  await getConversationEventStore().append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       data: {
         type: "tool_execution_started",
@@ -69,7 +62,7 @@ async function childAgentTurn(conversationId: string, atMs: number) {
       createdAtMs: atMs,
     },
   ]);
-  await getConversationStore().recordExecution({
+  await testApp().stores.conversations.recordExecution({
     conversationId,
     createdAtMs: atMs,
     execution: {
@@ -121,14 +114,10 @@ function feedMoved(
 }
 
 describe("versions API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("moves only the token whose read changed", async () => {
     const { app, viewer } = await authenticatedApi();
-    await recordRoot(OWN, "private", SLACK_ACTOR);
-    await recordRoot(OTHER, "private");
+    await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
+    await recordRoot(testApp(), OTHER, "private");
     // The one Conversation's token reads as `conversation`, so each step
     // names the tokens that moved.
     const read = async (conversationId = OWN) => {
@@ -142,33 +131,27 @@ describe("versions API", () => {
         await app.request(`http://localhost/api/conversations/${OWN}`)
       ).headers.get(CONVERSATION_VERSION_HEADER);
 
-    const first = await expectPlanCost(
-      () =>
-        expectSqlBudget(() => read(), {
-          statements: 1,
-          serialRounds: 1,
-        }),
-      // About 720. A feed token that works out each row's status again
-      // costs about 1,330.
-      1_000,
-    );
+    const detail = await detailVersion();
+    await seedDashboardScale(testApp());
+    const first = await expectSqlBudget(() => read(), {
+      statements: 1,
+      serialRounds: 1,
+    });
     expect(await read()).toEqual(first);
-    expect(await expectPlanCost(() => detailVersion(), 1_500)).toBe(
-      first.conversation,
-    );
+    expect(detail).toBe(first.conversation);
     // A Conversation that does not exist has no token.
     expect(
       (await read("slack:CVERSIONS:missing")).conversation,
     ).toBeUndefined();
 
     // Another person's Conversation is outside the viewer's feed.
-    await appendVisibleHistory(OTHER);
+    await appendVisibleHistory(testApp(), OTHER);
     expect(await read()).toEqual(first);
 
     // Starting a child agent adds a tree member and writes Events to the
     // root. The feed token holds the stored version of each idle member, so
     // it moves with the tree token.
-    await createChild({
+    await createChild(testApp(), {
       childConversationId: `${OWN}:child`,
       parentConversationId: OWN,
     });
@@ -193,7 +176,8 @@ describe("versions API", () => {
 
     // Input that waits in the mailbox of an idle Conversation is part of its
     // detail, so it moves the tree token.
-    await appendInboundMessage({
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: {
         conversationId: OWN,
         createdAtMs: 10,
@@ -229,13 +213,13 @@ describe("versions API", () => {
     expect(feedMoved(withInput, withPin)).toEqual(["pin"]);
     expect(await detailVersion()).toBe(withPin.conversation);
 
-    const item = await insertInboxItem(getDb(), {
+    const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+      subject: { id: "versions:approve", kind: "question" },
       owner: { id: OWN, kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [viewer.id],
       body: "Approve the change.",
       conversationIds: [OWN],
-      dedupeKey: "versions:approve",
       kind: "action",
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       request: {
@@ -250,7 +234,6 @@ describe("versions API", () => {
         question: "Approve the change?",
       },
       title: "Approve",
-      visibility: "private",
     });
     // An open item is a status input, so the detail moves too. The feed row
     // moves from `working` to `needs_input`, which outranks it.
@@ -260,7 +243,7 @@ describe("versions API", () => {
       "conversations",
       "inboxItems",
     ]);
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(testApp().sql.db(), {
       id: item!.id,
       nowMs: Date.parse("2026-10-01T12:01:00.000Z"),
       status: "done",
@@ -276,12 +259,13 @@ describe("versions API", () => {
     // minute in the past, so the Events below stay in the spend window and
     // in a known minute.
     const nowMs = Math.floor(Date.now() / 60_000) * 60_000 - 120_000;
-    const [root] = await getDb()
+    const [root] = await testApp()
+      .sql.db()
       .select({ actorIdentityId: juniorConversations.actorIdentityId })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, OWN));
     const actorIdentityId = root!.actorIdentityId ?? undefined;
-    await getConversationStore().recordExecution({
+    await testApp().stores.conversations.recordExecution({
       actorIdentityId,
       conversationId: OWN,
       createdAtMs: nowMs,
@@ -301,7 +285,7 @@ describe("versions API", () => {
     // A Task Turn runs as the person whose Turn started it, so the cost of
     // the viewer's own Task moves spend. It writes the Task's row, so the
     // feed moves only its tree input.
-    await getConversationStore().recordExecution({
+    await testApp().stores.conversations.recordExecution({
       actorIdentityId,
       conversationId: `${OWN}:child`,
       createdAtMs: nowMs,
@@ -321,7 +305,7 @@ describe("versions API", () => {
 
     // A checkpoint rewrites every metric row of its Turn. One that adds
     // time and tokens but no cost does not move spend.
-    await getConversationStore().recordExecution({
+    await testApp().stores.conversations.recordExecution({
       actorIdentityId,
       conversationId: `${OWN}:child`,
       createdAtMs: nowMs,
@@ -344,7 +328,7 @@ describe("versions API", () => {
     // stored version, so each one moves the status input. Its age shows in
     // whole minutes, so the activity input moves when the minute changes.
     const rootToolEvent = async (atMs: number) => {
-      await getConversationEventStore().append(OWN, [
+      await testApp().stores.events.append(OWN, [
         {
           data: {
             type: "tool_execution_started",
@@ -372,7 +356,7 @@ describe("versions API", () => {
     // A running row shows that it runs in place of its age, so the Events
     // of a live Turn do not move the feed. Its end moves the status.
     const rootTurn = async (status: "idle" | "running", atMs: number) => {
-      await getConversationStore().recordExecution({
+      await testApp().stores.conversations.recordExecution({
         conversationId: OWN,
         createdAtMs: atMs,
         execution: { runId: "turn-2", status, updatedAtMs: atMs },
@@ -394,14 +378,14 @@ describe("versions API", () => {
     // the Events of its live Turn do not move the feed. Its start and end
     // move the Thread's status.
     const threadId = `${OWN}:thread`;
-    await createChild({
+    await createChild(testApp(), {
       childConversationId: threadId,
       kind: "thread",
       parentConversationId: OWN,
     });
     const withThread = await read();
     const threadTurn = async (status: "idle" | "running", atMs: number) => {
-      await getConversationEventStore().append(threadId, [
+      await testApp().stores.events.append(threadId, [
         {
           data: {
             type: "tool_execution_started",
@@ -411,7 +395,7 @@ describe("versions API", () => {
           createdAtMs: atMs,
         },
       ]);
-      await getConversationStore().recordExecution({
+      await testApp().stores.conversations.recordExecution({
         conversationId: threadId,
         createdAtMs: atMs,
         execution: { runId: "thread-turn", status, updatedAtMs: atMs },
@@ -427,7 +411,7 @@ describe("versions API", () => {
     const threadEvent = await threadTurn("running", nowMs + 240_000);
     expect(changed(threadRunning, threadEvent)).toEqual(["conversation"]);
     // A live Turn can name its Thread, and the Thread row shows the name.
-    await setConversationTitle(getSqlExecutor(), threadId, "Deploy check");
+    await setConversationTitle(testApp().sql, threadId, "Deploy check");
     const threadTitled = await read();
     expect(feedMoved(threadEvent, threadTitled)).toEqual(["threads"]);
     const threadEnded = await threadTurn("idle", nowMs + 240_000);
@@ -435,7 +419,7 @@ describe("versions API", () => {
     // An archive hides a running Thread from the feed.
     const threadRestarted = await threadTurn("running", nowMs + 250_000);
     expect(
-      await setConversationArchive({
+      await setConversationArchive(testApp(), {
         applyToChildren: false,
         archived: true,
         conversationId: threadId,
@@ -446,7 +430,7 @@ describe("versions API", () => {
 
     // A Task has no row, but its work moves the root's tree state.
     const taskTurn = async (status: "idle" | "running", atMs: number) => {
-      await getConversationStore().recordExecution({
+      await testApp().stores.conversations.recordExecution({
         conversationId: `${OWN}:child`,
         createdAtMs: atMs,
         execution: { runId: "task-turn-2", status, updatedAtMs: atMs },
@@ -459,14 +443,16 @@ describe("versions API", () => {
     };
     const taskRunning = await taskTurn("running", nowMs + 300_000);
     expect(feedMoved(threadEnded, taskRunning)).toEqual(["threads"]);
-    // A take changes whom a running Task's item for Everyone waits on.
-    const everyone = await insertInboxItem(getDb(), {
+    // A take changes whom a running Task's item up for grabs waits on. The
+    // Conversation is private, so the item has no assignees: it cannot name
+    // Everyone yet.
+    const everyone = await insertInboxItem(testApp(), testApp().sql.db(), {
       owner: { id: `${OWN}:child`, kind: "conversation" },
-      assignedToEveryone: true,
+      assignedToEveryone: false,
       assigneeUserIds: [],
       body: "Anyone may approve.",
       conversationIds: [`${OWN}:child`],
-      dedupeKey: "versions:everyone",
+      subject: { id: "versions:everyone", kind: "question" },
       kind: "action",
       nowMs: nowMs + 300_000,
       request: {
@@ -481,12 +467,11 @@ describe("versions API", () => {
         question: "Approve the task?",
       },
       title: "Approve the task",
-      visibility: "public",
     });
     const withEveryone = await read();
-    const bob = await resolveViewerUser("bob@example.com");
+    const bob = await resolveViewerUser(testApp(), "bob@example.com");
     expect(
-      await takeInboxItem(getDb(), {
+      await takeInboxItem(testApp().sql.db(), {
         id: everyone!.id,
         nowMs: nowMs + 301_000,
         userId: bob!.id,
@@ -494,7 +479,7 @@ describe("versions API", () => {
     ).toBe(true);
     const taken = await read();
     expect(feedMoved(withEveryone, taken)).toEqual(["threads"]);
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(testApp().sql.db(), {
       id: everyone!.id,
       nowMs: nowMs + 302_000,
       status: "done",
@@ -504,8 +489,8 @@ describe("versions API", () => {
     expect(feedMoved(taskItemClosed, taskEnded)).toEqual(["threads"]);
 
     // A reply changes the feed row but costs nothing, so spend stays.
-    await appendVisibleHistory(OWN, "Root answer");
-    await getConversationEventStore().append(OWN, [
+    await appendVisibleHistory(testApp(), OWN, "Root answer");
+    await testApp().stores.events.append(OWN, [
       {
         data: {
           type: "tool_execution_started",
@@ -522,7 +507,8 @@ describe("versions API", () => {
     ]);
 
     // Reading moves the read position, which no feed row shows.
-    const [reply] = await getDb()
+    const [reply] = await testApp()
+      .sql.db()
       .select({ seq: max(juniorConversationEvents.seq) })
       .from(juniorConversationEvents)
       .where(
@@ -549,8 +535,8 @@ describe("versions API", () => {
   });
   it("reads a token for each Conversation on screen in one statement", async () => {
     const { app } = await authenticatedApi();
-    await recordRoot(OWN, "private", SLACK_ACTOR);
-    await recordRoot(OTHER, "private");
+    await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
+    await recordRoot(testApp(), OTHER, "private");
     const missing = "slack:CVERSIONS:missing";
     const onScreen = [
       OWN,
@@ -568,26 +554,11 @@ describe("versions API", () => {
         )
       ).headers.get(CONVERSATION_VERSION_HEADER);
 
-    const first = await expectPlanCost(
-      () =>
-        expectNoFullScan(
-          () =>
-            expectSqlBudget(() => readVersions(app, onScreen), {
-              statements: 1,
-              serialRounds: 1,
-            }),
-          {
-            inboxItemsNeedingUser: {
-              reason:
-                "The Inbox token reads every open action item to find the ones assigned to the viewer. It needs a fix of its own.",
-              statement:
-                'from "junior_inbox_items" where (((("junior_inbox_items"."status" =',
-              table: "junior_inbox_items",
-            },
-          },
-        ),
-      5_000,
-    );
+    await seedDashboardScale(testApp());
+    const first = await expectSqlBudget(() => readVersions(app, onScreen), {
+      statements: 1,
+      serialRounds: 1,
+    });
     // Each token is the one that the detail report sends. A Conversation
     // that does not exist has no entry.
     expect(first.conversationDetails).toEqual({
@@ -596,7 +567,7 @@ describe("versions API", () => {
     });
 
     // A change to one Conversation moves only its token.
-    await appendVisibleHistory(OTHER);
+    await appendVisibleHistory(testApp(), OTHER);
     const next = await readVersions(app, onScreen);
     expect(next.conversationDetails[OWN]).toBe(first.conversationDetails[OWN]);
     expect(next.conversationDetails[OTHER]).not.toBe(

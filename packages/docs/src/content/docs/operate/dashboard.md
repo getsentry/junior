@@ -35,13 +35,15 @@ also gates who can use Junior in Slack:
 import { createApp } from "@sentry/junior";
 import { plugins } from "./plugins";
 
-export default await createApp({
+const { app } = await createApp({
   allowedDomains: ["example.com"],
   dashboard: {
     trustedOrigins: ["https://<your-domain>"],
   },
   plugins,
 });
+
+export default app;
 ```
 
 Point the Junior Nitro module at the same dashboard policy and plugin module:
@@ -179,12 +181,15 @@ Dashboard callbacks use `dashboard.baseURL`, `JUNIOR_BASE_URL`, Vercel URL envs,
 The dashboard can send push notifications through Web Push. When Junior
 replies in a dashboard Conversation, the person who started it gets a notice
 in the Inbox and a notification on each device that they turned on. The notice
-holds the latest reply and closes when they read it. When Junior asks a person
-a question in the Inbox, each assigned person gets one notification for it. A
-question for everyone and other notices do not send one. After a question or
-a reply notice closes, the next notification removes it from the device. A
-Conversation in a Slack thread does not send these notifications or add a
-reply notice. Slack notifies people there.
+holds the latest reply and closes when they read it, or when they answer or
+dismiss an Inbox item of that Conversation. A reply adds no notice when an
+open question or request in that Conversation already waits on them, or when
+a provider Event, such as a pull request review, started the work. When
+Junior asks a person a question in the Inbox, each assigned person gets one
+notification for it. A question for everyone and other notices do not send
+one. After a question or a reply notice closes, the next notification removes
+it from the device. A Conversation in a Slack thread does not send these
+notifications or add a reply notice. Slack notifies people there.
 
 1. Create one VAPID key pair for the deployment:
 

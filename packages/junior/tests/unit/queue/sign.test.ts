@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { signQueueMessage, verifyQueueMessage } from "@/chat/queue/sign";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
 
-const originalJuniorSecret = process.env["JUNIOR_SECRET"];
+const testApp = useAppContext();
+
 const schema = z.object({ id: z.string().min(1) }).strict();
 const config = {
   context: "test.queue.v1",
@@ -13,34 +16,61 @@ const config = {
 };
 
 afterEach(() => {
-  if (originalJuniorSecret === undefined) {
-    delete process.env["JUNIOR_SECRET"];
-  } else {
-    process.env["JUNIOR_SECRET"] = originalJuniorSecret;
-  }
+  vi.unstubAllEnvs();
 });
 
 describe("queue sign", () => {
   it("signs valid messages and rejects changed, expired, or malformed messages", () => {
-    process.env["JUNIOR_SECRET"] = "test-secret";
-    const signed = signQueueMessage(config, { id: "job-1" }, 1_000);
+    const configured = useConfig(testApp(), {
+      secrets: { juniorSecret: "test-secret" },
+    });
+    const signed = signQueueMessage(
+      configured.config.secrets.juniorSecret,
+      config,
+      { id: "job-1" },
+      1_000,
+    );
 
-    expect(verifyQueueMessage(config, signed, 1_050)).toEqual({
+    expect(
+      verifyQueueMessage(
+        configured.config.secrets.juniorSecret,
+        config,
+        signed,
+        1_050,
+      ),
+    ).toEqual({
       status: "verified",
       message: { id: "job-1" },
     });
     expect(
-      verifyQueueMessage(config, { ...signed, id: "job-2" }, 1_050),
+      verifyQueueMessage(
+        configured.config.secrets.juniorSecret,
+        config,
+        { ...signed, id: "job-2" },
+        1_050,
+      ),
     ).toEqual({
       status: "rejected",
       reason: "signature_mismatch",
     });
-    expect(verifyQueueMessage(config, signed, 1_101)).toEqual({
+    expect(
+      verifyQueueMessage(
+        configured.config.secrets.juniorSecret,
+        config,
+        signed,
+        1_101,
+      ),
+    ).toEqual({
       status: "rejected",
       reason: "expired",
     });
     expect(
-      verifyQueueMessage(config, { ...signed, unexpected: true }, 1_050),
+      verifyQueueMessage(
+        configured.config.secrets.juniorSecret,
+        config,
+        { ...signed, unexpected: true },
+        1_050,
+      ),
     ).toEqual({
       status: "rejected",
       reason: "malformed",
@@ -48,15 +78,37 @@ describe("queue sign", () => {
   });
 
   it("reports unavailable verification dependencies", () => {
-    process.env["JUNIOR_SECRET"] = "test-secret";
-    const signed = signQueueMessage(config, { id: "job-1" }, 1_000);
+    let configured = useConfig(testApp(), {
+      secrets: { juniorSecret: "test-secret" },
+    });
+    const signed = signQueueMessage(
+      configured.config.secrets.juniorSecret,
+      config,
+      { id: "job-1" },
+      1_000,
+    );
 
-    expect(verifyQueueMessage(config, signed, Number.NaN)).toEqual({
+    expect(
+      verifyQueueMessage(
+        configured.config.secrets.juniorSecret,
+        config,
+        signed,
+        Number.NaN,
+      ),
+    ).toEqual({
       status: "unavailable",
       reason: "invalid_clock",
     });
-    delete process.env["JUNIOR_SECRET"];
-    expect(verifyQueueMessage(config, signed, 1_050)).toEqual({
+    vi.stubEnv("JUNIOR_SECRET", undefined);
+    configured = useConfig(configured);
+    expect(
+      verifyQueueMessage(
+        configured.config.secrets.juniorSecret,
+        config,
+        signed,
+        1_050,
+      ),
+    ).toEqual({
       status: "unavailable",
       reason: "missing_secret",
     });

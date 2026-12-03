@@ -7,13 +7,14 @@ import { createHash } from "node:crypto";
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import { isDashboardLink } from "@/chat/dashboard-link";
 import { imagePath } from "@/chat/images/ids";
-import { getStateAdapter } from "@/chat/state/adapter";
+import type { StateAdapter } from "chat";
 import { createCache } from "@/chat/state/cache";
 import { guardedFetch } from "@/net/guarded-fetch";
 import { webPageObjectCard } from "../cards";
 import type { ObjectLinkType } from "../link-types";
 import { parsePageMeta } from "./meta";
 import { oembedRequestUrl, parseOembedResponse } from "./oembed";
+import type { AppContext } from "@/app/context-types";
 
 /** The largest oEmbed response or page start that Junior reads. */
 export const MAX_WEB_PAGE_BYTES = 256 * 1024;
@@ -99,17 +100,22 @@ async function readMetaTags(
 
 // Serve the first usable image only through the Junior image route. Many
 // pages list an `http` `og:image` before an `https` one.
-function thumbnailPath(images: string[], base: string) {
+function thumbnailPath(
+  app: Pick<AppContext, "config">,
+  images: string[],
+  base: string,
+) {
   for (const image of images) {
     const url = URL.parse(image, base);
     if (url?.protocol !== "https:") continue;
     if (url.href.length > MAX_THUMBNAIL_URL_CHARS) continue;
-    return imagePath({ ref: url.href, source: "public" }, THUMBNAIL_WIDTH);
+    return imagePath(app, { ref: url.href, source: "public" }, THUMBNAIL_WIDTH);
   }
   return undefined;
 }
 
 async function loadWebPage(
+  app: Pick<AppContext, "config">,
   url: URL,
 ): Promise<{ value: ObjectAnnotation | null; ttlMs: number }> {
   const oembed = await readOembed(url);
@@ -126,7 +132,7 @@ async function loadWebPage(
       description: page.description,
       media: page.media,
       siteName: page.siteName ?? url.hostname,
-      thumbnailUrl: thumbnailPath(page.images, page.pageUrl),
+      thumbnailUrl: thumbnailPath(app, page.images, page.pageUrl),
       title: page.title,
       url: url.href,
     }),
@@ -140,15 +146,18 @@ async function loadWebPage(
  * pages get no card.
  */
 async function resolveWebPageLink(
+  app: Pick<AppContext, "config">,
+  state: StateAdapter,
   url: URL,
+  cacheOnly: boolean,
 ): Promise<ObjectAnnotation | undefined> {
-  if (isDashboardLink(url)) return undefined;
+  if (isDashboardLink(app, url)) return undefined;
   if (url.username || url.password) return undefined;
   const key = createHash("sha256").update(url.href).digest("hex");
-  const card = await createCache(getStateAdapter(), "web-pages").getOrLoad(
-    key,
-    () => loadWebPage(url),
-  );
+  const cache = createCache(state, "web-pages");
+  const card = cacheOnly
+    ? await cache.get<ObjectAnnotation | null>(key)
+    : await cache.getOrLoad(key, () => loadWebPage(app, url));
   return card ?? undefined;
 }
 
@@ -158,14 +167,15 @@ async function resolveWebPageLink(
  */
 export function webPageLinkType(): ObjectLinkType {
   return {
-    // The resolver keeps one card per URL for every viewer.
-    cacheCards: false,
+    cacheOnlyReads: true,
     // Junior fetches the page without credentials, so it is public.
     canView: async () => true,
     // Junior fetches only `https`, so a plain `http` link stays a link.
     filters: [{ scheme: "https" }],
     objectTypes: ["web_page"],
     owner: "junior",
-    resolve: (_viewer, url) => resolveWebPageLink(url),
+    // The resolver keeps one card per URL for every viewer.
+    resolve: (app, _viewer, url, _prefetched, read) =>
+      resolveWebPageLink(app, app.state, url, Boolean(read?.cacheOnly)),
   };
 }

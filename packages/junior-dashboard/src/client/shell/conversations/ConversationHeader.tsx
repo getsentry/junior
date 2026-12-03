@@ -1,15 +1,8 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
-import { Ellipsis, Info, PanelRight, Search, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Archive, Ellipsis, Info, PanelRight, Search, X } from "lucide-react";
 import type { ConversationAgentTreeNode } from "@sentry/junior/api/schema";
 
+import { ActionSheet } from "../../components/BottomSheet";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../styles";
 import {
@@ -30,6 +23,7 @@ import {
   type ConversationTitleEdit,
 } from "../../conversations/EditableConversationTitle";
 import { ChildAgentTags } from "../../conversations/ChildAgentTags";
+import { ContextTag } from "../../conversations/ConversationContextTags";
 import { ConversationBreadcrumb } from "../../conversations/ConversationBreadcrumb";
 import { useMenuSheet } from "../../conversations/useMenuSheet";
 import {
@@ -46,50 +40,10 @@ import { MOBILE_LAYOUT_QUERY } from "../../layoutMedia";
 import { isPlatformShortcut, platformShortcut } from "../../keyboard";
 import { useZenMode } from "../../components/layout/PaneNav";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";
-import { LeadHeader } from "../../lead/LeadHeader";
 
 const DETAILS_TOGGLE_SHORTCUT = platformShortcut("b", { alt: true });
 
 const NO_ANCHOR = { current: null };
-
-// The sheet opens only after a tap on a phone, so the drawer loads with the
-// first open instead of with the page.
-const ConversationMenuSheet = lazy(() =>
-  import("../../conversations/ConversationMenuSheet").then((module) => ({
-    default: module.ConversationMenuSheet,
-  })),
-);
-
-/**
- * Head a Conversation page: its Space's header on a Lead, an empty bar until
- * the page knows which it is, else the Conversation's own header.
- */
-export function ConversationHeader(
-  props: ComponentProps<typeof ConversationTitleHeader> & {
-    /** Undefined until the page knows whether it shows a Lead. */
-    lead: boolean | undefined;
-    /** The Conversation's Space, which a Lead's header shows. */
-    spaceId?: string | undefined;
-  },
-) {
-  if (props.lead)
-    return (
-      <LeadHeader
-        detailsOpen={props.detailsOpen}
-        onDetailsClick={props.onDetailsClick}
-        sidebarToggle={props.sidebarToggle}
-        spaceId={props.spaceId}
-      />
-    );
-  if (props.lead === undefined)
-    return (
-      <div
-        aria-hidden="true"
-        className="hidden h-13 border-b border-dashboard-border md:block"
-      />
-    );
-  return <ConversationTitleHeader {...props} />;
-}
 
 /**
  * Keep the header to one row: the title and the controls people use most.
@@ -97,9 +51,10 @@ export function ConversationHeader(
  * A phone gets its own layout: the title and one menu button in the app
  * bar, and the menu as a bottom sheet.
  */
-function ConversationTitleHeader(props: {
+export function ConversationHeader(props: {
   /** Agent tree of a child Conversation. Root Conversations omit it. */
   agentTree?: readonly ConversationAgentTreeNode[] | undefined;
+  archived?: boolean | undefined;
   /** The reader closed details. A resize can also close them. */
   detailsClosedByReader?: boolean | undefined;
   detailsOpen: boolean;
@@ -108,6 +63,8 @@ function ConversationTitleHeader(props: {
   onDetailsClick(): void;
   /** Links to the fork source and to forks of this conversation. */
   forks?: ReactNode;
+  /** The Conversation's icon, right before the title. */
+  icon?: ReactNode;
   menu: ConversationMenu;
   /**
    * The Conversation is not created yet. Its actions stay inert until it
@@ -124,10 +81,8 @@ function ConversationTitleHeader(props: {
   sidebarToggle?: ReactNode | undefined;
   /** A link to the Conversation's Space, after the title. */
   space?: ReactNode;
-  /** The tree state or pin icon, before the title. */
+  /** The status indicator, before the title. */
   state?: ReactNode;
-  /** Status pill of a child Conversation, after its title. */
-  status?: ReactNode;
   title: string;
   view: TranscriptViewMode;
 }) {
@@ -312,6 +267,13 @@ function ConversationTitleHeader(props: {
     );
 
   const childAgentTags = <ChildAgentTags node={props.agentTree?.at(-1)} />;
+  const archivedTag = props.archived ? (
+    <ContextTag
+      className="shrink-0"
+      icon={<Archive aria-hidden="true" className="size-3 shrink-0" />}
+      label="Archived"
+    />
+  ) : null;
 
   const showMobileHeader =
     searchOpenVisible ||
@@ -333,6 +295,7 @@ function ConversationTitleHeader(props: {
     <>
       <MobileHeaderTitlePortal>
         {props.state}
+        {props.icon}
         {props.view === "raw" && !rename?.editing ? (
           // Back leads to the conversation here, so the title is plain text.
           <h1 className="m-0 flex min-w-0 flex-1 items-center gap-1.5">
@@ -370,6 +333,7 @@ function ConversationTitleHeader(props: {
             )}
           </h1>
         )}
+        {archivedTag}
       </MobileHeaderTitlePortal>
       <MobileHeaderActionsPortal>
         <Button
@@ -385,13 +349,11 @@ function ConversationTitleHeader(props: {
           <Ellipsis aria-hidden="true" size={20} strokeWidth={2} />
         </Button>
         {sheet.open ? (
-          <Suspense fallback={null}>
-            <ConversationMenuSheet
-              groups={sheetGroups}
-              onClose={sheet.close}
-              title={props.title}
-            />
-          </Suspense>
+          <ActionSheet
+            groups={sheetGroups}
+            onClose={sheet.close}
+            title={props.title}
+          />
         ) : null}
       </MobileHeaderActionsPortal>
       {/* Desktop: above the event log's sticky toolbar, so the `⋯` menu
@@ -418,12 +380,13 @@ function ConversationTitleHeader(props: {
               <div className="shrink-0 empty:hidden">{props.sidebarToggle}</div>
             ) : null}
             {props.state}
+            {props.icon}
             {props.agentTree ? (
               <ConversationBreadcrumb current={title} nodes={props.agentTree} />
             ) : (
               title
             )}
-            {props.status}
+            {archivedTag}
             {childAgentTags}
             {props.space}
             {props.privacy ? (
@@ -481,7 +444,6 @@ function ConversationTitleHeader(props: {
           <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-2 md:hidden">
             <ConversationBreadcrumb nodes={props.agentTree} />
             <div className="flex shrink-0 items-center gap-1.5">
-              {props.status}
               {childAgentTags}
             </div>
           </div>

@@ -5,6 +5,9 @@ import {
   normalizeShortTitle,
   resolveTaskTitle,
 } from "@/chat/services/short-title";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("normalizeShortTitle", () => {
   it("collapses whitespace and caps length", () => {
@@ -30,16 +33,20 @@ describe("fallbackShortTitle", () => {
 describe("generateShortTitle", () => {
   it("returns a normalized model title for task instructions", async () => {
     const completeText = vi.fn(
-      async (params: { messages: Array<{ content: string }> }) => {
+      async (
+        _app: unknown,
+        params: { messages: Array<{ content: string }> },
+      ) => {
         expect(params.messages[0]?.content).toContain("Task instruction:");
         return { text: "  Weekly project summary.  " };
       },
     );
 
     await expect(
-      generateShortTitle({
+      generateShortTitle(testApp(), {
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
         kind: "task",
         sourceText: "Send the weekly project summary every Monday",
       }),
@@ -51,15 +58,16 @@ describe("generateShortTitle", () => {
   it("propagates cancellation instead of treating it as a title fallback", async () => {
     const controller = new AbortController();
     const reason = new Error("turn stopped");
-    const completeText = vi.fn(async ({ signal }) => {
+    const completeText = vi.fn(async (_app: unknown, { signal }) => {
       expect(signal).toBe(controller.signal);
       controller.abort(reason);
       throw reason;
     });
     await expect(
-      resolveTaskTitle({
+      resolveTaskTitle(testApp(), {
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
         instruction: "Post a digest",
         signal: controller.signal,
       }),
@@ -72,9 +80,10 @@ describe("generateShortTitle", () => {
     });
 
     await expect(
-      generateShortTitle({
+      generateShortTitle(testApp(), {
         completeText: completeText,
         cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
         kind: "conversation",
         sourceText: "Help me debug this incident",
       }),
@@ -89,9 +98,10 @@ describe("resolveTaskTitle", () => {
     }));
 
     await expect(
-      resolveTaskTitle({
+      resolveTaskTitle(testApp(), {
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
         instruction: "Send the weekly project summary",
         title: "  Weekly ops digest  ",
       }),
@@ -105,9 +115,10 @@ describe("resolveTaskTitle", () => {
     }));
 
     await expect(
-      resolveTaskTitle({
+      resolveTaskTitle(testApp(), {
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
         instruction: "Send the weekly project summary",
       }),
     ).resolves.toBe("Weekly project summary");

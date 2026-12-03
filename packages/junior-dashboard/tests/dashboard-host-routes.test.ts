@@ -1,7 +1,15 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { createApp, defineJuniorPlugins } from "@sentry/junior";
+import type { AppContext } from "@/app/context";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { defineJuniorPlugins } from "@sentry/junior";
 import { createDashboardApp } from "../src/app";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { createTestApp } from "../../junior/tests/fixtures/test-app";
+
+let appContext: AppContext;
+beforeEach(() => {
+  appContext = createTestAppContext();
+});
 
 function concreteRoutePath(path: string): string | undefined {
   if (path === "*" || path === "/*") {
@@ -17,6 +25,7 @@ afterEach(() => {
 
 it("forwards every dashboard route through the Junior app", async () => {
   const registeredDashboard = createDashboardApp({
+    app: appContext,
     agentName: "Junior",
     authRequired: false,
   });
@@ -46,7 +55,7 @@ it("forwards every dashboard route through the Junior app", async () => {
     plugins: undefined,
   }));
   mockBuiltSystemPrompts();
-  const app = await createApp();
+  const { app } = await createTestApp();
 
   for (const route of registeredRoutes) {
     const response = await app.fetch(

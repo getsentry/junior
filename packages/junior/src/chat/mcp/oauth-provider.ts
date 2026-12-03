@@ -1,4 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import type {
+  AuthorizationServerMetadata,
   OAuthClientInformationMixed,
   OAuthClientMetadata,
   OAuthTokens,
@@ -20,12 +22,14 @@ import {
   type McpAuthSessionState,
 } from "./auth-store";
 import type { McpLoginOwner } from "./token-refresh";
-import { botConfig } from "@/chat/config";
 
 /** The client metadata that Junior registers for one MCP OAuth callback. */
-export function createClientMetadata(callbackUrl: string): OAuthClientMetadata {
+export function createClientMetadata(
+  app: Pick<AppContext, "config">,
+  callbackUrl: string,
+): OAuthClientMetadata {
   return {
-    client_name: `${botConfig.userName} MCP Client`,
+    client_name: `${app.config.bot.userName} MCP Client`,
     redirect_uris: [callbackUrl],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
@@ -57,12 +61,15 @@ function requireEnv(name: string): string {
  * Return the OAuth client of one person's MCP login: the pre-registered
  * client, or the client that Junior registered for this callback.
  */
-export async function readMcpClientInformation(input: {
-  callbackUrl: string;
-  oauthClient: PluginMcpOAuthClientConfig | undefined;
-  provider: string;
-  userId: string;
-}): Promise<OAuthClientInformationMixed | undefined> {
+export async function readMcpClientInformation(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  input: {
+    callbackUrl: string;
+    oauthClient: PluginMcpOAuthClientConfig | undefined;
+    provider: string;
+    userId: string;
+  },
+): Promise<OAuthClientInformationMixed | undefined> {
   if (input.oauthClient) {
     return {
       client_id: requireEnv(input.oauthClient.clientIdEnv),
@@ -70,6 +77,7 @@ export async function readMcpClientInformation(input: {
     };
   }
   const credentials = await getMcpStoredOAuthCredentials(
+    app,
     input.userId,
     input.provider,
   );
@@ -100,8 +108,12 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     | (<T>(mutation: () => Promise<T>) => Promise<T>)
     | undefined;
   private readonly oauthClient: PluginMcpOAuthClientConfig | undefined;
+  private readonly metadataDocumentUrl: string | undefined;
+  private authorizationServerMetadata: AuthorizationServerMetadata | undefined;
+  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
 
   constructor(
+    app: Pick<AppContext, "config" | "sql" | "state">,
     authSessionId: string,
     callbackUrl: string,
     sessionContext?: Omit<
@@ -115,13 +127,34 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     >,
     runCredentialMutation?: <T>(mutation: () => Promise<T>) => Promise<T>,
     oauthClient?: PluginMcpOAuthClientConfig,
+    metadataDocumentUrl?: string,
   ) {
+    this.app = app;
     this.authSessionId = authSessionId;
     this.callbackUrl = callbackUrl;
     this.sessionContext = sessionContext;
     this.runCredentialMutation = runCredentialMutation;
     this.oauthClient = oauthClient;
-    this.clientMetadata = createClientMetadata(callbackUrl);
+    this.metadataDocumentUrl = metadataDocumentUrl;
+    this.clientMetadata = createClientMetadata(app, callbackUrl);
+  }
+
+  /**
+   * Junior's Client ID Metadata Document, for an authorization server that
+   * cannot register clients. A server that can keeps dynamic registration,
+   * so providers that work today keep their client. The SDK reads this
+   * after it saves or restores discovery state, and uses it only when the
+   * server supports metadata documents.
+   */
+  get clientMetadataUrl(): string | undefined {
+    if (
+      this.oauthClient ||
+      this.authorizationServerMetadata?.registration_endpoint ||
+      !this.metadataDocumentUrl?.startsWith("https://")
+    ) {
+      return undefined;
+    }
+    return this.metadataDocumentUrl;
   }
 
   get redirectUrl(): string {
@@ -134,7 +167,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
 
   async clientInformation(): Promise<OAuthClientInformationMixed | undefined> {
     const session = await this.getCredentialContext();
-    return await readMcpClientInformation({
+    return await readMcpClientInformation(this.app, {
       callbackUrl: this.callbackUrl,
       oauthClient: this.oauthClient,
       provider: session.provider,
@@ -149,19 +182,26 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       const session = await this.getCredentialContext();
       const credentials =
         (await getMcpStoredOAuthCredentials(
+          this.app,
           session.userId,
           session.provider,
         )) ?? {};
-      await putMcpStoredOAuthCredentials(session.userId, session.provider, {
-        ...credentials,
-        clientInformation,
-      });
+      await putMcpStoredOAuthCredentials(
+        this.app,
+        session.userId,
+        session.provider,
+        {
+          ...credentials,
+          clientInformation,
+        },
+      );
     });
   }
 
   async tokens(): Promise<OAuthTokens | undefined> {
     const session = await this.getCredentialContext();
     const credentials = await getMcpStoredOAuthCredentials(
+      this.app,
       session.userId,
       session.provider,
     );
@@ -173,13 +213,19 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       const session = await this.getCredentialContext();
       const credentials =
         (await getMcpStoredOAuthCredentials(
+          this.app,
           session.userId,
           session.provider,
         )) ?? {};
-      await putMcpStoredOAuthCredentials(session.userId, session.provider, {
-        ...credentials,
-        tokens,
-      });
+      await putMcpStoredOAuthCredentials(
+        this.app,
+        session.userId,
+        session.provider,
+        {
+          ...credentials,
+          tokens,
+        },
+      );
     });
   }
 
@@ -194,7 +240,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     )) {
       authorizationUrl.searchParams.set(key, value);
     }
-    const existing = await getMcpAuthSession(this.authSessionId);
+    const existing = await getMcpAuthSession(this.app, this.authSessionId);
     if (
       existing?.authorizationUrl &&
       existing.authorizationUrl !== authorizationUrl.toString()
@@ -207,7 +253,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   }
 
   async saveCodeVerifier(codeVerifier: string): Promise<void> {
-    const existing = await getMcpAuthSession(this.authSessionId);
+    const existing = await getMcpAuthSession(this.app, this.authSessionId);
     if (existing?.codeVerifier && existing.codeVerifier !== codeVerifier) {
       throw new Error("MCP OAuth authorization attempt is already initialized");
     }
@@ -223,26 +269,36 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   }
 
   async saveDiscoveryState(state: OAuthDiscoveryState): Promise<void> {
+    this.authorizationServerMetadata = state.authorizationServerMetadata;
     await this.mutateCredentials(async () => {
       const session = await this.getCredentialContext();
       const credentials =
         (await getMcpStoredOAuthCredentials(
+          this.app,
           session.userId,
           session.provider,
         )) ?? {};
-      await putMcpStoredOAuthCredentials(session.userId, session.provider, {
-        ...credentials,
-        discoveryState: state,
-      });
+      await putMcpStoredOAuthCredentials(
+        this.app,
+        session.userId,
+        session.provider,
+        {
+          ...credentials,
+          discoveryState: state,
+        },
+      );
     });
   }
 
   async discoveryState(): Promise<OAuthDiscoveryState | undefined> {
     const session = await this.getCredentialContext();
     const credentials = await getMcpStoredOAuthCredentials(
+      this.app,
       session.userId,
       session.provider,
     );
+    this.authorizationServerMetadata =
+      credentials?.discoveryState?.authorizationServerMetadata;
     return credentials?.discoveryState;
   }
 
@@ -253,27 +309,33 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       const session = await this.getCredentialContext();
       const credentials =
         (await getMcpStoredOAuthCredentials(
+          this.app,
           session.userId,
           session.provider,
         )) ?? {};
 
-      await putMcpStoredOAuthCredentials(session.userId, session.provider, {
-        ...(scope === "tokens" || scope === "all"
-          ? undefined
-          : credentials.tokens
-            ? { tokens: credentials.tokens }
-            : {}),
-        ...(scope === "client" || scope === "all"
-          ? undefined
-          : credentials.clientInformation
-            ? { clientInformation: credentials.clientInformation }
-            : {}),
-        ...(scope === "discovery" || scope === "all"
-          ? undefined
-          : credentials.discoveryState
-            ? { discoveryState: credentials.discoveryState }
-            : {}),
-      });
+      await putMcpStoredOAuthCredentials(
+        this.app,
+        session.userId,
+        session.provider,
+        {
+          ...(scope === "tokens" || scope === "all"
+            ? undefined
+            : credentials.tokens
+              ? { tokens: credentials.tokens }
+              : {}),
+          ...(scope === "client" || scope === "all"
+            ? undefined
+            : credentials.clientInformation
+              ? { clientInformation: credentials.clientInformation }
+              : {}),
+          ...(scope === "discovery" || scope === "all"
+            ? undefined
+            : credentials.discoveryState
+              ? { discoveryState: credentials.discoveryState }
+              : {}),
+        },
+      );
     });
   }
 
@@ -285,18 +347,31 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
 
   async getMcpServerSessionId(): Promise<string | undefined> {
     const session = await this.getCredentialContext();
-    return await getMcpServerSessionId(session.userId, session.provider);
+    return await getMcpServerSessionId(
+      this.app,
+      session.userId,
+      session.provider,
+    );
   }
 
   async saveMcpServerSessionId(sessionId: string | undefined): Promise<void> {
     await this.mutateCredentials(async () => {
       const session = await this.getCredentialContext();
       if (!sessionId) {
-        await deleteMcpServerSessionId(session.userId, session.provider);
+        await deleteMcpServerSessionId(
+          this.app,
+          session.userId,
+          session.provider,
+        );
         return;
       }
 
-      await putMcpServerSessionId(session.userId, session.provider, sessionId);
+      await putMcpServerSessionId(
+        this.app,
+        session.userId,
+        session.provider,
+        sessionId,
+      );
     });
   }
 
@@ -312,9 +387,9 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   }
 
   private async ensureSession(patch: Partial<McpAuthSessionState>) {
-    const existing = await getMcpAuthSession(this.authSessionId);
+    const existing = await getMcpAuthSession(this.app, this.authSessionId);
     if (existing) {
-      return await patchMcpAuthSession(this.authSessionId, patch);
+      return await patchMcpAuthSession(this.app, this.authSessionId, patch);
     }
     if (!this.sessionContext) {
       throw new Error(`Unknown MCP auth session: ${this.authSessionId}`);
@@ -329,12 +404,12 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       createdAtMs: now,
       updatedAtMs: now,
     };
-    await putMcpAuthSession(nextSession);
+    await putMcpAuthSession(this.app, nextSession);
     return nextSession;
   }
 
   private async requireSession() {
-    const session = await getMcpAuthSession(this.authSessionId);
+    const session = await getMcpAuthSession(this.app, this.authSessionId);
     if (!session) {
       throw new Error(`Unknown MCP auth session: ${this.authSessionId}`);
     }

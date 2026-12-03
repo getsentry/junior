@@ -1,9 +1,11 @@
-import type {
-  AutomationListItem,
-  InboxItemPayload,
+import {
+  inboxItemQuestion,
+  type AutomationListItem,
+  type InboxItemPayload,
 } from "@sentry/junior/api/schema";
 import { parsePath } from "react-router";
 
+import { codeChangeAsk } from "./codeChangeHead";
 import {
   type InboxBundle,
   inboxBundles,
@@ -71,14 +73,21 @@ export function inboxViewPath(
   return search ? `/inbox?${search}` : "/inbox";
 }
 
-/** An ask or notice about a code change, such as a GitHub pull request. */
+/**
+ * A plugin's own ask or notice about a code change, such as a GitHub pull
+ * request. A plugin subject kind has the plugin's name and a colon. An
+ * agent's question or notice that cites one is not one.
+ */
 export function isCodeChangeItem(item: InboxItemPayload): boolean {
-  return item.subject?.objectType === "code_change";
+  return (
+    item.subject?.objectType === "code_change" &&
+    item.subject.kind.includes(":")
+  );
 }
 
 /** A question or approval that Junior asks with a form. */
 export function isDecisionItem(item: InboxItemPayload): boolean {
-  return Boolean(item.request);
+  return Boolean(inboxItemQuestion(item.request));
 }
 
 /** An item that shows a To-do for the viewer. */
@@ -236,9 +245,8 @@ export function doneSections(
 }
 
 /**
- * The state that a pull request ask names before ` · `, as plugin titles
- * such as `Review requested · #91` do. Other pull request items share one
- * group.
+ * The ask on a pull request, such as `Review requested`, as its plugin
+ * stores it. Other pull request items share one group.
  */
 const PULL_REQUEST_STATES = ["Review requested", "Ready to merge"] as const;
 
@@ -246,36 +254,31 @@ function pullRequestState(
   item: InboxItemPayload,
 ): (typeof PULL_REQUEST_STATES)[number] | "Other" {
   if (!isCodeChangeItem(item)) return "Other";
-  const state = item.title.split(" · ")[0];
+  const state = codeChangeAsk(item);
   return PULL_REQUEST_STATES.find((known) => known === state) ?? "Other";
 }
 
 // The GitHub plugin's text for each state names the pull request by its
-// number only (`junior-github` `showAction`). Under a head that shows the
-// state and the number, it says nothing new. Text that says more, such as
-// "#91 has new commits since you requested changes.", stays.
+// number only (`junior-github` `showAction`). The number is always the
+// item's own pull request, which the head already names. Text that says
+// more, such as "#91 has new commits since you requested changes.", stays.
 const PULL_REQUEST_STATE_TEXT: Record<
   (typeof PULL_REQUEST_STATES)[number],
-  (number: string) => string
+  RegExp
 > = {
-  "Ready to merge": (number) =>
-    `${number} is approved, and GitHub says that it can merge.`,
-  "Review requested": (number) => `GitHub asks you to review ${number}.`,
+  "Ready to merge": /^#\d+ is approved, and GitHub says that it can merge\.$/,
+  "Review requested": /^GitHub asks you to review #\d+\.$/,
 };
 
 /**
  * Whether an item's text only says what its row's head shows: the pull
- * request state and number of its title, as in "GitHub asks you to review
- * #91." under "Review requested · #91". `text` leaves out the subject URL.
+ * request state and number, as in "GitHub asks you to review #91." under
+ * "Review requested · getsentry/junior#91 Fix the thing". `text` leaves
+ * out the subject URL.
  */
 export function textRepeatsHead(item: InboxItemPayload, text: string): boolean {
   const state = pullRequestState(item);
-  if (state === "Other") return false;
-  const number = item.title.slice(item.title.indexOf(" · ") + 3);
-  return (
-    /^#\d+$/.test(number) &&
-    text.trim() === PULL_REQUEST_STATE_TEXT[state](number)
-  );
+  return state !== "Other" && PULL_REQUEST_STATE_TEXT[state].test(text.trim());
 }
 
 /**
@@ -287,7 +290,7 @@ export function inboxItemKind(item: InboxItemPayload): string {
   if (item.status !== "open") return inboxItemStatusLabel(item);
   if (item.todoId !== undefined) return "To do for you";
   if (item.kind === "notice") return "FYI";
-  if (item.request) return "Question";
+  if (inboxItemQuestion(item.request)) return "Question";
   const state = pullRequestState(item);
   return state === "Other" ? "Approval" : state;
 }
@@ -317,7 +320,7 @@ function byConversation(
       // back to one.
       label:
         titleOf(group[0]!.conversationId) ??
-        group[0]!.newest.subject?.title ??
+        group[0]!.newest.subject.object?.title ??
         "Untitled",
       rows: group,
     }));
@@ -383,10 +386,11 @@ export function fyiCount(count: number): string {
  * end.
  */
 export function itemRowSubtitle(
-  item: Pick<InboxItemPayload, "subject" | "title">,
+  item: Partial<Pick<InboxItemPayload, "subject">> &
+    Pick<InboxItemPayload, "title">,
   conversationTitle: string | undefined,
 ): string | undefined {
-  const subject = item.subject?.title;
+  const subject = item.subject?.object?.title;
   const tail = subject ? / \(([^()]+)\)$/.exec(subject) : null;
   const about =
     subject && tail && item.title.includes(tail[1]!)

@@ -1,7 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import type { ListOrganizationEventsData } from "@sentry/api";
 import * as z from "zod";
 import { breakerStates, connectedState } from "@/chat/cache-warming/request";
-import { botConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 import { withLock } from "@/chat/state/locks";
 import {
@@ -83,11 +84,12 @@ type Read = () => Promise<SentryTelemetryResponse<unknown>>;
 function windowReads(
   telemetry: SentryTelemetry,
   window: CacheHealthWindow,
+  modelId: string,
   nowMs: number,
 ): Read[] {
   const { client, org, projectId } = telemetry;
   const { ms, interval } = WINDOWS[window];
-  const calls = agentCalls(botConfig.modelId);
+  const calls = agentCalls(modelId);
   const path = { organization_id_or_slug: org };
   const timeseries =
     (query: string, yAxis: string[]): Read =>
@@ -228,6 +230,7 @@ function breakerEventTotals(body: unknown): CacheHealthData["breakerEvents"] {
 // Build the report from the Sentry answers of `windowReads`.
 function healthData(
   window: CacheHealthWindow,
+  modelId: string,
   bodies: unknown[],
   nowMs: number,
 ): SentryHealth {
@@ -240,7 +243,7 @@ function healthData(
   return {
     status: "ok",
     window,
-    modelId: botConfig.modelId,
+    modelId,
     fetchedAt: new Date(nowMs).toISOString(),
     stale: false,
     buckets: [...(calls ?? [])].map(([timestamp, value]) => ({
@@ -262,11 +265,12 @@ function healthData(
 async function readWindow(
   telemetry: SentryTelemetry,
   window: CacheHealthWindow,
+  modelId: string,
   nowMs: number,
 ): Promise<SentryHealth | { status: "rate_limited" | "denied" }> {
   let stopped: SentryTelemetryResponse<unknown> | undefined;
   const answers = await mapBounded(
-    windowReads(telemetry, window, nowMs),
+    windowReads(telemetry, window, modelId, nowMs),
     async (read) => {
       // Once Sentry refuses one read, the rest would spend quota for nothing.
       if (stopped) return stopped;
@@ -281,17 +285,24 @@ async function readWindow(
     if (answer.status !== "ok") return { status: answer.status };
     bodies.push(answer.data);
   }
-  return healthData(window, bodies, nowMs);
+  return healthData(window, modelId, bodies, nowMs);
 }
 
+/** The models that warming keeps a prompt cache for. */
+export type WarmedModels = Pick<
+  BotConfig,
+  "modelId" | "refusalFallbackModelId"
+>;
+
 /** Report whether warming is paused for each provider of the warmed models. */
-export async function warmedBreakerStates() {
+export async function warmedBreakerStates(
+  app: Pick<AppContext, "config" | "state">,
+  models: WarmedModels,
+) {
   // Only the agent model and its refusal fallback are warmed.
-  return await breakerStates(await connectedState(), [
-    botConfig.modelId,
-    ...(botConfig.refusalFallbackModelId
-      ? [botConfig.refusalFallbackModelId]
-      : []),
+  return await breakerStates(await connectedState(app), [
+    models.modelId,
+    ...(models.refusalFallbackModelId ? [models.refusalFallbackModelId] : []),
   ]);
 }
 
@@ -304,11 +315,12 @@ async function refreshWindow(
   state: Awaited<ReturnType<typeof connectedState>>,
   telemetry: SentryTelemetry,
   window: CacheHealthWindow,
+  modelId: string,
   nowMs: number,
 ): Promise<SentryHealth | { status: "rate_limited" | "denied" }> {
   const cached = await state.get<SentryHealth>(cacheKey(window));
   if (cached && isFresh(cached, nowMs)) return cached;
-  const read = await readWindow(telemetry, window, nowMs);
+  const read = await readWindow(telemetry, window, modelId, nowMs);
   if (read.status === "ok") {
     await state.set(cacheKey(window), read, STALE_MS);
     return read;
@@ -327,14 +339,16 @@ async function refreshWindow(
  * state is always live.
  */
 export async function readCacheHealth(
+  app: Pick<AppContext, "config" | "state">,
   window: CacheHealthWindow,
+  models: WarmedModels,
   nowMs = Date.now(),
 ): Promise<CacheHealthReport> {
   const telemetry = sentryTelemetry();
   if ("missing" in telemetry) {
     return { status: "unconfigured", missing: telemetry.missing };
   }
-  const state = await connectedState();
+  const state = await connectedState(app);
   const cached = await state.get<SentryHealth>(cacheKey(window));
   let health: SentryHealth | { status: "rate_limited" | "denied" | "busy" };
   if (cached && isFresh(cached, nowMs)) {
@@ -343,7 +357,7 @@ export async function readCacheHealth(
     const refresh = await withLock(
       state,
       `${cacheKey(window)}:refresh`,
-      () => refreshWindow(state, telemetry, window, nowMs),
+      () => refreshWindow(state, telemetry, window, models.modelId, nowMs),
       { waitMs: REFRESH_WAIT_MS },
     );
     if (refresh.acquired) {
@@ -358,5 +372,5 @@ export async function readCacheHealth(
     }
   }
   if (health.status !== "ok") return { status: health.status };
-  return { ...health, breakers: await warmedBreakerStates() };
+  return { ...health, breakers: await warmedBreakerStates(app, models) };
 }

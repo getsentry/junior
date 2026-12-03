@@ -14,7 +14,10 @@ const MAX_FACT_CHARS = 160;
 
 const conversationStates = {
   done: "done",
+  failed: "failed",
+  idle: "idle",
   needs_input: "needs input",
+  stopped: "stopped",
   working: "working",
 } satisfies Record<ConversationSummaryReport["status"], string>;
 

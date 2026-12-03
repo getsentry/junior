@@ -1,8 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { ConversationMessageSearchFilters } from "@/chat/conversations/message-search";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationMessageSearchStore } from "@/chat/db";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { SlackTeamId } from "@/chat/slack/ids";
 import {
@@ -55,14 +55,17 @@ function parseTimestamp(
   return parsed;
 }
 
-async function resolveSearchFilters(input: {
-  after?: string | null | undefined;
-  annotation?: string | null | undefined;
-  before?: string | null | undefined;
-  channel_id?: string | null | undefined;
-  query?: string | null | undefined;
-  teamId: SlackTeamId;
-}): Promise<ConversationMessageSearchFilters> {
+async function resolveSearchFilters(
+  app: Pick<AppContext, "stores">,
+  input: {
+    after?: string | null | undefined;
+    annotation?: string | null | undefined;
+    before?: string | null | undefined;
+    channel_id?: string | null | undefined;
+    query?: string | null | undefined;
+    teamId: SlackTeamId;
+  },
+): Promise<ConversationMessageSearchFilters> {
   const query = input.query?.trim() || undefined;
   const annotation = input.annotation?.trim() || undefined;
   const afterMs = parseTimestamp("after", input.after);
@@ -70,7 +73,7 @@ async function resolveSearchFilters(input: {
   let channelId: string | undefined;
 
   if (input.channel_id != null && input.channel_id.trim() !== "") {
-    const target = await resolveSlackChannelRef({
+    const target = await resolveSlackChannelRef(app, {
       field: "channel_id",
       value: input.channel_id,
       teamId: input.teamId,
@@ -98,7 +101,7 @@ async function resolveSearchFilters(input: {
 
 export const searchConversationMessagesToolDefinition = zodToolDefinition({
   description:
-    "Search retained user and assistant messages from public Slack conversations. Filter by message text, channel, time range, or linked annotation such as a resource key. Excludes the current conversation. Not live Slack workspace search.",
+    "Search retained user and assistant messages from public Slack conversations. Filter by message text, channel, time range, or linked resource. Excludes the current conversation. Not live Slack workspace search.",
   exposure: "deferred",
   source: CONVERSATIONS_TOOL_SOURCE,
   annotations: {
@@ -122,7 +125,7 @@ export const searchConversationMessagesToolDefinition = zodToolDefinition({
         .max(256)
         .nullable()
         .describe(
-          "Linked resource key. Matches that key, or nested children that continue with #.",
+          "Linked resource, by its reference such as owner/repo#123 or by its link. owner/repo matches each resource of the repository.",
         )
         .optional(),
       before: z
@@ -160,14 +163,15 @@ export const searchConversationMessagesToolDefinition = zodToolDefinition({
  * Conversations. `teamId` resolves the `channel_id` filter.
  */
 export function createSlackConversationMessageSearchTool(
+  app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
   currentConversationId: string,
 ) {
   return zodTool({
     ...searchConversationMessagesToolDefinition,
     execute: async (input) => {
-      const filters = await resolveSearchFilters({ ...input, teamId });
-      const store = getConversationMessageSearchStore();
+      const filters = await resolveSearchFilters(app, { ...input, teamId });
+      const store = app.stores.search;
       const matches = await store.search({
         currentConversationId,
         filters,
@@ -188,8 +192,8 @@ export function createSlackConversationMessageSearchTool(
           }
           // Link the dashboard. The Slack thread is only a fallback.
           const url =
-            getDashboardConversationLink(match.conversationId) ??
-            (await getSlackMessagePermalink({
+            getDashboardConversationLink(app, match.conversationId) ??
+            (await getSlackMessagePermalink(app, {
               channelId: reference.channelId,
               messageTs: reference.threadTs,
             }));

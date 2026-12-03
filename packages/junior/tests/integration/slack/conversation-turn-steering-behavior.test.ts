@@ -1,12 +1,12 @@
 // Ingress rules for Slack messages that reach a thread. Steering behavior
 // that needs the agent lives in the agent test fixture evals:
 // packages/junior-evals/evals/integration/conversation/steering.eval.ts
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/session-stop";
+} from "@/chat/conversations/stop-state";
 import {
   SLACK_BOT_USER_ID,
   createConversationWorkQueueTestAdapter,
@@ -23,7 +23,6 @@ import {
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import { createSlackRuntime } from "@/chat/app/factory";
-import { getConversationStore } from "@/chat/db";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
@@ -32,9 +31,12 @@ import {
 } from "@/chat/conversations/delivery-pause";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { hasConversationStop } from "@/chat/task-execution/state";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import type { StateAdapter } from "chat";
 import { readProxyProperty } from "../../fixtures/proxy-property";
+import { createPausedTurns } from "@/chat/task-execution/turn-wake";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const CHANNEL_ID = "CSTEER";
 const THREAD_TS = "1712345.000100";
@@ -132,18 +134,21 @@ function failNextExecutionWrite(store: ConversationStore) {
 }
 
 function ingress(
-  state: StateAdapter = getStateAdapter(),
+  state: StateAdapter = testApp().state,
   conversationStore?: ConversationStore,
 ) {
   const adapter = createSlackAdapterFixture();
   const queue = createConversationWorkQueueTestAdapter();
   const services = {
+    app: testApp(),
     conversationStore,
     getSlackAdapter: () => adapter,
     queue,
     runtime: createSlackRuntime({
+      app: testApp(),
+      pausedTurns: createPausedTurns(testApp()),
       getSlackAdapter: () => adapter,
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(testApp()),
     }),
     state,
   };
@@ -211,8 +216,8 @@ async function startThreadWork(harness: ReturnType<typeof ingress>) {
   });
   await state.subscribe(CONVERSATION_ID);
   expect(queue.queuedMessages()).toHaveLength(1);
-  return await startRunningChildAgent({
-    conversationStore: getConversationStore(),
+  return await startRunningChildAgent(testApp(), {
+    conversationStore: testApp().stores.conversations,
     idempotencyKey: "slack-stop-child",
     parentConversationId: CONVERSATION_ID,
     queue,
@@ -248,9 +253,9 @@ async function expectThreadWorkStopped(
       }),
     }),
   ]);
-  await expectChildAgentStopped(child, state);
+  await expectChildAgentStopped(testApp(), child, state);
   await expect(
-    getConversationStoppedAtMs(CONVERSATION_ID),
+    getConversationStoppedAtMs(testApp(), CONVERSATION_ID),
   ).resolves.toBeDefined();
   // A stop does not opt out: the next person message ends it.
   await expect(state.isSubscribed(CONVERSATION_ID)).resolves.toBe(true);
@@ -259,12 +264,10 @@ async function expectThreadWorkStopped(
 describe("Slack ingress: thread messages", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   it("accepts a duplicate Slack delivery once", async () => {
@@ -300,13 +303,16 @@ describe("Slack ingress: thread messages", () => {
     expect(stopAcks()).toHaveLength(0);
     // A person's later message ends the idle stop, so the next Turn can give
     // work to a child agent.
-    await resumeConversationTree(CONVERSATION_ID, 1_712_345_001);
+    await resumeConversationTree(testApp(), CONVERSATION_ID, 1_712_345_001);
 
     const child = await startThreadWork(harness);
     await expect(
       harness.sendSessionStop("1712345.000950"),
     ).resolves.toMatchObject({ status: 200 });
-    const stoppedAtMs = await getConversationStoppedAtMs(CONVERSATION_ID);
+    const stoppedAtMs = await getConversationStoppedAtMs(
+      testApp(),
+      CONVERSATION_ID,
+    );
     // Slack's retry of the same press stops nothing more.
     await expect(
       harness.sendSessionStop("1712345.000950"),
@@ -316,13 +322,13 @@ describe("Slack ingress: thread messages", () => {
     await expectThreadWorkStopped(child, harness.state);
     // The press time is the stop time.
     expect(stoppedAtMs).toBe(1_712_345_000);
-    await expect(getConversationStoppedAtMs(CONVERSATION_ID)).resolves.toBe(
-      stoppedAtMs,
-    );
+    await expect(
+      getConversationStoppedAtMs(testApp(), CONVERSATION_ID),
+    ).resolves.toBe(stoppedAtMs);
   });
 
   it("stops the active Turn and its child agents from the `stop` keyword the same way, once per message", async () => {
-    const harness = ingress(failFirstStopRequest(getStateAdapter()));
+    const harness = ingress(failFirstStopRequest(testApp().state));
     const child = await startThreadWork(harness);
     const stop = {
       text: `<@${SLACK_BOT_USER_ID}> stop`,
@@ -336,7 +342,10 @@ describe("Slack ingress: thread messages", () => {
     await expect(
       harness.send({ ...stop, eventType: "message" }),
     ).resolves.toMatchObject({ status: 200 });
-    const stoppedAtMs = await getConversationStoppedAtMs(CONVERSATION_ID);
+    const stoppedAtMs = await getConversationStoppedAtMs(
+      testApp(),
+      CONVERSATION_ID,
+    );
     // Slack sends a mention as both `message` and `app_mention`.
     await expect(
       harness.send({ ...stop, eventType: "app_mention" }),
@@ -345,13 +354,13 @@ describe("Slack ingress: thread messages", () => {
     // The failed stop and its retry each clear the status.
     expect(statusClears()).toHaveLength(2);
     await expectThreadWorkStopped(child, harness.state);
-    await expect(getConversationStoppedAtMs(CONVERSATION_ID)).resolves.toBe(
-      stoppedAtMs,
-    );
+    await expect(
+      getConversationStoppedAtMs(testApp(), CONVERSATION_ID),
+    ).resolves.toBe(stoppedAtMs);
   });
 
   it("keeps a mention sent after a `stop` that Slack retries", async () => {
-    const harness = ingress(failFirstStopRequest(getStateAdapter()));
+    const harness = ingress(failFirstStopRequest(testApp().state));
     await startThreadWork(harness);
     // Each message is sent at least 1 ms apart, the precision of a send time.
     const stop = {
@@ -384,8 +393,8 @@ describe("Slack ingress: thread messages", () => {
   });
 
   it("lets Slack retry a `stop` keyword whose claim fails to save", async () => {
-    const record = failNextConversationRecord(getStateAdapter());
-    const metadata = failNextExecutionWrite(getConversationStore());
+    const record = failNextConversationRecord(testApp().state);
+    const metadata = failNextExecutionWrite(testApp().stores.conversations);
     const harness = ingress(record.state, metadata.store);
     const child = await startThreadWork(harness);
     const stop = {
@@ -409,7 +418,7 @@ describe("Slack ingress: thread messages", () => {
   });
 
   it("keeps a `stop` keyword's claim when the stop fails after it landed", async () => {
-    const record = failNextConversationRecord(getStateAdapter());
+    const record = failNextConversationRecord(testApp().state);
     const harness = ingress(record.state);
     const child = await startThreadWork(harness);
     const stop = {
@@ -421,9 +430,12 @@ describe("Slack ingress: thread messages", () => {
     harness.queue.rejectSends();
     await expect(harness.send(stop)).resolves.toMatchObject({ status: 503 });
     harness.queue.allowSends();
-    const stoppedAtMs = await getConversationStoppedAtMs(CONVERSATION_ID);
+    const stoppedAtMs = await getConversationStoppedAtMs(
+      testApp(),
+      CONVERSATION_ID,
+    );
     expect(stoppedAtMs).toBeDefined();
-    await expectChildAgentStopped(child, harness.state);
+    await expectChildAgentStopped(testApp(), child, harness.state);
 
     // A redelivery whose claim check fails keeps the saved claim.
     record.failNextRead();
@@ -432,9 +444,9 @@ describe("Slack ingress: thread messages", () => {
     // The next redelivery is a duplicate, so it cannot stop newer work.
     await expect(harness.send(stop)).resolves.toMatchObject({ status: 200 });
     expect(stopAcks()).toHaveLength(0);
-    await expect(getConversationStoppedAtMs(CONVERSATION_ID)).resolves.toBe(
-      stoppedAtMs,
-    );
+    await expect(
+      getConversationStoppedAtMs(testApp(), CONVERSATION_ID),
+    ).resolves.toBe(stoppedAtMs);
   });
 
   it("attaches a detached Conversation again on the next mention", async () => {
@@ -444,26 +456,26 @@ describe("Slack ingress: thread messages", () => {
       text: `<@${SLACK_BOT_USER_ID}> watch the deploy`,
       ts: THREAD_TS,
     });
-    await expect(pauseConversationDelivery(CONVERSATION_ID)).resolves.toBe(
-      true,
-    );
+    await expect(
+      pauseConversationDelivery(testApp(), CONVERSATION_ID),
+    ).resolves.toBe(true);
     // A message that does not mention Junior keeps it detached.
     await send({
       eventType: "message",
       text: "looks fine to me",
       ts: "1712345.000200",
     });
-    await expect(isConversationDeliveryPaused(CONVERSATION_ID)).resolves.toBe(
-      true,
-    );
+    await expect(
+      isConversationDeliveryPaused(testApp(), CONVERSATION_ID),
+    ).resolves.toBe(true);
 
     await send({
       eventType: "app_mention",
       text: `<@${SLACK_BOT_USER_ID}> anything new?`,
       ts: "1712345.000300",
     });
-    await expect(isConversationDeliveryPaused(CONVERSATION_ID)).resolves.toBe(
-      false,
-    );
+    await expect(
+      isConversationDeliveryPaused(testApp(), CONVERSATION_ID),
+    ).resolves.toBe(false);
   });
 });

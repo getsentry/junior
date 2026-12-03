@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { FileUpload } from "chat";
 import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
 import type {
@@ -32,6 +33,7 @@ import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { Workspace } from "@/chat/workspaces/types";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
+import type { WatchCreator } from "@/chat/events/watch-creator";
 
 export interface ImageGenerateToolDeps {
   fetch?: typeof fetch;
@@ -75,6 +77,8 @@ export interface ToolHooks {
 }
 
 interface BaseToolRuntimeContext {
+  /** The app services. Tools read config and app services from it. */
+  app: AppContext;
   attachmentStorage?: AttachmentStorage | undefined;
   /** Queue of the app. Without it, Inbox item tools use the Vercel queue. */
   conversationWorkQueue?: ConversationWorkQueue | undefined;
@@ -121,6 +125,8 @@ interface BaseToolRuntimeContext {
     | undefined;
   /** Runtime-owned source where this invocation came from. */
   source: Source;
+  /** Who a Watch that this Run sets serves. Unset when nobody asked. */
+  watchCreator?: WatchCreator | undefined;
   /** Runtime surface that owns final delivery semantics for this turn. */
   surface?: AgentTurnSurface;
   userText?: string;

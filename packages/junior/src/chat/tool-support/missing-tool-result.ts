@@ -46,7 +46,9 @@ export function missingToolText(
 }
 
 /** Pi's result text when a direct call names a tool that it does not have. */
-function isPiMissingToolResult(message: ToolResultMessage): boolean {
+export function isPiMissingToolResult(
+  message: Pick<ToolResultMessage, "content" | "isError" | "toolName">,
+): boolean {
   const [part, ...rest] = message.content;
   return (
     message.isError &&

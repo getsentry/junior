@@ -5,11 +5,38 @@ options:
     iOS: "18.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
+
+  # open md files as plaintext instead of xcode's rich rendered format/editing experience
+  postGenCommand: |
+    sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
+
 configFiles:
   Debug: Signing.xcconfig
   Release: Signing.xcconfig
 fileGroups:
-  - README.md
+  - ../../.agents
+  - ../../.github
+  - ../../brand
+  - ../../design
+  - ../../policies
+  - ../../scripts
+  - ../../skills
+  - ../../tools
+  - ../../.craft.yml
+  - ../../.squawk.toml
+  - ../../agents.toml
+  - ../../AGENTS.md
+  - ../../CHANGELOG.md
+  - ../../compose.yaml
+  - ../../Makefile
+  - ../../README.md
+  - ../../sgconfig.yml
+  - ../../TELEMETRY.md
+  - ../../TERMINOLOGY.md
+  - ../../warden.toml
+
+  # Files in apps/ios need to come after the ../../ entries. When they're first, XcodeGen 2.48 leaves them out of the project if they have the same name as other files in parent/sibling directories that were already added.
+
   - project.yml
   - Makefile
   - Brewfile
@@ -22,12 +49,14 @@ fileGroups:
   - fastlane/Fastfile
   - fastlane/Matchfile
   - scripts
+  - README.md
 settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    # The server release version. scripts/bump-release-versions.mjs sets it.
-    MARKETING_VERSION: "0.316.0"
+    # For local builds only. A beta takes the latest server release tag
+    # (fastlane/Fastfile), so releases do not change this file.
+    MARKETING_VERSION: "0.325.0"
     CURRENT_PROJECT_VERSION: "1"
     # Ad-hoc "Sign to Run Locally" for the simulator, so the Keychain works.
     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
@@ -35,6 +64,9 @@ settings:
 packages:
   JuniorKit:
     path: Packages/JuniorKit
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    exactVersion: 9.36.0
 targets:
   Junior:
     type: application
@@ -47,6 +79,8 @@ targets:
         buildPhase: resources
     dependencies:
       - package: JuniorKit
+      - package: Sentry
+        product: Sentry
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID)
@@ -65,6 +99,8 @@ targets:
         # comes from inject-git-info in armcknight/tools.
         JuniorChannel: $(JUNIOR_CHANNEL)
         JuniorCommit: $(JUNIOR_COMMIT)
+        # The TestFlight lane sets it. Without it, the app starts no Sentry SDK.
+        SentryDSN: $(SENTRY_DSN)
         # Only standard HTTPS, so TestFlight asks no export-compliance question.
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSupportsIndirectInputEvents: true

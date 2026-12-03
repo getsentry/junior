@@ -5,6 +5,7 @@
  * returned, so no result leaks private data into the requester. See
  * `policies/conversation-access.md`.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   desc,
@@ -29,24 +30,27 @@ import {
   embedConversationQuery,
 } from "@/chat/conversations/embedding";
 import { conversationSearchVector } from "@/chat/conversations/metadata/store";
+import { loadAnnotationLabeler } from "@/chat/conversations/annotation-labels";
 import { listConversationAnnotationsById } from "@/chat/plugins/annotations";
 import {
-  hasAnnotationKey,
-  treeHasAnnotationKey,
+  annotationMatches,
+  hasMatchingAnnotation,
+  treeHasMatchingAnnotation,
+  type AnnotationFilter,
 } from "@/chat/conversations/sql/annotation-filter";
-import type {
-  ConversationKind,
-  ConversationStatus,
-} from "@/chat/conversations/store";
+import type { ConversationKind } from "@/chat/conversations/store";
 import {
+  conversationStatusColumn,
+  type StoredConversationStatus,
+} from "@/chat/conversations/sql/stored-status";
+import {
+  juniorAutomationRuns,
   juniorConversationEmbeddings,
   juniorConversationParticipants,
   juniorConversations,
   juniorDestinations,
-  juniorSpaces,
 } from "@/db/schema";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
-import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
 
 const MAX_LINKS = 5;
 // Lowest cosine similarity that admits a Conversation with no word match.
@@ -59,7 +63,6 @@ const MIN_VECTOR_SIMILARITY = 0.4;
 /** One linked resource of a search result. */
 export interface ConversationSearchLink {
   label: string;
-  status?: string;
   url: string;
 }
 
@@ -78,7 +81,7 @@ export interface ConversationSearchResult {
   /** Provider Destination id, such as a Slack channel id. */
   providerDestinationId?: string;
   rootConversationId: string;
-  status: ConversationStatus;
+  status: StoredConversationStatus;
   /** A new Conversation has none until its first Turn completes. */
   summary?: string;
   title?: string;
@@ -109,11 +112,13 @@ export interface ConversationSearchChannelPort {
 export interface ConversationSearch {
   /** Only Conversations with activity at or after this time. */
   afterMs?: number;
-  /** Annotation key, such as a pull request key. Nested keys continue with `#`. */
-  annotation?: string;
+  /** Only Conversations whose root is a run of this Automation. */
+  automationId?: string;
+  /** Only Conversations with an Annotation of these objects. */
+  annotation?: AnnotationFilter;
   /**
    * Match `annotation` only on the Conversation itself. Without it, a root
-   * also matches when one of its child agents has the key.
+   * also matches when one of its child agents has the Annotation.
    */
   annotationOnSelf?: boolean;
   /** Only Conversations with activity before this time. */
@@ -136,11 +141,15 @@ export interface ConversationSearch {
    * it first. Then rank the Conversations where this person is a
    * Participant.
    */
-  team?: { personUserId?: string | undefined };
+  team?: {
+    /** Also rank the other runs of this Automation with the team. */
+    automationId?: string | undefined;
+    personUserId?: string | undefined;
+  };
   /** Only Conversations whose root has this User as a Participant. */
   participantUserId?: string;
-  /** Only Conversations whose agent has one of these statuses. */
-  statuses?: readonly ConversationStatus[];
+  /** Only Conversations with one of these statuses. */
+  statuses?: readonly StoredConversationStatus[];
 }
 
 /**
@@ -150,6 +159,7 @@ export interface ConversationSearch {
  * metadata, and a match by meaning alone needs `MIN_VECTOR_SIMILARITY`.
  */
 export async function searchConversations(
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;
@@ -182,6 +192,14 @@ export async function searchConversations(
     .limit(1);
   const requesterRootId = requester?.rootId ?? requesterConversationId;
   const ownTree = eq(conversations.rootConversationId, requesterRootId);
+  const runOf = (automationId: string) =>
+    inArray(
+      conversations.rootConversationId,
+      db
+        .select({ conversationId: juniorAutomationRuns.conversationId })
+        .from(juniorAutomationRuns)
+        .where(eq(juniorAutomationRuns.automationId, automationId)),
+    );
   const participates = (userId: string) =>
     exists(
       db
@@ -221,38 +239,26 @@ export async function searchConversations(
           .from(requesterRoot)
           .where(eq(requesterRoot.conversationId, requesterRootId)),
       ),
-      // The Conversations of a private Space share one audience, the members.
-      // Space work can have other Destinations than the requester's root, so
-      // only this match reaches all of it.
-      eq(
-        rootSpaceIdSql(roots),
-        db
-          .select({ id: juniorSpaces.id })
-          .from(requesterRoot)
-          .innerJoin(
-            juniorSpaces,
-            and(
-              eq(juniorSpaces.id, rootSpaceIdSql(requesterRoot)),
-              eq(juniorSpaces.visibility, "private"),
-            ),
-          )
-          .where(eq(requesterRoot.conversationId, requesterRootId)),
-      ),
     ),
     search.annotation
       ? or(
-          // A root matches when any Conversation in its tree has the key.
+          // A root matches when any Conversation in its tree has the
+          // Annotation.
           search.annotationOnSelf
             ? undefined
-            : treeHasAnnotationKey(
+            : treeHasMatchingAnnotation(
                 conversations.conversationId,
-                search.annotation,
+                annotationMatches(search.annotation),
               ),
-          hasAnnotationKey(conversations.conversationId, search.annotation),
+          hasMatchingAnnotation(
+            conversations.conversationId,
+            search.annotation,
+          ),
         )
       : undefined,
+    search.automationId ? runOf(search.automationId) : undefined,
     search.statuses
-      ? inArray(conversations.executionStatus, [...search.statuses])
+      ? inArray(conversations.status, [...search.statuses])
       : undefined,
     search.participantUserId
       ? participates(search.participantUserId)
@@ -291,7 +297,7 @@ export async function searchConversations(
   const teamRank = team
     ? [
         desc(
-          sql`case when ${ownTree} then 2 when ${team.personUserId ? participates(team.personUserId) : sql`false`} then 1 else 0 end`,
+          sql`case when ${team.automationId ? or(ownTree, runOf(team.automationId)) : ownTree} then 2 when ${team.personUserId ? participates(team.personUserId) : sql`false`} then 1 else 0 end`,
         ),
       ]
     : [];
@@ -320,7 +326,7 @@ export async function searchConversations(
       lastActivityAt: conversations.lastActivityAt,
       providerDestinationId: juniorDestinations.providerDestinationId,
       rootConversationId: roots.conversationId,
-      status: conversations.executionStatus,
+      status: conversationStatusColumn(conversations),
       summary: conversations.summary,
       title: conversations.title,
       transcriptPurgedAt: conversations.transcriptPurgedAt,
@@ -350,20 +356,11 @@ export async function searchConversations(
     db,
     rows.map((row) => row.conversationId),
   );
+  const label = await loadAnnotationLabeler(app);
   return rows.map((row) => {
     const links = (annotations.get(row.conversationId) ?? [])
-      .flatMap((annotation) =>
-        annotation.url
-          ? [
-              {
-                label: annotation.label,
-                ...(annotation.status
-                  ? { status: annotation.status }
-                  : undefined),
-                url: annotation.url,
-              },
-            ]
-          : [],
+      .flatMap(({ url, ...annotation }) =>
+        url ? [{ label: label({ ...annotation, url }), url }] : [],
       )
       .slice(0, MAX_LINKS);
     return {

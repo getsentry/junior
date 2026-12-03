@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,7 +13,7 @@ import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { identityAvatarUrl } from "@/chat/identities/avatar";
 import { MAX_IMAGE_BYTES } from "@/chat/images/fetch";
@@ -21,6 +22,10 @@ import { juniorIdentities } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
+
+const testApp = useAppContext();
 
 async function png(width: number, height: number): Promise<Buffer> {
   return sharp({
@@ -38,21 +43,23 @@ const BROKEN_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01,
 ]);
 
-function signedInApi(viewer: User) {
+function signedInApi(appContext: AppContext, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 
 function requestImage(
+  appContext: AppContext,
   path: string,
   viewer: string | User = "viewer@example.com",
 ): Promise<Response> | Response {
   return signedInApi(
+    appContext,
     typeof viewer === "string" ? testViewer(viewer) : viewer,
   ).request(`http://localhost${path}`);
 }
@@ -72,8 +79,12 @@ function gitHubViewer(login: string): User {
   };
 }
 
-function publicImage(url: string, width: 128 | 320 | 1280 = 320) {
-  return imagePath({ ref: url, source: "public" }, width);
+function publicImage(
+  appContext: AppContext,
+  url: string,
+  width: 128 | 320 | 1280 = 320,
+) {
+  return imagePath(appContext, { ref: url, source: "public" }, width);
 }
 
 async function expectWebp(
@@ -103,7 +114,7 @@ function identity(id: string, avatarUrl: string, provider = "slack") {
 
 describe("image API", () => {
   test("serves profile photos at their People path as WebP and fetches each one once", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     const fetched: string[] = [];
     mswServer.use(
       http.get("https://avatars.slack-edge.com/:file", ({ request }) => {
@@ -161,7 +172,7 @@ describe("image API", () => {
       const avatar = (identityId: string) =>
         `/api/people/avatars/${encodeURIComponent(identityId)}`;
 
-      const signedOut = await createJuniorApi().request(
+      const signedOut = await createJuniorApi({ app: testApp() }).request(
         `http://localhost${avatar("U-PHOTO")}`,
       );
       expect(signedOut.status).toBe(401);
@@ -176,25 +187,25 @@ describe("image API", () => {
         new Map(),
       );
       expect(versionedPath).toMatch(/^\/api\/people\/avatars\/U-PHOTO\?v=/);
-      const versioned = await requestImage(versionedPath!);
+      const versioned = await requestImage(testApp(), versionedPath!);
       expect(versioned.headers.get("cache-control")).toBe(
         "private, max-age=31536000, immutable",
       );
       expect(versioned.headers.get("x-content-type-options")).toBe("nosniff");
       await expectWebp(versioned, { height: 128, width: 128 });
-      const unversioned = await requestImage(avatar("U-PHOTO"));
+      const unversioned = await requestImage(testApp(), avatar("U-PHOTO"));
       expect(unversioned.headers.get("cache-control")).toBe(
         "private, max-age=86400",
       );
       await expectWebp(unversioned, { height: 128, width: 128 });
 
-      await expectWebp(await requestImage(avatar("G-PHOTO")), {
+      await expectWebp(await requestImage(testApp(), avatar("G-PHOTO")), {
         height: 128,
         width: 128,
       });
 
       // When sharp fails, Junior sends the fetched photo.
-      const unresized = await requestImage(avatar("U-BROKEN"));
+      const unresized = await requestImage(testApp(), avatar("U-BROKEN"));
       expect(unresized.status).toBe(200);
       expect(unresized.headers.get("content-type")).toBe("image/png");
       expect(new Uint8Array(await unresized.arrayBuffer())).toEqual(BROKEN_PNG);
@@ -202,7 +213,7 @@ describe("image API", () => {
       // A file that is not an image, a URL or redirect off the photo hosts,
       // and an unknown Identity all have no photo.
       for (const id of ["U-TEXT", "U-OTHER", "G-OFF-HOST", "U-MISSING"]) {
-        expect((await requestImage(avatar(id))).status).toBe(404);
+        expect((await requestImage(testApp(), avatar(id))).status).toBe(404);
       }
       expect(fetched).toEqual([
         "https://avatars.slack-edge.com/photo.png",
@@ -227,14 +238,20 @@ describe("image API", () => {
       ),
     );
     const url = "https://images.example.com/large.png";
-    await expectWebp(await requestImage(publicImage(url, 320)), {
-      height: 200,
-      width: 320,
-    });
-    await expectWebp(await requestImage(publicImage(url, 1280)), {
-      height: 800,
-      width: 1280,
-    });
+    await expectWebp(
+      await requestImage(testApp(), publicImage(testApp(), url, 320)),
+      {
+        height: 200,
+        width: 320,
+      },
+    );
+    await expectWebp(
+      await requestImage(testApp(), publicImage(testApp(), url, 1280)),
+      {
+        height: 800,
+        width: 1280,
+      },
+    );
 
     mswServer.use(
       http.get(
@@ -243,7 +260,10 @@ describe("image API", () => {
       ),
     );
     await expectWebp(
-      await requestImage(publicImage("https://images.example.com/small.png")),
+      await requestImage(
+        testApp(),
+        publicImage(testApp(), "https://images.example.com/small.png"),
+      ),
       { height: 100, width: 200 },
     );
   });
@@ -256,10 +276,10 @@ describe("image API", () => {
         return new HttpResponse(new Uint8Array(PHOTO));
       }),
     );
-    const path = publicImage("https://images.example.com/photo.png");
-    expect((await requestImage(path.replace("w=320", "w=100"))).status).toBe(
-      400,
-    );
+    const path = publicImage(testApp(), "https://images.example.com/photo.png");
+    expect(
+      (await requestImage(testApp(), path.replace("w=320", "w=100"))).status,
+    ).toBe(400);
 
     // A browser cannot name another image: the signature covers the id.
     const [id] = path.slice("/api/images/".length).split("?");
@@ -275,9 +295,9 @@ describe("image API", () => {
       `${payload}.${signature!.slice(0, -2)}AA`,
       payload!,
     ]) {
-      expect((await requestImage(`/api/images/${tampered}?w=320`)).status).toBe(
-        404,
-      );
+      expect(
+        (await requestImage(testApp(), `/api/images/${tampered}?w=320`)).status,
+      ).toBe(404);
     }
     expect(fetches).toBe(0);
   });
@@ -314,7 +334,9 @@ describe("image API", () => {
         "https://images.example.com/redirect.png",
         "http://images.example.com/plain.png",
       ]) {
-        expect((await requestImage(publicImage(url))).status).toBe(404);
+        expect(
+          (await requestImage(testApp(), publicImage(testApp(), url))).status,
+        ).toBe(404);
       }
       expect(privateHits).toBe(0);
       expect(plainHits).toBe(0);
@@ -351,7 +373,9 @@ describe("image API", () => {
       "https://images.example.com/huge.png",
       "https://images.example.com/bad-redirect.png",
     ]) {
-      expect((await requestImage(publicImage(url))).status).toBe(404);
+      expect(
+        (await requestImage(testApp(), publicImage(testApp(), url))).status,
+      ).toBe(404);
     }
   });
 
@@ -369,7 +393,7 @@ describe("image API", () => {
         },
       ),
     );
-    await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -389,29 +413,41 @@ describe("image API", () => {
         }),
       ]),
     });
-    const path = imagePath({ ref: "octocat", source: "code-host" }, 64);
+    const path = imagePath(
+      appContext,
+      { ref: "octocat", source: "code-host" },
+      64,
+    );
 
-    await expectWebp(await requestImage(path, "member@example.com"), {
-      height: 64,
-      width: 64,
-    });
+    await expectWebp(
+      await requestImage(appContext, path, "member@example.com"),
+      {
+        height: 64,
+        width: 64,
+      },
+    );
     expect(authorization).toEqual(["Bearer plugin-token"]);
     // The cached image does not reach a viewer that the source turns away.
-    expect((await requestImage(path, "outsider@example.com")).status).toBe(404);
+    expect(
+      (await requestImage(appContext, path, "outsider@example.com")).status,
+    ).toBe(404);
     // A public id for the same URL fetches without the credential, so it
     // does not get the cached private image.
     const publicPath = imagePath(
+      appContext,
       { ref: "https://code.example.com/avatars/octocat.png", source: "public" },
       64,
     );
     expect(
-      (await requestImage(publicPath, "outsider@example.com")).status,
+      (await requestImage(appContext, publicPath, "outsider@example.com"))
+        .status,
     ).toBe(404);
     expect(authorization).toEqual(["Bearer plugin-token", null]);
     expect(
       (
         await requestImage(
-          imagePath({ ref: "octocat", source: "unknown" }, 64),
+          appContext,
+          imagePath(appContext, { ref: "octocat", source: "unknown" }, 64),
           "member@example.com",
         )
       ).status,
@@ -427,7 +463,7 @@ describe("image API", () => {
       }),
     );
     const allowed = (email: string) => email === "member@example.com";
-    await createApp({
+    const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -468,22 +504,30 @@ describe("image API", () => {
         }),
       ]),
     });
-    const cards = await signedInApi(testViewer("member@example.com")).request(
+    const cards = await signedInApi(
+      appContext,
+      testViewer("member@example.com"),
+    ).request(
       `http://localhost/api/objects?${new URLSearchParams({ url: "https://files.example.com/f/report" })}`,
     );
     const [resolved] = (await cards.json()).objects;
     const path = resolved.object.facts.thumbnailUrl;
     expect(path).toBe(
-      imagePath({ ref: "report", source: "file-host" }, 640, "7"),
+      imagePath(appContext, { ref: "report", source: "file-host" }, 640, "7"),
     );
 
-    await expectWebp(await requestImage(path, "member@example.com"), {
-      height: 512,
-      width: 512,
-    });
+    await expectWebp(
+      await requestImage(appContext, path, "member@example.com"),
+      {
+        height: 512,
+        width: 512,
+      },
+    );
     expect(authorization).toEqual(["Bearer plugin-token"]);
     // A viewer that loses access gets no image, and nothing is fetched.
-    expect((await requestImage(path, "outsider@example.com")).status).toBe(404);
+    expect(
+      (await requestImage(appContext, path, "outsider@example.com")).status,
+    ).toBe(404);
     expect(authorization).toEqual(["Bearer plugin-token"]);
   });
 
@@ -549,7 +593,9 @@ describe("image API", () => {
       ),
     );
     try {
-      await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+      const { context: appContext } = await createTestApp({
+        plugins: defineJuniorPlugins([githubPlugin()]),
+      });
       const image = {
         ref: encodeObjectImageRef({
           key: "getsentry/secret#7",
@@ -561,9 +607,15 @@ describe("image API", () => {
       // Nothing is fetched with the App credential for a viewer who cannot
       // see the repository, or who has no linked GitHub account.
       for (const viewer of [gitHubViewer("outsider"), "nobody@example.com"]) {
-        expect((await requestImage(imagePath(image, 320), viewer)).status).toBe(
-          404,
-        );
+        expect(
+          (
+            await requestImage(
+              appContext,
+              imagePath(appContext, image, 320),
+              viewer,
+            )
+          ).status,
+        ).toBe(404);
       }
       expect(attachmentReads).toEqual([]);
       expect(signedReads).toEqual([]);
@@ -571,12 +623,21 @@ describe("image API", () => {
       // A failed access read denies only that read. It is not kept as a
       // denial.
       expect(
-        (await requestImage(imagePath(image, 640), gitHubViewer("member")))
-          .status,
+        (
+          await requestImage(
+            appContext,
+            imagePath(appContext, image, 640),
+            gitHubViewer("member"),
+          )
+        ).status,
       ).toBe(404);
       expect(attachmentReads).toEqual([]);
       await expectWebp(
-        await requestImage(imagePath(image, 640), gitHubViewer("member")),
+        await requestImage(
+          appContext,
+          imagePath(appContext, image, 640),
+          gitHubViewer("member"),
+        ),
         { height: 400, width: 640 },
       );
       expect(attachmentReads).toHaveLength(1);

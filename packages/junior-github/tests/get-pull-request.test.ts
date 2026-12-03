@@ -57,6 +57,7 @@ function pullRequestResponse() {
       draft: false,
       head: { ref: "feat/events", sha: HEAD_SHA },
       html_url: "https://github.com/getsentry/junior/pull/691",
+      id: 2900691,
       merged: false,
       number: 691,
       state: "open",
@@ -134,7 +135,7 @@ describe("getPullRequest", () => {
       {
         conversationId: "agent:child",
         rootConversationId: "slack:C1:1700000000.100000",
-        status: "running",
+        status: "working",
         summary: "x".repeat(400),
         title: "Fix the flaky test",
         updatedAt: "2026-09-01T12:00:00.000Z",
@@ -169,14 +170,20 @@ describe("getPullRequest", () => {
 
     const result = await execute();
 
+    // GitHub's id of the pull request, so a renamed repository still finds
+    // the conversations that named it by its old name.
     expect(searches).toEqual([
-      { annotation: "getsentry/junior#691", limit: 10 },
+      {
+        limit: 10,
+        subject: { id: "2900691", kind: "pull_request" },
+        url: "https://github.com/getsentry/junior/pull/691",
+      },
     ]);
     expect(result.related_conversations).toEqual([
       {
         conversation_id: "agent:child",
         root_conversation_id: "slack:C1:1700000000.100000",
-        status: "running",
+        status: "working",
         summary: `${"x".repeat(300)}…`,
         title: "Fix the flaky test",
         updated_at: "2026-09-01T12:00:00.000Z",

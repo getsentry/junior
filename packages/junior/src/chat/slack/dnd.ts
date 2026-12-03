@@ -4,6 +4,7 @@ import {
   SlackActionError,
   withSlackRetries,
 } from "@/chat/slack/client";
+import type { AppContext } from "@/app/context-types";
 
 // https://docs.slack.dev/reference/methods/dnd.info. Slack returns 1 for both
 // timestamps when Do Not Disturb is off. The `snooze_*` fields are returned
@@ -20,15 +21,17 @@ const dndInfoSchema = z.object({
  * such as before the install grants `dnd:read`.
  */
 export async function isSlackDndActive(
+  app: Pick<AppContext, "config">,
   userId: string,
   nowMs: number,
+  signal?: AbortSignal,
 ): Promise<boolean | undefined> {
   let response: unknown;
   try {
     response = await withSlackRetries(
-      () => getSlackClient().dnd.info({ user: userId }),
+      () => getSlackClient(app).dnd.info({ user: userId }),
       3,
-      { action: "dnd.info", idempotent: true },
+      { action: "dnd.info", idempotent: true, signal },
     );
   } catch (error) {
     // `withSlackRetries` already logged the Slack error. The caller falls

@@ -1,42 +1,25 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, inArray } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import {
   canExposeConversationPayload,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
 import type { JuniorDatabase } from "@/db/db";
-import {
-  juniorConversations,
-  juniorDestinations,
-  juniorSpaces,
-} from "@/db/schema";
+import { juniorConversations, juniorDestinations } from "@/db/schema";
 import { conversationIdsWithParticipantUser } from "./membership";
-
-const rootConversation = alias(juniorConversations, "access_root_conversation");
-const rootDestination = alias(juniorDestinations, "access_root_destination");
-const rootSpace = alias(juniorSpaces, "access_root_space");
 
 export interface ConversationAccess {
   canViewPrivateContent: boolean;
   /**
-   * Destination of the root, such as one Slack channel. Missing when the
-   * stored tree is invalid or the root has no Destination.
+   * Destination of the tree, such as one Slack channel. Missing when the
+   * stored tree is invalid or it has no Destination.
    */
   destinationId?: string;
-  /**
-   * Whether the viewer is a Participant of the root. In a private Space, a
-   * Participant who left the Space is not one.
-   */
+  /** Whether the viewer is a Participant of the root. */
   isParticipant: boolean;
-  /**
-   * The private Space of the root. Its Conversations share one audience,
-   * the members, and only members read or act on them.
-   */
-  privateSpaceId?: string;
   /** Root of the Conversation tree. Missing when the stored tree is invalid. */
   rootConversationId?: string | undefined;
-  /** Provider tenant of the root Location, such as a Slack workspace. */
+  /** Provider tenant of the tree's Destination, such as a Slack workspace. */
   tenant?: ProviderTenant;
   /** Visibility of the root. Null is private. */
   visibility: ConversationPrivacy | null;
@@ -58,8 +41,8 @@ export async function readConversationAccessFromSql(
   const membershipConversationIds = new Set<string>();
   for (const row of rows) {
     membershipConversationIds.add(row.conversationId);
-    if (row.storedRootConversationId) {
-      membershipConversationIds.add(row.storedRootConversationId);
+    if (row.rootConversationId) {
+      membershipConversationIds.add(row.rootConversationId);
     }
   }
   const participantRootIds =
@@ -73,15 +56,16 @@ export async function readConversationAccessFromSql(
   return conversationAccessFromRows(rows, participantRootIds);
 }
 
-/** The stored tree, visibility, and root Destination that access reads. */
+/** The stored tree, visibility, and Destination that access reads. */
 type ConversationAccessRow = Awaited<
   ReturnType<typeof readConversationAccessRows>
 >[number];
 
 /**
- * Read the stored tree, visibility, and root Destination of each
- * conversation. A caller that reads the viewer's participant rows itself
- * passes these rows to `conversationAccessFromRows`.
+ * Read the stored tree, visibility, and Destination of each conversation.
+ * Every row stores its root's, so no read goes through the root. A caller
+ * that reads the viewer's participant rows itself passes these rows to
+ * `conversationAccessFromRows`.
  */
 export async function readConversationAccessRows(
   db: JuniorDatabase,
@@ -92,30 +76,17 @@ export async function readConversationAccessRows(
     .select({
       conversationId: juniorConversations.conversationId,
       parentConversationId: juniorConversations.parentConversationId,
-      storedRootConversationId: juniorConversations.rootConversationId,
-      rootConversationId: rootConversation.conversationId,
-      rootParentConversationId: rootConversation.parentConversationId,
-      rootRootConversationId: rootConversation.rootConversationId,
-      destinationId: rootDestination.id,
+      rootConversationId: juniorConversations.rootConversationId,
+      destinationId: juniorDestinations.id,
       visibility: juniorConversations.visibility,
-      provider: rootDestination.provider,
-      providerTenantId: rootDestination.providerTenantId,
-      spaceId: rootSpace.id,
-      spaceVisibility: rootSpace.visibility,
+      provider: juniorDestinations.provider,
+      providerTenantId: juniorDestinations.providerTenantId,
     })
     .from(juniorConversations)
     .leftJoin(
-      rootConversation,
-      eq(
-        rootConversation.conversationId,
-        juniorConversations.rootConversationId,
-      ),
+      juniorDestinations,
+      eq(juniorDestinations.id, juniorConversations.destinationId),
     )
-    .leftJoin(
-      rootDestination,
-      eq(rootDestination.id, rootConversation.destinationId),
-    )
-    .leftJoin(rootSpace, eq(rootSpace.id, rootConversation.spaceId))
     .where(inArray(juniorConversations.conversationId, [...conversationIds]));
 }
 
@@ -130,47 +101,30 @@ export function conversationAccessFromRows(
 ): Map<string, ConversationAccess> {
   return new Map(
     rows.map((row) => {
-      const hasValidRoot =
+      // A root stores itself as its root, and a child stores another row.
+      const validRootConversationId =
         row.rootConversationId !== null &&
-        row.rootConversationId === row.storedRootConversationId &&
-        row.rootRootConversationId === row.rootConversationId &&
-        row.rootParentConversationId === null &&
-        (row.parentConversationId !== null ||
-          row.storedRootConversationId === row.conversationId);
-      const validRootConversationId = hasValidRoot
-        ? (row.rootConversationId ?? undefined)
-        : undefined;
+        (row.parentConversationId === null) ===
+          (row.rootConversationId === row.conversationId)
+          ? row.rootConversationId
+          : undefined;
       const visibility =
         validRootConversationId === undefined ? null : row.visibility;
-      const privateSpaceId =
-        validRootConversationId !== undefined &&
-        row.spaceVisibility === "private" &&
-        row.spaceId
-          ? row.spaceId
-          : undefined;
-      // A private Space is readable only by its members, like a private
-      // Slack channel. Its members are the Participants of its Lead, the
-      // root of every Conversation in it.
-      const isSpaceMember =
-        privateSpaceId === undefined ||
-        (validRootConversationId !== undefined &&
-          participantRootIds.has(validRootConversationId));
       // Participant rows belong to roots, so a row with a parent never
       // matches its own id. That keeps a forged cycle from granting access.
+      // A Space's members are the Participants of its root, the root of
+      // every Conversation in it, so this covers Spaces too.
       const isParticipant =
-        isSpaceMember &&
-        ((row.parentConversationId === null &&
+        (row.parentConversationId === null &&
           participantRootIds.has(row.conversationId)) ||
-          (validRootConversationId !== undefined &&
-            participantRootIds.has(validRootConversationId)));
+        (validRootConversationId !== undefined &&
+          participantRootIds.has(validRootConversationId));
       const canViewPrivateContent =
-        privateSpaceId !== undefined
-          ? isSpaceMember
-          : isParticipant ||
-            (validRootConversationId !== undefined &&
-              canExposeConversationPayload({
-                visibility: visibility ?? undefined,
-              }));
+        isParticipant ||
+        (validRootConversationId !== undefined &&
+          canExposeConversationPayload({
+            visibility: visibility ?? undefined,
+          }));
       return [
         row.conversationId,
         {
@@ -179,7 +133,6 @@ export function conversationAccessFromRows(
             ? { destinationId: row.destinationId }
             : undefined),
           isParticipant,
-          ...(privateSpaceId ? { privateSpaceId } : undefined),
           ...(validRootConversationId !== undefined
             ? { rootConversationId: validRootConversationId }
             : undefined),
@@ -201,40 +154,34 @@ export function conversationAccessFromRows(
 }
 
 /**
- * Whether the viewer may add a Message to a Conversation. A signed-in person
- * joins a public Conversation by posting in it, the same as a public Slack
- * thread: their first Turn adds their Participant row. A member joins a
- * Conversation in their private Space the same way. Any other private one
- * takes Messages only from its Participants.
+ * Whether the viewer may add a Message to a Conversation. Only its
+ * Participants act on a Conversation. A person who can read a public root
+ * Joins it first.
  */
 export function canAddConversationMessages(
   access: ConversationAccess | undefined,
 ): boolean {
-  if (access?.privateSpaceId) return access.canViewPrivateContent;
-  return Boolean(access?.isParticipant || access?.visibility === "public");
+  return Boolean(access?.isParticipant);
 }
 
 /**
- * Whether the viewer may add a person to a Conversation's Participants. In a
- * public one, anyone who can post may Invite; it grants no access. In a
- * private one, only a Participant may, and it shares the Conversation. A
- * private Space owns its audience, and a Slack-backed private Conversation
- * follows its Slack channel, so neither takes Invites.
+ * Whether the viewer may add a person to a Conversation's Participants. Only
+ * a Participant may. In a public one it grants no access. In a private one
+ * it shares the Conversation, except that a Slack-backed private
+ * Conversation follows its Slack channel, so it takes no Invites.
  */
 export function canInviteToConversation(
   access: ConversationAccess | undefined,
 ): boolean {
-  if (!access?.rootConversationId || access.privateSpaceId) return false;
-  if (access.visibility === "public") return true;
-  return access.isParticipant && !isSlackBacked(access);
+  if (!access?.rootConversationId || !access.isParticipant) return false;
+  return access.visibility === "public" || !isSlackBacked(access);
 }
 
 /**
  * Whether Leave ends the viewer's access: it removes their own Participant
  * row. Only a private Conversation with an explicit Participant list has
  * one. Elsewhere Leave only takes it out of their feed, because the
- * Conversation is public, or a private Space or Slack channel decides who
- * reads it.
+ * Conversation is public, or a Slack channel decides who reads it.
  */
 export function leaveEndsAccess(
   access: ConversationAccess | undefined,
@@ -242,7 +189,6 @@ export function leaveEndsAccess(
   return Boolean(
     access?.rootConversationId &&
     access.visibility !== "public" &&
-    !access.privateSpaceId &&
     access.isParticipant &&
     !isSlackBacked(access),
   );
@@ -302,7 +248,7 @@ export function createConversationAccessReader(
 /** The fields of a Conversation that decide access from another one. */
 export type ConversationReach = Pick<
   ConversationAccess,
-  "destinationId" | "privateSpaceId" | "rootConversationId" | "visibility"
+  "destinationId" | "rootConversationId" | "visibility"
 >;
 
 /**
@@ -311,8 +257,8 @@ export type ConversationReach = Pick<
  * person of the Turn does not change the result. A public Conversation is
  * reachable from any Conversation, on any surface and in any provider tenant.
  * A private Conversation is reachable only from its own tree and from
- * Conversations with the same audience: the same private Space, or else the
- * same Destination.
+ * Conversations with the same audience: the same Destination. A Space's root
+ * is the root of all of its work, so the tree covers the whole Space.
  */
 export function canAccessConversation(args: {
   requester: ConversationReach;
@@ -325,16 +271,9 @@ export function canAccessConversation(args: {
   ) {
     return true;
   }
-  // The members of a private Space are its Conversations' one audience. A
-  // Conversation outside the Space has another audience, even at the same
-  // Destination, so it does not reach in, and data does not leave.
-  if (target.privateSpaceId) {
-    return requester.privateSpaceId === target.privateSpaceId;
-  }
   // Conversations share a Destination only when they have the same
   // audience. No provider check belongs here.
   if (
-    requester.privateSpaceId === undefined &&
     requester.destinationId !== undefined &&
     requester.destinationId === target.destinationId
   ) {

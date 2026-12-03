@@ -16,9 +16,10 @@ import {
   serviceAccountPlugins,
   startServiceAccountSignIn,
 } from "@/chat/credentials/service-account";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import type { AppContext } from "@/app/context-types";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
+import type { JuniorPluginSet } from "@/plugins";
+import { withCliAppContext } from "./context";
 import { CLI_USAGE } from "./run";
 
 const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -79,15 +80,16 @@ async function listenForCallback(): Promise<LoopbackCallback> {
 }
 
 function requireServiceAccountPlugin(
+  catalog: AppContext["catalog"],
   name: string,
 ): PluginDefinition | undefined {
-  const plugin = pluginCatalogRuntime.getDefinition(name);
+  const plugin = catalog.getDefinition(name);
   if (plugin?.manifest.accounts?.serviceAccount) {
     return plugin;
   }
-  const supported = serviceAccountPlugins(
-    pluginCatalogRuntime.getProviders(),
-  ).map((candidate) => candidate.manifest.name);
+  const supported = serviceAccountPlugins(catalog.getProviders()).map(
+    (candidate) => candidate.manifest.name,
+  );
   console.error(
     `Plugin "${name}" does not support a service account.` +
       (supported.length ? ` Supported plugins: ${supported.join(", ")}.` : ""),
@@ -95,11 +97,14 @@ function requireServiceAccountPlugin(
   return undefined;
 }
 
-async function runConnect(plugin: PluginDefinition): Promise<number> {
+async function runConnect(
+  app: Pick<AppContext, "config" | "state">,
+  plugin: PluginDefinition,
+): Promise<number> {
   const provider = plugin.manifest.name;
   const loopback = await listenForCallback();
   try {
-    const { authorizationUrl } = await startServiceAccountSignIn({
+    const { authorizationUrl } = await startServiceAccountSignIn(app, {
       plugin,
       redirectUrl: loopback.redirectUrl,
     });
@@ -112,7 +117,7 @@ async function runConnect(plugin: PluginDefinition): Promise<number> {
         `Waiting for the redirect to ${loopback.redirectUrl} ...`,
       ].join("\n"),
     );
-    const result = await finishServiceAccountSignIn({
+    const result = await finishServiceAccountSignIn(app, {
       callback: await loopback.waitForCallback(),
       plugin,
     });
@@ -137,8 +142,11 @@ async function runConnect(plugin: PluginDefinition): Promise<number> {
   return 0;
 }
 
-async function runStatus(plugin: PluginDefinition): Promise<number> {
-  const status = await getServiceAccountStatus(plugin);
+async function runStatus(
+  app: Pick<AppContext, "config" | "state">,
+  plugin: PluginDefinition,
+): Promise<number> {
+  const status = await getServiceAccountStatus(app, plugin);
   console.log(
     status.connectedAt
       ? `The ${status.provider} service account is connected since ${status.connectedAt}.`
@@ -147,9 +155,12 @@ async function runStatus(plugin: PluginDefinition): Promise<number> {
   return 0;
 }
 
-async function runDisconnect(plugin: PluginDefinition): Promise<number> {
+async function runDisconnect(
+  app: Pick<AppContext, "config" | "state">,
+  plugin: PluginDefinition,
+): Promise<number> {
   const provider = plugin.manifest.name;
-  await disconnectServiceAccount(plugin);
+  await disconnectServiceAccount(app, plugin);
   console.log(
     `Removed the ${provider} service account. To revoke the grant, remove the app connection in the ${provider} account settings.`,
   );
@@ -157,7 +168,10 @@ async function runDisconnect(plugin: PluginDefinition): Promise<number> {
 }
 
 /** Run `junior service-account connect|status|disconnect <plugin>`. */
-export async function runServiceAccount(argv: string[]): Promise<number> {
+export async function runServiceAccount(
+  argv: string[],
+  options: { pluginSet?: JuniorPluginSet | undefined } = {},
+): Promise<number> {
   const [subcommand, name, ...rest] = argv;
   const run =
     subcommand === "connect"
@@ -171,13 +185,11 @@ export async function runServiceAccount(argv: string[]): Promise<number> {
     console.error(CLI_USAGE);
     return 1;
   }
-  const plugin = requireServiceAccountPlugin(name.trim());
-  if (!plugin) {
-    return 1;
-  }
-  try {
-    return await run(plugin);
-  } finally {
-    await disconnectStateAdapter();
-  }
+  return await withCliAppContext(
+    { pluginSet: options.pluginSet },
+    async (context) => {
+      const plugin = requireServiceAccountPlugin(context.catalog, name.trim());
+      return plugin ? await run(context, plugin) : 1;
+    },
+  );
 }

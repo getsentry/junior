@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createResumeState } from "@/chat/agent/resume";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
@@ -13,6 +15,9 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const ROOT_TURN_TOOLS = turnBehavior({
   kind: "thread",
@@ -57,6 +62,7 @@ describe("codemode tool", () => {
       [],
       {},
       {
+        app: testApp(),
         conversationId: CONVERSATION_ID,
         destination: DESTINATION,
         egress: {
@@ -69,7 +75,8 @@ describe("codemode tool", () => {
         workspace: {} as never,
       },
     );
-    const resume = createResumeState({
+    const resume = createResumeState(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       checkpoint: { resumed: false, sliceId: 1 },
       conversationId: CONVERSATION_ID,
@@ -83,11 +90,15 @@ describe("codemode tool", () => {
     });
     const started: string[] = [];
     const agentTools = createPiAgentTools(
+      testApp(),
       { ...registry, post },
       new SkillSandbox([], []),
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         onToolCall: (_id, toolName) => {
           started.push(toolName);
         },
@@ -96,15 +107,20 @@ describe("codemode tool", () => {
           context: {
             actor: { platform: "local", userId: "local-user" },
             conversationId: CONVERSATION_ID,
+            ...guardianAppDeps(testApp(), CONVERSATION_ID),
             destination: DESTINATION,
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",
           },
-          onDecision: async () => undefined,
           onFatal: () => undefined,
-          reviewer: { review: denyPosts },
+          onDecision: async () => undefined,
+          guardian: (batch) =>
+            createCurrentGuardian({ review: denyPosts }, batch),
         }),
-        codeMode: { countToolCall: resume.countToolCall },
+        codeMode: {
+          maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
+          countToolCall: resume.countToolCall,
+        },
       },
     );
     const codemode = agentTools.find(
@@ -117,13 +133,20 @@ describe("codemode tool", () => {
     // tool definition and the provider prompt cache.
     expect(
       createPiAgentTools(
+        testApp(),
         registry as Record<string, AnyToolDefinition>,
         new SkillSandbox([], []),
         {
           spanContext: {},
-          searchToolsCost: { owner: "none" },
+          searchToolsRerank: {
+            cost: { owner: "none" },
+            modelId: "test-fast-model",
+          },
           conversationPrivacy: "private",
-          codeMode: { countToolCall: resume.countToolCall },
+          codeMode: {
+            maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
+            countToolCall: resume.countToolCall,
+          },
         },
       ).find((candidate) => candidate.name === CODEMODE_TOOL_NAME)?.description,
     ).toBe(codemode.description);

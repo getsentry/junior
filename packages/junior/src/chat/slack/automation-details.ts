@@ -1,4 +1,5 @@
-import { automationCardStatus } from "@/chat/automations/result";
+import type { AppContext } from "@/app/context-types";
+import { automationCardStatus } from "@/chat/automations/card";
 import { automationTaskText } from "@/chat/automations/task";
 import type { SlackEvent } from "@slack/types";
 import * as z from "zod";
@@ -15,7 +16,10 @@ import {
   type SlackEntity,
   type SlackTextField,
 } from "./work-object";
-import { eventTriggerFiltersText } from "@sentry/junior-plugin-api";
+import {
+  eventTriggerExcludeText,
+  eventTriggerFiltersText,
+} from "@sentry/junior-plugin-api";
 import { getSlackClient } from "./client";
 
 type DetailField = NonNullable<
@@ -43,9 +47,10 @@ function dateField(
 }
 
 function renderAutomationDetails(
+  app: Pick<AppContext, "config">,
   automation: AutomationSummary,
 ): SlackEntity | undefined {
-  const url = getDashboardTaskLink(automation.id);
+  const url = getDashboardTaskLink(app, automation.id);
   if (!url) return undefined;
 
   const { status, warning } = automationCardStatus({
@@ -96,6 +101,18 @@ function renderAutomationDetails(
         ),
         long: true,
       },
+      ...(trigger.exclude.length > 0
+        ? [
+            {
+              ...textField(
+                "exclude",
+                "Skip when",
+                eventTriggerExcludeText(trigger.exclude),
+              ),
+              long: true,
+            },
+          ]
+        : []),
     );
   }
   if (warning) {
@@ -111,7 +128,10 @@ function renderAutomationDetails(
     "Never run",
   );
   if (automation.lastRunAt && automation.lastConversationId) {
-    lastRun.link = getDashboardConversationLink(automation.lastConversationId);
+    lastRun.link = getDashboardConversationLink(
+      app,
+      automation.lastConversationId,
+    );
   }
   fields.push(
     textField(
@@ -166,11 +186,12 @@ const detailsEventSchema = z.object({
 
 /** Answer a Work Object open or refresh with current, viewer-visible facts. */
 export async function presentSlackAutomationDetails(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   event: Record<string, unknown>,
   teamId: string | undefined,
 ): Promise<void> {
   const parsed = detailsEventSchema.safeParse(event);
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const triggerId = event["trigger_id"];
   if (typeof triggerId !== "string" || !triggerId) return;
 
@@ -182,18 +203,21 @@ export async function presentSlackAutomationDetails(
     return;
   }
 
-  const identity = await readActorIdentity({
+  const identity = await readActorIdentity(app, {
     platform: "slack",
     teamId,
     userId: parsed.data.user,
   });
   const automation = identity?.user
     ? await readViewerAutomationSummary(
+        app,
         identity.user,
         parsed.data.external_ref.id,
       )
     : undefined;
-  const entity = automation ? renderAutomationDetails(automation) : undefined;
+  const entity = automation
+    ? renderAutomationDetails(app, automation)
+    : undefined;
   if (!entity) {
     // Use one response for inaccessible and deleted objects. Do not leak titles.
     await client.entity.presentDetails({

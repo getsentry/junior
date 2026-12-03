@@ -10,12 +10,12 @@ import type {
   EventPublisher,
   PluginCache,
   PluginCodeChanges,
+  PluginConversationChanges,
   PluginConversationInboxItems,
   PluginLogger,
   PluginState,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { LoadGitHubTitleParts } from "../webhooks/title-parts.js";
 import type { GitHubDb } from "../db/database.js";
 import {
   gitHubMergeConflictEvents,
@@ -27,7 +27,7 @@ import {
   closeGitHubConflictItems,
   GITHUB_CONFLICT_GONE_REASON,
 } from "./policy.js";
-import { clearGitHubCachedConflict } from "../object-cache.js";
+import { writeGitHubCachedMergeable } from "../object-cache.js";
 import {
   markGitHubConflict,
   publishGitHubConflictResolved,
@@ -66,7 +66,6 @@ const searchNodeSchema = z.union([
     mergeable: z.enum(["CONFLICTING", "MERGEABLE", "UNKNOWN"]),
     number: z.number().int().positive(),
     state: z.string(),
-    title: z.string(),
     url: z.string().min(1),
   }),
   z.object({}).strict(),
@@ -97,7 +96,6 @@ async function checkConflict(
     conflict: GitHubMergeConflict;
     draft: boolean;
     ref: { number: number; repositoryFullName: string };
-    title: string;
   },
 ): Promise<void> {
   const events = gitHubMergeConflictEvents({
@@ -113,12 +111,10 @@ async function checkConflict(
     draft: input.draft,
     events,
     loadHistory: args.loadHistory,
-    loadTitleParts: args.loadTitleParts,
     log: args.log,
     now: args.now,
     ref: input.ref,
     inboxItems: args.inboxItems,
-    title: input.title,
   })) {
     // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
     await args.events.publish(event);
@@ -140,11 +136,17 @@ async function checkRepository(
     for (const node of search.nodes) {
       if (!node || !("number" in node) || node.state !== "OPEN") continue;
       const ref = { number: node.number, repositoryFullName };
-      if (node.mergeable === "UNKNOWN") unknown = true;
+      if (node.mergeable === "UNKNOWN") {
+        unknown = true;
+      } else {
+        // oxlint-disable-next-line no-await-in-loop -- One entry write per pull request with a known merge state.
+        await writeGitHubCachedMergeable(args.cache, ref, {
+          headSha: node.headRefOid,
+          mergeable: node.mergeable === "MERGEABLE",
+        });
+      }
       if (node.mergeable === "MERGEABLE") {
         mergeable.push(node.number);
-        // oxlint-disable-next-line no-await-in-loop -- One entry write per mergeable pull request.
-        await clearGitHubCachedConflict(args.cache, ref, node.headRefOid);
         // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
         await publishGitHubConflictResolved({
           events: args.events,
@@ -166,18 +168,17 @@ async function checkRepository(
         conflict,
         draft: node.isDraft,
         ref,
-        title: node.title,
       });
     }
     // oxlint-disable-next-line no-await-in-loop -- Each page needs the cursor from the page before.
     await closeGitHubConflictItems({
       codeChanges: args.codeChanges,
+      conversationChanges: args.conversationChanges,
       db: args.db,
       log: args.log,
       numbers: mergeable,
       reason: GITHUB_CONFLICT_GONE_REASON,
       repositoryFullName,
-      inboxItems: args.inboxItems,
       status: "done",
     });
     if (!search.pageInfo.hasNextPage || !search.pageInfo.endCursor) break;
@@ -187,13 +188,13 @@ async function checkRepository(
 }
 
 interface CheckArgs {
-  /** The plugin cache, whose entry a mergeable pull request clears of a conflict. */
+  /** The plugin cache, whose entries take the merge state that a check reads. */
   cache: PluginCache;
   codeChanges: Pick<PluginCodeChanges, "list">;
+  conversationChanges: PluginConversationChanges;
   db: GitHubDb;
   events: EventPublisher;
   loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
-  loadTitleParts?: LoadGitHubTitleParts;
   log: Pick<PluginLogger, "error" | "warn">;
   now: Date;
   inboxItems: PluginConversationInboxItems;

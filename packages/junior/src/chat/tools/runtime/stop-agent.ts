@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
@@ -40,11 +41,27 @@ export const stopAgentToolDefinition = zodToolDefinition({
 });
 
 /** Create the tool that stops one child agent of one conversation. */
-export function createStopAgentTool(conversationId: string) {
+export function createStopAgentTool(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  conversationId: string,
+) {
   return zodTool({
     ...stopAgentToolDefinition,
     execute: async (input) => {
-      const stopped = await stopChildAgent({
+      const stopped = await stopChildAgent(app, {
         childConversationId: input.conversation_id,
         parentConversationId: conversationId,
       });

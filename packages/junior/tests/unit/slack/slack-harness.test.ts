@@ -1,17 +1,15 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Message } from "chat";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   createTestMessage,
   createTestThread,
   FakeSlackAdapter,
 } from "../../fixtures/slack-harness";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("slack harness fixture", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("identifies its fake adapter as Slack", () => {
     expect(new FakeSlackAdapter().name).toBe("slack");
   });
@@ -63,7 +61,10 @@ describe("slack harness fixture", () => {
   });
 
   it("uses explicit channelId when provided", async () => {
-    const thread = await createTestThread({ id: "thread-3", channelId: "C-3" });
+    const thread = await createTestThread(testApp(), {
+      id: "thread-3",
+      channelId: "C-3",
+    });
 
     expect(thread.adapter.name).toBe("slack");
     expect(thread.channelId).toBe("C-3");
@@ -71,7 +72,7 @@ describe("slack harness fixture", () => {
   });
 
   it("falls back to parsing channelId from slack thread id", async () => {
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0TEST:1700000000.000",
     });
 
@@ -80,7 +81,7 @@ describe("slack harness fixture", () => {
   });
 
   it("keeps posts and postKinds aligned when deleting a duplicate post", async () => {
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0TEST:1700000000.000",
     });
 
@@ -98,7 +99,7 @@ describe("slack harness fixture", () => {
   });
 
   it("keeps a sent message and recorded post aligned after an edit", async () => {
-    const thread = await createTestThread({
+    const thread = await createTestThread(testApp(), {
       id: "slack:C0TEST:1700000000.000",
     });
     const sent = await thread.post("before");
@@ -113,19 +114,19 @@ describe("slack harness fixture", () => {
 
   it("does not inherit leftover adapter scratch when reusing a thread id", async () => {
     const threadId = "slack:C0HARNESS:1700000000.000";
-    const first = await createTestThread({
+    const first = await createTestThread(testApp(), {
       id: threadId,
       state: {},
     });
     await expect(first.getState()).resolves.toMatchObject({});
 
-    const second = await createTestThread({ id: threadId });
+    const second = await createTestThread(testApp(), { id: threadId });
     await expect(second.getState()).resolves.toEqual({});
   });
 
   it("preserves adapter channel config when another thread joins the same channel", async () => {
     const channelId = "C0SHARED";
-    const first = await createTestThread({
+    const first = await createTestThread(testApp(), {
       id: "slack:C0SHARED:1700000000.000",
       channelId,
     });
@@ -140,7 +141,7 @@ describe("slack harness fixture", () => {
       },
     });
 
-    const second = await createTestThread({
+    const second = await createTestThread(testApp(), {
       id: "slack:C0SHARED:1700000001.000",
       channelId,
     });

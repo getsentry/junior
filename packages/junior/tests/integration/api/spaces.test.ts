@@ -1,118 +1,50 @@
 import type { Identity } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
-import { createJuniorApi } from "@/api";
+import { describe, expect, it } from "vitest";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  acceptedConversationMessageSchema,
   conversationDetailReportSchema,
   conversationFeedSchema,
+  conversationInviteResponseSchema,
+  userSearchReportSchema,
   setConversationSpaceResponseSchema,
   spaceListSchema,
   spaceConfigurationSchema,
-  spaceMemberListSchema,
   spaceSchema,
   versionsSchema,
 } from "@/api/schema";
 import { canReadConversation } from "@/api/conversations/access";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import {
-  getConfigDefaults,
-  setConfigDefaults,
-} from "@/chat/configuration/defaults";
 import { createLocationConfigurationService } from "@/chat/configuration/service";
 import type {
   ConfigEntry,
   LocationConfigurationService,
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import { juniorConversationParticipants } from "@/db/schema";
-import { closeConversationFixture } from "../../fixtures/conversation";
-import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
+import {
+  apiFor,
+  createSpace,
+  request,
+  send,
+  spaceFeed,
+  startConversation,
+  startThread,
+} from "../../fixtures/spaces-api";
 import { signedInViewer } from "../../fixtures/user";
+import { patchConfig } from "../../fixtures/config";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { chatPostMessageOk } from "../../fixtures/slack/factories/api";
+import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
 
-const queue = createConversationWorkQueueTestAdapter();
-
-function apiFor(email?: string): Hono<JuniorApiEnv> {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
-    if (email) context.set("viewer", await signedInViewer(email));
-    await next();
-  });
-  app.route("/", createJuniorApi({ conversationWorkQueue: queue }));
-  return app;
-}
-
-async function request(
-  app: Hono<JuniorApiEnv>,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<Response> {
-  return await app.request(`http://localhost/api${path}`, {
-    method,
-    ...(body === undefined
-      ? undefined
-      : {
-          body: JSON.stringify(body),
-          headers: { "content-type": "application/json" },
-        }),
-  });
-}
-
-async function send(
-  app: Hono<JuniorApiEnv>,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<Response> {
-  return await request(app, method, `/spaces${path}`, body);
-}
-
-async function createSpace(app: Hono<JuniorApiEnv>, name: string) {
-  return spaceSchema.parse(
-    await (await send(app, "POST", "", { name })).json(),
-  );
-}
-
-async function startConversation(
-  app: Hono<JuniorApiEnv>,
-  key: string,
-  extra: Record<string, unknown> = {},
-): Promise<string> {
-  const response = await request(app, "POST", "/conversations", {
-    idempotencyKey: key,
-    message: `Work for ${key}`,
-    title: key,
-    ...extra,
-  });
-  expect(response.status).toBe(200);
-  return acceptedConversationMessageSchema.parse(await response.json())
-    .conversationId;
-}
-
-/** Read one Space's list, or the viewer's own feed with no Space. */
-async function spaceFeed(
-  app: Hono<JuniorApiEnv>,
-  spaceId: string,
-  status = "active",
-) {
-  const response = await request(
-    app,
-    "GET",
-    `/conversations?${spaceId ? `spaceId=${spaceId}&` : ""}status=${status}`,
-  );
-  expect(response.status).toBe(200);
-  return conversationFeedSchema.parse(await response.json()).conversations;
-}
+const testApp = useAppContext();
 
 async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
@@ -139,15 +71,6 @@ async function detailVersion(app: Hono<JuniorApiEnv>, conversationId: string) {
   ];
 }
 
-async function startThread(parentConversationId: string, id: string) {
-  await getConversationStore().createChild({
-    childConversationId: id,
-    kind: "thread",
-    parentConversationId,
-  });
-  return id;
-}
-
 async function moveTo(
   app: Hono<JuniorApiEnv>,
   conversationId: string,
@@ -161,6 +84,34 @@ async function moveTo(
   );
 }
 
+/** The id of a Space's Lead, whose Participants are its members. */
+async function leadOf(app: Hono<JuniorApiEnv>, spaceId: string) {
+  const response = await send(app, "GET", `/${spaceId}`);
+  expect(response.status).toBe(200);
+  return spaceSchema.parse(await response.json()).rootConversationId;
+}
+
+async function leave(app: Hono<JuniorApiEnv>, conversationId: string) {
+  return await request(
+    app,
+    "POST",
+    `/conversations/${encodeURIComponent(conversationId)}/leave`,
+  );
+}
+
+async function postMessage(
+  app: Hono<JuniorApiEnv>,
+  conversationId: string,
+  key: string,
+) {
+  return await request(
+    app,
+    "POST",
+    `/conversations/${encodeURIComponent(conversationId)}/messages`,
+    { idempotencyKey: key, message: "Hi" },
+  );
+}
+
 async function listNames(
   app: Hono<JuniorApiEnv>,
   query = "",
@@ -170,6 +121,24 @@ async function listNames(
   return spaceListSchema
     .parse(await response.json())
     .spaces.map((space) => space.name);
+}
+
+/** The Spaces that the viewer's Conversation search finds, by their roots. */
+async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
+  const response = await request(
+    app,
+    "GET",
+    `/conversations?${new URLSearchParams({ q })}`,
+  );
+  expect(response.status).toBe(200);
+  return conversationFeedSchema
+    .parse(await response.json())
+    .conversations.flatMap((row) => {
+      if (!row.space || row.parentConversationId) return [];
+      // The palette shows only the Space, so its Threads are not read.
+      expect(row.threads).toBeUndefined();
+      return [row.space?.name];
+    });
 }
 
 /** A Slack channel's configuration, kept in memory. */
@@ -186,25 +155,21 @@ function memoryStorage(): LocationConfigurationStorage {
 }
 
 describe("Spaces API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("creates a public Space that others can find, join, and leave", async () => {
-    const ana = apiFor("spaces-api-ana@example.com");
-    const bo = apiFor("spaces-api-bo@example.com");
+    const ana = apiFor(testApp(), "spaces-api-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-api-bo@example.com");
 
-    expect((await send(apiFor(), "GET", "")).status).toBe(401);
+    expect((await send(apiFor(testApp()), "GET", "")).status).toBe(401);
 
     const created = await send(ana, "POST", "", {
       name: "  Billing migration ",
-      description: "Move billing to the new ledger.",
+      instructions: "Move billing to the new ledger.",
     });
     expect(created.status).toBe(201);
     const space = spaceSchema.parse(await created.json());
     expect(space).toMatchObject({
       name: "Billing migration",
-      description: "Move billing to the new ledger.",
+      instructions: "Move billing to the new ledger.",
       archivedAt: null,
       memberCount: 1,
       viewerIsMember: true,
@@ -215,15 +180,17 @@ describe("Spaces API", () => {
     expect(await listNames(bo, "?membership=all")).toContain(
       "Billing migration",
     );
+    // Search finds a Space by its name, for its members.
+    expect(await searchedSpaces(ana, "billing")).toEqual(["Billing migration"]);
+    expect(await searchedSpaces(bo, "billing")).toEqual([]);
 
     const read = spaceSchema.parse(
       await (await send(bo, "GET", `/${space.id}`)).json(),
     );
     expect(read).toMatchObject({ memberCount: 1, viewerIsMember: false });
 
-    // A mention in the Space's work does not make them a member: people
-    // join a Space themselves.
-    await resolveActorIdentityId(getSqlExecutor(), {
+    // A mention in the Space's work adds nobody.
+    await resolveActorIdentityId(testApp(), testApp().sql, {
       email: "spaces-api-bo@example.com",
       platform: "slack",
       teamId: "T1",
@@ -233,41 +200,49 @@ describe("Spaces API", () => {
       message: "<@USPACESBO> look",
       spaceId: space.id,
     });
-    expect(
-      spaceSchema.parse(await (await send(bo, "GET", `/${space.id}`)).json()),
-    ).toMatchObject({ memberCount: 1, viewerIsMember: false });
+    const readByBo = async () =>
+      spaceSchema.parse(await (await send(bo, "GET", `/${space.id}`)).json());
+    expect(await readByBo()).toMatchObject({
+      memberCount: 1,
+      viewerIsMember: false,
+    });
 
-    const joined = await send(bo, "PUT", `/${space.id}/members/me`);
+    // Only a Participant posts. Bo joins the public Lead himself first.
+    const lead = await leadOf(bo, space.id);
+    expect((await postMessage(bo, lead, "spaces-api-post")).status).toBe(403);
+    expect(await readByBo()).toMatchObject({ viewerIsMember: false });
+    expect(await detail(bo, lead)).toHaveProperty("subscribed", false);
+    const joined = await request(
+      bo,
+      "PATCH",
+      `/conversations/${encodeURIComponent(lead)}/subscription`,
+      { subscribed: true },
+    );
     expect(joined.status).toBe(200);
-    expect(spaceSchema.parse(await joined.json())).toMatchObject({
+    expect(await readByBo()).toMatchObject({
       memberCount: 2,
       viewerIsMember: true,
     });
-    // Joining again changes nothing.
-    await send(bo, "PUT", `/${space.id}/members/me`);
-    const members = spaceMemberListSchema.parse(
-      await (await send(ana, "GET", `/${space.id}/members`)).json(),
-    );
-    expect(members.members.map((member) => member.email)).toEqual([
-      "spaces-api-ana@example.com",
-      "spaces-api-bo@example.com",
-    ]);
 
-    const left = await send(bo, "DELETE", `/${space.id}/members/me`);
-    expect(spaceSchema.parse(await left.json())).toMatchObject({
+    // Leave of the Lead leaves the Space.
+    expect((await leave(bo, lead)).status).toBe(200);
+    expect(await readByBo()).toMatchObject({
       memberCount: 1,
       viewerIsMember: false,
     });
     expect(await listNames(bo)).not.toContain("Billing migration");
+
+    // Leave of a public Lead keeps Bo a Participant, so he can still post.
+    expect((await postMessage(bo, lead, "spaces-api-rejoin")).status).toBe(200);
   });
 
   it("lets only members rename or archive a Space", async () => {
-    const ana = apiFor("spaces-api-owner@example.com");
-    const bo = apiFor("spaces-api-visitor@example.com");
+    const ana = apiFor(testApp(), "spaces-api-owner@example.com");
+    const bo = apiFor(testApp(), "spaces-api-visitor@example.com");
     const space = spaceSchema.parse(
       await (await send(ana, "POST", "", { name: "Junior iOS" })).json(),
     );
-    expect(space.description).toBeNull();
+    expect(space.instructions).toBeNull();
 
     expect(
       (await send(bo, "PATCH", `/${space.id}`, { name: "Mine now" })).status,
@@ -280,12 +255,34 @@ describe("Spaces API", () => {
 
     const renamed = await send(ana, "PATCH", `/${space.id}`, {
       name: "Junior for iOS",
-      description: "",
+      instructions: "",
     });
     expect(spaceSchema.parse(await renamed.json())).toMatchObject({
       name: "Junior for iOS",
-      description: null,
+      instructions: null,
     });
+
+    // A rename that fails keeps the old instructions too.
+    const sql = testApp().sql;
+    await sql.query(
+      `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
+    );
+    await sql.query(
+      `create trigger fail_lead_rename before update of title on junior_conversations for each row execute function fail_lead_rename()`,
+    );
+    try {
+      const failed = await send(ana, "PATCH", `/${space.id}`, {
+        name: "Junior on iPad",
+        instructions: "Not saved.",
+      });
+      expect(failed.status).toBe(500);
+    } finally {
+      await sql.query(`drop trigger fail_lead_rename on junior_conversations`);
+      await sql.query(`drop function fail_lead_rename()`);
+    }
+    expect(
+      spaceSchema.parse(await (await send(ana, "GET", `/${space.id}`)).json()),
+    ).toMatchObject({ name: "Junior for iOS", instructions: null });
 
     const archived = spaceSchema.parse(
       await (
@@ -293,22 +290,23 @@ describe("Spaces API", () => {
       ).json(),
     );
     expect(archived.archivedAt).not.toBeNull();
+    // Only a Participant posts, so a reader's Message never restores one.
+    expect(
+      (await postMessage(bo, await leadOf(bo, space.id), "spaces-api-visit"))
+        .status,
+    ).toBe(403);
     expect(await listNames(ana)).not.toContain("Junior for iOS");
     expect(await listNames(ana, "?archived=true")).toContain("Junior for iOS");
-    // When every member leaves an archived Space, anyone can still join and
-    // restore it.
-    await send(ana, "DELETE", `/${space.id}/members/me`);
-    expect((await send(bo, "PUT", `/${space.id}/members/me`)).status).toBe(200);
     const restored = spaceSchema.parse(
       await (
-        await send(bo, "PATCH", `/${space.id}/archive`, { archived: false })
+        await send(ana, "PATCH", `/${space.id}/archive`, { archived: false })
       ).json(),
     );
     expect(restored.archivedAt).toBeNull();
   });
 
   it("returns 404 for a Space that does not exist", async () => {
-    const ana = apiFor("spaces-api-missing@example.com");
+    const ana = apiFor(testApp(), "spaces-api-missing@example.com");
     expect(
       (await send(ana, "GET", "/00000000-0000-4000-8000-000000000000")).status,
     ).toBe(404);
@@ -316,8 +314,8 @@ describe("Spaces API", () => {
   });
 
   it("starts, lists, and moves Conversations in a Space", async () => {
-    const ana = apiFor("spaces-work-ana@example.com");
-    const bo = apiFor("spaces-work-bo@example.com");
+    const ana = apiFor(testApp(), "spaces-work-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-work-bo@example.com");
     const space = await createSpace(ana, "Ledger");
     const other = await createSpace(ana, "Payroll");
 
@@ -346,17 +344,10 @@ describe("Spaces API", () => {
       spaceId: space.id,
     });
     const oneOff = await startConversation(ana, "one-off");
-    // Only members post in the Space's Conversations, too.
-    expect(
-      (
-        await request(
-          bo,
-          "POST",
-          `/conversations/${encodeURIComponent(inSpace)}/messages`,
-          { idempotencyKey: "bo-in-ledger-plan", message: "Hi" },
-        )
-      ).status,
-    ).toBe(403);
+    // Only members post in a Space's Conversations, as in any root.
+    expect((await postMessage(bo, inSpace, "bo-in-ledger-plan")).status).toBe(
+      403,
+    );
 
     // Anyone can read the public Space's list. Rows and the detail name the
     // Space.
@@ -365,17 +356,25 @@ describe("Spaces API", () => {
     expect(rows[0]?.space).toEqual({ id: space.id, name: "Ledger" });
     expect(await detailSpace(ana, oneOff)).toBeNull();
     // A child is in the Space of its root, and moves only with it.
-    const thread = await startThread(inSpace, "local:spaces-work-thread");
+    const thread = await startThread(
+      testApp(),
+      inSpace,
+      "local:spaces-work-thread",
+    );
     expect(await detailSpace(ana, thread)).toEqual({
       id: space.id,
       name: "Ledger",
     });
     expect((await moveTo(ana, thread, null)).status).toBe(409);
-    // A member's own feed lists the Space's work, with its Threads.
-    const anaRow = (await spaceFeed(ana, "")).find(
+    // The Space's feed lists its work, with each one's Threads. A member's
+    // own feed lists roots, so it leaves the Space's work out.
+    const anaRow = (await spaceFeed(ana, space.id)).find(
       (row) => row.conversationId === inSpace,
     );
     expect(anaRow?.threads?.map((row) => row.conversationId)).toEqual([thread]);
+    expect(
+      (await spaceFeed(ana, "")).map((row) => row.conversationId),
+    ).not.toContain(inSpace);
 
     // A move writes only the root, and the child's detail token still
     // changes, so an open child detail refreshes its Space.
@@ -393,7 +392,7 @@ describe("Spaces API", () => {
     expect(
       (await spaceFeed(ana, space.id)).map((row) => row.conversationId).sort(),
     ).toEqual([inSpace, oneOff].sort());
-    await send(ana, "DELETE", `/${other.id}/members/me`);
+    expect((await leave(ana, await leadOf(ana, other.id))).status).toBe(200);
     expect((await moveTo(ana, oneOff, other.id)).status).toBe(403);
     expect(
       setConversationSpaceResponseSchema.parse(
@@ -404,11 +403,30 @@ describe("Spaces API", () => {
       (await spaceFeed(ana, space.id)).map((row) => row.conversationId),
     ).toEqual([inSpace]);
 
-    // Leave by the last subscriber never archives the Space's work.
+    // Only a root is left or unsubscribed. The Space's work follows its
+    // Lead, so its detail offers neither, and both refuse.
+    const inSpaceDetail = await detail(ana, inSpace);
+    expect(inSpaceDetail).not.toHaveProperty("subscribed");
+    const leadId = inSpaceDetail.parentConversationId!;
+    for (const [path, body] of [
+      ["leave", undefined],
+      ["subscription", { subscribed: false }],
+    ] as const) {
+      const refused = await request(
+        ana,
+        path === "leave" ? "POST" : "PATCH",
+        `/conversations/${encodeURIComponent(inSpace)}/${path}`,
+        body,
+      );
+      expect(refused.status).toBe(409);
+    }
+
+    // The last subscriber leaving the Lead never archives it.
+    expect(await detail(ana, leadId)).toHaveProperty("subscribed", true);
     const left = await request(
       ana,
       "POST",
-      `/conversations/${encodeURIComponent(inSpace)}/leave`,
+      `/conversations/${encodeURIComponent(leadId)}/leave`,
     );
     expect(left.status).toBe(200);
     expect(await left.json()).toEqual({ archivedAt: null });
@@ -418,13 +436,17 @@ describe("Spaces API", () => {
   });
 
   it("finds and moves Conversations into, between, and out of Spaces with the agent tools", async () => {
-    const ana = apiFor("spaces-tool-ana@example.com");
-    const bo = apiFor("spaces-tool-bo@example.com");
-    const anaUser = await signedInViewer("spaces-tool-ana@example.com");
+    const ana = apiFor(testApp(), "spaces-tool-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-tool-bo@example.com");
+    const anaUser = await signedInViewer(
+      testApp(),
+      "spaces-tool-ana@example.com",
+    );
     const first = await createSpace(ana, "Tool first");
     const second = await createSpace(ana, "Tool second");
     const conversationId = await startConversation(ana, "tool-move");
     const thread = await startThread(
+      testApp(),
       conversationId,
       "local:spaces-tool-thread",
     );
@@ -434,6 +456,7 @@ describe("Spaces API", () => {
       spaceId?: string,
     ) =>
       createMoveConversationToSpaceTool({
+        app: testApp(),
         conversationId: from,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
@@ -471,7 +494,7 @@ describe("Spaces API", () => {
       move({ conversation_id: conversationId, space: others.id }),
     ).rejects.toThrow("Join the Space to add work to it.");
     // A Lead moves it into its own Space with no Space named.
-    const lead = await getSpaceLead({ member: anaUser, space: first });
+    const lead = await getSpaceRoot(testApp(), first.id);
     expect(
       await move(
         { conversation_id: conversationId },
@@ -485,7 +508,7 @@ describe("Spaces API", () => {
     expect(
       await move({ conversation_id: conversationId, space: null }),
     ).toMatchObject({ space: null });
-    // A conversation in a private Space stays in it.
+    // Nothing moves into a private Space.
     const hidden = spaceSchema.parse(
       await (
         await send(ana, "POST", "", {
@@ -494,15 +517,15 @@ describe("Spaces API", () => {
         })
       ).json(),
     );
-    await move({ conversation_id: conversationId, space: hidden.id });
     await expect(
-      move({ conversation_id: conversationId, space: null }),
-    ).rejects.toThrow("A conversation in a private Space stays in it.");
+      move({ conversation_id: conversationId, space: hidden.id }),
+    ).rejects.toThrow("A conversation can't move into a private Space.");
 
     // The person finds every public Space, and a private one only from a
     // conversation in it.
     const list = (input: { membership?: "all" | "member" }, spaceId?: string) =>
       createListSpacesTool({
+        app: testApp(),
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,
@@ -529,9 +552,9 @@ describe("Spaces API", () => {
   });
 
   it("keeps a private Space and its Conversations with its members", async () => {
-    const ana = apiFor("spaces-private-ana@example.com");
-    const bo = apiFor("spaces-private-bo@example.com");
-    const cy = apiFor("spaces-private-cy@example.com");
+    const ana = apiFor(testApp(), "spaces-private-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-private-bo@example.com");
+    const cy = apiFor(testApp(), "spaces-private-cy@example.com");
     const created = await send(ana, "POST", "", {
       name: "Payroll audit",
       visibility: "private",
@@ -545,7 +568,10 @@ describe("Spaces API", () => {
       "Payroll audit",
     );
     expect((await send(bo, "GET", `/${space.id}`)).status).toBe(404);
-    expect((await send(bo, "PUT", `/${space.id}/members/me`)).status).toBe(404);
+    expect(await searchedSpaces(bo, "payroll")).toEqual([]);
+    expect(await searchedSpaces(ana, "payroll")).toEqual(["Payroll audit"]);
+    const lead = await leadOf(ana, space.id);
+    expect((await postMessage(bo, lead, "payroll-bo-join")).status).toBe(403);
 
     // Its Conversations take its visibility, and only members read them.
     expect(
@@ -568,25 +594,38 @@ describe("Spaces API", () => {
     expect(await detailVersion(bo, inSpace)).not.toContain("Payroll audit");
     expect(await spaceFeed(bo, space.id)).toEqual([]);
 
-    // A member adds people, and every member reads every Conversation.
-    expect(
-      (
-        await send(bo, "POST", `/${space.id}/members`, {
-          email: "spaces-private-bo@example.com",
-        })
-      ).status,
-    ).toBe(404);
-    expect(
-      (
-        await send(ana, "POST", `/${space.id}/members`, {
-          email: "nobody@example.com",
-        })
-      ).status,
-    ).toBe(404);
-    const added = await send(ana, "POST", `/${space.id}/members`, {
-      email: "spaces-private-bo@example.com",
+    // A member finds a User, who may have no Slack account, and invites
+    // them to the Lead. Then every member reads every Conversation.
+    const invite = (app: Hono<JuniorApiEnv>, userId: string) =>
+      request(
+        app,
+        "POST",
+        `/conversations/${encodeURIComponent(lead)}/invites`,
+        { userId },
+      );
+    const found = userSearchReportSchema.parse(
+      await (
+        await request(
+          ana,
+          "GET",
+          `/people/user-search?${new URLSearchParams({ conversationId: lead, q: "spaces-private-bo" })}`,
+        )
+      ).json(),
+    ).users;
+    expect(found).toEqual([
+      expect.objectContaining({ email: "spaces-private-bo@example.com" }),
+    ]);
+    const boUserId = found[0]!.userId;
+    expect((await invite(bo, boUserId)).status).toBe(404);
+    expect((await invite(ana, "missing-user")).status).toBe(404);
+    const added = await invite(ana, boUserId);
+    expect(conversationInviteResponseSchema.parse(await added.json())).toEqual({
+      added: true,
     });
-    expect(spaceSchema.parse(await added.json()).memberCount).toBe(2);
+    expect(
+      spaceSchema.parse(await (await send(ana, "GET", `/${space.id}`)).json())
+        .memberCount,
+    ).toBe(2);
     expect(await detail(bo, inSpace)).toMatchObject({
       space: spaceRef,
       visibility: "private",
@@ -594,16 +633,25 @@ describe("Spaces API", () => {
     expect(
       (await spaceFeed(bo, space.id)).map((row) => row.conversationId),
     ).toEqual([inSpace]);
+    expect(await searchedSpaces(bo, "payroll")).toEqual(["Payroll audit"]);
 
     // Data stays in the Space: Conversations in it read each other, and a
-    // Conversation outside it reads none of them.
-    expect((await moveTo(ana, oneOff, space.id)).status).toBe(200);
-    expect(await detail(ana, oneOff)).toMatchObject({ visibility: "private" });
-    expect(await canReadConversation(getDb(), oneOff, inSpace)).toBe(true);
-    const outside = await startConversation(ana, "payroll-outside");
-    expect(await canReadConversation(getDb(), outside, inSpace)).toBe(false);
-    expect(await canReadConversation(getDb(), inSpace, outside)).toBe(true);
-    expect((await moveTo(ana, oneOff, null)).status).toBe(409);
+    // Conversation outside it reads none of them. Nothing moves in, and its
+    // private work never moves out.
+    expect((await moveTo(ana, oneOff, space.id)).status).toBe(409);
+    const sibling = await startConversation(ana, "payroll-sibling", {
+      spaceId: space.id,
+    });
+    expect(
+      await canReadConversation(testApp().sql.db(), sibling, inSpace),
+    ).toBe(true);
+    expect(await canReadConversation(testApp().sql.db(), oneOff, inSpace)).toBe(
+      false,
+    );
+    expect(await canReadConversation(testApp().sql.db(), inSpace, oneOff)).toBe(
+      true,
+    );
+    expect((await moveTo(ana, inSpace, null)).status).toBe(409);
 
     // A Space keeps the visibility it was created with.
     expect(
@@ -612,53 +660,42 @@ describe("Spaces API", () => {
     ).toBe(400);
     expect(await detailSpace(cy, inSpace)).toBeNull();
 
-    // A participant who leaves no longer finds its Conversations.
-    await getDb()
-      .insert(juniorConversationParticipants)
-      .values({
-        lastMessageAt: new Date(1_000),
-        rootConversationId: inSpace,
-        userId: (await signedInViewer("spaces-private-bo@example.com")).id,
-      });
-    const inbox = async () =>
-      conversationFeedSchema
-        .parse(await (await request(bo, "GET", "/conversations")).json())
-        .conversations.map((row) => row.conversationId);
-    expect(await inbox()).toContain(inSpace);
-    expect((await send(bo, "DELETE", `/${space.id}/members/me`)).status).toBe(
-      200,
-    );
-    expect(await inbox()).not.toContain(inSpace);
-
-    // The last member stays, so somebody can always read it, even when the
-    // last two leave at once.
-    await send(ana, "POST", `/${space.id}/members`, {
-      email: "spaces-private-bo@example.com",
-    });
-    const leaves = await Promise.all(
-      [ana, bo].map((app) => send(app, "DELETE", `/${space.id}/members/me`)),
-    );
-    expect(leaves.map((response) => response.status).sort()).toEqual([
-      200, 409,
-    ]);
+    // A member who leaves the Lead no longer finds its Conversations.
+    expect((await leave(bo, lead)).status).toBe(200);
+    expect(await spaceFeed(bo, space.id)).toEqual([]);
+    expect(await detailSpace(bo, inSpace)).toBeNull();
+    expect(await searchedSpaces(bo, "payroll")).toEqual([]);
   });
 
-  it("keeps a Slack Conversation out of a private Space", async () => {
-    const ana = apiFor("spaces-slack-ana@example.com");
+  it("keeps a Slack Conversation out of a private Space and tells its thread once when it moves", async () => {
+    const appContext = patchConfig(testApp(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
+    const ana = apiFor(appContext, "spaces-slack-ana@example.com");
     const conversationId = "slack:CSPACES:1700000000.000100";
-    await getConversationStore().recordActivity({
+    await appContext.stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "CSPACES" },
       nowMs: 1_000,
+      sessionSource: {
+        kind: "slack",
+        visibility: "public",
+        teamId: "T123",
+        channelId: "CSPACES",
+        threadTs: "1700000000.000100",
+      },
       source: "slack",
       visibility: "public",
     });
-    await getDb()
+    await appContext.sql
+      .db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1_000),
         rootConversationId: conversationId,
-        userId: (await signedInViewer("spaces-slack-ana@example.com")).id,
+        userId: (
+          await signedInViewer(appContext, "spaces-slack-ana@example.com")
+        ).id,
       });
 
     const hidden = spaceSchema.parse(
@@ -670,16 +707,40 @@ describe("Spaces API", () => {
       ).json(),
     );
     expect((await moveTo(ana, conversationId, hidden.id)).status).toBe(409);
+    expect(slackApiOutbox.messages()).toHaveLength(0);
+
+    // The move into a public Space drops the Slack Location, so the thread
+    // hears about it once. Later moves find no Slack thread to tell.
+    const open = await createSpace(ana, "Escalations");
+    queueSlackApiResponse("chat.postMessage", {
+      body: chatPostMessageOk({ channel: "CSPACES", ts: "1700000000.000200" }),
+    });
+    expect((await moveTo(ana, conversationId, open.id)).status).toBe(200);
+    expect((await moveTo(ana, conversationId, null)).status).toBe(200);
+    expect((await moveTo(ana, conversationId, open.id)).status).toBe(200);
+    const link = `https://junior.example.com/conversations/${encodeURIComponent(conversationId)}`;
+    expect(slackApiOutbox.messages().map((call) => call.params)).toEqual([
+      expect.objectContaining({
+        channel: "CSPACES",
+        text: `This conversation moved to the web: <${link}|${link}>`,
+        thread_ts: "1700000000.000100",
+      }),
+    ]);
   });
 
   it("lets members ask Junior to set the configuration that a Space's Conversations use", async () => {
-    const ana = apiFor("spaces-config-ana@example.com");
-    const bo = apiFor("spaces-config-bo@example.com");
+    let appContext = testApp();
+    const ana = apiFor(appContext, "spaces-config-ana@example.com");
+    const bo = apiFor(appContext, "spaces-config-bo@example.com");
     const space = await createSpace(ana, "Configured");
     const inSpace = await startConversation(ana, "configured-work", {
       spaceId: space.id,
     });
-    const thread = await startThread(inSpace, "local:spaces-config-thread");
+    const thread = await startThread(
+      appContext,
+      inSpace,
+      "local:spaces-config-thread",
+    );
     const outside = await startConversation(ana, "unconfigured-work");
     const setting = async (
       email: string,
@@ -690,9 +751,10 @@ describe("Spaces API", () => {
         locationConfiguration?: LocationConfigurationService;
       } = {},
     ) => {
-      const user = await signedInViewer(email);
+      const user = await signedInViewer(appContext, email);
       return await createSetConfigurationTool({
         ...extra,
+        app: appContext,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${user.id}` } as Identity,
           user,
@@ -747,7 +809,7 @@ describe("Spaces API", () => {
     // A Conversation in the Space resolves the Space's value over the
     // values below it, and keeps the keys that the Space does not set.
     expect(
-      await resolveConversationConfiguration({
+      await resolveConversationConfiguration(appContext, {
         configuration: { "github.repo": "a/run", "sentry.org": "run-org" },
         conversationId: inSpace,
       }),
@@ -756,7 +818,9 @@ describe("Spaces API", () => {
       "sentry.org": "run-org",
     });
     expect(
-      await resolveConversationConfiguration({ conversationId: thread }),
+      await resolveConversationConfiguration(appContext, {
+        conversationId: thread,
+      }),
     ).toMatchObject({ "github.repo": "getsentry/junior" });
 
     expect(
@@ -768,8 +832,12 @@ describe("Spaces API", () => {
     expect(await read(bo)).toEqual([]);
 
     // A move earlier in the Turn changes the Space that the tool writes.
-    const anaUser = await signedInViewer("spaces-config-ana@example.com");
+    const anaUser = await signedInViewer(
+      appContext,
+      "spaces-config-ana@example.com",
+    );
     const setInTurn = createSetConfigurationTool({
+      app: appContext,
       conversationId: outside,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${anaUser.id}` } as Identity,
@@ -805,18 +873,16 @@ describe("Spaces API", () => {
     });
     expect(configuration).toEqual({ "sentry.org": "getsentry" });
     // Removing it brings back the install default for the rest of the Turn.
-    const previousDefaults = getConfigDefaults();
-    setConfigDefaults({ "sentry.org": "install-org" });
-    try {
-      await setting(
-        "spaces-config-ana@example.com",
-        inSpace,
-        { key: "sentry.org", value: null },
-        { configuration, locationConfiguration: channel },
-      );
-    } finally {
-      setConfigDefaults(previousDefaults);
-    }
+    appContext = patchConfig(appContext, {
+      configDefaults: { "sentry.org": "install-org" },
+    });
+    await setting(
+      "spaces-config-ana@example.com",
+      inSpace,
+      { key: "sentry.org", value: null },
+      { configuration, locationConfiguration: channel },
+    );
+    appContext = patchConfig(appContext, { configDefaults: {} });
     expect(configuration).toEqual({ "sentry.org": "install-org" });
     await setting(
       "spaces-config-ana@example.com",
@@ -826,6 +892,7 @@ describe("Spaces API", () => {
     );
     await channel.set({ key: "sentry.org", value: "channel-org" });
     const read_ = await maybeExecuteJrRpcCustomCommand(
+      appContext,
       "jr-rpc config get sentry.org",
       { conversationId: inSpace, locationConfiguration: channel },
     );
@@ -865,49 +932,5 @@ describe("Spaces API", () => {
     expect(await channel.get("sentry.project")).toMatchObject({
       value: "junior",
     });
-  });
-
-  it("stops and archives every Conversation when a Space is archived", async () => {
-    const ana = apiFor("spaces-archive-ana@example.com");
-    const space = await createSpace(ana, "Short project");
-    const first = await startConversation(ana, "short-first", {
-      spaceId: space.id,
-    });
-    const second = await startConversation(ana, "short-second", {
-      spaceId: space.id,
-    });
-    const outside = await startConversation(ana, "short-outside");
-    const thread = await startThread(first, "local:spaces-archive-thread");
-
-    await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
-    expect(await spaceFeed(ana, space.id)).toEqual([]);
-    expect(
-      (await spaceFeed(ana, space.id, "archived"))
-        .map((row) => row.conversationId)
-        .sort(),
-    ).toEqual([first, second].sort());
-    expect(await getConversationStoppedAtMs(first)).toBeDefined();
-    expect(await getConversationStoppedAtMs(second)).toBeDefined();
-    expect(await getConversationStoppedAtMs(outside)).toBeUndefined();
-    expect(
-      (await getConversationStore().get({ conversationId: thread }))
-        ?.archivedAtMs,
-    ).toBeDefined();
-    // An archived Space takes no new work.
-    expect(
-      (
-        await request(ana, "POST", "/conversations", {
-          idempotencyKey: "short-late",
-          message: "One more",
-          spaceId: space.id,
-        })
-      ).status,
-    ).toBe(409);
-
-    // Restore brings back what the archive archived.
-    await send(ana, "PATCH", `/${space.id}/archive`, { archived: false });
-    expect(
-      (await spaceFeed(ana, space.id)).map((row) => row.conversationId).sort(),
-    ).toEqual([first, second].sort());
   });
 });

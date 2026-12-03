@@ -1,15 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
+import { describe, expect, it } from "vitest";
 import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { chatGetPermalinkOk } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
+import { patchConfig } from "../fixtures/config";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const teamId = parseSlackTeamId("T123");
 if (!teamId) {
@@ -24,14 +22,9 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("searchConversationMessages", () => {
-  afterEach(async () => {
-    setDashboardConversationLinkOptions(undefined);
-    await closeDb();
-  });
-
   it("searches the authorized public workspace and returns cross-channel permalinks", async () => {
-    const conversations = getConversationStore();
-    const events = getConversationEventStore();
+    const conversations = testApp().stores.conversations;
+    const events = testApp().stores.events;
     await conversations.recordActivity({
       conversationId: "slack:CARCHIVE:1700000000.100000",
       channelName: "archive",
@@ -68,6 +61,7 @@ describe("searchConversationMessages", () => {
       }),
     });
     const tool = createSlackConversationMessageSearchTool(
+      testApp(),
       teamId,
       "slack:CREQUEST:1700000000.900000",
     );
@@ -116,10 +110,17 @@ describe("searchConversationMessages", () => {
     });
 
     // With the dashboard, its link replaces the Slack thread link.
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    const dashboardApp = patchConfig(testApp(), {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
-    const withDashboard = await executeTool(tool, {
+    const dashboardTool = createSlackConversationMessageSearchTool(
+      dashboardApp,
+      teamId,
+      "slack:CREQUEST:1700000000.900000",
+    );
+    const withDashboard = await executeTool(dashboardTool, {
       query: "launch checklist",
     });
     expect(withDashboard.matches[0]).toMatchObject({

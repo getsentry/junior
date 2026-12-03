@@ -1,47 +1,25 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  buildSlackReplyBlocks,
+  buildSlackReplyFooter,
+} from "@/chat/slack/footer";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+import { useSentryCapture } from "../../fixtures/sentry";
 
-type MockDsn = {
-  host: string;
-  path?: string;
-  port?: string;
-  projectId: string;
-  protocol: "http" | "https";
-};
+const testApp = useAppContext();
+const sentry = useSentryCapture();
 
-function mockSentryClient(args: { dsn?: MockDsn; orgId?: number | string }) {
-  vi.doMock("@/chat/sentry", () => ({
-    getClient: () => ({
-      getDsn: () => args.dsn,
-      getOptions: () => ({
-        orgId: args.orgId,
-      }),
-    }),
-  }));
-}
-
-async function loadFooter() {
-  return await import("@/chat/slack/footer");
-}
-
-afterEach(() => {
-  delete process.env["SENTRY_ORG_SLUG"];
-  vi.doUnmock("@/chat/sentry");
-  vi.resetModules();
+beforeEach(() => {
+  useConfig(testApp(), {}, { SENTRY_ORG_SLUG: undefined });
 });
 
 describe("Slack footer Sentry links", () => {
-  it("links to the conversations page using org slug subdomain for SaaS", async () => {
-    process.env["SENTRY_ORG_SLUG"] = "my-org";
-    mockSentryClient({
-      dsn: {
-        protocol: "https",
-        host: "o123.ingest.us.sentry.io",
-        projectId: "4501",
-      },
-    });
+  it("links to the conversations page using org slug subdomain for SaaS", () => {
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
+    sentry.initClient({ dsn: "https://public@o123.ingest.us.sentry.io/4501" });
 
-    const { buildSlackReplyBlocks, buildSlackReplyFooter } = await loadFooter();
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(configured, {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -62,75 +40,59 @@ describe("Slack footer Sentry links", () => {
     ]);
   });
 
-  it("leaves the ID plain when SENTRY_ORG_SLUG is not set even with numeric org data", async () => {
-    mockSentryClient({
-      dsn: {
-        protocol: "https",
-        host: "o123.ingest.sentry.io",
-        projectId: "4501",
-      },
+  it("leaves the ID plain when SENTRY_ORG_SLUG is not set even with numeric org data", () => {
+    sentry.initClient({
+      dsn: "https://public@o123.ingest.sentry.io/4501",
       orgId: 456,
     });
 
-    const { buildSlackReplyFooter } = await loadFooter();
-
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
+    expect(
+      buildSlackReplyFooter(testApp(), {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          value: "conversation-1",
+        },
+      ],
+    });
   });
 
-  it("uses /organizations/{slug}/ for self-hosted DSN", async () => {
-    process.env["SENTRY_ORG_SLUG"] = "my-org";
-    mockSentryClient({
-      dsn: {
-        protocol: "https",
-        host: "sentry.example.com",
-        projectId: "4501",
-      },
+  it("uses /organizations/{slug}/ for self-hosted DSN", () => {
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
+    sentry.initClient({ dsn: "https://public@sentry.example.com/4501" });
+
+    expect(
+      buildSlackReplyFooter(configured, {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          url: "https://sentry.example.com/organizations/my-org/explore/conversations/conversation-1/?project=4501",
+          value: "conversation-1",
+        },
+      ],
     });
-
-    const { buildSlackReplyFooter } = await loadFooter();
-
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            url: "https://sentry.example.com/organizations/my-org/explore/conversations/conversation-1/?project=4501",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
   });
 
-  it("leaves the ID plain when the active DSN has no organization target", async () => {
-    mockSentryClient({
-      dsn: {
-        protocol: "https",
-        host: "sentry.example.com",
-        projectId: "4501",
-      },
+  it("leaves the ID plain when the active DSN has no organization target", () => {
+    sentry.initClient({ dsn: "https://public@sentry.example.com/4501" });
+
+    expect(
+      buildSlackReplyFooter(testApp(), {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          value: "conversation-1",
+        },
+      ],
     });
-
-    const { buildSlackReplyFooter } = await loadFooter();
-
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
   });
 });

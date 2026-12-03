@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.316.0",
+  "version": "0.328.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -65,7 +65,7 @@
     "tool-descriptions:check": "node --test scripts/check-tool-descriptions.test.mjs && node scripts/check-tool-descriptions.mjs",
     "tool-error-classification:check": "node --test scripts/check-tool-error-classification.test.mjs && node scripts/check-tool-error-classification.mjs",
     "test:coverage": "vitest run --maxWorkers=4 --coverage --reporter=default --reporter=junit --outputFile.junit=coverage/results.junit.xml",
-    "deps:check": "depcruise --config .dependency-cruiser.mjs src"
+    "deps:check": "depcruise --config .dependency-cruiser.mjs src && depcruise --config .dependency-cruiser-build.mjs src/nitro.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.3.0",
@@ -80,7 +80,8 @@
     "@logtape/logtape": "^2.1.1",
     "@modelcontextprotocol/sdk": "1.32.0",
     "@neondatabase/serverless": "^1.1.0",
-    "@sentry/api": "2.16.0",
+    "@sentry/api": "3.2.0",
+    "@sentry/http": "1.0.0",
     "@sentry/junior-plugin-api": "workspace:*",
     "@sentry/nitro": "catalog:",
     "@sentry/node": "catalog:",
@@ -104,7 +105,6 @@
     "hono": "^4.13.11",
     "jiti": "^2.7.0",
     "jose": "^6.2.3",
-    "just-bash": "3.0.1",
     "mdast-util-from-markdown": "catalog:",
     "mdast-util-gfm": "catalog:",
     "micromark-extension-gfm": "catalog:",
@@ -113,6 +113,7 @@
     "parse5": "^7.3.0",
     "pg": "^8.16.3",
     "sharp": "^0.35.3",
+    "shell-quote": "1.12.0",
     "undici": "7.30.1",
     "web-push": "^3.6.7",
     "yaml": "^2.9.0",
@@ -126,6 +127,7 @@
     "@emnapi/runtime": "^1.10.0",
     "@hono/node-server": "2.1.3",
     "@sentry/junior-github": "workspace:*",
+    "@sentry/junior-linear": "workspace:*",
     "@sentry/junior-notion": "workspace:*",
     "@sentry/junior-sentry": "workspace:*",
     "@sentry/junior-testing": "workspace:*",
@@ -136,7 +138,7 @@
     "@vitest/coverage-v8": "catalog:",
     "dependency-cruiser": "^17.4.0",
     "drizzle-kit": "catalog:",
-    "emulate": "0.14.0",
+    "emulate": "0.15.0",
     "msw": "^2.14.6",
     "nitro": "3.0.260522-beta",
     "tsdown": "catalog:",

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import { createWatch } from "@/chat/events/store";
 import type { AgentRun } from "@/chat/agent/types";
-import { getConversationEventStore, getDb } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {
@@ -21,12 +20,12 @@ import type {
   ConversationWorkerContext,
   ConversationWorkerResult,
 } from "@/chat/task-execution/worker";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../fixtures/conversation";
+import { createConversationFixture } from "../fixtures/conversation";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function requireConversationTurn(
   worker: (
@@ -37,7 +36,7 @@ function requireConversationTurn(
   return async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    const resolved = await resolveMailboxTurnWork(context);
+    const resolved = await resolveMailboxTurnWork(testApp(), context);
     if (!resolved) throw new Error("Expected Conversation mailbox work");
     return await worker(context, resolved);
   };
@@ -45,18 +44,17 @@ function requireConversationTurn(
 
 describe("event wake delay", () => {
   afterEach(async () => {
-    await closeConversationFixture();
     vi.restoreAllMocks();
   });
 
   it("waits for a burst of events before running one Turn", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const conversationId = createConversationId({
       actorEmail: actor.email,
       idempotencyKey: "event-burst-1",
     });
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(testApp(), {
       actor,
       conversationId,
       conversationStore,
@@ -81,6 +79,7 @@ describe("event wake delay", () => {
       resourceType: string;
     }) =>
       createWatch(
+        testApp(),
         { conversationId, expiresAtMs: baseMs + 3_600_000, ...input },
         { nowMs: baseMs, state },
       );
@@ -122,7 +121,7 @@ describe("event wake delay", () => {
       trustedSummary: string,
       people?: string[],
     ) =>
-      enqueueEventNotification({
+      enqueueEventNotification(testApp(), {
         doneBy: people ? { handle: "dcramer", mention: people[0]! } : undefined,
         event: {
           eventKey,
@@ -152,7 +151,8 @@ describe("event wake delay", () => {
     const agentRuns: AgentRun[] = [];
     const run = requireConversationTurn(
       createConversationTurnWorker(
-        createModelAgentRunnerForRun((agentRun) => {
+        testApp(),
+        createModelAgentRunnerForRun(testApp(), (agentRun) => {
           agentRuns.push(agentRun);
           return createModelStream([
             { type: "text", text: "Handled the events." },
@@ -161,16 +161,16 @@ describe("event wake delay", () => {
       ),
     );
     const processNext = () =>
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
-        state,
       });
 
     // A person's message runs now. The Event keeps waiting.
     nowSpy.mockReturnValue(baseMs + 100);
     await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor,
         conversationId,
@@ -229,7 +229,7 @@ describe("event wake delay", () => {
     expect(agentRuns).toHaveLength(2);
 
     const savedEvents =
-      await getConversationEventStore().loadHistory(conversationId);
+      await testApp().stores.events.loadHistory(conversationId);
     const userMessages = savedEvents.flatMap((event) =>
       event.data.type === "message" && event.data.role === "user"
         ? [event.data]
@@ -241,8 +241,8 @@ describe("event wake delay", () => {
     expect(userMessages).toHaveLength(2);
     // Ingress sets each Message author. The event Turn stays system-acted.
     expect(userMessages.map((message) => message.authorIdentityId)).toEqual([
-      await findActorIdentityId(getDb(), actor),
-      await findActorIdentityId(getDb(), EVENT_SYSTEM_ACTOR),
+      await findActorIdentityId(testApp().sql.db(), actor),
+      await findActorIdentityId(testApp().sql.db(), EVENT_SYSTEM_ACTOR),
     ]);
     expect(userMessages.every((message) => message.authorIdentityId)).toBe(
       true,
@@ -251,7 +251,7 @@ describe("event wake delay", () => {
     // Each Turn keeps the Identity of its Actor, not of the event author.
     const turns = await Promise.all(
       agentRuns.map((agentRun) =>
-        getTurnRecord(conversationId, agentRun.turnId),
+        getTurnRecord(testApp(), conversationId, agentRun.turnId),
       ),
     );
     expect(turns.map((turn) => turn?.actorIdentityId)).toEqual(

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   OAuthClientInformationMixed,
   OAuthTokens,
@@ -17,14 +18,15 @@ import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { mapBounded } from "@/chat/fan-out";
+import type { CoreTurnLink } from "@/chat/oauth-flow";
 
 const MCP_AUTH_SESSION_PREFIX = "junior:mcp_oauth_attempt:v2";
 const MCP_AUTH_CREDENTIALS_PREFIX = "junior:mcp_auth_credentials";
 const MCP_AUTH_SESSION_INDEX_PREFIX = "junior:mcp_oauth_attempt_index:v2";
 const MCP_SERVER_SESSION_PREFIX = "junior:mcp_server_session";
-const MCP_AUTH_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+/** How long an MCP sign-in attempt, and so its link, works. */
+export const MCP_AUTH_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MCP_AUTH_CREDENTIALS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MCP_SERVER_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -44,6 +46,8 @@ export interface McpAuthSessionState {
   configuration?: Record<string, unknown>;
   authorizationUrl?: string;
   codeVerifier?: string;
+  /** The core Turn that waits on this sign-in, as on plugin OAuth state. */
+  coreTurn?: CoreTurnLink | undefined;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -111,6 +115,10 @@ const mcpAuthSessionSchema = z.object({
   configuration: z.record(z.string(), z.unknown()).optional().catch(undefined),
   authorizationUrl: optionalStoredString,
   codeVerifier: optionalStoredString,
+  coreTurn: z
+    .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
+    .optional()
+    .catch(undefined),
   createdAtMs: z.number(),
   updatedAtMs: z.number(),
 });
@@ -176,10 +184,12 @@ function parseStoredCredentials(
 // Attempts hold the PKCE code verifier and the user's message, so they are
 // encrypted. The attempt index holds only ids and stays plain.
 async function readMcpAuthSession(
+  app: Pick<AppContext, "config">,
   stateAdapter: StateAdapter,
   authSessionId: string,
 ): Promise<unknown> {
   const stored = await readEncryptedState(
+    app,
     stateAdapter,
     sessionKey(authSessionId),
   );
@@ -195,27 +205,31 @@ async function readMcpAuthSession(
   return stored?.value;
 }
 
-async function getConnectedStateAdapter() {
-  const stateAdapter = getStateAdapter();
+async function getConnectedStateAdapter(
+  app: Pick<AppContext, "config" | "state">,
+) {
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   return stateAdapter;
 }
 
 export async function getMcpAuthSession(
+  app: Pick<AppContext, "config" | "state">,
   authSessionId: string,
 ): Promise<McpAuthSessionState | undefined> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   return parseMcpAuthSession(
-    await readMcpAuthSession(stateAdapter, authSessionId),
+    await readMcpAuthSession(app, stateAdapter, authSessionId),
   );
 }
 
 export async function putMcpAuthSession(
+  app: Pick<AppContext, "config" | "state">,
   session: McpAuthSessionState,
   ttlMs: number = MCP_AUTH_SESSION_TTL_MS,
 ): Promise<void> {
-  const stateAdapter = await getConnectedStateAdapter();
-  await createEncryptedState(stateAdapter).set(
+  const stateAdapter = await getConnectedStateAdapter(app);
+  await createEncryptedState(app, stateAdapter).set(
     sessionKey(session.authSessionId),
     session,
     ttlMs,
@@ -234,10 +248,11 @@ export async function putMcpAuthSession(
 }
 
 export async function patchMcpAuthSession(
+  app: Pick<AppContext, "config" | "state">,
   authSessionId: string,
   patch: Partial<McpAuthSessionState>,
 ): Promise<McpAuthSessionState> {
-  const current = await getMcpAuthSession(authSessionId);
+  const current = await getMcpAuthSession(app, authSessionId);
   if (!current) {
     throw new Error(`Unknown MCP auth session: ${authSessionId}`);
   }
@@ -256,16 +271,17 @@ export async function patchMcpAuthSession(
     createdAtMs: current.createdAtMs,
     updatedAtMs: Date.now(),
   };
-  await putMcpAuthSession(next);
+  await putMcpAuthSession(app, next);
   return next;
 }
 
 export async function deleteMcpAuthSession(
+  app: Pick<AppContext, "config" | "state">,
   authSessionId: string,
 ): Promise<void> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   const current = parseMcpAuthSession(
-    await readMcpAuthSession(stateAdapter, authSessionId),
+    await readMcpAuthSession(app, stateAdapter, authSessionId),
   );
   await stateAdapter.delete(sessionKey(authSessionId));
   if (!current) {
@@ -289,10 +305,11 @@ export async function deleteMcpAuthSession(
 }
 
 export async function deleteMcpAuthSessionsForUserProvider(
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   const indexKey = sessionIndexKey(userId, provider);
   const authSessionIds = parseSessionIndex(await stateAdapter.get(indexKey));
 
@@ -304,16 +321,19 @@ export async function deleteMcpAuthSessionsForUserProvider(
 }
 
 export async function getLatestMcpAuthSessionForUserProvider(
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<McpAuthSessionState | undefined> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   const authSessionIds = parseSessionIndex(
     await stateAdapter.get(sessionIndexKey(userId, provider)),
   );
 
   const sessions = await mapBounded(authSessionIds, async (authSessionId) =>
-    parseMcpAuthSession(await readMcpAuthSession(stateAdapter, authSessionId)),
+    parseMcpAuthSession(
+      await readMcpAuthSession(app, stateAdapter, authSessionId),
+    ),
   );
   let latestSession: McpAuthSessionState | undefined;
   for (const session of sessions) {
@@ -329,39 +349,46 @@ export async function getLatestMcpAuthSessionForUserProvider(
 }
 
 export async function getMcpStoredOAuthCredentials(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<McpStoredOAuthCredentials | undefined> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   // Stale values expire within the credential TTL or move to the active key
   // on the next save, so they are not saved again here.
   const stored = parseStoredCredentials(
-    (await readEncryptedState(stateAdapter, credentialsKey(userId, provider)))
-      ?.value,
+    (
+      await readEncryptedState(
+        app,
+        stateAdapter,
+        credentialsKey(userId, provider),
+      )
+    )?.value,
   );
   if (stored) return stored;
   // TODO(dcramer): Delete after no legacy `dashboard:` MCP credential keys
   // remain. Web Actors saved them before they used the User id, so move them.
-  const legacyUserId = await findLegacyWebActorUserId(userId);
+  const legacyUserId = await findLegacyWebActorUserId(app, userId);
   if (!legacyUserId) return undefined;
   const legacyKey = credentialsKey(legacyUserId, provider);
   const legacy = parseStoredCredentials(
-    (await readEncryptedState(stateAdapter, legacyKey))?.value,
+    (await readEncryptedState(app, stateAdapter, legacyKey))?.value,
   );
   if (!legacy) return undefined;
-  await putMcpStoredOAuthCredentials(userId, provider, legacy);
+  await putMcpStoredOAuthCredentials(app, userId, provider, legacy);
   await stateAdapter.delete(legacyKey);
   return legacy;
 }
 
 export async function putMcpStoredOAuthCredentials(
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
   value: McpStoredOAuthCredentials,
   ttlMs: number = MCP_AUTH_CREDENTIALS_TTL_MS,
 ): Promise<void> {
-  const stateAdapter = await getConnectedStateAdapter();
-  await createEncryptedState(stateAdapter).set(
+  const stateAdapter = await getConnectedStateAdapter(app);
+  await createEncryptedState(app, stateAdapter).set(
     credentialsKey(userId, provider),
     value,
     ttlMs,
@@ -369,36 +396,39 @@ export async function putMcpStoredOAuthCredentials(
 }
 
 export async function deleteMcpStoredOAuthCredentials(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   await stateAdapter.delete(credentialsKey(userId, provider));
   // TODO(dcramer): Delete with the legacy read above. A read moves legacy
   // credentials only when the User id has none, so delete both keys.
-  const legacyUserId = await findLegacyWebActorUserId(userId);
+  const legacyUserId = await findLegacyWebActorUserId(app, userId);
   if (legacyUserId) {
     await stateAdapter.delete(credentialsKey(legacyUserId, provider));
   }
 }
 
 export async function getMcpServerSessionId(
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<string | undefined> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   return parseServerSession(
     await stateAdapter.get(serverSessionKey(userId, provider)),
   )?.sessionId;
 }
 
 export async function putMcpServerSessionId(
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
   sessionId: string,
   ttlMs: number = MCP_SERVER_SESSION_TTL_MS,
 ): Promise<void> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   await stateAdapter.set(
     serverSessionKey(userId, provider),
     JSON.stringify({
@@ -410,9 +440,10 @@ export async function putMcpServerSessionId(
 }
 
 export async function deleteMcpServerSessionId(
+  app: Pick<AppContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
-  const stateAdapter = await getConnectedStateAdapter();
+  const stateAdapter = await getConnectedStateAdapter(app);
   await stateAdapter.delete(serverSessionKey(userId, provider));
 }

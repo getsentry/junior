@@ -20,23 +20,26 @@ import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorConversations } from "@/db/schema/conversations";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function authenticatedApi(email: string) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(testApp(), email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
 describe("Automation run cost", () => {
   test("follows usage that a run's Conversation gains after the run", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const conversationStore = createSqlStore(fixture.sql);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const conversationStore = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       const actor = {
@@ -59,6 +62,7 @@ describe("Automation run cost", () => {
         visibility: "public",
       });
       const user = await resolveViewerUserFromSql(
+        testApp(),
         fixture.sql.db(),
         "viewer@example.com",
       );
@@ -67,7 +71,7 @@ describe("Automation run cost", () => {
       )!;
       const nowMs = Date.now();
       const runAtMs = nowMs - 60 * 60 * 1000;
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(testApp(), fixture.sql.db(), {
         id: "sched_cost",
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: nowMs - 2 * 60 * 60 * 1000,
@@ -129,7 +133,7 @@ describe("Automation run cost", () => {
 
       // The run's Turn writes usage before the run records its outcome.
       await recordTurn("turn-1", 0.2);
-      await recordAutomationExecution("sched_cost", {
+      await recordAutomationExecution(testApp(), "sched_cost", {
         conversationId: runConversationId,
         executionId: "cost-run",
         nowMs: runAtMs,

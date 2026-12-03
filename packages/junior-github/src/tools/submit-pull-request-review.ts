@@ -1,10 +1,15 @@
 import {
-  type PluginEgress,
   type PluginToolOutput,
+  type ToolRegistrationHookContext,
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
+import {
+  appendGitHubRequesterAttribution,
+  resolveGitHubRequester,
+} from "../tool-support/attribution.js";
+import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import {
   githubApi,
@@ -93,11 +98,12 @@ export const gitHubSubmitPullRequestReviewTool = definePluginTool({
   description:
     "Submit a GitHub pull request review as a comment or change request. Use this instead of `gh pr review`, GraphQL, or direct REST calls. You cannot approve pull requests.",
   inputSchema,
+  guardian: (input, ctx) => repositoryCall(input.repo, ctx, input.pull_request),
   outputSchema,
   async execute(
     review,
     _options,
-    { egress }: { egress: PluginEgress },
+    ctx: ToolRegistrationHookContext,
   ): Promise<Result> {
     const repo = parseRepo(review.repo);
     const comments = review.comments?.map((comment) => ({
@@ -112,12 +118,15 @@ export const gitHubSubmitPullRequestReviewTool = definePluginTool({
         ? { start_side: comment.start_side }
         : undefined),
     }));
-    const response = await githubApi(egress, {
+    const response = await githubApi(ctx.egress, {
       operation: "github.pull.review.create",
       method: "POST",
       path: `${repoPath(repo)}/pulls/${review.pull_request}/reviews`,
       body: {
-        body: review.body,
+        body: appendGitHubRequesterAttribution(
+          review.body,
+          await resolveGitHubRequester(ctx),
+        ),
         event: review.event,
         ...(comments ? { comments } : undefined),
       },

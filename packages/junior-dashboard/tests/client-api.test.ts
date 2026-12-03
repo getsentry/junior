@@ -1,10 +1,9 @@
+import type { AppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { createHash } from "node:crypto";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient } from "@tanstack/react-query";
 import { webMessageId } from "@sentry/junior/api/schema";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationReportEvent } from "@sentry/junior/api/schema";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import * as z from "zod";
@@ -30,10 +29,15 @@ import { conversationSideReadQueryKey } from "../src/client/conversations/conver
 import {
   INBOX_ITEMS_QUERY_KEY,
   inboxItemListQueryKey,
-  useConversationInboxItemData,
 } from "../src/client/inbox/queries";
 import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
+import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+let appContext: AppContext;
+beforeEach(() => {
+  appContext = createTestAppContext();
+});
 
 const generatedAt = "2026-07-23T00:00:00.000Z";
 
@@ -67,6 +71,7 @@ describe("dashboard client API", () => {
 
   it("seeds core data from the page shell once, then reads the API", async () => {
     const app = createDashboardApp({
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,
@@ -207,43 +212,13 @@ describe("dashboard client API", () => {
     ).rejects.toThrow("Conversation history cursor did not advance");
   });
 
-  it("reads a transcript Inbox item from its Conversation's list", () => {
-    const conversationId = "slack:C1:123";
-    const client = new QueryClient();
-    client.setQueryData(inboxItemListQueryKey({ conversationId }), {
-      pageParams: [undefined],
-      pages: [{ items: [{ id: "listed", title: "Listed item" }] }],
-    });
-    const detail = (id: string) =>
-      client.getQueryCache().find({
-        exact: true,
-        queryKey: [...INBOX_ITEMS_QUERY_KEY, "detail", id],
-      });
-    const render = (id: string) =>
-      renderToStaticMarkup(
-        createElement(
-          QueryClientProvider,
-          { client },
-          createElement(function Row() {
-            const { data } = useConversationInboxItemData(conversationId, id);
-            return data?.title ?? "loading";
-          }),
-        ),
-      );
-
-    expect(render("listed")).toBe("Listed item");
-    expect(detail("listed")).toBeUndefined();
-    // An item that the list leaves out, such as a closed one, loads by itself.
-    expect(render("closed")).toBe("loading");
-    expect(detail("closed")).toBeDefined();
-  });
-
   it("revalidates detail without caching the mailbox or bypassing sign-in", async () => {
     let signedIn = true;
     const sessionAuth = auth({
       user: { email: "dev@example.com", emailVerified: true },
     });
     const app = createDashboardApp({
+      app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,
@@ -263,8 +238,8 @@ describe("dashboard client API", () => {
     const client = new QueryClient();
     const options = conversationDetailQueryOptions(ARCHIVED_CONVERSATION_ID);
     const detailPath = `/api/conversations/${encodeURIComponent(ARCHIVED_CONVERSATION_ID)}`;
-    // The details panel reads these beside the detail report, and the
-    // transcript reads its open items from the list. An Inbox list that
+    // The details panel and the transcript's questions read these beside
+    // the detail report. An Inbox list that
     // shows an item of this Conversation shows its subject from this
     // detail, so it refreshes with it. The versions poll refreshes the other
     // Inbox item reads.
@@ -272,6 +247,7 @@ describe("dashboard client API", () => {
     const otherInbox = inboxItemListQueryKey({ forViewer: true });
     const sideReads = [
       conversationSideReadQueryKey(ARCHIVED_CONVERSATION_ID, "agents"),
+      conversationSideReadQueryKey(ARCHIVED_CONVERSATION_ID, "questions"),
       inboxItemListQueryKey({ conversationId: ARCHIVED_CONVERSATION_ID }),
       inbox,
       [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
@@ -282,7 +258,17 @@ describe("dashboard client API", () => {
     ];
     const listOf = (ownerId: string) => ({
       pageParams: [undefined],
-      pages: [{ items: [{ owner: { id: ownerId, kind: "conversation" } }] }],
+      // The API names the root of an owner that the viewer can see.
+      pages: [
+        {
+          items: [
+            {
+              owner: { id: ownerId, kind: "conversation" },
+              rootConversationId: ownerId,
+            },
+          ],
+        },
+      ],
     });
     const sideReadsInvalidated = () =>
       sideReads.map((key) => client.getQueryState(key)?.isInvalidated);
@@ -294,6 +280,7 @@ describe("dashboard client API", () => {
       const second = await client.fetchQuery(options);
       expect(second.events).toBe(first.events);
       expect(sideReadsInvalidated()).toEqual([
+        false,
         false,
         false,
         false,
@@ -319,6 +306,7 @@ describe("dashboard client API", () => {
       expect(changed.detailEtag).not.toBe(first.detailEtag);
       expect(reads.at(-1)).toEqual([`${detailPath}?mailbox=true`, 200]);
       expect(sideReadsInvalidated()).toEqual([
+        true,
         true,
         true,
         true,

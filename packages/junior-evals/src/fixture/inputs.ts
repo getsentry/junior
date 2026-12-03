@@ -40,6 +40,12 @@ export interface FileInput {
 export interface MentionInput {
   kind: "mention";
   /**
+   * Slack sends it this many milliseconds after the message before it. By
+   * default, a test's messages are 1 µs apart, and core orders Slack
+   * messages only by whole milliseconds.
+   */
+  afterMs?: number;
+  /**
    * The person wrote in the chat of the Junior app, which is a direct message.
    * Slack starts an assistant thread there before the first message.
    */
@@ -84,13 +90,15 @@ export interface WebMessageInput {
   files?: FileInput[];
   /** Send it to the Lead of a new Space that the person creates. */
   lead?: boolean;
+  /** The instructions of the new Space. Only with `lead`. */
+  spaceInstructions?: string;
   text: string;
 }
 
 /**
  * A person's answer or dismiss in the Inbox, through
  * `POST /api/inbox-items/:id/actions`. The fixture first links `item` to the
- * web Conversation and assigns it to the person, as `addInboxItem` would.
+ * web Conversation and assigns it to the person, as `askUserQuestion` would.
  */
 export interface InboxItemActionInput {
   kind: "inbox_item_action";
@@ -103,17 +111,22 @@ export interface InboxItemActionInput {
 /** An open item that a `InboxItemActionInput` acts on. */
 export interface InboxItem {
   body: string;
-  /** Without a request, the item is a notice. */
+  /**
+   * Without a request, the item is a notice. A question that
+   * `askUserQuestion` asked has no shared `question`: each field holds its
+   * own question in `description`.
+   */
   request?: {
-    question: string;
+    question?: string;
     fields: (
       | {
+          description?: string;
           id: string;
           kind: "choice";
           label: string;
           options: { label: string }[];
         }
-      | { id: string; kind: "text"; label: string }
+      | { description?: string; id: string; kind: "text"; label: string }
     )[];
   };
   title: string;
@@ -193,6 +206,7 @@ export type HistoryItem = MessageInput | HistoryReply | AppMessage;
 export function slackMention(
   text: string,
   options: {
+    afterMs?: number;
     assistantThread?: boolean;
     author?: SlackAuthor;
     channel?: MentionChannel;
@@ -231,7 +245,7 @@ export function appHomeUnlink(
 /** Send a message from the dashboard. */
 export function webMessage(
   text: string,
-  options: { files?: FileInput[]; lead?: boolean } = {},
+  options: Pick<WebMessageInput, "files" | "lead" | "spaceInstructions"> = {},
 ): WebMessageInput {
   return { kind: "web_message", text, ...options };
 }

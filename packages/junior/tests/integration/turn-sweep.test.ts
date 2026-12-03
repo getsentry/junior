@@ -1,17 +1,43 @@
+import { randomUUID } from "node:crypto";
+import {
+  exactDestinationKey,
+  type Destination,
+} from "@sentry/junior-plugin-api";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 import type { QueueProvider } from "@/chat/queue/provider";
-import { DELIVERY_TOPIC } from "@/core/delivery/topic";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { sweepTurns } from "@/core/turn/sweep";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
-import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { sweepDeliveries } from "@/delivery/sweep";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
+import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { messageTurnId } from "../fixtures/turn-engine";
+import {
+  messageTurnId,
+  signInCallReply,
+  waitTool,
+} from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { useAppContext } from "../fixtures/app-context";
 
-type SweptMessages = { steps: string[]; deliveries: string[] };
+const testApp = useAppContext();
+
+type SweptMessages = {
+  wakes: number;
+  /** The Turns of `turnIds` that got a Turn-ended message. */
+  ends: string[];
+  /** The Destination keys of this Conversation's streams that got a retry. */
+  retries: string[];
+};
+
+const wakeSchema = z.looseObject({ conversationId: z.string() });
+const retrySchema = z.looseObject({
+  conversationId: z.string(),
+  destinationKey: z.string(),
+});
 
 // The sweep is the last resort for a Turn or a reply whose queue message was
 // lost. Each test loses a message the way a crash or the queue does, then
@@ -21,7 +47,7 @@ describe("Turn sweep", () => {
   let harness: TurnHarness;
 
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -54,56 +80,86 @@ describe("Turn sweep", () => {
       .where(eq(juniorTurns.id, turnId));
   }
 
-  /** Moves the times of this Conversation's outbox rows back. */
+  /** Moves the times of this Conversation's outbox rows and Turn ends back. */
   async function ageReplies(minutes: number) {
     const ago = sql`now() - make_interval(mins => ${minutes})`;
     await db()
       .update(juniorTurnOutbox)
       .set({ createdAt: ago, updatedAt: ago })
       .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+    await db()
+      .update(juniorTurns)
+      .set({ endedAt: ago })
+      .where(eq(juniorTurns.conversationId, harness.conversationId));
   }
 
   /**
-   * Runs the sweep and returns the Turns it sent a step or delivery message
-   * for, of `turnIds`. The database is shared, so the sweep also finds other
-   * tests' stalled work. Only the messages of `turnIds` reach this test's
-   * queue.
+   * Runs the Turn and delivery sweeps and returns the wakes and the retries
+   * they sent for this test's Conversation, and the Turns of `turnIds` they
+   * sent a Turn-ended message for. The database is shared, so the sweeps
+   * also find other tests' stalled work. Only this test's messages reach
+   * its queue.
    */
   async function sweep(turnIds: string[]): Promise<SweptMessages> {
-    const sent: SweptMessages = { steps: [], deliveries: [] };
+    const sent: SweptMessages = { wakes: 0, ends: [], retries: [] };
     const queue: QueueProvider = {
       messagingSystem: harness.queue.messagingSystem,
       createCallback: (consumer) => harness.queue.createCallback(consumer),
       send: async (topic, payload, options) => {
-        const turnId = messageTurnId(payload);
-        if (!turnId || !turnIds.includes(turnId)) {
-          return {};
-        }
-        if (topic === TURN_STEP_TOPIC) {
-          sent.steps.push(turnId);
-        } else if (topic === DELIVERY_TOPIC) {
-          sent.deliveries.push(turnId);
+        if (topic === TURN_WAKE_TOPIC) {
+          const { conversationId } = wakeSchema.parse(payload);
+          if (conversationId !== harness.conversationId) {
+            return {};
+          }
+          sent.wakes += 1;
+        } else if (topic === DELIVERY_RETRY_TOPIC) {
+          const { conversationId, destinationKey } = retrySchema.parse(payload);
+          if (conversationId !== harness.conversationId) {
+            return {};
+          }
+          sent.retries.push(destinationKey);
+        } else {
+          const turnId = messageTurnId(payload);
+          if (
+            topic !== TURN_ENDED_TOPIC ||
+            !turnId ||
+            !turnIds.includes(turnId)
+          ) {
+            return {};
+          }
+          sent.ends.push(turnId);
         }
         return harness.queue.send(topic, payload, options);
       },
     };
-    await sweepTurns({ executor: harness.engineCtx.executor, queue });
+    const ctx = {
+      executor: harness.engineCtx.executor,
+      queue,
+      queueSecret: harness.engineCtx.queueSecret,
+      log: harness.engineCtx.log,
+      tracer: harness.engineCtx.tracer,
+    };
+    await sweepTurns(ctx);
+    await sweepDeliveries(ctx);
     return sent;
   }
 
-  /** Runs one Turn to its end while the queue loses its delivery messages. */
-  async function replyWithoutDelivery(text: string) {
+  /** Runs one Turn to its end while the queue loses its Turn-ended messages. */
+  async function replyWithoutDelivery(text: string, destination?: Destination) {
     await setModelReplies([createAssistantMessage({ type: "text", text })]);
     const send = harness.queue.send.bind(harness.queue);
-    // Injected fault: the queue takes the delivery message and loses it.
+    // Injected fault: the queue takes the Turn-ended message and loses it.
     const lose = vi
       .spyOn(harness.queue, "send")
       .mockImplementation((topic, payload, options) =>
-        topic === DELIVERY_TOPIC
+        topic === TURN_ENDED_TOPIC
           ? Promise.resolve({})
           : send(topic, payload, options),
       );
-    const { turnId } = await harness.send({ text: "How many Turns?" });
+    const { turnId } = await harness.send({
+      text: "How many Turns?",
+      ...(destination && { destination }),
+    });
     await harness.runUntilIdle();
     lose.mockRestore();
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -116,32 +172,141 @@ describe("Turn sweep", () => {
   async function claimWithoutMessage() {
     const { turnId } = await harness.send({ text: "How many Turns?" });
     await claimTurn(harness.engineCtx, turnId);
-    // The step message arrives while the lease holds, so it claims nothing.
-    await harness.runStep();
-    expect(harness.queue.pending(TURN_STEP_TOPIC)).toEqual([]);
+    // The wake arrives while the lease holds, so it claims nothing.
+    await harness.runWake();
+    expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([]);
     return turnId;
   }
 
-  it("runs a queued Turn whose step message was lost, once it stayed stalled", async () => {
-    // Injected fault: the process dies after scheduleInput commits, before
-    // it publishes the step message.
+  /** Sends an input and answers it, so no Turn stays open. */
+  async function answerOne() {
+    const { inputId } = await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Still three." }),
+    ]);
+    return inputId;
+  }
+
+  /**
+   * Copies an input into a second one that waits with no Turn, as a lost
+   * wake leaves it, `minutes` old.
+   */
+  async function waitUnplaced(inputId: string, minutes: number) {
+    const [answered] = await db()
+      .select()
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    const ago = sql`now() - make_interval(mins => ${minutes})`;
+    await db()
+      .insert(juniorTurnInbox)
+      .values({
+        ...answered!,
+        id: randomUUID(),
+        payload: { ...answered!.payload, text: "And now?" },
+        idempotencyKey: `slack-event:${randomUUID()}`,
+        turnId: null,
+        attemptedAt: null,
+        sentAt: new Date(),
+        createdAt: ago,
+      });
+  }
+
+  it("places an input whose wake was lost, once it stayed unplaced", async () => {
+    await waitUnplaced(await answerOne(), 1);
+    await expect(sweep([])).resolves.toEqual({
+      wakes: 0,
+      ends: [],
+      retries: [],
+    });
+
+    await db()
+      .update(juniorTurnInbox)
+      .set({ createdAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    // The Turn it waited behind just ended, so that end's wake can still
+    // be on its way.
+    await expect(sweep([])).resolves.toEqual({
+      wakes: 0,
+      ends: [],
+      retries: [],
+    });
+
+    await ageReplies(10);
+    await expect(sweep([])).resolves.toEqual({
+      wakes: 1,
+      ends: [],
+      retries: [],
+    });
+    await harness.runUntilIdle();
+
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+      { text: "Still three.", destination: harness.destination },
+    ]);
+  });
+
+  it("sends nothing for an input that waits behind an open Turn", async () => {
+    // The open Turn's end places the input, so no wake is lost.
+    const { inputId } = await harness.send({ text: "How many Turns?" });
+    await waitUnplaced(inputId, 10);
+
+    await expect(sweep([])).resolves.toEqual({
+      wakes: 0,
+      ends: [],
+      retries: [],
+    });
+  });
+
+  it("runs an input whose intake wake failed, once it stayed unplaced", async () => {
+    // Injected fault: the queue rejects the wake after the input commits,
+    // and the source does not retry.
     vi.spyOn(harness.engineCtx.queue, "send").mockRejectedValueOnce(
       new Error("The queue is unreachable"),
     );
-    await expect(harness.send({ text: "How many Turns?" })).rejects.toThrow(
+    await expect(harness.append({ text: "How many Turns?" })).rejects.toThrow(
       "The queue is unreachable",
     );
+    await expect(sweep([])).resolves.toEqual({
+      wakes: 0,
+      ends: [],
+      retries: [],
+    });
+
+    await db()
+      .update(juniorTurnInbox)
+      .set({ createdAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    await expect(sweep([])).resolves.toEqual({
+      wakes: 1,
+      ends: [],
+      retries: [],
+    });
+    await harness.runUntilIdle();
+
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+    ]);
+  });
+
+  it("runs a queued Turn whose wake was lost, once it stayed stalled", async () => {
+    // Injected fault: the queue takes the wake and loses it, after the
+    // placement gave the input a queued Turn.
+    vi.spyOn(harness.engineCtx.queue, "send").mockResolvedValueOnce({});
+    await harness.send({ text: "How many Turns?" });
     const turn = await onlyTurn();
 
     await expect(sweep([turn.id])).resolves.toEqual({
-      steps: [],
-      deliveries: [],
+      wakes: 0,
+      ends: [],
+      retries: [],
     });
 
     await age(turn.id, 10);
     await expect(sweep([turn.id])).resolves.toEqual({
-      steps: [turn.id],
-      deliveries: [],
+      wakes: 1,
+      ends: [],
+      retries: [],
     });
     await harness.runUntilIdle();
 
@@ -158,8 +323,9 @@ describe("Turn sweep", () => {
     await age(turnId, 10);
 
     await expect(sweep([turnId])).resolves.toEqual({
-      steps: [turnId],
-      deliveries: [],
+      wakes: 1,
+      ends: [],
+      retries: [],
     });
     await harness.runUntilIdle();
 
@@ -180,24 +346,43 @@ describe("Turn sweep", () => {
     await age(waitingId, 10);
 
     await expect(sweep([runningId, waitingId])).resolves.toEqual({
-      steps: [],
-      deliveries: [],
+      wakes: 0,
+      ends: [],
+      retries: [],
     });
   });
 
-  it("sends a reply whose delivery message was lost, once it stayed pending", async () => {
+  it("sends nothing for a queued Turn that waits for its retry backoff", async () => {
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await age(turnId, 10);
+    // A retry backoff that ends later. Its wake waits in the queue.
+    await db()
+      .update(juniorTurns)
+      .set({ notBefore: sql`now() + make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turnId));
+
+    await expect(sweep([turnId])).resolves.toEqual({
+      wakes: 0,
+      ends: [],
+      retries: [],
+    });
+  });
+
+  it("sends a reply whose Turn-ended message was lost, once it stayed pending", async () => {
     const turnId = await replyWithoutDelivery("Three.");
     expect(harness.sends()).toEqual([]);
 
     await expect(sweep([turnId])).resolves.toEqual({
-      steps: [],
-      deliveries: [],
+      wakes: 0,
+      ends: [],
+      retries: [],
     });
 
     await ageReplies(10);
     await expect(sweep([turnId])).resolves.toEqual({
-      steps: [],
-      deliveries: [turnId],
+      wakes: 0,
+      ends: [],
+      retries: [exactDestinationKey(harness.destination)],
     });
     await harness.runUntilIdle();
 
@@ -206,7 +391,26 @@ describe("Turn sweep", () => {
     ]);
   });
 
-  it("leaves replies that wait behind a reply still retried, and sends one message per Conversation", async () => {
+  it("sends a Turn-ended message that no send recorded, once its end stayed unsent", async () => {
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+    // As a failed send leaves the end.
+    await db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: null })
+      .where(eq(juniorTurns.id, turnId));
+    const nothing = { wakes: 0, ends: [], retries: [] };
+
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+    await ageReplies(10);
+    await expect(sweep([turnId])).resolves.toEqual({
+      ...nothing,
+      ends: [turnId],
+    });
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+  });
+
+  it("leaves replies that wait behind a reply still retried, and sends one message per stream", async () => {
     const firstId = await replyWithoutDelivery("One.");
     const secondId = await replyWithoutDelivery("Two.");
     await ageReplies(10);
@@ -222,14 +426,16 @@ describe("Turn sweep", () => {
       );
 
     await expect(sweep([firstId, secondId])).resolves.toEqual({
-      steps: [],
-      deliveries: [],
+      wakes: 0,
+      ends: [],
+      retries: [],
     });
 
     await ageReplies(10);
     await expect(sweep([firstId, secondId])).resolves.toEqual({
-      steps: [],
-      deliveries: [firstId],
+      wakes: 0,
+      ends: [],
+      retries: [exactDestinationKey(harness.destination)],
     });
     await harness.runUntilIdle();
 
@@ -237,5 +443,77 @@ describe("Turn sweep", () => {
       { text: "One.", destination: harness.destination },
       { text: "Two.", destination: harness.destination },
     ]);
+  });
+
+  it("leaves a stream whose reply waits for its retry time, and sends another stalled stream", async () => {
+    const otherThread = {
+      ...harness.destination,
+      threadTs: "1700000000.000200",
+    };
+    await replyWithoutDelivery("One.");
+    const secondId = await replyWithoutDelivery("Two.", otherThread);
+    await ageReplies(10);
+    // The first stream's reply waits for a retry that is due only now.
+    await db()
+      .update(juniorTurnOutbox)
+      .set({ nextAttemptAt: sql`now()` })
+      .where(
+        and(
+          eq(juniorTurnOutbox.conversationId, harness.conversationId),
+          eq(
+            juniorTurnOutbox.destinationKey,
+            exactDestinationKey(harness.destination),
+          ),
+        ),
+      );
+
+    await expect(sweep([secondId])).resolves.toEqual({
+      wakes: 0,
+      ends: [],
+      retries: [exactDestinationKey(otherThread)],
+    });
+    await harness.runUntilIdle();
+    expect(harness.sends()).toEqual([
+      { text: "Two.", destination: otherThread },
+    ]);
+  });
+
+  it("ends a wait past its wait_until when it was too long for a wake", async () => {
+    await harness.close();
+    harness = await createTurnHarness(testApp(), {
+      tools: [
+        waitTool("sign-in:github", {
+          untilMs: () => Date.now() + 2 * 60 * 60_000,
+        }),
+      ],
+    });
+    await setModelReplies([signInCallReply()]);
+    const { turnId } = await harness.send({ text: "Open my PRs." });
+    await harness.runUntilIdle();
+    // The queue drops a message older than its signature, so the wait sent
+    // no wake.
+    expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([]);
+    await expect(sweep([turnId])).resolves.toEqual({
+      wakes: 0,
+      ends: [],
+      retries: [],
+    });
+
+    await db()
+      .update(juniorTurns)
+      .set({ waitUntil: sql`now() - make_interval(mins => 1)` })
+      .where(eq(juniorTurns.id, turnId));
+    await expect(sweep([turnId])).resolves.toEqual({
+      wakes: 0,
+      ends: [turnId],
+      retries: [],
+    });
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "wait_expired",
+      waitReasons: null,
+      waitUntil: null,
+    });
   });
 });

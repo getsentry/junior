@@ -390,7 +390,6 @@ function ReplyFooter(props: {
             : undefined)
         }
         conversation={props.conversation}
-        linksWork
         ref={composerRef}
         label="Continue this conversation"
         placeholder={props.placeholder}

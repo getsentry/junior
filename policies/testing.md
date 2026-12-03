@@ -46,11 +46,17 @@ Prefer high-fidelity behavior coverage when it is stable.
 ### Mocks and fixtures
 
 - Mock one edge per test, and only the edge the layer allows.
+- Do not mock Junior-owned modules in any layer. Build a real app context.
+  Fake only external edges.
 - Prefer shared harnesses, fixtures, memory adapters, MSW handlers, and
   outboxes over ad hoc mocks or local payload schemas.
 - Database tests use `tests/fixtures/sql` and `createJuniorSqlFixture`. Only
   migration contract tests use an empty fixture. Do not import Postgres
   fixture internals.
+- A unit or component test that reads or writes the test database calls
+  `useDatabase()`, which empties the tables before each test. Other tests
+  skip that cost. The integration project and the eval suites call it in
+  their setup file.
 - Plugin packages with SQL files in `migrations/` use the
   `@sentry/junior-testing/postgres` `global-setup`, `setup`, and `fixture`
   entries. Do not write a package-local database harness.
@@ -66,6 +72,9 @@ Prefer high-fidelity behavior coverage when it is stable.
   `killWorker()` from `createConversationWorkHarness`, then
   `runHeartbeatAfterLeasesExpire()`. Do not take the lease through store
   calls.
+- Host request near its deadline: call `processNearRequestDeadline()` from
+  `createConversationWorkHarness`. It runs one wake in a host request with
+  the time left that you give.
 - An error thrown by the agent runner is a failure that the worker catches.
   It is not a killed worker.
 - Write the stored state of a failure by hand only when no harness fault can

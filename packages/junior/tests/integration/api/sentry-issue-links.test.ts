@@ -1,17 +1,17 @@
+import type { AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb } from "@/chat/db";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const SENTRY_SCOPE =
   "alerts:write event:write member:read org:read project:releases project:write team:write";
@@ -121,8 +121,8 @@ function fakeSentry(allowed: string[]) {
   return { issueHosts, orgReads, reads };
 }
 
-async function connectSentry(viewer: User, name: string) {
-  await createUserTokenStore().set(viewer.id, "sentry", {
+async function connectSentry(app: AppContext, viewer: User, name: string) {
+  await createUserTokenStore(app).set(viewer.id, "sentry", {
     accessToken: `${name}-token`,
     expiresAt: Date.now() + 3_600_000,
     refreshToken: `${name}-refresh`,
@@ -130,15 +130,15 @@ async function connectSentry(viewer: User, name: string) {
   });
 }
 
-async function readCards(viewer: User, urls: string[]) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+async function readCards(app: AppContext, viewer: User, urls: string[]) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  api.route("/", createJuniorApi({ app }));
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
-  const response = await app.request(`http://localhost/api/objects?${query}`);
+  const response = await api.request(`http://localhost/api/objects?${query}`);
   expect(response.status).toBe(200);
   const body = await response.text();
   return {
@@ -148,27 +148,28 @@ async function readCards(viewer: User, urls: string[]) {
 }
 
 describe("Sentry issue link cards", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     vi.stubEnv("SENTRY_READ_TOKEN", ORG_READ_TOKEN);
-    await createApp({
+    ({ context: app } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([sentryPlugin()]),
-    });
+    }));
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("shows an issue card to a viewer whose Sentry account can open it", async () => {
     const { reads } = fakeSentry(["alice"]);
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const url = "https://sentry.sentry.io/issues/4567/";
 
-    const { objects } = await readCards(alice, [url]);
+    const { objects } = await readCards(app, alice, [url]);
 
     expect(objects).toEqual([
       {
@@ -208,7 +209,7 @@ describe("Sentry issue link cards", () => {
   it("resolves every issue URL form to the same issue", async () => {
     const { reads } = fakeSentry(["alice"]);
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const urls = [
       "https://sentry.io/organizations/sentry/issues/4567/",
       "https://sentry.io/organizations/sentry/issues/4567/events/latest/?project=11",
@@ -224,7 +225,7 @@ describe("Sentry issue link cards", () => {
       "https://docs.sentry.sentry.io/issues/4567/",
     ];
 
-    const { objects } = await readCards(alice, [...urls, ...others]);
+    const { objects } = await readCards(app, alice, [...urls, ...others]);
 
     expect(objects.map((card) => card.url)).toEqual(urls);
     expect(new Set(objects.map((card) => card.object.key))).toEqual(
@@ -238,7 +239,7 @@ describe("Sentry issue link cards", () => {
   it("shows a feedback card for every feedback URL form", async () => {
     fakeSentry(["alice"]);
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const url =
       "https://sentry.sentry.io/feedback/?referrer=slack&feedbackSlug=cli%3A7890&project=12";
     const urls = [
@@ -253,7 +254,7 @@ describe("Sentry issue link cards", () => {
       "https://sentry.sentry.io/feedback/?feedbackSlug=7890",
     ];
 
-    const { body, objects } = await readCards(alice, [...urls, ...others]);
+    const { body, objects } = await readCards(app, alice, [...urls, ...others]);
 
     expect(objects.map((card) => card.url)).toEqual(urls);
     expect(objects[0]?.object).toEqual({
@@ -282,9 +283,9 @@ describe("Sentry issue link cards", () => {
   it("shows nothing of an issue to a viewer whose Sentry account cannot open it", async () => {
     const { reads } = fakeSentry([]);
     const bob = testViewer("bob@example.com");
-    await connectSentry(bob, "bob");
+    await connectSentry(app, bob, "bob");
 
-    const { body, objects } = await readCards(bob, [
+    const { body, objects } = await readCards(app, bob, [
       "https://sentry.sentry.io/issues/4567/",
     ]);
 
@@ -300,9 +301,9 @@ describe("Sentry issue link cards", () => {
   it("shows no card to a viewer who has not connected Sentry", async () => {
     const { reads } = fakeSentry(["alice"]);
     // Alice is connected. Her token must not stand in for Carol.
-    await connectSentry(testViewer("alice@example.com"), "alice");
+    await connectSentry(app, testViewer("alice@example.com"), "alice");
 
-    const { objects } = await readCards(testViewer("carol@example.com"), [
+    const { objects } = await readCards(app, testViewer("carol@example.com"), [
       "https://sentry.sentry.io/issues/4567/",
     ]);
 
@@ -313,9 +314,9 @@ describe("Sentry issue link cards", () => {
   it("sends each org's issue calls to its region host", async () => {
     const { issueHosts } = fakeSentry(["alice"]);
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { objects } = await readCards(alice, [
+    const { objects } = await readCards(app, alice, [
       "https://sentry.sentry.io/issues/4567/",
       "https://acme-eu.sentry.io/issues/4567/",
     ]);
@@ -336,9 +337,9 @@ describe("Sentry issue link cards", () => {
   it("refuses a region host that is not a Sentry API host", async () => {
     const { issueHosts, orgReads, reads } = fakeSentry(["alice"]);
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { objects } = await readCards(alice, [
+    const { objects } = await readCards(app, alice, [
       "https://rogue.sentry.io/issues/4567/",
     ]);
 
@@ -359,15 +360,15 @@ describe("Sentry issue link cards", () => {
       ),
     );
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const url = "https://sentry.sentry.io/issues/4567/";
 
-    expect((await readCards(alice, [url])).objects).toEqual([]);
+    expect((await readCards(app, alice, [url])).objects).toEqual([]);
     refused = false;
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 61_000);
 
-    expect((await readCards(alice, [url])).objects).toHaveLength(1);
+    expect((await readCards(app, alice, [url])).objects).toHaveLength(1);
     expect(orgReads).toEqual(["sentry"]);
   });
 
@@ -375,13 +376,13 @@ describe("Sentry issue link cards", () => {
     const { orgReads, reads } = fakeSentry(["alice", "dave"]);
     const alice = testViewer("alice@example.com");
     const dave = testViewer("dave@example.com");
-    await connectSentry(alice, "alice");
-    await connectSentry(dave, "dave");
+    await connectSentry(app, alice, "alice");
+    await connectSentry(app, dave, "dave");
     const url = "https://sentry.sentry.io/issues/4567/";
 
-    await readCards(alice, [url]);
-    await readCards(alice, [url]);
-    const { objects } = await readCards(dave, [url]);
+    await readCards(app, alice, [url]);
+    await readCards(app, alice, [url]);
+    const { objects } = await readCards(app, dave, [url]);
 
     expect(objects).toHaveLength(1);
     expect(reads).toEqual([

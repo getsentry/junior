@@ -26,8 +26,8 @@ import {
 } from "./events";
 import { archiveExpiredMemoriesInAllScopes, memoryDb } from "./store";
 import { createMemoryUserPage } from "./user-pages";
+import type { AppContext } from "@/app/context-types";
 
-const MEMORY_MODEL_ENV = "AI_MEMORY_MODEL";
 const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
 // The host stops waiting for a plugin heartbeat after 25s. Leave time for the
 // batch that is in progress when this budget ends.
@@ -45,12 +45,7 @@ export interface MemoryOptions {
 }
 
 function memoryModelId(options: MemoryOptions): string | undefined {
-  const explicitModelId = options.modelId?.trim();
-  if (explicitModelId) {
-    return explicitModelId;
-  }
-  const envModelId = process.env[MEMORY_MODEL_ENV]?.trim();
-  return envModelId || undefined;
+  return options.modelId?.trim() || undefined;
 }
 
 function memoryToolContext(
@@ -73,6 +68,9 @@ function memoryToolContext(
   };
 }
 
+/** The registration name of this core feature. */
+export const MEMORY_REGISTRATION_NAME = "memory";
+
 /** Build the Memory registration for these settings. */
 export function createMemoryRegistration(
   options: MemoryOptions = {},
@@ -80,7 +78,7 @@ export function createMemoryRegistration(
   const modelId = memoryModelId(options);
   return defineJuniorPlugin({
     manifest: {
-      name: "memory",
+      name: MEMORY_REGISTRATION_NAME,
       displayName: "Memory",
       description: "Long-term memory storage and recall",
     },
@@ -201,18 +199,9 @@ export function createMemoryRegistration(
   });
 }
 
-let configuredOptions: MemoryOptions = {};
-let registration = createMemoryRegistration();
-
-/** Replace the app's Memory settings and return the previous settings. */
-export function setMemoryConfig(options: MemoryOptions = {}): MemoryOptions {
-  const previous = configuredOptions;
-  configuredOptions = { ...options };
-  registration = createMemoryRegistration(configuredOptions);
-  return previous;
-}
-
 /** Return the Memory registration for the current app settings. */
-export function memoryRegistration(): PluginRegistration {
-  return registration;
+export function memoryRegistration(
+  app: Pick<AppContext, "config">,
+): PluginRegistration {
+  return createMemoryRegistration(app.config.memory);
 }

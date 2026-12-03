@@ -10,8 +10,9 @@ import {
   findNeutralSurfaceLiterals,
   findNewUiEllipsis,
   findNonstandardNeutralTextColors,
+  findPrimitiveCursorOverrides,
   findPxBreakpoints,
-  findTileGlyphTextSizes,
+  findIconGlyphTextSizes,
   findUndersizedHardcodedFontSizes,
   findUnknownDashboardColorTokens,
 } from "./check-dashboard-styles.mjs";
@@ -120,12 +121,12 @@ test("reports absolute arbitrary text sizes and allows relative em", () => {
   );
 });
 
-test("reports the Space tile glyph size outside the Space tile", () => {
+test("reports the Conversation icon glyph size outside the Conversation icon", () => {
   const contents = 'const glyph = "text-3xs tracking-tighter";';
   assert.deepEqual(
-    findTileGlyphTextSizes([
+    findIconGlyphTextSizes([
       {
-        path: "packages/junior-dashboard/src/client/spaces/SpaceTile.tsx",
+        path: "packages/junior-dashboard/src/client/conversations/ConversationIcon.tsx",
         contents,
       },
       { path: "src/example.tsx", contents },
@@ -272,5 +273,29 @@ test("reports ellipsis truncation in the new UI only", () => {
       `${path}:2: <span className="md:truncate">`,
       `${path}:3: <p className="text-ellipsis">`,
     ]),
+  );
+});
+
+test("reports plain cursor overrides in shared UI primitives", () => {
+  assert.deepEqual(
+    findPrimitiveCursorOverrides([
+      {
+        path: "packages/junior-dashboard/src/client/components/ui/menu.tsx",
+        contents: [
+          'const item = "flex cursor-default items-center";',
+          'const auto = "cursor-auto";',
+          'const ok = "disabled:cursor-default data-disabled:cursor-auto cursor-text";',
+          "// cursor-default in a comment",
+        ].join("\n"),
+      },
+      {
+        path: "packages/junior-dashboard/src/client/inbox/Row.tsx",
+        contents: 'const detail = "cursor-default";',
+      },
+    ]),
+    [
+      'packages/junior-dashboard/src/client/components/ui/menu.tsx:1: const item = "flex cursor-default items-center";',
+      'packages/junior-dashboard/src/client/components/ui/menu.tsx:2: const auto = "cursor-auto";',
+    ],
   );
 });

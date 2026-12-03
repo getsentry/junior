@@ -1,5 +1,4 @@
 import type { ConversationTurnFailureReason } from "@/chat/conversations/history";
-import { buildTurnFailureResponse } from "@/chat/logging";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { formatSentryEventReference } from "@/chat/sentry-links";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
@@ -14,6 +13,7 @@ import {
   isCutOffStopReason,
   type AgentRunResult,
 } from "@/chat/services/turn-result";
+import type { AppContext } from "@/app/context-types";
 
 type TurnFailureEventName =
   | "agent.turn.provider_error"
@@ -24,6 +24,14 @@ type LogException = (
   eventName: TurnFailureEventName,
   attributes?: Record<string, unknown>,
 ) => string | undefined;
+
+/** Build the static user-facing response for a failed turn. */
+export function buildTurnFailureResponse(
+  app: Pick<AppContext, "config">,
+  eventId: string,
+): string {
+  return `I ran into an internal error while processing that. Reference: ${formatSentryEventReference(app, eventId)}.`;
+}
 
 /** Require captured turn failures to carry a real Sentry event reference. */
 export function requireTurnFailureEventId(
@@ -154,6 +162,7 @@ export function getAgentTurnDiagnosticsAttributes(
  * Action review runs its own model, so its failure says which step it served.
  */
 export function buildProviderFailureResponse(
+  app: Pick<AppContext, "config">,
   error: unknown,
   eventId: string,
 ): string | undefined {
@@ -169,7 +178,7 @@ export function buildProviderFailureResponse(
     providerError,
     actionReview ? { purpose: "action review" } : {},
   );
-  return `${message} Reference: ${formatSentryEventReference(eventId)}.`;
+  return `${message} Reference: ${formatSentryEventReference(app, eventId)}.`;
 }
 
 /** Sanitized failure fallback plus its optional captured event ID. */
@@ -228,9 +237,12 @@ function runProviderError(
 }
 
 /** Build the failure reply for a reported failed run, with its event ID. */
-export function finalizeFailedTurnReplyWithEvent(args: {
-  reply: AgentRunResult;
-}): FinalizedTurnFailure {
+export function finalizeFailedTurnReplyWithEvent(
+  app: Pick<AppContext, "config">,
+  args: {
+    reply: AgentRunResult;
+  },
+): FinalizedTurnFailure {
   if (args.reply.diagnostics.outcome === "success") {
     return { reply: args.reply };
   }
@@ -251,6 +263,7 @@ export function finalizeFailedTurnReplyWithEvent(args: {
       ? args.reply.text.trim()
       : "";
   const providerFailureText = buildProviderFailureResponse(
+    app,
     runProviderError(args.reply, failureReason),
     eventId,
   );
@@ -260,7 +273,7 @@ export function finalizeFailedTurnReplyWithEvent(args: {
     ? [`${providerPartialText}${getInterruptionMarker()}`, providerFailureText]
         .filter(Boolean)
         .join("\n\n")
-    : (providerFailureText ?? buildTurnFailureResponse(eventId));
+    : (providerFailureText ?? buildTurnFailureResponse(app, eventId));
 
   return {
     eventId,
@@ -271,7 +284,8 @@ export function finalizeFailedTurnReplyWithEvent(args: {
 
 /** Enforce one captured, event-ID-bearing failure response before delivery. */
 export function finalizeFailedTurnReply(
-  args: Parameters<typeof finalizeFailedTurnReplyWithEvent>[0],
+  app: Pick<AppContext, "config">,
+  args: Parameters<typeof finalizeFailedTurnReplyWithEvent>[1],
 ): AgentRunResult {
-  return finalizeFailedTurnReplyWithEvent(args).reply;
+  return finalizeFailedTurnReplyWithEvent(app, args).reply;
 }

@@ -1,7 +1,13 @@
 /** Bind ACP sessions to Junior's existing Conversation runtime. */
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import {
+  canAddConversationMessages,
+  readConversationAccessFromSql,
+  type ConversationAccess,
+} from "@/api/conversations/access";
 import {
   conversationTurnIdForMessage,
   appendAndEnqueueWebMessage,
@@ -11,13 +17,12 @@ import {
 import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
 import { stopConversation } from "@/chat/conversations/stop";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import type { ConversationEventStore } from "@/chat/conversations/history";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getConversationStore, getDb } from "@/chat/db";
-import { spaceTakesMessagesFrom } from "@/chat/lead/conversation";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { EngineContext } from "@/core/engine-context";
+import { compat__promptTurn } from "./compat__prompt-turn";
 import { getConversation } from "@/chat/task-execution/store";
 import { hasRunnableConversationWork } from "@/chat/task-execution/state";
 
@@ -37,8 +42,7 @@ type PromptResult =
       turnId: string;
     }
   | { status: "active" }
-  | { status: "not_found" }
-  | { status: "space_closed" };
+  | { status: "not_found" };
 
 type TurnTerminal =
   | { outcome: "cancelled" | "completed"; status: "completed" }
@@ -75,19 +79,30 @@ export type AcpConversations = {
 
 interface ConversationOptions {
   conversationStore?: ConversationStore | undefined;
+  /** Set when core Turns run the Conversations. */
+  coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ConversationEventStore;
   queue: ConversationWorkQueue;
+  sql: Pick<JuniorSqlExecutor, "db">;
   state: StateAdapter;
 }
 
+async function readAccess(
+  db: JuniorDatabase,
+  conversationId: string,
+  user: User,
+): Promise<ConversationAccess | undefined> {
+  return (await readConversationAccessFromSql(db, [conversationId], user)).get(
+    conversationId,
+  );
+}
+
 async function hasConversationAccess(
+  db: JuniorDatabase,
   conversationId: string,
   user: User,
 ): Promise<boolean> {
-  const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], user)
-  ).get(conversationId);
-  return Boolean(access?.isParticipant);
+  return Boolean((await readAccess(db, conversationId, user))?.isParticipant);
 }
 
 /** Return whether one Turn can return its terminal result without racing cleanup. */
@@ -135,22 +150,38 @@ async function latestEventCursor(
 
 /** Create the ACP view of Junior's Conversation runtime. */
 export function createAcpConversations(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   options: ConversationOptions,
 ): AcpConversations {
   return {
     async cancel({ conversationId, user }) {
-      if (!(await hasConversationAccess(conversationId, user))) {
+      if (
+        !(await hasConversationAccess(options.sql.db(), conversationId, user))
+      ) {
         return "not_found";
       }
-      const stopped = await stopConversation({
+      const stopped = await stopConversation(app, {
         conversationId,
         conversationStore: options.conversationStore,
         queue: options.queue,
         state: options.state,
       });
       if (stopped.status === "requested") {
-        await clearSlackPendingReactions({
-          getSlackAdapter: getProductionSlackAdapter,
+        await clearSlackPendingReactions(app, {
+          getSlackAdapter: () => app.slackAdapter(),
           messages: stopped.pendingMessages,
           state: options.state,
         });
@@ -159,7 +190,7 @@ export function createAcpConversations(
     },
 
     async create({ conversationId, user }) {
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(app, {
         actor: webActorFromUser(user),
         conversationId,
         conversationStore: options.conversationStore,
@@ -169,32 +200,28 @@ export function createAcpConversations(
     },
 
     async hasAccess({ conversationId, user }) {
-      return await hasConversationAccess(conversationId, user);
+      return await hasConversationAccess(
+        options.sql.db(),
+        conversationId,
+        user,
+      );
     },
 
     async prompt({ conversationId, idempotencyKey, text, user }) {
-      if (!(await hasConversationAccess(conversationId, user))) {
+      // ACP acts only in the person's own Conversations.
+      const access = await readAccess(options.sql.db(), conversationId, user);
+      if (!canAddConversationMessages(access)) {
         return { status: "not_found" };
-      }
-      const conversation = await (
-        options.conversationStore ?? getConversationStore()
-      ).get({
-        conversationId,
-      });
-      if (
-        conversation &&
-        !(await spaceTakesMessagesFrom(conversation, user.id))
-      ) {
-        return { status: "space_closed" };
       }
       const currentCursor = await latestEventCursor(
         options.eventStore,
         conversationId,
       );
-      if (await getAuthPausedConversationTurnId(conversationId)) {
+      if (await getAuthPausedConversationTurnId(app, conversationId)) {
         return { status: "active" };
       }
       const result = await appendAndEnqueueWebMessage(
+        app,
         {
           actor: webActorFromUser(user),
           conversationId,
@@ -232,7 +259,29 @@ export function createAcpConversations(
         .map(({ id, role, text }) => ({ id, role, text }));
     },
 
-    async readTurn({ afterCursor, conversationId, messageId, turnId }) {
+    async readTurn({
+      afterCursor,
+      conversationId,
+      messageId,
+      turnId: mainTurnId,
+    }) {
+      const promptTurn = await compat__promptTurn(options.coreTurns, {
+        conversationId,
+        messageId,
+        mainTurnId,
+      });
+      if (promptTurn.kind === "cancelled") {
+        // A stop ended the prompt before it ran, as a cancelled Turn does.
+        return {
+          cursor: afterCursor,
+          messages: [],
+          terminal: { outcome: "cancelled", status: "completed" },
+        };
+      }
+      if (promptTurn.kind === "waiting") {
+        return { cursor: afterCursor, messages: [] };
+      }
+      const { turnId } = promptTurn;
       const page = await options.eventStore.query(conversationId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,

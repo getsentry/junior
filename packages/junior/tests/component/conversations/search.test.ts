@@ -3,13 +3,19 @@ import { eq } from "drizzle-orm";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { storeConversationEmbedding } from "@/chat/conversations/embedding";
 import { searchConversations } from "@/chat/conversations/search";
+import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-filter";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import { storeConversationMetadataFixture } from "../../fixtures/conversation-metadata";
-import { createJuniorSqlFixture } from "../../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 describe("Conversation search", () => {
   it("searches the summary of public roots of every surface", async () => {
@@ -17,7 +23,7 @@ describe("Conversation search", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const conversations = createSqlStore(fixture.sql);
+      const conversations = createSqlStore(fixture.sql, testApp().state);
       const currentConversationId = "slack:CREQUEST:1700000000.100000";
       const targetConversationId = "slack:CARCHIVE:1700000000.200000";
       const otherTenantId = "slack:COTHER:1700000000.300000";
@@ -142,11 +148,10 @@ describe("Conversation search", () => {
       }).upsert({
         kind: "resource_link",
         key: "acme/widget#12",
-        label: "acme/widget#12",
         url: "https://example.com/acme/widget/12",
       });
 
-      const deploymentMatches = await searchConversations(db, {
+      const deploymentMatches = await searchConversations(testApp(), db, {
         requesterConversationId: currentConversationId,
         search: {
           includeArchived: false,
@@ -180,7 +185,7 @@ describe("Conversation search", () => {
       };
       expect(
         (
-          await searchConversations(db, {
+          await searchConversations(testApp(), db, {
             requesterConversationId: currentConversationId,
             search: titleSearch,
           })
@@ -188,7 +193,7 @@ describe("Conversation search", () => {
       ).toContain(unsummarizedId);
 
       // Child agents match only when the search asks for them.
-      const withChildren = await searchConversations(db, {
+      const withChildren = await searchConversations(testApp(), db, {
         requesterConversationId: currentConversationId,
         search: {
           includeArchived: false,
@@ -216,7 +221,7 @@ describe("Conversation search", () => {
         rootsOnly: false,
       };
       await expect(
-        searchConversations(db, {
+        searchConversations(testApp(), db, {
           requesterConversationId: currentConversationId,
           search: { ...childSearch, includeArchived: false },
         }),
@@ -224,7 +229,7 @@ describe("Conversation search", () => {
         expect.objectContaining({ conversationId: childId }),
       );
       await expect(
-        searchConversations(db, {
+        searchConversations(testApp(), db, {
           requesterConversationId: currentConversationId,
           search: { ...childSearch, includeArchived: true },
         }),
@@ -236,7 +241,7 @@ describe("Conversation search", () => {
         .set({ archivedAt: null })
         .where(eq(juniorConversations.conversationId, targetConversationId));
 
-      const matches = await searchConversations(db, {
+      const matches = await searchConversations(testApp(), db, {
         requesterConversationId: currentConversationId,
         search: {
           includeArchived: false,
@@ -250,10 +255,8 @@ describe("Conversation search", () => {
           channelName: "carchive-name",
           conversationId: targetConversationId,
           links: [
-            {
-              label: "acme/widget#12",
-              url: "https://example.com/acme/widget/12",
-            },
+            // No plugin reads the link, so its host is the label.
+            { label: "example.com", url: "https://example.com/acme/widget/12" },
           ],
           providerDestinationId: "CARCHIVE",
           summary: "The deployment decision uses the blue rollout.",
@@ -265,7 +268,7 @@ describe("Conversation search", () => {
       expect(matches[0]?.excerpt).toContain("**blue**");
 
       await expect(
-        searchConversations(db, {
+        searchConversations(testApp(), db, {
           requesterConversationId: currentConversationId,
           search: {
             includeArchived: false,
@@ -277,14 +280,18 @@ describe("Conversation search", () => {
       ).resolves.toEqual([]);
 
       await expect(
-        searchConversations(db, {
+        searchConversations(testApp(), db, {
           requesterConversationId: currentConversationId,
           search: {
             includeArchived: false,
             rootsOnly: true,
             limit: 10,
             afterMs: Date.parse("2026-07-02T00:00:00.000Z"),
-            annotation: "ACME/WIDGET",
+            annotation: await resolveAnnotationFilter(
+              db,
+              "ACME/WIDGET",
+              testApp().plugins,
+            ),
             beforeMs: Date.parse("2026-07-03T00:00:00.000Z"),
             channelId: "CARCHIVE",
           },
@@ -294,7 +301,7 @@ describe("Conversation search", () => {
       ]);
 
       await expect(
-        searchConversations(db, {
+        searchConversations(testApp(), db, {
           requesterConversationId: currentConversationId,
           search: {
             includeArchived: false,
@@ -316,7 +323,7 @@ describe("Conversation search", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const conversations = createSqlStore(fixture.sql);
+      const conversations = createSqlStore(fixture.sql, testApp().state);
       const requesterId = "slack:CREQUEST:1700000000.100000";
       const paraphraseId = "slack:CROLLOUT:1700000000.200000";
       const unrelatedId = "slack:CBILLING:1700000000.300000";
@@ -428,7 +435,7 @@ describe("Conversation search", () => {
       // public rollout summary matches. The invoice summary is under the floor,
       // and private, own-tree, and stale vectors never count.
       await expect(
-        searchConversations(db, {
+        searchConversations(testApp(), db, {
           embedder,
           requesterConversationId: requesterId,
           search,
@@ -441,7 +448,7 @@ describe("Conversation search", () => {
       ]);
       // Without an embedder, search matches words only.
       await expect(
-        searchConversations(db, {
+        searchConversations(testApp(), db, {
           requesterConversationId: requesterId,
           search,
         }),

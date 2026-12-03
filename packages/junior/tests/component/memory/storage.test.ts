@@ -38,7 +38,10 @@ import {
   type CreateMemoryRequest,
 } from "@/chat/memory/agent";
 import { createMemoryCliCommand } from "@/chat/memory/cli";
-import { createMemoryRegistration } from "@/chat/memory/registration";
+import {
+  createMemoryRegistration,
+  memoryRegistration,
+} from "@/chat/memory/registration";
 import { processMemorySession } from "@/chat/memory/process-session";
 import { reembedMemories } from "@/chat/memory/reembed";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
@@ -54,6 +57,14 @@ import type {
   MemorySupersessionInput,
 } from "@/chat/memory/store";
 import { createMemoryFixture, type MemoryFixture } from "./fixture";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
+
 const TEST_NOW_MS = Date.parse("2026-06-19T12:00:00.000Z");
 const TEST_EMBEDDING_DIMENSIONS = 1536;
 
@@ -81,6 +92,9 @@ const memoryCache: PluginCache = {
   async get() {
     return undefined;
   },
+  async getMany(keys) {
+    return keys.map(() => undefined);
+  },
   async getOrLoad(_key, load) {
     return (await load()).value;
   },
@@ -99,7 +113,13 @@ function memoryHeartbeatContext(args: {
       dispatchForIdentity: vi.fn(),
       get: vi.fn(),
     },
-    annotations: { forConversation: vi.fn() },
+    annotations: {
+      forConversation: vi.fn(),
+      listObjects: vi.fn(),
+      nameObject: vi.fn(),
+      objectChanged: vi.fn(),
+      objectsMoved: vi.fn(),
+    },
     cache: memoryCache,
     codeChanges: {
       associateConversations: vi.fn(),
@@ -119,6 +139,7 @@ function memoryHeartbeatContext(args: {
     inboxItems: { forConversation: vi.fn() },
     state: memoryState,
     tasks: { start: vi.fn() },
+    users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
   };
 }
 
@@ -692,21 +713,11 @@ describe("memory plugin storage", () => {
   });
 
   it("defaults memory extraction to the host default model", () => {
-    const previousMemoryModel = process.env["AI_MEMORY_MODEL"];
-    delete process.env["AI_MEMORY_MODEL"];
+    const configured = useConfig(testApp(), {}, { AI_MEMORY_MODEL: undefined });
 
-    try {
-      const plugin = createMemoryRegistration();
-      expect(plugin.model).toEqual({
-        structuredModel: "default",
-      });
-    } finally {
-      if (previousMemoryModel === undefined) {
-        delete process.env["AI_MEMORY_MODEL"];
-      } else {
-        process.env["AI_MEMORY_MODEL"] = previousMemoryModel;
-      }
-    }
+    expect(memoryRegistration(configured).model).toEqual({
+      structuredModel: "default",
+    });
   });
 
   it("configures automatic recall and passive extraction independently", () => {
@@ -941,21 +952,15 @@ describe("memory plugin storage", () => {
   });
 
   it("uses AI_MEMORY_MODEL as the memory plugin model default", async () => {
-    const previousModel = process.env["AI_MEMORY_MODEL"];
-    process.env["AI_MEMORY_MODEL"] = "anthropic/claude-sonnet-4.6";
+    const configured = useConfig(
+      testApp(),
+      {},
+      { AI_MEMORY_MODEL: "anthropic/claude-sonnet-4.6" },
+    );
 
-    try {
-      const plugin = createMemoryRegistration();
-      expect(plugin.model).toEqual({
-        structuredModelId: "anthropic/claude-sonnet-4.6",
-      });
-    } finally {
-      if (previousModel === undefined) {
-        delete process.env["AI_MEMORY_MODEL"];
-      } else {
-        process.env["AI_MEMORY_MODEL"] = previousModel;
-      }
-    }
+    expect(memoryRegistration(configured).model).toEqual({
+      structuredModelId: "anthropic/claude-sonnet-4.6",
+    });
   });
 
   it("normalizes structured rejection responses", async () => {
@@ -3103,6 +3108,8 @@ WHERE id = '${superseded.memory.id}'
       const mangoMemory = "Favorite CLI QA snack is mango chips.";
       const oldMemory = "Prefers superseded memories to keep old vectors.";
       const expiredMemory = "Prefers expired memories to keep old vectors.";
+      const legacyMemory =
+        "Prefers memories of the last release to embed once.";
       const query = "client rendering library";
       const oldStore = createMemoryStore(memoryDb(fixture), slackContext(), {
         embedder: createTestEmbedder({
@@ -3148,6 +3155,7 @@ WHERE id = '${expired.memory.id}'
         {
           [reactMemory]: unitEmbedding(1, 1024),
           [mangoMemory]: unitEmbedding(2, 1024),
+          [legacyMemory]: unitEmbedding(3, 1024),
           [query]: unitEmbedding(1, 1024),
         },
         { dimensions: 1024, model: "new-model" },
@@ -3201,6 +3209,22 @@ WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
 `);
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls.at(-1)).toEqual([reactMemory]);
+
+      // The release before this one writes memories without a content hash
+      // while this one rolls out. The heartbeat embeds them once.
+      await fixture.execute(`
+INSERT INTO junior_memory_memories (
+  id, scope, scope_key, type, subject_type, content,
+  source_platform, source_key, observed_at_ms, created_at_ms
+) VALUES (
+  'legacy-memory', 'public', 'public', 'preference', 'general',
+  '${legacyMemory}', 'slack', 'legacy', ${TEST_NOW_MS}, ${TEST_NOW_MS}
+)
+`);
+      await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
+      expect(newEmbedder.calls.at(-1)).toEqual([legacyMemory]);
+      await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
+      expect(newEmbedder.calls).toHaveLength(4);
     } finally {
       await fixture.close();
     }
@@ -3991,7 +4015,6 @@ WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
         searchMemories: bindPluginTool(memorySearchTool, context),
       };
 
-      expect(tools.createMemory.approvalMode).toBe("approve");
       await expect(
         tools.createMemory.execute(
           {

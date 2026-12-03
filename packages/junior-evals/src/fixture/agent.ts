@@ -13,13 +13,13 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
+import type { AppContext } from "@/app/context";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { forkConversationResponseSchema } from "@/api/schema";
 import { createConversationId } from "@/chat/conversations/web-input";
 import { findUserByEmail, resolveViewerUser } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
 import { runEvalWork } from "../eval-work";
 import { completeAuthorization, forgetAuthorizations } from "./auth";
@@ -30,7 +30,7 @@ import {
   jsonRequest,
   postWebMessage,
   readConversationSpace,
-  readLeadConversationId,
+  createLeadConversation,
 } from "./dashboard-requests";
 import { fixtureId } from "./ids";
 import { actOnWebInboxItem } from "./inbox";
@@ -55,7 +55,11 @@ import {
   type LoadedConversation,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import { createInProcessQueue } from "./queue";
+import {
+  createInProcessWorkQueue,
+  type InProcessWorkQueue,
+} from "@junior-tests/fixtures/in-process-work-queue";
+import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
 import {
   BEFORE_FIRST_EVENT,
   combinedRun,
@@ -157,11 +161,32 @@ export interface FixtureAgent {
 }
 
 /** Create the Junior app for one test and the calls that drive it. */
+/**
+ * The API that the dashboard mounts after sign-in, on one deployment's
+ * context. Each request signs in as the person in `x-fixture-viewer`, or as
+ * the web person by default.
+ */
+function createViewerApi(
+  app: AppContext,
+  queue: InProcessWorkQueue,
+): Hono<JuniorApiEnv> {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (request, next) => {
+    const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
+    const viewer = await resolveViewerUser(app, email);
+    if (!viewer) throw new Error(`No dashboard user for ${email}`);
+    request.set("viewer", viewer);
+    await next();
+  });
+  api.route("/", createJuniorApi({ app, conversationWorkQueue: queue }));
+  return api;
+}
+
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
 ): Promise<FixtureAgent> {
-  const queue = createInProcessQueue();
+  const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
   const backgroundErrors: unknown[] = [];
   const track = (task: Promise<unknown>) => {
@@ -175,8 +200,8 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
-  const deploy = (appOptions: JuniorAppOptions) =>
-    createApp({
+  const deploy = async (appOptions: JuniorAppOptions) => {
+    const deployed = await createApp({
       ...appOptions,
       conversationWorkQueue: (consume) => queue.connect(consume),
       // Plugin tasks run in process. A call is idle only after they finish.
@@ -189,18 +214,19 @@ export async function createFixtureAgent(
       }),
       waitUntil: (task) => track(typeof task === "function" ? task() : task),
     });
-  let app = await deploy(options);
-  // The dashboard mounts the same API after sign-in. Each request signs in
-  // as the person in `x-fixture-viewer`, or as the web person by default.
-  const api = new Hono<JuniorApiEnv>();
-  api.use("*", async (request, next) => {
-    const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
-    const viewer = await resolveViewerUser(email);
-    if (!viewer) throw new Error(`No dashboard user for ${email}`);
-    request.set("viewer", viewer);
-    await next();
+    return {
+      app: deployed.app,
+      appContext: deployed.context,
+      api: createViewerApi(deployed.context, queue),
+    };
+  };
+  // The context of the current deployment. Each deployment owns its own.
+  let { app, api, appContext } = await deploy(options);
+  // On the core Turn engine, core's Turn messages reach the current app.
+  const turnQueue = await startCoreTurnQueue(appContext, {
+    fetch: async (request) => await app.request(request),
+    track,
   });
-  api.route("/", createJuniorApi({ conversationWorkQueue: queue }));
 
   let closed = false;
   const close = async (): Promise<void> => {
@@ -211,16 +237,17 @@ export async function createFixtureAgent(
     }
     if (!closed) {
       closed = true;
+      await turnQueue?.close();
       await blob.close();
       // Each Slack person is also a dashboard person with their email. A web
       // Actor id is the User id.
       const authors = slack.authors();
       const webUsers = await Promise.all(
         [WEB_VIEWER_EMAIL, ...authors.map(slackAuthorEmail)].map((email) =>
-          findUserByEmail(email),
+          findUserByEmail(appContext, email),
         ),
       );
-      await forgetAuthorizations([
+      await forgetAuthorizations(appContext, [
         ...authors.map((author) => author.userId),
         ...webUsers.flatMap((user) => (user ? [user.id] : [])),
       ]);
@@ -228,12 +255,13 @@ export async function createFixtureAgent(
       // means the Identity is linked to a User, and the next test loses that
       // link, so delete the mark too. Otherwise the next Turn skips the link
       // and its author gets no participant row.
-      const state = getStateAdapter();
+      const state = appContext.state;
       await Promise.all(
         authors.map((author) =>
           state.delete(slackAvatarSavedKey(SLACK_TEAM_ID, author.userId)),
         ),
       );
+      await appContext.close();
     }
   };
 
@@ -251,17 +279,28 @@ export async function createFixtureAgent(
   const waitForIdle = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
+      const waitingDueAtMs = queue.waitingDueAtMs();
       // The product delays some deliveries. For example, the worker checks
       // a busy Conversation again after 15 seconds. The budget starts when
       // the last delivery is due to start.
       const deadline =
-        Math.max(startedAtMs, queue.latestStartAtMs()) + IDLE_TIMEOUT_MS;
-      const pending = [...queue.pending(), ...background];
-      if (pending.length === 0) {
+        Math.max(startedAtMs, queue.latestStartAtMs(), waitingDueAtMs ?? 0) +
+        IDLE_TIMEOUT_MS;
+      const running = [...queue.running(), ...background];
+      if (running.length === 0) {
         // Let work that a finished delivery started reach the queue.
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
-        if (queue.pending().length === 0 && background.size === 0) break;
+        if (queue.running().length > 0 || background.size > 0) continue;
+        const dueAtMs = queue.waitingDueAtMs();
+        if (dueAtMs === undefined) break;
+        // A delivery that asked for more time starts once its due time
+        // passes, as on Vercel.
+        // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.max(0, dueAtMs - Date.now())),
+        );
+        queue.startDueDeliveries();
         continue;
       }
       // When only delayed deliveries are left, do not wait for the delay.
@@ -275,7 +314,7 @@ export async function createFixtureAgent(
       let timer: ReturnType<typeof setTimeout> | undefined;
       // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
       await Promise.race([
-        Promise.allSettled(pending),
+        Promise.allSettled(running),
         new Promise((resolve) => {
           timer = setTimeout(resolve, remainingMs);
         }),
@@ -332,7 +371,7 @@ export async function createFixtureAgent(
           app,
           link: prompt.url,
           provider: input.provider,
-          userId: (await webViewerActor(record.viewerEmail)).userId,
+          userId: (await webViewerActor(appContext, record.viewerEmail)).userId,
         });
         return;
       }
@@ -363,7 +402,7 @@ export async function createFixtureAgent(
       const { userId } = slack.registerAuthor(
         input.author ?? DEFAULT_SLACK_AUTHOR,
       );
-      await postSlackAppHomeUnlink(app, {
+      await postSlackAppHomeUnlink(appContext, app, {
         provider: input.provider,
         user: userId,
       });
@@ -373,7 +412,7 @@ export async function createFixtureAgent(
       if (record.surface !== "web" || !record.started) {
         throw new Error("An inbox item action continues a web Conversation");
       }
-      await actOnWebInboxItem(api, input, record);
+      await actOnWebInboxItem(appContext, api, input, record);
       return;
     }
     const started = record.started;
@@ -406,7 +445,7 @@ export async function createFixtureAgent(
     const inAssistantThread =
       !started && input.kind === "mention" && input.assistantThread === true;
     if (inAssistantThread) {
-      await postSlackAssistantThreadStarted(app, {
+      await postSlackAssistantThreadStarted(appContext, app, {
         channel: record.channelId,
         threadTs: record.threadTs,
         user: author.userId,
@@ -414,7 +453,9 @@ export async function createFixtureAgent(
       await waitForIdle();
     }
     const inThread = started || inAssistantThread;
-    const ts = inThread ? slack.nextTs() : record.threadTs;
+    const ts = inThread
+      ? slack.nextTs(input.kind === "mention" ? input.afterMs : undefined)
+      : record.threadTs;
     const mention = isAppMention(input, record.channelType);
     const text = mention ? `<@${SLACK_BOT_USER_ID}> ${input.text}` : input.text;
     const files = input.files?.length
@@ -432,7 +473,7 @@ export async function createFixtureAgent(
       ts,
       user: author.userId,
     });
-    await postSlackMessageEvent(app, {
+    await postSlackMessageEvent(appContext, app, {
       channel: record.channelId,
       channelType: record.channelType,
       ...(fromApp ? { botId: SLACK_APP_BOT_ID } : undefined),
@@ -453,7 +494,11 @@ export async function createFixtureAgent(
   ): Promise<ConversationRecord> => {
     if (first.kind === "web_message" && first.lead) {
       return newRecord({
-        conversationId: await readLeadConversationId(api, WEB_VIEWER_EMAIL),
+        conversationId: await createLeadConversation(
+          api,
+          WEB_VIEWER_EMAIL,
+          first.spaceInstructions,
+        ),
         idempotencyKey: fixtureId("web-conversation", 32),
         surface: "web",
       });
@@ -746,7 +791,7 @@ export async function createFixtureAgent(
       if (record.surface === "automation") {
         throw new Error("A Conversation from an automation takes no history");
       }
-      record.lastSeq = await loadHistory({
+      record.lastSeq = await loadHistory(appContext, {
         api,
         conversation: record,
         items: options.history,
@@ -922,7 +967,9 @@ export async function createFixtureAgent(
   const redeploy = async (next: JuniorAppOptions): Promise<void> => {
     if (closed) throw new Error("redeploy() needs an agent that is not closed");
     await waitForIdle();
-    app = await deploy(next);
+    const previousContext = appContext;
+    ({ app, api, appContext } = await deploy(next));
+    await previousContext.close();
   };
 
   const createOtherSpace = (name: string) =>

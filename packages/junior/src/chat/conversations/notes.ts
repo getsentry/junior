@@ -4,7 +4,7 @@
  * context. A failed Turn also becomes a note for the next Turn. A note is
  * context, never user intent, and only core adds one.
  */
-import { getConversationEventStore } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import type { ConversationTurnFailureCode } from "./history";
 import {
   conversationNoteEvent,
@@ -37,21 +37,24 @@ const MAX_CONVERSATION_NOTES_PER_TURN = 20;
 /**
  * Attach a core-written note to a Conversation. It does not start a Turn or
  * change Conversation activity. The key makes a retry add nothing. Long text
- * is cut at the end.
+ * is cut at the end. The events store can be one on a caller's transaction.
  */
-export async function addConversationNote(input: {
-  conversationId: string;
-  createdAtMs: number;
-  key: string;
-  text: string;
-}): Promise<void> {
+export async function addConversationNote(
+  app: { stores: Pick<AppContext["stores"], "events"> },
+  input: {
+    conversationId: string;
+    createdAtMs: number;
+    key: string;
+    text: string;
+  },
+): Promise<void> {
   // One line per note keeps the rendered list unambiguous.
   const line = input.text.replace(/\s+/g, " ").trim();
   const text =
     line.length > MAX_CONVERSATION_NOTE_CHARS
       ? `${line.slice(0, MAX_CONVERSATION_NOTE_CHARS - 1)}…`
       : line;
-  await getConversationEventStore().append(
+  await app.stores.events.append(
     input.conversationId,
     [
       {
@@ -77,16 +80,19 @@ export async function addConversationNote(input: {
  * window, so each note is shown to one Turn. A Turn that is not the newest
  * started Turn gets no notes.
  */
-export async function loadTurnConversationNotes(input: {
-  conversationId: string;
-  turnId: string;
-}): Promise<string[]> {
+export async function loadTurnConversationNotes(
+  app: Pick<AppContext, "stores">,
+  input: {
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<string[]> {
   const newestFirst: string[] = [];
   let foundTurn = false;
   let beforeSeq: number | undefined;
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   scan: while (true) {
-    const page = await getConversationEventStore().query(input.conversationId, {
+    const page = await app.stores.events.query(input.conversationId, {
       beforeSeq,
       limit: 100,
       types: ["turn_started", "turn_failed", "structured_event"],

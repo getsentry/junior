@@ -1,58 +1,77 @@
 import { randomUUID } from "node:crypto";
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   asc,
-  count,
   desc,
   eq,
   gt,
   ilike,
   inArray,
-  like,
-  isNull,
   lt,
   not,
-  notLike,
   or,
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import type { InboxItemSubjectTitleParts } from "@sentry/junior-plugin-api";
 import type { ProviderTenant } from "@/api/conversations/access";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import {
-  inboxSnoozesVersion,
-  inboxItemSnoozedBy,
-} from "@/chat/inbox-snoozes/store";
+import { inboxItemSnoozedBy } from "@/chat/inbox-snoozes/store";
 import type { JuniorDatabase } from "@/db/db";
 import type { InboxItemOwnerKind } from "@/db/schema/inbox-items";
 import {
-  hasUserPhoto,
-  userAvatarUrlsFromIdentities,
-} from "@/chat/identities/avatar";
+  InboxItemOwnerMismatchError,
+  inboxItemOwnedByConversation,
+  inboxItemOwnedByConversations,
+  inboxItemOwner,
+  inboxItemOwnerConversationId,
+  inboxItemTenantId,
+  inboxItemTenantProvider,
+  inboxItemVisibility,
+  joinInboxItemOwner,
+  subjectOwnerId,
+} from "@/chat/inbox-items/owner";
 import {
-  juniorConversations,
-  juniorIdentities,
+  juniorAutomationRuns,
+  juniorAutomations,
+  juniorCodeChanges,
   juniorInboxItemAssignees,
   juniorInboxItemConversations,
   juniorInboxItems,
-  juniorUsers,
+  juniorQuestions,
+  juniorTodos,
 } from "@/db/schema";
 import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
 import {
-  PLUGIN_INBOX_ITEM_KEY_PREFIX,
-  TODO_INBOX_ITEM_KEY_PREFIX,
+  inboxItemAddedByAnyAutomation,
+  inboxItemAddedByAutomation,
   inboxItemAssignedTo,
   inboxItemForUser,
   inboxItemLinkedTo,
   inboxItemNeedsUser,
-  inboxItemOwnedByConversation,
   inboxItemVisibleTo,
   type InboxItemReader,
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
-import type { InboxItemRequest } from "./evidence";
+import { readItemUsers } from "./item-users";
+import { automationSearchDocument } from "@/db/schema/automations";
+import { codeChangeSearchDocument } from "@/db/schema/code";
+import { todoSearchDocument } from "@/db/schema/todos";
+import { subqueries } from "@/db/subqueries";
+import { prefixMatch } from "@/search/text-match";
+import { parseTypedQuery } from "@/search/typed-query";
+import { readInboxItemHeads } from "./subject-heads";
+import { closeItemQuestions } from "./question-close";
+import type { InboxItemNoticeRequest, InboxItemRequest } from "./request";
+import {
+  inboxItemBody,
+  inboxItemTitle,
+  itemQuestion,
+} from "./question-content";
+import type { InboxItemFilters } from "./search-filters";
+import { INBOX_SUBJECT_KINDS, type InboxItemSubject } from "./subjects";
+
+export type { InboxItemSubject } from "./subjects";
 
 type InboxItemKind = "notice" | "action";
 
@@ -63,15 +82,6 @@ type InboxItemKind = "notice" | "action";
 export const INBOX_ITEM_REPLIED_REASON = "Replied in thread";
 export type InboxItemStatus = "open" | "done" | "dismissed";
 export type InboxItemVisibility = "public" | "private";
-
-/** The thing an Inbox item is about, such as a pull request. */
-export interface InboxItemSubject {
-  /** Stable id that Search matches, such as a URL. */
-  id: string;
-  title?: string;
-  url?: string;
-  titleParts?: InboxItemSubjectTitleParts;
-}
 
 /** One assigned User of an Inbox item. */
 export interface InboxItemAssignee {
@@ -85,6 +95,7 @@ export interface InboxItemAssignee {
 /**
  * What an Inbox item belongs to, like a parent: the Conversation of the
  * agent or plugin that added it, or the Automation of an Automation alert.
+ * The item stores it, and its subject names the same owner (`owner.ts`).
  */
 export interface InboxItemOwner {
   id: string;
@@ -100,21 +111,21 @@ export function ownerConversationId(
 
 /** The owner Conversations, whose detail versions an item change moves. */
 function ownerConversationIds(
-  owners: readonly { ownerId: string; ownerKind: InboxItemOwnerKind }[],
+  owners: readonly { ownerConversationId: string | null }[],
 ): string[] {
   return [
     ...new Set(
       owners.flatMap((owner) =>
-        owner.ownerKind === "conversation" ? [owner.ownerId] : [],
+        owner.ownerConversationId ? [owner.ownerConversationId] : [],
       ),
     ),
   ];
 }
 
-const ownerColumns = {
-  ownerId: juniorInboxItems.ownerId,
-  ownerKind: juniorInboxItems.ownerKind,
-};
+// Read in RETURNING, so a change moves the detail version of its owner.
+function ownerColumns() {
+  return { ownerConversationId: inboxItemOwnerConversationId() };
+}
 
 /** An Inbox item with its assignees and linked Conversations. */
 export interface InboxItem {
@@ -123,13 +134,23 @@ export interface InboxItem {
   answer?: UserInputAnswer;
   assignedToEveryone: boolean;
   assignees: InboxItemAssignee[];
-  automationId?: string;
+  /**
+   * The Automation whose run added the item, read from the run of the
+   * owner Conversation. Its later runs can read and change the item.
+   */
+  addedByAutomationId?: string;
+  /**
+   * Who answered. A question holds it; another kind that takes an answer
+   * reads it from its close.
+   */
+  answeredBy?: InboxItemAssignee;
+  /** The id of the subject kind's action that closed it, such as `resume`. */
+  closeAction?: string;
   closeReason?: string;
   closedAt?: Date;
   closedBy?: InboxItemAssignee;
   conversationIds: string[];
   createdAt: Date;
-  dedupeKey: string;
   /**
    * The stored root of the Conversation that owns the item. Only a search
    * sets it; unset means unknown, and null means none, such as for an
@@ -139,14 +160,23 @@ export interface InboxItem {
   id: string;
   kind: InboxItemKind;
   owner: InboxItemOwner;
-  request?: InboxItemRequest;
+  request?: InboxItemRequest | InboxItemNoticeRequest;
   status: InboxItemStatus;
-  subject?: InboxItemSubject;
-  /** Provider tenant of the Conversation that added the item. */
+  subject: InboxItemSubject;
+  /** Provider tenant of the item's owner. */
   tenant?: ProviderTenant;
+  /**
+   * The item's own text. A surface shows `inboxItemHeadline(item)`, which
+   * puts `ask` and `subjectName` first.
+   */
   title: string;
+  /** What an open plugin item asks, from its kind's registered `ask`. */
+  ask?: string;
+  /** The name of a code change subject, from the code change. */
+  subjectName?: string;
   body: string;
   updatedAt: Date;
+  /** Live from the Destination of the item's owner. */
   visibility: InboxItemVisibility;
 }
 
@@ -157,68 +187,73 @@ export interface InboxItemContent {
   body: string;
   conversationIds: string[];
   kind: InboxItemKind;
-  request?: InboxItemRequest;
-  subject?: InboxItemSubject | undefined;
+  request?: InboxItemRequest | InboxItemNoticeRequest;
+  subject: InboxItemSubject;
   title: string;
-  visibility: InboxItemVisibility;
 }
 
-type ItemRow = typeof juniorInboxItems.$inferSelect;
+/**
+ * One stored item, with the Automation whose run owns it, and the question
+ * of a question item. The run of the owner Conversation names that
+ * Automation, so the item stores no copy.
+ */
+interface ItemRow {
+  addedByAutomationId: string | null;
+  item: typeof juniorInboxItems.$inferSelect;
+  owner: {
+    id: string;
+    kind: InboxItemOwnerKind;
+    tenantId: string | null;
+    tenantProvider: string | null;
+    visibility: InboxItemVisibility;
+  };
+  question: typeof juniorQuestions.$inferSelect | null;
+}
 
-const userPhotos = alias(juniorIdentities, "inbox_item_user_photos");
+// The fields of an item row (`ItemRow`).
+function itemRowFields() {
+  return {
+    addedByAutomationId: juniorAutomationRuns.automationId,
+    item: juniorInboxItems,
+    owner: {
+      id: juniorInboxItems.ownerId,
+      kind: juniorInboxItems.ownerKind,
+      tenantId: inboxItemTenantId(),
+      tenantProvider: inboxItemTenantProvider(),
+      visibility: inboxItemVisibility(),
+    },
+    question: juniorQuestions,
+  };
+}
 
-async function readUsers(
-  db: JuniorDatabase,
-  userIds: readonly string[],
-): Promise<Map<string, InboxItemAssignee>> {
-  if (userIds.length === 0) return new Map();
-  // One read returns each User with their photo Identities.
-  const rows = await db
-    .select({
-      displayName: juniorUsers.displayName,
-      email: juniorUsers.primaryEmail,
-      photo: {
-        avatarUrl: userPhotos.avatarUrl,
-        identityId: userPhotos.id,
-        provider: userPhotos.provider,
-        updatedAt: userPhotos.updatedAt,
-      },
-      userId: juniorUsers.id,
-    })
-    .from(juniorUsers)
-    .leftJoin(
-      userPhotos,
-      and(eq(userPhotos.userId, juniorUsers.id), hasUserPhoto(userPhotos)),
-    )
-    .where(inArray(juniorUsers.id, [...new Set(userIds)]));
-  const avatars = userAvatarUrlsFromIdentities(
-    rows.flatMap(({ photo, userId }) =>
-      photo?.identityId && photo.provider && photo.updatedAt
-        ? [{ ...photo, identityId: photo.identityId, userId }]
-        : [],
-    ),
+/** The join that reads the Automation of an item's owner run. */
+function ownerRun(): SQL {
+  return inboxItemOwnedByConversation(juniorAutomationRuns.conversationId);
+}
+
+/**
+ * Select item rows with their owner, the Automation of their owner run, and
+ * the question of a question item.
+ */
+function selectItemRows(db: JuniorDatabase) {
+  return joinInboxItemOwner(
+    db
+      .select(itemRowFields())
+      .from(juniorInboxItems)
+      .leftJoin(juniorAutomationRuns, ownerRun())
+      .leftJoin(juniorQuestions, itemQuestion)
+      .$dynamic(),
   );
-  const users = new Map<string, InboxItemAssignee>();
-  for (const row of rows) {
-    if (users.has(row.userId)) continue;
-    const avatarUrl = avatars.get(row.userId);
-    users.set(row.userId, {
-      email: row.email,
-      userId: row.userId,
-      ...(avatarUrl ? { avatarUrl } : undefined),
-      ...(row.displayName ? { displayName: row.displayName } : undefined),
-    });
-  }
-  return users;
 }
 
 async function hydrate(
   db: JuniorDatabase,
-  rows: readonly ItemRow[],
+  itemRows: readonly ItemRow[],
 ): Promise<InboxItem[]> {
-  if (rows.length === 0) return [];
+  if (itemRows.length === 0) return [];
+  const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
-  const [assigneeRows, conversationRows] = await Promise.all([
+  const [assigneeRows, conversationRows, heads] = await Promise.all([
     db
       .select()
       .from(juniorInboxItemAssignees)
@@ -227,14 +262,33 @@ async function hydrate(
       .select()
       .from(juniorInboxItemConversations)
       .where(inArray(juniorInboxItemConversations.itemId, ids)),
+    // A question has no head, so a page of questions reads nothing.
+    readInboxItemHeads(
+      db,
+      rows.flatMap((row) =>
+        row.subjectKind === INBOX_SUBJECT_KINDS.question ? [] : [row.id],
+      ),
+    ),
   ]);
-  const users = await readUsers(db, [
+  const users = await readItemUsers(db, [
     ...assigneeRows.map((row) => row.userId),
     ...rows.flatMap((row) => (row.closedByUserId ? [row.closedByUserId] : [])),
+    ...itemRows.flatMap(({ question }) =>
+      question?.answeredByUserId ? [question.answeredByUserId] : [],
+    ),
   ]);
-  return rows.map((row) => {
+  return rows.map((row, index) => {
+    const { addedByAutomationId, owner, question } = itemRows[index]!;
+    // A question item's content and answer are its question's.
+    const content = question ?? row;
     const closedBy = row.closedByUserId
       ? users.get(row.closedByUserId)
+      : undefined;
+    const answeredByUserId = question
+      ? question.answeredByUserId
+      : content.answer && row.closedByUserId;
+    const answeredBy = answeredByUserId
+      ? users.get(answeredByUserId)
       : undefined;
     return {
       assignedToEveryone: row.assignedToEveryone,
@@ -242,44 +296,35 @@ async function hydrate(
         .filter((assignee) => assignee.itemId === row.id)
         .flatMap((assignee) => users.get(assignee.userId) ?? [])
         .sort((a, b) => a.email.localeCompare(b.email)),
-      body: row.body,
+      body: content.body ?? "",
       conversationIds: conversationRows
         .filter((link) => link.itemId === row.id)
         .map((link) => link.conversationId)
         .sort(),
       createdAt: row.createdAt,
-      dedupeKey: row.dedupeKey,
       id: row.id,
       kind: row.kind,
-      owner: { id: row.ownerId, kind: row.ownerKind },
+      owner: { id: owner.id, kind: owner.kind },
       status: row.status,
-      title: row.title,
+      subject: { id: row.subjectId, kind: row.subjectKind },
+      title: content.title ?? "",
+      ...heads.get(row.id),
       updatedAt: row.updatedAt,
-      visibility: row.visibility,
-      ...(row.answer ? { answer: row.answer } : undefined),
+      visibility: owner.visibility,
+      ...(content.answer ? { answer: content.answer } : undefined),
+      ...(answeredBy ? { answeredBy } : undefined),
       ...(row.addedByTurnId ? { addedByTurnId: row.addedByTurnId } : undefined),
-      ...(row.automationId ? { automationId: row.automationId } : undefined),
+      ...(addedByAutomationId ? { addedByAutomationId } : undefined),
+      ...(row.closeAction ? { closeAction: row.closeAction } : undefined),
       ...(row.closeReason ? { closeReason: row.closeReason } : undefined),
       ...(row.closedAt ? { closedAt: row.closedAt } : undefined),
       ...(closedBy ? { closedBy } : undefined),
-      ...(row.request ? { request: row.request } : undefined),
-      ...(row.provider && row.providerTenantId
+      ...(content.request ? { request: content.request } : undefined),
+      ...(owner.tenantProvider && owner.tenantId
         ? {
             tenant: {
-              provider: row.provider,
-              providerTenantId: row.providerTenantId,
-            },
-          }
-        : undefined),
-      ...(row.subjectId
-        ? {
-            subject: {
-              id: row.subjectId,
-              ...(row.subjectTitle ? { title: row.subjectTitle } : undefined),
-              ...(row.subjectUrl ? { url: row.subjectUrl } : undefined),
-              ...(row.subjectTitleParts
-                ? { titleParts: row.subjectTitleParts }
-                : undefined),
+              provider: owner.tenantProvider,
+              providerTenantId: owner.tenantId,
             },
           }
         : undefined),
@@ -287,18 +332,29 @@ async function hydrate(
   });
 }
 
+function isQuestion(subject: InboxItemSubject): boolean {
+  return subject.kind === INBOX_SUBJECT_KINDS.question;
+}
+
+// A question item stores no content: its question holds it.
 function contentColumns(content: InboxItemContent) {
+  const own = !isQuestion(content.subject);
   return {
     assignedToEveryone: content.assignedToEveryone,
-    body: content.body,
+    body: own ? content.body : null,
     kind: content.kind,
+    request: own ? (content.request ?? null) : null,
+    subjectId: content.subject.id,
+    subjectKind: content.subject.kind,
+    title: own ? content.title : null,
+  };
+}
+
+function questionColumns(content: InboxItemContent) {
+  return {
+    body: content.body,
     request: content.request ?? null,
-    subjectId: content.subject?.id ?? null,
-    subjectTitle: content.subject?.title ?? null,
-    subjectUrl: content.subject?.url ?? null,
-    subjectTitleParts: content.subject?.titleParts ?? null,
     title: content.title,
-    visibility: content.visibility,
   };
 }
 
@@ -334,10 +390,7 @@ export async function getInboxItem(
   db: JuniorDatabase,
   id: string,
 ): Promise<InboxItem | undefined> {
-  const rows = await db
-    .select()
-    .from(juniorInboxItems)
-    .where(eq(juniorInboxItems.id, id));
+  const rows = await selectItemRows(db).where(eq(juniorInboxItems.id, id));
   return (await hydrate(db, rows))[0];
 }
 
@@ -367,96 +420,134 @@ export async function listReplyActionItems(
   db: JuniorDatabase,
   conversationId: string,
 ): Promise<InboxItem[]> {
-  const rows = await db
-    .select()
-    .from(juniorInboxItems)
-    .where(
-      and(
-        inboxItemOwnedByConversation(conversationId),
-        eq(juniorInboxItems.kind, "action"),
-        notLike(juniorInboxItems.dedupeKey, `${PLUGIN_INBOX_ITEM_KEY_PREFIX}%`),
-        notLike(juniorInboxItems.dedupeKey, `${TODO_INBOX_ITEM_KEY_PREFIX}%`),
-        or(
-          eq(juniorInboxItems.status, "open"),
-          eq(juniorInboxItems.closeReason, INBOX_ITEM_REPLIED_REASON),
-        ),
+  const rows = await selectItemRows(db).where(
+    and(
+      inboxItemOwnedByConversation(conversationId),
+      eq(juniorInboxItems.kind, "action"),
+      eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
+      or(
+        eq(juniorInboxItems.status, "open"),
+        eq(juniorInboxItems.closeReason, INBOX_ITEM_REPLIED_REASON),
       ),
-    );
+    ),
+  );
   return await hydrate(db, rows);
 }
 
 /**
- * Read the open Inbox item with one dedupe key in one provider tenant, if
- * there is one. Dedupe keys are unique only inside a tenant.
+ * Read the open Inbox item of one subject, if there is one. The subject
+ * names at most one open item.
  */
-export async function getOpenInboxItemByDedupeKey(
+export async function getOpenInboxItemBySubject(
   db: JuniorDatabase,
-  dedupeKey: string,
-  tenant: ProviderTenant | undefined,
+  subject: InboxItemSubject,
 ): Promise<InboxItem | undefined> {
-  const rows = await db
-    .select()
-    .from(juniorInboxItems)
-    .where(
-      and(
-        eq(juniorInboxItems.dedupeKey, dedupeKey),
-        eq(juniorInboxItems.status, "open"),
-        tenant
-          ? and(
-              eq(juniorInboxItems.provider, tenant.provider),
-              eq(juniorInboxItems.providerTenantId, tenant.providerTenantId),
-            )
-          : isNull(juniorInboxItems.provider),
-      ),
-    );
+  const rows = await selectItemRows(db).where(
+    and(subjectIs(subject), eq(juniorInboxItems.status, "open")),
+  );
   return (await hydrate(db, rows))[0];
 }
 
+/** Read the open Inbox items of some questions, by question id. */
+export async function listOpenQuestionItems(
+  db: JuniorDatabase,
+  questionIds: readonly string[],
+): Promise<InboxItem[]> {
+  const rows = await selectItemRows(db).where(
+    and(
+      eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
+      inArray(juniorInboxItems.subjectId, [...questionIds]),
+      eq(juniorInboxItems.status, "open"),
+    ),
+  );
+  return await hydrate(db, rows);
+}
+
+/** Read every Inbox item of one subject, open and closed, newest first. */
+export async function listInboxItemsBySubject(
+  db: JuniorDatabase,
+  subject: InboxItemSubject,
+): Promise<InboxItem[]> {
+  const rows = await selectItemRows(db)
+    .where(subjectIs(subject))
+    .orderBy(desc(juniorInboxItems.createdAt), desc(juniorInboxItems.id));
+  return await hydrate(db, rows);
+}
+
+function subjectIs(subject: InboxItemSubject): SQL | undefined {
+  return and(
+    eq(juniorInboxItems.subjectKind, subject.kind),
+    eq(juniorInboxItems.subjectId, subject.id),
+  );
+}
+
 /**
- * Add one open Inbox item. Return undefined when another open item in the
- * same tenant already uses its dedupe key.
+ * Add one open Inbox item. Return undefined when another open item already
+ * has its subject. `owner` is the owner that the subject names: a question
+ * stores it as the Conversation that asked.
  */
 export async function insertInboxItem(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   input: InboxItemContent & {
     addedByTurnId?: string;
-    automationId?: string;
-    dedupeKey: string;
     nowMs: number;
     owner: InboxItemOwner;
-    tenant?: ProviderTenant;
   },
 ): Promise<InboxItem | undefined> {
   const now = new Date(input.nowMs);
   const id = await db.transaction(async (tx) => {
+    if (isQuestion(input.subject)) {
+      if (input.owner.kind !== "conversation") {
+        throw new Error("Only a Conversation asks a question");
+      }
+      // A concurrent add of the same question adds it first.
+      const asked = await tx
+        .insert(juniorQuestions)
+        .values({
+          ...questionColumns(input),
+          conversationId: input.owner.id,
+          createdAt: now,
+          id: input.subject.id,
+          turnId: input.addedByTurnId ?? null,
+          updatedAt: now,
+        })
+        .onConflictDoNothing()
+        .returning({ id: juniorQuestions.id });
+      if (!asked[0]) return undefined;
+    }
     const inserted = await tx
       .insert(juniorInboxItems)
       .values({
         ...contentColumns(input),
+        addedByTurnId: input.addedByTurnId ?? null,
+        createdAt: now,
+        id: randomUUID(),
         ownerId: input.owner.id,
         ownerKind: input.owner.kind,
-        addedByTurnId: input.addedByTurnId ?? null,
-        automationId: input.automationId ?? null,
-        createdAt: now,
-        dedupeKey: input.dedupeKey,
-        id: randomUUID(),
-        provider: input.tenant?.provider ?? null,
-        providerTenantId: input.tenant?.providerTenantId ?? null,
         status: "open",
         updatedAt: now,
       })
-      // The only possible conflict is the open dedupe index. It is an
-      // expression index, so the statement names no target.
+      // The only possible conflict is the open subject index.
       .onConflictDoNothing()
       .returning({ id: juniorInboxItems.id });
     if (!inserted[0]) return undefined;
+    // The subject names the owner. An item whose subject names another
+    // owner, or none, such as a plugin subject with no owner row, would
+    // show to the wrong people or to nobody.
+    const [owned] = await tx
+      .select({ ownerId: subjectOwnerId(app) })
+      .from(juniorInboxItems)
+      .where(eq(juniorInboxItems.id, inserted[0].id));
+    if (owned?.ownerId !== input.owner.id) {
+      throw new InboxItemOwnerMismatchError(
+        `Inbox item subject ${input.subject.kind}:${input.subject.id} does not belong to ${input.owner.kind} ${input.owner.id}`,
+      );
+    }
     await replaceLinks(tx, inserted[0].id, input);
-    await touchConversationDetail(
-      tx,
-      ownerConversationIds([
-        { ownerId: input.owner.id, ownerKind: input.owner.kind },
-      ]),
-    );
+    if (input.owner.kind === "conversation") {
+      await touchConversationDetail(tx, [input.owner.id]);
+    }
     return inserted[0].id;
   });
   if (!id) return undefined;
@@ -479,6 +570,33 @@ export async function updateInboxItemContent(
   },
 ): Promise<boolean> {
   return await db.transaction(async (tx) => {
+    // Lock the open item first, so a close cannot land between the
+    // question write and the item write. A close locks in the same order.
+    const open = await tx
+      .select({ id: juniorInboxItems.id })
+      .from(juniorInboxItems)
+      .where(
+        and(
+          eq(juniorInboxItems.id, input.id),
+          eq(juniorInboxItems.status, "open"),
+        ),
+      )
+      .for("update");
+    if (!open[0]) return false;
+    // The question changes first: the item write copies its content onto
+    // the item for the release before this one (`20261126154025_inbox_item_owners`).
+    if (isQuestion(input.subject)) {
+      await tx
+        .update(juniorQuestions)
+        .set({
+          ...questionColumns(input),
+          updatedAt: new Date(input.nowMs),
+          ...(input.addedByTurnId
+            ? { turnId: input.addedByTurnId }
+            : undefined),
+        })
+        .where(eq(juniorQuestions.id, input.subject.id));
+    }
     const updated = await tx
       .update(juniorInboxItems)
       .set({
@@ -494,7 +612,7 @@ export async function updateInboxItemContent(
           eq(juniorInboxItems.status, "open"),
         ),
       )
-      .returning({ ...ownerColumns, id: juniorInboxItems.id });
+      .returning({ ...ownerColumns(), id: juniorInboxItems.id });
     if (!updated[0]) return false;
     await replaceLinks(tx, updated[0].id, input);
     await touchConversationDetail(tx, ownerConversationIds(updated));
@@ -510,6 +628,7 @@ export async function updateInboxItemContent(
 export async function closeInboxItem(
   db: JuniorDatabase,
   input: {
+    action?: string;
     answer?: UserInputAnswer;
     closedByUserId?: string;
     id: string;
@@ -519,36 +638,47 @@ export async function closeInboxItem(
   },
 ): Promise<boolean> {
   const now = new Date(input.nowMs);
-  const updated = await db
-    .update(juniorInboxItems)
-    .set({
-      answer: input.answer ?? null,
-      closeReason: input.reason ?? null,
-      closedAt: now,
-      closedByUserId: input.closedByUserId ?? null,
-      status: input.status,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(juniorInboxItems.id, input.id),
-        eq(juniorInboxItems.status, "open"),
-      ),
-    )
-    .returning(ownerColumns);
+  const updated = await db.transaction(async (tx) => {
+    const closed = await tx
+      .update(juniorInboxItems)
+      .set({
+        // A question holds its own answer, who gave it, and when.
+        answer: input.answer
+          ? sql`case when ${juniorInboxItems.subjectKind} = ${INBOX_SUBJECT_KINDS.question} then null else ${JSON.stringify(input.answer)}::jsonb end`
+          : null,
+        closeAction: input.action ?? null,
+        closeReason: input.reason ?? null,
+        closedAt: now,
+        closedByUserId: input.closedByUserId ?? null,
+        status: input.status,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(juniorInboxItems.id, input.id),
+          eq(juniorInboxItems.status, "open"),
+        ),
+      )
+      .returning({
+        ...ownerColumns(),
+        subjectId: juniorInboxItems.subjectId,
+        subjectKind: juniorInboxItems.subjectKind,
+      });
+    await closeItemQuestions(tx, closed, now, input);
+    await touchConversationDetail(tx, ownerConversationIds(closed));
+    return closed;
+  });
   if (updated.length === 0) return false;
   await clearInboxItemDeliveries(db, [input.id], input.nowMs);
-  await touchConversationDetail(db, ownerConversationIds(updated));
   return true;
 }
 
 /**
- * Dismiss open Inbox items by id, or the ones that an Automation or a set
- * of Conversations added, when no agent can act on them any more. No person
- * closes them. It sends no message and does not change the Slack cards. A
- * close by Conversations skips the items of an Automation, because a later
- * run of the Automation can still change them. An Automation delete closes
- * those.
+ * Dismiss open Inbox items by id, or the ones an Automation or Conversations
+ * added, when no agent can act on them. It sends nothing. A close by
+ * Conversations skips Automation items, which a later run can still change.
+ * Run it in the caller's transaction, so its questions close with it. It
+ * opens none: one nested in a purge's executor transaction commits early.
  */
 export async function dismissOpenInboxItems(
   db: JuniorDatabase,
@@ -574,17 +704,20 @@ export async function dismissOpenInboxItems(
         "ids" in input
           ? inArray(juniorInboxItems.id, [...input.ids])
           : "automationId" in input
-            ? eq(juniorInboxItems.automationId, input.automationId)
+            ? inboxItemAddedByAutomation(input.automationId)
             : and(
-                eq(juniorInboxItems.ownerKind, "conversation"),
-                inArray(juniorInboxItems.ownerId, [
-                  ...input.ownerConversationIds,
-                ]),
-                isNull(juniorInboxItems.automationId),
+                inboxItemOwnedByConversations(input.ownerConversationIds),
+                not(inboxItemAddedByAnyAutomation()),
               ),
       ),
     )
-    .returning({ ...ownerColumns, id: juniorInboxItems.id });
+    .returning({
+      ...ownerColumns(),
+      id: juniorInboxItems.id,
+      subjectId: juniorInboxItems.subjectId,
+      subjectKind: juniorInboxItems.subjectKind,
+    });
+  await closeItemQuestions(db, dismissed, now);
   await clearInboxItemDeliveries(
     db,
     dismissed.map((item) => item.id),
@@ -611,7 +744,7 @@ export async function takeInboxItem(
           eq(juniorInboxItems.status, "open"),
         ),
       )
-      .returning(ownerColumns);
+      .returning(ownerColumns());
     if (!updated[0]) return false;
     await tx
       .delete(juniorInboxItemAssignees)
@@ -631,77 +764,44 @@ export async function takeInboxItem(
   });
 }
 
-/**
- * A position in the oldest-first order: the last item of a page. Search
- * returns the items after it.
- */
-export interface InboxItemPosition {
-  createdAt: Date;
-  id: string;
-}
-
-/**
- * A position in the waiting-first order: the last item of a page, and
- * whether it needs the User. Search returns the items after it.
- */
-export interface InboxItemWaitingPosition extends InboxItemPosition {
-  needsUser: boolean;
-}
-
-/**
- * A position in the newest-closed-first order: the last closed item of a
- * page. Search returns the items closed before it.
- */
-export interface InboxItemClosedPosition {
-  closedAt: Date;
-  id: string;
-}
-
-/** Filters for Inbox item search. Every filter is optional. */
-export interface InboxItemFilters {
-  /**
-   * Return only the items after this position. Use it with `order: "oldest"`
-   * and one status group, such as only open items, because open items sort
-   * first.
-   */
-  after?: InboxItemPosition;
-  /**
-   * Return only the items after this position. Use it with
-   * `order: { needsUserId }` and only open items.
-   */
-  afterWaiting?: InboxItemWaitingPosition;
-  /** One assigned User, or Everyone. */
-  assignee?: { everyone: true } | { userId: string };
-  automationId?: string;
-  /**
-   * Return only the items closed before this position. Use it with
-   * `order: "closed"` and closed statuses.
-   */
-  closedBefore?: InboxItemClosedPosition;
-  conversationId?: string;
-  /**
-   * Drop the items that are assigned only to other people
-   * (`inboxItemForUser`).
-   */
-  forUserId?: string;
-  /** Keep only the items that this kind of owner owns. */
-  ownerKind?: InboxItemOwnerKind;
-  /** Drop the items in Inbox rows that this User snoozed. */
-  awakeForUserId?: string;
-  /** Keep only the items in Inbox rows that this User snoozed. */
-  snoozedForUserId?: string;
-  limit: number;
-  /** Words to find in the title or body. */
-  query?: string;
-  /**
-   * `oldest` sorts by creation, oldest first. `closed` sorts closed items by
-   * when they closed, newest first. `{ needsUserId }` puts the items that
-   * need that User first (`inboxItemNeedsUser`), then the rest, each group
-   * newest created first. By default the newest change comes first.
-   */
-  order?: "closed" | "oldest" | { needsUserId: string };
-  statuses: readonly InboxItemStatus[];
-  subjectId?: string;
+// The items whose subject's name, which the item does not copy, matches
+// the query: a pull request's, To-do's, or Automation's title. Each reads
+// its table's search index once for the whole search.
+function subjectNameMatches(query: string): SQL[] {
+  const typed = parseTypedQuery(query);
+  if (!typed) return [];
+  const changes = juniorCodeChanges;
+  const todos = juniorTodos;
+  const automations = juniorAutomations;
+  const items = juniorInboxItems;
+  return [
+    sql`(split_part(${items.subjectKind}, ':', 1), ${items.subjectId}) in ${subqueries
+      .select({ provider: changes.provider, providerId: changes.providerId })
+      .from(changes)
+      .where(prefixMatch(codeChangeSearchDocument(changes), typed))}`,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.todo),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({
+            id: sql<string>`${todos.conversationId} || ':' || ${todos.id}`,
+          })
+          .from(todos)
+          .where(prefixMatch(todoSearchDocument(todos), typed)),
+      ),
+    )!,
+    and(
+      eq(items.subjectKind, INBOX_SUBJECT_KINDS.automation),
+      inArray(
+        items.subjectId,
+        subqueries
+          .select({ id: automations.id })
+          .from(automations)
+          .where(prefixMatch(automationSearchDocument(automations), typed)),
+      ),
+    )!,
+  ];
 }
 
 function searchConditions(
@@ -709,7 +809,7 @@ function searchConditions(
   filters: Omit<InboxItemFilters, "limit">,
 ): SQL[] {
   const conditions: SQL[] = [
-    inboxItemVisibleTo(reader),
+    inboxItemVisibleTo(reader, filters.statuses),
     inArray(juniorInboxItems.status, [...filters.statuses]),
   ];
   if (filters.after) {
@@ -741,21 +841,17 @@ function searchConditions(
     );
   }
   if (filters.closedBefore) {
+    // A row comparison, so `junior_inbox_items_closed_idx` starts the scan at
+    // the position.
     conditions.push(
-      or(
-        lt(juniorInboxItems.closedAt, filters.closedBefore.closedAt),
-        and(
-          eq(juniorInboxItems.closedAt, filters.closedBefore.closedAt),
-          lt(juniorInboxItems.id, filters.closedBefore.id),
-        ),
-      )!,
+      sql`(${juniorInboxItems.closedAt}, ${juniorInboxItems.id}) < (${filters.closedBefore.closedAt}::timestamptz, ${filters.closedBefore.id})`,
     );
   }
   if (filters.subjectId) {
     conditions.push(eq(juniorInboxItems.subjectId, filters.subjectId));
   }
   if (filters.automationId) {
-    conditions.push(eq(juniorInboxItems.automationId, filters.automationId));
+    conditions.push(inboxItemAddedByAutomation(filters.automationId));
   }
   if (filters.conversationId) {
     conditions.push(inboxItemLinkedTo(filters.conversationId));
@@ -764,14 +860,14 @@ function searchConditions(
     conditions.push(
       "everyone" in filters.assignee
         ? eq(juniorInboxItems.assignedToEveryone, true)
-        : inboxItemAssignedTo(filters.assignee.userId),
+        : inboxItemAssignedTo(filters.assignee.userId, filters.statuses),
     );
   }
   if (filters.ownerKind) {
     conditions.push(eq(juniorInboxItems.ownerKind, filters.ownerKind));
   }
   if (filters.forUserId) {
-    conditions.push(inboxItemForUser(filters.forUserId));
+    conditions.push(inboxItemForUser(filters.forUserId, filters.statuses));
   }
   if (filters.awakeForUserId) {
     conditions.push(not(inboxItemSnoozedBy(filters.awakeForUserId)));
@@ -783,76 +879,13 @@ function searchConditions(
     const pattern = `%${filters.query.replace(/[\\%_]/g, "\\$&")}%`;
     conditions.push(
       or(
-        ilike(juniorInboxItems.title, pattern),
-        ilike(juniorInboxItems.body, pattern),
+        ilike(inboxItemTitle, pattern),
+        ilike(inboxItemBody, pattern),
+        ...subjectNameMatches(filters.query),
       )!,
     );
   }
   return conditions;
-}
-
-/**
- * SQL: the Inbox item needs the User now: `inboxItemNeedsUser`, and the
- * User has not snoozed it.
- */
-export function inboxItemNeedsUserNow(userId: string): SQL {
-  return and(inboxItemNeedsUser(userId), not(inboxItemSnoozedBy(userId)))!;
-}
-
-/**
- * Count the open Inbox items that need a User (`inboxItemNeedsUser`), one
- * row per subject URL, with the ones that ask with a form as `decisions`,
- * the Automation alerts as `automations`, and the To-dos as `todos`.
- * The nav count and the Inbox bundle counts all read this one query. A
- * snoozed item does not count until it wakes.
- */
-export async function countInboxItemsNeedingUserBySubject(
-  db: JuniorDatabase,
-  userId: string,
-): Promise<
-  Array<{
-    automations: number;
-    decisions: number;
-    subjectUrl: string | null;
-    todos: number;
-    total: number;
-  }>
-> {
-  return await db
-    .select({
-      automations:
-        sql<number>`count(*) filter (where ${eq(juniorInboxItems.ownerKind, "automation")})`.mapWith(
-          Number,
-        ),
-      decisions: count(juniorInboxItems.request),
-      subjectUrl: juniorInboxItems.subjectUrl,
-      todos:
-        sql<number>`count(*) filter (where ${like(juniorInboxItems.dedupeKey, `${TODO_INBOX_ITEM_KEY_PREFIX}%`)})`.mapWith(
-          Number,
-        ),
-      total: count(),
-    })
-    .from(juniorInboxItems)
-    .where(inboxItemNeedsUserNow(userId))
-    .groupBy(juniorInboxItems.subjectUrl);
-}
-
-/**
- * Return a query for a token that changes when the open Inbox items that
- * need a User change. An item that is added or changed moves the newest
- * `updated_at`, and an item that closes, leaves the User, or is snoozed
- * changes the count. A new or ended snooze also changes the token.
- */
-export function inboxItemsNeedingUserVersionQuery(
-  db: JuniorDatabase,
-  userId: string,
-) {
-  return db
-    .select({
-      version: sql<string>`concat_ws(':', count(*), max(${juniorInboxItems.updatedAt}), ${inboxSnoozesVersion(userId)})`,
-    })
-    .from(juniorInboxItems)
-    .where(inboxItemNeedsUserNow(userId));
 }
 
 /**
@@ -871,38 +904,46 @@ export async function searchInboxItems(
   reader: InboxItemReader,
   filters: InboxItemFilters,
 ): Promise<InboxItem[]> {
-  const rows = await db
-    .select({
-      item: juniorInboxItems,
-      ownerRootConversationId: juniorConversations.rootConversationId,
-    })
-    .from(juniorInboxItems)
-    .leftJoin(
-      juniorConversations,
-      inboxItemOwnedByConversation(juniorConversations.conversationId),
-    )
+  const rows = await joinInboxItemOwner(
+    db
+      .select({
+        ...itemRowFields(),
+        ownerRootConversationId: inboxItemOwner.rootConversationId,
+      })
+      .from(juniorInboxItems)
+      .leftJoin(juniorAutomationRuns, ownerRun())
+      .leftJoin(juniorQuestions, itemQuestion)
+      .$dynamic(),
+  )
     .where(and(...searchConditions(reader, filters)))
     .orderBy(
-      desc(eq(juniorInboxItems.status, "open")),
-      ...(typeof filters.order === "object"
-        ? [
-            desc(inboxItemNeedsUser(filters.order.needsUserId)),
-            desc(juniorInboxItems.createdAt),
-            desc(juniorInboxItems.id),
-          ]
-        : filters.order === "oldest"
-          ? [asc(juniorInboxItems.createdAt), asc(juniorInboxItems.id)]
-          : filters.order === "closed"
-            ? [desc(juniorInboxItems.closedAt), desc(juniorInboxItems.id)]
-            : [desc(juniorInboxItems.updatedAt), desc(juniorInboxItems.id)]),
+      // An open item has no `closed_at`, and `desc` puts nulls first, so the
+      // close order needs no open-first key. Without it the order matches
+      // `junior_inbox_items_closed_idx`.
+      ...(filters.order === "closed"
+        ? [desc(juniorInboxItems.closedAt), desc(juniorInboxItems.id)]
+        : [
+            desc(eq(juniorInboxItems.status, "open")),
+            ...(typeof filters.order === "object"
+              ? [
+                  desc(inboxItemNeedsUser(filters.order.needsUserId)),
+                  desc(juniorInboxItems.createdAt),
+                  desc(juniorInboxItems.id),
+                ]
+              : filters.order === "oldest"
+                ? [asc(juniorInboxItems.createdAt), asc(juniorInboxItems.id)]
+                : [
+                    desc(juniorInboxItems.updatedAt),
+                    desc(juniorInboxItems.id),
+                  ]),
+          ]),
     )
     .limit(filters.limit);
-  const items = await hydrate(
-    db,
-    rows.map((row) => row.item),
+  const roots = new Map(
+    rows.map((row) => [row.item.id, row.ownerRootConversationId]),
   );
-  return items.map((item, index) => ({
+  return (await hydrate(db, rows)).map((item) => ({
     ...item,
-    ownerRootConversationId: rows[index]!.ownerRootConversationId,
+    ownerRootConversationId: roots.get(item.id) ?? null,
   }));
 }

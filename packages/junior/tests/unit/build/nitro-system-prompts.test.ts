@@ -6,11 +6,23 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
 import { buildPluginSystemPromptContributions } from "@/chat/prompt";
-import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
+import {
+  buildDeploymentSystemPrompt,
+  readDeploymentPersonality,
+} from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
-import type { SystemPromptTable } from "@/chat/system-prompt-table";
+import type {
+  BuiltSystemPrompts,
+  SystemPromptTable,
+} from "@/chat/system-prompt-table";
 import { juniorNitro, type JuniorNitroOptions } from "@/nitro";
 import { useConfig } from "../../fixtures/config";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const tempDirs: string[] = [];
 
@@ -85,11 +97,15 @@ async function renderSystemPrompts(tempRoot: string): Promise<string> {
 }
 
 /** Import a rendered `#junior/system-prompts` module. */
+async function importBuiltSystemPrompts(
+  code: string,
+): Promise<BuiltSystemPrompts> {
+  return await import(`data:text/javascript,${encodeURIComponent(code)}`);
+}
+
+/** Import the table of a rendered `#junior/system-prompts` module. */
 async function importSystemPrompts(code: string): Promise<SystemPromptTable> {
-  const built: { systemPrompts: SystemPromptTable } = await import(
-    `data:text/javascript,${encodeURIComponent(code)}`
-  );
-  return built.systemPrompts;
+  return (await importBuiltSystemPrompts(code)).systemPrompts;
 }
 
 afterEach(async () => {
@@ -129,7 +145,14 @@ describe("juniorNitro system prompts", () => {
             .slice(0, -1)
             .map((section) => section.text)
             .join("\n\n"),
-        ).toBe(await buildDeploymentSystemPrompt(platform, mode));
+        ).toBe(
+          await buildDeploymentSystemPrompt(
+            testApp(),
+            platform,
+            mode,
+            testApp().config.bot.userName,
+          ),
+        );
         expect(sections.at(-1)).toEqual({ name: "plugins", text: guidance });
       }
     }
@@ -148,12 +171,17 @@ describe("juniorNitro system prompts", () => {
       sections.find((section) => section.name === "identity");
 
     expect(named.config).toContain('export const botName = "jr";');
-    useConfig({ bot: { userName: "jr" } });
+    const configured = useConfig(testApp(), { bot: { userName: "jr" } });
     for (const platform of ["slack", "local"] as const) {
       const sections = table[platform].conversation;
       // The runtime builds the same prompt when its bot name is `jr`.
       expect(sections.map((section) => section.text).join("\n\n")).toBe(
-        await buildDeploymentSystemPrompt(platform, "conversation"),
+        await buildDeploymentSystemPrompt(
+          configured,
+          platform,
+          "conversation",
+          configured.config.bot.userName,
+        ),
       );
       expect(identity(sections)).not.toEqual(
         identity(unnamed[platform].conversation),
@@ -177,15 +205,9 @@ describe("juniorNitro system prompts", () => {
     // A directory where the file should be gives a read error other than
     // "not found", as a file that the build user can't read does.
     await fs.mkdir(soulPath, { recursive: true });
-    const originalCwd = process.cwd();
-    process.chdir(tempRoot);
-    try {
-      await expect(renderSystemPrompts(tempRoot)).rejects.toThrow(
-        `SOUL.md at ${soulPath} can't be read`,
-      );
-    } finally {
-      process.chdir(originalCwd);
-    }
+    await expect(renderSystemPrompts(tempRoot)).rejects.toThrow(
+      `SOUL.md at ${soulPath} can't be read`,
+    );
   });
 
   it("fails the build when SOUL.md is empty", async () => {
@@ -194,15 +216,9 @@ describe("juniorNitro system prompts", () => {
     await fs.mkdir(path.join(tempRoot, "app"));
     const soulPath = path.join(tempRoot, "app", "SOUL.md");
     await fs.writeFile(soulPath, " \n\t\n");
-    const originalCwd = process.cwd();
-    process.chdir(tempRoot);
-    try {
-      await expect(renderSystemPrompts(tempRoot)).rejects.toThrow(
-        `SOUL.md at ${soulPath} is empty`,
-      );
-    } finally {
-      process.chdir(originalCwd);
-    }
+    await expect(renderSystemPrompts(tempRoot)).rejects.toThrow(
+      `SOUL.md at ${soulPath} is empty`,
+    );
   });
 
   it("builds the default personality when SOUL.md is missing", async () => {
@@ -210,21 +226,24 @@ describe("juniorNitro system prompts", () => {
     await writeSystemPromptPlugin(tempRoot, "return [];");
     await fs.mkdir(path.join(tempRoot, "app"));
     await fs.writeFile(path.join(tempRoot, "app", "WORLD.md"), "World\n");
-    const originalCwd = process.cwd();
-    process.chdir(tempRoot);
-    try {
-      const systemPrompts = await importSystemPrompts(
-        await renderSystemPrompts(tempRoot),
-      );
-      const sections = systemPrompts.local.conversation;
-      expect(sections.map((section) => section.name)).toContain("world");
-      // With no SOUL.md, the runtime also uses the default personality.
-      expect(sections.map((section) => section.text).join("\n\n")).toBe(
-        await buildDeploymentSystemPrompt("local", "conversation"),
-      );
-    } finally {
-      process.chdir(originalCwd);
-    }
+    const app = createTestAppContext({
+      paths: { home: path.join(tempRoot, "app") },
+    });
+    const built = await importBuiltSystemPrompts(
+      await renderSystemPrompts(tempRoot),
+    );
+    const sections = built.systemPrompts.local.conversation;
+    expect(sections.map((section) => section.name)).toContain("world");
+    expect(built.personality).toBe(readDeploymentPersonality(app));
+    // With no SOUL.md, the runtime also uses the default personality.
+    expect(sections.map((section) => section.text).join("\n\n")).toBe(
+      await buildDeploymentSystemPrompt(
+        app,
+        "local",
+        "conversation",
+        app.config.bot.userName,
+      ),
+    );
   });
 
   it("runs each systemPrompt hook once per platform with no db, cache or mode", async () => {
@@ -255,19 +274,6 @@ describe("juniorNitro system prompts", () => {
       expect(globalState.__juniorSystemPromptCalls).toHaveLength(2);
     } finally {
       delete globalState.__juniorSystemPromptCalls;
-    }
-  });
-
-  it("throws in a juniorNitro build that has no system prompts module", async () => {
-    vi.doMock("#junior/config", () => ({}));
-    try {
-      await expect(
-        buildDeploymentSystemPrompt("slack", "conversation"),
-      ).rejects.toThrow(
-        "#junior/system-prompts is missing from this juniorNitro() build",
-      );
-    } finally {
-      vi.doUnmock("#junior/config");
     }
   });
 });

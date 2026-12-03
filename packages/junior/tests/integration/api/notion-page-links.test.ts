@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { notionPlugin } from "@sentry/junior-notion";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
@@ -5,20 +6,18 @@ import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import {
   getMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
 import { PluginMcpClient } from "@/chat/mcp/client";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
+import { createTestApp } from "../../fixtures/test-app";
 
 const MCP_ORIGIN = "https://mcp.notion.com";
 const MCP_URL = `${MCP_ORIGIN}/mcp`;
@@ -77,7 +76,7 @@ const PAGES: Record<string, Record<string, unknown>> = {
  * reads only the pages of its person in `access`. Like Notion, a refresh
  * rotates the refresh token, and a retired refresh token revokes the grant.
  */
-function fakeNotionMcp(access: Record<string, string[]>) {
+function fakeNotionMcp(app: AppContext, access: Record<string, string[]>) {
   const calls: string[] = [];
   const refreshes: string[] = [];
   const tokens = new Map<string, string>();
@@ -249,7 +248,7 @@ function fakeNotionMcp(access: Record<string, string[]>) {
     const refreshToken = `${person}-refresh-${issued}`;
     if (!expired) tokens.set(accessToken, person);
     refreshTokens.set(refreshToken, person);
-    await putMcpStoredOAuthCredentials(viewer.id, "notion", {
+    await putMcpStoredOAuthCredentials(app, viewer.id, "notion", {
       clientInformation: { client_id: "junior-notion-client" },
       tokens: {
         access_token: accessToken,
@@ -262,19 +261,19 @@ function fakeNotionMcp(access: Record<string, string[]>) {
   return { calls, connect, refreshes };
 }
 
-function signedInApi(viewer: User) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+function signedInApi(app: AppContext, viewer: User) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
-  return app;
+  api.route("/", createJuniorApi({ app }));
+  return api;
 }
 
-async function readCards(viewer: User, urls: string[]) {
+async function readCards(app: AppContext, viewer: User, urls: string[]) {
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
-  const response = await signedInApi(viewer).request(
+  const response = await signedInApi(app, viewer).request(
     `http://localhost/api/objects?${query}`,
   );
   expect(response.status).toBe(200);
@@ -286,25 +285,26 @@ async function readCards(viewer: User, urls: string[]) {
 }
 
 describe("Notion page link cards", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    await createApp({
+    ({ context: app } = await createTestApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([notionPlugin()]),
-    });
+    }));
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("shows a page card from one read to a viewer whose Notion login opens the page", async () => {
-    const notion = fakeNotionMcp({ alice: [LAUNCH_ID] });
+    const notion = fakeNotionMcp(app, { alice: [LAUNCH_ID] });
     const alice = testViewer("alice@example.com");
     await notion.connect(alice, "alice");
 
-    const { objects } = await readCards(alice, [LAUNCH_URL]);
+    const { objects } = await readCards(app, alice, [LAUNCH_URL]);
 
     const thumbnailUrl =
       objects[0]?.object.facts?.type === "document"
@@ -335,14 +335,16 @@ describe("Notion page link cards", () => {
     ]);
     // The access check and the card share one `notion-fetch` call, and a
     // link with a trailing slash reads the same page from the cache.
-    const { objects: slashed } = await readCards(alice, [`${LAUNCH_URL}/`]);
+    const { objects: slashed } = await readCards(app, alice, [
+      `${LAUNCH_URL}/`,
+    ]);
     expect(slashed.map((card) => card.object.title)).toEqual([
       "🚀 Launch plan",
     ]);
     expect(notion.calls).toEqual([`alice notion-fetch ${LAUNCH_ID}`]);
 
     // The cover goes through the image proxy, which checks each viewer.
-    const cover = await signedInApi(alice).request(
+    const cover = await signedInApi(app, alice).request(
       `http://localhost${thumbnailUrl}`,
     );
     expect(cover.status).toBe(200);
@@ -350,17 +352,17 @@ describe("Notion page link cards", () => {
     const bob = testViewer("bob@example.com");
     await notion.connect(bob, "bob");
     expect(
-      (await signedInApi(bob).request(`http://localhost${thumbnailUrl}`))
+      (await signedInApi(app, bob).request(`http://localhost${thumbnailUrl}`))
         .status,
     ).toBe(404);
   });
 
   it("shows nothing of a page to a viewer whose Notion login cannot open it", async () => {
-    const notion = fakeNotionMcp({ alice: [LAUNCH_ID] });
+    const notion = fakeNotionMcp(app, { alice: [LAUNCH_ID] });
     const bob = testViewer("bob@example.com");
     await notion.connect(bob, "bob");
 
-    const { body, objects } = await readCards(bob, [LAUNCH_URL]);
+    const { body, objects } = await readCards(app, bob, [LAUNCH_URL]);
 
     // Notion shows a private page to nobody signed out, so no card shows.
     expect(objects).toEqual([]);
@@ -371,12 +373,12 @@ describe("Notion page link cards", () => {
   });
 
   it("shows the public web page card to a viewer who has not connected Notion", async () => {
-    const notion = fakeNotionMcp({ alice: [LAUNCH_ID] });
+    const notion = fakeNotionMcp(app, { alice: [LAUNCH_ID] });
     // Alice is connected. Her login must not stand in for Carol.
     await notion.connect(testViewer("alice@example.com"), "alice");
     const carol = testViewer("carol@example.com");
 
-    const { objects } = await readCards(carol, [LAUNCH_URL, PUBLIC_URL]);
+    const { objects } = await readCards(app, carol, [LAUNCH_URL, PUBLIC_URL]);
 
     expect(objects).toEqual([
       {
@@ -392,13 +394,13 @@ describe("Notion page link cards", () => {
   });
 
   it("refreshes an expired login once when a card and a Turn need it at the same time", async () => {
-    const notion = fakeNotionMcp({ alice: [LAUNCH_ID, RETRO_ID] });
+    const notion = fakeNotionMcp(app, { alice: [LAUNCH_ID, RETRO_ID] });
     const alice = testViewer("alice@example.com");
     await notion.connect(alice, "alice", true);
-    const plugin = pluginCatalogRuntime.getDefinition("notion");
+    const plugin = app.catalog.getDefinition("notion");
     if (!plugin) throw new Error("Expected the Notion plugin");
-    const turnClient = new PluginMcpClient(plugin, {
-      authProvider: await createMcpOAuthClientProvider({
+    const turnClient = new PluginMcpClient(app, plugin, {
+      authProvider: await createMcpOAuthClientProvider(app, {
         conversationId: "conversation-1",
         provider: "notion",
         sessionId: "turn-1",
@@ -408,7 +410,7 @@ describe("Notion page link cards", () => {
     });
 
     const [cards, turnResult] = await Promise.all([
-      readCards(alice, [LAUNCH_URL]),
+      readCards(app, alice, [LAUNCH_URL]),
       turnClient.callTool("notion-fetch", { id: RETRO_ID }),
     ]);
     await turnClient.close();
@@ -421,7 +423,7 @@ describe("Notion page link cards", () => {
     // tokens, so the retired refresh token never came back.
     expect(notion.refreshes).toEqual(["alice-refresh-1"]);
     expect(
-      (await getMcpStoredOAuthCredentials(alice.id, "notion"))?.tokens,
+      (await getMcpStoredOAuthCredentials(app, alice.id, "notion"))?.tokens,
     ).toMatchObject({
       access_token: "alice-access-2",
       refresh_token: "alice-refresh-2",

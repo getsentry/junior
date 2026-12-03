@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   getTurnRecord,
@@ -27,11 +26,14 @@ import {
   personPausedPrompt,
   savePersonTurn,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** Stop the Thread from its parent with the stopAgent tool. */
 async function stopThread(threadId: string) {
   await expect(
-    createStopAgentTool(slackParentConversationId).execute!(
+    createStopAgentTool(testApp(), slackParentConversationId).execute!(
       { conversation_id: threadId },
       {},
     ),
@@ -39,10 +41,6 @@ async function stopThread(threadId: string) {
 }
 
 describe("Thread input stop", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it.each([
     { name: "no other input", queued: false, withoutMessage: false },
     { name: "a queued person Message", queued: true, withoutMessage: false },
@@ -50,26 +48,34 @@ describe("Thread input stop", () => {
   ])(
     "ends a person's Turn that waits for sign-in when the tree stops with $name",
     async ({ queued, withoutMessage }) => {
-      const harness = await createHarness();
+      const harness = await createHarness(testApp());
       try {
-        const threadId = await startFinishedThread(harness);
-        const personTurnId = await savePersonTurn(threadId, "auth", {
+        const threadId = await startFinishedThread(testApp(), harness);
+        const personTurnId = await savePersonTurn(testApp(), threadId, "auth", {
           signInPrompt: true,
           withoutMessage,
         });
-        const paused = await getTurnRecord(threadId, personTurnId);
+        const paused = await getTurnRecord(testApp(), threadId, personTurnId);
         // The stop wake takes queued input before the paused Turn.
-        if (queued) await sendPersonMessage(harness, threadId, "person-queued");
+        if (queued)
+          await sendPersonMessage(
+            testApp(),
+            harness,
+            threadId,
+            "person-queued",
+          );
         const runCount = harness.runs.length;
 
         await stopThread(threadId);
         await harness.processUntilRun(threadId);
         expect(harness.runs).toHaveLength(runCount);
         await expect(
-          getAuthPausedConversationTurnId(threadId),
+          getAuthPausedConversationTurnId(testApp(), threadId),
         ).resolves.toBeUndefined();
         // The stop cancels the paused Turn like a stopped resume does.
-        await expect(loadTurnEvents(threadId)).resolves.toContainEqual(
+        await expect(
+          loadTurnEvents(testApp(), threadId),
+        ).resolves.toContainEqual(
           expect.objectContaining({
             data: expect.objectContaining({
               outcome: "cancelled",
@@ -79,9 +85,9 @@ describe("Thread input stop", () => {
           }),
         );
         const conversation = coerceThreadConversationState(
-          await getPersistedThreadState(threadId),
+          await getPersistedThreadState(testApp(), threadId),
         );
-        await hydrateConversationMessages({
+        await hydrateConversationMessages(testApp(), {
           conversation,
           conversationId: threadId,
         });
@@ -92,7 +98,7 @@ describe("Thread input stop", () => {
             .map(({ meta }) => [meta?.replied, meta?.skippedReason]),
         ).toEqual(withoutMessage ? [] : [[false, "turn cancelled"]]);
         await expect(
-          getWebAuthorization({
+          getWebAuthorization(testApp(), {
             actorId: webTestActor.userId,
             conversationId: threadId,
           }),
@@ -100,6 +106,7 @@ describe("Thread input stop", () => {
 
         // A sign-in that completes later does not resume the stopped Thread.
         await wakePausedTurn(
+          testApp(),
           {
             conversationId: threadId,
             destination: slackDestination,
@@ -121,18 +128,22 @@ describe("Thread input stop", () => {
   );
 
   it("ends a person's Turn in a Thread at its next step after a stored stop", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     try {
-      const threadId = await startFinishedThread(harness, "thread-step-stop");
+      const threadId = await startFinishedThread(
+        testApp(),
+        harness,
+        "thread-step-stop",
+      );
       harness.onRun(async (run) => {
         // Only the stored stop is set. No stop request reaches the worker.
-        await storeConversationStop(run.conversationId);
+        await storeConversationStop(testApp(), run.conversationId);
         // The agent loop checks for a stop at each step boundary.
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
       });
-      await sendPersonMessage(harness, threadId, "person-step-stop");
+      await sendPersonMessage(testApp(), harness, threadId, "person-step-stop");
 
       await expect(harness.process(threadId)).resolves.toMatchObject({
         status: "completed",
@@ -141,7 +152,7 @@ describe("Thread input stop", () => {
         conversationId: threadId,
         source: { kind: "web" },
       });
-      await expect(loadTurnEvents(threadId)).resolves.toContainEqual(
+      await expect(loadTurnEvents(testApp(), threadId)).resolves.toContainEqual(
         expect.objectContaining({
           data: expect.objectContaining({
             outcome: "cancelled",
@@ -156,22 +167,25 @@ describe("Thread input stop", () => {
   });
 
   it("keeps a Turn that a worker resumed after the stop read its sign-in pause", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     try {
-      const threadId = await startThread(harness, "thread-spawn");
-      const turnId = await savePersonTurn(threadId);
-      const paused = (await getTurnRecord(threadId, turnId))!;
+      const threadId = await startThread(testApp(), harness, "thread-spawn");
+      const turnId = await savePersonTurn(testApp(), threadId);
+      const paused = (await getTurnRecord(testApp(), threadId, turnId))!;
       // The worker's first safe boundary lands after the stop read the pause.
-      await saveTurnCheckpoint({
+      await saveTurnCheckpoint(testApp(), {
         ...paused,
         messages: personPausedPrompt,
         mode: "running",
         sliceId: 2,
       });
-      await cancelSignInPausedTurn({ conversationId: threadId, turnId });
+      await cancelSignInPausedTurn(testApp(), {
+        conversationId: threadId,
+        turnId,
+      });
 
       expect(
-        (await loadTurnEvents(threadId)).filter(
+        (await loadTurnEvents(testApp(), threadId)).filter(
           ({ data }) =>
             data.type === "turn_completed" && data.turnId === turnId,
         ),
@@ -182,20 +196,20 @@ describe("Thread input stop", () => {
   });
 
   it("ends a Thread's stop when a person messages it", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     try {
-      const threadId = await startThread(harness, "thread-spawn");
+      const threadId = await startThread(testApp(), harness, "thread-spawn");
       await stopThread(threadId);
       await harness.processUntilRun(threadId);
       expect(harness.runs).toHaveLength(0);
 
       // As on a root, a person's input runs and ends the stop, so later
       // watch Events and results run again.
-      await sendPersonMessage(harness, threadId, "person-1");
+      await sendPersonMessage(testApp(), harness, threadId, "person-1");
       await harness.processUntilRun(threadId);
       expect(harness.runs).toMatchObject([{ actor: webTestActor }]);
       await expect(
-        getConversationStoppedAtMs(threadId),
+        getConversationStoppedAtMs(testApp(), threadId),
       ).resolves.toBeUndefined();
     } finally {
       await harness.close();

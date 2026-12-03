@@ -2,14 +2,14 @@ import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { Navigate, useLocation } from "react-router";
 
-import { agentNamePossessive, getDashboardAgentName } from "../../agentName";
+import { getDashboardAgentName } from "../../agentName";
 import { useConversationStatsData, useSystemPluginsData } from "../../api";
 import { LoadingView } from "../../components/LoadingView";
 import type { TimeRangeDays } from "../../components/controls/TimeRangeSelector";
 
 import { Card } from "../../components/layout/Card";
 import { PageHeader } from "../../components/layout/PageHeader";
-import type { DashboardCoreData, SystemPluginsData } from "../../types";
+import type { SystemPluginsData } from "../../types";
 import { CacheHealth } from "./CacheHealth";
 import { CacheWarmingSavings } from "./CacheWarmingSavings";
 import { PluginDetails } from "./PluginDetails";
@@ -17,7 +17,12 @@ import { PluginPanels } from "./PluginPanels";
 import { PluginReports } from "./PluginReports";
 import { SkillInventory } from "./SkillInventory";
 import { SystemActivity } from "./SystemActivity";
-import { SystemPageLayout, SystemRouteLoading } from "./SystemPageLayout";
+import {
+  SystemPageLayout,
+  SystemRouteLoading,
+  systemOverviewDefaultRange,
+  systemOverviewDescription,
+} from "./SystemPageLayout";
 import {
   buildSystemPlugins,
   normalizeSystemPath,
@@ -30,18 +35,14 @@ import {
  * Own System overview, plugin inventory, and plugin detail route selection,
  * redirecting paths that do not identify a page.
  */
-export function SystemPage(props: { coreData: DashboardCoreData }) {
-  const [range, setRange] = useState<TimeRangeDays>(30);
+export function SystemPage() {
+  const [range, setRange] = useState<TimeRangeDays>(systemOverviewDefaultRange);
   const pathname = normalizeSystemPath(useLocation().pathname);
 
   if (pathname === "/system") {
     return (
       <SystemPageLayout>
-        <OverviewSystemPage
-          admin={props.coreData.me.user.isAdmin}
-          range={range}
-          onRangeChange={setRange}
-        />
+        <OverviewSystemPage range={range} onRangeChange={setRange} />
       </SystemPageLayout>
     );
   }
@@ -118,7 +119,6 @@ function PluginsRoute(props: {
 }
 
 function OverviewSystemPage(props: {
-  admin: boolean;
   onRangeChange(value: TimeRangeDays): void;
   range: TimeRangeDays;
 }) {
@@ -126,7 +126,7 @@ function OverviewSystemPage(props: {
   return (
     <>
       <PageHeader
-        description={`A live read on ${agentNamePossessive()} runtime and model usage.`}
+        description={systemOverviewDescription()}
         onRangeChange={props.onRangeChange}
         range={props.range}
         title="System"
@@ -137,7 +137,7 @@ function OverviewSystemPage(props: {
         loading={stats.isPending}
         stats={stats.data}
       />
-      <CacheWarmingSavings admin={props.admin} range={props.range} />
+      <CacheWarmingSavings range={props.range} />
       <CacheHealth range={props.range} />
     </>
   );

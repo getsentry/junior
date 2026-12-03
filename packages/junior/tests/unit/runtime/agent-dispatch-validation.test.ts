@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   validateDispatchOptions,
   verifyDispatchCredentialSubjectAccess,
@@ -11,6 +11,11 @@ import {
   createSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { createSlackSource } from "@sentry/junior-plugin-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext({
+  options: { secrets: { juniorSecret: "dispatch-validation-secret" } },
+});
 
 const validOptions = {
   idempotencyKey: "run-1",
@@ -30,7 +35,6 @@ function createPluginCredentialSubject(
     userId?: string;
   } = {},
 ) {
-  process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
   const subject = createSlackDirectCredentialSubject({
     channelId: input.channelId ?? "D123",
     teamId: input.teamId ?? "T123",
@@ -50,7 +54,7 @@ function createBoundCredentialSubject(
   } = {},
 ) {
   const subject = createPluginCredentialSubject(input);
-  const boundSubject = bindSlackDirectCredentialSubject({
+  const boundSubject = bindSlackDirectCredentialSubject(testApp(), {
     channelId: input.channelId ?? "D123",
     teamId: input.teamId ?? "T123",
     subject,
@@ -62,8 +66,7 @@ function createBoundCredentialSubject(
 }
 
 function createBoundScheduledAutomationCredentialSubject(taskId = "sched_1") {
-  process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
-  const subject = bindScheduledAutomationCredentialSubject({
+  const subject = bindScheduledAutomationCredentialSubject(testApp(), {
     plugin: "scheduler",
     subject: {
       type: "user",
@@ -81,8 +84,7 @@ function createBoundScheduledAutomationCredentialSubject(taskId = "sched_1") {
 }
 
 function createBoundEventAutomationCredentialSubject(taskId = "evt_1") {
-  process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
-  const subject = bindEventAutomationCredentialSubject({
+  const subject = bindEventAutomationCredentialSubject(testApp(), {
     plugin: "junior",
     subject: {
       type: "user",
@@ -98,10 +100,6 @@ function createBoundEventAutomationCredentialSubject(taskId = "evt_1") {
 }
 
 describe("agent dispatch validation", () => {
-  afterEach(() => {
-    delete process.env["JUNIOR_SECRET"];
-  });
-
   it("accepts a valid Slack channel dispatch", () => {
     expect(() => validateDispatchOptions(validOptions)).not.toThrow();
   });
@@ -341,7 +339,6 @@ describe("agent dispatch validation", () => {
         userId: "unknown",
       }),
     ).toBeUndefined();
-    process.env["JUNIOR_SECRET"] = "dispatch-validation-secret";
 
     const unboundSubject = {
       type: "user" as const,
@@ -350,7 +347,7 @@ describe("agent dispatch validation", () => {
     };
 
     expect(
-      bindSlackDirectCredentialSubject({
+      bindSlackDirectCredentialSubject(testApp(), {
         channelId: "D123",
         teamId: "T123",
         subject: unboundSubject,
@@ -370,6 +367,7 @@ describe("agent dispatch validation", () => {
 
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           destination: {
@@ -391,6 +389,7 @@ describe("agent dispatch validation", () => {
   it("verifies delegated credential subject bindings locally", async () => {
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           destination: {
@@ -405,6 +404,7 @@ describe("agent dispatch validation", () => {
 
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           destination: {
@@ -428,11 +428,12 @@ describe("agent dispatch validation", () => {
     } as NonNullable<
       Parameters<
         typeof verifyDispatchCredentialSubjectAccess
-      >[0]["credentialSubject"]
+      >[1]["credentialSubject"]
     >;
 
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           destination: {
@@ -450,7 +451,7 @@ describe("agent dispatch validation", () => {
 
   it("verifies scheduled automation credential bindings locally", async () => {
     expect(
-      bindScheduledAutomationCredentialSubject({
+      bindScheduledAutomationCredentialSubject(testApp(), {
         plugin: "scheduler",
         subject: {
           type: "user",
@@ -463,6 +464,7 @@ describe("agent dispatch validation", () => {
 
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           credentialSubject: createBoundScheduledAutomationCredentialSubject(),
@@ -473,6 +475,7 @@ describe("agent dispatch validation", () => {
 
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           credentialSubject: createBoundScheduledAutomationCredentialSubject(),
@@ -487,6 +490,7 @@ describe("agent dispatch validation", () => {
   it("verifies event automation credential bindings locally", async () => {
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           credentialSubject: createBoundEventAutomationCredentialSubject(),
@@ -497,6 +501,7 @@ describe("agent dispatch validation", () => {
 
     await expect(
       verifyDispatchCredentialSubjectAccess(
+        testApp(),
         {
           ...validOptions,
           credentialSubject: createBoundEventAutomationCredentialSubject(),

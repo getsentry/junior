@@ -1,6 +1,45 @@
+import fs from "node:fs";
+
+// The files outside the composition roots that import the app context today.
+// `baseline-growth:check` lets the list only shrink, and the
+// `app-context-importers-current` rule fails on a stale entry.
+const APP_CONTEXT_IMPORTERS_PATH =
+  "scripts/app-context-importers-baseline.json";
+const appContextImporters = JSON.parse(
+  fs.readFileSync(new URL(APP_CONTEXT_IMPORTERS_PATH, import.meta.url), "utf8"),
+);
+const missingImporters = appContextImporters.filter(
+  (file) => !fs.existsSync(new URL(file, import.meta.url)),
+);
+if (missingImporters.length > 0) {
+  throw new Error(
+    `${APP_CONTEXT_IMPORTERS_PATH} lists files that do not exist: ${missingImporters.join(", ")}. Delete these entries.`,
+  );
+}
+const appContextImporterPaths = appContextImporters.map(
+  (file) => `^${file.replaceAll(".", "\\.")}$`,
+);
+
 /** @type {import("dependency-cruiser").IConfiguration} */
 export default {
   forbidden: [
+    {
+      name: "app-context-only-in-composition-roots",
+      comment:
+        "Only composition roots import the app context module: createApp in src/app.ts and the CLI commands in src/cli/. Other code gets the context, or a Pick of it, from its caller. A type-only leaf module, such as src/app/context-types.ts, may import it to give other code its types. See policies/interface-design.md.",
+      severity: "error",
+      from: {
+        path: "^src/",
+        pathNot: [
+          "^src/(app|app/context-types)\\.ts$",
+          "^src/cli/",
+          ...appContextImporterPaths,
+        ],
+      },
+      to: {
+        path: "^src/app/context\\.ts$",
+      },
+    },
     {
       name: "no-chat-app-imports-outside-app",
       comment: "Only chat composition roots may depend on app/ modules.",
@@ -118,17 +157,54 @@ export default {
         pathNot: "^src/chat/(pi/|core-model\\.ts$|plugins/model\\.ts$)",
       },
       to: {
-        path: "^src/chat/pi/(client|sdk)\\.ts$",
+        path: "^src/chat/pi/client\\.ts$",
         dependencyTypes: ["dynamic-import"],
       },
     },
+    {
+      name: "config-is-a-leaf",
+      comment:
+        "Config loads before the rest of the app and runs at import time, so src/config/ may reach only other config files and these small leaf modules. A wider import can load the build or create an import cycle.",
+      severity: "error",
+      from: {
+        path: "^src/config/",
+      },
+      to: {
+        path: "^src/",
+        pathNot:
+          "^src/(config/|chat/(optional-string|reasoning-level|slack/emoji|pi/gateway-models)\\.ts$)",
+        reachable: true,
+      },
+    },
   ],
+  // An empty `path` list matches every module, so the rule goes away with
+  // the last entry.
+  required:
+    appContextImporterPaths.length === 0
+      ? []
+      : [
+          {
+            name: "app-context-importers-current",
+            comment: `Each file in ${APP_CONTEXT_IMPORTERS_PATH} must still import src/app/context.ts. When a file stops, delete its entry, so the list only gets shorter.`,
+            severity: "error",
+            module: {
+              path: appContextImporterPaths,
+            },
+            to: {
+              path: "^src/app/context\\.ts$",
+            },
+          },
+        ],
   options: {
     doNotFollow: {
       path: "^node_modules",
     },
     includeOnly: "^src/",
     moduleSystems: ["es6"],
+    // Read imports from the TypeScript AST. The default transpiles each file
+    // to JavaScript first, which takes about two thirds of the run. The AST
+    // also has `import type` edges, so the rules check those too.
+    parser: "tsc",
     tsConfig: {
       fileName: "./tsconfig.json",
     },

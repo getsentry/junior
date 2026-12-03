@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Message, StateAdapter } from "chat";
@@ -54,10 +55,13 @@ import {
   type SlackInteractionInputFacts,
 } from "./slack-interaction-input";
 import type { SlackInteractivePayload } from "./slack-payload";
+import { inboxItemQuestion } from "@/chat/inbox-items/request";
 
 /** What an Inbox item interaction handler needs from Slack ingress. */
 export interface SlackInboxItemServices {
   adapter: SlackAdapter;
+  /** The bot's `userName`, for notes to the person who clicked. */
+  botName: string;
   isAuthorAllowed: (userId: string) => Promise<boolean>;
   persistMessage: (
     message: Message,
@@ -74,11 +78,12 @@ interface CardTarget {
 }
 
 async function tellPerson(
+  app: Pick<AppContext, "config">,
   target: CardTarget,
   userId: string,
   text: string,
 ): Promise<void> {
-  await postSlackEphemeralMessage({
+  await postSlackEphemeralMessage(app, {
     channelId: target.channelId,
     text,
     threadTs: target.threadTs,
@@ -87,88 +92,129 @@ async function tellPerson(
 }
 
 function resolveActingUser(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   services: SlackInboxItemServices,
   payload: SlackInteractivePayload,
   target: CardTarget,
 ) {
-  return resolveSlackActingUser({
+  return resolveSlackActingUser(app, {
+    botName: services.botName,
     isAuthorAllowed: services.isAuthorAllowed,
     payload,
     state: services.state,
-    tell: (userId, text) => tellPerson(target, userId, text),
+    tell: (userId, text) => tellPerson(app, target, userId, text),
   });
 }
 
-/** Show the current state of an item, such as after a click on a stale card. */
+/**
+ * Show the current state of an item, such as after a click on a stale card.
+ * Return the item, or undefined when the User cannot read it.
+ */
 async function refreshCards(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   services: SlackInboxItemServices,
   user: User,
   itemId: string,
-): Promise<void> {
-  const item = await readInboxItemForUser(user, itemId).catch(() => undefined);
-  if (!item) return;
-  await syncInboxItemSlackCards({
+): Promise<InboxItem | undefined> {
+  const item = await readInboxItemForUser(app, user, itemId).catch(
+    () => undefined,
+  );
+  if (!item) return undefined;
+  await syncInboxItemSlackCards(app, {
     getSlackAdapter: () => services.adapter,
     itemId: item.id,
   });
+  return item;
 }
 
 /**
  * Do one person action from a Slack card. The thread of the card gets an
  * answer as Slack input from the person, like a typed reply. A dismiss, or
- * the answer to a plugin item, starts no Turn, so the thread gets the same
- * recorded Message as the other linked Conversations, from
- * `actOnInboxItem`. An expected failure, such as
- * an item that is already closed, goes to the person as an ephemeral
- * message.
+ * an answer or action on a plugin item, starts no Turn, so the thread gets
+ * the same recorded Message as the other linked Conversations, from
+ * `actOnInboxItem`. An expected failure goes to the person as an ephemeral
+ * message, except a conflict on a closed item: its refreshed card shows that.
  */
-async function act(args: {
-  action: InboxItemAction;
-  answer?: (item: InboxItem) => UserInputAnswer;
-  inputTs: SlackMessageTs;
-  itemId: string;
-  messageId: string;
-  payload: SlackInteractivePayload;
-  services: SlackInboxItemServices;
-  target: CardTarget;
-}): Promise<void> {
+async function act(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    action: InboxItemAction;
+    answer?: (item: InboxItem) => UserInputAnswer;
+    inputTs: SlackMessageTs;
+    itemId: string;
+    kindAction?: string;
+    messageId: string;
+    payload: SlackInteractivePayload;
+    services: SlackInboxItemServices;
+    target: CardTarget;
+  },
+): Promise<void> {
   const { services, target } = args;
-  const actor = await resolveActingUser(services, args.payload, target);
+  const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
-  const conversationId = await resolveSlackInboxItemCardConversationId({
+  const conversationId = await resolveSlackInboxItemCardConversationId(app, {
     channelId: target.channelId,
     teamId: actor.teamId,
     threadTs: target.threadTs,
   });
   const delivery: InboxItemDelivery = {
     queue: services.queue,
-    show: createInboxItemShow(() => services.adapter),
+    show: createInboxItemShow(app, () => services.adapter),
   };
   let recordOnly = args.action === "dismiss";
   let item: InboxItem;
   try {
-    const current = await readInboxItemForUser(actor.user, args.itemId);
-    // The plugin that added an item does the work of its answer, so the
+    const current = await readInboxItemForUser(app, actor.user, args.itemId);
+    // The plugin that added an item does the work of its action, so the
     // thread gets the recorded Message, not input that starts a Turn.
-    const pluginAnswer = args.action === "submit" && isPluginInboxItem(current);
+    const pluginAnswer =
+      (args.action === "submit" || args.action === "done") &&
+      isPluginInboxItem(current);
     recordOnly ||= pluginAnswer;
-    item = await actOnInboxItem({
+    item = await actOnInboxItem(app, {
       action: args.action,
       ...(recordOnly ? undefined : { exceptConversationId: conversationId }),
       // Two clicks can both see an open item. Only the click that closes it
       // adds the input to this thread, so one action adds one Turn. A plugin
-      // answer adds no input, so a retry of it after a failed plugin hook
+      // action adds no input, so a retry of it after a failed plugin hook
       // calls the plugin again.
       firstCloseOnly: !pluginAnswer,
       delivery,
       id: current.id,
       user: actor.user,
       ...(args.answer ? { answer: args.answer(current) } : undefined),
+      ...(args.kindAction ? { kindAction: args.kindAction } : undefined),
     });
   } catch (error) {
     if (!(error instanceof InboxItemActionError)) throw error;
-    await tellPerson(target, actor.slackUserId, error.message);
-    await refreshCards(services, actor.user, args.itemId);
+    const refreshed = await refreshCards(
+      app,
+      services,
+      actor.user,
+      args.itemId,
+    );
+    // A step that fails after the close, such as an Automation alert's
+    // Run again, is not a conflict, so it still gets a note.
+    if (
+      error.code !== "conflict" ||
+      !refreshed ||
+      refreshed.status === "open"
+    ) {
+      await tellPerson(app, target, actor.slackUserId, error.message);
+    }
     return;
   }
   if (recordOnly || !item.conversationIds.includes(conversationId)) return;
@@ -182,7 +228,7 @@ async function act(args: {
         messageId: args.messageId,
         messageTs: target.messageTs,
         payload: args.payload,
-        text: renderInboxItemMessage(item, change),
+        text: renderInboxItemMessage(app, item, change),
         threadTs: target.threadTs,
         userId: actor.slackUserId,
       }),
@@ -194,7 +240,7 @@ async function act(args: {
     logException(error, "inbox_item.slack_input.persist.failed", {
       "app.inbox_item.id": item.id,
     });
-    await deliverInboxItemChange({
+    await deliverInboxItemChange(app, {
       change,
       delivery,
       item,
@@ -213,36 +259,45 @@ function cardTarget(payload: SlackInteractivePayload): CardTarget {
   return { channelId, messageTs, threadTs };
 }
 
-async function openAnswerForm(args: {
-  itemId: string;
-  payload: SlackInteractivePayload;
-  services: SlackInboxItemServices;
-  target: CardTarget;
-}): Promise<void> {
+async function openAnswerForm(
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  args: {
+    itemId: string;
+    payload: SlackInteractivePayload;
+    services: SlackInboxItemServices;
+    target: CardTarget;
+  },
+): Promise<void> {
   const { target } = args;
   const triggerId = args.payload.trigger_id;
   if (!triggerId) {
     throw new Error("Slack inbox item form payload is missing a trigger id");
   }
-  const actor = await resolveActingUser(args.services, args.payload, target);
+  const actor = await resolveActingUser(
+    app,
+    args.services,
+    args.payload,
+    target,
+  );
   if (!actor) return;
   let item: InboxItem;
   try {
-    item = await readInboxItemForUser(actor.user, args.itemId);
+    item = await readInboxItemForUser(app, actor.user, args.itemId);
   } catch (error) {
     if (!(error instanceof InboxItemActionError)) throw error;
-    await tellPerson(target, actor.slackUserId, error.message);
+    await tellPerson(app, target, actor.slackUserId, error.message);
     return;
   }
   if (!canAnswerInboxItem(item, actor.user.id)) {
     await tellPerson(
+      app,
       target,
       actor.slackUserId,
       item.status === "open"
         ? "Only an assignee can act on this item."
         : "This item is already closed.",
     );
-    await refreshCards(args.services, actor.user, item.id);
+    await refreshCards(app, args.services, actor.user, item.id);
     return;
   }
   const view = buildSlackInboxItemModal(item, {
@@ -250,20 +305,41 @@ async function openAnswerForm(args: {
     itemId: item.id,
   });
   if (!view) return;
-  await openSlackModal({ triggerId, view });
+  await openSlackModal(app, { triggerId, view });
 }
 
 /** Handle one click on an Inbox item card. */
-export async function handleSlackInboxItemClick(args: {
-  action: NonNullable<SlackInteractivePayload["actions"]>[number];
-  click: SlackInboxItemClick;
-  payload: SlackInteractivePayload;
-  services: SlackInboxItemServices;
-}): Promise<void> {
+export async function handleSlackInboxItemClick(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    action: NonNullable<SlackInteractivePayload["actions"]>[number];
+    click: SlackInboxItemClick;
+    payload: SlackInteractivePayload;
+    services: SlackInboxItemServices;
+  },
+): Promise<void> {
   const { click, payload, services } = args;
   const target = cardTarget(payload);
   if (click.kind === "answer") {
-    await openAnswerForm({ itemId: click.itemId, payload, services, target });
+    await openAnswerForm(app, {
+      itemId: click.itemId,
+      payload,
+      services,
+      target,
+    });
     return;
   }
   const actionTs = parseSlackMessageTs(args.action.action_ts);
@@ -279,16 +355,21 @@ export async function handleSlackInboxItemClick(args: {
     target,
   };
   if (click.kind === "dismiss") {
-    await act({ ...common, action: "dismiss" });
+    await act(app, { ...common, action: "dismiss" });
     return;
   }
-  await act({
+  if (click.kind === "action") {
+    await act(app, { ...common, action: "done", kindAction: click.action });
+    return;
+  }
+  await act(app, {
     ...common,
     action: "submit",
     // A card can be stale. Accept the clicked label only while the item
     // still offers it.
     answer: (item) => {
-      const field = item.request && buttonUserInputField(item.request);
+      const request = inboxItemQuestion(item.request);
+      const field = request && buttonUserInputField(request);
       if (!field?.options.some((option) => option.label === click.label)) {
         throw new InboxItemActionError(
           "conflict",
@@ -301,10 +382,26 @@ export async function handleSlackInboxItemClick(args: {
 }
 
 /** Submit the answer of an Inbox item form. */
-export async function handleSlackInboxItemSubmission(args: {
-  payload: SlackInteractivePayload;
-  services: SlackInboxItemServices;
-}): Promise<void> {
+export async function handleSlackInboxItemSubmission(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    payload: SlackInteractivePayload;
+    services: SlackInboxItemServices;
+  },
+): Promise<void> {
   const view = args.payload.view;
   const formTarget = parseSlackInboxItemFormTarget(view?.private_metadata);
   const channelId = parseSlackChannelId(formTarget?.channelId);
@@ -313,17 +410,19 @@ export async function handleSlackInboxItemSubmission(args: {
   if (!view?.id || !formTarget || !channelId || !messageTs || !threadTs) {
     throw new Error("Slack inbox item form submission is incomplete");
   }
-  await act({
+  await act(app, {
     action: "submit",
     // `actOnInboxItem` rejects an answer to an item without a request.
-    answer: (item) =>
-      item.request
+    answer: (item) => {
+      const request = inboxItemQuestion(item.request);
+      return request
         ? parseSlackUserInputSubmission({
-            request: item.request,
+            request,
             requestId: item.id,
             values: view.state?.values ?? {},
           })
-        : { requestId: item.id, values: {} },
+        : { requestId: item.id, values: {} };
+    },
     inputTs: slackMessageTsFromMs(Date.now()),
     itemId: formTarget.itemId,
     messageId: `slack-inbox-item:${view.id}`,

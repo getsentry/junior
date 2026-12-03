@@ -54,7 +54,7 @@ describe("limbo review ask", () => {
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
     } finally {
       await fixture.close();
@@ -99,7 +99,7 @@ describe("limbo review ask", () => {
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
     } finally {
       await fixture.close();
@@ -147,7 +147,9 @@ describe("limbo review ask", () => {
   }>([
     { asks: true, github: {}, name: "waits on nobody" },
     {
-      asks: true,
+      // The v2 backfill asks as a webhook does, so it does not ask a
+      // requester who acted before the last push again.
+      asks: false,
       github: {
         comments: [{ at: "2026-07-02T11:00:00.000Z", login: "Requester" }],
       },
@@ -239,7 +241,7 @@ describe("limbo review ask", () => {
       name: "a comment-only review answers no ask, but Junior acts next",
     },
     {
-      asks: true,
+      asks: false,
       github: {
         reviews: [
           {
@@ -282,8 +284,8 @@ describe("limbo review ask", () => {
         expect(
           requests.filter((request) => request.startsWith("request")),
         ).toEqual(asks ? ["request Requester"] : []);
-        expect(h.notices.map(({ notice }) => notice.title)).toEqual(
-          item ? ["Review requested · #946"] : [],
+        expect(h.notices.map(({ notice }) => notice.ask)).toEqual(
+          item ? ["Review requested"] : [],
         );
       } finally {
         await fixture.close();

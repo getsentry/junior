@@ -1,5 +1,11 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { resolveSignInAuthConfig } from "@/chat/sign-in/auth";
 import { loadConfig, type ConfigInput } from "@/config";
+import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const TEST_DATABASE_URL = "postgres://user:pass@pooled.example.test/neon";
 const ENCRYPTION_ENV = {
@@ -298,6 +304,122 @@ describe("chat config", () => {
     ).toBe("https://dashboard.example.com");
   });
 
+  it("reads JUNIOR_SECRET trimmed, with an empty value unset", () => {
+    expect(loadConfig({ env: BASE_ENV }).secrets.juniorSecret).toBeUndefined();
+    expect(
+      loadConfig({ env: { ...BASE_ENV, JUNIOR_SECRET: " s3cret " } }).secrets
+        .juniorSecret,
+    ).toBe("s3cret");
+    expect(
+      loadConfig({ env: { ...BASE_ENV, JUNIOR_SECRET: "   " } }).secrets
+        .juniorSecret,
+    ).toBeUndefined();
+  });
+
+  it("falls back to CRON_SECRET for the scheduler secret", () => {
+    const schedulerSecret = (env: Record<string, string>) =>
+      loadConfig({ env: { ...BASE_ENV, ...env } }).secrets.schedulerSecret;
+
+    expect(schedulerSecret({ CRON_SECRET: " cron " })).toBe("cron");
+    expect(
+      schedulerSecret({
+        JUNIOR_SCHEDULER_SECRET: " own ",
+        CRON_SECRET: "cron",
+      }),
+    ).toBe("own");
+    expect(
+      schedulerSecret({ JUNIOR_SCHEDULER_SECRET: " ", CRON_SECRET: "cron" }),
+    ).toBe("cron");
+  });
+
+  it("keeps the sign-in secret untrimmed, and an empty BETTER_AUTH_SECRET does not fall back", () => {
+    const secret = (env: Record<string, string>) =>
+      loadConfig({ env: { ...BASE_ENV, ...env } }).signIn.secret;
+
+    expect(secret({ JUNIOR_SECRET: " junior " })).toBe(" junior ");
+    expect(
+      secret({ BETTER_AUTH_SECRET: " auth ", JUNIOR_SECRET: "junior" }),
+    ).toBe(" auth ");
+    expect(secret({ BETTER_AUTH_SECRET: "", JUNIOR_SECRET: "junior" })).toBe(
+      "",
+    );
+  });
+
+  it("reads the sign-in env vars as given, and leaves the lists unparsed", () => {
+    const { signIn } = loadConfig({
+      env: {
+        ...BASE_ENV,
+        GOOGLE_CLIENT_ID: " client-id ",
+        GOOGLE_CLIENT_SECRET: "client-secret",
+        JUNIOR_ALLOWED_DOMAINS: " Sentry.io ",
+        JUNIOR_DASHBOARD_TRUSTED_ORIGINS: " https://a.example.com ",
+      },
+    });
+
+    expect(signIn).toMatchObject({
+      allowedDomains: " Sentry.io ",
+      googleClientId: " client-id ",
+      googleClientSecret: "client-secret",
+      trustedOrigins: " https://a.example.com ",
+    });
+  });
+
+  it("trims comma-separated list entries and drops empty ones", () => {
+    const config = loadConfig({
+      env: {
+        ...BASE_ENV,
+        JUNIOR_ALLOWED_DOMAINS: "sentry.io, getsentry.com, ,",
+        JUNIOR_DASHBOARD_TRUSTED_ORIGINS:
+          "https://a.example.com, https://b.example.com,,",
+      },
+    });
+    const configured = patchConfig(testApp(), { signIn: config.signIn });
+
+    expect(config.trust.allowedDomains).toEqual(["sentry.io", "getsentry.com"]);
+    expect(
+      resolveSignInAuthConfig(configured, "junior", []).trustedOrigins,
+    ).toEqual(["https://a.example.com", "https://b.example.com"]);
+  });
+
+  it("requires dashboard sign-in unless JUNIOR_DASHBOARD_AUTH_REQUIRED is false", () => {
+    const required = (value?: string) =>
+      loadConfig({
+        env: { ...BASE_ENV, JUNIOR_DASHBOARD_AUTH_REQUIRED: value },
+      }).signIn.dashboardAuthRequired;
+
+    expect(required()).toBe(true);
+    expect(required(" false ")).toBe(false);
+    expect(required("FALSE")).toBe(true);
+    expect(required("no")).toBe(true);
+  });
+
+  it("rejects the removed JUNIOR_DASHBOARD_GOOGLE_DOMAINS", () => {
+    expect(() =>
+      loadConfig({
+        env: { ...BASE_ENV, JUNIOR_DASHBOARD_GOOGLE_DOMAINS: "sentry.io" },
+      }),
+    ).toThrow(
+      "JUNIOR_DASHBOARD_GOOGLE_DOMAINS was removed; set JUNIOR_ALLOWED_DOMAINS instead",
+    );
+  });
+
+  it("reads the web push keys and subject trimmed", () => {
+    expect(
+      loadConfig({
+        env: {
+          ...BASE_ENV,
+          JUNIOR_WEB_PUSH_PRIVATE_KEY: " private ",
+          JUNIOR_WEB_PUSH_PUBLIC_KEY: " public ",
+          JUNIOR_WEB_PUSH_SUBJECT: " mailto:junior@example.com ",
+        },
+      }).webPush,
+    ).toEqual({
+      privateKey: "private",
+      publicKey: "public",
+      subject: "mailto:junior@example.com",
+    });
+  });
+
   it("enables conversation work by default", () => {
     const config = loadConfig({ env: BASE_ENV });
     expect(config.conversationWorkEnabled).toBe(true);
@@ -335,6 +457,26 @@ describe("chat config", () => {
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_ENABLED: "sometimes" },
       }),
     ).toThrow("JUNIOR_CONVERSATION_WORK_ENABLED must be true or false");
+  });
+
+  it("runs Turns on main unless the Turn engine is core", () => {
+    const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
+    expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
+    expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
+    // The createApp option wins over the env var, and an unset one keeps it.
+    expect(
+      loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
+    ).toBe("main");
+    expect(
+      loadConfig({ env: coreEnv, options: { turnEngine: undefined } })
+        .turnEngine,
+    ).toBe("core");
+  });
+
+  it("rejects an unknown Turn engine", () => {
+    expect(() =>
+      loadConfig({ env: { ...BASE_ENV, JUNIOR_TURN_ENGINE: "next" } }),
+    ).toThrow("JUNIOR_TURN_ENGINE must be main or core");
   });
 
   it("uses a 30 second SQL statement timeout by default", () => {
@@ -656,5 +798,173 @@ describe("Slack reaction emoji options", () => {
       slackConfig({ processingReactionEmoji: "jr-thinking" })
         .completedReactionEmoji,
     ).toBe("white_check_mark");
+  });
+});
+
+describe("sandbox config", () => {
+  const sandboxConfig = (
+    env: Record<string, string>,
+    sandbox?: ConfigInput["sandbox"],
+  ) =>
+    loadConfig({ env: { ...BASE_ENV, ...env }, options: { sandbox } }).sandbox;
+
+  it("prefers the createApp vCPU option over SANDBOX_VCPUS", () => {
+    expect(sandboxConfig({ SANDBOX_VCPUS: "2" }, { vcpus: 4 }).vcpus).toBe(4);
+    expect(sandboxConfig({ SANDBOX_VCPUS: " 2 " }).vcpus).toBe(2);
+    expect(sandboxConfig({}).vcpus).toBeUndefined();
+  });
+
+  it("ignores invalid SANDBOX_VCPUS values", () => {
+    for (const value of ["", "0", "-1", "1.5", "two", "99999999999999999"]) {
+      expect(sandboxConfig({ SANDBOX_VCPUS: value }).vcpus).toBeUndefined();
+    }
+  });
+
+  it("rejects an invalid vCPU option", () => {
+    for (const vcpus of [0, -1, 1.5, Number.NaN]) {
+      expect(() => sandboxConfig({}, { vcpus })).toThrow(
+        /^sandbox\.vcpus must be a positive integer$/,
+      );
+    }
+  });
+
+  it("parses the keepalive and turns invalid values off", () => {
+    expect(
+      sandboxConfig({ VERCEL_SANDBOX_KEEPALIVE_MS: "5000" }).keepAliveMs,
+    ).toBe(5000);
+    expect(
+      sandboxConfig({ VERCEL_SANDBOX_KEEPALIVE_MS: " 5000ms" }).keepAliveMs,
+    ).toBe(5000);
+    for (const value of ["", "-5", "soon"]) {
+      expect(
+        sandboxConfig({ VERCEL_SANDBOX_KEEPALIVE_MS: value }).keepAliveMs,
+      ).toBe(0);
+    }
+    expect(sandboxConfig({}).keepAliveMs).toBe(0);
+  });
+
+  it("parses snapshot freshness settings", () => {
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    expect(sandboxConfig({}).snapshot).toEqual({
+      floatingMaxAgeMs: sevenDaysMs,
+      rebuildEpoch: "",
+    });
+    expect(
+      sandboxConfig({
+        SANDBOX_SNAPSHOT_FLOATING_MAX_AGE_MS: "0",
+        SANDBOX_SNAPSHOT_REBUILD_EPOCH: " epoch-a ",
+      }).snapshot,
+    ).toEqual({ floatingMaxAgeMs: 0, rebuildEpoch: "epoch-a" });
+    for (const value of [" ", "-1", "later"]) {
+      expect(
+        sandboxConfig({ SANDBOX_SNAPSHOT_FLOATING_MAX_AGE_MS: value }).snapshot
+          .floatingMaxAgeMs,
+      ).toBe(sevenDaysMs);
+    }
+  });
+
+  it("trims Docker and Vercel provider settings", () => {
+    const config = sandboxConfig({
+      DOCKER_HOST: " unix:///tmp/docker.sock ",
+      JUNIOR_DOCKER_SANDBOX_DIR: " ",
+      JUNIOR_DOCKER_SANDBOX_EXTRA_CA_CERTS: " /etc/ca.pem ",
+      VERCEL_TOKEN: " tk ",
+      VERCEL_TEAM_ID: "",
+      VERCEL_PROJECT_ID: "pj",
+    });
+    expect(config.docker).toEqual({
+      host: "unix:///tmp/docker.sock",
+      extraCaCertsFile: "/etc/ca.pem",
+    });
+    expect(config.vercel).toEqual({ token: "tk", projectId: "pj" });
+  });
+});
+
+describe("misc config", () => {
+  it("reads development mode only from NODE_ENV=development", () => {
+    expect(loadConfig({ env: BASE_ENV }).development).toEqual({
+      enabled: false,
+      port: "3000",
+    });
+    expect(
+      loadConfig({
+        env: { ...BASE_ENV, NODE_ENV: "development", PORT: " 4000 " },
+      }).development,
+    ).toEqual({ enabled: true, port: "4000" });
+    expect(
+      loadConfig({ env: { ...BASE_ENV, NODE_ENV: "production", PORT: " " } })
+        .development,
+    ).toEqual({ enabled: false, port: "3000" });
+  });
+
+  it("splits SKILL_DIRS on the path delimiter and drops empty entries", () => {
+    expect(loadConfig({ env: BASE_ENV }).skills.dirs).toEqual([]);
+    expect(
+      loadConfig({
+        env: {
+          ...BASE_ENV,
+          SKILL_DIRS: ["/a", "", "/b"].join(path.delimiter),
+        },
+      }).skills.dirs,
+    ).toEqual(["/a", "/b"]);
+  });
+
+  it("trims the timezone and Sentry org slug, and treats blank as unset", () => {
+    expect(loadConfig({ env: BASE_ENV }).deployment).toMatchObject({
+      timezone: "America/Los_Angeles",
+      sentryOrgSlug: undefined,
+    });
+    expect(
+      loadConfig({
+        env: {
+          ...BASE_ENV,
+          JUNIOR_TIMEZONE: " Europe/Vienna ",
+          SENTRY_ORG_SLUG: " acme ",
+        },
+      }).deployment,
+    ).toMatchObject({ timezone: "Europe/Vienna", sentryOrgSlug: "acme" });
+    expect(
+      loadConfig({
+        env: { ...BASE_ENV, JUNIOR_TIMEZONE: " ", SENTRY_ORG_SLUG: " " },
+      }).deployment,
+    ).toMatchObject({
+      timezone: "America/Los_Angeles",
+      sentryOrgSlug: undefined,
+    });
+  });
+
+  it("trims the conversation work topic and treats blank as unset", () => {
+    expect(
+      loadConfig({
+        env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " work " },
+      }).queue.conversationWorkTopic,
+    ).toBe("work");
+    expect(
+      loadConfig({
+        env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " " },
+      }).queue.conversationWorkTopic,
+    ).toBeUndefined();
+  });
+});
+
+describe("createApp option groups", () => {
+  it("resolves the memory model: trimmed option, then AI_MEMORY_MODEL", () => {
+    const env = { ...BASE_ENV, AI_MEMORY_MODEL: " openai/env " };
+    const memory = (modelId?: string) =>
+      loadConfig({ env, options: { memory: { modelId } } }).memory.modelId;
+    expect(memory("openai/option")).toBe("openai/option");
+    expect(memory()).toBe("openai/env");
+    expect(
+      loadConfig({ env: { ...BASE_ENV, AI_MEMORY_MODEL: " " } }).memory.modelId,
+    ).toBeUndefined();
+  });
+
+  it("leaves the optional groups off until createApp sets them", () => {
+    const config = loadConfig({ env: BASE_ENV });
+    expect(config.dashboard).toBeUndefined();
+    expect(config.eventEmbeddings.enabled).toBeUndefined();
+    expect(config.experimental).toEqual({});
+    expect(config.configDefaults).toEqual({});
+    expect(config.trust).toEqual({ allowedBotUserIds: [], allowedDomains: [] });
   });
 });

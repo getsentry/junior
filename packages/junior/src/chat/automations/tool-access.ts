@@ -1,11 +1,10 @@
 /** Automation access for the Automation tools. */
+import type { AppContext } from "@/app/context-types";
 import { automationSkillNameSchema } from "@/chat/automations/task";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { automationListQuerySchema } from "@/api/schema/automation";
 import { isUserActor, type UserActor } from "@/chat/actor";
-import { getDb } from "@/chat/db";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { sanitizeScheduledAutomationPrincipal } from "@/chat/scheduled-automations/identity";
 import type { ScheduledAutomationPrincipal } from "@/chat/scheduled-automations/types";
 import { getSlackToolContext } from "@/chat/slack/tool-support/context";
@@ -36,6 +35,8 @@ export interface AutomationToolContext {
    * no Location that an Automation can deliver to.
    */
   destination?: AutomationDestination;
+  /** The model that writes a title when the input has none. */
+  titleModelId: string;
   /** Conversation visibility. A new or moved Automation stores it. */
   visibility?: "public" | "private";
   now?: () => number;
@@ -98,6 +99,7 @@ export function automationToolContext(
           },
         }
       : undefined),
+    titleModelId: context.app.config.bot.fastModelId,
     ...("visibility" in source ? { visibility: source.visibility } : undefined),
     users: {
       resolveActor: context.resolveActorIdentity ?? (async () => undefined),
@@ -202,26 +204,22 @@ const NOT_FOUND =
 
 /** Load one Automation that the tool caller can manage. */
 export async function requireToolAutomation(
+  app: Pick<AppContext, "sql">,
   caller: AutomationToolCaller,
   id: string,
 ): Promise<TaskCandidate> {
-  const candidate = await resolveViewerTaskCandidate(caller.viewer, id);
+  const candidate = await resolveViewerTaskCandidate(app, caller.viewer, id);
   if (!candidate) throw new ToolInputError(NOT_FOUND);
   return candidate;
 }
 
-/** Delete an Automation for a tool and remove its card from the Conversation. */
+/** Delete an Automation for a tool. */
 export async function deleteToolAutomation(
-  conversationId: string,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
-  const deleted = await deleteAutomation(current);
+  const deleted = await deleteAutomation(app, current);
   if (!deleted) throw new ToolInputError(NOT_FOUND);
-  await createPluginAnnotations({
-    conversationId,
-    db: getDb(),
-    plugin: "junior",
-  }).remove("object", current.task.id);
   return deleted;
 }
 
@@ -276,6 +274,7 @@ export const automationSearchInputSchema = z
  * caller sees them. Returns them in search order.
  */
 export async function searchToolAutomations(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   input: z.output<typeof automationSearchInputSchema>,
@@ -291,6 +290,7 @@ export async function searchToolAutomations(
     destination = here;
   }
   const { rows, total } = await readAutomationCollection(
+    app,
     caller.viewer,
     automationListQuerySchema.parse({
       q: input.query ?? undefined,
@@ -303,6 +303,7 @@ export async function searchToolAutomations(
   );
   return {
     automations: await readTaskCandidates(
+      app,
       caller.viewer,
       rows.map((row) => row.id),
     ),

@@ -1,18 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import {
   inboxItemReaderForUser,
   inboxItemReaderForUserInConversation,
 } from "@/chat/inbox-items/access";
 import { searchInboxItems } from "@/chat/inbox-items/store";
+import { resolveInboxItemSubjects } from "@/api/inbox-items/resolve-subjects";
 import { mcpInboxItem, mcpInboxItemSchema } from "../inbox-item";
 import { mcpToolResult, type McpToolContext } from "../tool-context";
 
 /** Register `searchInboxItems`, which searches open Inbox items for the user. */
 export function registerSearchInboxItemsTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "searchInboxItems",
@@ -55,9 +55,13 @@ export function registerSearchInboxItemsTool(
     async ({ conversationId, limit, q }) => {
       // Read one more item than the limit to learn whether more match.
       const items = await searchInboxItems(
-        getDb(),
+        app.sql.db(),
         conversationId
-          ? await inboxItemReaderForUserInConversation(user, conversationId)
+          ? await inboxItemReaderForUserInConversation(
+              app,
+              user,
+              conversationId,
+            )
           : inboxItemReaderForUser(user),
         {
           ...(conversationId ? { conversationId } : undefined),
@@ -66,8 +70,10 @@ export function registerSearchInboxItemsTool(
           statuses: ["open"],
         },
       );
+      const page = items.slice(0, limit);
+      const cards = await resolveInboxItemSubjects(app, user, page);
       return mcpToolResult({
-        items: items.slice(0, limit).map((item) => mcpInboxItem(item, user.id)),
+        items: page.map((item) => mcpInboxItem(app, item, user.id, cards)),
         truncated: items.length > limit,
       });
     },

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppContext } from "@/app/context";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
@@ -11,8 +12,11 @@ import {
 import { createTools } from "@/chat/tool-support/create-tools";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
-import { createApp } from "@/app";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+import { createTestApp } from "../../fixtures/test-app";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -46,17 +50,22 @@ function eventPlugin() {
   });
 }
 
-function ctx(): Extract<ToolRuntimeContext, { source: { kind: "local" } }>;
 function ctx(
+  app: AppContext,
+): Extract<ToolRuntimeContext, { source: { kind: "local" } }>;
+function ctx(
+  app: AppContext,
   channelId: string,
   sourceVisibility?: "private" | "public",
 ): Extract<ToolRuntimeContext, { source: { kind: "slack" } }>;
 function ctx(
+  app: AppContext,
   channelId?: string,
   sourceVisibility?: "private" | "public",
 ): ToolRuntimeContext {
   if (!channelId) {
     return {
+      app,
       turnTools: rootTurnTools,
       conversationId: "local:test:tool-registration",
       destination: {
@@ -70,6 +79,7 @@ function ctx(
   }
 
   return {
+    app,
     turnTools: rootTurnTools,
     conversationId: `slack:${channelId}:1700000000.100000`,
     conversationPrivacy:
@@ -99,41 +109,40 @@ function ctx(
 }
 
 describe("Slack tool registration", () => {
-  beforeEach(() => {
-    setPlugins([]);
-  });
+  const testApp = useAppContext();
 
   afterEach(() => {
-    setPlugins([]);
     vi.restoreAllMocks();
   });
 
   it("lists only plugins that can verify or search identity accounts", () => {
-    setPlugins([
-      eventPlugin(),
-      defineJuniorPlugin({
-        manifest: {
-          name: "identity-test",
-          displayName: "Identity test",
-          description: "Verifies test accounts",
-        },
-        hooks: {
-          resolveOAuthAccount: () => ({ id: "account-1" }),
-        },
-      }),
-      defineJuniorPlugin({
-        manifest: {
-          name: "search-test",
-          displayName: "Search test",
-          description: "Searches test accounts",
-        },
-        hooks: {
-          searchUsers: () => [],
-        },
-      }),
-    ]);
+    const app = createTestAppContext({
+      plugins: [
+        eventPlugin(),
+        defineJuniorPlugin({
+          manifest: {
+            name: "identity-test",
+            displayName: "Identity test",
+            description: "Verifies test accounts",
+          },
+          hooks: {
+            resolveOAuthAccount: () => ({ id: "account-1" }),
+          },
+        }),
+        defineJuniorPlugin({
+          manifest: {
+            name: "search-test",
+            displayName: "Search test",
+            description: "Searches test accounts",
+          },
+          hooks: {
+            searchUsers: () => [],
+          },
+        }),
+      ],
+    });
 
-    const tools = createTools([], {}, ctx("D12345"));
+    const tools = createTools([], {}, ctx(app, "D12345"));
     expect(tools["userLookup"]?.inputSchema).toMatchObject({
       properties: {
         provider: { enum: ["slack", "identity-test", "search-test"] },
@@ -142,7 +151,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers thread sendFiles and channel history in DM context", () => {
-    const tools = createTools([], {}, ctx("D12345"));
+    const tools = createTools([], {}, ctx(testApp(), "D12345"));
 
     expect(tools).toHaveProperty("sendFiles");
     const sendFilesTool = tools["sendFiles"];
@@ -164,7 +173,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers channel-scope tools in shared channel context", () => {
-    const tools = createTools([], {}, ctx("C12345"));
+    const tools = createTools([], {}, ctx(testApp(), "C12345"));
 
     expect(tools).toHaveProperty("sendFiles");
     expect(tools).not.toHaveProperty("attachFile");
@@ -192,7 +201,7 @@ describe("Slack tool registration", () => {
   });
 
   it("still registers public search without an action token", () => {
-    const context = ctx("C12345");
+    const context = ctx(testApp(), "C12345");
     delete context.slackActionToken;
     const tools = createTools([], {}, context);
 
@@ -201,7 +210,7 @@ describe("Slack tool registration", () => {
   });
 
   it("does not register message search for a private Conversation", () => {
-    const tools = createTools([], {}, ctx("C12345", "private"));
+    const tools = createTools([], {}, ctx(testApp(), "C12345", "private"));
 
     expect(tools).not.toHaveProperty("searchConversationMessages");
     expect(tools).toHaveProperty("listAgents");
@@ -211,7 +220,7 @@ describe("Slack tool registration", () => {
     const tools = createTools(
       [],
       {},
-      { ...ctx(), conversationPrivacy: "public" },
+      { ...ctx(testApp()), conversationPrivacy: "public" },
     );
 
     expect(tools).toHaveProperty("listAgents");
@@ -219,7 +228,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers tools when runtime channel ids are Junior Slack references", () => {
-    const tools = createTools([], {}, ctx("slack:C12345"));
+    const tools = createTools([], {}, ctx(testApp(), "slack:C12345"));
 
     expect(tools).toHaveProperty("sendFiles");
     expect(tools).toHaveProperty("slackChannelListMessages");
@@ -232,7 +241,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
-        ...ctx("C12345"),
+        ...ctx(testApp(), "C12345"),
         surface: "api",
       },
     );
@@ -243,7 +252,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers the same tools for every Turn origin in a Slack Conversation", () => {
-    setPlugins([eventPlugin()]);
+    const app = createTestAppContext({ plugins: [eventPlugin()] });
     const slackActor = {
       platform: "slack" as const,
       teamId: "T123",
@@ -253,7 +262,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
-        ...ctx("C12345"),
+        ...ctx(app, "C12345"),
         actor: slackActor,
       },
     );
@@ -292,7 +301,7 @@ describe("Slack tool registration", () => {
         [],
         {},
         {
-          ...ctx("C12345"),
+          ...ctx(app, "C12345"),
           ...turn,
           slackActionToken: undefined,
         },
@@ -300,7 +309,7 @@ describe("Slack tool registration", () => {
       expect(modelView(tools)).toBe(modelView(messageTurn));
       expect(tools["createAutomation"]?.disabledReason).toBeDefined();
       expect(tools["addReaction"]?.disabledReason).toBeDefined();
-      expect(tools["addInboxItem"]?.disabledReason).toBeUndefined();
+      expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
     }
     expect(messageTurn["createAutomation"]?.disabledReason).toBeUndefined();
     expect(messageTurn).toHaveProperty("loadSkill");
@@ -314,6 +323,7 @@ describe("Slack tool registration", () => {
       "updateAutomation",
       "deleteAutomation",
       "runAutomationNow",
+      "listAutomationRuns",
     ]);
   });
 
@@ -322,7 +332,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
-        ...ctx("D12345"),
+        ...ctx(testApp(), "D12345"),
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -338,7 +348,7 @@ describe("Slack tool registration", () => {
   });
 
   it("does not register canvas create when channel context is unavailable", () => {
-    const tools = createTools([], {}, ctx());
+    const tools = createTools([], {}, ctx(testApp()));
 
     expect(tools).not.toHaveProperty("slackCanvasCreate");
     expect(tools).not.toHaveProperty("slackCanvasRead");
@@ -348,16 +358,16 @@ describe("Slack tool registration", () => {
   });
 
   it("loads the tool that asks a person in every root Turn", () => {
-    const tools = createTools([], {}, ctx());
-    expect(tools["addInboxItem"]?.exposure).not.toBe("deferred");
-    expect(tools["addInboxItem"]?.disabledReason).toBeUndefined();
+    const tools = createTools([], {}, ctx(testApp()));
+    expect(tools["askUserQuestion"]?.exposure).not.toBe("deferred");
+    expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
 
     // A child agent reports the need to its parent.
     const childTools = createTools(
       [],
       {},
       {
-        ...ctx("C12345"),
+        ...ctx(testApp(), "C12345"),
         parentConversationId: "slack:C12345:1700000000.000",
         turnTools: turnBehavior({
           kind: "task",
@@ -366,7 +376,7 @@ describe("Slack tool registration", () => {
         }).tools,
       },
     );
-    expect(childTools["addInboxItem"]?.disabledReason).toContain(
+    expect(childTools["askUserQuestion"]?.disabledReason).toContain(
       "reportBlocked",
     );
   });
@@ -376,6 +386,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
+        app: testApp(),
         turnTools: rootTurnTools,
         conversationId: "local:test:run-test",
         destination: {
@@ -401,14 +412,16 @@ describe("Slack tool registration", () => {
   });
 
   it("registers image generation only when artifact persistence is available", () => {
-    expect(createTools([], {}, ctx())).not.toHaveProperty("imageGenerate");
+    expect(createTools([], {}, ctx(testApp()))).not.toHaveProperty(
+      "imageGenerate",
+    );
 
     const tools = createTools(
       [],
       {
         writeGeneratedFiles: async () => [],
       },
-      ctx(),
+      ctx(testApp()),
     );
 
     expect(tools).toHaveProperty("imageGenerate");
@@ -417,8 +430,8 @@ describe("Slack tool registration", () => {
 
 describe("agent tool binding", () => {
   afterEach(async () => {
-    // Restore the default maxAgentDepth, 1.
-    await createApp();
+    // Restore the default maxAgentDepth, 2.
+    await createTestApp();
   });
 
   // Binding reads only the Run's environment, the Turn's agent tools and
@@ -445,39 +458,22 @@ describe("agent tool binding", () => {
     };
   }
 
-  // A root always spawns. A Lead's child counts as a root. Any other child
-  // spawns only when maxAgentDepth is above 0, and it can always message its
-  // parent. A root's messageAgent rejects `parent` when it is called, as the
-  // root has no parent agent.
+  // A root always spawns. A child spawns only when maxAgentDepth is above 0,
+  // and it can always message its parent. A root's messageAgent rejects
+  // `parent` when it is called, as the root has no parent agent.
   it.each([
-    { agents: "children", maxAgentDepth: 0, topLevelWork: true, spawns: true },
-    {
-      agents: "children_and_parent",
-      maxAgentDepth: 0,
-      topLevelWork: false,
-      spawns: false,
-    },
-    {
-      agents: "children_and_parent",
-      maxAgentDepth: 0,
-      topLevelWork: true,
-      spawns: true,
-    },
-    {
-      agents: "children_and_parent",
-      maxAgentDepth: 1,
-      topLevelWork: false,
-      spawns: true,
-    },
+    { agents: "children", maxAgentDepth: 0, spawns: true },
+    { agents: "children_and_parent", maxAgentDepth: 0, spawns: false },
+    { agents: "children_and_parent", maxAgentDepth: 1, spawns: true },
   ] as const)(
-    "binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth, top-level $topLevelWork: $spawns",
-    async ({ agents, maxAgentDepth, topLevelWork, spawns }) => {
-      await createApp({ limits: { maxAgentDepth } });
+    "binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth: $spawns",
+    async ({ agents, maxAgentDepth, spawns }) => {
+      const created = await createTestApp({ limits: { maxAgentDepth } });
       const { environment, messageAgent, run, spawnAgent } = agentRun();
 
-      expect(bindAgentTools(run, agents, topLevelWork)).toEqual(
-        spawns ? { spawnAgent, messageAgent } : { messageAgent },
-      );
+      expect(
+        bindAgentTools(run, agents, created.context.config.bot.maxAgentDepth),
+      ).toEqual(spawns ? { spawnAgent, messageAgent } : { messageAgent });
       expect(environment.bindMessageAgent).toHaveBeenCalledWith(run, agents);
     },
   );

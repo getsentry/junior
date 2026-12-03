@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { ProviderTenant } from "@/api/conversations/access";
@@ -36,6 +37,7 @@ export type FindMentionedUserId = (
  * in the tenant of the item.
  */
 export async function resolveAssignee(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   value: string,
   tenant: ProviderTenant | undefined,
@@ -46,7 +48,7 @@ export async function resolveAssignee(
   const mentionedUserId = await findMentionedUserId(text, tenant);
   if (mentionedUserId) return { userId: mentionedUserId };
   if (text.includes("@")) {
-    const user = await findUserByEmailFromSql(db, text);
+    const user = await findUserByEmailFromSql(app, db, text);
     if (!user) {
       throw new ToolInputError(
         `No User has the email ${text}. Use their mention, such as <@U123>, or another email.`,
@@ -61,6 +63,7 @@ export async function resolveAssignee(
 
 /** Resolve the assignees of an Inbox item. One is required. */
 export async function resolveAssignees(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   values: readonly string[],
   tenant: ProviderTenant | undefined,
@@ -72,7 +75,7 @@ export async function resolveAssignees(
     );
   }
   const resolved = await mapBounded(values, (value) =>
-    resolveAssignee(db, value, tenant, findMentionedUserId),
+    resolveAssignee(app, db, value, tenant, findMentionedUserId),
   );
   return {
     everyone: resolved.some((assignee) => "everyone" in assignee),

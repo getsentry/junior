@@ -10,8 +10,8 @@
 // - `app.tool_search.rerank_ms`: time of the rerank model call.
 // An empty query lists tools and sets no rerank attributes.
 // Policy: policies/observability.md.
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { botConfig } from "@/chat/config";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { completeObject, type ConversationModelCost } from "@/chat/core-model";
 import { isProviderRetryError } from "@/chat/services/provider-error";
@@ -26,6 +26,13 @@ const MAX_PICKED_TOOLS = 3;
 const RERANK_TIMEOUT_MS = 5_000;
 
 /** One word-match candidate that the model reads. */
+/** The model call that orders unclear tool search matches. */
+export interface SearchToolsRerank {
+  /** The Conversation that pays for the call. */
+  cost: ConversationModelCost;
+  modelId: string;
+}
+
 export interface RerankCandidate {
   name: string;
   source?: string | undefined;
@@ -78,12 +85,14 @@ export function renderRerankPrompt(
  * transient model failure or an answer with no candidate name, so the caller
  * keeps the word match.
  */
-export async function rerankSearchCandidates(args: {
-  query: string;
-  candidates: RerankCandidate[];
-  cost: ConversationModelCost;
-  signal?: AbortSignal | undefined;
-}): Promise<string[] | undefined> {
+export async function rerankSearchCandidates(
+  app: Pick<AppContext, "stores">,
+  args: SearchToolsRerank & {
+    query: string;
+    candidates: RerankCandidate[];
+    signal?: AbortSignal | undefined;
+  },
+): Promise<string[] | undefined> {
   const startedAt = Date.now();
   const telemetry = (outcome: "picked" | "none" | "fallback") =>
     setSpanAttributes({
@@ -95,15 +104,15 @@ export async function rerankSearchCandidates(args: {
   const timeout = AbortSignal.timeout(RERANK_TIMEOUT_MS);
   let names: string[];
   try {
-    const { object } = await completeObject({
-      modelId: botConfig.fastModelId,
+    const { object } = await completeObject(app, {
+      modelId: args.modelId,
       operation: "tool_search_rerank",
       cost: args.cost,
       schema: rerankSchema,
       system: RERANK_SYSTEM_PROMPT,
       prompt: renderRerankPrompt(args.query, args.candidates),
       signal: args.signal ? AbortSignal.any([args.signal, timeout]) : timeout,
-      metadata: { modelId: botConfig.fastModelId },
+      metadata: { modelId: args.modelId },
     });
     names = object.tool_names;
   } catch (error) {

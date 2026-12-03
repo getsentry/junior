@@ -1,24 +1,19 @@
+import type { AppContext } from "@/app/context-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFreshAppContext } from "../fixtures/app-context";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
 import { createTestMessage } from "../fixtures/slack-harness";
-
-const ORIGINAL_ENV = { ...process.env };
-
-type StateAdapterModule = typeof import("@/chat/state/adapter");
-
-let stateAdapterModule: StateAdapterModule | undefined;
+import { resetTestEnv } from "../fixtures/stub-env";
 
 async function loadMemoryStateAdapter(
   env: Record<string, string> = {},
-): Promise<StateAdapterModule> {
-  process.env = {
-    ...ORIGINAL_ENV,
+): Promise<AppContext> {
+  resetTestEnv({
     JUNIOR_STATE_ADAPTER: "memory",
     ...env,
-  };
+  });
   vi.resetModules();
-  stateAdapterModule = await import("@/chat/state/adapter");
-  return stateAdapterModule;
+  return await createFreshAppContext();
 }
 
 /**
@@ -29,16 +24,14 @@ async function loadMemoryStateAdapter(
  */
 describe("state adapter lifecycle and lock lease", () => {
   afterEach(async () => {
-    await stateAdapterModule?.disconnectStateAdapter();
-    stateAdapterModule = undefined;
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
     vi.useRealTimers();
     vi.resetModules();
   });
 
   it("supports concurrent operations from a cold adapter", async () => {
-    const { getStateAdapter } = await loadMemoryStateAdapter();
-    const adapter = getStateAdapter();
+    const app = await loadMemoryStateAdapter();
+    const adapter = app.state;
 
     await Promise.all([
       adapter.set("cold-key-1", "first"),
@@ -53,8 +46,8 @@ describe("state adapter lifecycle and lock lease", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(0));
 
-    const { getStateAdapter } = await loadMemoryStateAdapter();
-    const adapter = getStateAdapter();
+    const app = await loadMemoryStateAdapter();
+    const adapter = app.state;
 
     const lock = await adapter.acquireLock("thread-1", 30_000);
     expect(lock).not.toBeNull();
@@ -76,8 +69,8 @@ describe("state adapter lifecycle and lock lease", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(0));
 
-    const { getStateAdapter } = await loadMemoryStateAdapter();
-    const adapter = getStateAdapter();
+    const app = await loadMemoryStateAdapter();
+    const adapter = app.state;
 
     const lock = await adapter.acquireLock("thread-1", ACTIVE_LOCK_TTL_MS);
     expect(lock).not.toBeNull();
@@ -94,8 +87,8 @@ describe("state adapter lifecycle and lock lease", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(0));
 
-    const { getStateAdapter } = await loadMemoryStateAdapter();
-    const adapter = getStateAdapter();
+    const app = await loadMemoryStateAdapter();
+    const adapter = app.state;
 
     const lock = await adapter.acquireLock("thread-1", ACTIVE_LOCK_TTL_MS);
     expect(lock).not.toBeNull();
@@ -116,10 +109,10 @@ describe("state adapter lifecycle and lock lease", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(0));
 
-    const { getStateAdapter } = await loadMemoryStateAdapter({
+    const app = await loadMemoryStateAdapter({
       AGENT_TURN_TIMEOUT_MS: "10000",
     });
-    const adapter = getStateAdapter();
+    const adapter = app.state;
 
     const lock = await adapter.acquireLock("thread-1", ACTIVE_LOCK_TTL_MS);
     expect(lock).not.toBeNull();
@@ -140,8 +133,8 @@ describe("state adapter lifecycle and lock lease", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(0));
 
-    const { getStateAdapter } = await loadMemoryStateAdapter();
-    const adapter = getStateAdapter();
+    const app = await loadMemoryStateAdapter();
+    const adapter = app.state;
 
     const lock = await adapter.acquireLock("snapshot-lock", 10 * 60 * 1000);
     expect(lock).not.toBeNull();
@@ -153,10 +146,10 @@ describe("state adapter lifecycle and lock lease", () => {
   });
 
   it("keeps caller-facing lock and queue identifiers unprefixed", async () => {
-    const { getStateAdapter } = await loadMemoryStateAdapter({
+    const app = await loadMemoryStateAdapter({
       JUNIOR_STATE_KEY_PREFIX: "junior:test:state-adapter-lock",
     });
-    const adapter = getStateAdapter();
+    const adapter = app.state;
 
     await adapter.set("logical-key", "stored");
     await expect(adapter.get("logical-key")).resolves.toBe("stored");

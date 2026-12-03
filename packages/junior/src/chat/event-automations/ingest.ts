@@ -4,6 +4,7 @@
  * Each matching automation is independently idempotent. Aggregate failures propagate
  * so the provider can retry the original delivery.
  */
+import type { AppContext } from "@/app/context-types";
 import { automationTaskText } from "@/chat/automations/task";
 import { slackMention } from "@/chat/slack/mrkdwn";
 import { createHash } from "node:crypto";
@@ -14,11 +15,14 @@ import {
   type Event,
   type TaskOutcome,
 } from "@sentry/junior-plugin-api";
-import { dispatchEventAutomation } from "@/chat/agent-dispatch/context";
+import {
+  dispatchEventAutomation,
+  eventAutomationDispatchId,
+} from "@/chat/agent-dispatch/context";
 import { automationReplyAttribution } from "@/chat/automations/reply-attribution";
+import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
-import { getDb } from "@/chat/db";
 import {
   blockEventAutomation,
   findMatchingEventAutomations,
@@ -33,7 +37,6 @@ import {
   findAutomationSkill,
   missingAutomationSkillReason,
 } from "@/chat/automations/skill";
-import { botConfig } from "@/chat/config";
 import {
   slackChannelMessageReplyThreadTs,
   slackChannelMessageRunsAutomation,
@@ -48,7 +51,7 @@ import {
   type AuthorTrust,
 } from "@/chat/identities/trust";
 import { eventGuidance, type EventCatalog } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 
 /** Bind provider delivery identity to one automation's durable dispatch. */
 function eventAutomationDispatchKey(
@@ -62,13 +65,17 @@ function eventAutomationDispatchKey(
     .slice(0, 32)}`;
 }
 
-/** Render plain agent input for one matching event automation. */
+/**
+ * Render plain agent input for one matching event automation, with the open
+ * questions of its earlier runs.
+ */
 function eventInput(
   task: EventAutomation,
   event: Event,
   outcomes: TaskOutcome[],
   catalog: EventCatalog,
   author: AuthorTrust,
+  openQuestions: ReadonlyArray<{ id: string; title: string }>,
 ): string {
   const guidance = eventGuidance(catalog, event.namespace, event.eventType);
   return renderTaskInput({
@@ -78,6 +85,7 @@ function eventInput(
     creator: slackMention(task.createdBy.slackUserId),
     instructions: automationTaskText(task.task),
     ...(task.task.kind === "skill" ? { skill: task.task.skill } : undefined),
+    openQuestions,
     outcomes,
     guidance,
     trustedSummary: event.trustedSummary,
@@ -98,6 +106,20 @@ function eventInput(
  * limit both use the event key, so it runs and counts once.
  */
 export async function ingestEventAutomations(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   input: unknown,
   options: {
     nowMs?: number;
@@ -106,9 +128,9 @@ export async function ingestEventAutomations(
   },
 ): Promise<{ dispatched: number }> {
   const event = eventSchema.parse(input);
-  const db = getDb();
+  const db = app.sql.db();
   const nowMs = options.nowMs ?? Date.now();
-  const catalog = getEventCatalog();
+  const catalog = buildEventCatalog(app);
   const [matches = []] = await findMatchingEventAutomations(
     db,
     [event],
@@ -119,17 +141,17 @@ export async function ingestEventAutomations(
     slackChannelMessageRunsAutomation(event, task),
   );
   if (tasks.length === 0) return { dispatched: 0 };
-  const author = await resolveEventAuthor(event);
+  const author = await resolveEventAuthor(app, event);
   let dispatched = 0;
   const errors: unknown[] = [];
   /* oxlint-disable no-await-in-loop -- Each dispatch takes the shared pending-append index lock, which does not wait. */
   for (const task of tasks) {
     try {
       const skill = task.task.kind === "skill" ? task.task.skill : undefined;
-      if (skill && !(await findAutomationSkill(skill))) {
+      if (skill && !(await findAutomationSkill(app, skill))) {
         const reason = missingAutomationSkillReason(skill);
-        if (await blockEventAutomation(db, task.id, reason)) {
-          await notifyAutomationBlocked({
+        if (await blockEventAutomation(app, db, task.id, reason)) {
+          await notifyAutomationBlocked(app, {
             automationId: task.id,
             kind: "event",
             reason,
@@ -142,18 +164,18 @@ export async function ingestEventAutomations(
         event.namespace,
         event.eventKey,
       );
-      const admission = await admitEventAutomationRun({
+      const admission = await admitEventAutomationRun(app, {
         automationId: task.id,
         nowMs,
         runKey: idempotencyKey,
       });
       if (admission === "limited") {
-        const reason = eventAutomationRunLimitReason();
+        const reason = eventAutomationRunLimitReason(app);
         logWarn("event_automation.run_limit.exceeded", {
           "app.task.id": task.id,
           "app.task.type": "event",
         });
-        if (await blockEventAutomation(db, task.id, reason)) {
+        if (await blockEventAutomation(app, db, task.id, reason)) {
           // One Sentry issue groups every block, so operators see noisy
           // triggers. Capture once per block, not for each refused Event.
           captureMessage("Event automation blocked by run limit", {
@@ -165,15 +187,16 @@ export async function ingestEventAutomations(
             },
             extra: {
               "app.event.event_type": event.eventType,
-              "app.event_automation.max_runs": botConfig.maxEventAutomationRuns,
+              "app.event_automation.max_runs":
+                app.config.bot.maxEventAutomationRuns,
               "app.event_automation.run_window_ms":
-                botConfig.eventAutomationRunWindowMs,
+                app.config.bot.eventAutomationRunWindowMs,
               "app.event_automation.resource_type":
                 task.trigger.resourceType ?? "any",
               "app.task.id": task.id,
             },
           });
-          await notifyAutomationBlocked({
+          await notifyAutomationBlocked(app, {
             automationId: task.id,
             kind: "event",
             reason,
@@ -195,7 +218,14 @@ export async function ingestEventAutomations(
               taskId: task.id,
             }
           : undefined;
-      const dispatch = await dispatchEventAutomation({
+      // The run's row exists before its dispatch, so the dispatch links it
+      // to the run's Conversation before the run's agent can act.
+      await recordEventAutomationRunStarted(db, {
+        automation: task,
+        dispatchId: eventAutomationDispatchId(idempotencyKey),
+        nowMs,
+      });
+      const dispatch = await dispatchEventAutomation(app, {
         automationId: task.id,
         conversationWorkQueue: options.queue,
         nowMs,
@@ -204,17 +234,19 @@ export async function ingestEventAutomations(
           ...(credentialSubject ? { credentialSubject } : undefined),
           destination,
           destinationVisibility: task.destinationVisibility,
-          input: eventInput(task, event, outcomes, catalog, author),
+          input: eventInput(
+            task,
+            event,
+            outcomes,
+            catalog,
+            author,
+            await listOpenAutomationQuestions(db, task.id),
+          ),
           ...(skill ? { skill } : undefined),
           metadata: { eventAutomationId: task.id },
           replyAttribution: automationReplyAttribution(task.title),
           outcomes,
         },
-      });
-      await recordEventAutomationRunStarted(db, {
-        automation: task,
-        dispatchId: dispatch.id,
-        nowMs,
       });
       if (dispatch.status === "created") {
         dispatched += 1;

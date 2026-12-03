@@ -4,6 +4,7 @@ import {
   readInboxItemForUser,
   InboxItemActionError,
 } from "@/chat/inbox-items/actions";
+import { resolveInboxItemSubjects } from "@/api/inbox-items/resolve-subjects";
 import { mcpInboxItem, mcpInboxItemSchema } from "../inbox-item";
 import {
   mcpToolError,
@@ -14,7 +15,7 @@ import {
 /** Register `getInboxItem`, which reads one Inbox item in any status. */
 export function registerGetInboxItemTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "getInboxItem",
@@ -34,8 +35,9 @@ export function registerGetInboxItemTool(
     },
     async ({ id }) => {
       try {
-        const item = await readInboxItemForUser(user, id);
-        return mcpToolResult({ item: mcpInboxItem(item, user.id) });
+        const item = await readInboxItemForUser(app, user, id);
+        const cards = await resolveInboxItemSubjects(app, user, [item]);
+        return mcpToolResult({ item: mcpInboxItem(app, item, user.id, cards) });
       } catch (error) {
         if (error instanceof InboxItemActionError) {
           return mcpToolError(error.message);

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import {
   appendAndEnqueueWebMessage,
@@ -10,6 +10,7 @@ import { createConversationTurnWorker } from "@/chat/task-execution/conversation
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import type { AgentRun } from "@/chat/agent/types";
 import { createEventInboundMessage } from "@/chat/events/notification";
+import { createWatch, listWatches } from "@/chat/events/store";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import {
@@ -17,32 +18,32 @@ import {
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  closeConversationFixture,
   createConversationFixture,
   emptyConversationTurnAttempt,
 } from "../fixtures/conversation";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Conversation mailbox Turn after a stopped Turn", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   // JUNIOR-9M: conversation work stopped after repeated failed attempts and
   // left the yielded Turn cursor open. The next Turn could start, but its
   // resume failed with "multiple active mailbox Turns".
   it("supersedes the open Turn cursor when new input starts a Turn", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const first = await createAndEnqueueConversation(
+      testApp(),
       { actor, idempotencyKey: "stale-turn-1", message: "First request." },
       { conversationStore, queue, state },
     );
     const { conversationId } = first;
     const destination = { platform: "local" as const, conversationId };
     const staleTurnId = conversationTurnIdForMessage(first.messageId);
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId,
       turnId: staleTurnId,
@@ -62,6 +63,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     });
 
     const second = await appendAndEnqueueWebMessage(
+      testApp(),
       {
         actor,
         conversationId,
@@ -70,7 +72,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       },
       { conversationStore, queue, state },
     );
-    const worker = createConversationTurnWorker({
+    const worker = createConversationTurnWorker(testApp(), {
       run: async () => {
         throw new Error("Run stops after the Turn starts");
       },
@@ -93,17 +95,17 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       shouldYield: () => false,
       checkIn: async () => true,
     };
-    const resolved = await resolveMailboxTurnWork(context);
+    const resolved = await resolveMailboxTurnWork(testApp(), context);
     if (!resolved) throw new Error("Expected Conversation mailbox work");
     await expect(worker(context, resolved)).rejects.toThrow(
       "Run stops after the Turn starts",
     );
 
     await expect(
-      getTurnRecord(conversationId, staleTurnId),
+      getTurnRecord(testApp(), conversationId, staleTurnId),
     ).resolves.toMatchObject({ state: "abandoned" });
     await expect(
-      resolveMailboxTurnWork({
+      resolveMailboxTurnWork(testApp(), {
         ...context,
         attempt: emptyConversationTurnAttempt({ conversationId, destination }),
       }),
@@ -115,7 +117,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
   // no new input ran the failed Turn again.
   it("fails the Turn record when the last attempt fails", async () => {
     const { conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(testApp());
     const conversationId = "slack:C9M";
     const destination = {
       platform: "slack" as const,
@@ -144,7 +146,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       },
       text: "Code change checks failed",
     });
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
       message,
       queue,
@@ -154,7 +156,8 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const agentRuns: AgentRun[] = [];
     // The Turn saves a step, then Slack rejects the reply.
     const worker = createConversationTurnWorker(
-      createModelAgentRunnerForRun((run) => {
+      testApp(),
+      createModelAgentRunnerForRun(testApp(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "toolCall", name: "systemTime", arguments: {} },
@@ -179,16 +182,115 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       shouldYield: () => false,
     });
 
-    const resolved = await resolveMailboxTurnWork(wake([message]));
+    const resolved = await resolveMailboxTurnWork(testApp(), wake([message]));
     if (!resolved) throw new Error("Expected Conversation mailbox work");
     await expect(worker(wake([message]), resolved)).resolves.toEqual({
       status: "completed",
     });
 
     expect(agentRuns).toHaveLength(1);
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(testApp(), conversationId, turnId),
+    ).resolves.toMatchObject({
       state: "failed",
     });
-    await expect(resolveMailboxTurnWork(wake([]))).resolves.toBeUndefined();
+    await expect(
+      resolveMailboxTurnWork(testApp(), wake([])),
+    ).resolves.toBeUndefined();
   }, 10_000);
+
+  it("fails a Turn on its first attempt when a stored record fails its schema", async () => {
+    const { actor, conversationStore, queue, state } =
+      await createConversationFixture(testApp());
+    const startTurn = async (idempotencyKey: string) => {
+      const accepted = await createAndEnqueueConversation(
+        testApp(),
+        { actor, idempotencyKey, message: "Start a dashboard turn." },
+        { conversationStore, queue, state },
+      );
+      const { conversationId } = accepted;
+      const destination = { platform: "local" as const, conversationId };
+      const context = {
+        attempt: {
+          ...emptyConversationTurnAttempt({ conversationId, destination }),
+          messages: [
+            buildWebInboundMessage({
+              actor,
+              conversationId,
+              destination,
+              message: "Start a dashboard turn.",
+              messageId: accepted.messageId,
+            }),
+          ],
+        },
+        checkIn: async () => true,
+        conversationId,
+        destination,
+        shouldYield: () => false,
+      };
+      const resolved = await resolveMailboxTurnWork(testApp(), context);
+      if (!resolved) throw new Error("Expected Conversation mailbox work");
+      return {
+        context,
+        conversationId,
+        resolved,
+        turnId: conversationTurnIdForMessage(accepted.messageId),
+      };
+    };
+
+    const turnFailures = async (conversationId: string) =>
+      (await testApp().stores.events.loadHistory(conversationId)).flatMap(
+        (event) =>
+          event.data.type === "turn_failed" ? [event.data.turnId] : [],
+      );
+
+    const invalid = await startTurn("invalid-watch-1");
+    const watch = await createWatch(
+      testApp(),
+      {
+        conversationId: invalid.conversationId,
+        events: ["pull_request.checks.failed"],
+        expiresAtMs: Date.now() + 60_000,
+        identifier: "getsentry/junior#1",
+        intent: "Report failed checks.",
+        label: "getsentry/junior#1",
+        namespace: "github",
+        resourceType: "pull_request",
+      },
+      { state },
+    );
+    await state.set(
+      `junior:resource_event_subscription:v5:record:${watch.id}`,
+      {
+        ...watch,
+        status: "unknown",
+      },
+    );
+    const readsWatches = createConversationTurnWorker(testApp(), {
+      run: async (run) => {
+        await listWatches(testApp(), {
+          conversationId: run.conversationId,
+        });
+        throw new Error("Expected the Watch read to fail");
+      },
+    });
+    await expect(
+      readsWatches(invalid.context, invalid.resolved),
+    ).resolves.toEqual({ status: "completed" });
+    await expect(turnFailures(invalid.conversationId)).resolves.toEqual([
+      invalid.turnId,
+    ]);
+
+    // A transient failure still goes back to the queue for another attempt.
+    const transient = await startTurn("transient-failure-1");
+    const failsOnce = createConversationTurnWorker(testApp(), {
+      run: async () => {
+        throw new Error("Model provider is unavailable");
+      },
+    });
+    await expect(
+      failsOnce(transient.context, transient.resolved),
+    ).rejects.toThrow("Model provider is unavailable");
+    await expect(turnFailures(transient.conversationId)).resolves.toEqual([]);
+  });
 });

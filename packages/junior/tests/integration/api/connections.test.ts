@@ -1,19 +1,18 @@
 import { and, eq } from "drizzle-orm";
+import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { connectionListSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
-import { closeDb, getSqlExecutor } from "@/chat/db";
 import {
   getMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { GET as handleOAuthCallback } from "@/handlers/oauth-callback";
 import {
   getCapturedSlackApiCalls,
@@ -24,23 +23,22 @@ import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "../../fixtures/oauth-callback-after-harness";
+import { resetTestEnv } from "../../fixtures/stub-env";
 
-const ORIGINAL_ENV = { ...process.env };
-
-function authenticatedApi(email: string) {
+function authenticatedApi(appContext: AppContext, email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(appContext, email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 
-async function evalOAuthIdentities() {
-  return await getSqlExecutor()
+async function evalOAuthIdentities(appContext: AppContext) {
+  return await appContext.sql
     .db()
     .select({
       email: juniorIdentities.email,
@@ -63,15 +61,16 @@ async function listConnections(app: ReturnType<typeof authenticatedApi>) {
 }
 
 describe("connections API", () => {
+  let appContext: AppContext;
+
   beforeEach(async () => {
     resetSlackApiMockState();
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       EVAL_OAUTH_CLIENT_ID: "eval-oauth-client",
       EVAL_OAUTH_CLIENT_SECRET: "eval-oauth-secret",
       JUNIOR_BASE_URL: "https://junior.example.com",
-    };
-    await createEvalOAuthAccountApp({
+    });
+    appContext = await createEvalOAuthAccountApp({
       id: "eval-account-1",
       label: "person",
       verifiedEmails: ["personal@example.net", "Person@Example.com"],
@@ -79,13 +78,12 @@ describe("connections API", () => {
   });
 
   afterEach(async () => {
-    process.env = { ...ORIGINAL_ENV };
-    await closeDb();
+    vi.unstubAllEnvs();
   });
 
   it("connects and disconnects a plugin account for the dashboard viewer", async () => {
-    const app = authenticatedApi("person@example.com");
-    const otherApp = authenticatedApi("other@example.com");
+    const app = authenticatedApi(appContext, "person@example.com");
+    const otherApp = authenticatedApi(appContext, "other@example.com");
 
     expect(await listConnections(app)).toEqual([
       {
@@ -120,12 +118,16 @@ describe("connections API", () => {
 
     waitUntilCallbacks.length = 0;
     const callbackResponse = await handleOAuthCallback(
+      appContext,
       new Request(
         `https://junior.example.com/api/oauth/callback/eval-oauth?state=${state}&code=eval-oauth-code`,
       ),
       "eval-oauth",
       testWaitUntil,
-      {},
+      {
+        botName: appContext.config.bot.userName,
+        catalog: appContext.catalog,
+      },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
       await callback();
@@ -140,15 +142,15 @@ describe("connections API", () => {
     expect(await listConnections(otherApp)).toEqual([
       expect.objectContaining({ connected: false, provider: "eval-oauth" }),
     ]);
-    const viewer = await resolveViewerUser("person@example.com");
-    expect(await evalOAuthIdentities()).toEqual([
+    const viewer = await resolveViewerUser(appContext, "person@example.com");
+    expect(await evalOAuthIdentities(appContext)).toEqual([
       {
         email: "person@example.com",
         emailVerified: true,
         userId: viewer?.id,
       },
     ]);
-    const storedTokens = await createUserTokenStore().get(
+    const storedTokens = await createUserTokenStore(appContext).get(
       viewer!.id,
       "eval-oauth",
     );
@@ -166,16 +168,16 @@ describe("connections API", () => {
     expect(await listConnections(app)).toEqual([
       expect.objectContaining({ connected: false, provider: "eval-oauth" }),
     ]);
-    expect(await evalOAuthIdentities()).toEqual([]);
+    expect(await evalOAuthIdentities(appContext)).toEqual([]);
   });
 
   it("sends the OAuth callback to the host dashboard base URL", async () => {
-    await createEvalOAuthAccountApp(
+    appContext = await createEvalOAuthAccountApp(
       { id: "eval-account-1", label: "person" },
       "eval-oauth",
       { baseURL: "https://dashboard.example.com", disabled: true },
     );
-    const app = authenticatedApi("person@example.com");
+    const app = authenticatedApi(appContext, "person@example.com");
 
     const startResponse = await app.request(
       "http://localhost/api/connections/eval-oauth",
@@ -195,11 +197,11 @@ describe("connections API", () => {
   });
 
   it("keeps a connection saved under the legacy web Actor id", async () => {
-    const app = authenticatedApi("person@example.com");
-    const viewer = await resolveViewerUser("person@example.com");
+    const app = authenticatedApi(appContext, "person@example.com");
+    const viewer = await resolveViewerUser(appContext, "person@example.com");
     const legacyUserId = legacyWebActorUserId("person@example.com");
     // Read the raw keys: the runtime store moves legacy tokens on read.
-    const rawStore = new StateAdapterTokenStore(getStateAdapter());
+    const rawStore = new StateAdapterTokenStore(appContext, appContext.state);
     await rawStore.set(legacyUserId, "eval-oauth", {
       accessToken: "legacy-access",
       account: { id: "eval-account-1", label: "person" },
@@ -225,7 +227,7 @@ describe("connections API", () => {
       refreshToken: "old-instance-refresh",
       scope: "read",
     });
-    await putMcpStoredOAuthCredentials(legacyUserId, "eval-oauth", {
+    await putMcpStoredOAuthCredentials(appContext, legacyUserId, "eval-oauth", {
       tokens: { access_token: "legacy-mcp-access", token_type: "Bearer" },
     });
 
@@ -239,15 +241,15 @@ describe("connections API", () => {
     ]);
     expect(await rawStore.get(legacyUserId, "eval-oauth")).toBeUndefined();
     expect(
-      await getMcpStoredOAuthCredentials(viewer!.id, "eval-oauth"),
+      await getMcpStoredOAuthCredentials(appContext, viewer!.id, "eval-oauth"),
     ).toBeUndefined();
   });
 
   it("rejects providers without user OAuth", async () => {
-    const response = await authenticatedApi("person@example.com").request(
-      "http://localhost/api/connections/missing",
-      { method: "DELETE" },
-    );
+    const response = await authenticatedApi(
+      appContext,
+      "person@example.com",
+    ).request("http://localhost/api/connections/missing", { method: "DELETE" });
 
     expect(response.status).toBe(404);
   });

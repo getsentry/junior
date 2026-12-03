@@ -1,6 +1,11 @@
 import { Hono } from "hono";
-import { setSpaceArchive } from "@/chat/spaces/conversations";
+import type { AppContext } from "@/app/context-types";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import {
+  setConversationArchive,
+  stopArchivedWork,
+} from "../conversations/archive";
 import type { JuniorApiEnv } from "../route";
 import { archiveSpaceBodySchema } from "../schema/space";
 import { validateRequest } from "../validation";
@@ -11,9 +16,13 @@ import {
   spaceResponse,
 } from "./access";
 
-/** Create the route that archives or restores a Space with its Conversations. */
+/**
+ * Create the route that archives or restores a Space. A Space is its root
+ * Conversation, so this archives or restores the root's tree, as for any root,
+ * and an archive stops the tree's running work.
+ */
 export function createSpaceArchiveRoutes(options: {
-  /** Archive stops the Conversations of the Space through it. */
+  app: AppContext;
   queue: ConversationWorkQueue;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -26,13 +35,38 @@ export function createSpaceArchiveRoutes(options: {
     async (context) => {
       const viewerUserId = context.get("viewer").id;
       const { spaceId } = context.req.valid("param");
-      await requireMemberSpace(viewerUserId, spaceId);
-      await setSpaceArchive({
-        archived: context.req.valid("json").archived,
-        queue: options.queue,
+      const { archived } = context.req.valid("json");
+      const space = await requireMemberSpace(
+        options.app,
+        viewerUserId,
         spaceId,
-      });
-      return await spaceResponse(viewerUserId, spaceId);
+      );
+      const root = await getSpaceRoot(options.app, spaceId);
+      if (archived !== (space.archivedAt !== null)) {
+        // A Space archive applies whatever the root did since the page read
+        // it, so it does not check the root's activity.
+        await setConversationArchive(
+          options.app,
+          archived
+            ? {
+                applyToChildren: true,
+                archived: true,
+                conversationId: root.conversationId,
+              }
+            : {
+                applyToChildren: true,
+                archived: false,
+                conversationId: root.conversationId,
+                userId: viewerUserId,
+              },
+        );
+      }
+      // A retry after a failed stop finds the Space archived, so it stops
+      // what is still running.
+      if (archived) {
+        await stopArchivedWork(options.app, root.conversationId, options.queue);
+      }
+      return await spaceResponse(options.app, viewerUserId, spaceId);
     },
   );
 

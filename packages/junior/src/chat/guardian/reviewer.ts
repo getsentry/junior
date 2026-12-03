@@ -1,5 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
+import { escapeJsonLineBreaks, labelLines } from "@sentry/junior-plugin-api";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import type { completeObject } from "@/chat/core-model";
 import {
@@ -10,7 +12,6 @@ import {
 } from "@/chat/guardian/policy";
 import { ProviderError } from "@/chat/services/provider-error";
 import {
-  ROOT_LINE_BREAK,
   RISK_LEVELS,
   USER_AUTHORIZATION_LEVELS,
   type RootConversation,
@@ -74,9 +75,7 @@ const TRUNCATED_ROOT_NOTICE =
  */
 function rootConversationSection(root: RootConversation, key: string): string {
   const lines = root.messages.flatMap((message) =>
-    message.text
-      .split(ROOT_LINE_BREAK)
-      .map((line) => `${message.author}: ${line}`),
+    labelLines(`${message.author}: `, message.text),
   );
   // The key that this request picks fences the section, not escaping, so
   // the shared tag writer cannot render it.
@@ -97,8 +96,14 @@ function rootConversationSection(root: RootConversation, key: string): string {
  * new key for each call.
  */
 export function guardianPrompt(proposal: ToolActionProposal): string {
-  const { rootConversation, ...action } = proposal;
-  const proposalJson = JSON.stringify(z.json().parse(action), null, 2);
+  // The current Guardian never reads the Watch's creator.
+  const { rootConversation, context: fullContext, ...rest } = proposal;
+  const { watch: _watch, ...context } = fullContext;
+  const action = { context, ...rest };
+  // The proposal holds untrusted text, so no line break stays raw.
+  const proposalJson = escapeJsonLineBreaks(
+    JSON.stringify(z.json().parse(action), null, 2),
+  );
   // Before the size check, so a proposal over the limit also records it.
   setSpanAttributes({ "app.guardian.proposal.chars": proposalJson.length });
   if (proposalJson.length > MAX_PROPOSAL_CHARS) {
@@ -174,12 +179,15 @@ export function guardianDecision(
 }
 
 /** Create the structured Guardian reviewer used for permissioned tool actions. */
-export function createGuardianActionReviewer(options: {
-  modelId: string;
-  completeObject: CompleteObject;
-  /** Install-configured plugin facts about where writes go. */
-  destinationFacts?: readonly GuardianDestinationFact[];
-}): ToolActionReviewer {
+export function createGuardianActionReviewer(
+  app: Pick<AppContext, "stores">,
+  options: {
+    modelId: string;
+    completeObject: CompleteObject;
+    /** Install-configured plugin facts about where writes go. */
+    destinationFacts?: readonly GuardianDestinationFact[];
+  },
+): ToolActionReviewer {
   const system = guardianSystemPrompt(options.destinationFacts);
   return {
     async review(proposal, reviewOptions) {
@@ -189,7 +197,7 @@ export function createGuardianActionReviewer(options: {
         : timeoutSignal;
       const completeReview = async () => {
         try {
-          return await options.completeObject({
+          return await options.completeObject(app, {
             modelId: options.modelId,
             schema: guardianAssessmentSchema,
             system,

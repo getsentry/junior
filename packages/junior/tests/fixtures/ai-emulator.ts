@@ -1,18 +1,21 @@
 // The AI emulator of the model tests: `emulate`'s AI service, in process on a
 // free port. It answers model requests on the real Anthropic Messages wire,
 // so pi-ai's `streamSimple` parses each reply as it does in production. Rules
-// script the replies and inject faults. Vitest loads this module once per
-// test file, so each test file gets its own emulator. Each test starts with
-// no rules and no recorded calls.
+// script the replies and inject faults. Each test worker runs one emulator,
+// which `ai-emulator-server.ts` owns. Each test starts with no rules and no
+// recorded calls.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { streamSimple } from "@earendil-works/pi-ai/compat";
-import { createEmulator } from "emulate";
-import { afterAll, afterEach } from "vitest";
-import { resolveGatewayModel } from "@/chat/pi/client";
+import type { AppContext } from "@/app/context-types";
+import { modelStreamFor } from "@/chat/pi/model-streams";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient, type ModelClient } from "@/core/model/client";
+import { startAiEmulator } from "./ai-emulator-server";
+import { gatewayModelSpans } from "@/turn-steps/model-spans";
+import { engineTracer } from "@/turn-steps/tracer";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
+  | { type: "object"; value: unknown }
   | {
       type: "tool_call";
       name: string;
@@ -26,15 +29,22 @@ type ModelReplyEvent =
  * of `emulate`'s README for every field.
  */
 export type ModelRule = {
-  match?: { stream?: boolean; hasToolResult?: boolean };
+  match?: {
+    model?: string;
+    stream?: boolean;
+    hasToolResult?: boolean;
+    textContains?: string;
+  };
   times?: number;
   reply?: ModelReplyEvent[];
+  finish?: "stop" | "tool_calls" | "length" | "refusal" | "content_filter";
   error?: { status: number; message: string; headers?: Record<string, string> };
   fault?: { kind: "disconnect"; afterChunks: number };
 };
 
 /** One model request that the emulator answered. */
 export type ModelCall = {
+  model: string;
   stream: boolean;
   status: number;
   /** `none`, or the fault that a rule injected. */
@@ -46,15 +56,7 @@ export type ModelCall = {
   }>;
 };
 
-const emulator = await createEmulator({ service: "ai", port: 0 });
-
-afterEach(async () => {
-  await control("/_ai/reset", { method: "POST" });
-});
-
-afterAll(async () => {
-  await emulator.close();
-});
+const emulator = await startAiEmulator();
 
 async function control(path: string, init: RequestInit = {}) {
   const response = await fetch(new URL(path, emulator.url), init);
@@ -66,15 +68,26 @@ async function control(path: string, init: RequestInit = {}) {
   return (await response.json()) as unknown;
 }
 
-/** The production model client, with its requests sent to the emulator. */
-export function emulatedModelClient(): ModelClient {
+/** The model client of `app`, with its requests sent to the emulator. */
+export function emulatedModelClient(
+  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans,
+    tracer: engineTracer,
     apiKey: () => Promise.resolve("test-gateway-key"),
-    resolveModel: (id) => ({
-      ...resolveGatewayModel(id),
-      baseUrl: emulator.url,
-    }),
-    send: streamSimple,
+    resolveModel: (id) => {
+      const model = resolveGatewayModel(id);
+      return {
+        ...model,
+        baseUrl: emulator.url,
+        // The emulator takes no system message after the first message, as
+
+        // main's test model, so pi-ai folds them into the system prompt.
+        compat: { ...model.compat, supportsMidConvoSystemMessages: false },
+      };
+    },
+    send: modelStreamFor(app),
   });
 }
 
@@ -123,6 +136,11 @@ export function modelRateLimited(retryAfterSeconds: number): ModelRule {
       headers: { "retry-after": String(retryAfterSeconds) },
     },
   };
+}
+
+/** Injected fault: the reply `text` hits the output token limit. */
+export function replyCutOff(text: string): ModelRule {
+  return { reply: [{ type: "text", text }], finish: "length" };
 }
 
 /** Injected fault: the stream closes after the first chunk of `text`. */

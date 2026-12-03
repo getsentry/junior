@@ -79,10 +79,11 @@ export function createCallMcpToolTool(mcpToolManager: CallMcpToolManager) {
       }
       return {
         ...(activeTool.annotations
-          ? { annotations: activeTool.annotations }
+          ? { serverHints: activeTool.annotations }
           : undefined),
         description: activeTool.description,
         name: tool_name,
+        ...(activeTool.skipReview ? { skipReview: true } : undefined),
         source: {
           id: activeTool.provider,
           description: `MCP provider ${activeTool.provider}`,

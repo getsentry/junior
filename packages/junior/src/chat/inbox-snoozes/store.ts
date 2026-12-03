@@ -10,7 +10,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias, QueryBuilder } from "drizzle-orm/pg-core";
+import { alias } from "drizzle-orm/pg-core";
 import type { EventMatch } from "@sentry/junior-plugin-api";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { JuniorDatabase } from "@/db/db";
@@ -24,6 +24,7 @@ import {
   juniorInboxItemConversations,
   juniorInboxItems,
 } from "@/db/schema/inbox-items";
+import { subqueries } from "@/db/subqueries";
 
 /** A trigger as Event matching reads it. */
 export interface InboxSnoozeTriggerMatch {
@@ -49,11 +50,9 @@ const linkRoot = alias(juniorConversations, "snooze_link_root");
 const ownerRoot = alias(juniorConversations, "snooze_owner_root");
 const itemLink = alias(juniorInboxItemConversations, "snooze_item_link");
 
-const queries = new QueryBuilder();
-
 /** Subquery: the root Conversation of each Conversation that the item links. */
 function rowRootsOfItem(itemId: SQL | string) {
-  return queries
+  return subqueries
     .select({
       root: sql<string>`coalesce(${linkRoot.rootConversationId}, ${itemLink.conversationId})`,
     })
@@ -77,7 +76,7 @@ export function inboxItemInRow(rootConversationId: string): SQL {
       eq(juniorInboxItems.ownerKind, "conversation"),
       inArray(
         juniorInboxItems.ownerId,
-        queries
+        subqueries
           .select({ id: ownerRoot.conversationId })
           .from(ownerRoot)
           .where(
@@ -125,6 +124,20 @@ export interface InboxSnoozeTriggerInput {
   identifier: string;
   namespace: string;
   outcome: "wake" | "resolve";
+}
+
+/**
+ * A new snooze timer id. It ends with the wake time, so a snooze can say
+ * when it wakes without a read of the timer index.
+ */
+export function snoozeTimerId(wakeAtMs: number): string {
+  return `inbox-snooze:${randomUUID()}:${wakeAtMs}`;
+}
+
+/** The wake time in a snooze timer id. Older ids have none. */
+export function snoozeTimerWakeAtMs(timerId: string): number | undefined {
+  const time = /^inbox-snooze:[^:]+:(\d+)$/.exec(timerId)?.[1];
+  return time === undefined ? undefined : Number(time);
 }
 
 /** The trigger of a snooze timer: its `timer.fired` Event wakes the item. */
@@ -201,7 +214,7 @@ export async function unsnoozeInboxRow(
     userId: string;
   },
 ): Promise<void> {
-  const items = queries
+  const items = subqueries
     .select({ id: juniorInboxItems.id })
     .from(juniorInboxItems)
     .where(
@@ -324,30 +337,52 @@ export async function clearInboxWakeReasons(
     );
 }
 
+/** A snooze that has not woken, as its viewer reads it. */
+export interface ViewerInboxSnooze {
+  createdAt: Date;
+  /** None: it lasts until the item closes. */
+  triggers: InboxSnoozeTriggerInput[];
+}
+
 /**
- * Read this User's snoozes of these items: the items that they snoozed and
- * that have not woken, and why each woken snooze woke. An item whose
- * snooze the User woke, or whose reason they cleared, has no reason. A new
- * snooze clears the last reason, so an item has at most one of either.
+ * Read this User's snoozes of these items: each snooze that has not woken,
+ * with its triggers, and why each woken snooze woke. An item whose snooze
+ * the User woke, or whose reason they cleared, has no reason. A new snooze
+ * clears the last reason, so an item has at most one of either.
  */
 export async function readViewerInboxSnoozes(
   db: Pick<JuniorDatabase, "select">,
   input: { inboxItemIds: readonly string[]; userId: string },
 ): Promise<{
-  snoozed: Set<string>;
+  snoozed: Map<string, ViewerInboxSnooze>;
   wakeReasons: Map<string, InboxSnoozeWakeReason>;
 }> {
-  const snoozed = new Set<string>();
+  const snoozed = new Map<string, ViewerInboxSnooze>();
   const wakeReasons = new Map<string, InboxSnoozeWakeReason>();
   if (input.inboxItemIds.length === 0) return { snoozed, wakeReasons };
-  // One statement: the item lists read this for every page.
+  // One statement: the item lists read this for every page. Only a snooze
+  // that has not woken joins its triggers.
   const rows = await db
     .select({
+      createdAt: juniorInboxSnoozes.createdAt,
       inboxItemId: juniorInboxSnoozes.inboxItemId,
       state: juniorInboxSnoozes.state,
+      trigger: {
+        eventType: juniorInboxSnoozeTriggers.eventType,
+        identifier: juniorInboxSnoozeTriggers.identifier,
+        namespace: juniorInboxSnoozeTriggers.namespace,
+        outcome: juniorInboxSnoozeTriggers.outcome,
+      },
       wakeReason: juniorInboxSnoozes.wakeReason,
     })
     .from(juniorInboxSnoozes)
+    .leftJoin(
+      juniorInboxSnoozeTriggers,
+      and(
+        eq(juniorInboxSnoozeTriggers.snoozeId, juniorInboxSnoozes.id),
+        eq(juniorInboxSnoozes.state, "snoozed"),
+      ),
+    )
     .where(
       and(
         eq(juniorInboxSnoozes.userId, input.userId),
@@ -362,8 +397,14 @@ export async function readViewerInboxSnoozes(
       ),
     );
   for (const row of rows) {
-    if (row.state === "snoozed") snoozed.add(row.inboxItemId);
-    else if (row.wakeReason) wakeReasons.set(row.inboxItemId, row.wakeReason);
+    if (row.state === "snoozed") {
+      const snooze = snoozed.get(row.inboxItemId) ?? {
+        createdAt: row.createdAt,
+        triggers: [],
+      };
+      if (row.trigger) snooze.triggers.push(row.trigger);
+      snoozed.set(row.inboxItemId, snooze);
+    } else if (row.wakeReason) wakeReasons.set(row.inboxItemId, row.wakeReason);
   }
   return { snoozed, wakeReasons };
 }

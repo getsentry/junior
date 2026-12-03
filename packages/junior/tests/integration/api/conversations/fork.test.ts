@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -8,33 +8,30 @@ import {
   conversationDetailReportSchema,
   versionsSchema,
 } from "@/api/schema";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openConversationProjection } from "@/chat/conversations/projection";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeConversationFixture } from "../../../fixtures/conversation";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import {
   juniorAttachments,
   juniorConversations,
   juniorMessageAttachments,
 } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error("Missing test viewer");
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -75,7 +72,7 @@ async function storeAnsweredTurn(
     visibility?: "private" | "public";
   },
 ): Promise<string> {
-  const store = getConversationStore();
+  const store = testApp().stores.conversations;
   if (!(await store.get({ conversationId }))) {
     await store.recordActivity({
       conversationId,
@@ -85,8 +82,8 @@ async function storeAnsweredTurn(
       visibility: args.visibility ?? "private",
     });
   }
-  const events = getConversationEventStore();
-  const lifecycle = getTurnLifecycle();
+  const events = testApp().stores.events;
+  const lifecycle = createTurnLifecycle(testApp());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
   await events.append(conversationId, [
@@ -154,8 +151,6 @@ function visibleEvents(detail: { events: Array<{ data: unknown }> }) {
 }
 
 describe("conversation forks", () => {
-  afterEach(closeConversationFixture);
-
   it("forks a delivered reply once and preserves its old history version", async () => {
     const source = "local:web:fork-source";
     const reply = await storeAnsweredTurn(source, {
@@ -163,8 +158,8 @@ describe("conversation forks", () => {
       answer: "First answer: https://example.com/blue",
       turn: "source",
     });
-    const events = getConversationEventStore();
-    const original = await openConversationProjection({
+    const events = testApp().stores.events;
+    const original = await openConversationProjection(testApp(), {
       conversationId: source,
     });
     // A newer compaction must not leak later knowledge into an earlier fork.
@@ -190,7 +185,8 @@ describe("conversation forks", () => {
         ],
       },
     });
-    await getDb()
+    await testApp()
+      .sql.db()
       .update(juniorConversations)
       .set({ title: "Blue option plan" })
       .where(eq(juniorConversations.conversationId, source));
@@ -211,7 +207,8 @@ describe("conversation forks", () => {
     // The fork gets its own url Attachments for the links of the messages
     // it copies, at the same seqs, for the feed.
     const links = (conversationId: string) =>
-      getDb()
+      testApp()
+        .sql.db()
         .select({
           position: juniorMessageAttachments.position,
           seq: juniorMessageAttachments.seq,
@@ -233,14 +230,15 @@ describe("conversation forks", () => {
     expect(await links(forkId)).toMatchObject([
       { url: "https://example.com/blue" },
     ]);
-    const projection = await openConversationProjection({
+    const projection = await openConversationProjection(testApp(), {
       conversationId: forkId,
     });
     expect(projection.messages.slice(0, original.messages.length)).toEqual(
       original.messages,
     );
     expect(projection.messages).toHaveLength(original.messages.length + 1);
-    const [row] = await getDb()
+    const [row] = await testApp()
+      .sql.db()
       .select()
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, forkId));
@@ -319,8 +317,8 @@ describe("conversation forks", () => {
   });
 
   it("keeps private forks private and rejects inaccessible or unfinished cutoffs without creating roots", async () => {
-    const store = getConversationStore();
-    const events = getConversationEventStore();
+    const store = testApp().stores.conversations;
+    const events = testApp().stores.events;
     const source = "local:web:private-source";
     await store.recordActivity({
       conversationId: source,
@@ -354,10 +352,16 @@ describe("conversation forks", () => {
     );
     expect((await owner.request(url, forkRequest("missing"))).status).toBe(409);
     expect(
-      (await createJuniorApi().request(url, forkRequest("reply"))).status,
+      (
+        await createJuniorApi({ app: testApp() }).request(
+          url,
+          forkRequest("reply"),
+        )
+      ).status,
     ).toBe(401);
     expect(
-      await getDb()
+      await testApp()
+        .sql.db()
         .select()
         .from(juniorConversations)
         .where(eq(juniorConversations.forkedFromConversationId, source)),
@@ -449,14 +453,16 @@ describe("conversation forks", () => {
     const { conversationId } = forkConversationResponseSchema.parse(
       await response.json(),
     );
-    expect(await getConversationStore().get({ conversationId })).toMatchObject({
+    expect(
+      await testApp().stores.conversations.get({ conversationId }),
+    ).toMatchObject({
       visibility: "private",
     });
 
     // The model reads the source history and then one note. The Turn itself
     // keeps the normal system prompt, tools, and model.
     const notes = JSON.stringify(
-      (await getConversationEventStore().loadHistory(conversationId)).find(
+      (await testApp().stores.events.loadHistory(conversationId)).find(
         (event) => event.idempotencyKey === "fork:note",
       ),
     );
@@ -493,7 +499,7 @@ describe("conversation forks", () => {
     expect(await feedToken()).not.toBe(emptyFeedToken);
     expect(await sourceForks()).toEqual([conversationId]);
     expect(
-      (await getConversationEventStore().loadHistory(conversationId)).filter(
+      (await testApp().stores.events.loadHistory(conversationId)).filter(
         (event) => event.idempotencyKey === "fork:quick-question-kept",
       ),
     ).toHaveLength(1);

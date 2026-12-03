@@ -4,7 +4,6 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import type { AgentRun } from "@/chat/agent/types";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
@@ -12,7 +11,6 @@ import {
   juniorConversations,
   juniorIdentities,
 } from "@/db/schema";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getConversationWorkState,
   type InboundMessage,
@@ -32,6 +30,9 @@ import {
   slackParentRun,
   type Harness,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const parentActor = slackSpawnInput.actor;
 
@@ -44,7 +45,7 @@ async function topLevelConversation(args: {
   const teamId = args.teamId ?? "T123";
   const threadTs = args.threadTs ?? "1712345.0001";
   const conversationId = `slack:${args.channelId}:${threadTs}`;
-  await getConversationStore().recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: args.channelId, platform: "slack", teamId },
     nowMs: 1_000,
@@ -82,9 +83,9 @@ function childRun(conversationId: string): AgentRun {
 async function spawnChild(
   harness: Harness,
   idempotencyKey: string,
-  input: Partial<Parameters<typeof startChildAgent>[0]> = {},
+  input: Partial<Parameters<typeof startChildAgent>[1]> = {},
 ) {
-  return await startChildAgent({
+  return await startChildAgent(testApp(), {
     actor: parentActor,
     conversationStore: harness.conversationStore,
     idempotencyKey,
@@ -99,22 +100,29 @@ async function spawnChild(
 async function eventMessages(
   conversationId: string,
 ): Promise<InboundMessage[]> {
-  const work = await getConversationWorkState({ conversationId });
+  const work = await getConversationWorkState({
+    state: testApp().state,
+    conversationId,
+  });
   return work?.messages.filter((message) => message.source === "event") ?? [];
 }
 
 describe("messageAgent", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("gives a busy child more work and lets a child message its parent", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     const { queue, state } = harness;
     const mailbox = async (conversationId: string) =>
-      (await getConversationWorkState({ conversationId }))?.messages ?? [];
+      (
+        await getConversationWorkState({
+          state: testApp().state,
+          conversationId,
+        })
+      )?.messages ?? [];
     try {
       // The child's task still waits, so it is busy.
       const childId = await spawnChild(harness, "message-child", {
@@ -123,7 +131,7 @@ describe("messageAgent", () => {
 
       // Parent to busy child: the message waits for the current work.
       const parentTool = createMessageAgentTool(
-        bindMessageAgent(slackParentRun(), { queue, state })!,
+        bindMessageAgent(testApp(), slackParentRun(), { queue, state })!,
       );
       const sendFromParent = async (to: string, toolCallId: string) =>
         await parentTool.execute!(
@@ -149,7 +157,7 @@ describe("messageAgent", () => {
 
       // Child to parent: the message wakes the parent as the child's Actor.
       const childTool = createMessageAgentTool(
-        bindMessageAgent(childRun(childId), { queue, state })!,
+        bindMessageAgent(testApp(), childRun(childId), { queue, state })!,
       );
       await expect(
         childTool.execute!(
@@ -194,7 +202,7 @@ describe("messageAgent", () => {
       ]);
 
       // The child reads the queued message after its task.
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
       expect(
         harness.runs
@@ -203,14 +211,15 @@ describe("messageAgent", () => {
           .join("\n"),
       ).toContain("Also check the retry path.");
       await expect(
-        createListAgentsTool({ conversationId: slackParentConversationId })
-          .execute!({}, {}),
+        createListAgentsTool(testApp(), {
+          conversationId: slackParentConversationId,
+        }).execute!({}, {}),
       ).resolves.toMatchObject({
         agents: [
           {
             conversation_id: childId,
             name: "researcher",
-            status: "idle",
+            status: "done",
           },
         ],
       });
@@ -221,11 +230,11 @@ describe("messageAgent", () => {
 
   it("runs a grandchild's message on its parent child, also after a stop of the grandchild", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     const { queue, state } = harness;
     try {
       const childId = await spawnChild(harness, "nested-message-child");
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
       harness.onRun(undefined);
       const helperId = await spawnChild(harness, "nested-message-helper", {
@@ -233,14 +242,17 @@ describe("messageAgent", () => {
       });
       queue.takeMessageFor(helperId);
       await createMessageAgentTool(
-        bindMessageAgent(childRun(helperId), { queue, state })!,
+        bindMessageAgent(testApp(), childRun(helperId), {
+          queue,
+          state,
+        })!,
       ).execute!(
         { text: "Halfway there.", to: "parent" },
         { toolCallId: "call-halfway" },
       );
       expect(await eventMessages(childId)).toHaveLength(1);
       // A stop after the send does not drop the message.
-      await stopChildAgent({
+      await stopChildAgent(testApp(), {
         childConversationId: helperId,
         parentConversationId: childId,
         state,
@@ -261,11 +273,11 @@ describe("messageAgent", () => {
 
   it("holds a grandchild message when the tree of its parent is stopped", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     const { queue, state } = harness;
     try {
       const childId = await spawnChild(harness, "stopped-tree-child");
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
       harness.onRun(undefined);
       const helperId = await spawnChild(harness, "stopped-tree-helper", {
@@ -273,18 +285,21 @@ describe("messageAgent", () => {
       });
       queue.takeMessageFor(helperId);
       await createMessageAgentTool(
-        bindMessageAgent(childRun(helperId), { queue, state })!,
+        bindMessageAgent(testApp(), childRun(helperId), {
+          queue,
+          state,
+        })!,
       ).execute!(
         { text: "Late finding.", to: "parent" },
         { toolCallId: "call-late" },
       );
       // The parent stops the whole child tree.
-      await stopChildAgent({
+      await stopChildAgent(testApp(), {
         childConversationId: childId,
         parentConversationId: slackParentConversationId,
         state,
       });
-      const { agents } = (await createListAgentsTool({
+      const { agents } = (await createListAgentsTool(testApp(), {
         conversationId: slackParentConversationId,
       }).execute!({}, {})) as { agents: Record<string, unknown>[] };
       expect(agents).toEqual([expect.objectContaining({ status: "stopped" })]);
@@ -292,9 +307,9 @@ describe("messageAgent", () => {
       // The stop holds the message as a skipped Message, so it starts no
       // work.
       expect(await eventMessages(childId)).toEqual([]);
-      await expect(stoppedConversationMessageTexts(childId)).resolves.toEqual([
-        expect.stringContaining("Late finding."),
-      ]);
+      await expect(
+        stoppedConversationMessageTexts(testApp(), childId),
+      ).resolves.toEqual([expect.stringContaining("Late finding.")]);
       const runCount = harness.runs.length;
       vi.setSystemTime(Date.now() + 60_000);
       await harness.drain(childId);
@@ -305,7 +320,7 @@ describe("messageAgent", () => {
   });
 
   it("lets public agents, and agents in one private channel, message each other", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     const { queue, state } = harness;
     try {
       const publicTarget = await topLevelConversation({
@@ -336,8 +351,13 @@ describe("messageAgent", () => {
       });
       // The person behind the Slack Actor is a participant of one private
       // target. That does not let any other Conversation reach it.
-      const ana = await resolveViewerUserFromSql(getDb(), "ana@example.com");
-      await getDb()
+      const ana = await resolveViewerUserFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "ana@example.com",
+      );
+      await testApp()
+        .sql.db()
         .insert(juniorIdentities)
         .values({
           createdAt: new Date(1),
@@ -353,7 +373,8 @@ describe("messageAgent", () => {
           target: juniorIdentities.id,
           set: { userId: ana!.id },
         });
-      await getDb()
+      await testApp()
+        .sql.db()
         .insert(juniorConversationParticipants)
         .values({
           lastMessageAt: new Date(1),
@@ -365,8 +386,9 @@ describe("messageAgent", () => {
         to: string,
         toolCallId = "call-top-level",
       ) =>
-        await createMessageAgentTool(bindMessageAgent(run, { queue, state })!)
-          .execute!(
+        await createMessageAgentTool(
+          bindMessageAgent(testApp(), run, { queue, state })!,
+        ).execute!(
           { text: "Can you take the deploy check?", to },
           {
             toolCallId,
@@ -462,7 +484,7 @@ describe("messageAgent", () => {
   });
 
   it("finds public root conversations and ones in the same private channel", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     try {
       const publicTarget = await topLevelConversation({
         channelId: "CPUB",
@@ -486,8 +508,13 @@ describe("messageAgent", () => {
         threadTs: "1712345.0002",
         visibility: "private",
       });
-      const ana = await resolveViewerUserFromSql(getDb(), "ana@example.com");
-      await getDb()
+      const ana = await resolveViewerUserFromSql(
+        testApp(),
+        testApp().sql.db(),
+        "ana@example.com",
+      );
+      await testApp()
+        .sql.db()
         .insert(juniorIdentities)
         .values({
           createdAt: new Date(1),
@@ -503,15 +530,17 @@ describe("messageAgent", () => {
           target: juniorIdentities.id,
           set: { userId: ana!.id },
         });
-      await getDb()
+      await testApp()
+        .sql.db()
         .update(juniorConversations)
         .set({ actorIdentityId: "identity:T123:U123" })
         .where(eq(juniorConversations.conversationId, privateMember));
-      await getDb()
+      await testApp()
+        .sql.db()
         .update(juniorConversations)
         .set({ title: "Classifier queue backlog" })
         .where(eq(juniorConversations.conversationId, publicTarget));
-      await storeConversationMetadataFixture(getDb(), {
+      await storeConversationMetadataFixture(testApp().sql.db(), {
         conversationId: publicTarget,
         summary: "Opened the deploy check pull request.",
         throughSeq: 1,
@@ -524,7 +553,7 @@ describe("messageAgent", () => {
         privateMember,
         privateNeighbor,
       ]) {
-        await getConversationStore().recordActivity({
+        await testApp().stores.conversations.recordActivity({
           conversationId,
           nowMs: 1_000,
           source: "slack",
@@ -535,7 +564,7 @@ describe("messageAgent", () => {
         conversationId: string,
         query = "classifier",
       ) => {
-        const result = (await createListAgentsTool({
+        const result = (await createListAgentsTool(testApp(), {
           conversationId,
         }).execute!({ query }, {})) as {
           agents: { conversation_id: string }[];
@@ -560,7 +589,7 @@ describe("messageAgent", () => {
         searchRoots(privateSender, "queue backlog"),
       ).resolves.toEqual([publicTarget]);
       await expect(
-        createListAgentsTool({
+        createListAgentsTool(testApp(), {
           conversationId: privateSender,
         }).execute!({ query: "deploy checks" }, {}),
       ).resolves.toMatchObject({
@@ -573,7 +602,8 @@ describe("messageAgent", () => {
         ],
       });
       // An archived conversation is hidden.
-      await getDb()
+      await testApp()
+        .sql.db()
         .update(juniorConversations)
         .set({ archivedAt: new Date(2) })
         .where(eq(juniorConversations.conversationId, publicTarget));
@@ -587,7 +617,7 @@ describe("messageAgent", () => {
         [slackParentConversationId, otherWorkspace].sort(),
       );
       await expect(
-        createListAgentsTool({
+        createListAgentsTool(testApp(), {
           conversationId: child,
           parentConversationId: slackParentConversationId,
         }).execute!({ query: "classifier" }, {}),

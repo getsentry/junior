@@ -1,0 +1,67 @@
+# App services come from the app context that the composition root builds
+# with `createAppContext`, not from module getters or globals. See
+# `policies/interface-design.md`. Core takes them from engineCtx.
+#
+# `ignores` lists the files that still read a getter today, and
+# `metadata.baseline` gives the number of matches that each file may keep.
+# `ast-grep-ignores:check` fails when a file has more or fewer matches, and
+# `baseline-growth:check` lets the lists only shrink. Pass the context in,
+# then lower or remove the entry.
+id: no-host-globals
+language: TypeScript
+severity: error
+message: "Do not read an app service from a module getter or a global. Take it from the app context that the composition root builds with createAppContext, and pass it in. In core, take it from engineCtx (EngineContext in packages/junior/src/core/engine-context.ts). See policies/interface-design.md."
+files:
+  - packages/junior/src/**/*.ts
+ignores:
+  - packages/junior/src/chat/agent-dispatch/heartbeat.ts
+  - packages/junior/src/chat/plugins/compaction-context.ts
+  - packages/junior/src/chat/plugins/conversation-events.ts
+  - packages/junior/src/chat/plugins/hooks/registry.ts
+  - packages/junior/src/chat/plugins/hooks/reports.ts
+  - packages/junior/src/chat/plugins/hooks/routes.ts
+  - packages/junior/src/chat/plugins/hooks/runner.ts
+  - packages/junior/src/chat/plugins/hooks/tools.ts
+  - packages/junior/src/chat/plugins/parent-agent-fields.ts
+  - packages/junior/src/chat/plugins/purge-conversations.ts
+  - packages/junior/src/chat/plugins/started-task-runner.ts
+  - packages/junior/src/chat/plugins/task-runner.ts
+  - packages/junior/src/chat/plugins/user-pages.ts
+  - packages/junior/src/chat/system-prompt.ts
+  - packages/junior/src/deployment.ts
+  - packages/junior/src/turn-steps/engine-context.ts
+metadata:
+  baseline:
+    packages/junior/src/chat/agent-dispatch/heartbeat.ts: 2
+    packages/junior/src/chat/plugins/compaction-context.ts: 2
+    packages/junior/src/chat/plugins/conversation-events.ts: 2
+    packages/junior/src/chat/plugins/hooks/registry.ts: 1
+    packages/junior/src/chat/plugins/hooks/reports.ts: 3
+    packages/junior/src/chat/plugins/hooks/routes.ts: 2
+    packages/junior/src/chat/plugins/hooks/runner.ts: 2
+    packages/junior/src/chat/plugins/hooks/tools.ts: 3
+    packages/junior/src/chat/plugins/parent-agent-fields.ts: 2
+    packages/junior/src/chat/plugins/purge-conversations.ts: 2
+    packages/junior/src/chat/plugins/started-task-runner.ts: 2
+    packages/junior/src/chat/plugins/task-runner.ts: 3
+    packages/junior/src/chat/plugins/user-pages.ts: 3
+    packages/junior/src/chat/system-prompt.ts: 2
+    packages/junior/src/deployment.ts: 2
+    packages/junior/src/turn-steps/engine-context.ts: 2
+rule:
+  any:
+    - any:
+        - kind: identifier
+        - kind: property_identifier
+        - kind: shorthand_property_identifier_pattern
+      # Getters and globals that give the app context, the config, or a
+      # process store or client: SQL, state and Redis, queues, sandbox,
+      # attachments, Slack.
+      regex: ^(getAppContext|installAppContext|getChatConfig|installChatConfig|botConfig|getSqlExecutor|getDb|getConversationStore|getConversationEventStore|getConversationMessageSearchStore|getTurnLifecycle|getStateAdapter|getConnectedStateContext|getDefaultRedisStateAdapterFor|getQueueProvider|getVercelConversationWorkQueue|getSandboxProvider|getAttachmentStorage|getProductionSlackAdapter|SERVICE_INSTANCE_ID)$
+    - any:
+        - kind: identifier
+        - kind: property_identifier
+        - kind: shorthand_property_identifier_pattern
+      # Functions that only read one of those globals, so they are the same
+      # global under another name.
+      regex: ^(getPlugins|getRegistrations|getEventCatalog|getSlackBotToken|getSlackSigningSecret|getSlackClientId|getSlackClientSecret|getSlackReactionConfig|getRuntimeMetadata)$

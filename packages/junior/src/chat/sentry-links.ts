@@ -1,8 +1,8 @@
 import * as Sentry from "@/chat/sentry";
+import type { AppContext } from "@/app/context-types";
 
-function getSentryOrgSlug(): string | undefined {
-  const slug = process.env["SENTRY_ORG_SLUG"]?.trim();
-  return slug || undefined;
+function getSentryOrgSlug(app: Pick<AppContext, "config">): string | undefined {
+  return app.config.deployment.sentryOrgSlug;
 }
 
 function isSentrySaasDsnHost(host: string): boolean {
@@ -24,17 +24,20 @@ function buildSentryWebBaseUrl(dsn: {
   return `${dsn.protocol}://${dsn.host}${port}${path}`;
 }
 
-function buildSentryOrgPath(args: {
-  path: string;
-  query?: Record<string, string>;
-}): string | undefined {
+function buildSentryOrgPath(
+  app: Pick<AppContext, "config">,
+  args: {
+    path: string;
+    query?: Record<string, string>;
+  },
+): string | undefined {
   const client = Sentry.getClient();
   const dsn = client?.getDsn();
   if (!dsn?.host || !dsn.projectId) {
     return undefined;
   }
 
-  const orgSlug = getSentryOrgSlug();
+  const orgSlug = getSentryOrgSlug(app);
   if (!orgSlug) {
     return undefined;
   }
@@ -57,25 +60,32 @@ function buildSentryOrgPath(args: {
 
 /** Build a Sentry conversation URL only when the runtime has enough Sentry config. */
 export function buildSentryConversationUrl(
+  app: Pick<AppContext, "config">,
   conversationId: string,
 ): string | undefined {
-  return buildSentryOrgPath({
+  return buildSentryOrgPath(app, {
     path: `explore/conversations/${encodeURIComponent(conversationId)}/`,
   });
 }
 
 /** Build a Sentry event URL only when the runtime has enough Sentry config. */
-export function buildSentryEventUrl(eventId: string): string | undefined {
+export function buildSentryEventUrl(
+  app: Pick<AppContext, "config">,
+  eventId: string,
+): string | undefined {
   // Direct /events/{id}/ is not a stable product route; issues search by id is.
-  return buildSentryOrgPath({
+  return buildSentryOrgPath(app, {
     path: "issues/",
     query: { query: eventId },
   });
 }
 
 /** Format a failure reference, linked to the Sentry event when the runtime can build the URL. */
-export function formatSentryEventReference(eventId: string): string {
+export function formatSentryEventReference(
+  app: Pick<AppContext, "config">,
+  eventId: string,
+): string {
   const reference = `event_id=${eventId}`;
-  const url = buildSentryEventUrl(eventId);
+  const url = buildSentryEventUrl(app, eventId);
   return url ? `[${reference}](${url})` : `\`${reference}\``;
 }

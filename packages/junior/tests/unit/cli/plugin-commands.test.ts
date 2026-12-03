@@ -1,15 +1,7 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { loadCliPluginCommands } from "@/cli/plugins";
-import { defineJuniorPlugins, type JuniorPluginSet } from "@/plugins";
-
-const pluginSetRef = vi.hoisted(() => ({
-  current: undefined as JuniorPluginSet | undefined,
-}));
-
-vi.mock("@/plugin-module", () => ({
-  loadAppPluginSet: vi.fn(async () => pluginSetRef.current),
-}));
+import { defineJuniorPlugins } from "@/plugins";
 
 function fakeIo() {
   const stdout: string[] = [];
@@ -40,7 +32,7 @@ function fakeIo() {
 
 describe("plugin CLI commands", () => {
   it("dispatches a Commander-configured plugin subcommand with Junior context", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "echo",
@@ -70,7 +62,7 @@ describe("plugin CLI commands", () => {
         },
       }),
     ]);
-    const dispatcher = await loadCliPluginCommands();
+    const dispatcher = await loadCliPluginCommands(pluginSet);
     const { io, stderr, stdout } = fakeIo();
 
     await expect(
@@ -82,7 +74,7 @@ describe("plugin CLI commands", () => {
   });
 
   it("rejects plugin commands that do not define subcommands", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "empty",
@@ -101,13 +93,13 @@ describe("plugin CLI commands", () => {
       }),
     ]);
 
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "empty" from plugin "empty" must define at least one subcommand',
     );
   });
 
   it("rejects plugin commands that rename their top-level namespace", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "memory",
@@ -129,13 +121,13 @@ describe("plugin CLI commands", () => {
       }),
     ]);
 
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "memory" from plugin "memory" must not rename its top-level command',
     );
   });
 
   it("rejects plugin commands that add top-level aliases", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "memory",
@@ -157,13 +149,13 @@ describe("plugin CLI commands", () => {
       }),
     ]);
 
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "memory" from plugin "memory" must not define top-level aliases',
     );
   });
 
   it("rejects plugin commands that conflict with core commands", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "shadow",
@@ -184,13 +176,13 @@ describe("plugin CLI commands", () => {
       }),
     ]);
 
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "chat" from plugin "shadow" conflicts with a core command',
     );
   });
 
   it("rejects plugin commands with invalid names", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "invalid",
@@ -211,13 +203,13 @@ describe("plugin CLI commands", () => {
       }),
     ]);
 
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "Memory" from plugin "invalid" must be a lowercase command identifier',
     );
   });
 
   it("rejects plugin commands without a configure function", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "broken",
@@ -236,13 +228,13 @@ describe("plugin CLI commands", () => {
       }),
     ]);
 
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "broken" from plugin "broken" must define a configure function',
     );
   });
 
   it("rejects duplicate plugin command names", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const pluginSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "first",
@@ -281,13 +273,13 @@ describe("plugin CLI commands", () => {
       }),
     ]);
 
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "memory" from plugin "second" conflicts with plugin "first"',
     );
   });
 
   it("can load valid plugin commands after configured command validation fails", async () => {
-    pluginSetRef.current = defineJuniorPlugins([
+    const brokenSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "broken",
@@ -305,11 +297,11 @@ describe("plugin CLI commands", () => {
         },
       }),
     ]);
-    await expect(loadCliPluginCommands()).rejects.toThrow(
+    await expect(loadCliPluginCommands(brokenSet)).rejects.toThrow(
       'Plugin CLI command "broken" from plugin "broken" must define at least one subcommand',
     );
 
-    pluginSetRef.current = defineJuniorPlugins([
+    const validSet = defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
           name: "valid",
@@ -333,7 +325,7 @@ describe("plugin CLI commands", () => {
         },
       }),
     ]);
-    const dispatcher = await loadCliPluginCommands();
+    const dispatcher = await loadCliPluginCommands(validSet);
     const { io, stdout } = fakeIo();
 
     await expect(dispatcher.run("valid", ["run"], io)).resolves.toBe(0);

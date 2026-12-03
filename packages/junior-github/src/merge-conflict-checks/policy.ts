@@ -1,58 +1,43 @@
 /**
  * When a merge conflict wakes Junior. A fix is a full agent turn, so only a
- * Junior pull request that people still work on gets one:
- *
- * - A draft gets nothing.
- * - In the first 2 days after the latest activity by a person, Junior fixes
- *   the conflict, at most once a day, and at most 3 times in a row with no
- *   activity by a person between them.
- * - After that, a conflict does nothing, and nobody is told. The next
- *   activity by a person starts the fixes again.
- * - An approved pull request would be ready to merge but for the conflict,
- *   so it gets a fix after the 2 days too, and without the daily wait. The
- *   ready to merge notice needs a clean merge state, so it waits for the
- *   fix. The limit of fixes in a row still holds.
- * - When a day after its fix the head commit is the same, the fix did not
- *   land, and Junior is stuck. Then it asks the person who asked for the
- *   pull request to resume, with an Inbox item, once after each Resume. So
- *   Dismiss ends the asks on the pull request. Resume counts as activity by
- *   a person, and starts a fix at once (`resume.ts`).
- *
- * Each conflict reads the pull request's history from GitHub for the latest
- * activity by a person. Opening the pull request counts as activity,
- * because a person asked for it. Only the fixes that this policy or Resume
- * started count as fixes, so a merge or force push for work that a person
- * asked for does not. The plugin stores them with the time of the latest
- * Resume and of the latest ask. The event key names the head commit, so a
- * check of the same commit, or a webhook and the heartbeat at once, publish
- * one fix. A conflict on a pull request that Junior did not open goes to its
- * Watch as before, except for a draft.
+ * non-draft Junior PR within `ACTIVE_MS` of activity by a person gets one;
+ * past that, a conflict tells nobody. An approved PR skips that wait, since
+ * ready to merge needs a clean merge. A fix that did not land in a day asks
+ * to resume, once per Resume. One head commit publishes one fix.
  */
-import type {
-  EventInput,
-  PluginCodeChanges,
-  PluginConversationInboxItems,
-  PluginLogger,
+import {
+  MAX_CONVERSATION_CHANGES,
+  type EventInput,
+  type PluginCodeChanges,
+  type PluginConversationChanges,
+  type PluginConversationInboxItems,
+  type PluginInboxItemRecord,
+  type PluginLogger,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import pLimit from "p-limit";
 import * as z from "zod";
-import type { LoadGitHubTitleParts } from "../webhooks/title-parts.js";
 import type { GitHubDb } from "../db/database.js";
 import {
   type GitHubConflictFix,
   juniorGitHubPullRequests,
 } from "../db/schema.js";
 import { findGitHubPullRequest } from "../pull-request-outcomes/store.js";
-import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
+import {
+  findGitHubPullRequestConversation,
+  type GitHubPullRequestOpener,
+  listGitHubPullRequestOpeners,
+  recordGitHubPullRequestOpenerId,
+} from "../pull-request-requesters/store.js";
+import {
+  GITHUB_CONFLICT_RESUME,
+  GITHUB_INBOX_SUBJECTS,
+  pullRequestSubject,
+} from "../inbox-subjects.js";
 import { logFailOpenFailure } from "../webhooks/fail-open-log.js";
 import type {
   GitHubMergeConflict,
   GitHubPullRequestRef,
 } from "../webhooks/merge-conflict.js";
-
-// Items that one change closes at once.
-const ITEM_CLOSE_CONCURRENCY = 8;
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -64,9 +49,6 @@ const FIX_INTERVAL_MS = DAY_MS;
 
 /** Fixes in a row, with no activity by a person, before Junior waits. */
 const MAX_FIXES = 3;
-
-/** The choice of the merge conflict item that resumes the fixes. */
-export const GITHUB_CONFLICT_RESUME = "Resume";
 
 const actorSchema = z.object({ __typename: z.string() }).nullable();
 
@@ -91,7 +73,11 @@ const timelineItemSchema = z.union([
     createdAt: z.string(),
   }),
   z.object({
-    __typename: z.literal("HeadRefForcePushedEvent"),
+    __typename: z.enum([
+      "AutomaticBaseChangeSucceededEvent",
+      "BaseRefChangedEvent",
+      "HeadRefForcePushedEvent",
+    ]),
     actor: actorSchema,
     createdAt: z.string(),
   }),
@@ -101,6 +87,9 @@ const historyResponseSchema = z.object({
   data: z.object({
     repository: z.object({
       pullRequest: z.object({
+        baseChanges: z.object({
+          nodes: z.array(timelineItemSchema.nullable()),
+        }),
         createdAt: z.string(),
         discussion: z.object({
           nodes: z.array(timelineItemSchema.nullable()),
@@ -116,14 +105,17 @@ const historyResponseSchema = z.object({
 
 /** What GitHub says about the people on one pull request. */
 interface GitHubConflictHistory {
-  /** The latest push, review, or comment by a person, or the opening. */
+  /** The latest activity by a person, or the opening. */
   activeAtMs: number;
   approved: boolean;
 }
 
 /**
- * Read the history from GitHub's answer. A deleted account has no author,
- * and counts as a person. Activity by a bot is not activity.
+ * Read the history from GitHub's answer. A deleted account counts as a
+ * person, and a bot's activity is not activity. The opening counts, since a
+ * person asked for it. So does a person's base change, such as the merge of
+ * the PR below in a stack: its conflicts come from that merge, not from a
+ * loop of fixes.
  */
 function parseGitHubConflictHistory(response: unknown): GitHubConflictHistory {
   const pullRequest =
@@ -135,6 +127,7 @@ function parseGitHubConflictHistory(response: unknown): GitHubConflictHistory {
   for (const item of [
     ...pullRequest.pushes.nodes,
     ...pullRequest.discussion.nodes,
+    ...pullRequest.baseChanges.nodes,
   ]) {
     if (!item) continue;
     switch (item.__typename) {
@@ -144,6 +137,8 @@ function parseGitHubConflictHistory(response: unknown): GitHubConflictHistory {
           item.commit.committedDate,
         );
         break;
+      case "AutomaticBaseChangeSucceededEvent":
+      case "BaseRefChangedEvent":
       case "HeadRefForcePushedEvent":
         record(item.actor?.__typename === "Bot", item.createdAt);
         break;
@@ -174,6 +169,52 @@ export function withGitHubConflictFix(
   );
 }
 
+/** What people did on the merge conflict items of one pull request. */
+export interface GitHubConflictAsks {
+  /**
+   * The latest ask is open, or a person dismissed it. Junior asks once
+   * after each Resume, so a Dismiss ends the asks.
+   */
+  holds: boolean;
+  /** The latest Resume that started a fix: its item, and when it ran. */
+  resume?: { atMs: number; itemId: string };
+  /**
+   * The latest item closed with a Resume that has saved no fix yet. Core
+   * closes the item before the Resume reads the pull request.
+   */
+  resuming: boolean;
+}
+
+// Longer than a Resume takes: a GitHub read and a publish. After it, a
+// Resume with no fix started none, so the next conflict asks again.
+const RESUMING_MS = 5 * 60_000;
+
+/**
+ * Read the asks from the item history of one pull request, newest first.
+ * A Resume counts only when it started a fix, so one that started none,
+ * such as on a draft, lets the next conflict ask again.
+ */
+export function gitHubConflictAsks(
+  items: PluginInboxItemRecord[],
+  fixes: GitHubConflictFix[],
+  nowMs: number,
+): GitHubConflictAsks {
+  const [latest] = items;
+  const holds = latest?.status === "open" || latest?.status === "dismissed";
+  const resuming =
+    latest?.action === GITHUB_CONFLICT_RESUME &&
+    nowMs - (latest.closedAtMs ?? 0) < RESUMING_MS &&
+    !fixes.some(({ itemId }) => itemId === latest.id);
+  const fix = [...fixes].reverse().find(({ itemId }) => itemId);
+  const resumed = items.some(
+    (item) => item.id === fix?.itemId && item.action === GITHUB_CONFLICT_RESUME,
+  );
+  // The fix starts when the Resume runs, also on a retry of the action.
+  return fix?.itemId && resumed
+    ? { holds, resume: { atMs: fix.atMs, itemId: fix.itemId }, resuming }
+    : { holds, resuming };
+}
+
 /**
  * `retry` publishes a fix that started already again. `ask` adds the Review
  * item for a fix that did not land.
@@ -182,38 +223,31 @@ type GitHubConflictAction = "ask" | "fix" | "retry" | "skip";
 
 /** Decide what a conflict on one open Junior pull request does. */
 function gitHubConflictAction(input: {
-  askedAtMs: number | undefined;
+  asks: GitHubConflictAsks;
   fixes: GitHubConflictFix[];
   headSha: string;
   history: GitHubConflictHistory;
   nowMs: number;
-  resumedAtMs: number | undefined;
 }): GitHubConflictAction {
-  const { askedAtMs, fixes, nowMs, resumedAtMs } = input;
+  const { asks, fixes, nowMs } = input;
   const { approved } = input.history;
+  const resumedAtMs = asks.resume?.atMs ?? 0;
   // A Resume counts as activity by a person.
-  const activeAtMs = Math.max(input.history.activeAtMs, resumedAtMs ?? 0);
+  const activeAtMs = Math.max(input.history.activeAtMs, resumedAtMs);
   // Upkeep follows people: an idle pull request gets no fix and no ask.
   if (nowMs - activeAtMs > ACTIVE_MS && !approved) return "skip";
-  // A Resume that has not saved its fix yet is starting one.
-  const resuming =
-    resumedAtMs === activeAtMs && fixes.every(({ atMs }) => atMs < resumedAtMs);
-  const started = resuming
-    ? resumedAtMs
-    : fixes.find(({ headSha }) => headSha === input.headSha)?.atMs;
-  if (started !== undefined) {
+  const started = fixes.find(({ headSha }) => headSha === input.headSha);
+  if (started) {
     // A fix changes the head commit. So with the same head a day later, the
-    // fix did not land. Ask once after each Resume, so Dismiss ends the
-    // asks.
-    if (nowMs - started >= FIX_INTERVAL_MS) {
-      return askedAtMs !== undefined && askedAtMs > (resumedAtMs ?? 0)
-        ? "skip"
-        : "ask";
+    // fix did not land.
+    if (nowMs - started.atMs >= FIX_INTERVAL_MS) {
+      return asks.holds ? "skip" : "ask";
     }
     // The policy's event key names the head commit, and core delivers each
     // key once, so its event publishes again: a publish that failed gets
-    // another try. A Resume's event has its own key.
-    return resuming || started === resumedAtMs ? "skip" : "retry";
+    // another try. A Resume saves its fix after the publish, and its event
+    // has its own key.
+    return started.itemId === undefined ? "retry" : "skip";
   }
   // The fix that Resume started counts as the first in a row. The next
   // activity by a person starts the count again.
@@ -221,73 +255,38 @@ function gitHubConflictAction(input: {
     return "skip";
   }
   // Only a pull request that is not approved waits a day between fixes.
-  const fixedAtMs = Math.max(
-    resumedAtMs ?? 0,
-    ...fixes.map(({ atMs }) => atMs),
-  );
+  const fixedAtMs = Math.max(resumedAtMs, ...fixes.map(({ atMs }) => atMs));
   return !approved && nowMs - fixedAtMs < FIX_INTERVAL_MS ? "skip" : "fix";
-}
-
-const ITEM_KEY_PREFIX = "merge-conflict:";
-
-/** The dedupe key of the merge conflict item of one pull request. */
-export function gitHubConflictItemKey(ref: GitHubPullRequestRef): string {
-  return `${ITEM_KEY_PREFIX}${ref.repositoryFullName.toLowerCase()}#${ref.number}`;
-}
-
-/** Read the pull request of a merge conflict item's dedupe key. */
-export function parseGitHubConflictItemKey(
-  dedupeKey: string,
-): GitHubPullRequestRef | undefined {
-  const match = /^([^/#\s]+\/[^/#\s]+)#(\d+)$/.exec(
-    dedupeKey.startsWith(ITEM_KEY_PREFIX)
-      ? dedupeKey.slice(ITEM_KEY_PREFIX.length)
-      : "",
-  );
-  return match
-    ? { number: Number(match[2]), repositoryFullName: match[1]! }
-    : undefined;
 }
 
 /** Ask the requester to resume a fix that did not land. */
 async function addUnlandedItem(args: {
   conflict: GitHubMergeConflict;
   db: GitHubDb;
-  loadTitleParts?: LoadGitHubTitleParts | undefined;
+  opener: GitHubPullRequestOpener & { conversationId: string };
+  /** GitHub's id of the pull request, the id of its item. */
+  pullRequestId: string;
   ref: GitHubPullRequestRef;
   inboxItems: PluginConversationInboxItems;
-  title?: string;
 }): Promise<void> {
-  const { conflict, ref, title } = args;
-  const opener = (
-    await listGitHubPullRequestOpeners(args.db, {
-      numbers: [ref.number],
+  const { conflict, opener, ref } = args;
+  if (!opener.pullRequestId) {
+    await recordGitHubPullRequestOpenerId(args.db, {
+      conversationId: opener.conversationId,
+      number: ref.number,
+      pullRequestId: args.pullRequestId,
       repositoryFullName: ref.repositoryFullName,
-    })
-  ).get(ref.number);
-  // Only a pull request that a person asked for has a Conversation.
-  if (!opener?.conversationId) return;
-  const url =
-    conflict.url ??
-    `https://github.com/${ref.repositoryFullName}/pull/${ref.number}`;
-  const titleParts = title
-    ? await args.loadTitleParts?.({
-        repositoryFullName: ref.repositoryFullName,
-        title,
-      })
-    : undefined;
+    });
+  }
   await args.inboxItems.forConversation(opener.conversationId).upsert({
+    // The policy asks once per Resume, so each upsert is a new ask.
+    askedIdentityIds: [opener.identityId],
     assigneeIdentityIds: [opener.identityId],
-    body: `#${ref.number} conflicts with \`${conflict.baseBranch}\`, and the last fix did not land. Resume tries again. Dismiss stops these asks for this pull request.`,
-    choices: [{ label: GITHUB_CONFLICT_RESUME }],
-    dedupeKey: gitHubConflictItemKey(ref),
-    subject: {
-      id: url,
-      title: title ? `${title} (#${ref.number})` : url,
-      ...(titleParts ? { titleParts } : undefined),
-      url,
-    },
-    title: `Merge conflict · #${ref.number}`,
+    body: `#${ref.number} conflicts with \`${conflict.baseBranch}\`, and the last fix did not land. Keep fixing tries again. Dismiss stops these asks for this pull request.`,
+    subject: pullRequestSubject(
+      GITHUB_INBOX_SUBJECTS.mergeConflict,
+      args.pullRequestId,
+    ),
   });
 }
 
@@ -305,13 +304,10 @@ export async function applyGitHubConflictPolicy(args: {
   events: EventInput[];
   /** Read the pull request's `PULL_REQUEST_CONFLICT_HISTORY` from GitHub. */
   loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
-  /** Read the title parts of the item subject. */
-  loadTitleParts?: LoadGitHubTitleParts | undefined;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   now: Date;
   ref: GitHubPullRequestRef;
   inboxItems: PluginConversationInboxItems;
-  title?: string;
 }): Promise<EventInput[]> {
   if (args.draft) return [];
   const change = await findGitHubPullRequest(args.codeChanges, args.ref);
@@ -319,23 +315,43 @@ export async function applyGitHubConflictPolicy(args: {
   const t = juniorGitHubPullRequests;
   const pullRequest = eq(t.pullRequestId, change.providerId);
   const [row] = await args.db
-    .select({
-      askedAt: t.conflictFixAskedAt,
-      fixes: t.conflictFixes,
-      resumedAt: t.conflictFixesResumedAt,
-    })
+    .select({ fixes: t.conflictFixes })
     .from(t)
     .where(pullRequest)
     .limit(1);
+  // A pull request that Junior did not open goes to its Watch as before.
   if (!row) return args.events;
+  const opener = (
+    await listGitHubPullRequestOpeners(args.db, {
+      numbers: [args.ref.number],
+      repositoryFullName: args.ref.repositoryFullName,
+    })
+  ).get(args.ref.number);
+  // Only a pull request that a person asked for has a Conversation. The
+  // opener's row keeps the name from when Junior opened it, so the id finds
+  // the item history after a rename.
+  const conversationId =
+    opener?.conversationId ??
+    (await findGitHubPullRequestConversation(args.db, change.providerId));
+  const items = conversationId
+    ? await args.inboxItems
+        .forConversation(conversationId)
+        .history(
+          pullRequestSubject(
+            GITHUB_INBOX_SUBJECTS.mergeConflict,
+            change.providerId,
+          ),
+        )
+    : [];
   const nowMs = args.now.getTime();
+  const asks = gitHubConflictAsks(items, row.fixes, nowMs);
+  if (asks.resuming) return [];
   const action = gitHubConflictAction({
-    askedAtMs: row.askedAt?.getTime(),
+    asks,
     fixes: row.fixes,
     headSha: args.conflict.headSha,
     history: parseGitHubConflictHistory(await args.loadHistory(args.ref)),
     nowMs,
-    resumedAtMs: row.resumedAt?.getTime(),
   });
   if (action === "skip") return [];
   if (action === "retry") return args.events;
@@ -351,13 +367,15 @@ export async function applyGitHubConflictPolicy(args: {
       .where(pullRequest);
     return args.events;
   }
+  // Ask only in the opener's Conversation, as found by name.
+  if (!opener?.conversationId) return [];
   try {
-    await addUnlandedItem(args);
-    // Save the ask after the item, so a failed item is asked again.
-    await args.db
-      .update(t)
-      .set({ conflictFixAskedAt: args.now })
-      .where(pullRequest);
+    // The item is the ask, so a failed item is asked again.
+    await addUnlandedItem({
+      ...args,
+      opener: { ...opener, conversationId: opener.conversationId },
+      pullRequestId: change.providerId,
+    });
   } catch (error) {
     logFailOpenFailure(args.log, "GitHub merge conflict item failed", error, {
       number: args.ref.number,
@@ -377,6 +395,8 @@ export const GITHUB_CONFLICT_GONE_REASON =
  */
 export async function closeGitHubConflictItem(args: {
   db: GitHubDb;
+  /** GitHub's id of the pull request, the id of its item. */
+  pullRequestId: string;
   reason: string;
   ref: GitHubPullRequestRef;
   inboxItems: PluginConversationInboxItems;
@@ -391,27 +411,29 @@ export async function closeGitHubConflictItem(args: {
   ).get(ref.number);
   if (!opener?.conversationId) return;
   await args.inboxItems.forConversation(opener.conversationId).close({
-    dedupeKey: gitHubConflictItemKey(ref),
+    subject: pullRequestSubject(
+      GITHUB_INBOX_SUBJECTS.mergeConflict,
+      args.pullRequestId,
+    ),
     reason: args.reason,
     status: args.status,
   });
 }
 
 /**
- * Close the merge conflict items of some Junior pull requests, such
- * as ones that GitHub reports as mergeable. An item is optional, so a failed
- * close is logged, and the next check closes it again. When an open item
- * closes, the ask was not dismissed, so a later fix that does not land asks
- * again.
+ * Close the merge conflict items of some Junior pull requests in batches,
+ * such as ones that GitHub reports as mergeable. A failed batch is logged,
+ * and the next check closes its items again. An item that closes was not
+ * dismissed, so a later fix that does not land asks again.
  */
 export async function closeGitHubConflictItems(args: {
   codeChanges: Pick<PluginCodeChanges, "list">;
+  conversationChanges: PluginConversationChanges;
   db: GitHubDb;
   log?: Pick<PluginLogger, "error" | "warn">;
   numbers: number[];
   reason: string;
   repositoryFullName: string;
-  inboxItems: PluginConversationInboxItems;
   status: "done" | "dismissed";
 }): Promise<void> {
   if (args.numbers.length === 0) return;
@@ -425,35 +447,41 @@ export async function closeGitHubConflictItems(args: {
   const pullRequestIds = new Map(
     changes.map((change) => [change.number, change.providerId]),
   );
-  const limit = pLimit(ITEM_CLOSE_CONCURRENCY);
-  const close = async (number: number, conversationId: string) => {
+  const entries = [...openers].flatMap(([number, { conversationId }]) => {
+    const pullRequestId = pullRequestIds.get(number);
+    return conversationId && pullRequestId
+      ? [
+          {
+            close: {
+              reason: args.reason,
+              status: args.status,
+              subject: pullRequestSubject(
+                GITHUB_INBOX_SUBJECTS.mergeConflict,
+                pullRequestId,
+              ),
+            },
+            conversationId,
+          },
+        ]
+      : [];
+  });
+  for (
+    let start = 0;
+    start < entries.length;
+    start += MAX_CONVERSATION_CHANGES
+  ) {
     try {
-      const closed = await args.inboxItems
-        .forConversation(conversationId)
-        .close({
-          dedupeKey: gitHubConflictItemKey({ number, repositoryFullName }),
-          reason: args.reason,
-          status: args.status,
-        });
-      const pullRequestId = pullRequestIds.get(number);
-      if (closed && pullRequestId) {
-        await args.db
-          .update(juniorGitHubPullRequests)
-          .set({ conflictFixAskedAt: null })
-          .where(eq(juniorGitHubPullRequests.pullRequestId, pullRequestId));
-      }
+      // oxlint-disable-next-line no-await-in-loop -- Batches write one at a time.
+      await args.conversationChanges.apply({
+        inboxItems: entries.slice(start, start + MAX_CONVERSATION_CHANGES),
+      });
     } catch (error) {
       logFailOpenFailure(
         args.log,
         "GitHub merge conflict item close failed",
         error,
-        { number, repository: repositoryFullName },
+        { repository: repositoryFullName },
       );
     }
-  };
-  await Promise.all(
-    [...openers].flatMap(([number, { conversationId }]) =>
-      conversationId ? [limit(() => close(number, conversationId))] : [],
-    ),
-  );
+  }
 }

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { ConversationChildAgent } from "@sentry/junior/api/schema";
 
 import { NOW_MS } from "../src/mock-reporting/fixtures";
+import { conversationMenuRow } from "./conversationMenu";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
@@ -43,17 +44,21 @@ async function seedThreads(page: Page) {
         json: {
           agents: [
             row(0, "Close out the dry run", {}),
-            // A Thread that the mock API can open.
+            // A Thread that the mock API can open. A mock Inbox question
+            // asks the viewer in it.
             row(1, "Check refund webhooks", {
               conversationId: "internal:questions-qa",
-              status: "running",
+              status: "working",
               treeState: "working",
             }),
             row(2, "Backfill invoice IDs", { watching: true }),
-            row(3, "Approve the cutover window", { treeState: "needs_you" }),
-            row(4, "Reconcile Stripe balances", { lastResult: "failed" }),
+            row(3, "Approve the cutover window", {}),
+            row(4, "Reconcile Stripe balances", {
+              lastResult: "failed",
+              status: "failed",
+            }),
             row(5, "Migrate tax settings", {
-              status: "running",
+              status: "working",
               treeState: "working",
             }),
             row(6, "Map plan IDs", {}),
@@ -65,7 +70,7 @@ async function seedThreads(page: Page) {
   );
 }
 
-test("a Space's Threads show what each one needs, Done collapsed", async ({
+test("a Space's Threads list in Agents by state, finished ones last", async ({
   dashboard,
   page,
 }) => {
@@ -73,49 +78,41 @@ test("a Space's Threads show what each one needs, Done collapsed", async ({
   await seedThreads(page);
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  const threads = page
-    .getByRole("complementary", { name: "Conversation details" })
-    .getByRole("region", { exact: true, name: "Threads" });
-  const group = (name: string) =>
-    threads.getByRole("region", { exact: true, name });
+  const details = page.getByRole("complementary", {
+    name: "Conversation details",
+  });
+  const work = details.getByRole("region", { exact: true, name: "Agents" });
 
-  // Needs you, then Working, then Waiting, then Done. Each group runs
-  // newest first, and a failed Thread needs the viewer.
-  await expect(threads.getByRole("heading", { level: 4 })).toHaveText([
-    "Needs you · 2",
-    "Working · 2",
-    "Waiting · 1",
-    "Done · 2",
-  ]);
-  await expect(group("Needs you").getByRole("link")).toHaveText([
-    /Approve the cutover window/,
-    /Reconcile Stripe balances/,
-  ]);
-  await expect(group("Working").getByRole("link")).toHaveText([
+  // An open ask and a failure first, then running, then waiting. Each
+  // state keeps the loaded order, newest first. Details show the first
+  // three, and the full list shows the rest and finished Threads.
+  await expect(work.getByRole("link")).toHaveText([
     /Check refund webhooks/,
+    /Reconcile Stripe balances/,
     /Migrate tax settings/,
   ]);
-  await expect(group("Waiting").getByRole("link")).toHaveText([
-    /Backfill invoice IDs/,
-  ]);
-  // Done starts collapsed, and its heading opens it.
-  const done = group("Done");
-  await expect(done.getByRole("link")).toHaveCount(0);
-  await page.mouse.move(0, 0);
   await screenshot(page, "space-threads", {
     lightTheme: true,
     view: "desktop",
   });
-  await done.getByRole("button", { name: "Done · 2" }).click();
-  await expect(done.getByRole("link")).toHaveText([
+  await work.getByRole("button", { name: /^All \d+$/ }).click();
+  await expect(
+    details
+      .getByRole("region", { exact: true, name: "Waiting" })
+      .getByRole("link"),
+  ).toHaveText([/Backfill invoice IDs/]);
+  await expect(
+    details
+      .getByRole("region", { exact: true, name: "Finished" })
+      .getByRole("link"),
+  ).toHaveText([
     /Close out the dry run/,
+    /Approve the cutover window/,
     /Map plan IDs/,
   ]);
 
   // One click opens a Thread.
-  await group("Working")
-    .getByRole("link", { name: /Check refund webhooks/ })
-    .click();
+  await details.getByRole("link", { name: /Check refund webhooks/ }).click();
   await expect(page).toHaveURL(/\/conversations\/internal%3Aquestions-qa$/);
   await expect(
     page.getByRole("heading", { name: "Plan the billing migration" }),
@@ -130,15 +127,13 @@ test("a phone shows a Space's Threads in its details sheet", async ({
   await seedThreads(page);
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await page.getByRole("button", { name: "Conversation details" }).click();
-  const threads = page
+  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await conversationMenuRow(page, "Conversation details").click();
+  const work = page
     .getByRole("dialog", { name: "Conversation details" })
-    .getByRole("region", { exact: true, name: "Threads" });
-  await expect(threads.getByRole("heading", { level: 4 })).toHaveText([
-    "Needs you · 2",
-    "Working · 2",
-    "Waiting · 1",
-    "Done · 2",
-  ]);
+    .getByRole("region", { exact: true, name: "Agents" });
+  await expect(work.getByRole("link").first()).toHaveText(
+    /Check refund webhooks/,
+  );
   await screenshot(page, "space-threads", { lightTheme: true, view: "mobile" });
 });

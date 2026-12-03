@@ -15,12 +15,13 @@ export {
 } from "../chat/child-agents/result-event-type";
 export { webMessageId } from "../chat/conversations/web-message-id";
 export {
-  answeredChoices,
   buttonUserInputField,
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
+  userInputQuestionText,
 } from "../chat/inbox-items/user-input-request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "../chat/inbox-items/request";
 export type {
   UserInputAnswer,
   UserInputField,
@@ -42,16 +43,11 @@ export {
   webPageObjectCard,
 } from "./objects/cards";
 export {
-  attachObjectLinkBodySchema,
-  attachObjectLinkResponseSchema,
   MAX_OBJECT_LINKS,
   objectLinksQuerySchema,
   objectLinksReportSchema,
 } from "./schema/object-link";
-export type {
-  AttachObjectLinkResponse,
-  ObjectLinksReport,
-} from "./schema/object-link";
+export type { ObjectLinksReport } from "./schema/object-link";
 export { dailyConversationActivitySchema } from "./activity";
 export { conversationChildAgentTotalsSchema } from "./schema/child-agent-totals";
 export type { ConversationChildAgentTotals } from "./schema/child-agent-totals";
@@ -141,7 +137,6 @@ export {
 export type {
   ConversationFeed,
   ConversationFeedItem,
-  ConversationFeedViewerAnswer,
 } from "./schema/conversation-feed";
 export {
   archiveConversationBodySchema,
@@ -211,6 +206,7 @@ export {
   conversationSubscriptionResponseSchema,
 } from "./schema/conversation-subscription";
 export type {
+  ConversationInviteBody,
   ConversationInviteResponse,
   ConversationLeaveResponse,
   ConversationSubscriptionBody,
@@ -242,7 +238,6 @@ export type {
   ConversationReportEvent,
   ConversationReportEventData,
   ConversationReportMessageEvent,
-  ConversationReportStatus,
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
   ConversationModelUsage,
@@ -252,6 +247,7 @@ export type {
   ConversationSurface,
   ConversationUsage,
 } from "./schema/conversation";
+export type { ConversationReportStatus } from "./schema/conversation-status";
 export type {
   CancelConversationPendingMessagesBody,
   CancelConversationPendingMessagesResponse,
@@ -275,15 +271,20 @@ export {
   watchParamsSchema,
 } from "./schema/watch";
 export {
+  conversationQuestionSchema,
+  conversationQuestionsQuerySchema,
+  conversationQuestionsReportSchema,
+  CONVERSATION_QUESTIONS_MAX_IDS,
+} from "./schema/conversation-questions";
+export type {
+  ConversationQuestion,
+  ConversationQuestionsReport,
+} from "./schema/conversation-questions";
+export {
   conversationTodoSchema,
   conversationTodosReportSchema,
-  todoStatusBodySchema,
 } from "./schema/todos";
-export type {
-  ConversationTodo,
-  ConversationTodosReport,
-  TodoStatusBody,
-} from "./schema/todos";
+export type { ConversationTodo, ConversationTodosReport } from "./schema/todos";
 export type {
   ConversationWatch,
   ConversationWatchesReport,
@@ -352,13 +353,11 @@ export {
   cacheHealthQuerySchema,
   cacheHealthReportSchema,
   cacheWarmingBreakerListSchema,
-  cacheWarmingSavingsRefillResponseSchema,
   cacheWarmingSavingsReportSchema,
   closeCacheWarmingBreakerResponseSchema,
 } from "./schema/cache-warming";
 export type {
   CacheHealthReport,
-  CacheWarmingSavingsRefill,
   CacheWarmingSavingsReport,
 } from "./schema/cache-warming";
 export {
@@ -383,11 +382,10 @@ export {
   revokePersonalTokenResponseSchema,
 } from "./schema/personal-token";
 export type { PersonalTokenMetadata } from "./schema/personal-token";
-export { leadSchema } from "./schema/lead";
 export {
   archiveSpaceBodySchema,
   createSpaceBodySchema,
-  SPACE_DESCRIPTION_MAX_CHARS,
+  SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
   spaceListQuerySchema,
   spaceListSchema,
@@ -403,12 +401,6 @@ export type {
   SpaceReport,
   SpaceVisibilityReport,
 } from "./schema/space";
-export {
-  addSpaceMemberBodySchema,
-  spaceMemberListSchema,
-  spaceMemberSchema,
-} from "./schema/space-member";
-export type { SpaceMemberListReport } from "./schema/space-member";
 export {
   USER_SEARCH_DEFAULT_LIMIT,
   USER_SEARCH_MAX_LIMIT,
@@ -551,6 +543,7 @@ export type {
   InboxSnoozeSubjectBody,
   InboxSnoozeTrigger,
   InboxSnoozeWake,
+  InboxViewerSnooze,
 } from "./schema/inbox-snooze";
 export { searchQuerySchema, searchReportSchema } from "./schema/search";
 export type {

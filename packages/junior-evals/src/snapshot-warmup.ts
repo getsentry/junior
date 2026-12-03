@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { runSnapshotCreate } from "@/cli/snapshot-create";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import { createAppContext, type AppContext } from "@/app/context";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import {
   getCachedSnapshot,
@@ -26,23 +27,29 @@ const SAVED_SNAPSHOTS_FILE = path.join(
 const MAX_SAVED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Warm one plugin dependency profile and restore the eval catalog afterward.
- * A snapshot that an earlier run built is used again.
+ * Warm one plugin dependency profile with the config of the eval app. A
+ * snapshot that an earlier run built is used again.
  */
 export async function warmSandboxSnapshot(
+  evalContext: AppContext,
   pluginPackages: readonly string[] = [],
 ): Promise<void> {
-  const previousCatalogConfig = pluginCatalogRuntime.setConfig(
-    pluginCatalogConfigFromPluginSet(
-      defineJuniorPlugins([
-        ...pluginPackages,
-        ...evalRuntimePlugins(pluginPackages),
-      ]),
-    ),
-  );
+  const pluginSet = defineJuniorPlugins([
+    ...pluginPackages,
+    ...evalRuntimePlugins(pluginPackages),
+  ]);
+  // Only the catalog changes. The app plugins stay as they are.
+  const context = createAppContext({
+    config: evalContext.config,
+    env: evalContext.env,
+    paths: evalContext.paths,
+    plugins: evalContext.plugins,
+    pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
+    sandboxProvider: createSandboxProvider,
+  });
   try {
     // Every profile has the global runtime dependencies, so it has a hash.
-    const profileHash = profile.hash(SANDBOX_RUNTIME)!;
+    const profileHash = profile.hash(context, SANDBOX_RUNTIME)!;
     const saved: Record<string, CachedSnapshot> = existsSync(
       SAVED_SNAPSHOTS_FILE,
     )
@@ -50,10 +57,10 @@ export async function warmSandboxSnapshot(
       : {};
     const snapshot = saved[profileHash];
     if (snapshot && Date.now() - snapshot.createdAtMs < MAX_SAVED_AGE_MS) {
-      await setCachedSnapshot(snapshot);
+      await setCachedSnapshot(context, snapshot);
     }
-    await runSnapshotCreate();
-    const current = await getCachedSnapshot(profileHash);
+    await runSnapshotCreate(undefined, { pluginSet });
+    const current = await getCachedSnapshot(context, profileHash);
     if (current && current.snapshotId !== snapshot?.snapshotId) {
       mkdirSync(path.dirname(SAVED_SNAPSHOTS_FILE), { recursive: true });
       writeFileSync(
@@ -62,6 +69,6 @@ export async function warmSandboxSnapshot(
       );
     }
   } finally {
-    pluginCatalogRuntime.setConfig(previousCatalogConfig);
+    await context.close();
   }
 }

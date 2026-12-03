@@ -11,8 +11,12 @@ import type {
 import type { PluginCredentialSubject } from "./credentials";
 import type { PluginAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
-import { objectAnnotationSchema } from "./object-annotations";
+import {
+  annotatedObjectSchema,
+  type ObjectSubject,
+} from "./object-annotations";
 import type { WatchResult, SubscribableResource } from "./events";
+import type { PluginCache } from "./cache";
 import type { PluginState } from "./state";
 import * as z from "zod";
 import type { ZodTypeAny } from "zod";
@@ -204,7 +208,7 @@ export type PluginViewerMcpToolResult =
  */
 export interface PluginViewerMcp {
   /**
-   * Call one tool of this plugin's `allowedTools` that the provider marks
+   * Call one tool of this plugin's `viewerTools` that the provider marks
    * read-only, with only the viewer's own stored login. It never asks the
    * viewer to sign in: a viewer without a usable login gets
    * `not_connected`. Provider rejections return an error result. Transport
@@ -292,6 +296,23 @@ export interface AfterToolExecuteHookContext extends PluginContext {
 }
 
 /**
+ * Context for changing one hosted MCP call of this plugin's provider just
+ * before it runs. Action review already decided the call, so add only text
+ * that plugin code writes from host facts, such as a requester footer.
+ */
+export interface BeforeMcpToolHookContext extends PluginContext {
+  /** Dashboard link to this conversation, when the dashboard is enabled. */
+  conversationLink?: { url: string };
+  /** Resolve whose work this Turn does, as in tool registration. */
+  resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
+  tool: {
+    arguments: Record<string, unknown>;
+    /** Provider-local MCP tool name, for example `save_issue`. */
+    name: string;
+  };
+}
+
+/**
  * Context for post-success MCP tool processing.
  *
  * Runs after a hosted MCP tool succeeds on the model-facing path. Use for
@@ -352,7 +373,7 @@ export const pluginToolOutputSchema = z
      * show with the next reply. Omit for silent updates. Read-only tools
      * (`readOnlyHint: true`) must omit it: core rejects the result.
      */
-    objectAnnotations: z.array(objectAnnotationSchema).optional(),
+    objectAnnotations: z.array(annotatedObjectSchema).optional(),
     /**
      * Reply the tool posted for Junior, such as a pull request comment. Core
      * shows it in the transcript as a Junior reply with the plugin's mark,
@@ -382,19 +403,6 @@ export type PluginToolExecute<
     ctx: TContext,
   ): Promise<TOutput> | TOutput;
 }["bivarianceHack"];
-
-/**
- * Tool-declared approval mode.
- *
- * `auto` delegates to core policy, `review` enters Guardian review, and
- * `approve` permits execution without review. Plugin tool helpers normalize
- * omission to `auto`.
- *
- * Core resolves the effective mode immediately before execution.
- */
-export const toolApprovalModeSchema = z.enum(["auto", "review", "approve"]);
-
-export type ToolApprovalMode = z.output<typeof toolApprovalModeSchema>;
 
 /**
  * Reviewer signals describing a tool's side-effect behavior.
@@ -431,21 +439,40 @@ export function missingToolAnnotationKeys(
   );
 }
 
+/** Who can read a target. Core counts an unknown audience as `world`. */
+export type Audience = "internal" | "world";
+
 /**
- * Canonical approval metadata declared by core and plugin tools.
+ * What a plugin may read while Guardian reviews one call: its cache,
+ * provider reads as Junior's own system account, and its code changes.
+ * Reads only.
  */
-export interface ToolApprovalMetadata<TInput = unknown> {
-  /** Optional declared approval mode; the owning tool boundary selects defaults. */
-  approvalMode?: ToolApprovalMode | undefined;
-  annotations?: ToolAnnotations;
+export interface GuardianContext {
+  cache: PluginCache;
+  egress: PluginEgress;
+  /** This plugin's code changes in Junior's records. */
+  codeChanges: Pick<PluginCodeChanges, "list">;
+  /** The Conversations of the work that makes the call. */
+  conversationIds(): Promise<string[]>;
+}
+
+/** What a plugin tells Guardian about one call. */
+export interface GuardianResult {
+  /** What the call touches, such as `getsentry/junior#12`. */
+  target: string;
+  /** Who can read the target. */
+  audience: Audience;
   /**
-   * Describe the reviewed semantic action for the review request.
-   *
-   * Core owns authoritative tool, actor, source, destination, conversation,
-   * credential, and input data. This description adds domain-specific context
-   * only and is never an authorization grant.
+   * `deny` and `ask` always hold, and only the person's yes to the exact
+   * action clears an ask. `allow` clears only Guardian's check that nobody
+   * asked for the call. Every other check still applies.
    */
-  describeProposal?(input: TInput): string;
+  decision?: "allow" | "ask" | "deny";
+  /**
+   * A short, stable label for why, such as `own-pr-text`. The decision
+   * record keeps it. Core writes what people and Guardian read.
+   */
+  reason?: string;
 }
 
 /**
@@ -474,11 +501,29 @@ export interface PluginToolDefinition<
   TOutput = unknown,
   TExecuteOutput = TOutput,
   TContext = ToolRegistrationHookContext,
-> extends ToolApprovalMetadata<TInput> {
+> {
+  annotations?: ToolAnnotations;
+  /**
+   * Only core registrations may set it: `approve` runs the tool with no
+   * Guardian review, for a core tool whose effects stay in the current
+   * Conversation. Every app plugin tool is reviewed (`review-by-default`).
+   */
+  approvalMode?: "approve";
   description: string;
   executionMode?: unknown;
   /** Override the host's default tool exposure. */
   exposure?: ToolExposure | undefined;
+  /**
+   * What one call touches and who can read it, from parsed input and stored
+   * records, never from what tool input or a tool result claims. It must not
+   * write anything. Without it, the target counts as `world`.
+   */
+  guardian?(input: TInput, ctx: GuardianContext): Promise<GuardianResult>;
+  /**
+   * One line about the call for the current Guardian only. The agent Guardian
+   * reads `guardian`. Remove this with the current Guardian.
+   */
+  describeProposal?(input: TInput): string;
   inputSchema: unknown;
   outputSchema?: unknown;
   /**
@@ -607,7 +652,6 @@ function createZodTool<
   }
   return {
     ...tool,
-    approvalMode: tool.approvalMode ?? "auto",
     inputSchema: modelInputSchema,
     outputSchema: modelOutputSchema,
     prepareArguments(args) {
@@ -745,7 +789,8 @@ export interface PluginEventToolContext {
     /**
      * Event types, from `events`, that this Watch delivers quietly: core
      * saves each one as a Conversation note and starts no Turn. Use it for
-     * outcomes that a later Turn must know but that need no action.
+     * outcomes that a later Turn must know but that need no action. A child
+     * agent's Watch starts a Turn for them, so its parent hears.
      */
     quietEvents?: string[];
   }): Promise<WatchResult>;
@@ -769,11 +814,8 @@ export interface PluginConversationMatch {
   conversationId: string;
   /** Root of a child agent. Missing for a root Conversation. */
   rootConversationId?: string;
-  /**
-   * What its agent does now. pending: waiting to run. running or paused:
-   * working. idle: waits for a message. A failed Turn shows as idle.
-   */
-  status: "pending" | "running" | "paused" | "idle";
+  /** Its Conversation status. See `design/conversation-status.md`. */
+  status: "working" | "needs_input" | "failed" | "stopped" | "idle" | "done";
   /** Conversation summary, when it has one. */
   summary?: string;
   title?: string;
@@ -783,16 +825,18 @@ export interface PluginConversationMatch {
 
 export interface PluginConversationToolContext {
   /**
-   * Find other Conversations that have an Annotation with `annotation`, or a
-   * nested key that continues with `#`. A root does not match for the
-   * Annotation of its child agent. Core applies the Conversation access
-   * rules, and leaves out archived Conversations and the current tree.
-   * Working Conversations (pending, running, paused) first, then newest
-   * activity.
+   * Find other Conversations that have an Annotation of one object of this
+   * plugin, by its subject, so a renamed object still matches. A root does
+   * not match for the Annotation of its child agent. Core applies the
+   * Conversation access rules, and leaves out archived Conversations and
+   * the current tree. Working Conversations (pending, running, paused)
+   * first, then newest activity.
    */
   search(input: {
-    annotation: string;
     limit?: number;
+    subject: ObjectSubject;
+    /** The object's link, to also match a card saved without its subject. */
+    url?: string;
   }): Promise<PluginConversationMatch[]>;
 }
 

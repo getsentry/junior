@@ -1,3 +1,5 @@
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { type AppContext } from "@/app/context";
 import {
   createAgentRunner,
   type AgentRunner,
@@ -32,17 +34,28 @@ function assistantMessage(text: string): AssistantMessage {
  * vi.mock of that module is honored regardless of import order, while tests
  * without the mock exercise the real executor.
  */
-export const realAgentRunner: AgentRunner = {
-  run: async (run) => {
-    const { executeAgentRun } = await import("@/chat/agent");
-    return await executeAgentRun(run);
-  },
-};
+export function realAgentRunner(app: AppContext): AgentRunner {
+  return {
+    run: async (run) => {
+      const { executeAgentRun } = await import("@/chat/agent");
+      return await executeAgentRun(app, run);
+    },
+  };
+}
 
 /** Create native Turn execution with a test AgentRunner. */
-export function createTestTurnExecution(agentRunner: AgentRunner): ExecuteTurn {
+export function createTestTurnExecution(
+  app: AppContext,
+  agentRunner: AgentRunner,
+): ExecuteTurn {
   return async (run, saveResult) =>
-    await executeTurn(agentRunner, run, saveResult);
+    await executeTurn(
+      app,
+      agentRunner,
+      run,
+      saveResult,
+      createTurnLifecycle(app),
+    );
 }
 
 /** The agent tool binders that the production runner gets. */
@@ -56,21 +69,26 @@ type AgentToolBinders = Pick<
  * no Turn gets agent tools.
  */
 export function createModelAgentRunner(
+  app: AppContext,
   streamFn: AgentRequestStreamFn,
   binders?: AgentToolBinders,
 ): AgentRunner {
-  return createModelAgentRunnerForRun(() => streamFn, binders);
+  return createModelAgentRunnerForRun(app, () => streamFn, binders);
 }
 
 /** Run the real agent while choosing a fixed model stream for each run. */
 export function createModelAgentRunnerForRun(
+  appContext: AppContext,
   streamForRun: (run: AgentRun) => AgentRequestStreamFn,
   binders?: AgentToolBinders,
 ): AgentRunner {
-  return createAgentRunner(async (run) => {
-    const { executeAgentRun } = await import("@/chat/agent");
-    return await executeAgentRun(run, streamForRun(run));
-  }, binders);
+  return createAgentRunner(
+    async (app, run) => {
+      const { executeAgentRun } = await import("@/chat/agent");
+      return await executeAgentRun(app, run, streamForRun(run));
+    },
+    { app: appContext, ...binders },
+  );
 }
 
 /**

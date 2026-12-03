@@ -1,8 +1,5 @@
-import { getSlackBotToken } from "@/chat/config";
 import { getSlackClient } from "@/chat/slack/client";
-
-// The team of a bot token never changes, so each token is looked up once.
-const teamIdsByToken = new Map<string, Promise<string>>();
+import type { AppContext } from "@/app/context-types";
 
 /**
  * Resolve the single-bot Slack team id for event-automation indexing, Event
@@ -13,13 +10,17 @@ const teamIdsByToken = new Map<string, Promise<string>>();
  * not gated on Slack. Without a Slack bot, only a listed Event author is
  * trusted.
  */
-export async function resolveBotSlackTeamId(): Promise<string | undefined> {
+export async function resolveBotSlackTeamId(
+  app: Pick<AppContext, "config" | "slackBotTeamIds">,
+): Promise<string | undefined> {
   // Event automations and Event people need a Slack team key.
-  const token = getSlackBotToken();
+  const token = app.config.slack.botToken;
   if (!token) return undefined;
+  // The team of a bot token never changes, so each token is looked up once.
+  const teamIdsByToken = app.slackBotTeamIds;
   let pending = teamIdsByToken.get(token);
   if (!pending) {
-    pending = getSlackClient()
+    pending = getSlackClient(app)
       .auth.test()
       .then((result) => {
         const teamId = result.team_id?.trim();

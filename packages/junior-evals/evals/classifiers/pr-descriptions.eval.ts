@@ -1,6 +1,11 @@
+import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { readFileSync } from "node:fs";
 import { describeEval } from "vitest-evals";
-import { pullRequestDescriptionCheckEvals } from "../../src/pr-description-check-harness";
+import { createPullRequestDescriptionCheckEvals } from "../../src/pr-description-check-harness";
+
+const testApp = useAppContext();
+const pullRequestDescriptionCheckEvals =
+  createPullRequestDescriptionCheckEvals(testApp);
 
 // Drafts and finals of getsentry/junior PRs. A draft is the first body the
 // agent wrote. A final is the body after review, without the footer.
@@ -102,6 +107,15 @@ describeEval(
       await run({
         body: `${TEST_TOOL_BODY}\n\nI ran the full suite with the flag on: 14 tests in \`tests/sentry/api\` fail and are fixed here, and \`pytest tests/ --strict-isolation\` now passes.`,
         reject: [CHECKS],
+      });
+    });
+
+    it("when a CI speedup body states before and after timings, it accepts it", async ({
+      run,
+    }) => {
+      await run({
+        body: "`Build` no longer waits for the unit test jobs, because it uses nothing they produce. Every `Verify` job waits for `Build`, so the required checks finish sooner. A failing test still blocks the nightly publish and the release.\n\n## Timings\n\nMedians over 5 attempts per side (baseline run 1001, this change run 1002):\n\n| Metric | Before → after | Change |\n|---|---|---|\n| Wall time to last required check | 342s → 256s | −86s (−25%) |\n| Runner minutes per run | 12.4 → 12.0 | −0.4 |",
+        reject: false,
       });
     });
 

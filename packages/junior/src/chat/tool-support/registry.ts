@@ -12,18 +12,20 @@
  * MCP tools, the `codemode` declarations and the `searchTools` sources are
  * also built by each run, outside `createTools`.
  */
+import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
+import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
 import { runAutomationNowToolDefinition } from "@/chat/automations/tools/run-now";
 import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
 import {
   promptModeTurnTools,
   type TurnBehavior,
 } from "@/chat/conversations/kind-behavior";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
@@ -56,7 +58,7 @@ import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readConversationEventToolDefinition } from "@/chat/tools/read-conversation-event";
 import { updateInboxItemToolDefinition } from "@/chat/inbox-items/tools/update";
-import { addInboxItemToolDefinition } from "@/chat/inbox-items/tools/add";
+import { askUserQuestionToolDefinition } from "@/chat/inbox-items/tools/ask-user-question";
 import { archiveAgentToolDefinition } from "@/chat/tools/runtime/archive-agent";
 import { messageAgentToolDefinition } from "@/chat/tools/runtime/message-agent";
 import { noReplyToolDefinition } from "@/chat/tools/runtime/no-reply";
@@ -70,7 +72,6 @@ import { bashToolDefinition } from "@/chat/tools/sandbox/bash";
 import { editFileToolDefinition } from "@/chat/tools/sandbox/edit-file";
 import { readFileToolDefinition } from "@/chat/tools/sandbox/read-file";
 import { writeFileToolDefinition } from "@/chat/tools/sandbox/write-file";
-import { searchConversationsToolDefinition } from "@/chat/tools/search-conversations";
 import { searchConversationEventsToolDefinition } from "@/chat/tools/search-conversation-events";
 import { searchEventTypesToolDefinition } from "@/chat/tools/search-event-types";
 import { stopWatchingResourcesToolDefinition } from "@/chat/tools/stop-watches";
@@ -97,8 +98,15 @@ export interface ToolDefinitionsKey {
   mode: PromptMode;
 }
 
-/** What the registry gates read: the platform and the listed Turn tools. */
+/**
+ * What the registry gates and definitions read: the app, the platform, and
+ * the listed Turn tools.
+ */
 export interface ToolRegistryScope {
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   platform: Platform;
   listedTools: TurnBehavior["tools"];
 }
@@ -128,7 +136,8 @@ function always(definition: StaticZodToolDefinition): StaticToolEntry {
 }
 
 const slackOnly = ({ platform }: ToolRegistryScope) => platform === "slack";
-const hasEvents = () => hasEventCatalogEntries(getEventCatalog());
+const hasEvents = ({ app }: ToolRegistryScope) =>
+  hasEventCatalogEntries(buildEventCatalog(app));
 const hasChildAgents = ({ listedTools }: ToolRegistryScope) =>
   listedTools.agents === "children" ||
   listedTools.agents === "children_and_parent";
@@ -139,8 +148,8 @@ function workspaceWriteTool(
   definition: (providers: [string, ...string[]]) => StaticZodToolDefinition,
 ): StaticToolEntry {
   return {
-    when: () => workspaceProviderNames() !== undefined,
-    definition: () => definition(workspaceProviderNames()!),
+    when: ({ app }) => workspaceProviderNames(app) !== undefined,
+    definition: ({ app }) => definition(workspaceProviderNames(app)!),
   };
 }
 
@@ -162,11 +171,12 @@ const CORE_TOOLS = {
   watchTimer: always(watchTimerToolDefinition),
   searchEventTypes: {
     when: hasEvents,
-    definition: () => searchEventTypesToolDefinition(getEventCatalog()),
+    definition: ({ app }) =>
+      searchEventTypesToolDefinition(buildEventCatalog(app)),
   },
   watchEvents: {
     when: hasEvents,
-    definition: () => watchEventsToolDefinition(getEventCatalog()),
+    definition: ({ app }) => watchEventsToolDefinition(buildEventCatalog(app)),
   },
   listWatches: always(listWatchesToolDefinition),
   stopWatchingResources: always(stopWatchingResourcesToolDefinition),
@@ -175,18 +185,19 @@ const CORE_TOOLS = {
   updateAutomation: RUN_BUILT,
   deleteAutomation: always(deleteAutomationToolDefinition),
   runAutomationNow: always(runAutomationNowToolDefinition),
+  listAutomationRuns: always(listAutomationRunsToolDefinition),
   createWorkspace: workspaceWriteTool(createWorkspaceToolDefinition),
   updateWorkspace: workspaceWriteTool(updateWorkspaceToolDefinition),
   deleteWorkspace: workspaceWriteTool(() => deleteWorkspaceToolDefinition),
   listWorkspaces: always(listWorkspacesToolDefinition),
   switchWorkspace: always(switchWorkspaceToolDefinition),
   runOperatorSql: {
-    when: () => isExperimentalFeatureEnabled("operator-tools"),
+    when: ({ app }) => isExperimentalFeatureEnabled(app, "operator-tools"),
     definition: () => runOperatorSqlToolDefinition,
   },
   updateUserCustomization: {
-    when: ({ listedTools }) =>
-      isExperimentalFeatureEnabled("user-customization") &&
+    when: ({ app, listedTools }) =>
+      isExperimentalFeatureEnabled(app, "user-customization") &&
       listedTools.userCustomization,
     definition: () => updateUserCustomizationToolDefinition,
   },
@@ -205,15 +216,6 @@ const CORE_TOOLS = {
   },
   searchConversationEvents: always(searchConversationEventsToolDefinition),
   readConversationEvent: always(readConversationEventToolDefinition),
-  // Only a Turn whose `only` list names it lists it, such as a Lead's.
-  searchConversations: {
-    when: ({ listedTools }) =>
-      listedTools.only?.includes("searchConversations") === true,
-    definition: ({ platform }) =>
-      searchConversationsToolDefinition(
-        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
-      ),
-  },
   createPreview: RUN_BUILT,
   viewImage: RUN_BUILT,
   imageGenerate: RUN_BUILT,
@@ -234,7 +236,13 @@ const CORE_TOOLS = {
     when: hasChildAgents,
     definition: () => archiveAgentToolDefinition,
   },
-  listAgents: { definition: listAgentsToolDefinition },
+  listAgents: {
+    definition: ({ app, platform }) =>
+      listAgentsToolDefinition(
+        app,
+        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
+      ),
+  },
   messageAgent: always(messageAgentToolDefinition),
   [REPLY_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.reply,
@@ -281,7 +289,8 @@ const CORE_TOOLS = {
   },
   userLookup: {
     when: slackOnly,
-    definition: () => userLookupToolDefinition(userLookupIdentityProviders()),
+    definition: ({ app }) =>
+      userLookupToolDefinition(userLookupIdentityProviders(app)),
   },
   slackListCreate: {
     when: slackOnly,
@@ -306,7 +315,7 @@ const CORE_TOOLS = {
     definition: () => slackChannelListMessagesToolDefinition,
   },
   addReaction: RUN_BUILT,
-  addInboxItem: always(addInboxItemToolDefinition),
+  askUserQuestion: always(askUserQuestionToolDefinition),
   searchInboxItems: always(searchInboxItemsToolDefinition),
   updateInboxItem: always(updateInboxItemToolDefinition),
 } satisfies Record<string, StaticToolEntry | RunBuiltToolEntry>;
@@ -389,8 +398,15 @@ function modelFacing(definition: StaticZodToolDefinition) {
  * and Prompt mode, with no run context: core and plugin tools, keyed by tool
  * name, in provider order. Run-built tools are not in it.
  */
-export function staticToolDefinitions(key: ToolDefinitionsKey): ToolRegistry {
+export function staticToolDefinitions(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  key: ToolDefinitionsKey,
+): ToolRegistry {
   const scope = {
+    app,
     platform: key.platform,
     listedTools: promptModeTurnTools(key.mode),
   };
@@ -405,5 +421,5 @@ export function staticToolDefinitions(key: ToolDefinitionsKey): ToolRegistry {
   }
   return scope.listedTools.only
     ? core
-    : { ...core, ...getStaticPluginToolDefinitions() };
+    : { ...core, ...getStaticPluginToolDefinitions(app) };
 }

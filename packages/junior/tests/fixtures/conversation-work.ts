@@ -1,4 +1,5 @@
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { type AppContext } from "@/app/context";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { slackEventsApiEnvelope } from "./slack/factories/events";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Lock, StateAdapter } from "chat";
@@ -16,11 +17,13 @@ import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
 import { executeAgentRun } from "@/chat/agent";
-import { getConversationStore } from "@/chat/db";
 import type { AgentRun } from "@/chat/agent/types";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
-import { getStateAdapter } from "@/chat/state/adapter";
+import {
+  getTurnRequestDeadline,
+  runWithNewTurnRequestDeadline,
+  runWithTurnRequestDeadline,
+} from "@/chat/runtime/request-deadline";
 import type {
   ConversationQueueMessage,
   ConversationQueueSendOptions,
@@ -473,16 +476,18 @@ export type ConversationWorkSlackHarness = {
  * Pass `services` only to fake a model boundary that the work does not own.
  */
 export async function createConversationWorkHarness(
+  app: AppContext,
   agentRunner: AgentRunner,
   options: { services?: JuniorRuntimeServiceOverrides } = {},
 ) {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const queue = createConversationWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
-  const conversationStore = getConversationStore();
+  const conversationStore = app.stores.conversations;
   let killNextRun: ((run: AgentRun) => Promise<void>) | undefined;
   const work = createConversationWork({
+    app: app,
     agentRunner: {
       run: async (run) => {
         const kill = killNextRun;
@@ -496,25 +501,45 @@ export async function createConversationWorkHarness(
     conversationStore,
     getSlackAdapter: () => adapter,
     queue,
-    sendPluginTask: sendVercelPluginTask,
+    sendPluginTask: createVercelPluginTaskSender(app),
     ...(options.services ? { services: options.services } : undefined),
-    state,
   });
   const process = async (
     message: ConversationQueueMessage,
     processOptions: { softYieldAfterMs?: number } = {},
   ) =>
-    await processConversationQueueMessage(message, {
+    await processConversationQueueMessage(app, message, {
       beforeWorkStops: work.beforeWorkStops,
       conversationStore,
       queue,
       run: work.run,
-      state,
       ...processOptions,
     });
   return {
     adapter,
     process,
+    /**
+     * Injected fault: run one wake in a host request that has only
+     * `remainingMs` left, as when the worker ran other work first. Returns
+     * the worker result and when the host stops that request.
+     */
+    processNearRequestDeadline: async (
+      message: ConversationQueueMessage,
+      remainingMs: number,
+    ) => {
+      const budgetMs = runWithNewTurnRequestDeadline(app, () => {
+        const request = getTurnRequestDeadline()!;
+        return request.deadlineAtMs - request.startedAtMs;
+      });
+      return await runWithNewTurnRequestDeadline(
+        app,
+        async () => ({
+          requestDeadlineAtMs: getTurnRequestDeadline()!.deadlineAtMs,
+          result: await process(message),
+        }),
+        Date.now() - budgetMs + remainingMs,
+      );
+    },
     /**
      * Injected fault: kill the worker process while the agent runs, as a
      * function timeout, OOM, or deploy does. The worker keeps its lease, runs
@@ -533,7 +558,8 @@ export async function createConversationWorkHarness(
       const killed = new Promise<void>((resolve) => {
         killNextRun = async (run) => {
           if (killOptions.afterInputSaved) {
-            await saveTurnCheckpoint({
+            await saveTurnCheckpoint(app, {
+              actor: run.actor,
               conversationId: run.conversationId,
               messages: [
                 {
@@ -544,6 +570,7 @@ export async function createConversationWorkHarness(
               ],
               mode: "running",
               sliceId: 1,
+              source: run.source!,
               turnId: run.turnId,
             });
           }
@@ -572,24 +599,27 @@ export async function createConversationWorkHarness(
  * `killWorker` to recover the dead worker's work.
  */
 export async function runHeartbeatAfterLeasesExpire(
+  app: AppContext,
   queue: ConversationWorkQueue,
 ): Promise<void> {
   vi.setSystemTime(Date.now() + CONVERSATION_WORK_LEASE_TTL_MS + 1);
-  await runTestHeartbeat(queue, Date.now());
+  await runTestHeartbeat(app, queue, Date.now());
 }
 
 /** Run the production heartbeat with every allowed domain and one queue. */
 export async function runTestHeartbeat(
+  app: AppContext,
   queue: ConversationWorkQueue,
   nowMs: number,
 ): Promise<void> {
   await runHeartbeat({
-    sendPluginTask: sendVercelPluginTask,
+    app: app,
+    sendPluginTask: createVercelPluginTaskSender(app),
     conversationWorkQueue: queue,
-    dispatchForIdentity: createIdentityDispatcher({
+    dispatchForIdentity: createIdentityDispatcher(app, {
       conversationWorkQueue: () => queue,
     }),
-    events: createEventAppPublisher({
+    events: createEventAppPublisher(app, {
       conversationWork: () => ({ queue }),
     }),
     nowMs,
@@ -602,6 +632,7 @@ export async function runTestHeartbeat(
  * HTTP at the adapter boundary.
  */
 export async function createConversationWorkSlackHarness(
+  app: AppContext,
   options: {
     agentRunner?: AgentRunner;
     modelStream?: AgentRequestStreamFn;
@@ -609,9 +640,9 @@ export async function createConversationWorkSlackHarness(
 ): Promise<ConversationWorkSlackHarness> {
   const modelStream = options.modelStream ?? streamReplies("Deploy checked.");
   const agentRunner: AgentRunner = options.agentRunner ?? {
-    run: async (request) => await executeAgentRun(request, modelStream),
+    run: async (request) => await executeAgentRun(app, request, modelStream),
   };
-  const work = await createConversationWorkHarness(agentRunner, {
+  const work = await createConversationWorkHarness(app, agentRunner, {
     services: {
       agentRunner,
       subscribedReplyPolicy: {
@@ -628,6 +659,7 @@ export async function createConversationWorkSlackHarness(
   const wakes = work.queue;
 
   const services = {
+    app: app,
     getSlackAdapter: () => adapter,
     queue: wakes,
     runtime: work.runtime,
@@ -647,7 +679,11 @@ export async function createConversationWorkSlackHarness(
       const process = async () => await work.process(wakes.takeMessage());
       return requestStartedAtMs === undefined
         ? await process()
-        : await runWithTurnRequestDeadline(process, requestStartedAtMs);
+        : await runWithTurnRequestDeadline(
+            services.app,
+            process,
+            requestStartedAtMs,
+          );
     },
     drain: async () => {
       for (let i = 0; i < 12 && wakes.hasQueuedMessages(); i += 1) {

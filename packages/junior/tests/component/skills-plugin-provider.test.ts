@@ -1,9 +1,9 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const originalSkillDirs = process.env["SKILL_DIRS"];
+import { describe, expect, it } from "vitest";
+import { discoverSkills } from "@/chat/skills";
+import { createTestAppContext } from "../fixtures/app-context";
 
 async function writeSkill(
   rootDir: string,
@@ -26,17 +26,6 @@ async function writeSkill(
   );
 }
 
-afterEach(() => {
-  if (originalSkillDirs === undefined) {
-    delete process.env["SKILL_DIRS"];
-  } else {
-    process.env["SKILL_DIRS"] = originalSkillDirs;
-  }
-  vi.resetModules();
-  vi.doUnmock("@/chat/discovery");
-  vi.doUnmock("@/chat/plugins/package-discovery");
-});
-
 describe("discoverSkills plugin ownership", () => {
   it("attaches pluginProvider only to plugin-owned skills", async () => {
     const tempRoot = await fs.mkdtemp(
@@ -57,28 +46,16 @@ describe("discoverSkills plugin ownership", () => {
     await writeSkill(path.join(pluginRoot, "skills"), "triage", "triage");
     await writeSkill(localSkillsRoot, "notes", "notes");
 
-    process.env["SKILL_DIRS"] = localSkillsRoot;
-
-    vi.doMock("@/chat/discovery", () => ({
-      pluginRoots: () => [pluginsRoot],
-      skillRoots: () => [],
-    }));
-    vi.doMock("@/chat/plugins/package-discovery", () => ({
-      discoverInstalledPluginPackageContent: () => ({
-        packageNames: [],
-        packages: [],
-        manifestRoots: [],
-        skillRoots: [],
-        tracingIncludes: [],
-      }),
-    }));
-
     try {
-      const { discoverSkills, resetSkillDiscoveryCache } =
-        await import("@/chat/skills");
-      resetSkillDiscoveryCache();
+      const app = createTestAppContext({
+        paths: {
+          cwd: tempRoot,
+          skillRoots: [localSkillsRoot],
+          pluginRoots: [pluginsRoot],
+        },
+      });
 
-      const skills = await discoverSkills();
+      const skills = await discoverSkills(app);
       expect(skills.find((skill) => skill.name === "triage")).toMatchObject({
         name: "triage",
         pluginProvider: "demo",

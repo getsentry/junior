@@ -1,14 +1,11 @@
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { type AppContext } from "@/app/context";
 import * as acp from "@agentclientprotocol/sdk";
 import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-client";
 import type { StateAdapter } from "chat";
 import type { Hono } from "hono";
 import { vi } from "vitest";
 import { completeAcpAuthorization } from "@/api/acp/auth";
-import { createConversationWork } from "@/chat/app/conversation-work";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import type { ConversationWebHarness } from "./conversation";
-import { createSlackAdapterFixture } from "./conversation-work";
 import { mockBuiltSystemPrompts } from "./built-system-prompts";
 
 export const ACP_TEST_URL = "http://junior.test/api/acp";
@@ -84,22 +81,6 @@ export function appFetch(...apps: Hono[]): typeof globalThis.fetch {
   };
 }
 
-/** Build another app-scoped Conversation worker over the shared test stores. */
-export function createIndependentConversationWork(
-  harness: ConversationWebHarness,
-  state: StateAdapter = harness.state,
-) {
-  return createConversationWork({
-    agentRunner: harness.agentRunner,
-    conversationStore: harness.conversationStore,
-    getSlackAdapter: () => createSlackAdapterFixture(),
-    queue: harness.queue,
-    sendPluginTask: sendVercelPluginTask,
-    services: { agentRunner: harness.agentRunner },
-    state,
-  });
-}
-
 /** Build one ACP initialize request with browser authorization support. */
 export function initializeRequest(id: acp.JsonRpcId = 1): Request {
   return new Request(ACP_TEST_URL, {
@@ -120,11 +101,14 @@ export function initializeRequest(id: acp.JsonRpcId = 1): Request {
   });
 }
 
-async function authorizeFromElicitation(args: {
-  email: string;
-  params: acp.CreateElicitationRequest;
-  state: StateAdapter;
-}): Promise<acp.CreateElicitationResponse> {
+async function authorizeFromElicitation(
+  app: AppContext,
+  args: {
+    email: string;
+    params: acp.CreateElicitationRequest;
+    state: StateAdapter;
+  },
+): Promise<acp.CreateElicitationResponse> {
   if (args.params.mode !== "url" || typeof args.params.url !== "string") {
     throw new Error("ACP test client requires URL elicitation");
   }
@@ -135,7 +119,7 @@ async function authorizeFromElicitation(args: {
   if (!transactionId) {
     throw new Error("ACP authorization URL has no transaction id");
   }
-  const user = await resolveViewerUser(args.email);
+  const user = await resolveViewerUser(app, args.email);
   if (!user) throw new Error("ACP test user could not be resolved");
   const completed = await completeAcpAuthorization({
     state: args.state,
@@ -150,11 +134,14 @@ async function authorizeFromElicitation(args: {
 }
 
 /** Open and authenticate a raw ACP connection for HTTP boundary assertions. */
-export async function openAuthenticatedAcpConnection(args: {
-  app: Hono;
-  email: string;
-  state: StateAdapter;
-}): Promise<{ connectionId: string; cookie: string }> {
+export async function openAuthenticatedAcpConnection(
+  app: AppContext,
+  args: {
+    app: Hono;
+    email: string;
+    state: StateAdapter;
+  },
+): Promise<{ connectionId: string; cookie: string }> {
   const initialized = await args.app.fetch(initializeRequest());
   const connectionId = initialized.headers.get("Acp-Connection-Id");
   if (!connectionId) throw new Error("ACP initialize returned no connection");
@@ -201,7 +188,7 @@ export async function openAuthenticatedAcpConnection(args: {
       "id" in message &&
       message.id !== undefined
     ) {
-      const result = await authorizeFromElicitation({
+      const result = await authorizeFromElicitation(app, {
         email: args.email,
         params: message.params as acp.CreateElicitationRequest,
         state: args.state,
@@ -250,14 +237,17 @@ export async function initializeAndAuthenticate(
 }
 
 /** Run one callback through the official ACP Streamable HTTP client. */
-export async function withAcpClient<T>(args: {
-  app: Hono;
-  email: string;
-  fetch?: typeof globalThis.fetch;
-  onUpdate?: (update: acp.SessionUpdate) => void;
-  run: (context: acp.ClientContext) => Promise<T>;
-  state: StateAdapter;
-}): Promise<T> {
+export async function withAcpClient<T>(
+  app: AppContext,
+  args: {
+    app: Hono;
+    email: string;
+    fetch?: typeof globalThis.fetch;
+    onUpdate?: (update: acp.SessionUpdate) => void;
+    run: (context: acp.ClientContext) => Promise<T>;
+    state: StateAdapter;
+  },
+): Promise<T> {
   const stream = createHttpStream(ACP_TEST_URL, {
     fetch: args.fetch ?? appFetch(args.app),
   });
@@ -267,7 +257,7 @@ export async function withAcpClient<T>(args: {
       .onRequest(
         acp.methods.client.elicitation.create,
         async (context) =>
-          await authorizeFromElicitation({
+          await authorizeFromElicitation(app, {
             email: args.email,
             params: context.params,
             state: args.state,
@@ -283,18 +273,21 @@ export async function withAcpClient<T>(args: {
 }
 
 /** Drive explicit JSON-RPC ids through the official HTTP transport. */
-export async function withRawAcpConnection<T>(args: {
-  app: Hono;
-  email: string;
-  run: (
-    request: (
-      id: acp.JsonRpcId,
-      method: string,
-      params: unknown,
-    ) => Promise<unknown>,
-  ) => Promise<T>;
-  state: StateAdapter;
-}): Promise<T> {
+export async function withRawAcpConnection<T>(
+  app: AppContext,
+  args: {
+    app: Hono;
+    email: string;
+    run: (
+      request: (
+        id: acp.JsonRpcId,
+        method: string,
+        params: unknown,
+      ) => Promise<unknown>,
+    ) => Promise<T>;
+    state: StateAdapter;
+  },
+): Promise<T> {
   const stream = createHttpStream(ACP_TEST_URL, {
     fetch: appFetch(args.app),
   });
@@ -317,7 +310,7 @@ export async function withRawAcpConnection<T>(args: {
         "id" in next.value &&
         next.value.id !== undefined
       ) {
-        const result = await authorizeFromElicitation({
+        const result = await authorizeFromElicitation(app, {
           email: args.email,
           params: next.value.params as acp.CreateElicitationRequest,
           state: args.state,

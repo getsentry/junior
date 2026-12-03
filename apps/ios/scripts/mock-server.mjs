@@ -12,11 +12,21 @@ process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
 
 const port = Number(process.env["PORT"] ?? 4317);
 // The built dashboard: run `pnpm --filter "@sentry/junior-dashboard..." build`
-// first.
+// first. The paths are literal so that `bundle-mock-server.mjs` can follow
+// them.
 const { createDashboardApp, resetMockDashboardState } =
   await import("../../../packages/junior-dashboard/dist/app.js");
+// The real API routes that the mocks do not replace read the app context, so
+// build one with the Junior package that the built dashboard imports.
+const { initSentry } =
+  await import("../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/instrumentation.js");
+initSentry();
+const { createApp } =
+  await import("../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/app.js");
+const { context } = await createApp({ allowedDomains: ["example.com"] });
 const app = createDashboardApp({
   agentName: "Junior",
+  app: context,
   allowedDomains: ["example.com"],
   auth: {
     async getSession() {

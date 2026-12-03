@@ -1,0 +1,2 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_turn_inbox_waiting_idx" ON "junior_turn_inbox" ("conversation_id","sent_at","created_at","idempotency_key") WHERE "turn_id" is null and "dropped_at" is null;--> statement-breakpoint
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_turn_inbox_waiting_created_idx" ON "junior_turn_inbox" ("created_at") WHERE "turn_id" is null and "dropped_at" is null and "held_at" is null;

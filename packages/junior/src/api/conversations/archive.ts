@@ -1,6 +1,9 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { eq } from "drizzle-orm";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { stopConversation } from "@/chat/conversations/stop";
+import type { AppContext } from "@/app/context-types";
+import { mapBounded } from "@/chat/fan-out";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   conversationAncestors,
   conversationDescendants,
@@ -29,23 +32,26 @@ type ArchiveResult =
 /**
  * Archive or restore one Conversation, root or child, for everyone. Archive
  * refuses while any descendant is unarchived, unless `applyToChildren`
- * archives them too, and when the Conversation has activity after
- * `lastSeenAt`. Restore changes only this Conversation unless
+ * archives them too, and when the unarchived Conversation has activity
+ * after `lastSeenAt`. Without `lastSeenAt`, archive does not check activity.
+ * Restore changes only this Conversation unless
  * `applyToChildren` also restores the descendants archived with it, and it
  * refuses while an ancestor is archived. A restore of a root by `userId`
  * turns off auto-archive for that person.
  */
 export async function setConversationArchive(
+  app: Pick<AppContext, "sql">,
   args: { applyToChildren: boolean; conversationId: string } & (
-    | { archived: true; lastSeenAt: string }
+    | { archived: true; lastSeenAt?: string }
     | { archived: false; userId: string }
   ),
 ): Promise<ArchiveResult> {
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     const [target] = await db
       .select({
+        archivedAt: juniorConversations.archivedAt,
         lastActivityAt: juniorConversations.lastActivityAt,
         rootConversationId: juniorConversations.rootConversationId,
       })
@@ -59,7 +65,14 @@ export async function setConversationArchive(
     const tree = await readConversationTrees(db, [rootConversationId]);
     const descendants = conversationDescendants(tree, args.conversationId);
     if (args.archived) {
-      if (target.lastActivityAt.getTime() !== Date.parse(args.lastSeenAt)) {
+      // An archived target has no newer activity to protect, and the stop
+      // of its work can add some. So a retry after a failed stop archives
+      // again and stops what is still running.
+      if (
+        !target.archivedAt &&
+        args.lastSeenAt !== undefined &&
+        target.lastActivityAt.getTime() !== Date.parse(args.lastSeenAt)
+      ) {
         return { status: "conflict" as const };
       }
       const unarchived = descendants.filter((node) => !node.archivedAt);
@@ -69,11 +82,16 @@ export async function setConversationArchive(
           unarchivedChildCount: unarchived.length,
         };
       }
-      const archivedAt = new Date();
-      // Descendants that are already archived keep their own time.
+      // An archived target keeps its time, so a raced or repeated archive
+      // writes the time that a restore of the target clears. Descendants
+      // that are already archived keep their own time.
+      const archivedAt = target.archivedAt ?? new Date();
       await setArchivedAt(
         db,
-        [args.conversationId, ...unarchived.map((node) => node.conversationId)],
+        [
+          ...(target.archivedAt ? [] : [args.conversationId]),
+          ...unarchived.map((node) => node.conversationId),
+        ],
         archivedAt,
       );
       return {
@@ -133,16 +151,99 @@ export async function setConversationArchive(
 }
 
 /**
+ * Stop the running work of an archived Conversation and of the archived
+ * Conversations below it. Archived work is done, so nothing in the archived
+ * tree keeps running. It reads the tree each time, so a retry stops what an
+ * earlier call left running.
+ */
+export async function stopArchivedWork(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  conversationId: string,
+  queue: ConversationWorkQueue,
+): Promise<void> {
+  const db = app.sql.db();
+  const [target] = await db
+    .select({ rootConversationId: juniorConversations.rootConversationId })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId))
+    .limit(1);
+  if (!target) return;
+  const tree = await readConversationTrees(db, [
+    target.rootConversationId ?? conversationId,
+  ]);
+  const archivedIds = [
+    tree.get(conversationId),
+    ...conversationDescendants(tree, conversationId),
+  ].flatMap((node) => (node?.archivedAt ? [node.conversationId] : []));
+  if (archivedIds.length === 0) return;
+  // A stop also stops the child agents below it, and only a direct stop of
+  // a child agent reports to its parent. So stop the target and each
+  // Conversation that is not a child agent, and let the stop reach the rest.
+  // An earlier stop does not skip one: work may have resumed below it since.
+  const stops = await db
+    .select({ conversationId: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        inArray(juniorConversations.conversationId, archivedIds),
+        or(
+          eq(juniorConversations.conversationId, conversationId),
+          isNull(juniorConversations.agentConfig),
+        ),
+      ),
+    );
+  // Each stop drops only person input sent by its archive, so a person's
+  // message sent after it keeps running.
+  await mapBounded(stops, ({ conversationId }) =>
+    stopConversation(app, {
+      conversationId,
+      queue,
+      sentAtMs: tree.get(conversationId)?.archivedAt?.getTime(),
+    }),
+  );
+}
+
+/**
  * Archive or restore one Conversation for everyone. Only a participant may
- * do it. The rules are those of `setConversationArchive`.
+ * do it. The rules are those of `setConversationArchive`, and an archive
+ * stops the running work of what it archived.
  */
 export async function archiveConversation(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   viewer: User,
   conversationId: string,
   body: ArchiveConversationBody,
+  services: { queue: ConversationWorkQueue },
 ): Promise<ArchiveConversationResponse> {
+  const db = app.sql.db();
   const access = await readConversationAccessFromSql(
-    getDb(),
+    db,
     [conversationId],
     viewer,
   );
@@ -151,6 +252,7 @@ export async function archiveConversation(
   }
   const applyToChildren = body.applyToChildren ?? false;
   const result = await setConversationArchive(
+    app,
     body.archived
       ? {
           applyToChildren,
@@ -162,10 +264,11 @@ export async function archiveConversation(
   );
   switch (result.status) {
     case "archived":
+      await stopArchivedWork(app, conversationId, services.queue);
       // Archive also reads the conversation to the end for the person who
       // archived it. The archive saw no newer activity, so the end is what
       // they saw. Other participants keep their read position.
-      await markConversationRead(viewer, conversationId, {
+      await markConversationRead(db, viewer, conversationId, {
         lastReadSeq: Number.MAX_SAFE_INTEGER,
       });
       return { archivedAt: result.archivedAt };

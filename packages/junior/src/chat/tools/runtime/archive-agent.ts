@@ -1,14 +1,8 @@
 import * as z from "zod";
 import { setConversationArchive } from "@/api/conversations/archive";
-import { readLastUserMessageAtByConversation } from "@/api/conversations/user-message-activity";
-import { readLastParentMessageAtMs } from "@/chat/child-agents/parent-message";
+import type { AppContext } from "@/app/context-types";
+import { stopChildAgent } from "@/chat/child-agents/stop";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
-import {
-  conversationDescendants,
-  readConversationTrees,
-} from "@/chat/conversations/sql/conversation-tree";
-import { getConversationStore, getDb } from "@/chat/db";
-import { mapBounded } from "@/chat/fan-out";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -18,23 +12,13 @@ const archiveAgentOutputSchema = juniorToolOutputSchema.extend({
   archived_at: z.string().describe("When the child agent was archived"),
 });
 
-/** Read when a person last sent a Message to one Conversation. */
-async function readLastPersonMessageAtMs(
-  conversationId: string,
-): Promise<number | undefined> {
-  const at = (
-    await readLastUserMessageAtByConversation(getDb(), [conversationId])
-  ).get(conversationId);
-  return at === undefined ? undefined : Date.parse(at);
-}
-
 export const archiveAgentToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: AGENTS_TOOL_SOURCE,
   description:
-    "Archive a child agent that this conversation started, a Thread or a Task, for everyone, when its work is done. A person's new message restores it. A result from a Thread does not mean that people are done with it: people message Threads directly, and you do not see those messages. The archive fails when a person messaged the child since you last gave it work: that person decides, and can archive it from its url.",
+    "Archive a child agent that this conversation started, a Thread or a Task, for everyone, when its work is done. It stops the child agent and every child agent it started, and they send no result. A person's new message restores it.",
   annotations: {
-    destructiveHint: false,
+    destructiveHint: true,
     idempotentHint: true,
     openWorldHint: false,
     readOnlyHint: false,
@@ -60,27 +44,29 @@ export const archiveAgentToolDefinition = zodToolDefinition({
   outputSchema: archiveAgentOutputSchema,
 });
 
-// A person who messaged an agent since its parent last gave it work took it
-// over, so only people archive it from then on.
-async function requireNoPersonUse(conversationId: string): Promise<void> {
-  const [personMessageAt, lastWorkAt] = await Promise.all([
-    readLastPersonMessageAtMs(conversationId),
-    readLastParentMessageAtMs(conversationId),
-  ]);
-  if (personMessageAt !== undefined && personMessageAt > (lastWorkAt ?? 0)) {
-    throw new ToolInputError(
-      `A person messaged ${conversationId} since its parent last gave it work, so a person still uses it. Leave it. That person can archive it from its url.`,
-    );
-  }
-}
-
 /** Create the tool that archives one child agent of one conversation. */
-export function createArchiveAgentTool(conversationId: string) {
+export function createArchiveAgentTool(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  conversationId: string,
+) {
   return zodTool({
     ...archiveAgentToolDefinition,
     execute: async (input) => {
       const childConversationId = input.conversation_id;
-      const child = await getConversationStore().get({
+      const child = await app.stores.conversations.get({
         conversationId: childConversationId,
       });
       if (!child || child.parentConversationId !== conversationId) {
@@ -88,50 +74,24 @@ export function createArchiveAgentTool(conversationId: string) {
           `${childConversationId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
         );
       }
-      if (child.archivedAtMs !== undefined) {
-        return {
-          conversation_id: childConversationId,
-          archived_at: new Date(child.archivedAtMs).toISOString(),
-        };
-      }
-      // An open Turn, from a person or from this conversation, means the
-      // child agent is in use.
-      const working =
-        child.execution.status === "pending" ||
-        child.execution.status === "running" ||
-        child.execution.status === "paused";
-      if (working) {
-        throw new ToolInputError(
-          `${childConversationId} is working. Leave it, or wait until it is idle.`,
-        );
-      }
-      // `apply_to_children` also archives the child agents below it, so
-      // none of them may be in a person's use either.
-      const descendants = input.apply_to_children
-        ? conversationDescendants(
-            await readConversationTrees(getDb(), [
-              child.rootConversationId ?? childConversationId,
-            ]),
-            childConversationId,
-          ).filter((node) => !node.archivedAt)
-        : [];
-      await mapBounded(
-        [
-          childConversationId,
-          ...descendants.map((node) => node.conversationId),
-        ],
-        requireNoPersonUse,
-      );
-      const result = await setConversationArchive({
+      const result = await setConversationArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
         conversationId: childConversationId,
         // New activity after this read, such as a person's message, refuses
-        // the archive.
+        // the archive. An archived child keeps its time.
         lastSeenAt: new Date(child.lastActivityAtMs).toISOString(),
       });
       switch (result.status) {
         case "archived":
+          // Archived work is done, so nothing in the archived tree runs. A
+          // retry after a failed stop stops what still runs. A person's
+          // message sent after the archive keeps running.
+          await stopChildAgent(app, {
+            childConversationId,
+            parentConversationId: conversationId,
+            sentAtMs: Date.parse(result.archivedAt),
+          });
           return {
             conversation_id: childConversationId,
             archived_at: result.archivedAt,

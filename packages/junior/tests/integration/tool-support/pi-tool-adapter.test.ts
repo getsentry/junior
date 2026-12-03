@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
@@ -8,7 +9,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
 import * as z from "zod";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
@@ -19,6 +19,12 @@ import {
   tool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const customerResultSchema = pluginToolOutputSchema.extend({
   customer_id: z.string(),
@@ -36,8 +42,9 @@ const TEST_EGRESS = {
   },
 };
 
-function runtimeContext() {
+function runtimeContext(app: AppContext) {
   return {
+    app: app,
     conversationId: LOCAL_DESTINATION.conversationId,
     destination: LOCAL_DESTINATION,
     egress: TEST_EGRESS,
@@ -63,6 +70,7 @@ describe("Pi tool adapter integration", () => {
   it("discovers and executes plugin tools through catalog tool primitives", async () => {
     const onToolCall = vi.fn();
     const actionReview = {
+      mayReview: () => true,
       projectToolResult: <T>(_: string, result: T) => result,
       review: vi.fn<ToolActionReview["review"]>(
         async (actions) =>
@@ -74,148 +82,145 @@ describe("Pi tool adapter integration", () => {
                 decision: {
                   decision: "allow",
                   reason: "Read-only lookup requested by the user.",
-                  riskLevel: "low",
-                  userAuthorization: "high",
                 },
               },
             ]),
           ),
       ),
     };
-    const previousPlugins = setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "agent-demo",
-          displayName: "Agent Demo",
-          description: "Agent demo",
-        },
-        hooks: {
-          tools() {
-            return {
-              lookupCustomer: zodTool({
-                annotations: {
-                  destructiveHint: false,
-                  idempotentHint: true,
-                  openWorldHint: true,
-                  readOnlyHint: true,
-                },
-                description: "Lookup customer health for account review.",
-                inputSchema: z.object({
-                  customerId: z
-                    .string()
-                    .min(1)
-                    .describe("Customer identifier to inspect."),
-                  note: z
-                    .string()
-                    .optional()
-                    .describe("Optional account note."),
-                }),
-                outputSchema: customerResultSchema,
-                prepareArguments: (args) => {
-                  const input = args as Record<string, unknown>;
-                  return typeof input["customer_id"] === "string"
-                    ? { customerId: input["customer_id"] }
-                    : (input as { customerId: string });
-                },
-                execute: async ({ customerId }) =>
-                  ({
-                    customer_id: customerId,
-                    status_text: "healthy",
-                  }) as const,
-              }),
-            };
+    const app = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "agent-demo",
+            displayName: "Agent Demo",
+            description: "Agent demo",
           },
-        },
-      }),
-    ]);
-
-    try {
-      const registry = createTools([], {}, runtimeContext());
-      const tools = createPiAgentTools(registry, new SkillSandbox([], []), {
-        spanContext: {},
-        searchToolsCost: { owner: "none" },
-        onToolCall,
-        conversationPrivacy: "private",
-        actionReview,
-      });
-
-      expect(registry["agentDemo_lookupCustomer"]?.exposure).toBe("deferred");
-      expect(registry["agentDemo_lookupCustomer"]?.source).toEqual({
-        id: "agent-demo",
-        description: "Agent demo",
-      });
-      expect(tools.map((candidate) => candidate.name)).toEqual(
-        expect.arrayContaining(["searchTools", "executeTool"]),
-      );
-      expect(
-        tools.some(
-          (candidate) => candidate.name === "agentDemo_lookupCustomer",
-        ),
-      ).toBe(false);
-
-      const searchResult = await agentTool(tools, "searchTools").execute(
-        "tool-search",
-        { query: "lookupCustomer", source: "agent-demo" },
-      );
-      expect(searchResult.details).toMatchObject({
-        returned_tools: 1,
-        source: "agent-demo",
-        tools: [
-          {
-            tool_name: "agentDemo_lookupCustomer",
-            // source is omitted on tools when the search already selected one.
-            input_schema: {
-              properties: {
-                customerId: {
-                  description: "Customer identifier to inspect.",
-                  minLength: 1,
-                  type: "string",
-                },
-                note: {
-                  description: "Optional account note.",
-                  type: "string",
-                },
-              },
-              required: ["customerId"],
-              type: "object",
+          hooks: {
+            tools() {
+              return {
+                lookupCustomer: zodTool({
+                  annotations: {
+                    destructiveHint: false,
+                    idempotentHint: true,
+                    openWorldHint: true,
+                    readOnlyHint: true,
+                  },
+                  description: "Lookup customer health for account review.",
+                  inputSchema: z.object({
+                    customerId: z
+                      .string()
+                      .min(1)
+                      .describe("Customer identifier to inspect."),
+                    note: z
+                      .string()
+                      .optional()
+                      .describe("Optional account note."),
+                  }),
+                  outputSchema: customerResultSchema,
+                  prepareArguments: (args) => {
+                    const input = args as Record<string, unknown>;
+                    return typeof input["customer_id"] === "string"
+                      ? { customerId: input["customer_id"] }
+                      : (input as { customerId: string });
+                  },
+                  execute: async ({ customerId }) =>
+                    ({
+                      customer_id: customerId,
+                      status_text: "healthy",
+                    }) as const,
+                }),
+              };
             },
           },
-        ],
-      });
+        }),
+      ],
+    });
 
-      const executeResult = await agentTool(tools, "executeTool").execute(
-        "tool-execute",
+    const registry = createTools([], {}, runtimeContext(app));
+    const tools = createPiAgentTools(app, registry, new SkillSandbox([], []), {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
+      onToolCall,
+      conversationPrivacy: "private",
+      actionReview,
+    });
+
+    expect(registry["agentDemo_lookupCustomer"]?.exposure).toBe("deferred");
+    expect(registry["agentDemo_lookupCustomer"]?.source).toEqual({
+      id: "agent-demo",
+      description: "Agent demo",
+    });
+    expect(tools.map((candidate) => candidate.name)).toEqual(
+      expect.arrayContaining(["searchTools", "executeTool"]),
+    );
+    expect(
+      tools.some((candidate) => candidate.name === "agentDemo_lookupCustomer"),
+    ).toBe(false);
+
+    const searchResult = await agentTool(tools, "searchTools").execute(
+      "tool-search",
+      { query: "lookupCustomer", source: "agent-demo" },
+    );
+    expect(searchResult.details).toMatchObject({
+      returned_tools: 1,
+      source: "agent-demo",
+      tools: [
         {
           tool_name: "agentDemo_lookupCustomer",
-          arguments: { customer_id: "C123" },
-        },
-      );
-
-      expect(executeResult.details).toMatchObject({
-        customer_id: "C123",
-        status_text: "healthy",
-      });
-      expect(onToolCall).toHaveBeenCalledWith(
-        "tool-execute",
-        "agentDemo_lookupCustomer",
-        {
-          customerId: "C123",
-        },
-      );
-      expect(actionReview.review).toHaveBeenCalledWith(
-        [
-          {
-            toolCallId: "tool-execute",
-            toolName: "agentDemo_lookupCustomer",
-            tool: registry["agentDemo_lookupCustomer"],
-            input: { customerId: "C123" },
+          // source is omitted on tools when the search already selected one.
+          input_schema: {
+            properties: {
+              customerId: {
+                description: "Customer identifier to inspect.",
+                minLength: 1,
+                type: "string",
+              },
+              note: {
+                description: "Optional account note.",
+                type: "string",
+              },
+            },
+            required: ["customerId"],
+            type: "object",
           },
-        ],
-        undefined,
-      );
-    } finally {
-      setPlugins(previousPlugins);
-    }
+        },
+      ],
+    });
+
+    const executeResult = await agentTool(tools, "executeTool").execute(
+      "tool-execute",
+      {
+        tool_name: "agentDemo_lookupCustomer",
+        arguments: { customer_id: "C123" },
+      },
+    );
+
+    expect(executeResult.details).toMatchObject({
+      customer_id: "C123",
+      status_text: "healthy",
+    });
+    expect(onToolCall).toHaveBeenCalledWith(
+      "tool-execute",
+      "agentDemo_lookupCustomer",
+      {
+        customerId: "C123",
+      },
+    );
+    expect(actionReview.review).toHaveBeenCalledWith(
+      [
+        {
+          toolCallId: "tool-execute",
+          toolName: "agentDemo_lookupCustomer",
+          tool: registry["agentDemo_lookupCustomer"],
+          input: { customerId: "C123" },
+        },
+      ],
+      undefined,
+    );
   });
 
   it("lists and runs each tool only for its exposure", async () => {
@@ -250,10 +255,18 @@ describe("Pi tool adapter integration", () => {
         execute: async () => ({ tool: "codemodeDemo" }),
       }),
     };
-    const tools = createPiAgentTools(definitions, new SkillSandbox([], []), {
-      spanContext: {},
-      searchToolsCost: { owner: "none" },
-    });
+    const tools = createPiAgentTools(
+      testApp(),
+      definitions,
+      new SkillSandbox([], []),
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+      },
+    );
     const executeTool = agentTool(tools, "executeTool");
 
     expect(tools.map((candidate) => candidate.name).sort()).toEqual([
@@ -319,23 +332,31 @@ describe("Pi tool adapter integration", () => {
       [],
       {},
       {
-        ...runtimeContext(),
+        ...runtimeContext(testApp()),
         messageAgent,
         parentConversationId: "local:test:parent",
         spawnAgent,
         // Every model-only tool at once.
         turnTools: {
-          ...runtimeContext().turnTools,
+          ...runtimeContext(testApp()).turnTools,
           reply: true,
           noReply: true,
           reportBlocked: "parent",
         },
       },
     );
-    const tools = createPiAgentTools(registry, new SkillSandbox([], []), {
-      spanContext: {},
-      searchToolsCost: { owner: "none" },
-    });
+    const tools = createPiAgentTools(
+      testApp(),
+      registry,
+      new SkillSandbox([], []),
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+      },
+    );
     const modelOnlyTools = [
       "messageAgent",
       "noReply",
@@ -376,10 +397,16 @@ describe("Pi tool adapter integration", () => {
     };
     const sandbox = new SkillSandbox([], []);
     const withCodeMode = (registry: Record<string, AnyToolDefinition>) =>
-      createPiAgentTools(registry, sandbox, {
+      createPiAgentTools(testApp(), registry, sandbox, {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
-        codeMode: { countToolCall: () => 1 },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
+        codeMode: {
+          maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
+          countToolCall: () => 1,
+        },
       });
     const enabled = withCodeMode(definitions);
     const disabled = withCodeMode(

@@ -1,20 +1,22 @@
-import { getConversationEventStore } from "@/chat/db";
-import { setSpanAttributes } from "@/chat/logging";
-import { buildConversationContext } from "@/chat/services/conversation-memory";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { AppContext } from "@/app/context-types";
 
 // Turns that the cursor lookup reads, newest first.
 const CURSOR_TURN_LOOKBACK = 10;
 
-// The Message seq that the thread context of the latest other finished Turn
-// covered. A failed or cancelled Turn may not have its prompt in agent history,
-// so its cursor does not count. Showing a Message again is safe; skipping one
-// that the model never saw is not.
-async function loadThreadContextCursor(args: {
-  conversationId: string;
-  turnId: string;
-}): Promise<number | undefined> {
-  const store = getConversationEventStore();
+/**
+ * Return the Message seq that the latest other finished Turn covered. A failed
+ * or cancelled Turn may not have its prompt in agent history, so its cursor
+ * does not count. Showing a Message again is safe; skipping one that the model
+ * never saw is not.
+ */
+export async function loadThreadContextCursor(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<number | undefined> {
+  const store = app.stores.events;
   const [started, completed] = await Promise.all([
     store.query(args.conversationId, {
       limit: CURSOR_TURN_LOOKBACK,
@@ -51,9 +53,10 @@ async function loadThreadContextCursor(args: {
  * when the latest Turns failed or the next Turn retries.
  */
 export async function loadThreadContextTrimFloor(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
 ): Promise<number | undefined> {
-  const page = await getConversationEventStore().query(conversationId, {
+  const page = await app.stores.events.query(conversationId, {
     limit: CURSOR_TURN_LOOKBACK,
     types: ["turn_started"],
   });
@@ -64,43 +67,4 @@ export async function loadThreadContextTrimFloor(
       : [],
   );
   return cursors.length > 0 ? Math.min(...cursors) : undefined;
-}
-
-/**
- * Build the thread context of one Turn prompt. With agent history, show only
- * the thread Messages saved after the cursor of the previous Turn.
- *
- * Sets `app.thread_context.*` on the active span: `chat.reply` in a Slack
- * Turn, `chat.turn` in a web or Event Turn. Cursor `missing` means that the
- * previous Turn ran before cursors existed.
- */
-export async function buildTurnThreadContext(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  /** Turn input Messages, which the prompt already holds. */
-  excludeMessageIds: readonly string[];
-  hasHistory: boolean;
-  turnId: string;
-}): Promise<string | undefined> {
-  const afterSeq = args.hasHistory
-    ? await loadThreadContextCursor({
-        conversationId: args.conversationId,
-        turnId: args.turnId,
-      })
-    : undefined;
-  const block = buildConversationContext(args.conversation, {
-    excludeMessageIds: args.excludeMessageIds,
-    ...(args.hasHistory ? { history: { afterSeq } } : undefined),
-  });
-  setSpanAttributes({
-    "app.thread_context.chars": block.text?.length ?? 0,
-    "app.thread_context.shown_messages": block.shownMessages,
-    "app.thread_context.omitted_messages": block.omittedMessages,
-    "app.thread_context.cursor": !args.hasHistory
-      ? "no_history"
-      : afterSeq === undefined
-        ? "missing"
-        : "found",
-  });
-  return block.text;
 }

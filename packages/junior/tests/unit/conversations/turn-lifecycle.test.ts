@@ -11,6 +11,12 @@ import type {
   NewConversationEvent,
 } from "@/chat/conversations/history";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 class MemoryConversationEventStore implements ConversationEventStore {
   readonly history: ConversationEvent[] = [];
@@ -166,6 +172,7 @@ describe("conversation turn lifecycle", () => {
   it("records start retries once with stable correlation", async () => {
     const store = new MemoryConversationEventStore();
     const lifecycle = new ConversationTurnLifecycleService(store, {
+      app: testApp(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
     const input = {
@@ -195,6 +202,7 @@ describe("conversation turn lifecycle", () => {
   it("keeps the first terminal fact across retries and conflicts", async () => {
     const store = new MemoryConversationEventStore();
     const lifecycle = new ConversationTurnLifecycleService(store, {
+      app: testApp(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
 
@@ -237,6 +245,7 @@ describe("conversation turn lifecycle", () => {
       throw appendError;
     };
     const lifecycle = new ConversationTurnLifecycleService(store, {
+      app: testApp(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
 

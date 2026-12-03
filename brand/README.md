@@ -60,11 +60,13 @@ convert brand/slack/junior-done-source.png -filter Lanczos -resize 128x128 \
 
 ## Colors
 
+[styles.md](styles.md) says how the Product and Marketing styles use these colors.
+
 `packages/docs/src/styles/custom.css` defines these as CSS variables.
 
 | Name   | Hex       | CSS variable  | Use                                     |
 | ------ | --------- | ------------- | --------------------------------------- |
-| Yellow | `#fcb818` | `--jr-yellow` | Main accent: headlines, current page.   |
+| Yellow | `#fcb818` | `--jr-yellow` | Main accent: headlines, stickers.       |
 | Violet | `#6c4c9c` | `--jr-violet` | Second accent: shadows, sections, tags. |
 | Pink   | `#ec4c98` | `--jr-pink`   | Buttons and stickers.                   |
 | Cream  | `#fff7df` | `--jr-cream`  | Light background, text on dark.         |

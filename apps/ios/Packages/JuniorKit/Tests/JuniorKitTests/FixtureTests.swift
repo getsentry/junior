@@ -14,10 +14,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
   @Test func decodesEveryToolResult() throws {
     let list = try fixture("searchConversations", as: ConversationList.self)
     #expect(!list.conversations.isEmpty)
-    // `status` reads `needs_input` for a Conversation that waits on someone,
-    // but only `treeState` says whether that is you.
-    #expect(list.conversations.contains { $0.status == .needsInput && $0.treeState == .done })
-    #expect(list.conversations.contains { $0.status != .needsInput && $0.treeState == .needsYou })
+    #expect(list.conversations.contains { $0.treeState == .needsInput })
     let state = try fixture("getConversation", as: ConversationState.self)
     #expect(state.conversation.summary?.isEmpty == false)
     #expect(state.lastReply?.isAssistant == true)
@@ -49,6 +46,16 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(!automation.automation.task.text.isEmpty)
   }
 
+  @Test func labelsAnInboxItemSubjectWithoutItsOpaqueId() {
+    // A pull request subject's id is GitHub's numeric id. With no card, such
+    // as when GitHub can't be read, the chip shows the link.
+    let url = "https://github.com/getsentry/junior/pull/4164"
+    var subject = InboxItem.Subject(id: "2984417615", title: nil, url: url)
+    #expect(subject.label == url)
+    subject.title = "Name each Inbox item by its subject kind and id"
+    #expect(subject.label == subject.title)
+  }
+
   @Test func readsConversationsFromAnOlderJunior() throws {
     // Junior 0.310 and older send their old statuses, and no `turnActive` or
     // `treeState`.
@@ -61,7 +68,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     }
     #expect(try row("active").turnActive)
     #expect(try !row("completed").turnActive)
-    #expect(try row("needs_input").treeState == .needsYou)
+    #expect(try row("needs_input").treeState == .needsInput)
     #expect(try row("active").treeState == .working)
     #expect(try row("completed").treeState == .done)
   }

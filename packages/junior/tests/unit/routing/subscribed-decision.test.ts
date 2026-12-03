@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { setExperimentalFeatures } from "@/chat/experimental";
+import { describe, expect, it, vi } from "vitest";
 import {
   decideSubscribedThreadReply,
   getSubscribedReplyPreflightDecision,
   SubscribedReplyReason,
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
+import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function makeInput(
   overrides: Partial<SubscribedDecisionInput> = {},
@@ -22,7 +25,7 @@ function makeInput(
 
 type CompleteDecision = Parameters<
   typeof decideSubscribedThreadReply
->[0]["completeDecision"];
+>[1]["completeDecision"];
 
 function routeAnswer(choice: string, probability: number) {
   return {
@@ -31,16 +34,12 @@ function routeAnswer(choice: string, probability: number) {
 }
 
 describe("subscribed reply decision", () => {
-  afterEach(() => {
-    setExperimentalFeatures({ "passive-routing": true });
-  });
-
   it("skips non-mention replies when passive-routing is off", async () => {
-    setExperimentalFeatures(undefined);
+    const configured = patchConfig(testApp(), { experimental: {} });
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(configured, {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -60,11 +59,11 @@ describe("subscribed reply decision", () => {
   });
 
   it("still replies to explicit mentions when passive routing is off", async () => {
-    setExperimentalFeatures(undefined);
+    const configured = patchConfig(testApp(), { experimental: {} });
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(configured, {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -93,7 +92,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -134,7 +133,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -164,7 +163,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -272,7 +271,7 @@ describe("subscribed reply decision", () => {
     },
   ])("maps $name onto the runtime decision contract", async (fixture) => {
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput(),
@@ -291,7 +290,7 @@ describe("subscribed reply decision", () => {
     );
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -352,7 +351,7 @@ describe("subscribed reply decision", () => {
       return `[user] Person ${index}: ${index}-${filler}`;
     });
 
-    await decideSubscribedThreadReply({
+    await decideSubscribedThreadReply(testApp(), {
       botUserName: "junior",
       modelId: "router-model",
       input: makeInput({
@@ -381,7 +380,7 @@ describe("subscribed reply decision", () => {
     const input = makeInput();
 
     await expect(
-      decideSubscribedThreadReply({
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input,

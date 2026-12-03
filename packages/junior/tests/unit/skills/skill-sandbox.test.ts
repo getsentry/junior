@@ -4,6 +4,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { discoverSkills } from "@/chat/skills";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("skill sandbox", () => {
   it("loads a skill and reads files from its directory", async () => {
@@ -32,22 +35,24 @@ describe("skill sandbox", () => {
     );
 
     try {
-      const availableSkills = await discoverSkills({
+      const availableSkills = await discoverSkills(testApp(), {
         additionalRoots: [tempRoot],
       });
       const sandbox = new SkillSandbox(availableSkills);
 
-      const loaded = await sandbox.loadSkill("brief");
+      const loaded = await sandbox.loadSkill(testApp(), "brief");
       expect(loaded?.name).toBe("brief");
 
-      const listing = await sandbox.listFiles({ directory: "." });
+      const listing = await sandbox.listFiles(testApp(), {
+        directory: ".",
+      });
       expect(
         listing.entries.some(
           (entry) => entry.path === "references/" && entry.type === "directory",
         ),
       ).toBe(true);
 
-      const file = await sandbox.readFile({
+      const file = await sandbox.readFile(testApp(), {
         filePath: "references/candidate-rubric.md",
       });
       expect(file.path).toBe("references/candidate-rubric.md");
@@ -78,14 +83,14 @@ describe("skill sandbox", () => {
     await fs.writeFile(path.join(briefDir, "README.md"), "local file", "utf8");
 
     try {
-      const availableSkills = await discoverSkills({
+      const availableSkills = await discoverSkills(testApp(), {
         additionalRoots: [tempRoot],
       });
       const sandbox = new SkillSandbox(availableSkills);
 
-      await sandbox.loadSkill("brief");
+      await sandbox.loadSkill(testApp(), "brief");
       await expect(
-        sandbox.readFile({ filePath: "../README.md" }),
+        sandbox.readFile(testApp(), { filePath: "../README.md" }),
       ).rejects.toThrow("escapes");
     } finally {
       await fs.rm(tempRoot, { recursive: true, force: true });

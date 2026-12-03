@@ -1,9 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
-import * as Sentry from "@/chat/sentry";
-import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
+import { useAppContext } from "../../fixtures/app-context";
+import { useLogRecords } from "../../fixtures/logging";
+import { useSentryCapture } from "../../fixtures/sentry";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
+
+const testApp = useAppContext();
 
 const originalAiModel = process.env["AI_MODEL"];
 
@@ -25,29 +31,10 @@ const LOCAL_DESTINATION = {
 };
 const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
 describe("executeAgentRun error path", () => {
-  const sentEvents: Sentry.ErrorEvent[] = [];
-  let client: ReturnType<typeof Sentry.init>;
+  const { events: sentEvents } = useSentryCapture();
+  const records = useLogRecords();
 
-  beforeAll(() => {
-    client = Sentry.init({
-      dsn: "https://public@example.com/1",
-      defaultIntegrations: false,
-      transport: () => ({
-        send: async (envelope) => {
-          for (const [header, payload] of envelope[1]) {
-            if (header.type === "event") {
-              sentEvents.push(payload as Sentry.ErrorEvent);
-            }
-          }
-          return { statusCode: 200 };
-        },
-        flush: async () => true,
-      }),
-    });
-  });
-
-  afterAll(async () => {
-    await client?.close();
+  afterAll(() => {
     if (originalAiModel === undefined) {
       delete process.env["AI_MODEL"];
     } else {
@@ -56,7 +43,7 @@ describe("executeAgentRun error path", () => {
   });
 
   it("preserves sandbox dependency hash on non-retryable failures", async () => {
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-sandbox-failure",
       instruction: { text: "hello" },
@@ -87,28 +74,19 @@ describe("executeAgentRun error path", () => {
   });
 
   it("reports a startup failure once, with request context", async () => {
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => records.push(record));
-    sentEvents.length = 0;
-
-    let outcome: AgentRunOutcome;
-    try {
-      outcome = await executeAgentRun({
-        conversationId: LOCAL_DESTINATION.conversationId,
-        turnId: "turn-context-failure",
-        runId: "run-context-failure",
-        instruction: { text: "hello" },
-        actor: {
-          platform: "local",
-          userId: "local-user",
-          userName: "alice",
-        },
-        destination: LOCAL_DESTINATION,
-        source: LOCAL_SOURCE,
-      });
-    } finally {
-      unregister();
-    }
+    const outcome: AgentRunOutcome = await executeAgentRun(testApp(), {
+      conversationId: LOCAL_DESTINATION.conversationId,
+      turnId: "turn-context-failure",
+      runId: "run-context-failure",
+      instruction: { text: "hello" },
+      actor: {
+        platform: "local",
+        userId: "local-user",
+        userName: "alice",
+      },
+      destination: LOCAL_DESTINATION,
+      source: LOCAL_SOURCE,
+    });
 
     const failure = records.find(
       (record) => record.eventName === "agent.turn.provider_error",
@@ -127,8 +105,9 @@ describe("executeAgentRun error path", () => {
     // The run reports its own failure. The failure reply shows that event,
     // and nothing reports the failure again.
     const result = outcome.status === "completed" ? outcome.result : undefined;
-    const finalized = finalizeFailedTurnReplyWithEvent({ reply: result! });
-    await client?.flush();
+    const finalized = finalizeFailedTurnReplyWithEvent(testApp(), {
+      reply: result!,
+    });
     const eventId = result!.diagnostics.eventId;
     expect(eventId).toBeDefined();
     expect(sentEvents.map((event) => event.event_id)).toEqual([eventId]);
@@ -140,7 +119,7 @@ describe("executeAgentRun error path", () => {
   });
 
   it("preserves configured reasoning in failure diagnostics", async () => {
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-reasoning-failure",
       instruction: { text: "hello" },
@@ -157,7 +136,7 @@ describe("executeAgentRun error path", () => {
 
   it("propagates pre-commit failures when durable input commit is required", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(testApp(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-input-failure",
         instruction: { text: "hello" },
@@ -174,17 +153,17 @@ describe("executeAgentRun error path", () => {
 
   it("hard-fails missing destinations", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(testApp(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-missing-destination",
         instruction: { text: "hello" },
-      } as Parameters<typeof executeAgentRun>[0]),
+      } as Parameters<typeof executeAgentRun>[1]),
     ).rejects.toThrow("Assistant reply generation requires a destination");
   });
 
   it("hard-fails Actor platform and Source kind mismatches", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(testApp(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-actor-mismatch",
         instruction: { text: "hello" },
@@ -203,7 +182,7 @@ describe("executeAgentRun error path", () => {
 
   it("hard-fails conflicting local conversation identities", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(testApp(), {
         conversationId: "local:test:different-conversation",
         turnId: "turn-conversation-mismatch",
         instruction: { text: "hello" },

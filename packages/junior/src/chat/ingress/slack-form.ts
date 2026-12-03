@@ -1,4 +1,5 @@
 /** Slack interactive payload forms. */
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { Message, StateAdapter } from "chat";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
@@ -34,25 +35,43 @@ function installationFromInteractive(
 }
 
 /** Handle a Slack interactive payload form. */
-export async function handleSlackForm(args: {
-  adapter: SlackAdapter;
-  body: string;
-  getUserTokenStore: () => UserTokenStore;
-  /** Return whether a Slack author may start a Turn, such as by an answer. */
-  isAuthorAllowed: (
-    userId: string,
-    installation: SlackInstallationContext,
-  ) => Promise<boolean>;
-  /** Save one Slack input, such as a user input answer, as a mention. */
-  persistMessage: (
-    message: Message,
-    installation: SlackInstallationContext,
-    facts?: SlackInteractionInputFacts,
-  ) => Promise<void>;
-  queue: ConversationWorkQueue;
-  state: StateAdapter;
-  waitUntil: WaitUntilFn;
-}): Promise<Response> {
+export async function handleSlackForm(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    adapter: SlackAdapter;
+    body: string;
+    /** The bot's `userName`, for notes to the person who clicked. */
+    botName: string;
+    getUserTokenStore: () => UserTokenStore;
+    /** Return whether a Slack author may start a Turn, such as by an answer. */
+    isAuthorAllowed: (
+      userId: string,
+      installation: SlackInstallationContext,
+    ) => Promise<boolean>;
+    /** Save one Slack input, such as a user input answer, as a mention. */
+    persistMessage: (
+      message: Message,
+      installation: SlackInstallationContext,
+      facts?: SlackInteractionInputFacts,
+    ) => Promise<void>;
+    queue: ConversationWorkQueue;
+    state: StateAdapter;
+    waitUntil: WaitUntilFn;
+  },
+): Promise<Response> {
   const params = new URLSearchParams(args.body);
   const { adapter, state } = args;
   await state.connect();
@@ -76,13 +95,14 @@ export async function handleSlackForm(args: {
       },
       () =>
         runWithWorkspaceTeamId(installation.teamId, () =>
-          runWithSlackInstallation({
+          runWithSlackInstallation(app, {
             adapter,
             installation,
             state,
             task: () =>
-              handleSlackInteractivePayload({
+              handleSlackInteractivePayload(app, {
                 adapter,
+                botName: args.botName,
                 payload,
                 isAuthorAllowed: (userId) =>
                   args.isAuthorAllowed(userId, installation),

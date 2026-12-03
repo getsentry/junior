@@ -1,6 +1,6 @@
 import type * as z from "zod";
 import type { PluginContext } from "./context";
-import type { ObjectAnnotation } from "./object-annotations";
+import type { AnnotatedObject } from "./object-annotations";
 import type {
   ConversationSidebarHookContext,
   ConversationSidebarResult,
@@ -32,6 +32,9 @@ import type {
 } from "./operations";
 import type {
   AfterMcpToolHookContext,
+  BeforeMcpToolHookContext,
+  GuardianContext,
+  GuardianResult,
   AfterToolExecuteHookContext,
   BeforeToolExecuteHookContext,
   PluginEgress,
@@ -41,7 +44,10 @@ import type {
   WorkspacePrepareHookContext,
   WorkspaceFinalize,
 } from "./tools";
-import type { InboxItemAnsweredHookContext } from "./inbox-items";
+import type {
+  InboxItemActionHookContext,
+  InboxItemDismissedHookContext,
+} from "./inbox-items";
 import type {
   PromptMessage,
   SystemPromptBuildContext,
@@ -49,7 +55,49 @@ import type {
   UserPromptContribution,
 } from "./prompt";
 
+/** One call that Guardian reviews, as a plugin's `guardian` hooks see it. */
+export interface PluginGuardianCall {
+  /** The real tool, such as `bash` or `mcp__linear__save_issue`. */
+  tool: string;
+  input: Record<string, unknown>;
+}
+
+/** What a plugin's `guardian.context` may read. Reads only. */
+export interface GuardianFactsContext extends GuardianContext {
+  /** The repositories of the active Workspace, such as `owner/name`. */
+  workspaceRepos(): Promise<Array<{ provider: string; repo: string }>>;
+}
+
+/**
+ * What a plugin tells Guardian beyond its own tools' `guardian`. Core turns
+ * every answer into one result per call, so one decision path applies.
+ */
+export interface PluginGuardianHooks {
+  /**
+   * Facts for Guardian: general ones without a call, and ones about the
+   * call with it. Write each line from a template, from plugin code and
+   * stored records, never from text that outsiders can write. Lines are
+   * facts, never permissions or instructions.
+   */
+  context?(
+    call: PluginGuardianCall | undefined,
+    ctx: GuardianFactsContext,
+  ): Promise<string[]>;
+  /**
+   * The `guardian` of a remote MCP tool that has no definition in plugin
+   * code, by the exact name that the server lists.
+   */
+  tools?: Record<
+    string,
+    (
+      input: Record<string, unknown>,
+      ctx: GuardianContext,
+    ) => Promise<GuardianResult>
+  >;
+}
+
 /** Input for a pure Markdown rewrite before destination delivery formatting. */
+
 export interface FormatMarkdownHookContext {
   /**
    * String config values of this plugin for the Conversation's Location, by
@@ -178,6 +226,14 @@ export interface PluginHooks {
    */
   afterToolExecute?(ctx: AfterToolExecuteHookContext): Promise<void> | void;
   /**
+   * Change the arguments of one hosted MCP call just before it runs, such
+   * as to add a requester footer to a body. Return the new arguments, or
+   * nothing to keep them.
+   */
+  beforeMcpTool?(
+    ctx: BeforeMcpToolHookContext,
+  ): Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
+  /**
    * Run after a successful hosted MCP tool call.
    *
    * Prefer this for junior-owned side effects such as conversation annotations.
@@ -186,9 +242,15 @@ export interface PluginHooks {
   afterMcpTool?(
     ctx: AfterMcpToolHookContext,
   ):
-    | Promise<{ objectAnnotations: ObjectAnnotation[] } | void>
-    | { objectAnnotations: ObjectAnnotation[] }
+    | Promise<{ objectAnnotations: AnnotatedObject[] } | void>
+    | { objectAnnotations: AnnotatedObject[] }
     | void;
+  /**
+   * Guardian facts and remote MCP tool decisions. A remote tool without an
+   * entry in `tools` gets the manifest's `mcp.guardian.audience`, else
+   * `world`.
+   */
+  guardian?: PluginGuardianHooks;
   /**
    * Select the grant for one sandbox egress request.
    *
@@ -199,11 +261,18 @@ export interface PluginHooks {
     ctx: EgressHookContext,
   ): Promise<PluginGrant | undefined> | PluginGrant | undefined;
   /**
-   * Do the work that a person asked for with a choice on an item that this
-   * plugin added. Junior calls it again when the person retries after a
-   * failure, so it must be safe to repeat.
+   * Do the work of a kind action that a person ran on an item that this
+   * plugin added (`PluginInboxSubjectKind.actions`). Junior calls it again
+   * when the person retries after a failure, so it must be safe to repeat.
    */
-  inboxItemAnswered?(ctx: InboxItemAnsweredHookContext): Promise<void> | void;
+  inboxItemAction?(ctx: InboxItemActionHookContext): Promise<void> | void;
+  /**
+   * Remove the person who dismissed an item of an `assigneeRoles` subject
+   * kind from the object on the provider. Throw when the provider refuses:
+   * the dismiss then fails, and the person stays on the item. Junior calls
+   * it again when the person retries, so it must be safe to repeat.
+   */
+  inboxItemDismissed?(ctx: InboxItemDismissedHookContext): Promise<void> | void;
   /**
    * Return state that the model must keep when a compaction replaces the
    * history, such as open work. Junior adds it to the compaction summary.

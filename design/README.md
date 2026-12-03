@@ -20,6 +20,9 @@ Then it has these H2 sections, in this order:
 3. `Gaps`: only when the product does not meet a goal or a rule yet. Say
    how it falls short, and which goal or rule it breaks.
 
+A file may add an optional `Flows` section after `Rules`: worked examples
+that each follow one request through the rules.
+
 These files state intent. The code shows what the product does, not what it
 should do. Do not change a goal or a rule only to match the code. Name only
 user actions, visible names, required access, and outcomes that a user can
@@ -34,11 +37,15 @@ Do not list behaviors. The verification map in
 
 - [Agent teams](./agent-teams.md): Threads and Tasks that an agent starts,
   and how agents message, watch, stop, archive, and report to each other.
+- [Annotations](./annotations.md): the objects that a Conversation created,
+  changed, or deleted.
 - [Automations](./automations.md): saved instructions that Junior runs later.
 - [Cache warming](./cache-warming.md): keeping the prompt cache of an idle
   Conversation warm while a return is likely.
 - [Context compaction](./context-compaction.md): summaries that replace old
   history, and the prompt cache of an idle Conversation.
+- [Conversation status](./conversation-status.md): what each
+  Conversation's work needs, and the roll-up of a tree.
 - [GitHub](./github.md): code, pull requests, and issues in GitHub repos.
 - [Google Workspace](./google.md): Calendar, Docs, Sheets, and Slides
   through Junior's own Google account.
@@ -46,13 +53,14 @@ Do not list behaviors. The verification map in
 - [Inbox](./inbox.md): work that waits for a person.
 - [Inbox stacks](./inbox-stacks.md): the Inbox rows in the dashboard, one
   stack for each root Conversation.
+- [Mobile](./mobile.md): the Junior app for iPhone and iPad.
 - [Prompts](./prompts.md): what the model reads in each Turn, and who wrote
   each part.
 - [Sandbox credentials](./sandbox-credentials.md): provider access for
   commands in a Sandbox, with no real token inside it.
 - [Slack](./slack.md): requests in Slack, and who can start work there.
-- [Spaces](./spaces.md): named, shared homes for related work, each with a
-  Lead that starts and steers the work in it.
+- [Spaces](./spaces.md): named, shared homes for related work, each one
+  tree under a root Conversation.
 - [To-dos](./todos.md): durable work that outlives a Turn, and who it
   waits on.
 - [Tools](./tools.md): what the model can call, and what each call returns.

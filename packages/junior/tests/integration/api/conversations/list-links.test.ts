@@ -1,22 +1,26 @@
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { patchConfig } from "../../../fixtures/config";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list API links", () => {
   test("lists the newest distinct links only where private content is visible", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    const previousDashboard = setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const configured = patchConfig(testApp(), {
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, configured.state);
       const publicId = "slack:C123:links";
       const privateId = "slack:D123:links";
       for (const [conversationId, channelId, visibility] of [
@@ -51,7 +55,7 @@ describe("conversation list API links", () => {
         index,
         [conversationId, role, text, mention],
       ] of messages.entries()) {
-        await getConversationEventStore().append(conversationId, [
+        await configured.stores.events.append(conversationId, [
           {
             createdAtMs: 1_000 + index,
             data: {
@@ -71,12 +75,14 @@ describe("conversation list API links", () => {
       // query for them.
       const plain = conversationFeedSchema.parse(
         await (
-          await createJuniorApi().request("http://localhost/api/conversations")
+          await createJuniorApi({ app: configured }).request(
+            "http://localhost/api/conversations",
+          )
         ).json(),
       );
       expect(plain.conversations.some((item) => item.links)).toBe(false);
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: configured }).request(
         "http://localhost/api/conversations?include=links",
       );
       expect(response.status).toBe(200);
@@ -98,7 +104,7 @@ describe("conversation list API links", () => {
 
       // A transcript purge deletes where the messages use links, and marks
       // the links for attachment garbage collection.
-      await purgeConversation(getSqlExecutor(), publicId);
+      await purgeConversation(configured, publicId);
       expect(
         await fixture.sql.query(
           `SELECT 1 FROM junior_message_attachments WHERE conversation_id = $1`,
@@ -113,7 +119,6 @@ describe("conversation list API links", () => {
         ),
       ).toEqual([]);
     } finally {
-      setDashboardConversationLinkOptions(previousDashboard);
       await fixture.close();
     }
   });

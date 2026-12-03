@@ -1,15 +1,16 @@
-import { botConfig } from "@/chat/config";
-
-/** Build pre-escaped callback HTML with the shared response security policy. */
+/**
+ * Build pre-escaped callback HTML with the shared response security policy,
+ * branded with `botName`.
+ */
 export function htmlCallbackResponse(
   title: string,
   message: string,
   status: number,
-  options: { footerMessage?: string | undefined } = {},
+  options: { botName: string; footerMessage?: string | undefined },
 ): Response {
   const footerMessage =
     options.footerMessage ??
-    `You can close this tab and return to ${botConfig.userName}.`;
+    `You can close this tab and return to ${options.botName}.`;
   const isSuccess = status >= 200 && status < 300;
   const statusClass = isSuccess ? "success" : "error";
   const statusIcon = isSuccess ? "" : "!";
@@ -150,7 +151,7 @@ export function htmlCallbackResponse(
 </head>
 <body>
   <main>
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>${botConfig.userName}</div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>${options.botName}</div>
     <div class="status ${statusClass}" aria-hidden="true">${statusIcon}</div>
     <h1>${title}</h1>
     <p class="message">${message}</p>

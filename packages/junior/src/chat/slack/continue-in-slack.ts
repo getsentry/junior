@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
 import type { ConversationAccess } from "@/api/conversations/access";
 import type { Conversation } from "@/chat/conversations/store";
@@ -8,7 +9,6 @@ import {
 import { setFirstConversationLocation } from "@/chat/conversations/sql/location";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import {
   parseSlackChannelId,
   type SlackChannelId,
@@ -29,7 +29,6 @@ import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { moveIdleConversationDestination } from "@/chat/task-execution/store";
 import { juniorDestinations } from "@/db/schema";
 
@@ -92,11 +91,12 @@ export function canContinueInSlack(
 
 /** Text for the first message of the Conversation in Slack. */
 async function movedMessageText(
+  app: Pick<AppContext, "config">,
   conversation: Conversation,
   actorName: string,
 ): Promise<string> {
   const title = conversation.title ?? "Untitled conversation";
-  const url = getDashboardConversationLink(conversation.conversationId);
+  const url = getDashboardConversationLink(app, conversation.conversationId);
   return [
     `*${url ? formatSlackLink(url, title) : escapeSlackMrkdwnText(title)}*`,
     ...(conversation.summary
@@ -108,6 +108,7 @@ async function movedMessageText(
 
 /** Make sure Junior can post in a public channel, then post there. */
 async function postMovedMessage(
+  app: Pick<AppContext, "config" | "stores">,
   channel: ContinueInSlackChannel,
   text: string,
   threadTs: SlackMessageTs | undefined,
@@ -115,7 +116,7 @@ async function postMovedMessage(
   | { channelName?: string; permalink?: string; ts: SlackMessageTs }
   | { refused: string }
 > {
-  const access = await checkSlackChannelReadAccess({
+  const access = await checkSlackChannelReadAccess(app, {
     currentChannelIds: [],
     targetChannelId: channel.channelId,
     teamId: channel.teamId,
@@ -130,14 +131,14 @@ async function postMovedMessage(
   }
   const channelName = access.channelName ?? channel.channelName;
   if (access.isMember !== true) {
-    const joined = await joinPublicChannelForRead({
+    const joined = await joinPublicChannelForRead(app, {
       targetChannelId: channel.channelId,
       ...(channelName ? { channelName } : undefined),
     });
     if (!joined.ok) return { refused: joined.error };
   }
   // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Conversation that moves to Slack
-  const posted = await postSlackMessage({
+  const posted = await postSlackMessage(app, {
     channelId: channel.channelId,
     includePermalink: true,
     text,
@@ -151,9 +152,11 @@ async function postMovedMessage(
 }
 
 async function readChannelLocationId(
+  app: Pick<AppContext, "sql">,
   channel: ContinueInSlackChannel,
 ): Promise<string> {
-  const [row] = await getDb()
+  const [row] = await app.sql
+    .db()
     .select({ id: juniorDestinations.id })
     .from(juniorDestinations)
     .where(
@@ -169,6 +172,7 @@ async function readChannelLocationId(
 
 /** Say which Slack thread a Conversation that already moved continues in. */
 export async function alreadyContinuesInSlackMessage(
+  app: Pick<AppContext, "config">,
   conversation: Pick<Conversation, "channelName" | "location">,
 ): Promise<string> {
   const { location } = conversation;
@@ -181,7 +185,7 @@ export async function alreadyContinuesInSlackMessage(
   );
   const url =
     channelId && threadTs
-      ? await getSlackMessagePermalink({ channelId, messageTs: threadTs })
+      ? await getSlackMessagePermalink(app, { channelId, messageTs: threadTs })
       : undefined;
   const place = conversation.channelName
     ? `#${conversation.channelName}`
@@ -200,12 +204,15 @@ export async function alreadyContinuesInSlackMessage(
  * Delivery. The caller checks who may move it, and runs this inside the
  * Slack installation of `channel.teamId`.
  */
-export async function continueConversationInSlack(args: {
-  actorName: string;
-  channel: ContinueInSlackChannel;
-  conversation: Conversation;
-  threadTs?: SlackMessageTs;
-}): Promise<ContinueInSlackResult> {
+export async function continueConversationInSlack(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  args: {
+    actorName: string;
+    channel: ContinueInSlackChannel;
+    conversation: Conversation;
+    threadTs?: SlackMessageTs;
+  },
+): Promise<ContinueInSlackResult> {
   const { channel, conversation } = args;
   const conversationId = conversation.conversationId;
   // A Run keeps its own copy of the dashboard Destination and writes it back
@@ -216,7 +223,7 @@ export async function continueConversationInSlack(args: {
   ) {
     return { status: "busy" };
   }
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const binding = (threadTs: string) => ({
     provider: "slack",
     providerDestinationId: channel.channelId,
@@ -234,8 +241,9 @@ export async function continueConversationInSlack(args: {
   }
 
   const posted = await postMovedMessage(
+    app,
     channel,
-    await movedMessageText(conversation, args.actorName),
+    await movedMessageText(app, conversation, args.actorName),
     args.threadTs,
   );
   if ("refused" in posted) {
@@ -248,15 +256,16 @@ export async function continueConversationInSlack(args: {
     channelId: channel.channelId,
   };
   // The live channel check above proved that the channel is public.
-  await getConversationStore().recordDestinationVisibility({
+  await app.stores.conversations.recordDestinationVisibility({
     destination,
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     visibility: "public",
   });
-  const locationId = await readChannelLocationId(channel);
+  const locationId = await readChannelLocationId(app, channel);
 
   let threadTaken = false;
   const moved = await moveIdleConversationDestination({
+    state: app.state,
     conversationId,
     destination,
     move: async () => {
@@ -303,21 +312,21 @@ export async function continueConversationInSlack(args: {
   });
   if (moved !== "moved") {
     // A Run started, or another move won the race. Remove the extra post.
-    await deleteSlackMessage({
+    await deleteSlackMessage(app, {
       channelId: channel.channelId,
       timestamp: posted.ts,
     });
     if (moved === "busy") return { status: "busy" };
-    const current = await getConversationStore().get({ conversationId });
+    const current = await app.stores.conversations.get({ conversationId });
     return {
       message: threadTaken
         ? THREAD_TAKEN
-        : await alreadyContinuesInSlackMessage(current ?? conversation),
+        : await alreadyContinuesInSlackMessage(app, current ?? conversation),
       status: "refused",
     };
   }
   // Thread replies without a mention join the Conversation history.
-  await getStateAdapter().subscribe(`slack:${channel.channelId}:${threadTs}`);
+  await app.state.subscribe(`slack:${channel.channelId}:${threadTs}`);
   return {
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     ...(posted.permalink ? { locationUrl: posted.permalink } : undefined),

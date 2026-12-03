@@ -1,17 +1,24 @@
 // The harness of the Turn engine integration tests: one Conversation with one
 // queued Turn, an in-process queue that holds the messages core sends, and
 // the AI emulator for the model requests. Each test gets its own queue, so
-// tests read its messages instead of a worker's.
+// tests read its messages instead of a worker's. A test runs one step at a
+// time, as one pass of a wake's loop, or a whole wake.
+import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
-import type { Destination } from "@sentry/junior-plugin-api";
+import {
+  exactDestinationKey,
+  type Destination,
+} from "@sentry/junior-plugin-api";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
+import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
+import type { TurnEndReport } from "@/core/turn/end-report";
+import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import {
   definePromptLayout,
@@ -22,9 +29,16 @@ import {
   type PromptLayout,
 } from "@/core/prompt/layout";
 import type { ToolDefinition } from "@/core/tool";
-import { advanceTurn, type AdvanceTurnOptions } from "@/core/turn/advance";
+import {
+  advanceConversation,
+  runNextStep,
+  STEP_DEADLINE_BUFFER_MS,
+  type AdvanceTurnOptions,
+  type WakeOutcome,
+} from "@/core/turn/advance";
 import type { UnreadInput } from "@/core/turn/inbox";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
+import type { PlacementRules } from "@/core/turn/place";
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   juniorConversations,
   juniorIdentities,
@@ -33,6 +47,7 @@ import {
 } from "@/db/schema";
 import {
   buildJuniorSqlConversation,
+  createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "./sql";
@@ -45,21 +60,44 @@ import {
 import { createInProcessQueue, type InProcessQueue } from "./in-process-queue";
 import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
+import {
+  engineLogger,
+  turnEndRecorder,
+  type HostEngineContext,
+} from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 export const CONVERSATION_ID = "slack:C123:1718123456.000000";
-export const LEASE_MS = 60_000;
+// The default function duration, so one wake has the time for several steps.
+export const LEASE_MS = 300_000;
 export const MAX_ATTEMPTS = 4;
 export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
   reasoning: "none",
-  privacy: "private",
+  recordContent: false,
+};
+
+/** Placement rules that place every waiting input at once. */
+export const PLACE_EVERY_INPUT: PlacementRules = {
+  decide: async (_conversationId, inputs) => ({
+    decisions: new Map(
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
+    ),
+  }),
+  dropped: async () => {},
+};
+
+/** Stop rules that move every input sent after the stop and keep none. */
+export const MOVE_EVERY_INPUT = {
+  canMove: () => true,
+  keepWaiting: () => false,
 };
 
 /**
- * What a test step runs with: the model client, the prompt layout picker, the
- * model settings and the tools. Each one that a test leaves out has a
- * default: no model reply, `testPrompt()` for every Turn, `MODEL` and no
- * tools.
+ * What a test step runs with: the placement rules, the model client, the
+ * prompt layout picker, the model settings and the tools. Each one that a
+ * test leaves out has a default: `PLACE_EVERY_INPUT`, no model reply,
+ * `testPrompt()` for every Turn, `MODEL` and no tools.
  */
 export type Step = Partial<
   Omit<AdvanceTurnOptions, "maxAttempts" | "tools">
@@ -74,10 +112,12 @@ export type TurnEngine = {
   /** The queue that core sends to. Nothing is delivered until a test asks. */
   queue: InProcessQueue;
   /** The context that core runs with: the test database and its queue. */
-  engineCtx: EngineContext;
+  engineCtx: HostEngineContext;
   turnId: string;
-  /** Runs one step of a Turn, by default the test's Turn. */
-  advance: (step: Step, leaseMs?: number, forTurnId?: string) => Promise<void>;
+  /** Runs one step of the Conversation's open Turn, as each wake pass does. */
+  advance: (step: Step, leaseMs?: number) => Promise<void>;
+  /** Runs one wake: the steps of the open Turn until it ends or waits. */
+  wake: (step: Step, leaseMs?: number) => Promise<WakeOutcome>;
   readTurn: () => Promise<typeof juniorTurns.$inferSelect>;
   /** The Conversation history as the model reads it. */
   loadHistory: () => ReturnType<typeof loadMessages>;
@@ -87,14 +127,26 @@ export type TurnEngine = {
     text: string,
     destination?: Destination | null,
   ) => Promise<string>;
-  /** Counts the step messages sent for a Turn, by default the test's Turn. */
-  sentStepMessages: (forTurnId?: string) => number;
+  /** Counts the wakes sent. */
+  sentWakes: () => number;
+  /** The Turn ends that core reported, in report order. */
+  turnEnds: TurnEndReport[];
+  /** The step facts that core reported, in report order. */
+  stepFacts: StepFacts[];
   close: () => Promise<void>;
 };
 
-/** Starts the harness of one test. */
-export async function startTurnEngine(): Promise<TurnEngine> {
-  const fixture = await createJuniorSqlFixture();
+/**
+ * Starts the harness of one test. With `appDatabase`, it uses the app
+ * context's database, for host code that reads the app's stores.
+ */
+export async function startTurnEngine(
+  app: AppContext,
+  { appDatabase = false }: { appDatabase?: boolean } = {},
+): Promise<TurnEngine> {
+  const fixture = appDatabase
+    ? await appDatabaseFixture(app)
+    : await createJuniorSqlFixture();
   await fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
     id: "identity:actor",
@@ -117,18 +169,26 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   });
 
   const queue = createInProcessQueue();
-  const engineCtx: EngineContext = {
+  const turnEnds: TurnEndReport[] = [];
+  const stepFacts: StepFacts[] = [];
+  const engineCtx: HostEngineContext = {
     executor: fixture.sql,
     queue,
+    queueSecret: app.config.secrets.juniorSecret,
+    state: app.state,
+    log: engineLogger,
+    tracer: engineTracer,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    recordTurnEnd: turnEndRecorder(app),
+    reportTurnEnded: async (report) => {
+      turnEnds.push(report);
+    },
   };
 
-  // No consumer takes step messages, so each one that was sent is pending.
-  function sentStepMessages(forTurnId = turnId): number {
-    return queue
-      .pending(TURN_STEP_TOPIC)
-      .filter((message) => messageTurnId(message.payload) === forTurnId).length;
+  // No consumer takes wakes, so each one that was sent is pending.
+  function sentWakes(): number {
+    return queue.pending(TURN_WAKE_TOPIC).length;
   }
 
   async function readTurn() {
@@ -152,6 +212,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
         id: inputId,
         conversationId: CONVERSATION_ID,
         turnId,
+        delivery: "defer",
         actorIdentityId: "identity:actor",
         groupKey: "group:actor",
         source: {
@@ -161,6 +222,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
           visibility: "public",
         },
         destination,
+        destinationKey: destination ? exactDestinationKey(destination) : null,
         payload: { text },
         idempotencyKey: `slack-event:${inputId}`,
         sentAt: new Date(),
@@ -168,20 +230,44 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     return inputId;
   }
 
-  function advance(step: Step, leaseMs = LEASE_MS, forTurnId = turnId) {
-    return advanceTurn(
+  function options(step: Step): AdvanceTurnOptions {
+    return {
+      placement: step.placement ?? PLACE_EVERY_INPUT,
+      client: step.client ?? replyingClient(app, []),
+      prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
+      modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
+      tools:
+        typeof step.tools === "function"
+          ? step.tools
+          : staticTools(step.tools ?? []),
+      maxAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
+      ...(step.captureFailure
+        ? { captureFailure: step.captureFailure }
+        : undefined),
+      ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
+      ...(step.compactHistory
+        ? { compactHistory: step.compactHistory }
+        : undefined),
+      reportStep: (facts) => stepFacts.push(facts),
+    };
+  }
+
+  async function advance(step: Step, leaseMs = LEASE_MS) {
+    await runNextStep(
+      engineCtx,
+      CONVERSATION_ID,
+      Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+      options(step),
+    );
+  }
+
+  function wake(step: Step, leaseMs = LEASE_MS) {
+    return advanceConversation(
       { ...engineCtx, leaseMs },
-      { turnId: forTurnId },
-      {
-        client: step.client ?? replyingClient([]),
-        prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
-        modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
-        tools:
-          typeof step.tools === "function"
-            ? step.tools
-            : staticTools(step.tools ?? []),
-        maxAttempts: MAX_ATTEMPTS,
-      },
+      { conversationId: CONVERSATION_ID },
+      options(step),
     );
   }
 
@@ -191,25 +277,37 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     engineCtx,
     turnId,
     advance,
+    wake,
     readTurn,
-    loadHistory: () => loadMessages(fixture),
+    loadHistory: () => loadMessages(app, fixture),
     addTestInput,
-    sentStepMessages,
+    sentWakes,
+    turnEnds,
+    stepFacts,
     close: () => fixture.close(),
   };
 }
 
+async function appDatabaseFixture(
+  app: AppContext,
+): Promise<LocalJuniorSqlFixture> {
+  const fixture = createConfiguredJuniorSqlFixture(app);
+  await migrateSchema(fixture.sql);
+  return fixture;
+}
+
 const carriedTurnIdSchema = z.looseObject({ turnId: z.string() });
 
-/** The Turn id that a step or delivery message carries. */
+/** The Turn id that a Turn-ended message carries. */
 export function messageTurnId(payload: unknown): string | undefined {
   const parsed = carriedTurnIdSchema.safeParse(payload);
   return parsed.success ? parsed.data.turnId : undefined;
 }
 
-async function loadMessages(fixture: LocalJuniorSqlFixture) {
+async function loadMessages(app: AppContext, fixture: LocalJuniorSqlFixture) {
   const events = await createSqlConversationEventStore(
     fixture.sql,
+    app.state,
   ).loadCurrentHistory(CONVERSATION_ID);
   return projectConversationEvents(events).messages;
 }
@@ -231,9 +329,10 @@ function inputMessage(input: UnreadInput): InputPrompt {
  * as a fault.
  */
 function replyingClient(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
 ): ModelClient {
-  const client = emulatedModelClient();
+  const client = emulatedModelClient(app);
   const rules = replies.map((reply) =>
     "role" in reply ? replyRule(reply) : reply,
   );
@@ -261,8 +360,8 @@ export function storedReply(reply: AssistantMessage) {
   });
 }
 
-/** Matches the stored form of an input with its text. */
-export function userText(text: string) {
+/** Matches the stored form of an input with its text, or a text matcher. */
+export function userText(text: unknown) {
   return expect.objectContaining({
     role: "user",
     content: [{ type: "text", text }],
@@ -300,10 +399,11 @@ export function staticTools(
 
 /** A step whose model gives the replies in order, with `tools`. */
 export function stepWith(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
   tools: ToolDefinition[] = [],
 ): { client: ModelClient; tools: ToolDefinition[] } {
-  return { client: replyingClient(replies), tools };
+  return { client: replyingClient(app, replies), tools };
 }
 
 /** A tool that must not run twice, which records each call it runs. */
@@ -325,5 +425,47 @@ export function sendCallReply(): AssistantMessage {
   return createAssistantMessage({
     type: "toolCalls",
     calls: [{ name: "send", arguments: {}, id: "call-1" }],
+  });
+}
+
+/**
+ * A test-only tool that asks the Turn to wait, as a sign-in tool would: on
+ * the call's `reason`, else on `reason`, until `untilMs`, 10 minutes from the
+ * call by default. `onCall` runs before the result, such as a sign-in that
+ * lands before the commit.
+ */
+export function waitTool(
+  reason: string,
+  {
+    untilMs = () => Date.now() + 10 * 60_000,
+    onCall,
+  }: { untilMs?: () => number; onCall?: () => Promise<unknown> } = {},
+): ToolDefinition {
+  return {
+    name: "signIn",
+    description: "Asks the person to sign in.",
+    parameters: { type: "object", properties: { reason: { type: "string" } } },
+    replay: "never",
+    execute: async (args) => {
+      await onCall?.();
+      return {
+        content: [{ type: "text", text: "Sign in to go on." }],
+        waits: {
+          reason: typeof args["reason"] === "string" ? args["reason"] : reason,
+          untilMs: untilMs(),
+        },
+      };
+    },
+  };
+}
+
+/** A reply that calls `signIn` once, as `id`, on `reason` if set. */
+export function signInCallReply(
+  id = "call-1",
+  reason?: string,
+): AssistantMessage {
+  return createAssistantMessage({
+    type: "toolCalls",
+    calls: [{ name: "signIn", arguments: reason ? { reason } : {}, id }],
   });
 }

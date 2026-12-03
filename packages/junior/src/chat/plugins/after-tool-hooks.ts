@@ -1,15 +1,19 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   AfterToolExecuteHookContext,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import {
   basePluginContext,
   createSandboxCapability,
   withPluginHookSpan,
 } from "@/chat/plugins/hook-context";
-import { createPluginDecider, createPluginModel } from "@/chat/plugins/model";
+import {
+  createPluginDecider,
+  createPluginModel,
+  type PluginModelIds,
+} from "@/chat/plugins/model";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
@@ -54,11 +58,35 @@ export function renderToolResultNudge(nudge: ToolResultNudge): string {
   });
 }
 
+/**
+ * Add plugin guidance after the tool's own content. Details stay the same, so
+ * structured (JSON) output is not changed.
+ */
+export function withToolResultNudges<
+  T extends { content: Array<{ type: string }> },
+>(result: T, nudges: ToolResultNudge[]): T {
+  if (nudges.length === 0) return result;
+  return {
+    ...result,
+    content: [
+      ...result.content,
+      ...nudges.map((nudge) => ({
+        type: "text" as const,
+        text: renderToolResultNudge(nudge),
+      })),
+    ],
+  };
+}
+
 async function activeWorkspace(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {
   const id = sandbox.workspaceId();
-  const workspace = id ? await getWorkspace(getDb(), id) : undefined;
+  const workspace = id ? await getWorkspace(app, app.sql.db(), id) : undefined;
   if (!workspace) return undefined;
   return {
     name: workspace.name,
@@ -75,12 +103,25 @@ async function activeWorkspace(
  * throws `PluginToolDeniedError` and skips later hooks. An abort stops the
  * checks and keeps the tool result.
  */
-export async function runAfterToolExecuteHooks(args: {
-  plugins: PluginRegistration[];
-  sandbox: ToolHookSandbox;
-  tool: AfterToolHookInput;
-  turn: ToolHookTurn;
-}): Promise<ToolResultNudge[]> {
+export async function runAfterToolExecuteHooks(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    models: PluginModelIds;
+    plugins: PluginRegistration[];
+    sandbox: ToolHookSandbox;
+    tool: AfterToolHookInput;
+    turn: ToolHookTurn;
+  },
+): Promise<ToolResultNudge[]> {
   const hooked = args.plugins.filter(
     (plugin) => plugin.hooks?.afterToolExecute,
   );
@@ -90,7 +131,7 @@ export async function runAfterToolExecuteHooks(args: {
   const sandbox = createSandboxCapability(args.sandbox.workspace, signal);
   let workspace: AfterToolExecuteHookContext["workspace"];
   try {
-    workspace = await activeWorkspace(args.sandbox);
+    workspace = await activeWorkspace(app, args.sandbox);
   } catch (error) {
     // The tool already ran. Skip the checks rather than turn its result into
     // a failure that the agent retries.
@@ -105,7 +146,7 @@ export async function runAfterToolExecuteHooks(args: {
     // remaining checks, so a resumed agent does not retry finished work.
     if (signal?.aborted) break;
     const pluginName = plugin.manifest.name;
-    const onCost = createPluginModelCostRecorder({
+    const onCost = createPluginModelCostRecorder(app, {
       ...args.turn,
       pluginName,
       source: "afterToolExecute",
@@ -119,8 +160,11 @@ export async function runAfterToolExecuteHooks(args: {
         "afterToolExecute",
         async () =>
           await plugin.hooks!.afterToolExecute!({
-            ...basePluginContext(plugin),
-            decider: createPluginDecider(pluginName, { onCost, signal }),
+            ...basePluginContext(app, plugin),
+            decider: createPluginDecider(args.models, pluginName, {
+              onCost,
+              signal,
+            }),
             decision: {
               deny(reason) {
                 denial = reason;
@@ -129,7 +173,7 @@ export async function runAfterToolExecuteHooks(args: {
                 nudges.push({ message, pluginName });
               },
             },
-            model: createPluginModel(pluginName, plugin.model, {
+            model: createPluginModel(args.models, pluginName, plugin.model, {
               onCost,
               signal,
             }),

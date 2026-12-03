@@ -1,13 +1,15 @@
 /**
  * Derive a Junior pull request's next action, and whether it is in limbo,
  * from one GitHub read. `pull-request-action.ts` states the rules and acts
- * on the result.
+ * on the result. Only this module reads GitHub's merge gates and names the
+ * Inbox ask, so no other code decides again whether the pull request can
+ * merge (oxlint `junior/pull-request-*-one-*`).
  */
 import type { GitHubPullRequestAction } from "../db/schema.js";
 import type {
   GitHubPullRequestActivity,
   GitHubPullRequestMergeState,
-} from "./installation-requests.js";
+} from "./pull-request-merge-state.js";
 
 /** Whether two GitHub logins name the same account. */
 export function sameLogin(a: string, b: string | undefined): boolean {
@@ -117,13 +119,18 @@ export function nextAction(
   saved: GitHubPullRequestAction | undefined,
 ): { action?: GitHubPullRequestAction } | undefined {
   if (state.state !== "open") return {};
-  // With auto-merge on, GitHub merges it, so no person needs to. A pending
+  // With auto-merge on or in the merge queue, GitHub merges it. A pending
   // review request comes first, even where GitHub requires no review. So
-  // does the requester's feedback, because Junior acts next.
+  // does the requester's feedback, because Junior acts next. A pull request
+  // above an open base merges after that base. One that failed the merge
+  // queue's checks needs a push before it can merge.
   const canMerge =
     requester.mergeAccess &&
     !state.draft &&
     !state.autoMerge &&
+    !state.inMergeQueue &&
+    !state.mergeQueueFailed &&
+    !state.baseOpen &&
     !state.reviewPending &&
     !requester.feedback;
   if (
@@ -165,13 +172,13 @@ function isRequested(
 /**
  * Whether a pull request whose action is none is in limbo: it waits on
  * nobody, so Junior asks for the requester's review on GitHub. It is open,
- * not a draft, and auto-merge is off. GitHub does not ask the requester
- * for a review, and the requester's feedback does not wait for Junior. The
- * requester has not reviewed since the last push, other than a comment-only
- * review. No reviewer approved it, so it does not wait only on others, and
- * no reviewer requests changes, so Junior does not act next. Junior does
- * not ask when the requester removed their own review request and no one
- * asked them since.
+ * not a draft, not in the merge queue, and auto-merge is off. GitHub does
+ * not ask the requester for a review, and the requester's feedback does
+ * not wait for Junior. The requester has not reviewed since the last push,
+ * other than a comment-only review. No reviewer approved it, so it does not
+ * wait only on others, and no reviewer requests changes, so Junior does not
+ * act next. Junior does not ask when the requester removed their own review
+ * request and no one asked them since.
  */
 export function inLimbo(
   state: GitHubPullRequestMergeState,
@@ -182,10 +189,66 @@ export function inLimbo(
     state.state === "open" &&
     !state.draft &&
     !state.autoMerge &&
+    !state.inMergeQueue &&
     !isRequested(state, login) &&
     !requesterFeedback(state, activity) &&
     timeOf(activity.removedAt) <= timeOf(activity.askedAt) &&
     timeOf(activity.actedAt) <= timeOf(state.headCommittedAt) &&
     state.reviewOutcome === undefined
   );
+}
+
+/**
+ * The ask that each stored next action names, which the Inbox shows for
+ * everyone on the pull request's item. With no next action, only reviewers
+ * are on the item, so it asks for a review.
+ */
+export const PULL_REQUEST_ASKS = {
+  defaultLabel: "Review requested",
+  labels: {
+    mark_ready: "Review requested",
+    merge: "Ready to merge",
+    review: "Review requested",
+    review_draft: "Review requested",
+  },
+} as const satisfies {
+  defaultLabel: string;
+  labels: Record<GitHubPullRequestAction, string>;
+};
+
+/** Say why a merge ask ended while the pull request is still open. */
+export function mergeAskEndedReason(
+  state: GitHubPullRequestMergeState,
+  mergeAccess: boolean | undefined,
+): { reason: string; status: "done" | "dismissed" } {
+  if (state.autoMerge) {
+    return { reason: "Auto-merge is on.", status: "dismissed" };
+  }
+  if (state.inMergeQueue) {
+    return { reason: "It is in the merge queue.", status: "done" };
+  }
+  if (mergeAccess === false) {
+    return {
+      reason: "Only a person with write access can merge it.",
+      status: "dismissed",
+    };
+  }
+  if (state.baseOpen) {
+    return {
+      reason: "It merges after the pull request below it.",
+      status: "dismissed",
+    };
+  }
+  return {
+    reason: "The pull request is no longer ready to merge.",
+    status: "dismissed",
+  };
+}
+
+/**
+ * Whether GitHub says that an open pull request has no merge conflict. An
+ * unknown merge state says nothing yet.
+ */
+export function conflictGone(state: GitHubPullRequestMergeState): boolean {
+  return !!state.mergeableState && state.mergeableState !== "dirty";
 }

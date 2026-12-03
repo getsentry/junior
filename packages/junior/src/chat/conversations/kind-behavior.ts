@@ -1,5 +1,8 @@
-import type { Source } from "@sentry/junior-plugin-api";
+import type { Actor, Source } from "@sentry/junior-plugin-api";
+import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { RunDispatch } from "@/chat/automation-result";
+import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import type {
   Conversation,
   ConversationKind,
@@ -65,7 +68,8 @@ export type TurnBehavior = {
   sessionTasks: boolean;
   /**
    * A completed Turn updates the Conversation summary that search reads.
-   * With `sessionTasks`, the session tasks include this update.
+   * With `sessionTasks`, the session tasks run this update. It skips a Turn
+   * from an Event, an Automation, or a plugin dispatch.
    */
   conversationMetadata: boolean;
   /**
@@ -197,7 +201,7 @@ const THREAD_TOOLS: TurnBehavior["tools"] = {
 };
 
 // The dispatch Turn and every Watch Event Turn of an Automation run must
-// answer.
+// answer. Their input is not a person's request, so they update no summary.
 const AUTOMATION_RUN: TurnBehavior = {
   delivery: "conversation",
   promptMode: "automation",
@@ -206,7 +210,7 @@ const AUTOMATION_RUN: TurnBehavior = {
   waitsForSignIn: true,
   gated: true,
   sessionTasks: true,
-  conversationMetadata: true,
+  conversationMetadata: false,
   relatedConversations: false,
   tools: {
     ...ROOT.tools,
@@ -237,11 +241,10 @@ const LEAD_TOOLS = [
   "listAgents",
   "stopAgent",
   "archiveAgent",
-  "searchConversations",
   "searchConversationEvents",
   "readConversationEvent",
   "searchInboxItems",
-  "addInboxItem",
+  "askUserQuestion",
   "updateInboxItem",
   "searchEventTypes",
   "watchEvents",
@@ -259,7 +262,6 @@ const LEAD_TOOLS = [
 // The tools a Lead uses on most Turns to find and follow its person's work.
 const LEAD_DIRECT_TOOLS = [
   "listAgents",
-  "searchConversations",
   "searchConversationEvents",
   "readConversationEvent",
   "searchInboxItems",
@@ -337,17 +339,18 @@ export function promptModeTurnTools(mode: PromptMode): TurnBehavior["tools"] {
 }
 
 /**
- * Return whether Turns update the Conversation metadata of this kind. Only
- * its parent reads a Task, so a Task has no summary.
+ * Return whether a Conversation of this kind has Conversation metadata: a
+ * title and a summary. Only its parent reads a Task, so a Task has none.
  */
 export function hasConversationMetadata(kind: ConversationKind): boolean {
   return kind !== "task";
 }
 
 /**
- * Return whether a person can put a Conversation in a Space: a top-level
- * `thread`. A child agent is in the Space of its tree, and a Lead, an
- * Automation run, or a Task never moves.
+ * Return whether a person can put a Conversation in a Space: a `thread` that
+ * is a root with no Space or a Space root's child. A deeper child agent is in
+ * the Space of its tree, and a Space's root, a Lead, an Automation run, or a
+ * Task never moves.
  */
 export function canMoveToSpace(
   conversation: Pick<
@@ -355,7 +358,13 @@ export function canMoveToSpace(
     "kind" | "parentConversationId" | "rootConversationId" | "spaceId"
   >,
 ): boolean {
-  return conversation.kind === "thread" && isTopLevelWork(conversation);
+  if (conversation.kind !== "thread") return false;
+  if (isTopLevel(conversation)) return conversation.spaceId === undefined;
+  // A Space root's child is a direct child of a root that has a Space.
+  return (
+    conversation.spaceId !== undefined &&
+    conversation.parentConversationId === conversation.rootConversationId
+  );
 }
 
 /**
@@ -369,93 +378,40 @@ export function copiesRootVisibility(
 }
 
 /**
- * Return whether a parent of this kind has a cap on its active child agents.
- * A Lead's children are its Space's Conversations, so a Lead has none.
+ * Return whether a Conversation is a Space's root: a root with a Space, of
+ * any kind. Only the root stores its Space, and the Space's other
+ * Conversations are in its tree.
  */
-export function capsActiveChildren(
-  kind: ConversationKind | undefined,
+export function isSpaceRootConversation(
+  conversation: Pick<Conversation, "parentConversationId" | "spaceId">,
 ): boolean {
-  return kind !== "lead";
+  return isTopLevel(conversation) && conversation.spaceId !== undefined;
 }
 
 /**
- * Return whether the children of a parent of this kind are top-level work:
- * a Lead's children are its Space's Conversations. They count as roots for
- * `limits.maxAgentDepth`, and each gets its own Destination.
- */
-export function childrenAreTopLevel(
-  kind: ConversationKind | null | undefined,
-): boolean {
-  return kind === "lead";
-}
-
-/**
- * Return whether a parent of this kind gets a reminder with a child's status
- * update that it can end the Turn with no reply. A Lead's members read each
- * reply that it posts.
- */
-export function remindsNoReplyForChildStatus(
-  kind: ConversationKind | undefined,
-): boolean {
-  return kind === "lead";
-}
-
-/** Return whether a Conversation of this kind stores its Space: a Lead. */
-export function storesSpace(
-  kind: ConversationKind | null | undefined,
-): boolean {
-  return kind === "lead";
-}
-
-/**
- * Return whether only members of the Conversation's Space can send it a
- * Message. A Space's Lead talks only to its members.
- */
-export function messagesNeedSpaceMembership(kind: ConversationKind): boolean {
-  return kind === "lead";
-}
-
-/**
- * Return whether a Conversation is top-level work: it has no parent, or it
- * is a Lead's child. Top-level lists show it, and its child
- * agents move with it.
- */
-export function isTopLevelWork(
-  conversation: Pick<
-    Conversation,
-    "parentConversationId" | "rootConversationId" | "spaceId"
-  >,
-): boolean {
-  // A Space's Lead is the root of its Space, so a Lead's child is a direct
-  // child of a root that has a Space.
-  return (
-    isTopLevel(conversation) ||
-    (conversation.spaceId !== undefined &&
-      conversation.parentConversationId === conversation.rootConversationId)
-  );
-}
-
-/**
- * Return whether a Conversation delivers to its Location: it has no parent,
- * or its Location is its own, such as a Slack Conversation in a Space.
- */
-export function ownsLocation(
-  conversation: Pick<Conversation, "ownLocation" | "parentConversationId">,
-): boolean {
-  return isTopLevel(conversation) || conversation.ownLocation === true;
-}
-
-/**
- * Return whether a write may keep a stored parent that is not its own. A
- * move into, out of, or between Spaces changes the parent only between no
- * parent and a Lead, so a write from before the move keeps the stored one.
+ * Return whether a write keeps the stored parent: only when it names the
+ * same one. A move into or out of a Space changes the parent under the
+ * Conversation's lock, so no write from before the move reaches the row.
  */
 export function keepsStoredParent(
-  stored: { id: string | null; isLead: boolean },
-  incoming: { id: string | undefined; isLead: boolean },
+  stored: string | null,
+  incoming: string | undefined,
 ): boolean {
-  if (stored.id === (incoming.id ?? null)) return true;
-  return (!stored.id || stored.isLead) && (!incoming.id || incoming.isLead);
+  return stored === (incoming ?? null);
+}
+
+/**
+ * Whether a Turn's text posts to the Conversation's Location, when the Turn
+ * may post there at all. A gated Turn posts only its `reply`.
+ */
+export function deliversToLocation(
+  behavior: Pick<TurnBehavior, "delivery" | "gated">,
+  conversation: Pick<Conversation, "parentConversationId"> | undefined,
+): boolean {
+  return (
+    behavior.delivery === "location" ||
+    (!behavior.gated && conversation !== undefined && isTopLevel(conversation))
+  );
 }
 
 /** Return whether a Conversation has no parent. */
@@ -508,6 +464,41 @@ export function isPersonInput(source: string | undefined): boolean {
   return source === "web" || source === "slack";
 }
 
+/**
+ * Return the Actor that a child Turn's update carries to its parent, whose
+ * Turn for it runs as that Actor. Only a Turn that agent work started (a
+ * parent message, or an Event such as a child result) keeps its Actor. Any
+ * other Turn, such as a person's Turn in a Thread or one with no Source,
+ * reports as the Event system Actor, so the parent never gets its access.
+ */
+export function parentResultActor(
+  actor: Actor,
+  source: string | undefined,
+): Actor {
+  return source === "parent_message" || source === "event"
+    ? actor
+    : EVENT_SYSTEM_ACTOR;
+}
+
+/** The Conversation that sent a parent message, if the Source is one. */
+export function parentMessageSender(source: Source): string | undefined {
+  return source.kind === "parent_message"
+    ? source.parentConversationId
+    : undefined;
+}
+
+/**
+ * Return whether a parent message came from the stored parent. As main's
+ * sender check, only that parent gives its child work.
+ */
+export function isFromStoredParent(
+  source: Source,
+  storedParent: string | undefined,
+): boolean {
+  const sender = parentMessageSender(source);
+  return sender !== undefined && sender === storedParent;
+}
+
 /** Narrow a Source to one that a person sent input from. */
 export function isPersonSource(
   source: Source,
@@ -533,6 +524,35 @@ export function personSourcePlatform(
     case "plugin_dispatch":
     case "parent_message":
       return undefined;
+  }
+}
+
+/**
+ * Return who wrote the current instruction of a Run from this Source:
+ * a person, an Automation's stored instruction, an agent's brief, or an
+ * Event. A parent agent's task and another top-level agent's message are
+ * briefs.
+ */
+export function instructionAuthor(
+  source: Source,
+): "person" | "automation" | "brief" | "event" {
+  switch (source.kind) {
+    case "slack":
+    case "local":
+    case "web":
+      return "person";
+    case "scheduled_automation":
+    case "event_automation":
+      return "automation";
+    case "parent_message":
+      return "brief";
+    case "event":
+      return source.namespace === CORE_EVENT_NAMESPACE &&
+        source.eventType === TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE
+        ? "brief"
+        : "event";
+    case "plugin_dispatch":
+      return "event";
   }
 }
 

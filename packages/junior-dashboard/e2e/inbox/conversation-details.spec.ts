@@ -1,7 +1,7 @@
 import { conversationMenuRow } from "./conversationMenu";
-import { openRow } from "./inbox-fixture";
+import { anyStatus, openRow } from "./inbox-fixture";
 import { expect, test } from "../test";
-import { screenshot } from "../screenshot";
+import { mobile, screenshot } from "../screenshot";
 
 test.describe("new UI", () => {
   test("opens conversation details beside the chat", async ({
@@ -41,11 +41,11 @@ test.describe("new UI", () => {
             name: "Investigate checkout latency",
           }),
         })
-        .getByRole("status", { name: "Working" }),
+        .getByRole("img", { name: "Working" }),
     ).toBeVisible();
-    await expect(
-      publicRow.getByRole("status", { name: "Working" }),
-    ).toHaveCount(0);
+    await expect(publicRow.getByRole("img", { name: "Working" })).toHaveCount(
+      0,
+    );
     await openRow(publicConversation);
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA123:1770000000.000100")}`,
@@ -74,9 +74,7 @@ test.describe("new UI", () => {
     await expect(details).toBeVisible();
     await expect(detailsButton).toBeHidden();
     // Live cost leads the details, not the header.
-    const costMetric = details
-      .locator('span[tabindex="0"]')
-      .filter({ hasText: /^\$0\.03$/ });
+    const costMetric = details.getByRole("button", { name: /^\$0\.03$/ });
     await expect(costMetric).toBeVisible();
     // Tooltips open on keyboard focus, not on focus after a mouse click. A key
     // press first makes this a keyboard focus.
@@ -91,9 +89,18 @@ test.describe("new UI", () => {
     await expect(costTooltip).toBeHidden();
     await expect(details).toBeVisible();
 
+    // Merged work shows only in the full list, grouped by kind. The ref
+    // drops the repo that the conversation works in.
+    const linkedWork = details.getByRole("region", { name: "Linked work" });
+    const merged = details.getByRole("link", { name: /#77 Cache tax rates/ });
+    await expect(merged).toHaveCount(0);
+    await linkedWork.getByRole("button", { name: /^All \d+$/ }).click();
     await expect(
-      details.getByRole("link", { name: /getsentry\/payments#77/ }),
+      details
+        .getByRole("region", { name: "Code changes" })
+        .getByRole("link", { name: /#77 Cache tax rates/ }),
     ).toHaveAttribute("href", "https://github.com/getsentry/payments/pull/77");
+    await details.getByRole("button", { name: "Back to details" }).click();
     await closeDetails.click();
     await expect(details).toBeHidden();
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
@@ -141,9 +148,7 @@ test.describe("new UI", () => {
     // Details show memory counts. The full list replaces details in place.
     const memories = details.getByText("Use pnpm for repository commands.");
     await expect(memories).toBeHidden();
-    await details
-      .getByRole("button", { name: "1 recalled · 2 captured" })
-      .click();
+    await details.getByRole("button", { name: /^Memories/ }).click();
     await expect(memories).toBeVisible();
     await expect(
       details.getByRole("heading", { name: "Memories" }),
@@ -153,9 +158,12 @@ test.describe("new UI", () => {
     await page.setViewportSize({ width: 1024, height: 900 });
     const sheet = page.getByRole("dialog", { name: "Conversation details" });
     await expect(sheet).toBeVisible();
-    await expect(
-      sheet.getByRole("link", { name: /getsentry\/payments#77/ }),
-    ).toBeVisible();
+    const sheetLinks = sheet.getByRole("region", { name: "Linked work" });
+    await sheetLinks.getByRole("button", { name: /^All \d+$/ }).click();
+    // The full list names the sheet.
+    const sheetAll = page.getByRole("dialog", { name: "Linked work" });
+    await expect(sheetAll.getByRole("link", { name: /#77 / })).toBeVisible();
+    await sheetAll.getByRole("button", { name: "Back to details" }).click();
     await page.setViewportSize({ width: 1600, height: 900 });
     await expect(sheet).toBeHidden();
     await expect(details).toBeVisible();
@@ -232,9 +240,44 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("textbox", { name: "Continue this conversation" }),
     ).toHaveCount(0);
+    // Only an Invite lets them in, so the menu offers no Join.
+    await page.getByRole("button", { name: "Conversation menu" }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: "Share" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Join" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
   });
 
-  test("shows a Watch on linked work in its linked work row", async ({
+  test("a reader of a public conversation joins it to reply", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA456:1770025200.000700")}`,
+    );
+    const composer = page.getByRole("textbox", {
+      name: "Continue this conversation",
+    });
+    const join = page.getByRole("button", { name: "Join", exact: true });
+    // Only a Participant posts, so the dock offers Join instead.
+    await expect(join).toBeVisible();
+    await expect(composer).toHaveCount(0);
+
+    const joined = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().endsWith("/subscription"),
+    );
+    await join.click();
+    expect((await joined).request().postDataJSON()).toEqual({
+      subscribed: true,
+    });
+    await expect(composer).toBeVisible();
+    await expect(join).toHaveCount(0);
+  });
+
+  test("lists only what can need the viewer, not the Watches", async ({
     page,
     dashboard,
   }) => {
@@ -246,30 +289,32 @@ test.describe("new UI", () => {
       name: "Conversation details",
       exact: true,
     });
-    const watched = details.getByRole("link", {
-      name: /getsentry\/getsentry#21572/,
-    });
-    // The watched pull request is linked work, so it shows once.
-    await expect(watched).toHaveCount(1);
-    await expect(details.getByText("Also waiting on")).toBeVisible();
+    // The watched pull request is open, so it leads Linked work once. Its
+    // Watch only informs, so details do not list it.
     await expect(
-      details.getByRole("link", {
-        name: /^Reply to new review comments on the PR\. expires/,
-      }),
-    ).toBeVisible();
-
-    await details
-      .getByRole("button", { name: "Details for getsentry/getsentry#21572" })
-      .click();
+      details
+        .getByRole("region", { name: "Linked work" })
+        .getByRole("link", { name: /#21572/ }),
+    ).toHaveCount(1);
     await expect(
       details.getByText(
         "Fix failing checks and address requested changes on the dashboard PR.",
       ),
+    ).toHaveCount(0);
+    // What blocks work leads. To-dos only inform, so they stay closed
+    // after the linked work.
+    await expect(details.getByRole("heading", { level: 3 })).toHaveText([
+      "Needs you",
+      "Agents",
+      "Linked work",
+    ]);
+    await expect(
+      details.getByRole("button", { name: /^To-dos\s*5$/ }),
     ).toBeVisible();
     await screenshot(page, "conversation-details-watched-linked-work");
   });
 
-  test("lists To-dos, and a Participant changes their status", async ({
+  test("lists To-dos with their owners behind a closed section", async ({
     dashboard,
     page,
   }) => {
@@ -281,72 +326,302 @@ test.describe("new UI", () => {
       exact: true,
       name: "Conversation details",
     });
-    // The heading counts the open and in-progress To-dos.
-    const heading = details.getByRole("heading", { name: /^To-dos/ });
-    await expect(heading).toHaveText("To-dos3");
-    const change = page.getByRole("button", {
-      name: "Change Confirm the rollback window",
-    });
-    const rollback = details.getByRole("listitem").filter({ has: change });
-    await expect(rollback.getByRole("img", { name: "Open" })).toBeVisible();
+    // The overview shows only a count. A child agent's To-do stays out:
+    // Agents shows that child.
+    await expect(details.getByText("Confirm the rollback window")).toHaveCount(
+      0,
+    );
+    await details.getByRole("button", { name: /^To-dos\s*3$/ }).click();
+    const inGroup = (status: string, title: string) =>
+      details
+        .getByRole("region", { exact: true, name: status })
+        .getByRole("listitem")
+        .filter({ hasText: title });
+    const rollback = inGroup("Not started", "Confirm the rollback window");
+    // Each To-do names its owner before its notes. The viewer's own To-do
+    // says "You".
+    await expect(rollback).toContainText("You · Check the deploy calendar");
+    await expect(
+      inGroup("Done", "Pull the checkout traces").getByRole("img", {
+        name: "Done",
+      }),
+    ).toBeVisible();
+    await expect(details.getByText("Compare p95 with last week")).toHaveCount(
+      0,
+    );
+    // The agent changes To-dos with its tools, so rows have no menu.
+    await expect(details.getByRole("button", { name: /^Change / })).toHaveCount(
+      0,
+    );
     await screenshot(page, "conversation-details-todos", {
       lightTheme: true,
       target: details,
       view: "desktop",
     });
+    await details.getByRole("button", { name: "Back to details" }).click();
 
-    await change.click();
-    await expect(page.getByRole("menuitem")).toHaveText([
-      "Start",
-      "Mark done",
-      "Drop",
-    ]);
-    const save = page.waitForRequest(
-      (request) =>
-        request.method() === "PATCH" && request.url().endsWith("/todos/13"),
-    );
-    await page.getByRole("menuitem", { name: "Mark done" }).click();
-    expect((await save).postDataJSON()).toEqual({ status: "done" });
-    await expect(rollback.getByRole("img", { name: "Done" })).toBeVisible();
-    await expect(heading).toHaveText("To-dos2");
-
-    await change.click();
-    await page.getByRole("menuitem", { name: "Reopen" }).click();
-    await expect(rollback.getByRole("img", { name: "Open" })).toBeVisible();
-
-    // A phone shows the same card in the details sheet.
+    // A phone shows the same section in the details sheet.
     await page.setViewportSize({ height: 844, width: 390 });
     await page.getByRole("button", { name: "Conversation menu" }).click();
     await conversationMenuRow(page, "Conversation details").click();
-    const sheetHeading = page
+    const sheetLink = page
       .getByRole("dialog", { name: "Conversation details" })
-      .getByRole("heading", { name: /^To-dos/ });
-    await sheetHeading.scrollIntoViewIfNeeded();
-    await expect(sheetHeading).toBeInViewport();
+      .getByRole("button", { name: /^To-dos\s*3$/ });
+    await sheetLink.scrollIntoViewIfNeeded();
+    await expect(sheetLink).toBeInViewport();
     await screenshot(page, "conversation-details-todos", {
       lightTheme: true,
       view: "mobile",
     });
   });
 
-  test("a viewer who is not a Participant sees To-dos without actions", async ({
+  test("an Agents row menu archives the child", async ({ dashboard, page }) => {
+    const parentId = "junior:internal:dashboard-qa:thread";
+    const childId = "junior:internal:dashboard-qa:thread:nested";
+    await page.setViewportSize({ height: 900, width: 1600 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(parentId)}`,
+    );
+    const details = page.getByRole("complementary", {
+      exact: true,
+      name: "Conversation details",
+    });
+    const child = details
+      .getByRole("region", { exact: true, name: "Finished" })
+      .getByRole("listitem")
+      .filter({ hasText: "Recheck pin order in Safari" });
+    const menu = child.getByRole("button", {
+      name: "Change Recheck pin order in Safari",
+    });
+    // The child's run is done, so only the full list shows it, with a check.
+    await details
+      .getByRole("region", { exact: true, name: "Agents" })
+      .getByRole("button", { name: /^All \d+$/ })
+      .click();
+    await expect(child.getByRole("img", { name: "Done" })).toBeVisible();
+
+    await menu.click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Archive"]);
+
+    // Archive is for everyone, so it asks first.
+    const archive = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url() ===
+          `${dashboard.baseURL}/api/conversations/${encodeURIComponent(childId)}/archive`,
+    );
+    await page.getByRole("menuitem", { name: "Archive" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Archive for everyone?" })
+      .getByRole("button", { name: "Archive" })
+      .click();
+    const archived = await archive;
+    expect(archived.ok()).toBe(true);
+    expect(archived.request().postDataJSON()).toMatchObject({
+      applyToChildren: true,
+      archived: true,
+    });
+    // An archived child stays listed, with nothing left to change and no
+    // status.
+    await expect(menu).toHaveCount(0);
+    await expect(child).toBeVisible();
+    await expect(child.getByRole("img", { name: anyStatus })).toHaveCount(0);
+  });
+
+  test("Needs you lists a child's Inbox items on its parent", async ({
     dashboard,
     page,
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:dashboard-qa")}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA456:1770028800.000900")}`,
+    );
+    const details = page.getByRole("complementary", {
+      exact: true,
+      name: "Conversation details",
+    });
+    // A child's ask blocks its parent's work, so the parent shows it, with
+    // the child's name. Details show the first three of the five items, and
+    // the full list shows the rest.
+    const needsYou = details.getByRole("region", { name: "Needs you" });
+    await expect(needsYou.getByRole("listitem")).toHaveCount(3);
+    await needsYou.getByRole("button", { exact: true, name: "All 5" }).click();
+    await expect(
+      details.getByRole("heading", { name: "Needs you" }),
+    ).toBeVisible();
+    await expect(
+      details
+        .getByRole("region", { name: "Needs you" })
+        .getByRole("button", { name: /Rerun the failed canary runs/ }),
+    ).toBeVisible();
+    await details.getByRole("button", { name: "Back to details" }).click();
+    const card = needsYou.getByRole("button", {
+      name: /Pause canary rollouts/,
+    });
+    await expect(card).toContainText(
+      /Question for you · Check the last ten Sentaur pipeline runs · /,
+    );
+    // The child keeps its row in Agents, waiting on the viewer.
+    await expect(
+      details
+        .getByRole("region", { exact: true, name: "Agents" })
+        .getByRole("listitem")
+        .filter({ hasText: "Check the last ten Sentaur pipeline runs" })
+        .getByRole("img", { name: "Needs input" }),
+    ).toBeVisible();
+    await card.click();
+    await expect(
+      page
+        .getByRole("dialog")
+        .getByText("Pause canary rollouts until #418 lands?"),
+    ).toBeVisible();
+  });
+
+  test("on a phone, an Inbox item in the details opens in its own sheet", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize(mobile);
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:questions-qa")}`,
+    );
+    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await conversationMenuRow(page, "Conversation details").click();
+    const details = page.getByRole("dialog", { name: "Conversation details" });
+    await details
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { name: /Handle the negative invoices/ })
+      .click();
+    // The item does not open in place in the details, but over them.
+    const item = page.getByRole("dialog", {
+      name: "Handle the negative invoices",
+    });
+    await expect(item.getByRole("button", { name: "Skip them" })).toBeVisible();
+    await expect(
+      details.getByRole("button", { name: "Skip them" }),
+    ).toHaveCount(0);
+    await screenshot(page, "conversation-details-inbox-item", {
+      lightTheme: true,
+      view: "mobile",
+    });
+
+    // Back goes back to the details.
+    await item.getByRole("button", { exact: true, name: "Back" }).click();
+    await expect(item).toHaveCount(0);
+    await expect(details).toBeVisible();
+  });
+
+  test("a Needs you card opens its Inbox item in a dialog that acting closes", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1600 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:questions-qa")}`,
+    );
+    const needsYou = page
+      .getByRole("complementary", { exact: true, name: "Conversation details" })
+      .getByRole("region", { name: "Needs you" });
+    const card = needsYou.getByRole("button", {
+      name: /Handle the negative invoices/,
+    });
+    await card.click();
+    const item = page.getByRole("dialog", {
+      name: "Handle the negative invoices",
+    });
+    await expect(item.getByRole("button", { name: "Skip them" })).toBeVisible();
+    await item.getByRole("button", { exact: true, name: "Dismiss" }).click();
+    await expect(item).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+  });
+
+  test("a review link opens the only Needs you item with its action", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1600 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:dashboard-qa")}?review=open`,
+    );
+    // A To do for you opens with its related links and Mark done.
+    const item = page.getByRole("dialog", {
+      name: "Approve the preview deploy",
+    });
+    await expect(
+      item.getByRole("link", { name: /Dashboard QA preview/ }),
+    ).toBeVisible();
+    await item.getByRole("button", { exact: true, name: "Mark done" }).click();
+    await expect(item).toHaveCount(0);
+  });
+
+  test("an Automation run names its Automation above the summary", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1600 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("scheduler:daily-ops-digest")}`,
     );
     const details = page.getByRole("complementary", {
       exact: true,
       name: "Conversation details",
     });
     await expect(
-      details.getByText("Fix the failing dashboard checks"),
-    ).toBeVisible();
-    await expect(details.getByRole("button", { name: /^Change / })).toHaveCount(
-      0,
+      details.getByRole("link", {
+        exact: true,
+        name: "Automation: Weekly project summary",
+      }),
+    ).toHaveAttribute("href", "/automations/scheduled-1");
+    // Its full instruction stays on the Automation page.
+    await expect(
+      details.getByText(/Send the weekly project summary/),
+    ).toHaveCount(0);
+  });
+
+  test("on a phone, memories and Tasks open one step deeper in the details sheet", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize(mobile);
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:dashboard-qa")}`,
     );
+    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await conversationMenuRow(page, "Conversation details").click();
+    const details = page.getByRole("dialog", { name: "Conversation details" });
+    const memoryCard = details.getByRole("button", { name: /^Memories/ });
+
+    // Memories replace details in the sheet, with a way back.
+    await memoryCard.click();
+    const memories = page.getByRole("dialog", { name: "Memories" });
+    await expect(
+      memories.getByRole("button", { name: "Back to details" }),
+    ).toBeVisible();
+    await screenshot(page, "conversation-details-memories", {
+      view: "mobile",
+    });
+    await memories.getByRole("button", { name: "Back to details" }).click();
+    await expect(memoryCard).toBeVisible();
+
+    // A Task opens over the details, and Back goes back to them.
+    const reviewerRow = details
+      .getByRole("region", { exact: true, name: "Agents" })
+      .getByRole("button", { name: /^reviewer/ });
+    await reviewerRow.click();
+    const reviewer = page.getByRole("dialog", { name: "reviewer" });
+    await expect(
+      reviewer.getByRole("link", { name: "Open conversation" }),
+    ).toBeVisible();
+    await screenshot(page, "conversation-details-task", { view: "mobile" });
+    await reviewer.getByRole("button", { exact: true, name: "Back" }).click();
+    await expect(reviewer).toHaveCount(0);
+    await expect(details).toBeVisible();
+
+    // Its close button shuts the Task and the details together.
+    await reviewerRow.click();
+    await reviewer.getByRole("button", { name: "Close transcript" }).click();
+    await expect(reviewer).toHaveCount(0);
+    await expect(details).toHaveCount(0);
   });
 
   test("keeps memories out of the transcript and jumps to their Turn", async ({
@@ -362,9 +637,7 @@ test.describe("new UI", () => {
       name: "Conversation details",
       exact: true,
     });
-    await details
-      .getByRole("button", { name: "1 recalled · 2 captured" })
-      .click();
+    await details.getByRole("button", { name: /^Memories/ }).click();
     const captured = details
       .getByRole("listitem")
       .filter({ hasText: "Use pnpm for repository commands." });

@@ -1,0 +1,10 @@
+id: no-turn-ended-publish-outside-ended
+language: TypeScript
+severity: error
+message: "Only packages/junior/src/core/turn/ended.ts may call publishTurnEnded, so each send is recorded in end_published_at. Call publishEndedTurns after the commit that ends the Turn."
+files:
+  - packages/junior/src/**/*.ts
+ignores:
+  - packages/junior/src/core/turn/ended.ts
+rule:
+  pattern: publishTurnEnded($$$)

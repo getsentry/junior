@@ -79,6 +79,11 @@ OIDC token. The local server is `startLocalVercelQueueServer` in
 and pushes each one to its callback route. In `nitro dev`, the
 `@sentry/junior/nitro` module starts this server and sets the variable, unless
 the variable is already set. Do not set this variable for a deployed app.
+`createApp({ queue: { apiUrl } })` sets the same URL in code. It wins over
+the variable.
+
+`createApp({ turnEngine })` sets the Turn engine, `main` or `core`, in code.
+It wins over `JUNIOR_TURN_ENGINE`.
 
 Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
 
@@ -189,7 +194,7 @@ This needs no provider call and is always on.
 To also match by meaning, enable event embeddings:
 
 ```ts
-const app = await createApp({
+const { app } = await createApp({
   eventEmbeddings: { enabled: true },
 });
 ```
@@ -208,7 +213,7 @@ are deliberately dogfooding them. There is no environment-variable opt-in.
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   experimental: {
     // Reply to non-mention messages in Slack threads Junior already joined.
     // Off by default. Without this, Junior only replies to explicit @mentions
@@ -222,6 +227,9 @@ const app = await createApp({
     // with the updateUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
+    // The tiered Guardian that reviews tool actions in place of the current
+    // one. It is under evaluation and is not a stable default.
+    "guardian-agent": true,
   },
 });
 ```
@@ -239,10 +247,10 @@ Threads alike. The model can archive a finished child agent with `archiveAgent`.
 A stopped conversation gives its child agents no new work: its `messageAgent`
 calls return `noted` and start nothing, and its `startAgent` calls fail.
 
-By default, a child agent of the root Conversation can start its own child
-agents, and those cannot start more. Set `limits.maxAgentDepth` to change how
-many levels of child agents can start their own. `0` lets only the root
-Conversation start child agents.
+By default, a child agent of the root Conversation and its child agents can
+start their own child agents, and the level below cannot start more. Set
+`limits.maxAgentDepth` to change how many levels of child agents can start
+their own. `0` lets only the root Conversation start child agents.
 
 Each event automation can start at most 10 runs in a rolling minute. Set
 `limits.eventAutomationRunLimit.maxRuns` to change the count. Set
@@ -286,10 +294,12 @@ comma-separated or JSON array of domains. It is optional, but we recommend it.
 Junior logs a warning at startup when it is empty.
 
 ```ts title="server.ts"
-export default await createApp({
+const { app } = await createApp({
   allowedDomains: ["example.com"],
   plugins,
 });
+
+export default app;
 ```
 
 - **Slack:** Junior starts work from a mention or DM only when the email of the
@@ -304,7 +314,8 @@ export default await createApp({
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
 
-When the list is empty, every member of the Slack workspace can use Junior.
+When the list is empty, every person in the Slack workspace can use Junior. A
+bot still needs its Slack user ID in `slack.allowedBotUserIds`.
 
 The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at
@@ -320,7 +331,7 @@ on an isolated deployment whose database is a disposable copy, and choose that
 deployment in app code, for example:
 
 ```ts
-const app = await createApp({
+const { app } = await createApp({
   experimental: {
     "operator-tools":
       process.env.VERCEL_ENV === "preview" &&
@@ -336,7 +347,7 @@ Without overrides, Junior runs every agent Turn on Claude Opus 5.5 with high rea
 To override it, pass `modelId` to `createApp()`, or set `AI_MODEL`. Set `AI_REASONING_LEVEL` to change the reasoning level. Pass auxiliary model ids on the same `createApp()` options object. App config overrides the model env settings.
 
 ```ts
-const app = await createApp({
+const { app } = await createApp({
   modelId: "anthropic/claude-opus-5.5",
   decisionModelId: "typesafe-ai/jev",
   fastModelId: "openai/gpt-6-luna",
@@ -444,7 +455,7 @@ Pass `configDefaults` to `createApp()` to set provider defaults across all conve
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   configDefaults: {
     "sentry.org": "sentry",
     "github.org": "myorg",
@@ -462,7 +473,7 @@ Pass sandbox sizing to `createApp()`. Each vCPU provides 2 GB of memory, so this
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   sandbox: {
     vcpus: 4,
   },
@@ -476,7 +487,7 @@ Pass `sandbox.egressTracePropagationDomains` when sandboxed commands should keep
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   sandbox: {
     egressTracePropagationDomains: ["sentry.io", "*.sentry.io"],
   },

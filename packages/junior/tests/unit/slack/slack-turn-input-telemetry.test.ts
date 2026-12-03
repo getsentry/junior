@@ -1,29 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-
-const { turnSpanAttributes } = vi.hoisted(() => ({
-  turnSpanAttributes: [] as Array<Record<string, unknown>>,
-}));
-
-vi.mock("@/chat/logging", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/chat/logging")>();
-  return {
-    ...actual,
-    withSpan: vi.fn(
-      async (
-        _name: string,
-        op: string,
-        _context: unknown,
-        callback: (
-          setSpanAttributes: (attributes: Record<string, unknown>) => void,
-        ) => Promise<unknown>,
-      ) =>
-        await callback((attributes) => {
-          if (op === "chat.turn") turnSpanAttributes.push(attributes);
-        }),
-    ),
-  };
-});
-
 import {
   createSlackTurnRuntime,
   type SlackTurnRuntimeDependencies,
@@ -34,11 +9,17 @@ import {
   createTestMessage,
   createTestThread,
 } from "../../fixtures/slack-harness";
+import { useAppContext } from "../../fixtures/app-context";
+import { useSentryCapture } from "../../fixtures/sentry";
+
+const testApp = useAppContext();
+const sentry = useSentryCapture();
 
 const TURN_STARTED_AT_MS = 1_700_000_010_000;
 
 function createDeps(): SlackTurnRuntimeDependencies<unknown> {
   return {
+    app: testApp(),
     assistantUserName: "test-bot",
     cancelWatches: vi.fn().mockResolvedValue(undefined),
     getBotUserId: () => "U0APP",
@@ -92,9 +73,8 @@ describe("Slack turn input timing", () => {
   it.each(["handleNewMention", "handleSubscribedMessage"] as const)(
     "%s measures wait_ms to the chat.turn start",
     async (handler) => {
-      turnSpanAttributes.length = 0;
       const runtime = createSlackTurnRuntime(createDeps());
-      const thread = await createTestThread({});
+      const thread = await createTestThread(testApp(), {});
       const message = createTestMessage({
         text: "<@U0APP> hey",
         isMention: true,
@@ -111,11 +91,16 @@ describe("Slack turn input timing", () => {
         },
       });
 
-      expect(turnSpanAttributes).toContainEqual({
-        "app.turn.input_count": 2,
-        "app.turn.delivery_lag_ms": 1_000,
-        "app.turn.wait_ms": 3_000,
-      });
+      const turn = sentry.spans.find(
+        (span) => span.attributes?.["sentry.op"] === "chat.turn",
+      );
+      expect(turn?.attributes).toEqual(
+        expect.objectContaining({
+          "app.turn.input_count": 2,
+          "app.turn.delivery_lag_ms": 1_000,
+          "app.turn.wait_ms": 3_000,
+        }),
+      );
     },
   );
 });

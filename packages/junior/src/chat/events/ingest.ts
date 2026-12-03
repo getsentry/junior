@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -7,6 +8,7 @@ import {
   addQuietEventNote,
   enqueueEventNotification,
 } from "@/chat/events/notification";
+import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
   deliverWatch,
@@ -18,6 +20,17 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 
 /** Match a normalized event and enqueue notifications into conversations. */
 export async function ingestEvent(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   input: unknown,
   options: {
     /**
@@ -34,7 +47,7 @@ export async function ingestEvent(
 ): Promise<{ enqueued: number }> {
   const event = eventSchema.parse(input);
   const nowMs = options.nowMs ?? Date.now();
-  const subscriptions = await findMatchingWatches({
+  const subscriptions = await findMatchingWatches(app, {
     data: event.data,
     eventType: event.eventType,
     nowMs,
@@ -44,7 +57,7 @@ export async function ingestEvent(
   });
   if (subscriptions.length === 0) return { enqueued: 0 };
   // Only matched Watches pay for the lookups.
-  const author = await resolveEventAuthor(event);
+  const author = await resolveEventAuthor(app, event);
   if (author.status === "untrusted") {
     logInfo("event.author.untrusted", {
       "app.event.event_type": event.eventType,
@@ -55,7 +68,11 @@ export async function ingestEvent(
   let people: string[] = [];
   if (options.slackTeamId && event.people?.length) {
     try {
-      people = await resolveEventMentions(event.people, options.slackTeamId);
+      people = await resolveEventMentions(
+        app,
+        event.people,
+        options.slackTeamId,
+      );
     } catch (error) {
       // People only add mentions. Deliver the Event without them.
       logException(error, "event.people.resolve.failed", {
@@ -76,10 +93,12 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
+  const quietIn = await quietConversations(app, subscriptions, event.eventType);
+  const isQuiet = (subscription: Watch) =>
+    quietIn.has(subscription.conversationId) &&
+    isQuietEvent(subscription, event.eventType);
   const ordered = [...subscriptions].sort(
-    (left, right) =>
-      Number(isQuietEvent(left, event.eventType)) -
-      Number(isQuietEvent(right, event.eventType)),
+    (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
   );
   let enqueued = 0;
   const errors: unknown[] = [];
@@ -89,7 +108,7 @@ export async function ingestEvent(
     // A Quiet Event is delivered, but it is not enqueued: it starts no Turn.
     let quiet = false;
     try {
-      const delivered = await deliverWatch({
+      const delivered = await deliverWatch(app, {
         data: event.data,
         eventType: event.eventType,
         namespace: event.namespace,
@@ -101,14 +120,14 @@ export async function ingestEvent(
         waitDeadlineMs,
         deliver: async (current) => {
           if (options.admit && !(await options.admit(current))) return false;
-          if (isQuietEvent(current, event.eventType)) {
+          if (isQuiet(current)) {
             quiet = true;
             if (!turnConversations.has(current.conversationId)) {
-              await addQuietEventNote({ event, subscription: current });
+              await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
           }
-          const result = await enqueueEventNotification({
+          const result = await enqueueEventNotification(app, {
             author,
             doneBy,
             event,
@@ -134,4 +153,26 @@ export async function ingestEvent(
     throw new AggregateError(errors, "Failed to deliver one or more watches");
   }
   return { enqueued };
+}
+
+/** Return the Conversations whose Watches may get this Event quietly. */
+async function quietConversations(
+  app: Pick<AppContext, "sql">,
+  subscriptions: readonly Watch[],
+  eventType: string,
+): Promise<Set<string>> {
+  const conversationIds = [
+    ...new Set(
+      subscriptions
+        .filter((subscription) => isQuietEvent(subscription, eventType))
+        .map((subscription) => subscription.conversationId),
+    ),
+  ];
+  const quiet = await Promise.all(
+    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
+    conversationIds.map((conversationId) =>
+      receivesQuietEvents(app, conversationId),
+    ),
+  );
+  return new Set(conversationIds.filter((_, index) => quiet[index]));
 }

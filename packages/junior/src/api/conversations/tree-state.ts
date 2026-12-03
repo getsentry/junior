@@ -1,22 +1,15 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
-import type { ConversationTreeState } from "@/api/schema/conversation-tree-state";
-import { awaitsAuthorizationFrom } from "@/chat/conversations/sql/authorization-wait";
-import {
-  conversationIsActiveSql,
-  conversationWaitsOnUserSql,
-} from "@/chat/conversations/sql/status";
+import type { AppContext } from "@/app/context-types";
+import { desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { ConversationReportStatus } from "@/api/schema/conversation-status";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
+  isEmptySubtreeScope,
+  type ConversationSubtreeScope,
 } from "@/chat/conversations/sql/subtree";
 import { listConversationsWithWatches } from "@/chat/events/store";
-import {
-  inboxItemForUser,
-  inboxItemNeedsInput,
-  inboxItemOwnedByConversation,
-} from "@/chat/inbox-items/access";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorConversations, juniorInboxItems } from "@/db/schema";
+import { juniorConversations } from "@/db/schema";
 
 /**
  * The most Conversations of one tree whose Watches a read checks, newest
@@ -25,79 +18,48 @@ import { juniorConversations, juniorInboxItems } from "@/db/schema";
  */
 const WATCH_LOOKUP_LIMIT = 50;
 
-/** The tree state of one Conversation, and whether its tree watches. */
+/** The roll-up of one Conversation's tree, and whether its tree watches. */
 export type ConversationTreeRead = {
-  treeState: ConversationTreeState;
+  treeState: ConversationReportStatus;
   watching: boolean;
 };
 
-/**
- * SQL: the Conversation needs input from this User. An open action Review
- * item that it added is assigned to the User, to Everyone, or to no one, or
- * a Turn waits on the User to sign in.
- */
-function needsUserSql(userId: string) {
-  return sql<boolean>`(exists (select 1 from ${juniorInboxItems} where ${and(
-    inboxItemOwnedByConversation(juniorConversations.conversationId),
-    inboxItemNeedsInput(),
-    inboxItemForUser(userId),
-  )}) or ${awaitsAuthorizationFrom(juniorConversations.conversationId, userId)})`;
-}
+const ROLL_UP_ORDER = ["needs_input", "failed", "working", "idle"] as const;
+
+const scopeId = conversationSubtreeColumns.scopeConversationId;
+const status = juniorConversations.status;
+const rollUp = sql<ConversationReportStatus>`case
+  ${sql.join(
+    ROLL_UP_ORDER.map(
+      (value) => sql`when bool_or(${status} = ${value}) then ${value}`,
+    ),
+    sql` `,
+  )}
+  when bool_or(${juniorConversations.conversationId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
+  else 'done'
+end`;
+// A stopped Conversation saves its Watch Events and starts no Turn.
+const watchable = sql<string[] | null>`(array_agg(${
+  juniorConversations.conversationId
+} order by ${desc(juniorConversations.lastActivityAt)}) filter (where ${isNull(
+  juniorConversations.stoppedAt,
+)}))[1:${WATCH_LOOKUP_LIMIT}]`;
 
 /**
- * Read the tree state of each Conversation for one viewer, over the
- * Conversation and every child Conversation at any depth. When more than
- * one applies:
- *
- * - `needs_you`: the tree's `needs_input` includes the viewer. A Review
- *   item or a sign-in wait anywhere in the tree counts. Only the
- *   Conversation's own wait on its starter counts, and only when the
- *   viewer is the starter. Input that waits on another person is not
- *   shown.
- * - `working`: a Turn is queued or running anywhere in the tree.
- * - `done`: anything else.
- *
- * `watching` is set when a Conversation in the tree that is not stopped has
- * an active Watch or a pending Timer. It is not part of the shared status.
- *
- * An archived child and its descendants count for nothing, since the feed
- * hides them. Archive takes a child's descendants with it. The
- * Conversation itself counts even when it is archived.
- *
- * Children use the visibility of their root, so a viewer who can see the
- * row may see its tree state. It shows no child's content.
- *
- * One SQL statement reads the trees, then two batched state reads check
- * Watches and Timers.
+ * One row for each Conversation's tree, with `columns` grouped over it. An
+ * archived child counts for nothing. A root reads its tree from
+ * `junior_conversations_root_idx`; only a child walks down by parent.
  */
-export async function readConversationTreeStates(
+function treeRows<T extends Record<string, SQL>>(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
-  viewerUserId: string | undefined,
-): Promise<Map<string, ConversationTreeRead>> {
-  if (conversationIds.length === 0) return new Map();
-  const scopeId = conversationSubtreeColumns.scopeConversationId;
-  const needsViewer = viewerUserId
-    ? sql<boolean>`bool_or(${needsUserSql(viewerUserId)} or (${eq(
-        juniorConversations.conversationId,
-        scopeId,
-      )} and ${conversationWaitsOnUserSql(juniorConversations, viewerUserId)}))`
-    : sql<boolean>`false`;
-  const rows = await db
-    .select({
-      conversationId: scopeId,
-      needsViewer,
-      working: sql<boolean>`bool_or(${conversationIsActiveSql(juniorConversations)})`,
-      // A stopped Conversation saves its Watch Events and starts no Turn.
-      watchable: sql<string[] | null>`(array_agg(${
-        juniorConversations.conversationId
-      } order by ${desc(juniorConversations.lastActivityAt)}) filter (where ${isNull(
-        juniorConversations.stoppedAt,
-      )}))[1:${WATCH_LOOKUP_LIMIT}]`,
-    })
+  scope: ConversationSubtreeScope,
+  columns: T,
+) {
+  return db
+    .select({ conversationId: scopeId, ...columns })
     .from(juniorConversations)
     .innerJoin(
-      conversationSubtree(conversationIds),
+      conversationSubtree(scope),
       eq(
         conversationSubtreeColumns.conversationId,
         juniorConversations.conversationId,
@@ -110,18 +72,40 @@ export async function readConversationTreeStates(
       ),
     )
     .groupBy(scopeId);
-  const watched = await listConversationsWithWatches({
+}
+
+/**
+ * Read the roll-up of each Conversation's tree
+ * (`design/conversation-status.md`).
+ */
+export async function readConversationRollUps(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+): Promise<Map<string, ConversationReportStatus>> {
+  if (conversationIds.length === 0) return new Map();
+  const rows = await treeRows(db, conversationIds, { treeState: rollUp });
+  return new Map(rows.map((row) => [row.conversationId, row.treeState]));
+}
+
+/** Read the roll-up of each Conversation's tree, and whether it watches. */
+export async function readConversationTreeStates(
+  app: Pick<AppContext, "config" | "state">,
+  db: JuniorDatabase,
+  scope: ConversationSubtreeScope,
+): Promise<Map<string, ConversationTreeRead>> {
+  if (isEmptySubtreeScope(scope)) return new Map();
+  const rows = await treeRows(db, scope, {
+    treeState: rollUp,
+    watchable,
+  });
+  const watched = await listConversationsWithWatches(app, {
     conversationIds: [...new Set(rows.flatMap((row) => row.watchable ?? []))],
   });
   return new Map(
     rows.map((row) => [
       row.conversationId,
       {
-        treeState: row.needsViewer
-          ? "needs_you"
-          : row.working
-            ? "working"
-            : "done",
+        treeState: row.treeState,
         watching: (row.watchable ?? []).some((id) => watched.has(id)),
       },
     ]),

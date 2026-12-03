@@ -1,5 +1,4 @@
 import { conversationTurnIsActive } from "./turnActivity";
-import type { ComponentType } from "react";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
 import {
   Archive,
@@ -18,25 +17,16 @@ import {
   Unlink,
 } from "lucide-react";
 
+import type { ActionSheetItem } from "../components/BottomSheet";
 import { useCopyText } from "../components/CopyButton";
 import type { Conversation } from "../types";
 import type { PinnedRowMove } from "./PinnedConversationOrder";
 import { SlackMark } from "./SlackMark";
 import { useShareConversationLink } from "./useShareConversationLink";
+import { isSpaceRoot } from "../spaces/spaceRoot";
 
 /** One conversation menu row. Each menu renders it with its own primitive. */
-export type ConversationMenuItem = {
-  disabled?: boolean;
-  /** Status text for assistive technology, such as a share result. */
-  feedback?: string;
-  /** Opens in a new tab. */
-  href?: string;
-  icon: ComponentType<{ "aria-hidden"?: "true"; className?: string }>;
-  key: string;
-  label: string;
-  onClick?(): void;
-  /** Only the label shows the result, so the menu stays open. */
-  stayOpen?: boolean;
+export type ConversationMenuItem = ActionSheetItem & {
   /** The label flips to the opposite action after a click. */
   toggle?: boolean;
 };
@@ -48,6 +38,11 @@ export type ConversationMenu = {
     archive(): void;
     continueInSlack(): void;
     delivery(paused: boolean): void;
+    /**
+     * Set on a Space's root, whose name is its Space's. Edit Space takes
+     * the place of Rename and also edits the instructions.
+     */
+    editSpace?: (() => void) | undefined;
     eventLog(): void;
     /** Set where the menu can confirm leaving a private Conversation. */
     leave?: (() => void) | undefined;
@@ -68,6 +63,7 @@ export type ConversationMenu = {
         | "deliveryPaused"
         | "isParticipant"
         | "leaveEndsAccess"
+        | "agentTree"
         | "sentryConversationUrl"
         | "subscribed"
         | "turnActive"
@@ -85,6 +81,18 @@ export type ConversationMenu = {
     subscription: boolean;
   };
 };
+
+/**
+ * Whether the dashboard offers Pin and Unpin for a Conversation. A Space is
+ * always in the pane, so its root has neither.
+ */
+export function canPinConversation(
+  conversation:
+    | Pick<Conversation, "parentConversationId" | "space">
+    | undefined,
+): boolean {
+  return !isSpaceRoot(conversation);
+}
 
 /** The API takes pins, renames, and other changes only from participants. */
 export function isConversationParticipant(
@@ -131,7 +139,7 @@ export function useConversationMenuItems(
   ];
   // A pin restores an archived conversation for everyone, so archived
   // conversations restore first.
-  if (!archived) {
+  if (!archived && canPinConversation(conversation)) {
     actItems.push({
       // Threads and Tasks use their root's pin.
       disabled:
@@ -167,17 +175,19 @@ export function useConversationMenuItems(
   actItems.push({
     disabled: !participant,
     icon: Pencil,
-    key: "rename",
-    label: "Rename",
-    onClick: actions.rename,
+    ...(actions.editSpace
+      ? { key: "edit-space", label: "Edit Space", onClick: actions.editSpace }
+      : { key: "rename", label: "Rename", onClick: actions.rename }),
   });
-  // A child is in the Space of its root, and a Lead never moves. Only a
-  // public Conversation can join a Space. A Conversation in a private Space
-  // is private, so it never moves out.
+  // A root with no Space or a Space root's child moves, as in the API. A
+  // deeper child is in the Space of its root, and a Space's root never moves.
+  // Only a public Conversation can join a Space, so private work never moves.
   if (
     actions.moveToSpace &&
     (conversation?.kind === "thread" || conversation?.kind === "automation") &&
-    !conversation.parentConversationId &&
+    (conversation.parentConversationId
+      ? Boolean(conversation.space) && detail?.agentTree?.length === 2
+      : !conversation.space) &&
     conversation.visibility === "public"
   ) {
     actItems.push({
@@ -198,15 +208,19 @@ export function useConversationMenuItems(
   });
 
   const notifyItems: ConversationMenuItem[] = [];
-  // Leave takes it out of your feed, and Join puts it back. A Participant
-  // of a private Conversation is in it even when not subscribed, so they
-  // always get Leave. That Leave also ends access, so it asks first, and
-  // only a menu with that dialog offers it. Only participants have a
-  // subscription. A child uses its root's.
+  // Leave takes it out of your feed, and Join puts it back. A private
+  // Participant always gets Leave, which ends access, so only a menu with
+  // its dialog offers it. With no subscription from the API, as for a
+  // reader who is not a Participant of a private root, there is no Join. A
+  // child follows its root's.
   const subscribed = detail?.subscribed === true;
   const leaveEndsAccess = detail?.leaveEndsAccess === true;
   const joined = subscribed || leaveEndsAccess;
-  if (!leaveEndsAccess || actions.leave) {
+  if (
+    !conversation?.parentConversationId &&
+    (!leaveEndsAccess || actions.leave) &&
+    (!detail || detail.subscribed !== undefined || leaveEndsAccess)
+  ) {
     notifyItems.push({
       disabled: detail?.subscribed === undefined || pending.subscription,
       icon: joined ? LogOut : Bell,
@@ -269,7 +283,10 @@ export function useConversationMenuItems(
         : "Archive",
     onClick: actions.archive,
   };
-  return [actItems, notifyItems, viewItems, [archiveItem]];
+  // An empty group, such as notify on a child, would draw two separators.
+  return [actItems, notifyItems, viewItems, [archiveItem]].filter(
+    (items) => items.length > 0,
+  );
 }
 
 function SlackIcon(props: { className?: string }) {

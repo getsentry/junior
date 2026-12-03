@@ -32,7 +32,7 @@ function errorResponse(error: string, status: 400 | 404): Response {
 }
 
 /** Build what `GET /inbox-items` answers for its query. */
-export function readMockInboxItemList(query: Record<string, string>) {
+function readMockInboxItemList(query: Record<string, string>) {
   const { conversationId, for: forViewer, owner, q, snoozed, status } = query;
   return {
     items: readMockInboxItems(NOW_MS, {
@@ -86,19 +86,28 @@ export function addMockInboxItemRoutes(
     const body = inboxItemActionSchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid action.", 400);
     // A To-do's item takes Done or Dismiss, which mark the To-do done or
-    // drop it, and only a To-do's item takes Done, like the API.
+    // drop it. Another item takes Done only with an action of its kind,
+    // like the API.
     const { action } = body.data;
     const current = readMockInboxItem(NOW_MS, c.req.param("id"));
     const todo = current?.todoId !== undefined;
+    const actionId = body.data.action === "done" ? body.data.id : undefined;
+    const kindAction = current?.subject.actions?.some(
+      ({ id }) => id === actionId,
+    );
     if (
       current &&
-      (todo ? action !== "done" && action !== "dismiss" : action === "done")
+      (todo
+        ? action !== "done" && action !== "dismiss"
+        : action === "done" && !kindAction)
     )
       return errorResponse("Invalid action.", 400);
     if (current?.todoId !== undefined && current.status === "open")
-      setMockTodoStatus(current.owner.id, current.todoId, {
-        status: action === "done" ? "done" : "dropped",
-      });
+      setMockTodoStatus(
+        current.owner.id,
+        current.todoId,
+        action === "done" ? "done" : "dropped",
+      );
     const item = actOnMockInboxItem(NOW_MS, c.req.param("id"), body.data);
     return item
       ? jsonResponse(inboxItemSchema, item)

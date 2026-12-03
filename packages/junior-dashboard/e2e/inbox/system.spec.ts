@@ -136,8 +136,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByText(/They do not show individual calls/),
     ).toBeVisible();
-    // The scroll would move a chart under the pointer and show its tooltip.
-    await page.mouse.move(-1, -1);
     await page.evaluate(() => window.scrollTo(0, 0));
     await screenshot(page, "system-cache-missing", { view: "desktop" });
     await page.getByRole("button", { name: "30d", exact: true }).click();
@@ -387,9 +385,8 @@ test.describe("new UI", () => {
       panel.getByText("Effectiveness", { exact: true }),
     ).toBeVisible();
     await expect(
-      panel.getByText(/of possible savings on live days had no warm state/),
+      panel.getByText(/of possible savings had no warm state/),
     ).toBeVisible();
-    await expect(panel.getByText(/Includes 4 days from history/)).toBeVisible();
     await expect(
       panel.getByLabel("Cache warming net savings and effectiveness per day"),
     ).toBeVisible();
@@ -398,10 +395,6 @@ test.describe("new UI", () => {
         .getByLabel("Cache warming chart legend")
         .getByText("Daily effectiveness", { exact: true }),
     ).toBeVisible();
-    // Only admins can re-fill history.
-    await expect(
-      panel.getByRole("button", { name: "Re-fill history" }),
-    ).toHaveCount(0);
     // A phone shows the System entries at /system, so shoot the panel on
     // desktop.
     await screenshot(page, "system-cache-warming", {
@@ -500,65 +493,6 @@ test.describe("new UI", () => {
       target: health,
       view: "desktop",
     });
-  });
-
-  test("lets an admin re-fill cache warming savings from history", async ({
-    page,
-    dashboard,
-  }) => {
-    // The page shell embeds the viewer, so make that viewer an admin.
-    await page.addInitScript(() => {
-      let bootstrap: { me?: { user?: { isAdmin?: boolean } } } | undefined;
-      Object.defineProperty(window, "__JUNIOR_DASHBOARD_BOOTSTRAP__", {
-        configurable: true,
-        get: () => bootstrap,
-        set: (value) => {
-          if (value?.me?.user) value.me.user.isAdmin = true;
-          bootstrap = value;
-        },
-      });
-    });
-    let refill: Record<string, unknown> = {
-      status: "done",
-      startedAt: new Date(NOW_MS - 3 * 60 * 60 * 1_000).toISOString(),
-      finishedAt: new Date(NOW_MS - 2 * 60 * 60 * 1_000).toISOString(),
-      scannedConversations: 1_284,
-      totalConversations: 1_284,
-    };
-    const starts: string[] = [];
-    await page.route("**/api/cache-warming/savings/refill", async (route) => {
-      if (route.request().method() === "POST") {
-        starts.push(route.request().method());
-        refill = {
-          status: "running",
-          startedAt: new Date(NOW_MS).toISOString(),
-          scannedConversations: 420,
-          totalConversations: 1_310,
-        };
-        await route.fulfill({ status: 202, json: { refill } });
-        return;
-      }
-      await route.fulfill({ json: { refill } });
-    });
-
-    await page.goto(`${dashboard.baseURL}/system`);
-    const panel = page.getByRole("region", { name: "Cache warming" });
-    const button = panel.getByRole("button", { name: "Re-fill history" });
-    await expect(button).toBeEnabled();
-    await expect(panel.getByText(/Last re-fill finished/)).toBeVisible();
-    await screenshot(page, "system-cache-warming-refill", {
-      target: panel,
-      view: "desktop",
-    });
-
-    await button.click();
-    await expect(panel.getByText(/Re-filling history: 420 of/)).toBeVisible();
-    await expect(button).toBeDisabled();
-    await screenshot(page, "system-cache-warming-refill-running", {
-      target: panel,
-      view: "desktop",
-    });
-    expect(starts).toEqual(["POST"]);
   });
 
   test.describe("keeps the people directory across window focus", () => {

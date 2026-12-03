@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 
 import {
   hashTokenAt,
-  linkedWorkUrls,
   referenceText,
   splitComposerText,
 } from "../src/client/conversations/composerReferences";
@@ -32,6 +31,13 @@ it("finds the # reference at the caret", () => {
   // An empty query has a reference, but the menu opens only with a name.
   expect(at("# |heading")).toBeUndefined();
   expect(at("#|")).toEqual({ start: 0, end: 1, query: "" });
+  expect(at("see #link pull|")).toEqual({
+    start: 4,
+    end: 14,
+    query: "link pull",
+  });
+  // The word after a trailing space is not in the reference.
+  expect(at("see #38 |world")).toEqual({ start: 4, end: 8, query: "38 " });
 });
 
 it("skips a # in a word, a URL, an entity, or a heading", () => {
@@ -41,7 +47,7 @@ it("skips a # in a word, a URL, an entity, or a heading", () => {
   expect(at("https://x.com/#top|")).toBeUndefined();
   expect(at("&#39|")).toBeUndefined();
   expect(at("##x|")).toBeUndefined();
-  expect(at("#x |")).toBeUndefined();
+  expect(at("#x  |")).toBeUndefined();
 });
 
 it("splits mentions and references out of message text", () => {
@@ -125,16 +131,4 @@ it("writes each reference as the token that it reads back from", () => {
   ).toEqual(references.map(referenceText));
   // A file is its name, which reads back as text.
   expect(referenceText({ kind: "file", name: "chart.png" })).toBe("chart.png");
-});
-
-it("lists the linked work that a message references, once each", () => {
-  const conversation = `${ORIGIN}/conversations/a`;
-  const pull = "https://github.com/getsentry/junior/pull/3842";
-  // A memory is not work.
-  expect(
-    linkedWorkUrls(
-      `<${conversation}|A> <${pull}|getsentry/junior#3842> <#C1|ops> <${ORIGIN}/memories/m|M> <${conversation}|A again>`,
-      ORIGIN,
-    ),
-  ).toEqual([conversation, pull]);
 });

@@ -1,3 +1,4 @@
+import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { createSlackSource, createWebSource } from "@sentry/junior-plugin-api";
 import { spawnChildAgent } from "@/chat/child-agents/create";
@@ -31,8 +32,9 @@ import { createWebAuthorization } from "@/chat/conversations/web-authorization";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
 
 /** Compose production Conversation work with a Slack root. */
-export async function createHarness() {
-  const { conversationStore, fixture } = await prepareSlackParentConversation();
+export async function createHarness(app: AppContext) {
+  const { conversationStore, fixture } =
+    await prepareSlackParentConversation(app);
   // The name keys the Thread's Conversation id. Work that an earlier test
   // left running can still write that Conversation, so each test has its own.
   const agentName = `researcher-${randomUUID().slice(0, 8)}`;
@@ -44,7 +46,7 @@ export async function createHarness() {
   // starts lands here.
   const otherOpenTurns: string[] = [];
   let onRun: ((run: AgentRun) => Promise<AgentRunOutcome>) | undefined;
-  const work = await createConversationWorkHarness({
+  const work = await createConversationWorkHarness(app, {
     run: async (run) => {
       const stored = await conversationStore.get({
         conversationId: run.conversationId,
@@ -58,7 +60,7 @@ export async function createHarness() {
       );
       runs.push(run);
       otherOpenTurns.push(
-        ...(await listTurnSummaries(run.conversationId))
+        ...(await listTurnSummaries(app, run.conversationId))
           .filter(
             (turn) =>
               turn.turnId !== run.turnId &&
@@ -152,14 +154,24 @@ export function runInputCheckpoint(run: AgentRun) {
  * as the Turn's first checkpoint, then commit it. The Turn then has a stored
  * record, as a real run's Turn does.
  */
-export async function commitRunInput(run: AgentRun): Promise<void> {
-  await saveTurnCheckpoint({ ...runInputCheckpoint(run), mode: "running" });
+export async function commitRunInput(
+  app: AppContext,
+  run: AgentRun,
+): Promise<void> {
+  await saveTurnCheckpoint(app, {
+    ...runInputCheckpoint(run),
+    mode: "running",
+  });
   await run.durability?.onInputCommitted?.();
 }
 
 /** Pause a run's Turn at a yield, as the agent does between slices. */
-export async function yieldRun(run: AgentRun): Promise<AgentRunOutcome> {
-  const record = await saveTurnCheckpoint({
+export async function yieldRun(
+  app: AppContext,
+  run: AgentRun,
+): Promise<AgentRunOutcome> {
+  const record = await saveTurnCheckpoint(app, {
+    maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
     ...runInputCheckpoint(run),
     mode: "paused",
     reason: "yield",
@@ -181,14 +193,15 @@ export async function yieldRun(run: AgentRun): Promise<AgentRunOutcome> {
  * the Turn ends on that model message after its input, as a model Turn does.
  */
 export async function finishRun(
+  app: AppContext,
   run: AgentRun,
   answer: TurnAnswer | { finalText: string } = { noReply: {} },
   assistantText?: string,
 ): Promise<AgentRunOutcome> {
   const input = runInputCheckpoint(run);
-  await saveTurnCheckpoint({ ...input, mode: "running" });
+  await saveTurnCheckpoint(app, { ...input, mode: "running" });
   await run.durability?.onInputCommitted?.();
-  await saveTurnCheckpoint({ ...input, mode: "completed" });
+  await saveTurnCheckpoint(app, { ...input, mode: "completed" });
   const ending =
     "finalText" in answer
       ? {
@@ -230,11 +243,13 @@ export async function finishRun(
 
 /** Start a named child agent, a Thread unless `kind` says otherwise. */
 export async function startThread(
+  app: AppContext,
   harness: Harness,
   idempotencyKey: string,
   input: { kind?: "task" | "thread"; parentConversationId?: string } = {},
 ) {
   const created = await spawnChildAgent(
+    app,
     {
       ...slackSpawnInput,
       kind: "thread",
@@ -256,11 +271,12 @@ export async function startThread(
 
 /** Start a Thread and end its parent task's Turn without a `reply`. */
 export async function startFinishedThread(
+  app: AppContext,
   harness: Harness,
   idempotencyKey = "thread-spawn",
 ): Promise<string> {
-  const threadId = await startThread(harness, idempotencyKey);
-  harness.onRun(finishRun);
+  const threadId = await startThread(app, harness, idempotencyKey);
+  harness.onRun((run) => finishRun(app, run));
   await harness.drain(threadId);
   harness.onRun(undefined);
   return threadId;
@@ -284,8 +300,13 @@ export function slackParentRun(overrides: Partial<AgentRun> = {}): AgentRun {
   };
 }
 
-export async function spawnThread(harness: Harness, toolCallId: string) {
-  const { childConversationId } = await bindSpawnAgent(slackParentRun(), {
+export async function spawnThread(
+  app: AppContext,
+  harness: Harness,
+  toolCallId: string,
+) {
+  const { childConversationId } = await bindSpawnAgent(app, slackParentRun(), {
+    maxAgentDepth: app.config.bot.maxAgentDepth,
     conversationStore: harness.conversationStore,
     queue: harness.queue,
     state: harness.state,
@@ -297,11 +318,13 @@ export async function spawnThread(harness: Harness, toolCallId: string) {
 }
 
 export async function sendPersonMessage(
+  app: AppContext,
   harness: Harness,
   conversationId: string,
   idempotencyKey: string,
 ) {
   return await appendAndEnqueueWebMessage(
+    app,
     {
       actor: webTestActor,
       conversationId,
@@ -318,13 +341,14 @@ export async function sendPersonMessage(
 
 /** Save the Message that a person's Turn in a Thread stores first. */
 async function savePersonMessage(
+  app: AppContext,
   threadId: string,
   messageId: string | undefined,
   createdAtMs: number,
   pendingAuth?: ConversationPendingAuthState,
 ) {
   const conversation = coerceThreadConversationState({});
-  await persistThreadStateById(threadId, {
+  await persistThreadStateById(app, threadId, {
     conversation: {
       ...conversation,
       processing: { ...conversation.processing, pendingAuth },
@@ -361,6 +385,7 @@ export const personPausedPrompt = [
  * the Turn stranded without its Message.
  */
 export async function savePersonTurn(
+  app: AppContext,
   threadId: string,
   mode: "auth" | "running" | "yield" = "auth",
   options: { signInPrompt?: boolean; withoutMessage?: boolean } = {},
@@ -368,6 +393,7 @@ export async function savePersonTurn(
   const messageId = "api-msg_person-paused";
   const turnId = buildDeterministicTurnId(messageId);
   await savePersonMessage(
+    app,
     threadId,
     options.withoutMessage ? undefined : messageId,
     1,
@@ -382,7 +408,7 @@ export async function savePersonTurn(
       : undefined,
   );
   if (options.signInPrompt) {
-    await createWebAuthorization({
+    await createWebAuthorization(app, {
       actorId: webTestActor.userId,
       conversationId: threadId,
     }).deliver({
@@ -394,7 +420,9 @@ export async function savePersonTurn(
   // The Turn's prompt follows the Thread's committed history, such as its
   // parent's task.
   const history = (
-    await openConversationProjection({ conversationId: threadId })
+    await openConversationProjection(app, {
+      conversationId: threadId,
+    })
   ).messages;
   const turn = {
     conversationId: threadId,
@@ -407,9 +435,15 @@ export async function savePersonTurn(
     surface: "api" as const,
   };
   await saveTurnCheckpoint(
+    app,
     mode === "running"
       ? { ...turn, mode }
-      : { ...turn, mode: "paused", reason: mode },
+      : {
+          ...turn,
+          maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
+          mode: "paused",
+          reason: mode,
+        },
   );
   return turnId;
 }

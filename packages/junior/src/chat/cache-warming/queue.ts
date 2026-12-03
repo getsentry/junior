@@ -1,12 +1,9 @@
 /** Send and receive delayed cache warmup messages. */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getChatConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import {
-  getQueueProvider,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/chat/queue/provider";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
@@ -60,12 +57,13 @@ const cacheWarmupSign = {
 
 /** Send a cache warming message that is delivered after `delayMs`. */
 export async function sendCacheWarmup(
+  app: Pick<AppContext, "config" | "queue">,
   message: CacheWarmupMessage,
   delayMs: number,
 ): Promise<void> {
-  await getQueueProvider().send(
+  await app.queue.send(
     CACHE_WARMUP_QUEUE_TOPIC,
-    signQueueMessage(cacheWarmupSign, message),
+    signQueueMessage(app.config.secrets.juniorSecret, cacheWarmupSign, message),
     {
       delaySeconds: Math.max(0, Math.floor(delayMs / 1000)),
       // A late warmup cannot refresh an expired cache, so drop it. A late
@@ -103,24 +101,51 @@ function logCacheWarmupRejected(
   });
 }
 
-function cacheWarmupCallback() {
-  return queueCallback<CacheWarmupMessage>({
+function cacheWarmupCallback(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+) {
+  return queueCallback<CacheWarmupMessage>(app, {
     // A retry reaches the cache too late to help.
     maxDeliveries: 1,
     onRejected: logCacheWarmupRejected,
     run: async (message) => {
       const { runCacheWarmup } = await import("./warmup");
-      await runCacheWarmup(message);
+      await runCacheWarmup(app, message);
     },
     // The kill switch also drops warmups that were already queued.
-    skip: () => !getChatConfig().cacheWarmingEnabled,
-    verify: (value) => verifyQueueMessage(cacheWarmupSign, value),
+    skip: () => !app.config.cacheWarmingEnabled,
+    verify: (value) =>
+      verifyQueueMessage(
+        app.config.secrets.juniorSecret,
+        cacheWarmupSign,
+        value,
+      ),
   });
 }
 
 /** Create the HTTP route for cache warmup messages. */
-export function createVercelCacheWarmupCallback(): (
-  request: Request,
-) => Promise<Response> {
-  return cacheWarmupCallback().create();
+export function createVercelCacheWarmupCallback(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
+  >,
+): (request: Request) => Promise<Response> {
+  return cacheWarmupCallback(app).create();
 }

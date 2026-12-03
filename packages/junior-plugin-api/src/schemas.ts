@@ -80,6 +80,20 @@ export const destinationSchema = z.discriminatedUnion("platform", [
   localDestinationSchema,
 ]);
 
+/**
+ * The key of the exact place that a Destination names, such as one Slack
+ * thread, so a message goes to each place once. A Slack thread and its
+ * channel get different keys.
+ */
+export function exactDestinationKey(
+  destination: z.output<typeof destinationSchema>,
+): string {
+  if (destination.platform === "local") {
+    return `local:${destination.conversationId}`;
+  }
+  return `slack:${destination.teamId}:${destination.channelId}:${destination.threadTs ?? ""}`;
+}
+
 /** One visible effect after successful automated work. */
 export const taskOutcomeSchema = z
   .object({
@@ -159,7 +173,11 @@ export const pluginDispatchSourceSchema = z
 
 /** Runtime-owned Source of a parent agent's task or message to a child agent. */
 export const parentMessageSourceSchema = z
-  .object({ kind: z.literal("parent_message") })
+  .object({
+    kind: z.literal("parent_message"),
+    // The parent Conversation that sent it. Sources that main stored omit it.
+    parentConversationId: exactNonBlankStringSchema.optional(),
+  })
   .strict();
 
 const currentSourceSchema = z.discriminatedUnion("kind", [
