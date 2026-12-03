@@ -4062,8 +4062,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core's sender passes no cards (delivery/slack.ts), and core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts)."
+    "coreFlag": "likely-core-gap"
   },
   {
     "id": "delivery:slack-reply-ordered-per-conversation",
@@ -11907,8 +11906,7 @@
     ],
     "entryPoints": ["callMcpTool"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "card rendering itself belongs to product-features (annotations). Proving case: MCP fixture + plugin hook returns a card; assert objectCards and annotation row."
+    "coreFlag": "likely-core-gap"
   },
   {
     "id": "tools-guardian:after-tool-execute-nudge",
