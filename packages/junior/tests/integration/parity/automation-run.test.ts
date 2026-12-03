@@ -1,10 +1,13 @@
 // What an Automation run's answer does to the run, on both Turn engines:
 // a `reply` or a `noReply` completes it, and a `reportBlocked` blocks it.
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
+import { ticketRef, ticketsPlugin } from "../../fixtures/tickets-plugin";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -18,16 +21,27 @@ async function runToEnd(fixture: Fixture): Promise<string> {
   return automationId;
 }
 
-// The text of each assistant Message in the history of each of its runs.
-async function runReplies(fixture: Fixture, automationId: string) {
+const withObjectCards = z.object({
+  meta: z.object({ objectCards: z.unknown() }),
+});
+
+// Each assistant Message in the history of each of its runs.
+async function runReplyMessages(fixture: Fixture, automationId: string) {
   const conversations = await fixture.automationRunConversations(automationId);
   const events = (
     await Promise.all(conversations.map((id) => fixture.events(id)))
   ).flat();
   return events.flatMap((event) =>
     event.type === "message" && event.payload["role"] === "assistant"
-      ? [event.payload["text"]]
+      ? [event.payload]
       : [],
+  );
+}
+
+// The text of each assistant Message in the history of each of its runs.
+async function runReplies(fixture: Fixture, automationId: string) {
+  return (await runReplyMessages(fixture, automationId)).map(
+    (message) => message["text"],
   );
 }
 
@@ -89,13 +103,21 @@ describe.each(ENGINES)(
 
     describe("model-prompt:gated-turn-answer-required", () => {
       it("keeps a run's text before its `reply` out of Slack and its history", async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply("Draft digest.", {
-          text: "",
-          toolCalls: [
-            { name: "reply", arguments: { text: "The weekly digest." } },
-          ],
+        mockGuardianModel(["allow"]);
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [ticketsPlugin],
         });
+        fixture.model.reply(
+          { text: "", toolCalls: [{ name: "tickets_file", arguments: {} }] },
+          "Draft digest.",
+          {
+            text: "",
+            toolCalls: [
+              { name: "reply", arguments: { text: "The weekly digest." } },
+            ],
+          },
+        );
 
         const automationId = await runToEnd(fixture);
 
@@ -105,9 +127,15 @@ describe.each(ENGINES)(
             text: expect.stringMatching(/^The weekly digest\./),
           },
         ]);
-        expect(await runReplies(fixture, automationId)).toEqual([
-          "The weekly digest.",
-        ]);
+        // The `reply` keeps the cards of the whole run, as main's
+        // (chat/providers/slack/turn.ts:836).
+        const replies = await runReplyMessages(fixture, automationId);
+        expect(
+          replies.map((message) => ({
+            text: message["text"],
+            cards: withObjectCards.safeParse(message).data?.meta.objectCards,
+          })),
+        ).toEqual([{ text: "The weekly digest.", cards: [ticketRef] }]);
       });
     });
 
