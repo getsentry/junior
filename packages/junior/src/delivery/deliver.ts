@@ -53,6 +53,8 @@ export type Delivery = {
     conversationId: string;
     destination: Destination;
     text: string;
+    /** The event of the Turn reply that `text` is. A notice has none. */
+    replyEventSeq?: number;
   }) => Promise<{
     providerMessageId?: string;
     /** The provider thread that the reply started, such as a Slack thread. */
@@ -364,7 +366,15 @@ async function sendNextRow(
   };
   let result: Awaited<ReturnType<Delivery["send"]>>;
   try {
-    result = await delivery.send({ conversationId, destination, text });
+    result = await delivery.send({
+      conversationId,
+      destination,
+      text,
+      // A notice carries no cards.
+      ...(noticeText === undefined
+        ? { replyEventSeq: row.eventSeq }
+        : undefined),
+    });
   } catch (error) {
     const attempts = row.attempts + 1;
     if (
