@@ -360,6 +360,62 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
     });
   });
 
+  describe("agent-teams:result-done-final-text", () => {
+    it("gives the parent the child's final text as its done result, in a Turn", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-RESULT.", name: "checker" })),
+      );
+      fixture.model.replyIn(
+        "TASK-RESULT",
+        { text: "EARLY-TEXT", toolCalls: [listAgents] },
+        "FINAL-TEXT",
+        ...SPARE_STEPS,
+      );
+
+      await run();
+      // A result waits out the Event window.
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      const result = promptWith(prompts, "FINAL-TEXT\n</agent-result>");
+      const input = messageTexts(result!).at(-1)!;
+      expect(input).toMatch(
+        /^<agent-result conversation_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
+      );
+      expect(input).not.toContain("EARLY-TEXT");
+      expect(
+        prompts.filter((prompt) => promptWith([prompt], "</agent-result>")),
+      ).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", "Noted."]);
+    });
+  });
+
+  describe("agent-teams:lead-child-update-starts-turn", () => {
+    // The engine fixture has no Lead. A Lead is a root parent, and neither
+    // engine reads the parent's kind for an update.
+    it("starts a root parent's Turn for a done result, with the noReply reminder", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-DONE." })),
+      );
+      fixture.model.replyIn("TASK-DONE", "DONE-TEXT", ...SPARE_STEPS);
+
+      await run();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const result = promptWith(
+        fixture.model.agentPrompts(),
+        "DONE-TEXT\n</agent-result>",
+      );
+      expect(messageTexts(result!).at(-1)).toMatch(
+        /<\/agent-result>\nIf this is only a status update with no news for people, end with `noReply`\./,
+      );
+    });
+  });
+
   describe("agent-teams:message-unknown-target", () => {
     it("refuses a target that is no agent this one can reach", async () => {
       const { run } = await delegate(
