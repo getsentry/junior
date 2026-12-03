@@ -842,6 +842,7 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
+    sendPluginTask,
     delivery: createDeploymentDelivery(context, {
       getSlackAdapter: () => context.slackAdapter(),
     }),
