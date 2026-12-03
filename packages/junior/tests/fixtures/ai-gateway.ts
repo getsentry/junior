@@ -236,11 +236,10 @@ function replyEvents(
 }
 
 // The injection scan's state starts with the tool's name. Tests that are
-// not about the scan get `data`, not the emulator's hashed default choice.
-const INJECTION_SCAN_CLEAN: ModelRule = {
-  match: { task: "decision", textContains: "Tool: " },
-  reply: [{ type: "decision", answers: { answer: "data" } }],
-};
+// not about the scan get `data`, not the emulator's hashed default choice,
+// and the scan does not take an answer that `decide()` queued.
+const INJECTION_SCAN_MARK = "Tool: ";
+const INJECTION_SCAN_CLEAN = { answer: "data" };
 
 /**
  * Route the app's gateway calls to the emulator for the current test. The
@@ -297,9 +296,14 @@ export async function installGateway(
         body && new URL(request.url).pathname.endsWith("/messages")
           ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
-      const answers = new URL(request.url).pathname.endsWith("/decision-model")
-        ? decisions.shift()
-        : undefined;
+      const decision = new URL(request.url).pathname.endsWith(
+        "/decision-model",
+      );
+      const answers = !decision
+        ? undefined
+        : body && new TextDecoder().decode(body).includes(INJECTION_SCAN_MARK)
+          ? INJECTION_SCAN_CLEAN
+          : decisions.shift();
       if (answers) {
         const decided = ruleLock.then(async () => {
           await setModelRules([
@@ -354,10 +358,7 @@ export async function installGateway(
           ? { error: step.error }
           : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
-        await setModelRules([
-          { match: { model: AGENT_MODEL }, ...rule },
-          INJECTION_SCAN_CLEAN,
-        ]);
+        await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
         return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(
