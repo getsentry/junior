@@ -3491,7 +3491,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core's compat turn_started has no threadContextThroughSeq (turn-steps/compat__inputs-read.ts), so the cursor is undefined after a core Turn; core prompts get no thread context at all (model-prompt handoff)."
+    "note": "Core's compat turn_started writes main's threadContextThroughSeq (turn-steps/compat__inputs-read.ts; tests/integration/parity/turn-rows.test.ts), but core prompts get no thread context at all (model-prompt handoff)."
   },
   {
     "id": "delivery:reply-already-delivered-not-repeated",
@@ -7731,6 +7731,26 @@
     ],
     "coreFlag": "known-core-gap",
     "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run. A run's stray text is neither posted nor stored on either engine (tests/integration/parity/automation-run.test.ts). Not proven on core: the resumed slice."
+  },
+  {
+    "id": "model-prompt:assistant-thinking-level",
+    "domain": "model-prompt",
+    "area": "history",
+    "behavior": "Each stored model reply names the Pi thinking level that its request asked for.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts:1344 (initialState.thinkingLevel; Pi's agent loop stamps it on each reply)",
+      "packages/junior/src/core/model/client.ts (core)"
+    ],
+    "entryPoints": ["model reply"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/src/fixture/history.eval.ts",
+        "line": 197,
+        "name": "matches the rows of a real Slack turn",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "model-prompt:history-current-version",
@@ -17719,9 +17739,10 @@
     "id": "turn-lifecycle:turn-started-row",
     "domain": "turn-lifecycle",
     "area": "turn-rows",
-    "behavior": "Each Turn writes one turn_started row after all its input messages are saved, listing those input message ids.",
+    "behavior": "Each Turn writes one turn_started row after all its input messages are saved, listing those input message ids. Its thread context cursor is the highest Message seq when the Turn starts: through a Slack Turn's own input, and before a web Turn's.",
     "sources": [
       "packages/junior/src/chat/conversations/turn-lifecycle.ts:start (turnStartedKey)",
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:519 (latestConversationMessageSeq)",
       "packages/junior/src/turn-steps/compat__inputs-read.ts (core: at first step)",
       "packages/junior/src/api/conversations/event-page.ts:100 ('Input messages are written before their turn_started')"
     ],
