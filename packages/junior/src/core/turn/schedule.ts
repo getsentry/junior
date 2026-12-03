@@ -134,14 +134,13 @@ export async function placeInputs(
       if (inputs.length === 0) {
         return undefined;
       }
-      const { decisions, carry } = await rules.decide(conversationId, inputs, {
+      const { decisions } = await rules.decide(conversationId, inputs, {
         executor,
         nowMs,
       });
       const plan = planPlacement({
         inputs,
         decisions,
-        carry,
         openTurns: await findOpenTurns({ executor }, conversationId),
       });
       return {
@@ -203,10 +202,6 @@ async function applyPlacement(
             source: juniorTurnInbox.source,
           })
       : [];
-  await update(plan.hold, {
-    heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
-  });
-  await update(plan.unhold, { heldAt: null });
   if (plan.resume) {
     await resumeTurns({ executor }, inArray(juniorTurns.id, plan.resume));
   }
@@ -233,15 +228,6 @@ async function applyPlacement(
     // oxlint-disable-next-line no-await-in-loop -- As above.
     await update([step.inputId], {
       turnId: turnOf("create" in step ? step.create : step.join),
-    });
-  }
-  if (plan.carry) {
-    // The database keeps one group key per Turn, so a carried input takes
-    // the Turn's. Its hold time marks it as context of the Turn.
-    await update(plan.carry.inputIds, {
-      turnId: turnOf(plan.carry.turn),
-      groupKey: plan.carry.groupKey,
-      heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
     });
   }
   return { ended, dropped };
@@ -339,8 +325,8 @@ export type StoppedTurns = {
 /**
  * Stops a Conversation's work by sent time, in one commit under the lock.
  * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
- * accepts wait; unclaimed carried inputs and waiting ones that `keepWaiting`
- * accepts stay, in neither list; the rest drop. Then it wakes.
+ * accepts wait; waiting ones that `keepWaiting` accepts stay, in neither
+ * list; the rest drop. Then it wakes.
  */
 export async function stopTurns(
   {
@@ -381,16 +367,11 @@ export async function stopTurns(
         // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
         unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
       }
-      // No transcript shows a carried input that no attempt claimed, so it
-      // keeps `held_at` and waits for the next Turn, as held input does.
-      const carried = unread.filter(
-        (input) => input.heldAt !== null && input.attemptedAt === null,
-      );
       const kept = waiting.filter(
         (input) => !afterCutoff(input) && keepWaiting(input),
       );
       const stays = (input: SourcedUnreadInput) =>
-        carried.includes(input) || kept.includes(input) || afterCutoff(input);
+        kept.includes(input) || afterCutoff(input);
       await returnInputs({ executor }, unread.filter(stays));
       await dropInputs(
         { executor },
@@ -400,9 +381,7 @@ export async function stopTurns(
       return {
         turnIds,
         dropped: all.filter((input) => !stays(input)),
-        returned: all.filter(
-          (input) => afterCutoff(input) && !carried.includes(input),
-        ),
+        returned: all.filter(afterCutoff),
         keptAny: kept.length > 0,
       };
     }),

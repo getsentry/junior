@@ -773,21 +773,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(ended).toEqual([running.turnId]);
   });
 
-  it("drops waiting inputs sent by the cutoff, and keeps later and held ones waiting", async () => {
+  it("drops waiting inputs sent by the cutoff, and keeps later ones waiting", async () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     for (const [key, minute] of [
       ["event-1", 0],
       ["event-2", 2],
-      ["event-3", 0],
     ] as const) {
       await append(key, { sentAt: at(minute) });
     }
-    // The third is held.
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: new Date() })
-      .where(eq(juniorTurnInbox.idempotencyKey, "event-3"));
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
       sentAtOrBeforeMs: at(1).getTime(),
@@ -811,49 +804,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(rows).toEqual([
       { idempotencyKey: "event-1", turnId: null, dropped: true },
       { idempotencyKey: "event-2", turnId: null, dropped: false },
-      { idempotencyKey: "event-3", turnId: null, dropped: false },
-    ]);
-  });
-
-  it("returns a carried input that no attempt claimed to wait held, and drops a claimed one", async () => {
-    const stopped = await place("event-1");
-    await place("event-2");
-    // Both were carried into the Turn; an attempt claimed only the first.
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: new Date() })
-      .where(eq(juniorTurnInbox.turnId, stopped.turnId));
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ attemptedAt: new Date() })
-      .where(eq(juniorTurnInbox.idempotencyKey, "event-1"));
-
-    const result = await stopTurns(engineCtx, CONVERSATION_ID);
-
-    expect(result.dropped.map((input) => input.idempotencyKey)).toEqual([
-      "event-1",
-    ]);
-    expect(result.returned).toEqual([]);
-    const rows = await fixture.sql
-      .db()
-      .select({
-        idempotencyKey: juniorTurnInbox.idempotencyKey,
-        turnId: juniorTurnInbox.turnId,
-        held: sql<boolean>`${juniorTurnInbox.heldAt} is not null`,
-        dropped: sql<boolean>`${juniorTurnInbox.droppedAt} is not null`,
-      })
-      .from(juniorTurnInbox)
-      .orderBy(juniorTurnInbox.idempotencyKey);
-    expect(rows).toEqual([
-      {
-        idempotencyKey: "event-1",
-        turnId: stopped.turnId,
-        held: true,
-        dropped: false,
-      },
-      { idempotencyKey: "event-2", turnId: null, held: true, dropped: false },
     ]);
   });
 

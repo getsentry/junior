@@ -8,10 +8,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { NewConversationEvent } from "@/chat/conversations/history";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
+import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { startLocationThread } from "@/chat/conversations/sql/location";
 import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+import { mapBounded } from "@/chat/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndedMessage } from "@/core/turn/ended";
@@ -98,7 +100,7 @@ export async function compat__writeReplySettled(
   await createSqlConversationEventStore(executor, state).append(
     args.conversationId,
     await compatReplyEvents(
-      { executor },
+      { executor, state },
       args.conversationId,
       args.turnId,
       [
@@ -325,7 +327,7 @@ export async function compat__writeTurnEnded(
       turn.conversationId,
       [
         ...(await compatReplyEvents(
-          { executor },
+          { executor, state },
           turn.conversationId,
           turn.turnId,
           undelivered,
@@ -366,7 +368,7 @@ async function findAnswerEvents(
  * `message_handled` before its `message` breaks main's projection.
  */
 async function compatReplyEvents(
-  { executor }: Executor,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
   turnId: string,
   replies: CompatReply[],
@@ -398,8 +400,25 @@ async function compatReplyEvents(
     createdAtMs: handledAtMs,
     data: { type: "message_handled", messageId },
   });
+  // As main's Message, a reply keeps the references of the cards it carries.
+  const events = createSqlConversationEventStore(executor, state);
+  const cards = await mapBounded(replies, (reply) =>
+    selectMessageCardRefs({ events, state }, conversationId, reply.eventSeq),
+  );
   return [
-    ...replies.flatMap((reply) => {
+    ...replies.flatMap((reply, index) => {
+      const objectCards = cards[index] ?? [];
+      const meta = {
+        ...(objectCards.length > 0 ? { objectCards } : undefined),
+        ...(reply.destination?.platform === "slack"
+          ? {
+              source: "slack" as const,
+              ...(reply.providerMessageId
+                ? { slackTs: reply.providerMessageId }
+                : undefined),
+            }
+          : undefined),
+      };
       const message = toStoredConversationMessage({
         // Main's assistant message ids start with `<turnId>:assistant:`.
         id: `${turnId}:assistant:${reply.eventSeq}`,
@@ -407,16 +426,7 @@ async function compatReplyEvents(
         text: normalizeConversationText(reply.text),
         createdAtMs: reply.createdAtMs,
         author: { userName: botName, isBot: true },
-        ...(reply.destination?.platform === "slack"
-          ? {
-              meta: {
-                source: "slack" as const,
-                ...(reply.providerMessageId
-                  ? { slackTs: reply.providerMessageId }
-                  : undefined),
-              },
-            }
-          : undefined),
+        ...(Object.keys(meta).length > 0 ? { meta } : undefined),
       });
       return [
         {

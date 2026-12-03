@@ -1,7 +1,10 @@
+import { sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
+import { hasUnreadInput } from "@/core/turn/inbox";
+import { juniorTurnInbox } from "@/db/schema";
 import { hasPendingConversationDelivery } from "@/delivery/conversation-pending";
 import { readChildConversationSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
@@ -31,8 +34,8 @@ export async function getChildAgentLabel(
 /**
  * Return whether a child agent still works when its Turn ends with final
  * text: one of its own child agents has open work, or a result or message
- * from one of them waits to be delivered or in its mailbox. That final text
- * then goes to the parent as a message, not as the child's result.
+ * from one of them waits to be delivered, or in its mailbox or core inbox.
+ * That final text then goes to the parent as a message, not its result.
  */
 export async function childAgentStillWorks(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
@@ -50,7 +53,18 @@ export async function childAgentStillWorks(
     state: app.state,
     conversationId,
   });
-  return (work?.messages ?? []).some(
-    (message) => readInboundMessageSender(message) !== undefined,
+  if (
+    (work?.messages ?? []).some(
+      (message) => readInboundMessageSender(message) !== undefined,
+    )
+  ) {
+    return true;
+  }
+  // On core, an update of a child that ended waits as an inbox row with
+  // the sender's `agentUpdate`, read by no Turn yet.
+  return await hasUnreadInput(
+    { executor: app.sql },
+    conversationId,
+    sql`(${juniorTurnInbox.payload} -> 'agentUpdate') is not null`,
   );
 }

@@ -406,7 +406,6 @@
         "packages/junior/tests/component/workspace-tools.test.ts",
         "packages/junior/tests/component/plugins/plugin-registry-packages.test.ts",
         "packages/junior/tests/component/sandbox/snapshot/resolve.test.ts",
-        "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
         "packages/junior/tests/component/conversations/metadata-task.test.ts",
         "packages/junior/tests/component/memory-plugin-storage.test.ts",
         "packages/junior/tests/component/plugins/plugin-registry.test.ts",

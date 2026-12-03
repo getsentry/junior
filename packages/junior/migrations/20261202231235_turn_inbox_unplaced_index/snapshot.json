@@ -1,0 +1,54 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a888aaac-2458-4445-a5a6-c6608d69d4f9",
+  "prevIds": ["2a5b1f0b-f350-42df-9963-86f8d986a9c9"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_turn_inbox",
+        "junior_turn_inbox_unplaced_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_turn_inbox_unplaced_idx",
+        "n|idx|public.junior_turn_inbox_unplaced_idx",
+        "e|idx|public.junior_turn_inbox_unplaced_idx",
+        "n|rel|public.junior_turn_inbox_unplaced_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.created_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "junior_turn_inbox_unplaced_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"turn_id\" is null and \"dropped_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
