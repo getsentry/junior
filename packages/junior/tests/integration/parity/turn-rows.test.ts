@@ -1,8 +1,9 @@
 // How a Turn starts and ends in the Conversation's events, and what a failing
-// Turn leaves for the next one: its late input and its own input.
+// Turn leaves: its note, and its late input and own input for the next one.
 import { describe, expect, it } from "vitest";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
+  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -104,6 +105,33 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("The logs are clean.");
     });
   });
+  describe("model-prompt:refusal-without-fallback", () => {
+    it(
+      "fails a refused request with the content-policy note, not the provider's text",
+      coreGap(engine),
+      async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply({
+          text: "",
+          error: {
+            status: 400,
+            message:
+              "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
+          },
+        });
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(ofType(events, "turn_failed")).toHaveLength(1);
+        const posts = fixture.slackPosts(THREAD_TS);
+        expect(posts).toEqual([expect.stringContaining("content policy")]);
+        expect(posts[0]).not.toContain("flagged");
+      },
+    );
+  });
+
   describe("model-prompt:failed-turn-input-kept", () => {
     it("gives the next Turn the input of a Turn that failed on a model error", async () => {
       const fixture = await createEngineFixture({ engine });
