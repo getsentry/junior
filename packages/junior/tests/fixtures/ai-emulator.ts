@@ -21,7 +21,8 @@ type ModelReplyEvent =
       name: string;
       arguments: Record<string, unknown>;
       id?: string;
-    };
+    }
+  | { type: "decision"; answers: Record<string, unknown> };
 
 /**
  * What the emulator answers to a model request. The first rule that matches
@@ -30,6 +31,8 @@ type ModelReplyEvent =
  */
 export type ModelRule = {
   match?: {
+    /** Such as `decision`, for a decision model request. */
+    task?: string;
     model?: string;
     stream?: boolean;
     hasToolResult?: boolean;

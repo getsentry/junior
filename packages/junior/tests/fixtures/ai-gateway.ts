@@ -233,7 +233,8 @@ function replyEvents(
 /**
  * Route the app's gateway calls to the emulator for the current test. The
  * agent model answers each request with the next step of the script, after
- * `reply()`. Other models get the emulator's default answers.
+ * `reply()`. `decide()` scripts decision model answers, and other models
+ * get the emulator's default answers.
  */
 export async function installGateway() {
   const emulator = await startGatewayEmulator();
@@ -246,6 +247,8 @@ export async function installGateway() {
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
+  // Decision model answers, which stay set beside each agent request's rule.
+  const decisions: ModelRule[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
   let ruleLock = Promise.resolve();
@@ -309,7 +312,10 @@ export async function installGateway() {
           ? { error: step.error }
           : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
-        await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
+        await setModelRules([
+          { match: { model: AGENT_MODEL }, ...rule },
+          ...decisions,
+        ]);
         return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(
@@ -343,6 +349,25 @@ export async function installGateway() {
           typeof step === "string" ? { text: step } : step,
         ),
       });
+    },
+    /**
+     * Answer the decision model's questions, by key, for the requests whose
+     * input contains `match`, such as a subscribed reply's route.
+     */
+    decide: async (
+      match: string,
+      answers: Record<string, unknown>,
+    ): Promise<void> => {
+      decisions.push({
+        match: { task: "decision", textContains: match },
+        reply: [{ type: "decision", answers }],
+      });
+      const set = ruleLock.then(() => setModelRules(decisions));
+      ruleLock = set.then(
+        () => undefined,
+        () => undefined,
+      );
+      await set;
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {

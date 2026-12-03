@@ -3,6 +3,7 @@
 // and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
+import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -109,6 +110,7 @@ export async function createEngineFixture({
   allowedDomains,
   dashboardUrl,
   engine,
+  experimental,
   limits,
   plugins,
   skills,
@@ -121,6 +123,8 @@ export async function createEngineFixture({
    */
   dashboardUrl?: string;
   engine: Engine;
+  /** Production leaves these off, as here unless a test turns one on. */
+  experimental?: ExperimentalFeaturesConfig;
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
   /** Skills that the app's skill directory holds, besides the built-in ones. */
@@ -168,6 +172,7 @@ export async function createEngineFixture({
         }
       : undefined),
     turnEngine: engine,
+    experimental,
     // Core's Turn queue is a local queue server on this port.
     queue: {
       apiUrl:

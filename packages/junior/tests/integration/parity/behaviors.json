@@ -5640,7 +5640,7 @@
         "path": "main-only"
       }
     ],
-    "note": "How a running Turn takes the input belongs to turn-lifecycle (handoff)."
+    "note": "The parity tests, with passive-routing on, check on both engines that a `!!` reply joins the running Turn and that a reply without it runs in its own Turn after that one. turn-lifecycle:slack-same-author-steers covers the mention. How a running Turn takes the input belongs to turn-lifecycle (handoff)."
   },
   {
     "id": "intake:slack-dm-starts-turn",
@@ -6068,9 +6068,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
+    "coreFlag": "known-core-gap",
     "decision": "Parked 2026-11-30 (Lead): passive routing is off in prod, so core does not build the classifier yet. Core joins the Slack thread of its Slack inputs (getsentry/junior#4824), so with passive-routing on, every reply with no mention in that thread would start a core Turn. Cutover check: passive-routing stays off, or this row is covered first.",
-    "note": "Core has no subscribed-reply classifier: grep for classif|subscribed|passive in src/core, src/turn-steps, and src/delivery finds none, and turn-steps/ingress.ts schedules every input. So on core every passive reply would start a Turn. Inference from reading the code."
+    "note": "Proved by the parity test: when the decision model routes a reply to stay_quiet, main starts no Turn and core starts one. Main asks the decision model at src/chat/providers/slack/runtime.ts:1123 (deps.decideSubscribedReply). No core Turn step calls it, and src/turn-steps/ingress.ts:647 (appendCoreInboundMessage) schedules every input. The acknowledgment skip is not tested."
   },
   {
     "id": "intake:slack-reaction-events-ignored",
@@ -16743,7 +16743,7 @@
         "path": "main-only"
       }
     ],
-    "note": "The eval covers only another person's `!!`; no case proves the author's own `!!` without a mention steers."
+    "note": "The parity test, with passive-routing on, checks on both engines that the author's own `!!` reply with no mention joins the running Turn at its next step, with no decision model call. That another person's `!!` waits for its own Turn stays with the eval: the engine fixture's thread messages all come from one person."
   },
   {
     "id": "turn-lifecycle:slack-batch-same-owner",
