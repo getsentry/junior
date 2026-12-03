@@ -329,19 +329,30 @@ async function runToolCalls(
 }
 
 // Runs each call after the one before it has ended. A lost lease stops the
-// rest, and a call after the deadline does not start.
+// rest, and a call after the deadline does not start. After a result that
+// waits, the rest do not run, as Pi stops a batch that its run aborted.
 async function runInOrder(
   checks: CheckedToolCall[],
   hooks: ToolExecutionHooks,
   input: ToolBatchInput,
 ): Promise<ToolCallOutcome[]> {
   const outcomes: ToolCallOutcome[] = [];
+  let waited = false;
   for (const check of checks) {
     throwIfLeaseLost(input.signal);
+    const next = waited ? skippedAfterWait(check) : check;
     // oxlint-disable-next-line no-await-in-loop -- Each call starts after the one before it ended.
-    outcomes.push(await runToolCall(check, hooks, input));
+    const outcome = await runToolCall(next, hooks, input);
+    outcomes.push(outcome);
+    waited ||= outcome.result.waits !== undefined;
   }
   return outcomes;
+}
+
+// Pi's text for a call that has no result, which main's model gets for a
+// call after the one that paused its run.
+function skippedAfterWait({ call }: CheckedToolCall): CheckedToolCall {
+  return { call, run: errorRun("skipped_after_wait", "No result provided") };
 }
 
 /** Runs the calls that passed the before hooks, and gives the step's result. */
@@ -459,6 +470,10 @@ function notStartedRun(call: ToolCall): ToolCallRun {
   );
 }
 
+/**
+ * How a call ended. `skipped_after_wait`: an earlier call of its sequential
+ * batch gave a result that waits, so it did not run.
+ */
 type ToolCallStatus =
   | "completed"
   | "failed"
@@ -470,7 +485,8 @@ type ToolCallStatus =
   | "dangling_skipped"
   | "replaced"
   | "timed_out"
-  | "not_started";
+  | "not_started"
+  | "skipped_after_wait";
 
 /** `thrown` is what the tool threw, when its result stands for a throw. */
 type ToolCallRun = {
