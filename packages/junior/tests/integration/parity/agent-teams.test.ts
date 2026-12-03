@@ -54,6 +54,30 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
     });
   });
 
+  describe("agent-teams:spawn-root-location-visibility", () => {
+    it("gives a Slack root's child no Slack facts in its runtime context", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "Check TASK-ROOT-SLACK." })),
+      );
+      fixture.model.replyIn("TASK-ROOT-SLACK", "Checked.", ...SPARE_STEPS);
+
+      const prompts = await run();
+
+      const root = promptWith(prompts, PERSON_TEXT);
+      const child = promptWith(prompts, "TASK-ROOT-SLACK");
+      const runtime = (prompt: AgentPrompt | undefined) =>
+        messageTexts(prompt!)
+          .join("\n")
+          .match(/<runtime>\n[\s\S]*?<\/runtime>/)?.[0];
+      // Main's Slack Turn writes the Slack facts. A child runs outside it.
+      expect(runtime(root)).toContain("- slack.conversation.type:");
+      expect(runtime(child)).toBe(
+        "<runtime>\n- sandbox.workspace_root: /vercel/sandbox\n</runtime>",
+      );
+    });
+  });
+
   describe("agent-teams:child-no-memory-capture", () => {
     it("runs session tasks for the parent's Turns, not the child's", async () => {
       const { plugin, runs } = sessionTaskPlugin();

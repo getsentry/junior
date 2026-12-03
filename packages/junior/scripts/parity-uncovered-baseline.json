@@ -43,7 +43,6 @@
   "agent-teams:spawn-parent-turn-after-stop-can-give-work",
   "agent-teams:spawn-replay-different-input",
   "agent-teams:spawn-rollback-retry",
-  "agent-teams:spawn-root-location-visibility",
   "agent-teams:spawn-separate-turns-per-actor",
   "agent-teams:spawn-stopped-parent-refused",
   "agent-teams:spawn-title",
