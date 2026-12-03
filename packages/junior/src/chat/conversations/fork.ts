@@ -19,6 +19,7 @@ import { piMessageFromHistoryItem } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { escapeTagTextAndQuotes, renderTag } from "@sentry/junior-plugin-api";
 import { copyMessageLinks } from "./sql/message-links";
+import { compat__loadReplyAgentMessage } from "@/delivery/compat__turn-ended";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 
 /** Event key of the agent note that follows the copied events in a fork. */
@@ -136,10 +137,16 @@ export async function forkConversation(
 
       // Delivery saves this key with the reply's agent message. Do not guess
       // from timestamps: a fallback reply can have no agent history.
-      const boundary = await events.loadByIdempotencyKey(
-        input.sourceConversationId,
-        `message:${input.messageId}:agent`,
-      );
+      const boundary =
+        (await events.loadByIdempotencyKey(
+          input.sourceConversationId,
+          `message:${input.messageId}:agent`,
+        )) ??
+        (await compat__loadReplyAgentMessage(
+          app,
+          input.sourceConversationId,
+          input.messageId,
+        ));
       const reply =
         boundary?.data.type === "assistant_message"
           ? piMessageFromHistoryItem(boundary.data)

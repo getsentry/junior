@@ -3,7 +3,7 @@
 // stop, a late approval only saves the grant. Core cannot yet park a Turn
 // before its prompt, for a restored provider.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { http } from "msw";
+import { delay, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
@@ -13,12 +13,18 @@ import {
   type Engine,
 } from "../../fixtures/engine";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
+import {
+  SERVICE_ACCOUNT_MCP_CODE,
+  SERVICE_ACCOUNT_MCP_URL,
+  useServiceAccountMcpServer,
+} from "../../fixtures/service-account-mcp";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
   revokeEvalMcpGrant,
+  useEvalMcpClientMetadataDocument,
 } from "../../msw/handlers/eval-mcp-auth";
 import { mswServer } from "../../msw/server";
 
@@ -41,6 +47,21 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
+// A provider that an Admin's service account connects: no sign-in.
+const docsPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "docs-mcp",
+    displayName: "Docs",
+    description: "Docs",
+    mcp: {
+      transport: "http",
+      url: SERVICE_ACCOUNT_MCP_URL,
+      allowedTools: ["search"],
+    },
+    accounts: { userOAuth: false, serviceAccount: { tools: ["search"] } },
+  },
+});
+
 const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
@@ -54,16 +75,28 @@ const callBudget = call("callMcpTool", {
   arguments: { query: "Q3" },
 });
 
+/** The text of each tool result in the prompt's newest tool results. */
+function toolResults(prompt: AgentPrompt): string[] {
+  const message = [...prompt.messages]
+    .reverse()
+    .find(
+      (candidate) =>
+        typeof candidate.content !== "string" &&
+        candidate.content.some((block) => block["type"] === "tool_result"),
+    );
+  if (!message || typeof message.content === "string") return [];
+  return message.content.flatMap((block) =>
+    block["type"] === "tool_result" ? [JSON.stringify(block["content"])] : [],
+  );
+}
+
 /** How often `text` is in the prompt's messages. */
 function count(prompt: AgentPrompt, text: string): number {
   return messageTexts(prompt).join("\n").split(text).length - 1;
 }
 
-async function budgetFixture(engine: Engine) {
-  const fixture = await createEngineFixture({
-    engine,
-    plugins: [budgetPlugin],
-  });
+async function budgetFixture(engine: Engine, plugins = [budgetPlugin]) {
+  const fixture = await createEngineFixture({ engine, plugins });
   const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
   const approveLatest = async () => {
     await fixture.approve(links().at(-1)!);
@@ -158,6 +191,70 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
       ).toContain("$150,000");
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+    });
+
+    it("gives the sign-in wait only to the call whose provider needs it", async () => {
+      useServiceAccountMcpServer();
+      // The docs search ends after the budget search asked for a sign-in.
+      mswServer.use(
+        http.post(SERVICE_ACCOUNT_MCP_URL, async () => {
+          await delay(200);
+          return undefined;
+        }),
+      );
+      const { fixture, links, approveLatest } = await budgetFixture(engine, [
+        budgetPlugin,
+        docsPlugin,
+      ]);
+      await fixture.connectServiceAccount("docs-mcp", SERVICE_ACCOUNT_MCP_CODE);
+      // searchMcpTools is not sequential, so both calls run together.
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            ...searchBudget.toolCalls,
+            {
+              name: "searchMcpTools",
+              arguments: { provider: "docs-mcp", intent: "search docs" },
+            },
+          ],
+        },
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      await approveLatest();
+
+      const [, docsResult] = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(docsResult).toContain("mcp__docs-mcp__search");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("signs in with Junior's metadata document when the provider cannot register clients", async () => {
+      const clientId =
+        "https://junior.example.test/api/oauth/client-metadata/mcp/eval-auth";
+      useEvalMcpClientMetadataDocument(clientId);
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      const authorization = new URL(links()[0]!);
+      expect(authorization.searchParams.get("client_id")).toBe(clientId);
+
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+
+      // The provider reads the document at the client ID to learn the callback.
+      const document = await fixture.request(new URL(clientId).pathname);
+      expect(await document.json()).toMatchObject({
+        client_id: clientId,
+        redirect_uris: [authorization.searchParams.get("redirect_uri")],
+        token_endpoint_auth_method: "none",
+      });
     });
   });
 

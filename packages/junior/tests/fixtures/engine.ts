@@ -35,7 +35,12 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
-import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorTurnInbox,
+  juniorTurnOutbox,
+  juniorTurns,
+} from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
@@ -49,6 +54,7 @@ import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { slackApiOutbox } from "./slack-api-outbox";
+import { createSlackTsLabels } from "./slack-ts-labels";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
@@ -80,6 +86,14 @@ const RETRY_NOW = "x-fixture-retry-now";
  */
 export function coreGap(engine: Engine): TestOptions {
   return { fails: engine === "core" };
+}
+
+/**
+ * Test options for a test that main fails at times through a known race that
+ * cutover removes: main's run is skipped, and core's run stays required.
+ */
+export function mainRace(engine: Engine): TestOptions {
+  return { skip: engine === "main" };
 }
 
 /** One stored Conversation event, as the dashboard transcript reads it. */
@@ -195,15 +209,20 @@ export async function createEngineFixture({
     },
     track,
   });
-  // A held input's wake, such as at the end of an Event's wait, waits here
-  // until `advanceTime` makes it due, and then goes to the queue server.
-  // `placeInputs` in `src/core/turn/schedule.ts` keys it `hold:`.
+  // A held input's wake, such as at the end of an Event's wait, and the wake
+  // at a Turn's `wait_until` wait here until `advanceTime` makes them due,
+  // and then go to the queue server. `placeInputs` in
+  // `src/core/turn/schedule.ts` keys the first `hold:`.
   const heldWakes = new Set<{ dueAtMs: number; request: Request }>();
   const delaySeconds = (request: Request) =>
     Number(request.headers.get("vqs-delay-seconds") ?? 0);
-  const isHoldWake = (request: Request) =>
-    request.headers.get("vqs-idempotency-key")?.startsWith("hold:") === true &&
-    delaySeconds(request) > 0;
+  const isHoldWake = (request: Request) => {
+    const key = request.headers.get("vqs-idempotency-key") ?? "";
+    return (
+      (key.startsWith("hold:") || key.startsWith(WAIT_WAKE_KEY_PREFIX)) &&
+      delaySeconds(request) > 0
+    );
+  };
   if (turnQueue) {
     mswServer.use(
       http.post(`${turnQueue.url.origin}/*`, ({ request }) => {
@@ -254,15 +273,6 @@ export async function createEngineFixture({
     }
     if (lease && request.method === "DELETE") retryLeases.delete(lease);
     if (lease) return;
-    // A wake at the end of a wait, such as a sign-in's, comes after the
-    // test.
-    if (
-      request.headers
-        .get("vqs-idempotency-key")
-        ?.startsWith(WAIT_WAKE_KEY_PREFIX)
-    ) {
-      return;
-    }
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
       Date.now() + delaySeconds(request) * 1000,
@@ -297,20 +307,7 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
-  // A Slack ts that a test names is a label. Its first use gives it the
-  // fixture clock's time, so a message sent later has a later ts, as in Slack.
-  const slackTsByLabel = new Map<string, string>();
-  let lastSlackTsMicros = 0;
-  const slackTs = (label: string): string => {
-    const known = slackTsByLabel.get(label);
-    if (known) return known;
-    lastSlackTsMicros = Math.max(Date.now() * 1000, lastSlackTsMicros + 1);
-    const seconds = Math.floor(lastSlackTsMicros / 1_000_000);
-    const micros = String(lastSlackTsMicros % 1_000_000).padStart(6, "0");
-    const ts = `${seconds}.${micros}`;
-    slackTsByLabel.set(label, ts);
-    return ts;
-  };
+  const slackTs = createSlackTsLabels();
 
   // Slack answers a thread's history with the messages people sent in it.
   const sentMessages: Array<Record<string, unknown>> = [];
@@ -470,21 +467,28 @@ export async function createEngineFixture({
     }
   };
 
-  // Time passes: `Date` moves forward, and the inbox rows, which Postgres
-  // dated, move back. Main's wakes and core's held wakes that are now due
-  // start.
+  // Time passes: `Date` moves forward, and the times that core compares with
+  // Postgres' clock move back: inbox rows, retry backoffs, waits, leases and
+  // reply retries. Main's wakes and core's held wakes that are now due start.
   const advanceTime = async (seconds: number) => {
     // The sends of running work reach the queue first.
     while (background.size > 0) {
       await Promise.allSettled(background);
     }
     installTestClock().set(Date.now() + seconds * 1000);
-    await deployed.context.sql
-      .db()
+    const db = deployed.context.sql.db();
+    const back = sql`${seconds}::integer * interval '1 second'`;
+    await db
       .update(juniorTurnInbox)
-      .set({
-        createdAt: sql`${juniorTurnInbox.createdAt} - ${seconds}::integer * interval '1 second'`,
-      });
+      .set({ createdAt: sql`${juniorTurnInbox.createdAt} - ${back}` });
+    await db.update(juniorTurns).set({
+      notBefore: sql`${juniorTurns.notBefore} - ${back}`,
+      waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
+      leaseExpiresAt: sql`${juniorTurns.leaseExpiresAt} - ${back}`,
+    });
+    await db
+      .update(juniorTurnOutbox)
+      .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` });
     workQueue.startDueDeliveries();
     await sendDueWakes();
   };
@@ -587,6 +591,8 @@ export async function createEngineFixture({
         throw new Error(`The OAuth callback returned ${response.status}`);
       }
     },
+    /** A dashboard request as the viewer with this email. */
+    dashboardRequest,
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
@@ -738,6 +744,52 @@ export async function createEngineFixture({
         type: "message",
         channel_type: "channel",
       }),
+    /** A person presses a button of Junior's latest card in a thread. */
+    pressSlackButton: async (args: { actionId: string; threadTs: string }) => {
+      const value = slackApiOutbox
+        .messages()
+        .filter((call) => call.params["thread_ts"] === slackTs(args.threadTs))
+        .flatMap((call) => {
+          const blocks = call.params["blocks"];
+          const parsed = (
+            typeof blocks === "string" ? JSON.parse(blocks) : (blocks ?? [])
+          ) as Array<{
+            elements?: Array<{ action_id?: string; value?: string }>;
+          }>;
+          return parsed.flatMap((block) => block.elements ?? []);
+        })
+        .filter((element) => element.action_id === args.actionId)
+        .at(-1)?.value;
+      if (!value) throw new Error(`No card in the thread has ${args.actionId}`);
+      const response = await deployed.app.request(
+        slack.form(
+          new URLSearchParams({
+            payload: JSON.stringify({
+              type: "block_actions",
+              team: { id: SLACK_TEAM_ID },
+              trigger_id: "trigger-parity",
+              user: { id: TEST_USER_ID, team_id: SLACK_TEAM_ID },
+              channel: { id: TEST_CHANNEL_ID },
+              message: {
+                ts: slackTs("card"),
+                thread_ts: slackTs(args.threadTs),
+              },
+              actions: [
+                {
+                  action_id: args.actionId,
+                  action_ts: slackTs("press"),
+                  type: "button",
+                  value,
+                },
+              ],
+            }),
+          }),
+        ),
+      );
+      if (response.status !== 200) {
+        throw new Error(`Slack webhook returned ${response.status}`);
+      }
+    },
     /** A person presses Slack's native stop button in a thread. */
     stopButton: async (args: { eventTs: string; threadTs: string }) =>
       await postSlackEvent({
@@ -900,6 +952,10 @@ export async function createEngineFixture({
      * A label's first use sets its time, so naming it early sends it early.
      */
     slackTs,
+    /** Give a label an exact Slack ts, such as one far from the clock. */
+    pinSlackTs: (label: string, ts: string) => {
+      slackTsByLabel.set(label, ts);
+    },
     /** The Conversation of a Slack thread in the fixture's channel or DM. */
     conversationId: (
       threadTs: string,

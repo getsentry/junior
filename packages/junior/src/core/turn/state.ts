@@ -209,6 +209,8 @@ export type TurnRecord = Turn & {
   failureCode: TurnFailureCode | null;
   failureReason: string | null;
   failureEventId: string | null;
+  /** For a `model_failed` Turn, the shortened provider message. */
+  endReason: string | null;
   /** When the Turn started running. Null if it never ran. */
   startedAt: Date | null;
   /** When the Turn ended. Null while it's queued or running. */
@@ -229,6 +231,7 @@ export async function findTurn(
       failureCode: juniorTurns.failureCode,
       failureReason: juniorTurns.failureReason,
       failureEventId: juniorTurns.failureEventId,
+      endReason: juniorTurns.endReason,
       startedAt: juniorTurns.startedAt,
       endedAt: juniorTurns.endedAt,
     })
