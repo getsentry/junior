@@ -2,6 +2,7 @@ import type { StateAdapter } from "chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { resultAuthorId } from "@/chat/child-agents/sender-actors";
+import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { stopConversation } from "@/chat/conversations/stop";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import {
@@ -240,6 +241,60 @@ describe("a person's stop of a child agent", () => {
       await harness.close();
     }
   });
+
+  it.each(["task", "thread"] as const)(
+    "notes on the parent, with no Turn, that a person stopped an idle %s",
+    async (kind) => {
+      vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+      const harness = await createHarness();
+      try {
+        const childId = await spawn(harness, `call-${kind}`, { kind });
+        harness.onRun((run) =>
+          finishRun(run, { finalText: "Deploy is green." }),
+        );
+        await harness.drain(childId);
+        // The parent reads the child's result, so the child is idle.
+        vi.setSystemTime(1_800_000_061_000);
+        await harness.processUntilRun(slackParentConversationId);
+
+        // A repeat of the stop adds nothing.
+        for (const nowMs of [1_800_000_062_000, 1_800_000_063_000]) {
+          vi.setSystemTime(nowMs);
+          await stopConversation({
+            conversationId: childId,
+            conversationStore: harness.conversationStore,
+            queue: harness.queue,
+            state: harness.state,
+          });
+        }
+        await expect(
+          mailboxTexts(harness, slackParentConversationId),
+        ).resolves.toEqual([]);
+
+        // The parent's next Turn, for another child's result, shows the stop.
+        const otherId = await spawn(harness, "call-other");
+        await harness.drain(otherId);
+        vi.setSystemTime(1_800_000_200_000);
+        await harness.processUntilRun(slackParentConversationId);
+        const parentRun = harness.runs.at(-1)!;
+        expect(parentRun.conversationId).toBe(slackParentConversationId);
+        await expect(
+          loadTurnConversationNotes({
+            conversationId: slackParentConversationId,
+            turnId: parentRun.turnId,
+          }),
+        ).resolves.toEqual([
+          expect.stringMatching(
+            new RegExp(
+              `^A person stopped your idle ${kind}.* \\(conversation_id ${childId}\\)\\. .*so do not wait on it\\.$`,
+            ),
+          ),
+        ]);
+      } finally {
+        await harness.close();
+      }
+    },
+  );
 
   it("tells the parent once that a person stopped a Task when a retry follows a failed report", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
