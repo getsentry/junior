@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
+  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -176,6 +177,58 @@ describe.each(ENGINES)(
         expect(startedTurns(events)).toHaveLength(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
+    });
+
+    describe("Slack stop cutoff within one millisecond", () => {
+      // Input sent after a Slack stop runs. Slack ts count microseconds, but
+      // core compares sent times in whole milliseconds, so a mention in the
+      // stop's millisecond counts as sent at the stop and drops. The eval
+      // agent's Slack mock sends the messages of a test 1 µs apart.
+      it(
+        "runs a mention sent a microsecond after a Slack stop",
+        coreGap(engine),
+        async () => {
+          const fixture = await createEngineFixture({ engine });
+          const steerTs = "1712345.000150";
+          for (const [index, label] of [
+            THREAD_TS,
+            steerTs,
+            LATER_TS,
+            LAST_TS,
+          ].entries()) {
+            fixture.pinSlackTs(label, `1780001234.00000${index + 1}`);
+          }
+          const reply = heldReply(REPLY);
+          fixture.model.reply(reply);
+          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+          await reply.requested;
+          await fixture.mention({
+            text: "also list the affected regions",
+            ts: steerTs,
+            threadTs: THREAD_TS,
+          });
+          await fixture.threadMessage({
+            text: "stop",
+            ts: LATER_TS,
+            threadTs: THREAD_TS,
+          });
+          await fixture.drain();
+          fixture.model.reply("ready");
+
+          await fixture.mention({
+            text: "Reply with only the word ready.",
+            ts: LAST_TS,
+            threadTs: THREAD_TS,
+          });
+          await fixture.drain();
+
+          const events = await fixture.events(
+            fixture.conversationId(THREAD_TS),
+          );
+          expect(startedTurns(events)).toHaveLength(2);
+          expect(fixture.slackPosts(THREAD_TS)).toContain("ready");
+        },
+      );
     });
 
     describe("turn-lifecycle:stop-no-work", () => {
