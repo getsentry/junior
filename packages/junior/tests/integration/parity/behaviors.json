@@ -2304,7 +2304,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core writes a null Destination for web and event inputs (#4622 body) and has no notion of a child's root Location; inferred from src/turn-steps/ingress.ts mapping, not exercised."
+    "note": "The parity case checks the child's runtime context: main runs a child's Turns outside its Slack Turn (src/chat/prompt.ts:421, fed at src/chat/agent/index.ts:376), so the child gets no Slack facts, and core reads turnBehavior's slackFacts, which is false for a child (src/chat/conversations/kind-behavior.ts). The kept and private visibility cases stay main-only."
   },
   {
     "id": "agent-teams:spawn-separate-turns-per-actor",
