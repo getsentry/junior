@@ -7,6 +7,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { logWarn } from "@/chat/logging";
+import { createPluginCache } from "@/chat/plugins/cache";
 import {
   pluginConfigValues,
   withPluginHookSpan,
@@ -111,12 +112,52 @@ function logInvalidPromptContributions(args: {
 export interface PluginMarkdownFormat {
   /** Config values by full key. Install defaults fill keys it does not set. */
   configuration?: Record<string, unknown> | undefined;
+  /** What each plugin's `readMarkdownFacts` returned, by plugin name. */
+  facts?: ReadonlyMap<string, unknown> | undefined;
   /** Slack mentions of known people, by lowercase `provider:handle`. */
   mentions?: ReadonlyMap<string, string> | undefined;
   /** Where the text shows. Defaults to Slack. */
   platform?: "slack" | "web";
   /** The provider that wrote the text or that it went to. */
   provider?: string;
+}
+
+/**
+ * Read the stored facts that plugin Markdown rewrites need for `text`, by
+ * plugin name. A plugin whose read fails gets none, like a failed rewrite.
+ */
+export async function readPluginMarkdownFacts(
+  app: Pick<AppContext, "config" | "plugins" | "state">,
+  text: string,
+  configuration?: Record<string, unknown>,
+): Promise<Map<string, unknown>> {
+  const resolved = { ...getConfigDefaults(app), ...configuration };
+  const outcomes = await runPluginHooksAtOnce(app.plugins, (plugin) => {
+    const hook = plugin.hooks?.readMarkdownFacts;
+    const name = plugin.manifest.name;
+    return (
+      hook &&
+      (() =>
+        hook({
+          cache: createPluginCache(app, name),
+          config: pluginConfigValues(name, resolved),
+          text,
+        }))
+    );
+  });
+  const facts = new Map<string, unknown>();
+  for (const outcome of outcomes) {
+    const name = outcome.plugin.manifest.name;
+    if ("error" in outcome) {
+      logWarn("plugin.markdown_facts.hook.failed", {
+        "app.plugin.name": name,
+        "exception.message": safeErrorMessage(outcome.error),
+      });
+    } else {
+      facts.set(name, outcome.value);
+    }
+  }
+  return facts;
 }
 
 /** Apply plugin Markdown rewrites before destination delivery formatting. */
@@ -146,6 +187,7 @@ export function applyPluginFormatMarkdown(
     try {
       const next = hook({
         config: pluginConfigValues(plugin.manifest.name, resolved),
+        facts: format.facts?.get(plugin.manifest.name),
         mention,
         platform,
         ...(format.provider ? { provider: format.provider } : undefined),

@@ -15,6 +15,7 @@ import {
 } from "@/chat/slack/footer";
 import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
 import { resolveHandleMentions } from "@/chat/events/people";
+import { readPluginMarkdownFacts } from "@/chat/plugins/hooks/prompt";
 import { logWarn } from "@/chat/logging";
 import { postSlackMessage } from "@/chat/slack/outbound";
 import { splitSlackReplyText, splitSlackText } from "@/chat/slack/output";
@@ -96,13 +97,17 @@ export async function sendSlackReply(
     threadTs?: string | undefined;
   },
 ): Promise<string[]> {
-  const format = args.formatting && {
-    configuration: args.formatting.configuration,
-    mentions: await resolveReplyMentions(
-      app,
-      args.text,
-      args.formatting.teamId,
-    ),
+  const { formatting } = args;
+  const [mentions, facts] = formatting
+    ? await Promise.all([
+        resolveReplyMentions(app, args.text, formatting.teamId),
+        readPluginMarkdownFacts(app, args.text, formatting.configuration),
+      ])
+    : [];
+  const format = formatting && {
+    configuration: formatting.configuration,
+    facts,
+    mentions,
   };
   const posts: Array<{ text: string; cards: SlackCard[] }> =
     splitSlackReplyText(app, args.text, format).map((text) => ({

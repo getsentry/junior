@@ -2,6 +2,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
+import { createPluginCache } from "@/chat/plugins/cache";
 import { SLACK_MAX_TEXT_OBJECT_CHARS } from "@/chat/slack/limits";
 import { sendSlackReply } from "@/chat/slack/reply";
 import {
@@ -429,7 +430,20 @@ describe("sendSlackReply", () => {
       }),
     ]);
 
-    // A bare Slack user ID stays a Slack mention, not a GitHub login.
+    // A bare Slack user ID stays a Slack mention, not a GitHub login. A
+    // number that a webhook stored as a pull request links its pull request.
+    await createPluginCache(created.context, "github").update(
+      "pulls:getsentry/junior#13",
+      () => ({
+        ttlMs: 60_000,
+        value: {
+          html_url: "https://github.com/getsentry/junior/pull/13",
+          number: 13,
+          state: "open",
+          title: "Fix replies",
+        },
+      }),
+    );
     resetSlackApiMockState();
     await sendSlackReply(created.context, {
       channelId: "C123",
@@ -442,7 +456,7 @@ describe("sendSlackReply", () => {
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
       expect.objectContaining({
         params: expect.objectContaining({
-          text: "<@U012ABCDEF> reviewed [getsentry/junior#13](https://github.com/getsentry/junior/issues/13) with [@octocat](https://github.com/octocat).",
+          text: "<@U012ABCDEF> reviewed [getsentry/junior#13](https://github.com/getsentry/junior/pull/13) with [@octocat](https://github.com/octocat).",
         }),
       }),
     ]);
