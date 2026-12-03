@@ -191,20 +191,12 @@ describe("Slack webhook: Inbox item cards", () => {
         "ana@example.com chose *Ship it*",
       );
     }
+    // The late clicks get no note: their cards show the answer.
     expect(
-      slackApiOutbox.calls("chat.postEphemeral").map((call) => call.params),
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          text: "Inbox item is closed.",
-          user: "U123",
-        }),
-        expect.objectContaining({
-          text: "Inbox item is closed.",
-          user: "U456",
-        }),
-      ]),
-    );
+      slackApiOutbox
+        .calls("chat.postEphemeral")
+        .map((call) => call.params["text"]),
+    ).toEqual(["This card changed. Use the updated card."]);
   });
 
   it("records a click in the Automation run that owns the card thread", async () => {
@@ -305,7 +297,6 @@ describe("Slack webhook: Inbox item cards", () => {
       assigneeIdentityIds: ["identity:U123"],
       body: "Deploys of `api` stopped after 3 failures.",
       subject: { id: "api", kind: "deploy_stopped" },
-      title: "Deploys stopped · api",
     });
 
     // The card shows the body once, and the kind's action after Dismiss.

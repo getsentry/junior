@@ -18,7 +18,8 @@ export const TIMER_WATCH_INDEX: TimerIndex = {
   key: "junior:watches:due",
 };
 
-const CLAIM_MS = 120_000;
+/** How long a heartbeat's claim on a due timer lasts. */
+export const CLAIM_MS = 120_000;
 const entriesSchema = z.array(z.object({ id: z.string(), atMs: z.number() }));
 
 type Operation =

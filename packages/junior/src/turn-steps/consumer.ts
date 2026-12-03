@@ -8,6 +8,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
+import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
@@ -20,7 +21,11 @@ import {
 import { createWakeConsumer } from "@/core/turn/wake";
 import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
-import { compat__writeInputsRead } from "./compat__inputs-read";
+import {
+  compat__writeInputMessages,
+  compat__writeTurnStarted,
+} from "./compat__inputs-read";
+import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { hydrateTurnVisionContext } from "./vision-context";
@@ -120,17 +125,51 @@ export async function turnWakeConsumer(
               inputs,
             );
             const built = await tools(turn, inputs);
-            return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
+            const status = await showStepStatus(app, engineCtx, {
+              turnId: turn.turnId,
+              inputs,
+              loadingMessages: bot.loadingMessages,
+            });
+            return {
+              ...built,
+              hooks: withToolPayloadAttributes({
+                ...built.hooks,
+                afterCall: async (call, result, signal, returned) => {
+                  const end = built.hooks?.afterCall
+                    ? await built.hooks.afterCall(
+                        call,
+                        result,
+                        signal,
+                        returned,
+                      )
+                    : { result };
+                  await status?.afterCall(call, end.result);
+                  return end;
+                },
+              }),
+              close: async () => {
+                await status?.release();
+                await built.close();
+              },
+            };
           },
           maxAttempts: MAX_ATTEMPTS,
+          // Main's run gives each execution slice this time.
+          timeLimitMs: bot.turnTimeoutMs,
           compactHistory: turnCompaction({
             app,
             client,
             bot,
             backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
           }),
-          beforeInputsRead: (turn, inputs) =>
-            compat__writeInputsRead(engineCtx, turn, inputs),
+          // A fork's start history goes after the inputs' messages, so main's
+          // readers see the task first (`isInheritedForkHistory`), and before
+          // `turn_started`, so they do not read it as the Turn's own.
+          beforeInputsRead: async (turn, inputs) => {
+            await compat__writeInputMessages(engineCtx, turn, inputs);
+            await commitTurnForkHistory(app, turn.conversationId, inputs);
+            await compat__writeTurnStarted(engineCtx, turn, inputs);
+          },
           ...telemetry,
           withStepContext: compat__touchDetailAfterStep(
             engineCtx,

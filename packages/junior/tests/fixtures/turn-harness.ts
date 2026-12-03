@@ -59,6 +59,7 @@ import {
 import { buildJuniorSqlConversation, createJuniorSqlFixture } from "./sql";
 import {
   engineLogger,
+  turnEndRecorder,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
@@ -339,6 +340,7 @@ export async function createTurnHarness(
     tracer: engineTracer,
     owner: "worker-a",
     leaseMs,
+    recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: turnEndTelemetry(
       { executor: fixture.sql },
       app.config.bot,

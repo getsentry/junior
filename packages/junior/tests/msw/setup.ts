@@ -1,7 +1,7 @@
 import { resetEvalOAuthMockState } from "./handlers/eval-oauth";
 import { resetEvalMcpAuthMockState } from "./handlers/eval-mcp-auth";
 import { resetGitHubApiMockState } from "./handlers/github-api";
-import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
 import { resetSlackApiMockState } from "./handlers/slack-api";
 import { enforceUnhandledExternalRequestFailure, mswServer } from "./server";
 import { resetWorkloadIdentityMockState } from "./handlers/workload-identity";
@@ -22,12 +22,19 @@ beforeEach(() => {
   process.env["JUNIOR_SECRET"] = "junior-test-secret";
 });
 
+const liveAiGateway = inject("liveAiGateway");
+if (typeof liveAiGateway !== "boolean") {
+  throw new Error(
+    "Set test.provide.liveAiGateway in the Vitest config that loads tests/msw/setup.ts",
+  );
+}
+
 // MSW is enabled globally for both tests and evals. Keep Slack HTTP contract
 // assertions in tests/integration and keep evals focused on behavior outcomes.
 beforeAll(() => {
   mswServer.listen({
     onUnhandledRequest(request) {
-      enforceUnhandledExternalRequestFailure(request);
+      enforceUnhandledExternalRequestFailure(request, { liveAiGateway });
     },
   });
 });

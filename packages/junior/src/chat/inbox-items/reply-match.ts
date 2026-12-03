@@ -3,6 +3,7 @@ import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
 import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
+import { inboxItemHeadline } from "./subject-heads";
 
 const MATCH_CONFIDENCE_THRESHOLD = 0.7;
 /** A slow decision keeps the items open instead of delaying the close. */
@@ -11,7 +12,7 @@ const MATCH_TIMEOUT_MS = 10_000;
 /** The parts of an Inbox item that the decision model reads. */
 export type ReplyMatchItem = Pick<
   InboxItem,
-  "body" | "id" | "request" | "title"
+  "ask" | "body" | "id" | "request" | "subjectName" | "title"
 >;
 
 function describeItem(item: ReplyMatchItem): string {
@@ -22,7 +23,7 @@ function describeItem(item: ReplyMatchItem): string {
       : `- ${field.label}: free text`,
   );
   return [
-    `Title: ${item.title}`,
+    `Title: ${inboxItemHeadline(item)}`,
     `Details: ${item.body}`,
     ...(request ? [`Question: ${userInputQuestionText(request)}`] : []),
     ...(fields.length ? ["Fields:", ...fields] : []),

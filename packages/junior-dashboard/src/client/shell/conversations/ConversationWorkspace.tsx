@@ -219,7 +219,11 @@ export function ConversationWorkspace(props: {
   const homePane = (
     <main
       className={cn(
-        "h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)] overflow-hidden",
+        "h-full min-h-0 w-full overflow-hidden",
+        // A phone hides the header row, so the create view takes the only row.
+        sidebarFits
+          ? "grid-rows-[auto_minmax(0,1fr)]"
+          : "grid-rows-[minmax(0,1fr)]",
         pendingCreate ? "hidden" : "grid",
       )}
     >

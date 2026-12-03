@@ -1,8 +1,10 @@
 // The routes that the queue pushes core Turn engine messages to: wakes,
-// Turn ends, Automation run ends, Slack receipts and delivery retries.
+// Turn ends, Automation run ends, Slack receipts, the work after a Turn, and
+// delivery retries.
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
+import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
@@ -11,6 +13,7 @@ import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 } from "@/deployment";
@@ -19,11 +22,12 @@ import {
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { createTurnTools } from "@/turn-steps/tools";
+import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 
 /**
  * Mounts the core Turn engine's queue callback routes on `app`. `delivery`
- * sends the replies.
+ * sends the replies, and `sendPluginTask` queues the work after a Turn.
  */
 export function mountCoreQueueRoutes(
   app: Hono,
@@ -32,11 +36,17 @@ export function mountCoreQueueRoutes(
     engineCtx: HostEngineContext;
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
+    sendPluginTask: SendPluginTask;
   },
 ): void {
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
   const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
+  const turnEndTasks = turnEndTasksConsumer(
+    context,
+    engineCtx,
+    args.sendPluginTask,
+  );
   const automationTurnEnds = automationTurnEndedConsumer(
     context,
     engineCtx,
@@ -91,6 +101,13 @@ export function mountCoreQueueRoutes(
   app.post(JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, (c) => {
     slackTurnEndedPOST ??= engineCtx.queue.createCallback(slackTurnEnds);
     return slackTurnEndedPOST(c.req.raw);
+  });
+  let turnEndTasksPOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, (c) => {
+    turnEndTasksPOST ??= engineCtx.queue.createCallback(turnEndTasks);
+    return turnEndTasksPOST(c.req.raw);
   });
   let deliveryRetryPOST:
     | ReturnType<typeof engineCtx.queue.createCallback>

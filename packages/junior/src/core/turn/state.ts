@@ -209,6 +209,8 @@ export type TurnRecord = Turn & {
   failureCode: TurnFailureCode | null;
   failureReason: string | null;
   failureEventId: string | null;
+  /** For a `model_failed` Turn, the shortened provider message. */
+  endReason: string | null;
   /** When the Turn started running. Null if it never ran. */
   startedAt: Date | null;
   /** When the Turn ended. Null while it's queued or running. */
@@ -229,6 +231,7 @@ export async function findTurn(
       failureCode: juniorTurns.failureCode,
       failureReason: juniorTurns.failureReason,
       failureEventId: juniorTurns.failureEventId,
+      endReason: juniorTurns.endReason,
       startedAt: juniorTurns.startedAt,
       endedAt: juniorTurns.endedAt,
     })
@@ -599,6 +602,29 @@ function promptEventKey(
   return `prompt:${turnId}:${stepSeq}:${index}`;
 }
 
+/**
+ * The history entries of a step's prompt messages. An input's entry has the
+ * input's key, so writing it marks the input read.
+ */
+export function promptHistoryEntries(
+  turn: { turnId: string; stepSeq: number },
+  prompt: PromptMessage[],
+) {
+  return prompt.map((entry, index) =>
+    entry.source === "input"
+      ? {
+          item: historyItemFromPiMessage(entry.message, entry.provenance),
+          idempotencyKey: inputEventKey(entry.inputId),
+          createdAtMs: entry.message.timestamp,
+        }
+      : {
+          item: historyItemFromPiMessage(entry.message, contextProvenance),
+          idempotencyKey: promptEventKey(turn.turnId, turn.stepSeq, index),
+          createdAtMs: entry.message.timestamp,
+        },
+  );
+}
+
 /** A step that adds messages to the history. */
 type CommittableStep = Exclude<StepResult, { outcome: "failed" | "compacted" }>;
 
@@ -610,7 +636,10 @@ type CommittableStep = Exclude<StepResult, { outcome: "failed" | "compacted" }>;
  * with no write, when the lease is lost or the step is already committed.
  */
 export async function commitStep(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    executor,
+    recordTurnEnd,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   step: CommittableStep,
   prompt: PromptMessage[],
@@ -692,26 +721,7 @@ export async function commitStep(
         return undefined;
       }
       await appendAgentHistory(executor, turn.conversationId, turn.turnId, [
-        ...prompt.map((entry, index) =>
-          entry.source === "input"
-            ? {
-                item: historyItemFromPiMessage(entry.message, entry.provenance),
-                idempotencyKey: inputEventKey(entry.inputId),
-                createdAtMs: entry.message.timestamp,
-              }
-            : {
-                item: historyItemFromPiMessage(
-                  entry.message,
-                  contextProvenance,
-                ),
-                idempotencyKey: promptEventKey(
-                  turn.turnId,
-                  turn.stepSeq,
-                  index,
-                ),
-                createdAtMs: entry.message.timestamp,
-              },
-        ),
+        ...promptHistoryEntries(turn, prompt),
         ...step.messages.map((message, index) => ({
           item: historyItemFromPiMessage(message, contextProvenance),
           idempotencyKey: stepEventKey(turn.turnId, turn.stepSeq, index),
@@ -719,6 +729,9 @@ export async function commitStep(
         })),
       ]);
       await recordReplies({ executor }, turn);
+      if (!wait && outcome === "completed") {
+        await recordTurnEnd({ executor }, turn);
+      }
       if (wait) {
         return { cancelled: await cancelOlderWaits({ executor }, turn, wait) };
       }

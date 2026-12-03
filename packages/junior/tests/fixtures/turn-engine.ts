@@ -62,6 +62,7 @@ import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
 import {
   engineLogger,
+  turnEndRecorder,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
@@ -80,9 +81,16 @@ export const MODEL: ModelSettings = {
 export const PLACE_EVERY_INPUT: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
-      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
+  dropped: async () => {},
+};
+
+/** Stop rules that move every input sent after the stop and keep none. */
+export const MOVE_EVERY_INPUT = {
+  canMove: () => true,
+  keepWaiting: () => false,
 };
 
 /**
@@ -172,6 +180,7 @@ export async function startTurnEngine(
     tracer: engineTracer,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },
@@ -232,6 +241,8 @@ export async function startTurnEngine(
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),

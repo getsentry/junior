@@ -1,17 +1,33 @@
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { CLAIM_MS } from "@/chat/events/timer-index";
+import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
+import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
+  type Engine,
 } from "../../fixtures/engine";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
+  conversationsInfoOk,
+  usersInfoOk,
+} from "../../fixtures/slack/factories/api";
+import {
+  TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
   TEST_USER_ID,
 } from "../../fixtures/slack/factories/ids";
-import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
+import { mswServer } from "../../msw/server";
+import {
+  queueSlackApiResponse,
+  queueSlackRateLimit,
+} from "../../msw/handlers/slack-api";
 
 const THREAD_TS = "1712345.000100";
+const LATER_TS = "1712345.000200";
 const REPLY = "The deploy looks fine.";
 
 const personMessages = (events: ConversationEvent[]) =>
@@ -19,8 +35,64 @@ const personMessages = (events: ConversationEvent[]) =>
     (event) => event.type === "message" && event.payload["role"] === "user",
   );
 
+// A 1x1 PNG. The model gets an image's bytes, so a Turn that reads them
+// from another store than the upload went to fails.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 const completedTurns = (events: ConversationEvent[]) =>
   events.filter((event) => event.type === "turn_completed");
+
+// As the Turn context escapes it.
+const MEMORY_WRITE_REFUSAL =
+  "Only a person&apos;s message in a public Conversation can write memory.";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+/** `user` mentions Junior at the top of the channel, as `app_mention`. */
+const mentionFrom = async (
+  fixture: Fixture,
+  args: { user: string; ts: string; channelType?: string },
+) =>
+  await fixture.slackEvent({
+    type: "app_mention",
+    user: args.user,
+    text: `<@${TEST_BOT_USER_ID}> check the deploy`,
+    channel: TEST_CHANNEL_ID,
+    ts: fixture.slackTs(args.ts),
+    event_ts: fixture.slackTs(args.ts),
+    ...(args.channelType ? { channel_type: args.channelType } : undefined),
+  });
+
+/** The memory write tools are disabled in the Turn's model request. */
+const memoryWritesDisabled = (fixture: Fixture) =>
+  JSON.stringify(fixture.model.agentPrompts().at(-1)?.messages).includes(
+    MEMORY_WRITE_REFUSAL,
+  );
+
+/** Start a Turn whose model reply waits until the Turn stops. */
+async function startRunningTurn(engine: Engine) {
+  const fixture = await createEngineFixture({ engine });
+  const reply = heldReply("Done.");
+  fixture.model.reply(reply, "Later.");
+  await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+  await reply.requested;
+  return fixture;
+}
+
+const statusClears = (fixture: Fixture) =>
+  slackApiOutbox
+    .calls("assistant.threads.setStatus")
+    .filter(
+      (call) =>
+        call.params["thread_ts"] === fixture.slackTs(THREAD_TS) &&
+        call.params["status"] === "",
+    );
+
+const turnOutcomes = (events: ConversationEvent[]) =>
+  completedTurns(events).map((event) => event.payload["outcome"]);
 
 describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
   describe("intake:slack-redelivery-dedupe", () => {
@@ -40,7 +112,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(
-        personMessages(await fixture.events(slackConversationId(THREAD_TS))),
+        personMessages(await fixture.events(fixture.conversationId(THREAD_TS))),
       ).toHaveLength(1);
       expect(fixture.model.agentRequests()).toBe(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -55,7 +127,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(slackConversationId(THREAD_TS));
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -73,10 +145,12 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(slackConversationId(THREAD_TS));
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
-      expect(await fixture.events(slackConversationId(mentionTs))).toEqual([]);
+      expect(await fixture.events(fixture.conversationId(mentionTs))).toEqual(
+        [],
+      );
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
     });
   });
@@ -89,7 +163,9 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.directMessage({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(slackConversationId(THREAD_TS, "dm"));
+      const events = await fixture.events(
+        fixture.conversationId(THREAD_TS, "dm"),
+      );
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -104,15 +180,21 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
         type: "reaction_added",
         user: TEST_USER_ID,
         reaction: "eyes",
-        item: { type: "message", channel: TEST_CHANNEL_ID, ts: THREAD_TS },
-        event_ts: "1712345.000200",
+        item: {
+          type: "message",
+          channel: TEST_CHANNEL_ID,
+          ts: fixture.slackTs(THREAD_TS),
+        },
+        event_ts: fixture.slackTs("1712345.000200"),
       });
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(0);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
       expect(fixture.slackReactions(THREAD_TS)).toEqual([]);
-      expect(await fixture.events(slackConversationId(THREAD_TS))).toEqual([]);
+      expect(await fixture.events(fixture.conversationId(THREAD_TS))).toEqual(
+        [],
+      );
     });
   });
 
@@ -166,6 +248,304 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(receipts()).toHaveLength(before);
+    });
+  });
+
+  describe("intake:web-uploads", () => {
+    it("gives the model the bytes of an image that a web message uploaded", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+
+      await fixture.webMessage({
+        text: "what is in this picture?",
+        files: [{ filename: "dot.png", contentType: "image/png", body: PNG }],
+      });
+      await fixture.drain();
+
+      const [prompt] = fixture.model.agentPrompts();
+      expect(prompt?.messages.at(-1)?.content).toContainEqual(
+        expect.objectContaining({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: "image/png",
+            data: PNG.toString("base64"),
+          },
+        }),
+      );
+    });
+  });
+
+  describe("intake:web-to-slack-conversation-destination", () => {
+    it("keeps the reply to a dashboard message in a Slack thread off Slack", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY, "The dashboard reply.");
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(conversationId);
+      await fixture.webMessage({ text: "and the canary?", conversationId });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(
+        (await fixture.events(conversationId)).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "assistant"
+            ? [event.payload["text"]]
+            : [],
+        ),
+      ).toEqual([REPLY, "The dashboard reply."]);
+    });
+  });
+
+  describe("intake:web-attachment-only-message", () => {
+    it("runs a web message that has a file and no text", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+
+      const conversationId = await fixture.webMessage({
+        text: "",
+        files: [
+          { filename: "notes.txt", contentType: "text/plain", body: "ship it" },
+        ],
+      });
+      await fixture.drain();
+
+      const [prompt] = fixture.model.agentPrompts();
+      expect(prompt && messageTexts(prompt).join("\n")).toContain(
+        "filename: notes.txt",
+      );
+      expect(completedTurns(await fixture.events(conversationId))).toHaveLength(
+        1,
+      );
+    });
+  });
+
+  describe("intake:slack-source-visibility", () => {
+    it("runs a mention in a public channel as public", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(memoryWritesDisabled(fixture)).toBe(false);
+    });
+
+    it("runs a mention in a private channel as private", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+      queueSlackApiResponse("conversations.info", {
+        body: conversationsInfoOk({ isPrivate: true, isGroup: true }),
+      });
+
+      await mentionFrom(fixture, {
+        user: TEST_USER_ID,
+        ts: THREAD_TS,
+        channelType: "group",
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(memoryWritesDisabled(fixture)).toBe(true);
+    });
+
+    it("runs a direct message as private", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+
+      await fixture.directMessage({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(1);
+      expect(memoryWritesDisabled(fixture)).toBe(true);
+    });
+  });
+
+  describe("intake:slack-workspace-membership", () => {
+    it("runs a member's mention and drops an outsider's with no trace", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+      const outsiderTs = "1712345.000900";
+      const profile = usersInfoOk({ userId: "UOUTSIDER" });
+      queueSlackApiResponse("users.info", {
+        body: { ...profile, user: { ...profile.user, team_id: "TEXTERNAL" } },
+      });
+
+      await mentionFrom(fixture, { user: "UOUTSIDER", ts: outsiderTs });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(0);
+      expect(await fixture.events(fixture.conversationId(outsiderTs))).toEqual(
+        [],
+      );
+      expect(fixture.slackPosts(outsiderTs)).toEqual([]);
+      expect(fixture.slackReactions(outsiderTs)).toEqual([]);
+
+      await mentionFrom(fixture, { user: TEST_USER_ID, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+    });
+  });
+
+  describe("intake:slack-allowed-domains", () => {
+    it("runs a mention from an allowed domain and drops one from outside it", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        allowedDomains: ["example.com"],
+      });
+      fixture.model.reply(REPLY);
+      const emails: Record<string, string> = {
+        [TEST_USER_ID]: "person@example.com",
+        UCONTRACTOR: "someone@contractor.dev",
+      };
+      mswServer.use(
+        http.post("https://slack.com/api/users.info", async ({ request }) => {
+          const user = new URLSearchParams(await request.text()).get("user")!;
+          return HttpResponse.json(
+            usersInfoOk({ userId: user, email: emails[user] }),
+          );
+        }),
+      );
+      const contractorTs = "1712345.000900";
+
+      await mentionFrom(fixture, { user: "UCONTRACTOR", ts: contractorTs });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(0);
+      expect(fixture.slackPosts(contractorTs)).toEqual([]);
+
+      await mentionFrom(fixture, { user: TEST_USER_ID, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+    });
+  });
+
+  describe("intake:slack-native-stop-button", () => {
+    it("stops the running Turn and clears the Slack status", async () => {
+      const fixture = await startRunningTurn(engine);
+
+      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+      await fixture.drain();
+
+      expect(
+        turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+      ).toEqual(["cancelled"]);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain("Done.");
+      expect(statusClears(fixture).length).toBeGreaterThan(0);
+    });
+
+    it("takes a second press with the same event_ts as a duplicate", async () => {
+      const fixture = await startRunningTurn(engine);
+      const acks = () =>
+        fixture.slackPosts(THREAD_TS).filter((text) => text === SLACK_STOP_ACK);
+      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+      await fixture.drain();
+      const clears = statusClears(fixture).length;
+      expect(acks()).toHaveLength(1);
+
+      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+      await fixture.drain();
+
+      expect(statusClears(fixture)).toHaveLength(clears);
+      expect(acks()).toHaveLength(1);
+    });
+
+    it("posts no ack when nothing runs", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+    });
+  });
+
+  describe("intake:timer-watch-fires", () => {
+    const timerFires = async (fixture: Fixture) => {
+      await fixture.timerFires({
+        conversationId: fixture.conversationId(THREAD_TS),
+        intent: "Check the deploy.",
+      });
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+    };
+
+    it("delivers a due timer once", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY, "The deploy finished.");
+      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
+      await fixture.drain();
+
+      await timerFires(fixture);
+      await fixture.heartbeat();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(2);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        REPLY,
+        "The deploy finished.",
+      ]);
+    });
+
+    it("delivers it once after its first queue send fails", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY, "The deploy finished.");
+      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
+      await fixture.drain();
+
+      fixture.failNextWake();
+      await timerFires(fixture);
+      // The next heartbeat takes the timer again once its claim ends.
+      await fixture.advanceTime(CLAIM_MS / 1000);
+      await fixture.heartbeat();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(2);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        REPLY,
+        "The deploy finished.",
+      ]);
+    });
+
+    it("runs a timer on a root whose last Turn failed", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        { text: "", error: { status: 400, message: "Invalid request" } },
+        "The deploy finished.",
+      );
+      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
+      await fixture.drain();
+
+      await timerFires(fixture);
+
+      expect(fixture.model.agentRequests()).toBe(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("The deploy finished.");
+    });
+  });
+
+  describe("intake:unknown-webhook-platform", () => {
+    it("answers 404 for a webhook that no plugin owns", async () => {
+      const fixture = await createEngineFixture({ engine });
+
+      const response = await fixture.request("/api/webhooks/nobody", {
+        method: "POST",
+        body: "{}",
+      });
+
+      expect(response.status).toBe(404);
+      expect(await response.text()).toContain("Unknown platform");
     });
   });
 });

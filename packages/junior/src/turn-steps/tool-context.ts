@@ -3,6 +3,7 @@
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
+import type { Destination } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
   canMessageAgents,
@@ -24,16 +25,21 @@ import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
+import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
-import { wakeCoreParentMessage, writeCoreParentMessage } from "./ingress";
+import {
+  appendCoreAgentInput,
+  wakeCoreInput,
+  writeCoreParentMessage,
+} from "./ingress";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
   requestText,
+  resolveTurnConfiguration,
   type TurnContextDeps,
 } from "./turn-context";
 import { readTurnConversation } from "./turn-behavior";
@@ -49,20 +55,30 @@ const NO_WORK_QUEUE: ConversationWorkQueue = {
 
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,
- * and gives the behavior that main gives the Turn. It binds starting and
- * messaging agents as main does, for the requester's Actor and credentials.
+ * with the behavior that main gives the Turn and the Turn's Destination. It
+ * binds starting and messaging agents as main does, for the requester's Actor
+ * and credentials.
  */
 export async function buildTurnToolContext(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
-): Promise<{ context: ToolRuntimeContext; behavior: TurnBehavior }> {
-  const [{ destination, location }, conversation, space] = await Promise.all([
-    readTurnDestination(deps, turn),
-    readTurnConversation(deps, turn, requester),
-    readConversationSpace(deps.app, turn.conversationId),
-  ]);
+): Promise<{
+  context: ToolRuntimeContext;
+  behavior: TurnBehavior;
+  destination: Destination;
+}> {
+  const destinationRead = readTurnDestination(deps, turn);
+  const [{ destination, location }, conversation, space, configuration] =
+    await Promise.all([
+      destinationRead,
+      readTurnConversation(deps, turn, requester),
+      readConversationSpace(deps.app, turn.conversationId),
+      destinationRead.then(({ destination }) =>
+        resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+      ),
+    ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
@@ -78,7 +94,19 @@ export async function buildTurnToolContext(
       visibility: conversation.visibility,
     }),
     spaceId: space?.id,
+    // As on main, a Slack Destination's channel or DM has a configuration.
+    ...(destination.platform === "slack"
+      ? {
+          locationConfiguration: getLocationConfigurationService(
+            deps.app,
+            destination,
+          ),
+        }
+      : undefined),
     userText: requestText(inputs),
+    // As on main, tools read the Turn's configuration here, and
+    // `setConfiguration` keeps it current.
+    configuration,
     egress: createPluginEgress(deps.app, {
       credentialAuditSource: credentialAuditSource(requester.source),
       credentialContext,
@@ -109,11 +137,12 @@ export async function buildTurnToolContext(
       run: { destination, source: requester.source },
     }),
   };
-  return { context, behavior };
+  return { context, behavior, destination };
 }
 
 // As main, a child's task or message goes to its inbox under the parent
-// lock, and the child wakes after the lock commits.
+// lock, and the child wakes after the lock commits. A message to the parent
+// or to a top-level agent reaches the target's inbox at once, as on main.
 function agentToolsFor(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
@@ -131,28 +160,21 @@ function agentToolsFor(
   };
   const turnInbox: ChildTurnInbox = {
     write: async (message) => await writeCoreParentMessage(deps.app, message),
-    wake: async (message) => await wakeCoreParentMessage(deps.app, message),
+    wake: async (message) => await wakeCoreInput(deps.app, message),
   };
   const spawn = canStartChildAgents(agents, maxAgentDepth)
     ? bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox })
     : undefined;
   const messageAgent = canMessageAgents(agents, maxAgentDepth)
-    ? bindMessageAgent(deps.app, run, { queue: NO_WORK_QUEUE, turnInbox })
+    ? bindMessageAgent(deps.app, run, {
+        agentInbox: async (message, childActor) =>
+          await appendCoreAgentInput(deps.app, message, { childActor }),
+        queue: NO_WORK_QUEUE,
+        turnInbox,
+      })
     : undefined;
   return {
     ...(messageAgent ? { messageAgent } : undefined),
-    ...(spawn
-      ? {
-          spawnAgent: async (input, call) => {
-            // A fork child's first Turn copies no history on core yet.
-            if (input.fork) {
-              throw new ToolInputError(
-                "Forking a child agent is not available yet.",
-              );
-            }
-            return await spawn(input, call);
-          },
-        }
-      : undefined),
+    ...(spawn ? { spawnAgent: spawn } : undefined),
   };
 }

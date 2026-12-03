@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-agent-browser",
-  "version": "0.327.0",
+  "version": "0.328.0",
   "private": false,
   "publishConfig": {
     "access": "public"

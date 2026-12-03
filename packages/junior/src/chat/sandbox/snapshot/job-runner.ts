@@ -57,6 +57,7 @@ function createSnapshotBuildHelpers(
     | "config"
     | "plugins"
     | "queue"
+    | "sandboxProvider"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"
@@ -101,6 +102,7 @@ export async function processWorkspaceSnapshotJob(
     | "config"
     | "plugins"
     | "queue"
+    | "sandboxProvider"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"
@@ -209,7 +211,13 @@ export async function processWorkspaceSnapshotJob(
 export async function ensureWorkspaceSnapshotBuild(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
   >,
   input: {
     workspace: Workspace;

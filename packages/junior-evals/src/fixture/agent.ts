@@ -268,10 +268,7 @@ export async function createFixtureAgent(
   const replyMessages = new WeakMap<HistoryReply, string>();
   const knownConversationIds = new Set<string>();
   const calls: ReportCall[] = [];
-  // Agent model cost per Conversation, from the reporting API.
-  const agentCostUsd = new Map<string, number>();
   const currentUsage = (): FixtureUsage => ({
-    agentCostUsd: [...agentCostUsd.values()].reduce((a, b) => a + b, 0),
     gatewayRequests: gateway.requestCounts(),
   });
   const startedAtMs = Date.now();
@@ -279,17 +276,28 @@ export async function createFixtureAgent(
   const waitForIdle = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
+      const waitingDueAtMs = queue.waitingDueAtMs();
       // The product delays some deliveries. For example, the worker checks
       // a busy Conversation again after 15 seconds. The budget starts when
       // the last delivery is due to start.
       const deadline =
-        Math.max(startedAtMs, queue.latestStartAtMs()) + IDLE_TIMEOUT_MS;
-      const pending = [...queue.pending(), ...background];
-      if (pending.length === 0) {
+        Math.max(startedAtMs, queue.latestStartAtMs(), waitingDueAtMs ?? 0) +
+        IDLE_TIMEOUT_MS;
+      const running = [...queue.running(), ...background];
+      if (running.length === 0) {
         // Let work that a finished delivery started reach the queue.
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
-        if (queue.pending().length === 0 && background.size === 0) break;
+        if (queue.running().length > 0 || background.size > 0) continue;
+        const dueAtMs = queue.waitingDueAtMs();
+        if (dueAtMs === undefined) break;
+        // A delivery that asked for more time starts once its due time
+        // passes, as on Vercel.
+        // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.max(0, dueAtMs - Date.now())),
+        );
+        queue.startDueDeliveries();
         continue;
       }
       // When only delayed deliveries are left, do not wait for the delay.
@@ -303,7 +311,7 @@ export async function createFixtureAgent(
       let timer: ReturnType<typeof setTimeout> | undefined;
       // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
       await Promise.race([
-        Promise.allSettled(pending),
+        Promise.allSettled(running),
         new Promise((resolve) => {
           timer = setTimeout(resolve, remainingMs);
         }),
@@ -442,7 +450,9 @@ export async function createFixtureAgent(
       await waitForIdle();
     }
     const inThread = started || inAssistantThread;
-    const ts = inThread ? slack.nextTs() : record.threadTs;
+    const ts = inThread
+      ? slack.nextTs(input.kind === "mention" ? input.afterMs : undefined)
+      : record.threadTs;
     const mention = isAppMention(input, record.channelType);
     const text = mention ? `<@${SLACK_BOT_USER_ID}> ${input.text}` : input.text;
     const files = input.files?.length
@@ -705,13 +715,6 @@ export async function createFixtureAgent(
       api,
       record.conversationId,
       record.viewerEmail,
-    );
-    agentCostUsd.set(
-      record.conversationId,
-      (detail.modelUsage ?? []).reduce(
-        (sum, entry) => sum + (entry.usage.cost?.total ?? 0),
-        0,
-      ),
     );
     const usage = currentUsage();
     const callRun = toHarnessRun({
