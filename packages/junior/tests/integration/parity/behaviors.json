@@ -13598,8 +13598,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Not checked on core since core Turns got MCP sign-in (src/turn-steps/mcp-sign-in.ts)."
+    "coreFlag": "intended-difference",
+    "note": "Main ends the waiting Turn and answers the new message in a new Turn; the late sign-in resumes the old Turn, which sees the drop and only confirms the connection. Core answers the new message in the woken Turn, reuses its link, and a late sign-in only saves the grant. The parity case asserts each engine's side.",
+    "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
     "id": "tools-guardian:mcp-auth-stop-ignores-late-authorization",
@@ -13700,8 +13701,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "coreFlag": "intended-difference",
+    "note": "On core the new message does not start a later Turn: it joins the waiting Turn, which answers it, so no Turn restores the pending provider. Main ends the waiting Turn with no reply and answers in a new Turn that skips it. The parity case asserts each engine's side.",
+    "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
     "id": "tools-guardian:mcp-provider-error-is-tool-error",
