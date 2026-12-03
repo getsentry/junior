@@ -12,7 +12,8 @@ const API_URL = "https://api.cloudflare.com/client/v4";
 const TUNNEL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SLOT_PREFIX = /^[a-z0-9][a-z0-9-]*-$/;
-const MAX_SLOTS = 100;
+// About four concurrent PR eval runs of six shards. More jobs fall back.
+const SLOT_COUNT = 24;
 // `src/eval-egress.ts` serves this port when JUNIOR_EVAL_EGRESS_PORT is set.
 const EGRESS_PORT = 18787;
 // cloudflared answers this path itself, so the check works before evals start.
@@ -31,26 +32,19 @@ const REQUIRED_ENV = [
   "CLOUDFLARE_ZONE_ID",
   "CLOUDFLARE_TUNNEL_BASE_DOMAIN",
   "CLOUDFLARE_TUNNEL_SLOT_PREFIX",
-  "CLOUDFLARE_TUNNEL_SLOT_COUNT",
 ];
 
-/** Read the slot names and count from the repository variables. */
+/** Read the slot name prefix from the repository variables. */
 function slotConfig(env) {
   const prefix = env.CLOUDFLARE_TUNNEL_SLOT_PREFIX;
-  const count = Number(env.CLOUDFLARE_TUNNEL_SLOT_COUNT);
   if (!SLOT_PREFIX.test(prefix)) {
     throw new Error(
       `CLOUDFLARE_TUNNEL_SLOT_PREFIX must match ${SLOT_PREFIX}, such as "junior-eval-slot-"`,
     );
   }
-  if (!Number.isInteger(count) || count < 1 || count > MAX_SLOTS) {
-    throw new Error(
-      `CLOUDFLARE_TUNNEL_SLOT_COUNT must be a whole number from 1 to ${MAX_SLOTS}`,
-    );
-  }
   return {
     prefix,
-    count,
+    count: SLOT_COUNT,
     // The prefix has only letters, digits, and hyphens: safe in a pattern.
     pattern: new RegExp(`^${prefix}([1-9][0-9]*)$`),
   };

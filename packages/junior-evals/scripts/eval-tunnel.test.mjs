@@ -161,7 +161,6 @@ async function job(t, cloudflare, overrides = {}) {
       CLOUDFLARE_ZONE_ID: "zone",
       CLOUDFLARE_TUNNEL_BASE_DOMAIN: "example.com",
       CLOUDFLARE_TUNNEL_SLOT_PREFIX: "junior-eval-slot-",
-      CLOUDFLARE_TUNNEL_SLOT_COUNT: "24",
       PATH: "/usr/bin",
       HOME: "/home/runner",
       RUNNER_TEMP: runnerTemp,

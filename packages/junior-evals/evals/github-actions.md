@@ -6,7 +6,7 @@ The workflow installs a pinned, checksum-verified `cloudflared` binary. Vercel S
 
 ## Eval Tunnels
 
-`scripts/eval-tunnel.mjs` gives each job one of `CLOUDFLARE_TUNNEL_SLOT_COUNT` fixed hostnames, `<CLOUDFLARE_TUNNEL_SLOT_PREFIX><n>.<CLOUDFLARE_TUNNEL_BASE_DOMAIN>`, such as `junior-eval-slot-3.sentry.cool`. Each hostname has a proxied CNAME record that stays in the zone. A job leases a slot when it creates the tunnel with the slot name. It then points the record at that tunnel and starts `cloudflared` with only the tunnel token. The release step deletes the tunnel. A slot tunnel older than one hour lost its release, and the next job deletes it.
+`scripts/eval-tunnel.mjs` gives each job one of 24 fixed hostnames, `<CLOUDFLARE_TUNNEL_SLOT_PREFIX><n>.<CLOUDFLARE_TUNNEL_BASE_DOMAIN>`, such as `junior-eval-slot-3.sentry.cool`. Each hostname has a proxied CNAME record that stays in the zone. A job leases a slot when it creates the tunnel with the slot name. It then points the record at that tunnel and starts `cloudflared` with only the tunnel token. The release step deletes the tunnel. A slot tunnel older than one hour lost its release, and the next job deletes it.
 
 A new record can take minutes before Cloudflare serves it. So the first job that finds no slot records creates all of them and uses a Quick Tunnel. Jobs also use a Quick Tunnel while their slot record is less than 10 minutes old. The job also uses a Quick Tunnel when it has no Cloudflare credentials (such as on fork pull requests), when no slot is free, or when the slot does not answer within 90 seconds.
 
@@ -16,7 +16,7 @@ The jobs read:
 
 - the secret `CLOUDFLARE_API_TOKEN`, with Cloudflare Tunnel Edit on the account and DNS Edit on the zone
 - the variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, and `CLOUDFLARE_TUNNEL_BASE_DOMAIN`
-- the variables `CLOUDFLARE_TUNNEL_SLOT_PREFIX`, such as `junior-eval-slot-`, and `CLOUDFLARE_TUNNEL_SLOT_COUNT`, such as `24`
+- the variable `CLOUDFLARE_TUNNEL_SLOT_PREFIX`, such as `junior-eval-slot-`
 
 Set the base domain to the zone apex. Universal SSL does not cover a hostname two levels under the apex.
 
