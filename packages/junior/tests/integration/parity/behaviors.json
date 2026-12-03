@@ -7605,8 +7605,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core drops a failed Turn's input: src/core/turn/advance.ts:345-352 marks the unread inputs attempted, and the next Turn reads only inputs that came after the failed Turn's last claim. Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1385-1404), so the next Turn sees it."
+    "note": "Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1432-1446). Core writes the failed model request's prompt, with the inputs it read, to history in the fail commit (src/core/turn/schedule.ts:endFailedTurn), so the next Turn sees it. Parity test: tests/integration/parity/turn-rows.test.ts."
   },
   {
     "id": "model-prompt:failed-turn-note",

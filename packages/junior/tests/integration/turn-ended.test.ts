@@ -15,6 +15,7 @@ import { TurnFailedError } from "@/core/turn/failure";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
+  modelCalls,
   modelRejected,
   replyRule,
   setModelReplies,
@@ -32,6 +33,7 @@ import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   CONVERSATION_ID,
   MAX_ATTEMPTS,
+  sendCallReply,
   stepWith,
   sendTool,
   startTurnEngine,
@@ -40,6 +42,7 @@ import {
   promptForEveryTurn,
   testPrompt,
   type TurnEngine,
+  userText,
 } from "../fixtures/turn-engine";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -220,7 +223,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     await engine.close();
   });
 
-  it("drops the inputs a failed attempt claimed, and returns an input that came after it only once", async () => {
+  it("keeps the inputs a failed attempt read in history, and returns an input that came after it only once", async () => {
     const claimedId = await engine.addTestInput("How many Turns?");
     // Injected fault: the model provider rejects the request.
     const step = stepWith(testApp(), [modelRejected()]);
@@ -252,8 +255,8 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     // One pass sends no wake: its loop places the input at the next pass.
     expect(engine.sentWakes()).toBe(0);
 
-    // The next pass places the late input in a new Turn, whose attempt
-    // claims it, so its failure drops it.
+    // The next pass places the late input in a new Turn, whose request has
+    // the failed Turn's input before its own.
     // Injected fault: the model provider rejects the request.
     await engine.advance(stepWith(testApp(), [modelRejected()]));
 
@@ -265,6 +268,35 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     await expect(
       fixture.sql.db().select({ id: juniorTurns.id }).from(juniorTurns),
     ).resolves.toHaveLength(2);
+    const texts = (await modelCalls())
+      .at(-1)!
+      .messages.filter((message) => message.role === "user")
+      .flatMap((message) => message.parts.map((part) => part.text));
+    expect(texts).toEqual(["How many Turns?", "And how many failed?"]);
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+      userText("And how many failed?"),
+    ]);
+  });
+
+  it("writes a failed Turn's input once when the model fails after a tool step", async () => {
+    await engine.addTestInput("How many Turns?");
+    const executed: string[] = [];
+    const reply = sendCallReply();
+
+    await engine.wake(
+      // Injected fault: the model provider rejects the request after the
+      // tool step.
+      stepWith(testApp(), [reply, modelRejected()], [sendTool(executed)]),
+    );
+
+    expect(executed).toEqual(["call-1"]);
+    await expect(engine.readTurn()).resolves.toMatchObject({ state: "failed" });
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+      storedReply(reply),
+      expect.objectContaining({ role: "toolResult", toolCallId: "call-1" }),
+    ]);
   });
 
   it("keeps a failed Turn's late input waiting when the process dies before it publishes", async () => {

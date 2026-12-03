@@ -70,7 +70,7 @@ describe("advanceTurn after a failed model request", () => {
     await harness.close();
   });
 
-  it("fails the Turn with a model error that no retry fixes, and writes no history", async () => {
+  it("fails the Turn with a model error that no retry fixes, and keeps only its prompt in history", async () => {
     // Injected fault: the model provider rejects the request.
     await setModelReplies([modelRejected()]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
@@ -85,7 +85,13 @@ describe("advanceTurn after a failed model request", () => {
       stepSeq: 0,
       leaseOwner: null,
     });
-    await expect(harness.history()).resolves.toEqual([]);
+    // Main saves the prompt before its model call, so the next Turn reads
+    // the failed Turn's input.
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
+    ]);
     expect(pendingWakes()).toBe(0);
   });
 
@@ -102,7 +108,11 @@ describe("advanceTurn after a failed model request", () => {
       failureReason: "cut_off_output",
       stepSeq: 0,
     });
-    await expect(harness.history()).resolves.toEqual([]);
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
+    ]);
     await expect(modelCalls()).resolves.toHaveLength(1);
     const discarded = await findDiscardedUsage(harness.engineCtx, turnId);
     expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
@@ -128,7 +138,11 @@ describe("advanceTurn after a failed model request", () => {
         failureReason: "empty_output",
         stepSeq: 0,
       });
-      await expect(harness.history()).resolves.toEqual([]);
+      await expect(harness.history()).resolves.toEqual([
+        capabilitySections(),
+        turnContext(),
+        personText("How many Turns?"),
+      ]);
       await expect(modelCalls()).resolves.toHaveLength(1);
       expect(pendingWakes()).toBe(0);
     },
@@ -228,9 +242,7 @@ describe("advanceTurn after a failed model request", () => {
       Array.from({ length: MAX_ATTEMPTS }, modelOverloaded),
     );
     pinRetryJitter(0);
-    const { turnId, inputId } = await harness.send({
-      text: "How many Turns?",
-    });
+    const { turnId } = await harness.send({ text: "How many Turns?" });
 
     const delays: number[] = [];
     for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
@@ -249,14 +261,19 @@ describe("advanceTurn after a failed model request", () => {
       failureReason: "capacity",
       attempts: MAX_ATTEMPTS,
     });
-    await expect(harness.history()).resolves.toEqual([]);
+    // The retries write nothing, so the prompt is in history once.
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
+    ]);
     // An error response bills nothing.
     await expect(
       findDiscardedUsage(harness.engineCtx, turnId),
     ).resolves.toEqual({ costMicroUsd: 0 });
-    await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId }),
-    ]);
+    await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual(
+      [],
+    );
     expect(pendingWakes()).toBe(0);
   });
 
@@ -363,23 +380,5 @@ describe("advanceTurn after a failed model request", () => {
     await harness.runWake();
 
     expect(wakeDelays()).toEqual([90]);
-  });
-
-  it("leaves the input unread when the model step fails", async () => {
-    // Injected fault: the model provider rejects the request.
-    await setModelReplies([modelRejected()]);
-    const { turnId, inputId } = await harness.send({
-      text: "How many Turns?",
-    });
-
-    await harness.runWake();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-    });
-    await expect(harness.history()).resolves.toEqual([]);
-    await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId }),
-    ]);
   });
 });

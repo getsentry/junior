@@ -343,8 +343,8 @@ export async function runNextStep(
     return await inStepContext(claim, async () => {
       try {
         // An attempt takes the inputs that are unread when it claims the
-        // Turn. A failed Turn drops them, and moves only inputs that came
-        // after its last claim.
+        // Turn. A model failure writes the inputs that its request read, and
+        // a failed Turn moves only inputs that came after its last claim.
         const unread = await findUnreadInputs({ executor }, claim.turnId);
         await markInputsAttempted(
           { executor },
@@ -643,7 +643,7 @@ async function runClaimedStep(
         claim,
         result.failure.message,
         failure,
-        discarded,
+        { discarded, prompt: newMessages },
       ))
         ? await turnEnded(
             { executor, queue, queueSecret, tracer, reportTurnEnded, log },

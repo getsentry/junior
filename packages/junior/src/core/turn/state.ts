@@ -599,6 +599,29 @@ function promptEventKey(
   return `prompt:${turnId}:${stepSeq}:${index}`;
 }
 
+/**
+ * The history entries of a step's prompt messages. An input's entry has the
+ * input's key, so writing it marks the input read.
+ */
+export function promptHistoryEntries(
+  turn: { turnId: string; stepSeq: number },
+  prompt: PromptMessage[],
+) {
+  return prompt.map((entry, index) =>
+    entry.source === "input"
+      ? {
+          item: historyItemFromPiMessage(entry.message, entry.provenance),
+          idempotencyKey: inputEventKey(entry.inputId),
+          createdAtMs: entry.message.timestamp,
+        }
+      : {
+          item: historyItemFromPiMessage(entry.message, contextProvenance),
+          idempotencyKey: promptEventKey(turn.turnId, turn.stepSeq, index),
+          createdAtMs: entry.message.timestamp,
+        },
+  );
+}
+
 /** A step that adds messages to the history. */
 type CommittableStep = Exclude<StepResult, { outcome: "failed" | "compacted" }>;
 
@@ -692,26 +715,7 @@ export async function commitStep(
         return undefined;
       }
       await appendAgentHistory(executor, turn.conversationId, turn.turnId, [
-        ...prompt.map((entry, index) =>
-          entry.source === "input"
-            ? {
-                item: historyItemFromPiMessage(entry.message, entry.provenance),
-                idempotencyKey: inputEventKey(entry.inputId),
-                createdAtMs: entry.message.timestamp,
-              }
-            : {
-                item: historyItemFromPiMessage(
-                  entry.message,
-                  contextProvenance,
-                ),
-                idempotencyKey: promptEventKey(
-                  turn.turnId,
-                  turn.stepSeq,
-                  index,
-                ),
-                createdAtMs: entry.message.timestamp,
-              },
-        ),
+        ...promptHistoryEntries(turn, prompt),
         ...step.messages.map((message, index) => ({
           item: historyItemFromPiMessage(message, contextProvenance),
           idempotencyKey: stepEventKey(turn.turnId, turn.stepSeq, index),
