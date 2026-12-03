@@ -39,6 +39,7 @@ import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
   requestText,
+  resolveTurnConfiguration,
   type TurnContextDeps,
 } from "./turn-context";
 import { readTurnConversation } from "./turn-behavior";
@@ -68,11 +69,16 @@ export async function buildTurnToolContext(
   behavior: TurnBehavior;
   destination: Destination;
 }> {
-  const [{ destination, location }, conversation, space] = await Promise.all([
-    readTurnDestination(deps, turn),
-    readTurnConversation(deps, turn, requester),
-    readConversationSpace(deps.app, turn.conversationId),
-  ]);
+  const destinationRead = readTurnDestination(deps, turn);
+  const [{ destination, location }, conversation, space, configuration] =
+    await Promise.all([
+      destinationRead,
+      readTurnConversation(deps, turn, requester),
+      readConversationSpace(deps.app, turn.conversationId),
+      destinationRead.then(({ destination }) =>
+        resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+      ),
+    ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
@@ -98,6 +104,9 @@ export async function buildTurnToolContext(
         }
       : undefined),
     userText: requestText(inputs),
+    // As on main, tools read the Turn's configuration here, and
+    // `setConfiguration` keeps it current.
+    configuration,
     egress: createPluginEgress(deps.app, {
       credentialAuditSource: credentialAuditSource(requester.source),
       credentialContext,

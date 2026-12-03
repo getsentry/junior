@@ -8,14 +8,10 @@
 import type { LocalVercelQueueServer } from "@/chat/queue/local-server";
 import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
 import { mswServer } from "../msw/server";
+import { wakeDelaySeconds } from "./engine-clock";
 
 // Marks the fixture's own call that brings a retried message back.
 const RETRY_NOW = "x-fixture-retry-now";
-
-/** The delay of a send to the queue server, in seconds. */
-export function queueDelaySeconds(request: Request): number {
-  return Number(request.headers.get("vqs-delay-seconds") ?? 0);
-}
 
 /**
  * Watch the delayed sends and the retry leases of `turnQueue`. `ignore`
@@ -49,7 +45,7 @@ export function watchCoreQueueDelays(
     ) {
       return;
     }
-    dueAtMs = Math.max(dueAtMs, Date.now() + queueDelaySeconds(request) * 1000);
+    dueAtMs = Math.max(dueAtMs, Date.now() + wakeDelaySeconds(request) * 1000);
   };
   mswServer.events.on("request:start", note);
   return {

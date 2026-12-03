@@ -24,7 +24,7 @@ import {
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
-import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
+import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { readTurnEndedMessages } from "@/core/turn/ended";
@@ -235,18 +235,4 @@ async function keptReceiptKeys(
     }
   }
   return kept;
-}
-
-const catalogCallSchema = z.object({
-  tool_name: z.string(),
-  arguments: z.record(z.string(), z.unknown()).default({}),
-});
-
-// The tool that a call runs: an `executeTool` call runs its catalog tool.
-function toolInvocation(name: string, args: Record<string, unknown>) {
-  const catalog =
-    name === EXECUTE_TOOL_NAME ? catalogCallSchema.safeParse(args) : undefined;
-  return catalog?.success
-    ? { toolName: catalog.data.tool_name, params: catalog.data.arguments }
-    : { toolName: name, params: args };
 }
