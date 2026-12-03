@@ -7623,8 +7623,22 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core drops a failed Turn's input: src/core/turn/advance.ts:345-352 marks the unread inputs attempted, and the next Turn reads only inputs that came after the failed Turn's last claim. Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1385-1404), so the next Turn sees it."
+    "note": "Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1432-1446). Core saves the model request's prompt, with the inputs it read, before the model call too (src/core/turn/state.ts:savePrompt, from src/core/turn/step.ts:runStep), so the next Turn sees it. Parity test: tests/integration/parity/turn-rows.test.ts."
+  },
+  {
+    "id": "model-prompt:stopped-turn-input-kept",
+    "domain": "model-prompt",
+    "area": "history",
+    "behavior": "After a person stops a Turn during its model call, its input is still in history, and the next Turn can answer about it.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts (input checkpoint before the model call: requireDurableInputCheckpoint/commitInput)",
+      "packages/junior/src/core/turn/state.ts:savePrompt (core)"
+    ],
+    "entryPoints": [
+      "Slack stop button during a model call, then a follow-up message"
+    ],
+    "mainCases": [],
+    "note": "Main saves the prompt before the model call (src/chat/agent/index.ts:1432-1446), and a stop does not undo it. Core saves it in a lease-checked commit before the model call; a stop that lands before the save blocks it, and the input drops. Parity test: tests/integration/parity/turn-lifecycle.test.ts."
   },
   {
     "id": "model-prompt:failed-turn-note",
@@ -16363,7 +16377,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Likely parity risk: on core an interrupt from another group supersedes the started Turn (schedule.ts:assignTurn), and compat ends a superseded Turn as 'cancelled' (src/delivery/compat__turn-ended.ts:compatEndEvent), while the eval expects five 'succeeded' Turns. Inference, not run."
+    "note": "On both engines another person's mention stops a running Turn at its next step, which ends cancelled, and their own Turn runs next."
   },
   {
     "id": "turn-lifecycle:new-input-supersedes-open-turn",
@@ -16755,7 +16769,9 @@
         "name": "keeps a steering message that the Turn took when it continues in a new slice",
         "path": "switchable"
       }
-    ]
+    ],
+    "coreFlag": "known-core-gap",
+    "note": "The new-slice half fails on core: core ignores turnTimeoutMs and ends a step at its queue lease (src/core/turn/advance.ts:208), while main ends the Turn at turnTimeoutMs (src/chat/agent/index.ts:434). signin-core is designing the fix."
   },
   {
     "id": "turn-lifecycle:slack-stop-ack",
