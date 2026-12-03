@@ -449,6 +449,8 @@ export async function completeDecision<
 }> {
   const credential = await resolveGatewayCredential();
   const provider = createGatewayProvider({ apiKey: credential.token });
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  const content = privacy === "public";
   try {
     const result = await withSpan(
       `${GEN_AI_OPERATION_DECIDE} ${params.modelId}`,
@@ -467,11 +469,21 @@ export async function completeDecision<
           params.modelId,
           result.usage.inputTokens,
         );
-        setSpanAttributes(
-          extractGenAiUsageAttributes(result.usage, {
+        setSpanAttributes({
+          ...extractGenAiUsageAttributes(result.usage, {
             cost: { input: costUsd, total: costUsd },
           }),
-        );
+          "gen_ai.output.messages": content
+            ? serializeGenAiAttribute([
+                {
+                  role: "assistant",
+                  parts: [
+                    { type: "text", content: JSON.stringify(result.answers) },
+                  ],
+                },
+              ])
+            : undefined,
+        });
         return { answers: result.answers, costUsd };
       },
       {
@@ -481,6 +493,20 @@ export async function completeDecision<
         "gen_ai.prompt.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
+        "app.conversation.privacy": privacy,
+        "gen_ai.input.messages": content
+          ? serializeGenAiAttribute([
+              {
+                role: "user",
+                parts: [{ type: "text", content: params.state }],
+              },
+            ])
+          : undefined,
+        "gen_ai.system_instructions": content
+          ? serializeGenAiAttribute([
+              { type: "text", content: JSON.stringify(params.questions) },
+            ])
+          : undefined,
       },
     );
     return {
