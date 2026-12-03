@@ -86,6 +86,7 @@ type InputFacts = {
   /** `exactDestinationKey` of `destination`. */
   destinationKey: string | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
+  automationSkill?: TurnInputPayload["automationSkill"];
   slackChannel?: TurnInputPayload["slackChannel"];
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
@@ -448,6 +449,7 @@ async function dispatchFacts(
           ),
         }
       : undefined),
+    ...(dispatch.skill ? { automationSkill: dispatch.skill } : undefined),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -576,6 +578,9 @@ async function coreInput(
       ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(facts.answerDestinations
         ? { answerDestinations: facts.answerDestinations }
+        : undefined),
+      ...(facts.automationSkill
+        ? { automationSkill: facts.automationSkill }
         : undefined),
       ...(facts.parentMessage
         ? { parentMessage: facts.parentMessage }
