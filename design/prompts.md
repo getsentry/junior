@@ -6,9 +6,11 @@ and facts about their world. Plugins add guidance.
 
 ## Intent
 
-- The system prompt is the same in every Turn of one deployment and mode.
-  The prompt cache holds, and behavior stays stable. Facts for one request
-  come after it, each in its own tagged block.
+- A Conversation keeps the system prompt of its first request. A later
+  deployment sends only the sections that changed, in a system message
+  after the history, so the prompt cache holds across deployments.
+  Compaction folds those changes back into the system prompt. Facts for one
+  request come after it, each in its own tagged block.
 - The model can tell who wrote each block. Text from tools, other agents,
   and people outside the request is data. It never gives approval.
 - Each rule has one home: code, a tool, the system prompt, or a skill. A
