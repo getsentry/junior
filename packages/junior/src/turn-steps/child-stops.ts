@@ -6,6 +6,7 @@ import { and, inArray, isNotNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import {
   findSourcedWaitingInputs,
   findUnreadInputsWhere,
@@ -21,7 +22,7 @@ import { findTurnRequester } from "./requester";
  * The Actor of the work that a stop of a core Conversation cuts: its open
  * Turn's requester, else its first waiting parent message's sender, else the
  * Event system Actor. Undefined when it has no open Turn and no waiting
- * input, so the stop cuts nothing.
+ * input that an earlier stop has not cut, so the stop cuts nothing.
  */
 export async function findCutWorkActor(
   app: Pick<AppContext, "config" | "sql">,
@@ -36,7 +37,13 @@ export async function findCutWorkActor(
     );
     return parentResultActor(requester.payload.actor, requester.source.kind);
   }
-  const waiting = await findSourcedWaitingInputs({ executor }, conversationId);
+  // A saved stop already cut each waiting Event, which placement drops, as
+  // main's saved stop keeps a later stop from reporting the same work.
+  const stopped =
+    (await getConversationStoppedAtMs(app, conversationId)) !== undefined;
+  const waiting = (
+    await findSourcedWaitingInputs({ executor }, conversationId)
+  ).filter((input) => !stopped || inputSource(input.source).kind !== "event");
   if (waiting.length === 0) {
     return undefined;
   }

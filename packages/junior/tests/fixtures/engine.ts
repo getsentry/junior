@@ -580,6 +580,8 @@ export async function createEngineFixture({
         throw new Error(`The OAuth callback returned ${response.status}`);
       }
     },
+    /** A dashboard request as the viewer with this email. */
+    dashboardRequest,
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
