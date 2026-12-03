@@ -14,6 +14,11 @@ export function getMcpOAuthCallbackPath(provider: string): string {
   return `/api/oauth/callback/mcp/${provider}`;
 }
 
+/** Path of Junior's Client ID Metadata Document for `provider`. */
+export function getMcpOAuthClientMetadataPath(provider: string): string {
+  return `/api/oauth/client-metadata/mcp/${provider}`;
+}
+
 function requirePluginWithMcp(
   app: Pick<AppContext, "catalog">,
   provider: string,
@@ -81,6 +86,7 @@ export async function createMcpOAuthClientProvider(
     },
     undefined,
     plugin.manifest.mcp?.oauthClient,
+    `${baseUrl}${getMcpOAuthClientMetadataPath(input.provider)}`,
   );
 }
 

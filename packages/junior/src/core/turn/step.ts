@@ -45,7 +45,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
    * Builds the model request. The step calls it only for a model request: a
    * tool batch must follow its tool calls directly, so it adds no messages.
    */
-  request: () => Promise<R>;
+  request: () => Promise<R | { wait: TurnWait }>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
@@ -120,11 +120,11 @@ export class StepDeadlineError extends Error {}
 export type TurnWait = { reasons: string[]; untilMs: number };
 
 /**
- * What the step adds to the history, and what the Turn does next. `continue`:
- * run another step. `completed` ends the Turn. `waiting` and
- * `failed_after_batch`: a tool batch made the Turn wait or fail. `failed`: the
- * request failed, or its reply, `reply`, is cut off or empty. `compacted`: a
- * History replacement instead of the request.
+ * What the step adds to the history, and what the Turn does next. `continue`
+ * runs another step; `completed` ends the Turn. `waiting`: the tools ask it
+ * to wait, after a batch or before the request (`waiting_before_request`).
+ * `failed_after_batch`: a batch failed it. `failed`: the request failed, or
+ * its `reply` is cut off or empty. `compacted`: a History replacement.
  */
 export type StepResult =
   | { outcome: "compacted"; replacement: HistoryReplacement }
@@ -133,6 +133,7 @@ export type StepResult =
       messages: Array<AssistantMessage | ToolResultMessage>;
     }
   | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
+  | { outcome: "waiting_before_request"; wait: TurnWait }
   | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure }
   | {
       outcome: "failed_after_batch";
@@ -154,6 +155,12 @@ export async function runStep<T, R extends StepRequest<T>>(
     return { result: await runToolCalls(pending, input), newMessages: [] };
   }
   const request = await input.request();
+  if ("wait" in request) {
+    return {
+      result: { outcome: "waiting_before_request", wait: request.wait },
+      newMessages: [],
+    };
+  }
   if (request.messages.at(-1)?.role === "assistant") {
     throw new Error("The history ends with a reply, so the Turn has no step");
   }

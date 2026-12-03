@@ -98,6 +98,7 @@ jobs:
               - packages/junior-amplitude/**
               - packages/junior-cloudflare/**
               - packages/junior-datadog/**
+              - packages/junior-excalidraw/**
               - packages/junior-figma/**
               - packages/junior-tts/**
               - packages/junior-github/**

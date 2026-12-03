@@ -528,6 +528,35 @@ describe("paused turn Slack integration", () => {
         isError: false,
         timestamp: 10,
       },
+      // Main's resume reads only direct calls, so this one does not count.
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test/model",
+        usage: TEST_USAGE,
+        stopReason: "toolUse",
+        content: [
+          {
+            type: "toolCall",
+            id: "catalog-progress-call",
+            name: "executeTool",
+            arguments: {
+              tool_name: "reportProgress",
+              arguments: { message: "Ranking results" },
+            },
+          },
+        ],
+        timestamp: 11,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "catalog-progress-call",
+        toolName: "executeTool",
+        content: [{ type: "text", text: "ok" }],
+        isError: false,
+        timestamp: 12,
+      },
     ];
     // The first three messages are an earlier Turn.
     const { commitMessages } = await import("@/chat/conversations/projection");

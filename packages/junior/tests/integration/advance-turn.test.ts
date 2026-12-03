@@ -675,6 +675,7 @@ describe("advanceTurn with a test step", () => {
       built.push(inputs.map((input) => input.inputId));
       return Promise.resolve({
         definitions: [sendTool(executed)],
+        waitBeforeRequest: () => Promise.resolve(undefined),
         close: () => {
           closed += 1;
         },
