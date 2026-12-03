@@ -10,23 +10,21 @@
  * knows when the agent is idle.
  */
 import { randomUUID } from "node:crypto";
-import { Hono } from "hono";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
-import type { AppContext } from "@/app/context";
-import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
 import { forkConversationResponseSchema } from "@/api/schema";
 import { createConversationId } from "@/chat/conversations/web-input";
-import { findUserByEmail, resolveViewerUser } from "@/chat/plugins/viewer";
+import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
 import { runEvalWork } from "../eval-work";
 import { completeAuthorization, forgetAuthorizations } from "./auth";
 import { installBlobMock } from "./blob";
+import { coreQueueApiUrl, startEvalCoreQueue } from "./core-queue";
 import { installGatewayObserver } from "./gateway";
 import {
   createSpace,
+  createViewerApi,
   jsonRequest,
   postWebMessage,
   readConversationSpace,
@@ -55,12 +53,7 @@ import {
   type LoadedConversation,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import {
-  createInProcessWorkQueue,
-  type InProcessWorkQueue,
-} from "@junior-tests/fixtures/in-process-work-queue";
-import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
-import { freeLocalPort } from "@junior-tests/fixtures/local-port";
+import { createInProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
 import { createPluginTaskDedupe } from "@junior-tests/fixtures/plugin-task-queue";
 import {
   BEFORE_FIRST_EVENT,
@@ -75,7 +68,6 @@ import {
   slackCallReplies,
   slackThreadEffects,
   toHarnessRun,
-  VIEWER_HEADER,
   type FixtureUsage,
   type Reply,
 } from "./results";
@@ -163,27 +155,6 @@ export interface FixtureAgent {
 }
 
 /** Create the Junior app for one test and the calls that drive it. */
-/**
- * The API that the dashboard mounts after sign-in, on one deployment's
- * context. Each request signs in as the person in `x-fixture-viewer`, or as
- * the web person by default.
- */
-function createViewerApi(
-  app: AppContext,
-  queue: InProcessWorkQueue,
-): Hono<JuniorApiEnv> {
-  const api = new Hono<JuniorApiEnv>();
-  api.use("*", async (request, next) => {
-    const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
-    const viewer = await resolveViewerUser(app, email);
-    if (!viewer) throw new Error(`No dashboard user for ${email}`);
-    request.set("viewer", viewer);
-    await next();
-  });
-  api.route("/", createJuniorApi({ app, conversationWorkQueue: queue }));
-  return api;
-}
-
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
@@ -203,10 +174,7 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
-  // Core's Turn queue is a local queue server on this port. Every deployment
-  // of the test sends to it.
-  const queueApiUrl =
-    engine === "core" ? `http://127.0.0.1:${await freeLocalPort()}` : undefined;
+  const queueApiUrl = await coreQueueApiUrl(engine);
   // The real sender drops a second send of one plugin task, and a core Turn's
   // end tasks can be sent twice.
   const firstPluginTaskSend = createPluginTaskDedupe();
@@ -239,10 +207,14 @@ export async function createFixtureAgent(
   // The context of the current deployment. Each deployment owns its own.
   let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
-  const turnQueue = await startCoreTurnQueue(appContext, {
+  const coreQueue = await startEvalCoreQueue(appContext, {
     fetch: async (request) => await app.request(request),
     track,
   });
+  // The Conversations that got Turn work, in order: main sends each to its
+  // work queue, and core sends each a wake.
+  const workConversationIds = () =>
+    coreQueue?.wokenConversationIds() ?? queue.sentConversationIds();
 
   let closed = false;
   const close = async (): Promise<void> => {
@@ -253,7 +225,7 @@ export async function createFixtureAgent(
     }
     if (!closed) {
       closed = true;
-      await turnQueue?.close();
+      await coreQueue?.close();
       await blob.close();
       // Each Slack person is also a dashboard person with their email. A web
       // Actor id is the User id.
@@ -300,15 +272,30 @@ export async function createFixtureAgent(
       // a busy Conversation again after 15 seconds. The budget starts when
       // the last delivery is due to start.
       const deadline =
-        Math.max(startedAtMs, queue.latestStartAtMs(), waitingDueAtMs ?? 0) +
-        IDLE_TIMEOUT_MS;
+        Math.max(
+          startedAtMs,
+          queue.latestStartAtMs(),
+          waitingDueAtMs ?? 0,
+          coreQueue?.dueAtMs() ?? 0,
+        ) + IDLE_TIMEOUT_MS;
       const running = [...queue.running(), ...background];
       if (running.length === 0) {
         // Let work that a finished delivery started reach the queue.
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (queue.running().length > 0 || background.size > 0) continue;
-        const dueAtMs = queue.waitingDueAtMs();
+        if (coreQueue?.hasRetries()) {
+          // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
+          await coreQueue.retryNow();
+          continue;
+        }
+        // Core's queue server pushes a delayed send on its own timer, just
+        // after it is due.
+        const coreDueAtMs = (coreQueue?.dueAtMs() ?? 0) + 50;
+        const dueAtMs =
+          coreDueAtMs > Date.now()
+            ? Math.min(queue.waitingDueAtMs() ?? coreDueAtMs, coreDueAtMs)
+            : queue.waitingDueAtMs();
         if (dueAtMs === undefined) break;
         // A delivery that asked for more time starts once its due time
         // passes, as on Vercel.
@@ -932,11 +919,11 @@ export async function createFixtureAgent(
     input: AutomationInput,
     options: CallOptions,
   ): Promise<Conversation> => {
-    const sentIndex = queue.sentConversationIds().length;
+    const sentIndex = workConversationIds().length;
     return await call(
       () => {
         const startedIds = [
-          ...new Set(queue.sentConversationIds().slice(sentIndex)),
+          ...new Set(workConversationIds().slice(sentIndex)),
         ].filter((id) => !knownConversationIds.has(id));
         if (startedIds.length !== 1) {
           throw new Error(

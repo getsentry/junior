@@ -33,7 +33,6 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
-import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
 import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
@@ -41,6 +40,7 @@ import {
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
+import { queueDelaySeconds, watchCoreQueueDelays } from "./core-queue-delays";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
@@ -70,8 +70,6 @@ const SCHEDULER_SECRET = "parity-scheduler-secret";
 const WEB_VIEWER_EMAIL = "alice@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
-// Marks the fixture's own call that brings a retried message back.
-const RETRY_NOW = "x-fixture-retry-now";
 
 /**
  * Test options for a test of a known core gap: the core run must fail. When
@@ -194,17 +192,15 @@ export async function createEngineFixture({
   // until `advanceTime` makes it due, and then goes to the queue server.
   // `placeInputs` in `src/core/turn/schedule.ts` keys it `hold:`.
   const heldWakes = new Set<{ dueAtMs: number; request: Request }>();
-  const delaySeconds = (request: Request) =>
-    Number(request.headers.get("vqs-delay-seconds") ?? 0);
   const isHoldWake = (request: Request) =>
     request.headers.get("vqs-idempotency-key")?.startsWith("hold:") === true &&
-    delaySeconds(request) > 0;
+    queueDelaySeconds(request) > 0;
   if (turnQueue) {
     mswServer.use(
       http.post(`${turnQueue.url.origin}/*`, ({ request }) => {
         if (!isHoldWake(request)) return passthrough();
         heldWakes.add({
-          dueAtMs: Date.now() + delaySeconds(request) * 1000,
+          dueAtMs: Date.now() + queueDelaySeconds(request) * 1000,
           request: request.clone(),
         });
         // Vercel Queues' reply to a message that it accepted with no id.
@@ -231,42 +227,9 @@ export async function createEngineFixture({
     }
   };
   // Core's queue server holds other delayed wakes, such as a retry's, unseen.
-  let coreWakeDueAtMs = 0;
-  // A message whose consumer asked to retry it, such as a Slack receipt
-  // that waits for its Turn's replies, comes back when its lease ends. The
-  // app sets a lease's end with PATCH and acks its message with DELETE.
-  const retryLeases = new Set<string>();
-  const noteDelayedWake = ({ request }: { request: Request }) => {
-    if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
-    if (isHoldWake(request)) return;
-    const lease = new URL(request.url).pathname.match(/^.*\/lease\/[^/]+/)?.[0];
-    if (
-      lease &&
-      request.method === "PATCH" &&
-      !request.headers.has(RETRY_NOW)
-    ) {
-      retryLeases.add(lease);
-    }
-    if (lease && request.method === "DELETE") retryLeases.delete(lease);
-    if (lease) return;
-    // A wake at the end of a wait, such as a sign-in's, comes after the
-    // test.
-    if (
-      request.headers
-        .get("vqs-idempotency-key")
-        ?.startsWith(WAIT_WAKE_KEY_PREFIX)
-    ) {
-      return;
-    }
-    coreWakeDueAtMs = Math.max(
-      coreWakeDueAtMs,
-      Date.now() + delaySeconds(request) * 1000,
-    );
-  };
-  mswServer.events.on("request:start", noteDelayedWake);
-  onTestFinished(() => {
-    mswServer.events.removeListener("request:start", noteDelayedWake);
-  });
+  const coreDelays =
+    turnQueue && watchCoreQueueDelays(turnQueue, { ignore: isHoldWake });
+  onTestFinished(() => coreDelays?.stop());
   // Settled work can start more work, such as core's delivery after its
   // wake, so wait until none is left.
   const settle = async () => {
@@ -384,24 +347,6 @@ export async function createEngineFixture({
     ...(args.threadTs ? { thread_ts: slackTs(args.threadTs) } : undefined),
   });
 
-  const retryNow = async () => {
-    if (!turnQueue) return;
-    const leases = [...retryLeases];
-    retryLeases.clear();
-    for (const lease of leases) {
-      // A lease that ended meanwhile answers 409, and has nothing to retry.
-      await fetch(new URL(`${lease}/visibility`, turnQueue.url.origin), {
-        method: "PATCH",
-        headers: {
-          authorization: "Bearer fixture",
-          [RETRY_NOW]: "1",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ visibilityTimeoutSeconds: 0 }),
-      });
-    }
-  };
-
   const drain = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
@@ -414,10 +359,11 @@ export async function createEngineFixture({
         const idle = workQueue.running().length === 0 && background.size === 0;
         // With no push running, each lease left is a retry's backoff, which
         // is not behavior, so its message comes back now.
-        if (idle && retryLeases.size > 0) {
-          await retryNow();
+        if (idle && coreDelays?.hasRetries()) {
+          await coreDelays.retryNow();
           continue;
         }
+        const coreWakeDueAtMs = coreDelays?.dueAtMs() ?? 0;
         if (idle && Date.now() >= coreWakeDueAtMs) break;
         if (idle) {
           // The server pushes a due wake on its own timer.
@@ -432,8 +378,11 @@ export async function createEngineFixture({
       // for more time.
       if (background.size === 0 && workQueue.startDelayedDelivery()) continue;
       const deadline =
-        Math.max(startedAtMs, workQueue.latestStartAtMs(), coreWakeDueAtMs) +
-        IDLE_TIMEOUT_MS;
+        Math.max(
+          startedAtMs,
+          workQueue.latestStartAtMs(),
+          coreDelays?.dueAtMs() ?? 0,
+        ) + IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
         throw new Error(`Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`);

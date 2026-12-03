@@ -1,0 +1,60 @@
+/**
+ * Core's Turn queue for the eval agent: the local queue server that runs
+ * core's Turns, the delayed work that it holds, and the Conversations that it
+ * wakes. Main has no Turn queue.
+ */
+import type { JuniorAppOptions } from "@/app";
+import type { AppContext } from "@/app/context";
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { watchCoreQueueDelays } from "@junior-tests/fixtures/core-queue-delays";
+import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
+import { freeLocalPort } from "@junior-tests/fixtures/local-port";
+import { mswServer } from "@junior-tests/msw/server";
+
+/**
+ * The queue URL that every deployment of one eval agent sends to. Core's
+ * Turn queue is a local queue server on this port.
+ */
+export async function coreQueueApiUrl(
+  engine: NonNullable<JuniorAppOptions["turnEngine"]>,
+): Promise<string | undefined> {
+  return engine === "core"
+    ? `http://127.0.0.1:${await freeLocalPort()}`
+    : undefined;
+}
+
+/** Start core's Turn queue for the app. Returns undefined on main. */
+export async function startEvalCoreQueue(
+  appContext: AppContext,
+  args: Parameters<typeof startCoreTurnQueue>[1],
+) {
+  const turnQueue = await startCoreTurnQueue(appContext, args);
+  if (!turnQueue) return undefined;
+  const delays = watchCoreQueueDelays(turnQueue);
+  const wakeUrl = new URL(`/api/v3/topic/${TURN_WAKE_TOPIC}`, turnQueue.url);
+  const wokenConversationIds: string[] = [];
+  const noteWake = ({ request }: { request: Request }) => {
+    if (request.method !== "POST" || request.url !== wakeUrl.href) return;
+    args.track(
+      request
+        .clone()
+        .json()
+        .then((body: { conversationId: string }) => {
+          wokenConversationIds.push(body.conversationId);
+        }),
+    );
+  };
+  mswServer.events.on("request:start", noteWake);
+  return {
+    dueAtMs: delays.dueAtMs,
+    hasRetries: delays.hasRetries,
+    retryNow: delays.retryNow,
+    /** The Conversations that core woke, in order. */
+    wokenConversationIds: () => wokenConversationIds,
+    close: async () => {
+      delays.stop();
+      mswServer.events.removeListener("request:start", noteWake);
+      await turnQueue.close();
+    },
+  };
+}
