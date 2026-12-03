@@ -14,7 +14,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
 import { Message, type StateAdapter } from "chat";
-import { createSlackActor } from "@/chat/actor";
+import { createSlackActor, type SlackActor, type WebActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForConversation,
@@ -67,6 +67,10 @@ import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
+import {
+  compat__slackMessageMeta,
+  compat__webMessageMeta,
+} from "./compat__input-message";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import {
@@ -98,6 +102,7 @@ type InputFacts = {
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
   agentUpdate?: TurnInputPayload["agentUpdate"];
+  compat__messageMeta?: TurnInputPayload["compat__messageMeta"];
   source: Source;
   text: string;
 };
@@ -136,6 +141,7 @@ async function slackFacts(
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");
   const slackMessage = Message.fromJSON(saved.message);
+  const text = slackInputText(slackMessage, context);
   const raw = readSlackRawMessageContext(saved.message);
   // A top-level message starts its own thread, so its ts is the thread.
   const threadTs = raw?.threadTs ?? raw?.messageTs;
@@ -163,8 +169,9 @@ async function slackFacts(
     ...destination,
     ...(threadTs ? { threadTs } : undefined),
   };
+  const actor = await slackActor(app, context, destination.teamId, authorId);
   return {
-    actor: await slackActor(app, context, destination.teamId, authorId),
+    actor,
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
     destination: threadDestination,
@@ -193,8 +200,17 @@ async function slackFacts(
     ...(slackMessage.attachments.length
       ? { slackFiles: slackMessage.attachments.map(slackFile) }
       : undefined),
+    // Main's mention route passes an explicit mention; its other route
+    // passes Slack's `isMention`.
+    compat__messageMeta: compat__slackMessageMeta(slackMessage, {
+      actor,
+      explicitMention:
+        saved.route === "mention" || Boolean(slackMessage.isMention),
+      reviewItemChange: message.input.reviewItemChange,
+      text,
+    }),
     source,
-    text: slackInputText(slackMessage, context),
+    text,
   };
 }
 
@@ -247,7 +263,7 @@ async function slackActor(
   { engine }: IngressContext,
   teamId: string,
   userId: string,
-): Promise<Actor> {
+): Promise<SlackActor> {
   const profile = await lookupSlackUser(app, teamId, userId);
   const actor = createSlackActor(teamId, userId, profile);
   if (profile) {
@@ -285,18 +301,20 @@ async function webFacts(
 ): Promise<InputFacts> {
   const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
   const storedAttachments = readMessageAttachments(message.input.attachments);
+  const actor: WebActor = {
+    platform: "web",
+    userId: metadata.authorUserId,
+    email: metadata.authorEmail,
+    ...(metadata.authorFullName
+      ? { fullName: metadata.authorFullName }
+      : undefined),
+    ...(metadata.authorUserName
+      ? { userName: metadata.authorUserName }
+      : undefined),
+  };
   return {
-    actor: {
-      platform: "web",
-      userId: metadata.authorUserId,
-      email: metadata.authorEmail,
-      ...(metadata.authorFullName
-        ? { fullName: metadata.authorFullName }
-        : undefined),
-      ...(metadata.authorUserName
-        ? { userName: metadata.authorUserName }
-        : undefined),
-    },
+    actor,
+    compat__messageMeta: compat__webMessageMeta(message, actor),
     actorIdentityId: message.input.authorIdentityId,
     // The dashboard reads the answer from the Conversation history.
     destination: null,
@@ -586,6 +604,9 @@ async function coreInput(
         ? { parentMessage: facts.parentMessage }
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
+      ...(facts.compat__messageMeta
+        ? { compat__messageMeta: facts.compat__messageMeta }
+        : undefined),
       ...(answer
         ? {
             runtimeInput: {
