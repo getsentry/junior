@@ -17790,8 +17790,7 @@
         "name": "when the author sends dashboard messages during a turn, the running turn takes them and the transcript keeps each",
         "path": "switchable"
       }
-    ],
-    "note": "The eval reads session events built from these rows; no deterministic test asserts the row shape."
+    ]
   },
   {
     "id": "turn-lifecycle:unhandled-input-dead-letter",
