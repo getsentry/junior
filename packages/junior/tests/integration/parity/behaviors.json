@@ -17648,26 +17648,49 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 203,
+        "line": 259,
         "name": "gives the model a timed-out result for a tool that the time limit stopped",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 226,
+        "line": 282,
         "name": "gives a later call of a sequential batch no result when the time limit stops the call before it",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 256,
+        "line": 312,
         "name": "continues in a new slice and posts one reply",
         "path": "switchable"
       }
     ],
-    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:433-434). Core gives each advanceConversation call the same time limit, or less when the lease ends first (timeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next call runs a cut-off step again. Main gives a call that the limit cut off the result {\"timed_out\":true}, not as an error (src/chat/agent/index.ts:1288-1296, src/chat/tool-support/timed-out-tool-result.ts:16-43), and a later call of its sequential batch Pi's \"No result provided\". Core tells the host's afterCall that the call timed out, and src/turn-steps/tool-hooks.ts builds the same result with main's projectTimedOutToolResult; core's sequential batch gives the later calls the same \"No result provided\" (src/core/turn/step.ts:runInOrder)."
+    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:433-434). Core gives each advanceConversation call the same time limit, or less when the lease ends first (timeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next call runs a cut-off step again. Main gives a call that the limit cut off the result {\"timed_out\":true}, not as an error (src/chat/agent/index.ts:1288-1296, src/chat/tool-support/timed-out-tool-result.ts:16-43), and a later call of its sequential batch Pi's \"No result provided\". Core tells the host's afterCall that the call timed out, and src/turn-steps/tool-hooks.ts builds the same result with main's projectTimedOutToolResult; core's sequential batch gives the later calls the same \"No result provided\" (src/core/turn/step.ts:runInOrder). turn-lifecycle:timed-out-tool-target records the one difference: core's result has no target."
+  },
+  {
+    "id": "turn-lifecycle:timed-out-tool-target",
+    "domain": "turn-lifecycle",
+    "area": "time-limit-and-continuation",
+    "behavior": "When the time limit cuts off a plugin or MCP tool call that then throws, the model gets a timed-out result that names the tool as its target.",
+    "sources": [
+      "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:482-506 (preempted result with target)",
+      "packages/junior/src/chat/tool-support/timed-out-tool-result.ts:16-43"
+    ],
+    "entryPoints": ["AGENT_TURN_TIMEOUT_MS"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 230,
+        "name": "names the tool in main's timed-out result for a plugin call that throws after the time limit",
+        "path": "switchable"
+      }
+    ],
+    "coreFlag": "intended-difference",
+    "decision": "\"Intended difference\" (Thomas Jiang, 2026-12-03).",
+    "note": "Main waits for the aborted call to end. A plugin or MCP call that throws after the abort gets {aborted: true, target} (src/chat/tool-support/pi-tool-adapter.ts:482-506), which becomes {target, timed_out: true} (src/chat/tool-support/timed-out-tool-result.ts:16-43). Core stops waiting at the deadline and does not see how the call ends after the abort, so its timed-out plugin or MCP result is {timed_out: true} with no target. The parity case asserts each engine's side."
   },
   {
     "id": "turn-lifecycle:turn-end-outcomes",
