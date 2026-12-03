@@ -116,7 +116,11 @@ export interface SlackMock {
     message: Omit<SlackThreadMessage, "ts"> & { ts?: string },
   ): string;
   newChannelId(channelType: "channel" | "im"): string;
-  nextTs(): string;
+  /**
+   * The next Slack ts of the test, 1 µs after the last one, or `afterMs`
+   * milliseconds more.
+   */
+  nextTs(afterMs?: number): string;
   posts(): SlackPost[];
   registerAuthor(author: SlackAuthor): Required<SlackAuthor>;
   /** Called before the mock answers each `chat.postMessage`. */
@@ -230,13 +234,11 @@ export function installSlackMock(testName: string): SlackMock {
   let replyHook: ((post: SlackPost) => Promise<void>) | undefined;
   const files = new Map<string, FileInput>();
 
-  // Each message is 1 ms after the one before, so core, which keeps sent
-  // times in whole milliseconds, sees the order that Slack gives.
-  const nextTs = () => {
-    tsSequence += 1;
-    const seconds = baseSeconds + Math.floor(tsSequence / 1_000);
-    const micros = (tsSequence % 1_000) * 1_000;
-    return `${seconds}.${String(micros).padStart(6, "0")}`;
+  const nextTs = (afterMs = 0) => {
+    tsSequence += 1 + afterMs * 1_000;
+    const seconds = baseSeconds + Math.floor(tsSequence / 1_000_000);
+    const micros = String(tsSequence % 1_000_000).padStart(6, "0");
+    return `${seconds}.${micros}`;
   };
   const threadKey = (channel: string, threadTs: string) =>
     `${channel}:${threadTs}`;
