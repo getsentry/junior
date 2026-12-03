@@ -11,6 +11,7 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
+import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { insertWatch } from "@junior-evals/fixture/insert";
 import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
 import {
@@ -170,11 +171,13 @@ describe("MCP Authorization", () => {
     expect(next.replies).toHaveLength(1);
     expect(next.replies[0]?.text).toContain("42");
 
-    // Junior reads the thread and sees that the person dropped the request.
-    // It only confirms the connection.
+    // Main: the waiting Turn resumes, reads the thread, sees that the person
+    // dropped the request, and only confirms the connection. Core: the new
+    // message joined the waiting Turn, which ended with its answer, so the
+    // sign-in only saves the grant (`tools-guardian:mcp-auth-newer-request`).
     const late = await next.continue(completeAuth("eval-auth"));
     expect(completedMcpToolCalls(BUDGET_ECHO, late)).toEqual([]);
-    expect(late.replies).toHaveLength(1);
+    expect(late.replies).toHaveLength(evalTurnEngine === "core" ? 0 : 1);
   });
 
   test("when the person says stop while Junior waits for authorization, ignore a late authorization", async ({
