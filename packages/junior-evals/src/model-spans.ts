@@ -5,7 +5,7 @@
  * `SENTRY_DSN`.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, aroundEach } from "vitest";
+import { afterEach, aroundEach } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { createSentryOptions } from "@/instrumentation";
 import { JUDGE_PROMPT_NAME } from "./fixture/judge";
@@ -66,6 +66,32 @@ function usageOf(calls: SpanJSON[]) {
   };
 }
 
+/**
+ * Sends through the Roach proxy of the current test. The CI network jail
+ * blocks direct requests, and the SDK reads the proxy only when it makes a
+ * transport, so this makes one for each proxy.
+ */
+function roachTransport(
+  options: Parameters<typeof Sentry.makeNodeTransport>[0],
+): ReturnType<typeof Sentry.makeNodeTransport> {
+  let proxy: string | undefined;
+  let transport: ReturnType<typeof Sentry.makeNodeTransport> | undefined;
+  return {
+    send(envelope) {
+      const current = process.env["HTTPS_PROXY"] || undefined;
+      if (!transport || current !== proxy) {
+        proxy = current;
+        transport = Sentry.makeNodeTransport({
+          ...options,
+          proxy: current ?? false,
+        });
+      }
+      return transport.send(envelope);
+    },
+    flush: (timeout) => transport?.flush(timeout) ?? Promise.resolve(true),
+  };
+}
+
 // Files that share a worker share its client.
 if (!Sentry.getClient()) {
   const client = Sentry.init({
@@ -73,6 +99,7 @@ if (!Sentry.getClient()) {
     dsn,
     environment: "evals",
     tracesSampleRate: 1,
+    transport: roachTransport,
     // Default integrations patch Node and fetch for the whole worker.
     defaultIntegrations: false,
     integrations: [],
@@ -123,7 +150,9 @@ aroundEach(async (runTest) => {
   }
 });
 
-afterEach(({ task }) => {
+afterEach(async ({ task }) => {
+  // Before Roach ends the session of the test and its proxy.
+  if (dsn) await Sentry.flush(10_000);
   const conversationId = testConversationId;
   const calls = conversationId ? callsByConversation.get(conversationId) : [];
   const run = task.meta.harness?.run;
@@ -135,8 +164,4 @@ afterEach(({ task }) => {
     metadata: { ...run.usage.metadata, ...usage.metadata },
   };
   if (dsn) run.artifacts = { ...run.artifacts, conversationId };
-});
-
-afterAll(async () => {
-  if (dsn) await Sentry.flush(10_000);
 });

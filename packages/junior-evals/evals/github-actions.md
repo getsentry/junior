@@ -38,8 +38,9 @@ records: models, tokens, cache tokens, cost, call count, and call time. Judge
 calls do not count.
 
 When `SENTRY_DSN` is set, the spans also go to that project in the `evals`
-environment, and each case links to its conversation there. CI does not set
-it. Its network jail sends traffic only through Roach.
+environment, and each case links to its conversation there. The eval
+workflows set it from the `SENTRY_DSN` secret. Spans go through the Roach
+proxy of each test, so `roach.json` allows the `o1` ingest origins.
 
 A harness error, a file failure, or an unfinished test becomes an error. A
 harness that checks an exact result returns a wrong result to
