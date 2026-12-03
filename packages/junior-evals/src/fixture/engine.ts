@@ -5,7 +5,7 @@
  */
 import { readTurnEngineEnv } from "@/config/turn-engine";
 
-/** The Turn engine of this eval run. Throws when `JUNIOR_TURN_ENGINE` is unset. */
+/** The Turn engine of this eval run. Throws when it is unset. */
 export function evalTurnEngine(): "main" | "core" {
   const { turnEngine } = readTurnEngineEnv(process.env);
   if (!turnEngine) {
