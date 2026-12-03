@@ -63,6 +63,11 @@ import {
   withAgentRequest,
   writeAgentHistory,
 } from "@/chat/pi/agent-history";
+import {
+  prefixSystemPrompt,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
+import { keepRequestPrefix } from "@/chat/request-prefix/store";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { createRepositoryInstructionsContext } from "@/chat/agent/repository-context";
@@ -751,8 +756,9 @@ async function executeAgentRunInPrivacyContext(
       );
       return hasAgentTurnUsage(usage) ? usage : undefined;
     };
-    // Prompt assembly fills this; compaction updates close over it.
+    // Prompt assembly fills these, and a history replacement changes them.
     let baseInstructions = "";
+    let requestPrefix: RequestPrefix = { sections: {} };
 
     setTags({
       ...runLogContext,
@@ -826,6 +832,8 @@ async function executeAgentRunInPrivacyContext(
     // ── Prompt context ───────────────────────────────────────────────
     const {
       baseInstructions: assembledBaseInstructions,
+      deploymentPrefix,
+      requestPrefix: keptRequestPrefix,
       contextContentParts: promptContextContentParts,
       inputMessages,
       inputMessagesAttribute,
@@ -862,6 +870,7 @@ async function executeAgentRunInPrivacyContext(
       userContentParts,
     });
     baseInstructions = assembledBaseInstructions;
+    requestPrefix = keptRequestPrefix;
     const repositoryInstructionsContext = createRepositoryInstructionsContext({
       capture: wiring.captureRepositoryInstructions,
       async commit(messages) {
@@ -939,6 +948,7 @@ async function executeAgentRunInPrivacyContext(
           await requestContextSummary(
             await buildAgentModelRequest(
               agent!,
+              requestPrefix,
               summaryMessages,
               summarySignal,
             ),
@@ -959,6 +969,11 @@ async function executeAgentRunInPrivacyContext(
       // below saves the replacement.
       runResume.adoptReplacement(replacement, compaction.piMessageSeqs);
       setAgentHistory(replacement);
+      // The replacement folded the changes of saved system messages, so the
+      // new History version keeps this deployment's prefix.
+      requestPrefix = deploymentPrefix;
+      baseInstructions = prefixSystemPrompt(requestPrefix);
+      await keepRequestPrefix(app, conversationId, requestPrefix);
 
       priorPhaseUsage = addAgentTurnUsage(
         priorPhaseUsage,
@@ -986,7 +1001,7 @@ async function executeAgentRunInPrivacyContext(
     const requestBackgroundCompactionAfterModelCall = async (): Promise<void> =>
       await requestBackgroundCompaction(app, {
         history: readAgentHistory(agent!.state.messages),
-        prefix: () => agentRequestPrefix(agent!),
+        prefix: () => agentRequestPrefix(agent!, requestPrefix),
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,
@@ -1217,7 +1232,7 @@ async function executeAgentRunInPrivacyContext(
               lastRequestInputSize([message]),
             ),
         }),
-        { systemPrompt: baseInstructions, tools: wiring.agentTools },
+        () => ({ prefix: requestPrefix, tools: wiring.agentTools }),
       ),
       steeringMode: "all",
       beforeToolCall: async ({ assistantMessage, context, toolCall }) => {

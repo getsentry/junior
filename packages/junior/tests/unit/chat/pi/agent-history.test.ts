@@ -9,19 +9,33 @@ import {
 import { Type } from "@sinclair/typebox";
 import { describe, expect, it } from "vitest";
 import {
+  agentRequestContext,
   foldSystemMessages,
   readAgentHistory,
+  requestPrefixUpdate,
   withAgentRequest,
   writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
 import type { PiMessage } from "@/chat/pi/messages";
+import type { RequestPrefix } from "@/core/prompt/system-messages";
 
 const model = {
   id: "anthropic/claude-test",
   api: "anthropic-messages",
   provider: "vercel-ai-gateway",
+  compat: { supportsMidConvoSystemMessages: true },
 } as Model<"anthropic-messages">;
+
+const lookup = {
+  name: "lookup",
+  description: "Look up a record.",
+  parameters: Type.Object({ id: Type.String() }),
+};
+
+const PREFIX: RequestPrefix = {
+  sections: { identity: "You are a helper.", rules: "Be brief." },
+};
 
 function system(
   content: string,
@@ -137,11 +151,8 @@ describe("agent history", () => {
     };
     const agent = new Agent({
       getApiKey: () => "gateway-key",
-      streamFn: withAgentRequest(base, {
-        systemPrompt: "You are a helper.",
-        tools,
-      }),
-      initialState: { model, systemPrompt: "You are a helper.", tools },
+      streamFn: withAgentRequest(base, () => ({ prefix: PREFIX, tools })),
+      initialState: { model, systemPrompt: "Not sent.", tools },
     });
 
     const saved = system("Use the rules.", {
@@ -157,7 +168,7 @@ describe("agent history", () => {
 
     expect(contexts).toEqual([
       {
-        systemPrompt: "You are a helper.",
+        systemPrompt: "You are a helper.\n\nBe brief.",
         messages: [
           user("Check CI."),
           assistant("Checked."),
@@ -171,5 +182,61 @@ describe("agent history", () => {
         tools,
       },
     ]);
+  });
+
+  it("sends only the sections that differ from the kept prefix", () => {
+    const history = [
+      user("a"),
+      system("", { sections: { skills: "<skills>a</skills>" } }),
+    ];
+
+    expect(
+      requestPrefixUpdate(
+        PREFIX,
+        history,
+        {
+          identity: "You are a helper.",
+          skills: "<skills>b</skills>",
+          tools: null,
+        },
+        5,
+      ),
+    ).toEqual(
+      system("", {
+        sections: { skills: "<skills>b</skills>", rules: null },
+        timestamp: 5,
+      }),
+    );
+    expect(
+      requestPrefixUpdate(
+        PREFIX,
+        history,
+        { ...PREFIX.sections, skills: "<skills>a</skills>" },
+        5,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("folds leading system messages into the kept prefix by section name", () => {
+    const leading = system("", {
+      sections: { rules: "Be kind.", skills: "<skills>a</skills>" },
+    });
+    const request = { prefix: PREFIX, tools: [lookup] };
+    const later = system("", { sections: { rules: "Be direct." } });
+    const history = [leading, user("a"), assistant("b"), later, user("c")];
+
+    expect(agentRequestContext(model, request, history)).toEqual({
+      systemPrompt: "You are a helper.\n\nBe kind.\n\n<skills>a</skills>",
+      messages: [user("a"), assistant("b"), later, user("c")],
+      tools: [lookup],
+    });
+    // A model without later system messages gets all of them folded.
+    expect(
+      agentRequestContext({ compat: undefined }, request, history),
+    ).toEqual({
+      systemPrompt: "You are a helper.\n\nBe direct.\n\n<skills>a</skills>",
+      messages: [user("a"), assistant("b"), user("c")],
+      tools: [lookup],
+    });
   });
 });

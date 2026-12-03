@@ -8,6 +8,8 @@ import {
   summarizeContext,
 } from "@/chat/agent/context-summary";
 import { logException } from "@/chat/logging";
+import { agentRequestContext } from "@/chat/pi/agent-history";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import {
   ContextInputLimitExceededError,
@@ -18,7 +20,7 @@ import { compactWithPreparedSummary } from "@/chat/services/context-compaction-s
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import { prefixSystemPrompt } from "@/core/prompt/system-messages";
 import type {
   AdvanceTurnOptions,
   CompactionRequest,
@@ -116,7 +118,7 @@ function compactionArgs(
     pendingMessages: inputs,
     appendedLater: fragments,
     requestOverheadTokens: estimateRequestOverheadTokens(
-      request.baseSystemPrompt,
+      prefixSystemPrompt(request.prefix),
       request.tools,
       request.model.id,
     ),
@@ -136,12 +138,15 @@ async function sendSummaryRequest(
   maxTokens: number,
   signal: AbortSignal,
 ) {
-  const folded = foldLeadingSystemMessages(request.baseSystemPrompt, messages);
   const reply = await client.complete(
     {
       model: request.model,
       session: turn.conversationId,
-      context: { ...folded, tools: request.tools },
+      context: agentRequestContext(
+        resolveGatewayModel(request.model.id),
+        request,
+        messages,
+      ),
       maxOutputTokens: maxTokens,
       spanAttributes: { "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME },
     },

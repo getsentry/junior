@@ -21,7 +21,8 @@ type ModelToolCall = {
   id?: string;
 };
 
-type FixedModelOutput =
+/** One reply of a fixed model. */
+export type FixedModelOutput =
   | {
       type: "text";
       text: string;

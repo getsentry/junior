@@ -1,5 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { type AppContext } from "@/app/context";
-import type { Context, Message } from "@earendil-works/pi-ai";
+import {
+  toToolDeclaration,
+  type Context,
+  type Message,
+} from "@earendil-works/pi-ai";
 import { vi } from "vitest";
 import type { ConfigInput } from "@/config";
 import type { ConversationEvent } from "@/chat/conversations/history";
@@ -7,10 +12,12 @@ import { loadConversationProjection } from "@/chat/conversations/projection";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createConversationWebHarness } from "./conversation";
 import { useConfig } from "./config";
-import { createModelStream } from "./model-stream";
+import { createModelStream, type FixedModelOutput } from "./model-stream";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 
-type ModelInput = Pick<Context, "systemPrompt"> & { messages: Message[] };
+type ModelInput = Pick<Context, "systemPrompt" | "tools"> & {
+  messages: Message[];
+};
 
 type AgentFixture = {
   agentHistory(): Promise<PiMessage[]>;
@@ -28,7 +35,8 @@ type PreviousTurn = {
 type AgentFixtureOptions = {
   botConfig?: ConfigInput["bot"];
   previousTurns?: PreviousTurn[];
-  responses?: string[];
+  /** The model's replies. A string is a text reply. */
+  responses?: Array<string | FixedModelOutput>;
   modelStream?: AgentRequestStreamFn;
   /** Send the first prompt to this existing Conversation. */
   conversationId?: string;
@@ -55,12 +63,18 @@ export async function createAgent(
   const model = vi.fn(
     options.modelStream ??
       createModelStream(
-        responses.map((text) => ({ type: "text" as const, text })),
+        responses.map((reply) =>
+          typeof reply === "string"
+            ? { type: "text" as const, text: reply }
+            : reply,
+        ),
       ),
   );
   const conversation = await createConversationWebHarness(app, model);
   let conversationId = options.conversationId;
   let turn = 0;
+  // Another fixture can send to the same Conversation.
+  const fixtureId = randomUUID();
 
   const agent: AgentFixture = {
     async agentHistory() {
@@ -83,12 +97,12 @@ export async function createAgent(
       if (conversationId) {
         await conversation.continue({
           conversationId,
-          idempotencyKey: `turn-${turn}`,
+          idempotencyKey: `${fixtureId}:turn-${turn}`,
           message: prompt,
         });
       } else {
         const started = await conversation.start({
-          idempotencyKey: `turn-${turn}`,
+          idempotencyKey: `${fixtureId}:turn-${turn}`,
           message: prompt,
         });
         conversationId = started.conversationId;
@@ -101,6 +115,8 @@ export async function createAgent(
       return {
         systemPrompt: context.systemPrompt,
         messages: structuredClone(context.messages),
+        // The request sends only the declarations of the agent's tools.
+        tools: context.tools?.map(toToolDeclaration),
       };
     },
   };

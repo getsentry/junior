@@ -131,7 +131,7 @@ describe("a compacted core step", () => {
 
     expect(seen[0]).toMatchObject({
       systemPrompt: "You are Junior.\n\n<skills>a</skills>",
-      baseSystemPrompt: "You are Junior.",
+      prefix: { sections: expect.any(Object) },
       history: [{ message: skills }],
       newMessages: [
         expect.objectContaining({

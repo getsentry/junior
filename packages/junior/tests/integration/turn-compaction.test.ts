@@ -481,7 +481,7 @@ describe("core Turn background summary request", () => {
     expect(snapshot).toMatchObject({
       modelId: MODEL.id,
       inputSize: mark,
-      systemPrompt: requests[0]!.systemPrompt,
+      sections: { identity: requests[0]!.systemPrompt },
     });
 
     // A second report of the Turn writes no second request.

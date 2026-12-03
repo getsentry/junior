@@ -20,16 +20,17 @@ import {
   type Message,
   type Model,
   type SimpleStreamOptions,
-  getInitialSystemMessage,
-  getSystemMessageText,
   mergeClientIdentity,
 } from "@earendil-works/pi-ai";
 import { logWarn } from "@/chat/logging";
-import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
+import {
+  agentRequestContext,
+  type AgentRequestStreamFn,
+} from "@/chat/pi/agent-history";
+import type { RequestPrefix } from "@/core/prompt/system-messages";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createProviderError } from "@/chat/services/provider-error";
 import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/chat/usage";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
 /** Prompt name of the summary request on its `gen_ai.chat` span. */
 export const CONTEXT_COMPACTION_PROMPT_NAME = "junior.context_compaction";
@@ -107,9 +108,8 @@ export class ContextSummaryError extends Error {
 }
 
 /**
- * Build the model request that the agent loop sends for these messages.
- *
- * This repeats the steps of pi-agent-core before each model call
+ * Build the model request that the agent loop sends with `prefix` for these
+ * messages. This repeats the steps of pi-agent-core before each model call
  * (`streamAssistantResponse` and `createLoopConfig`, which Pi does not
  * export): transform and convert the messages, then read the model,
  * reasoning, tools, and request options from the agent. A unit test compares
@@ -118,14 +118,11 @@ export class ContextSummaryError extends Error {
  */
 export async function buildAgentModelRequest(
   agent: Agent,
+  prefix: RequestPrefix,
   messages: PiMessage[],
   signal?: AbortSignal,
 ): Promise<AgentModelRequest> {
   const { model, thinkingLevel, tools } = agent.state;
-  // Fold like `withAgentRequest`, so the summary request keeps the agent
-  // call's cached prefix. `agent.state.systemPrompt` folds every system
-  // message, so start from Junior's leading prompt.
-  const leading = getInitialSystemMessage(agent.state.messages);
   const transformed = agent.transformContext
     ? await agent.transformContext(messages, signal)
     : messages;
@@ -133,13 +130,11 @@ export async function buildAgentModelRequest(
     // pi-agent-core types `Agent.state.model` as `Model<any>`.
     // oxlint-disable-next-line typescript/no-unsafe-assignment
     model,
-    context: {
-      ...foldLeadingSystemMessages(
-        leading ? getSystemMessageText(leading) : "",
-        await agent.convertToLlm(transformed),
-      ),
-      tools,
-    },
+    context: agentRequestContext(
+      model,
+      { prefix, tools },
+      await agent.convertToLlm(transformed),
+    ),
     options: {
       reasoning: thinkingLevel === "off" ? undefined : thinkingLevel,
       sessionId: agent.sessionId,
