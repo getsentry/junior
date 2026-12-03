@@ -178,7 +178,12 @@ export interface AgentStep {
   error?: { status: number; message: string };
   /** Answer after `release()`; call `onRequest` when the request comes. */
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
+  /** The worker that sends this request dies: the request gets no answer. */
+  lostWorker?: true;
 }
+
+/** A model request whose worker dies before the answer, as a killed one. */
+export const LOST_WORKER: AgentStep = { text: "", lostWorker: true };
 
 /**
  * A reply that waits until `release()`, or until the client aborts its
@@ -235,7 +240,12 @@ function replyEvents(
  * agent model answers each request with the next step of the script, after
  * `reply()`. Other models get the emulator's default answers.
  */
-export async function installGateway() {
+export async function installGateway(
+  options: {
+    /** Ends the worker of a request that a `lostWorker` step answers. */
+    loseWorker?: () => void;
+  } = {},
+) {
   const emulator = await startGatewayEmulator();
   const script: AgentStep[] = [];
   // Steps for the requests whose messages contain a text, such as a child
@@ -313,6 +323,13 @@ export async function installGateway() {
       );
       const step = (route?.steps ?? script).shift();
       if (!step) unexpected.push(`agent model request ${prompts.length}`);
+      if (step?.lostWorker) {
+        if (!options.loseWorker) throw new Error("No worker to lose");
+        options.loseWorker();
+        // A dead worker sends nothing more, so its request never ends. An
+        // answer, even after the test, would let its run go on.
+        return await new Promise<never>(() => {});
+      }
       if (step?.hold) {
         step.hold.onRequest();
         holds.push(step.hold.release);
