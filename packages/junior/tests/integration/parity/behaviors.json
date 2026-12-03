@@ -13528,7 +13528,7 @@
     "id": "tools-guardian:mcp-auth-newer-request",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "When the person sends another message or drops the request before authorizing, the authorization answers the newest request and does not run the dropped one; a stop while waiting ignores a late authorization.",
+    "behavior": "When the person sends another message or drops the request before authorizing, the authorization answers the newest request and does not run the dropped one.",
     "sources": [
       "packages/junior/src/chat/services/mcp-auth-orchestration.ts (pendingAuth)"
     ],
@@ -13550,13 +13550,6 @@
       },
       {
         "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 179,
-        "name": "when the person says stop while Junior waits for authorization, ignore a late authorization",
-        "path": "switchable"
-      },
-      {
-        "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
         "line": 153,
         "name": "when the person asks again before authorizing, the first link resumes the newest request",
@@ -13564,7 +13557,26 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "note": "Not checked on core since core Turns got MCP sign-in (src/turn-steps/mcp-sign-in.ts)."
+  },
+  {
+    "id": "tools-guardian:mcp-auth-stop-ignores-late-authorization",
+    "domain": "tools-guardian",
+    "area": "mcp-and-auth",
+    "behavior": "When the person stops a Turn that waits for an MCP sign-in, a later authorization saves the credential for later requests, its page says the request no longer waits, and the stopped request does not run.",
+    "sources": [
+      "packages/junior/src/handlers/mcp-oauth-callback.ts (readMcpAuthorizationAttempt, \"connected\" page)"
+    ],
+    "entryPoints": ["auth callback"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
+        "line": 179,
+        "name": "when the person says stop while Junior waits for authorization, ignore a late authorization",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "tools-guardian:mcp-auth-pause",
@@ -13593,9 +13605,7 @@
         "name": "when Junior used the sandbox earlier in the thread, the authorization resumes the turn and the answer uses that work",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    ]
   },
   {
     "id": "tools-guardian:mcp-auth-per-person",
@@ -13616,7 +13626,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "note": "Not checked on core since core Turns got MCP sign-in (src/turn-steps/mcp-sign-in.ts)."
   },
   {
     "id": "tools-guardian:mcp-pending-provider-not-restored",

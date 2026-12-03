@@ -655,7 +655,12 @@ export async function recordAuthorizationRequested(
     actorId: string;
     authorizationId: string;
     delivery: "private_link_sent" | "private_link_reused";
-    link?: { turnId: string; scope?: string; expiresAtMs: number };
+    link?: {
+      turnId: string;
+      scope?: string;
+      expiresAtMs: number;
+      authSessionId?: string;
+    };
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {

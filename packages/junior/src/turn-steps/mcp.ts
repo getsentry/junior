@@ -1,9 +1,8 @@
 // The MCP providers of one step of a core Turn: main's `McpToolManager` and
 // auth, which restore the providers that the requester connected earlier and
-// record the ones that the step connects. Core Turns cannot ask a person to
-// sign in yet, so a provider that needs it fails with main's error for a Turn
-// that cannot start an authorization flow.
-import type { AppContext } from "@/app/context-types";
+// record the ones that the step connects. A person's Turn that can wait gets
+// main's sign-in link for a provider that needs one (`mcp-sign-in.ts`). Any
+// other Turn fails with main's error for a Turn that cannot start that flow.
 import {
   loadConnectedMcpProviders,
   recordMcpProviderConnected,
@@ -20,18 +19,24 @@ import {
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
 } from "@/chat/mcp/errors";
+import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
-import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
+import {
+  createMcpAuthOrchestration,
+  type McpAuthorizationPauseError,
+} from "@/chat/services/mcp-auth-orchestration";
 import {
   toActiveMcpCatalogSummaries,
   type ActiveMcpCatalogSummary,
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { ClaimedTurn } from "@/core/turn/state";
+import type { SignInWaiter } from "./auth-gate";
+import type { McpSignIn } from "./mcp-sign-in";
 import type { TurnRequester } from "./requester";
-import { requestText } from "./turn-context";
+import { requestText, type TurnContextDeps } from "./turn-context";
 
 /** The MCP providers of one step. */
 export type TurnMcp = {
@@ -41,27 +46,33 @@ export type TurnMcp = {
    * does at Turn start, and returns the active catalogs for the prompt.
    */
   restore(): Promise<ActiveMcpCatalogSummary[]>;
+  /** The sign-in that the step asked the person for, if any. */
+  pendingSignIn():
+    | { pause: McpAuthorizationPauseError; waiter: SignInWaiter }
+    | undefined;
   /** Records the providers that the step connected, then closes them. */
   close(): Promise<void>;
 };
 
 /** Opens main's MCP providers for one step of `turn`, for its requester. */
 export function openTurnMcp(
-  app: AppContext,
+  { app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext }: TurnRequester,
   {
     pluginHooks,
     conversationPrivacy,
+    signIn,
   }: {
     pluginHooks: Pick<PluginHookRunner, "beforeMcpTool" | "afterMcpTool">;
     conversationPrivacy: ConversationPrivacy | undefined;
+    signIn: McpSignIn | undefined;
   },
 ): TurnMcp {
   const { conversationId } = turn;
   const credentialSubjectId = credentialUserSubjectId(credentialContext);
   const mcpAuth = createMcpAuthOrchestration(app, {
-    // Only a sign-in pause aborts main's agent, and core asks for none yet.
+    // The call that asked for a sign-in waits from its result instead.
     abortAgent: () => {},
     conversationId,
     sessionId: turn.turnId,
@@ -69,8 +80,11 @@ export function openTurnMcp(
     source: requester.source,
     userMessage: requestText(inputs),
     getConfiguration: () => ({}),
-    interactiveAuthEnabled: false,
+    interactiveAuthEnabled: signIn !== undefined,
+    ...signIn?.input,
   });
+  // Restore cannot make the step wait, so it sends no link.
+  let restoring = false;
   const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
     registrations: app.plugins,
     auditAttributes: credentialAuditAttributes(
@@ -78,8 +92,10 @@ export function openTurnMcp(
     ),
     authProviderFactory: mcpAuth.authProviderFactory,
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: (provider, _error, context) =>
-      mcpAuth.onAuthorizationRequired(provider, context),
+    onAuthorizationRequired: async (provider, _error, context) =>
+      restoring && signIn
+        ? false
+        : await mcpAuth.onAuthorizationRequired(provider, context),
     beforeToolCall: (input) =>
       pluginHooks.beforeMcpTool({ ...input, conversationId }),
     onToolSuccess: (input) =>
@@ -104,25 +120,35 @@ export function openTurnMcp(
             credentialSubjectId,
           })
         : [];
+      restoring = true;
       /* oxlint-disable no-await-in-loop -- Main restores providers in order. */
-      for (const provider of connected) {
-        try {
-          if (await manager.activateProvider(provider)) {
-            await recordConnected(provider);
-          }
-        } catch (error) {
-          // As on main, a provider that lost its service account stays off,
-          // and so does one that needs a sign-in that core cannot ask for.
-          if (
-            !(error instanceof McpServiceAccountRequiredError) &&
-            !(error instanceof AuthorizationFlowDisabledError)
-          ) {
-            throw error;
+      try {
+        for (const provider of connected) {
+          try {
+            if (await manager.activateProvider(provider)) {
+              await recordConnected(provider);
+            }
+          } catch (error) {
+            // As on main, a provider that lost its service account stays
+            // off. One that needs a sign-in stays off until a call asks.
+            if (
+              !(error instanceof McpServiceAccountRequiredError) &&
+              !(error instanceof AuthorizationFlowDisabledError) &&
+              !(error instanceof McpAuthorizationRequiredError)
+            ) {
+              throw error;
+            }
           }
         }
+      } finally {
+        restoring = false;
       }
       /* oxlint-enable no-await-in-loop */
       return toActiveMcpCatalogSummaries(manager.getActiveToolCatalog());
+    },
+    pendingSignIn() {
+      const pause = mcpAuth.getPendingPause();
+      return pause && signIn ? { pause, waiter: signIn.waiter } : undefined;
     },
     async close() {
       try {
