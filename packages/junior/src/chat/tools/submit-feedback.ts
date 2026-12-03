@@ -29,8 +29,8 @@ export const submitFeedbackToolDefinition = zodToolDefinition({
     openWorldHint: true,
     readOnlyHint: false,
   },
-  // Feedback goes to this deployment's own Sentry project. The allow clears
-  // only `unrequested`, so data rules still apply.
+  // Feedback goes to this deployment's own Sentry project. The allow marks
+  // the agent's own work, so data rules still apply.
   guardian: () => ({
     target: { ref: "this deployment's maintainers", audience: "internal" },
     toolDecision: {

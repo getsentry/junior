@@ -652,6 +652,7 @@ export async function loadHistory(
         await recordToolExecutionStarted(appContext, {
           conversationId,
           createdAtMs: request.timestamp,
+          idempotencyKey: undefined,
           toolCallId: output.toolCallId,
           toolName: NO_REPLY_TOOL_NAME,
         });

@@ -1,7 +1,7 @@
 // What a Turn-ended consumer reads when it must act after the Turn's replies
 // are sent, as main acts after the reply that Slack accepted: a dispatch's
 // outcome, or a Slack receipt's completed reaction.
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnOutbox } from "@/db/schema";
@@ -52,6 +52,28 @@ export async function settledTurnReplies(
     eventSeq,
     providerMessageId,
   }));
+}
+
+/**
+ * Throws `TurnRepliesPendingError` while a reply of the Conversation waits to
+ * send, so a consumer wrapped in `retryWhileRepliesPending` checks back.
+ */
+export async function assertRepliesSettled(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<void> {
+  const [row] = await executor
+    .db()
+    .select({ turnId: juniorTurnOutbox.turnId })
+    .from(juniorTurnOutbox)
+    .where(
+      and(
+        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.state, "pending"),
+      ),
+    )
+    .limit(1);
+  if (row) throw new TurnRepliesPendingError(row.turnId);
 }
 
 /**

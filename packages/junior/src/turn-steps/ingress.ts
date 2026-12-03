@@ -63,6 +63,7 @@ import type {
   AppendInboundMessageResult,
   InboundMessage,
 } from "@/chat/task-execution/state";
+import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
@@ -114,6 +115,8 @@ export type CoreIngressDeps = {
   state: StateAdapter | undefined;
   /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
+  /** Set when a thread message with no mention got the processing reaction. */
+  slackReceipt?: true;
 };
 
 type IngressContext = CoreIngressDeps & {
@@ -194,7 +197,9 @@ async function slackFacts(
         : undefined),
     },
     // The rule of main's `startProcessingReaction`, which ingress ran.
-    ...(saved.route === "mention" && !slackMessage.author.isMe && raw?.messageTs
+    ...((saved.route === "mention" || context.slackReceipt) &&
+    !slackMessage.author.isMe &&
+    raw?.messageTs
       ? { slackReceipt: true }
       : undefined),
     ...(slackMessage.attachments.length
@@ -411,7 +416,11 @@ async function eventFacts(
   ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
+    ...(childActor
+      ? {
+          agentUpdate: agentUpdateOf(metadata, mailboxSenderTurnId(message)),
+        }
+      : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
@@ -673,6 +682,52 @@ export async function appendCoreInboundMessage(
 }
 
 /**
+ * Appends mailbox messages of one Conversation as core inputs in one commit,
+ * then wakes it once, so its placement sees them all, as main takes one
+ * batch for one Turn. Call it outside a transaction.
+ */
+export async function appendCoreInboundMessages(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  messages: readonly InboundMessage[],
+  deps: CoreIngressDeps,
+): Promise<void> {
+  const last = messages.at(-1);
+  if (!last) return;
+  const engine = createEngineContext(app);
+  const inputs: Awaited<ReturnType<typeof coreInput>>[] = [];
+  const threadIds = new Set<string>();
+  for (const message of messages) {
+    // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
+    const facts = await inputFacts(app, message, {
+      ...deps,
+      botUserName: app.config.bot.userName,
+      engine,
+    });
+    // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
+    inputs.push(await coreInput(app, message, facts));
+    if (facts.slackThreadId) threadIds.add(facts.slackThreadId);
+  }
+  await engine.executor.transaction(async () => {
+    for (const input of inputs) {
+      // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
+      await writeInput(engine, input);
+    }
+  });
+  await wakeForInput(engine, {
+    conversationId: last.conversationId,
+    idempotencyKey: last.inboundMessageId,
+  });
+  for (const threadId of threadIds) {
+    if (!deps.state) throw new Error("Slack input needs the state adapter");
+    // oxlint-disable-next-line no-await-in-loop -- One thread in practice.
+    await deps.state.subscribe(threadId);
+  }
+}
+
+/**
  * Writes a parent agent's task or message as a core input of its child, with
  * no wake, in the transaction of the caller, so the child and its task
  * commit together. Call `wakeCoreInput` after the commit.
@@ -694,16 +749,30 @@ export type AgentInputSender = {
    * as. Unset for a top-level agent's message: the Event system Actor.
    */
   childActor?: Actor | undefined;
+  /** The Turn that sent it. */
+  senderTurnId: string;
 };
 
-// The child that sent an agent's input, and whether it reports its stop.
+// The child and its Turn that sent an agent's input, and whether it reports
+// its stop.
 function agentUpdateOf(
   metadata: EventMailboxMetadata,
+  senderTurnId: string,
 ): NonNullable<TurnInputPayload["agentUpdate"]> {
   return {
     senderConversationId: metadata.event.identifier,
+    senderTurnId,
     ...(metadata.event.status === "stopped" ? { stopped: true } : undefined),
   };
+}
+
+// A child's update that main's mailbox sends names its sending Turn.
+function mailboxSenderTurnId(message: InboundMessage): string {
+  const sender = readInboundMessageSender(message);
+  if (!sender) {
+    throw new Error("A child's mailbox input has no sending Turn");
+  }
+  return sender.turnId;
 }
 
 // As main's worker, a child's reply or message runs as the Actor and Identity
@@ -712,7 +781,7 @@ function agentUpdateOf(
 async function agentInputFacts(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   message: InboundMessage,
-  { childActor }: AgentInputSender,
+  { childActor, senderTurnId }: AgentInputSender,
 ): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
@@ -724,7 +793,9 @@ async function agentInputFacts(
   );
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
-    ...(childActor ? { agentUpdate: agentUpdateOf(metadata) } : undefined),
+    ...(childActor
+      ? { agentUpdate: agentUpdateOf(metadata, senderTurnId) }
+      : undefined),
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
