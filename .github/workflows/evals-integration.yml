@@ -110,9 +110,6 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # Main's shards start first. Core's wait for them, so no more Quick
-      # Tunnels start at once than before core ran.
-      max-parallel: 2
       matrix:
         engine: [main, core]
         shard: [1, 2]
