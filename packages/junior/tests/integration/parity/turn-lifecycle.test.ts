@@ -130,29 +130,34 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
 
-      it("sends a new wake for a redelivery whose first wake was lost", async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(REPLY);
-        const mention = {
-          type: "app_mention",
-          user: TEST_USER_ID,
-          text: `<@${TEST_BOT_USER_ID}> check the deploy`,
-          channel: TEST_CHANNEL_ID,
-          ts: fixture.slackTs(THREAD_TS),
-          event_ts: fixture.slackTs(THREAD_TS),
-        };
-        // The input is saved, but its wake fails, so Slack is asked to retry.
-        fixture.failNextWake();
-        await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
-        await fixture.drain();
-        expect(fixture.model.agentRequests()).toBe(0);
+      // A 503 asks Slack to retry, and the redelivery runs the mention once.
+      describe("intake:slack-message-persisted-before-ack", () => {
+        it("sends a new wake for a redelivery whose first wake was lost", async () => {
+          const fixture = await createEngineFixture({ engine });
+          fixture.model.reply(REPLY);
+          const mention = {
+            type: "app_mention",
+            user: TEST_USER_ID,
+            text: `<@${TEST_BOT_USER_ID}> check the deploy`,
+            channel: TEST_CHANNEL_ID,
+            ts: fixture.slackTs(THREAD_TS),
+            event_ts: fixture.slackTs(THREAD_TS),
+          };
+          // The input is saved, but its wake fails, so Slack is asked to retry.
+          fixture.failNextWake();
+          await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
+          await fixture.drain();
+          expect(fixture.model.agentRequests()).toBe(0);
 
-        await fixture.retry(mention, "EvLOSTWAKE");
-        await fixture.drain();
+          await fixture.retry(mention, "EvLOSTWAKE");
+          await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(startedTurns(events)).toHaveLength(1);
-        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+          const events = await fixture.events(
+            fixture.conversationId(THREAD_TS),
+          );
+          expect(startedTurns(events)).toHaveLength(1);
+          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        });
       });
     });
 

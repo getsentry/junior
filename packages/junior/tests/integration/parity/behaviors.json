@@ -5925,7 +5925,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Line 76 makes main's ConversationWorkQueue reject sends. On core the save is appendInput, so a parity case must make core's schedule fail instead."
+    "note": "failNextWake makes main's queue send fail, which is its save, and makes core's wake fail after appendInput saves. Both return 503, and the redelivery runs the mention once. The routing-state failure half is not proven on both engines."
   },
   {
     "id": "intake:slack-native-stop-button",
@@ -6472,7 +6472,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The dedupe goes through the switch: on core appendInput finds the key and returns duplicate. Only main's version is tested."
+    "note": "On core appendInput finds the key and returns duplicate. The cancelled-Watch half is not proven on both engines."
   },
   {
     "id": "intake:watch-event-starts-turn",
@@ -6514,7 +6514,8 @@
         "name": "when a watched PR is merged, report completion without extra work",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "Neither engine's turn_started names the Actor, so the system-Actor half is not proven here."
   },
   {
     "id": "intake:watch-terminal-event-completes",
