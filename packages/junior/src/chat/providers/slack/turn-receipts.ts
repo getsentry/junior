@@ -156,11 +156,11 @@ export async function showStepReceipts(
     return receipts.filter((receipt) => !kept.has(receiptKey(receipt)));
   };
   if (receipts.length > 0 && turn.resumedFrom.length > 0) {
-    await unkept().then(
-      (shown) => addProcessingReactions(app, shown),
-      (error: unknown) =>
-        logException(error, "slack.processing.reaction_add.failed"),
-    );
+    try {
+      await addProcessingReactions(app, await unkept());
+    } catch (error) {
+      logException(error, "slack.processing.reaction_add.failed");
+    }
   }
   let waited = false;
   return {
