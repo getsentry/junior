@@ -16363,7 +16363,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Likely parity risk: on core an interrupt from another group supersedes the started Turn (schedule.ts:assignTurn), and compat ends a superseded Turn as 'cancelled' (src/delivery/compat__turn-ended.ts:compatEndEvent), while the eval expects five 'succeeded' Turns. Inference, not run."
+    "note": "On both engines another person's mention stops a running Turn at its next step, which ends cancelled, and their own Turn runs next."
   },
   {
     "id": "turn-lifecycle:new-input-supersedes-open-turn",
@@ -16755,7 +16755,9 @@
         "name": "keeps a steering message that the Turn took when it continues in a new slice",
         "path": "switchable"
       }
-    ]
+    ],
+    "coreFlag": "known-core-gap",
+    "note": "The new-slice half fails on core: core ignores turnTimeoutMs and ends a step at its queue lease (src/core/turn/advance.ts:208), while main ends the Turn at turnTimeoutMs (src/chat/agent/index.ts:434). signin-core is designing the fix."
   },
   {
     "id": "turn-lifecycle:slack-stop-ack",
