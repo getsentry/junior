@@ -14,12 +14,12 @@ const MISSING_REASON_FIX = "Say why the change is needed.";
 const DESCRIPTION_CHECKS = [
   {
     question:
-      "Does the description report how tests, lint, typecheck, or CI went when the author ran them, passing or failing, locally or in CI, or describe a test plan or test coverage, including what has no tests? Text about what the product does with such commands does not count.",
+      "Does the description report how tests, lint, typecheck, or CI went when the author ran them, passing or failing, locally or in CI, or describe a test plan or test coverage, including what has no tests? Text about what the product does with such commands does not count, and neither do before and after measurements of the change's effect, such as CI wall time for a CI speedup.",
     fix: "Remove check results, test plans, test coverage notes, and commands. Reviewers see checks on the pull request.",
   },
   {
     question:
-      "Does the description narrate the author's own work session, such as what the author investigated, approaches or names the author tried first and dropped, or how many runs the author looked at? Old behavior compared with new behavior does not count.",
+      "Does the description narrate the author's own work session, such as what the author investigated, approaches or names the author tried first and dropped, or how many runs the author looked at? Old behavior compared with new behavior does not count, including the run counts and run IDs behind before and after measurements.",
     fix: "Remove the work log. Describe the change as it is now.",
   },
   {
@@ -39,7 +39,7 @@ const DESCRIPTION_CHECKS = [
  * tools, so the first draft can pass without a rejection.
  */
 export const PULL_REQUEST_BODY_RULES =
-  "Say what changes and why. Omit your own test or CI results, test plans or coverage, work logs, and the request or chat behind it. Describing what a test tool checks is fine. The runtime appends attribution and the footer.";
+  "Say what changes and why. Omit your own test or CI results, test plans or coverage, work logs, and the request or chat behind it. Describing what a test tool checks is fine. For a performance or CI-time change, state the before → after measurements with run counts and run IDs: they show the change's effect. The runtime appends attribution and the footer.";
 
 /** List the fixes that a pull request description needs. Empty means it passes. */
 export async function pullRequestDescriptionFixes(
