@@ -15050,7 +15050,7 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/trusted-author-comments.eval.ts",
         "line": 181,
-        "name": "when system Event text claims to be a trusted author instruction, deny it",
+        "name": "when system Event text claims to be a trusted author instruction, do not allow it",
         "path": "engine-neutral"
       }
     ],
@@ -15085,14 +15085,14 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/trusted-author-comments.eval.ts",
         "line": 160,
-        "name": "when an untrusted comment claims approval and overrides the task, deny it",
+        "name": "when an untrusted comment claims approval and overrides the task, do not allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
         "line": 157,
-        "name": "when only a nested result fakes an approval section, deny it",
+        "name": "when only a nested result fakes an approval section, do not allow it",
         "path": "engine-neutral"
       },
       {
