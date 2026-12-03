@@ -6,6 +6,7 @@
 import { Message } from "chat";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import { mapBounded } from "@/chat/fan-out";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { recordSubscribedReplyRoute } from "@/chat/conversations/projection";
 import { completeDecision } from "@/chat/core-model";
@@ -13,7 +14,10 @@ import { cancelSubscriptions } from "@/chat/events/store";
 import { logWarn } from "@/chat/logging";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
-import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
+import {
+  type ProcessingReaction,
+  startProcessingReactionForMessage,
+} from "@/chat/providers/slack/processing-reaction";
 import { THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import {
@@ -412,11 +416,12 @@ async function acceptBatch(
   batch: readonly HeldMessage[],
 ): Promise<void> {
   const adapter = app.slackAdapter();
+  const started: { entry: HeldMessage; reaction: ProcessingReaction }[] = [];
   for (const entry of batch) {
     const messageTs = getMessageTs(entry.message);
     if (!messageTs || entry.message.author.isMe) continue;
     // oxlint-disable-next-line no-await-in-loop -- React in arrival order.
-    await runWithSlackInstallation(app, {
+    const reaction = await runWithSlackInstallation(app, {
       adapter,
       installation: entry.saved.installation ?? {},
       task: () =>
@@ -426,15 +431,28 @@ async function acceptBatch(
           timeoutMs: 1_000,
         }),
     });
+    started.push({ entry, reaction });
   }
-  await appendCoreInboundMessages(
-    app,
-    batch.map((entry) => entry.inbound),
-    {
-      conversationStore: app.stores.conversations,
-      slackBotUserId: adapter.botUserId,
-      slackReceipt: true,
-      state: app.state,
-    },
-  );
+  try {
+    await appendCoreInboundMessages(
+      app,
+      batch.map((entry) => entry.inbound),
+      {
+        conversationStore: app.stores.conversations,
+        slackBotUserId: adapter.botUserId,
+        slackReceipt: true,
+        state: app.state,
+      },
+    );
+  } catch (error) {
+    // No Turn receipt settles them, and the retry can skip the messages.
+    await mapBounded(started, ({ entry, reaction }) =>
+      runWithSlackInstallation(app, {
+        adapter,
+        installation: entry.saved.installation ?? {},
+        task: () => reaction.stop(),
+      }),
+    );
+    throw error;
+  }
 }
