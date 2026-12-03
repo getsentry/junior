@@ -1,9 +1,11 @@
 import { installTestClock } from "@sentry/junior-testing/clock";
+import { eq } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import { stopTurns } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { clearWait } from "@/core/turn/wait";
+import { juniorTurnInbox } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
@@ -461,5 +463,95 @@ describe("a waiting Turn", () => {
       { text: "Two PRs.", destination: harness.destination },
       { text: "Hi Sam.", destination: harness.destination },
     ]);
+  });
+
+  /** Starts a harness whose steps wait before their request until sign-in. */
+  async function startEarlyWaitHarness() {
+    const signIn = { done: false };
+    harness = await createTurnHarness(testApp(), {
+      tools: () =>
+        Promise.resolve({
+          definitions: [],
+          waitBeforeRequest: () =>
+            Promise.resolve(
+              signIn.done
+                ? undefined
+                : { reasons: [REASON], untilMs: Date.now() + 60_000 },
+            ),
+          close: () => {},
+        }),
+    });
+    onTestFinished(() => harness.close());
+    return signIn;
+  }
+
+  /** When the input's inbox row dropped, if it did. */
+  async function droppedAt(inputId: string) {
+    const [row] = await harness.engineCtx.executor
+      .db()
+      .select({ droppedAt: juniorTurnInbox.droppedAt })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    return row?.droppedAt ?? null;
+  }
+
+  // As main's paused Turn, nothing answers the unread input of a Turn that
+  // waited before its request, and no later Turn reads it. Its visible
+  // Message stays.
+  it("drops the unread input of a Turn that waited before its request, at its wait_until", async () => {
+    const signIn = await startEarlyWaitHarness();
+    const done = createAssistantMessage({ type: "text", text: "Noon." });
+    await setModelReplies([done]);
+    const stranded = await harness.send({ text: "Open my PRs." });
+    await harness.runUntilIdle();
+    await expect(harness.turn(stranded.turnId)).resolves.toMatchObject({
+      state: "waiting",
+    });
+
+    await harness.advanceTime(600);
+    await harness.runUntilIdle();
+    await expect(harness.turn(stranded.turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "wait_expired",
+    });
+    expect(await droppedAt(stranded.inputId)).toBeInstanceOf(Date);
+
+    signIn.done = true;
+    const later = await harness.send({ text: "What time is it?" });
+    await harness.runUntilIdle();
+
+    expect(later.turnId).not.toBe(stranded.turnId);
+    await expect(modelCalls()).resolves.toHaveLength(1);
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("What time is it?"),
+      storedReply(done),
+    ]);
+    const visible = (await harness.events()).filter(
+      (event) =>
+        event.data.type === "message" &&
+        event.data.messageId === `inbox:${stranded.inputId}`,
+    );
+    expect(visible).toHaveLength(1);
+  });
+
+  it("drops the unread input of a Turn that waited before its request, when a newer wait ends it", async () => {
+    await startEarlyWaitHarness();
+    const older = await harness.send({ text: "Open my PRs." });
+    await harness.runUntilIdle();
+
+    const newer = await harness.send({
+      text: "Open mine too.",
+      actorIdentityId: await harness.addActor(),
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+    });
+    expect(await droppedAt(older.inputId)).toBeInstanceOf(Date);
+    expect(await droppedAt(newer.inputId)).toBeNull();
   });
 });
