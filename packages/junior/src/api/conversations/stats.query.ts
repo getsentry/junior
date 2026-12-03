@@ -6,7 +6,9 @@ import {
   type ConversationMetricBucket,
 } from "./metric-buckets";
 import {
+  readOverheadSpendDays,
   readPersonSpendDays,
+  type OverheadSpendDayRow,
   type PersonSpendDayRow,
 } from "./person-spend-days";
 import {
@@ -314,20 +316,43 @@ function guardianStats(
   };
 }
 
-function personSpendDay(row: PersonSpendDayRow): PersonSpendDay {
+function emptyPersonSpendDay(date: string): PersonSpendDay {
   return {
-    date: row.date,
-    people: row.people,
-    personCostUsd: microUsdToUsd(row.personCostMicroUsd),
-    unattributedCostUsd: microUsdToUsd(row.unattributedCostMicroUsd),
-    ...(row.medianPersonCostMicroUsd !== null
-      ? { medianPersonCostUsd: microUsdToUsd(row.medianPersonCostMicroUsd) }
-      : undefined),
+    automationCostUsd: 0,
+    date,
+    eventCostUsd: 0,
+    otherCostUsd: 0,
+    people: 0,
+    personCostUsd: 0,
   };
 }
 
-function emptyPersonSpendDay(date: string): PersonSpendDay {
-  return { date, people: 0, personCostUsd: 0, unattributedCostUsd: 0 };
+/** Join the person and overhead rows of each UTC day. */
+function personSpendDays(
+  people: readonly PersonSpendDayRow[],
+  overhead: readonly OverheadSpendDayRow[],
+): Map<string, PersonSpendDay> {
+  const days = new Map<string, PersonSpendDay>();
+  const day = (date: string) => {
+    const current = days.get(date) ?? emptyPersonSpendDay(date);
+    days.set(date, current);
+    return current;
+  };
+  for (const row of people) {
+    const current = day(row.date);
+    current.people = row.people;
+    current.personCostUsd = microUsdToUsd(row.personCostMicroUsd);
+    if (row.medianPersonCostMicroUsd !== null) {
+      current.medianPersonCostUsd = microUsdToUsd(row.medianPersonCostMicroUsd);
+    }
+  }
+  for (const row of overhead) {
+    const current = day(row.date);
+    current.automationCostUsd = microUsdToUsd(row.automationCostMicroUsd);
+    current.eventCostUsd = microUsdToUsd(row.eventCostMicroUsd);
+    current.otherCostUsd = microUsdToUsd(row.otherCostMicroUsd);
+  }
+  return days;
 }
 
 /** Sum hour rows into UTC day rows, one per day and `key`. */
@@ -369,13 +394,14 @@ export async function readConversationStatsFromSql(
   const db = app.sql.db();
   // One hour-grained read per aggregate. Days and six-hour buckets are sums
   // of these hours.
-  const [windowRoots, metrics, merges, guardian, personSpend] =
+  const [windowRoots, metrics, merges, guardian, personSpend, overheadSpend] =
     await Promise.all([
       readWindowRoots(db, { start, end }),
       readConversationMetricBuckets(db, { start, end }),
       readWindowMerges(db, { start, end }),
       readGuardianHours(db, app.state, { start, end }),
       readPersonSpendDays(db, { start, end }),
+      readOverheadSpendDays(db, { start, end }),
     ]);
   const activity = activityHours(windowRoots);
   const outcomes = outcomeBuckets({ merges });
@@ -423,7 +449,7 @@ export async function readConversationStatsFromSql(
       count: WINDOW_DAYS,
       empty: emptyPersonSpendDay,
       nowMs,
-      rows: new Map(personSpend.map((row) => [row.date, personSpendDay(row)])),
+      rows: personSpendDays(personSpend, overheadSpend),
     }),
     source: "conversation_index",
     windowEnd: end.toISOString(),

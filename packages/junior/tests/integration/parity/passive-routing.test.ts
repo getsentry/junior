@@ -58,6 +58,43 @@ function skipReason(events: ConversationEvent[], text: string): unknown {
 const turnsStarted = (events: ConversationEvent[]) =>
   events.filter((event) => event.type === "turn_started").length;
 
+/** A thread with passive routing whose first Turn waits after one step. */
+async function runningThread(engine: Engine) {
+  const fixture = await createEngineFixture({
+    engine,
+    experimental: { "passive-routing": true },
+  });
+  const step = heldReply({
+    text: "",
+    toolCalls: [{ name: "systemTime", arguments: {} }],
+  });
+  fixture.model.reply(step, "FIRST-DONE", "SECOND-DONE");
+  await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+  await step.requested;
+  return {
+    fixture,
+    /** The person replies in the thread while the Turn waits. */
+    replyWhileRunning: async (text: string) => {
+      await fixture.threadMessage({ text, ts: REPLY_TS, threadTs: THREAD_TS });
+      step.release();
+      await fixture.drain();
+      const requests = fixture.model
+        .agentPrompts()
+        .map((prompt) =>
+          messageTexts(prompt).some((each) =>
+            each.includes(text.replace(/^!! /, "")),
+          ),
+        );
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      return {
+        requests,
+        turns: turnsStarted(events),
+        posts: fixture.slackPosts(THREAD_TS),
+      };
+    },
+  };
+}
+
 async function answeredThread(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -311,6 +348,32 @@ describe.each(ENGINES)(
         expect(skipReason(events, "lunch after this?")).toBe(
           "side_conversation:stay_quiet p=1.00",
         );
+      });
+    });
+    describe("turn-lifecycle:slack-bang-bang-override", () => {
+      it("gives the author's `!!` reply without a mention to the running Turn", async () => {
+        const { replyWhileRunning } = await runningThread(engine);
+
+        const { requests, turns, posts } =
+          await replyWhileRunning("!! BANG-STEER");
+
+        expect(turns).toBe(1);
+        expect(requests).toEqual([false, true]);
+        expect(posts).toEqual(["FIRST-DONE"]);
+      });
+    });
+
+    describe("intake:slack-delivery-mode", () => {
+      it("defers a reply without `!!` to a Turn after the running one", async () => {
+        const { fixture, replyWhileRunning } = await runningThread(engine);
+        fixture.model.decide({ route: "reply" });
+
+        const { requests, turns, posts } =
+          await replyWhileRunning("DEFERRED-REPLY");
+
+        expect(turns).toBe(2);
+        expect(requests).toEqual([false, false, true]);
+        expect(posts).toEqual(["FIRST-DONE", "SECOND-DONE"]);
       });
     });
   },
