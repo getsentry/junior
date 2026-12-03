@@ -9,7 +9,12 @@ import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorConversations } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { sendCallReply, sendTool, storedReply } from "../fixtures/turn-engine";
+import {
+  sendCallReply,
+  sendTool,
+  storedReply,
+  MOVE_EVERY_INPUT,
+} from "../fixtures/turn-engine";
 import {
   capabilitySections,
   createTurnHarness,
@@ -207,7 +212,11 @@ describe("advanceTurn with tools", () => {
     const send: ToolDefinition = {
       ...sendTool([]),
       execute: async (_args, { signal }) => {
-        await stopTurns(harness.engineCtx, harness.conversationId);
+        await stopTurns(
+          harness.engineCtx,
+          harness.conversationId,
+          MOVE_EVERY_INPUT,
+        );
         // The tool works until its signal aborts.
         await new Promise((_resolve, reject) => {
           signal.addEventListener("abort", () => reject(signal.reason), {
