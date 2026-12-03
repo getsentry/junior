@@ -242,6 +242,8 @@ export type StartConversationWorkResult =
 
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
+  /** Core ingress answered the message itself, and started no Turn. */
+  answered?: true;
 }
 
 export interface AppendAndEnqueueInboundMessageResult extends AppendInboundMessageResult {

@@ -1,6 +1,6 @@
 // An explicit request that sets a provider default, on each engine: Junior
-// sets it and answers with a fixed reply before any agent Turn, and a later
-// Turn in the thread sees both Messages.
+// sets it and answers with a fixed reply before any agent Turn, titles the
+// thread, and a later Turn in the thread sees both Messages.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -23,6 +23,11 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
+        // As after a Turn, the thread gets its title from the request.
+        const conversationId = fixture.conversationId(THREAD_TS);
+        await expect(
+          fixture.conversationMetadata(conversationId),
+        ).resolves.toMatchObject({ title: expect.any(String) });
 
         await fixture.mention({
           text: "Thanks. What did I set?",
