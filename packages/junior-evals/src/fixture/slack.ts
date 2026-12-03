@@ -230,9 +230,13 @@ export function installSlackMock(testName: string): SlackMock {
   let replyHook: ((post: SlackPost) => Promise<void>) | undefined;
   const files = new Map<string, FileInput>();
 
+  // Each message is 1 ms after the one before, so core, which keeps sent
+  // times in whole milliseconds, sees the order that Slack gives.
   const nextTs = () => {
     tsSequence += 1;
-    return `${baseSeconds}.${String(tsSequence).padStart(6, "0")}`;
+    const seconds = baseSeconds + Math.floor(tsSequence / 1_000);
+    const micros = (tsSequence % 1_000) * 1_000;
+    return `${seconds}.${String(micros).padStart(6, "0")}`;
   };
   const threadKey = (channel: string, threadTs: string) =>
     `${channel}:${threadTs}`;
