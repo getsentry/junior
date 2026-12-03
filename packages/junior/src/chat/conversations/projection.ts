@@ -809,8 +809,8 @@ export async function recordToolExecutionStarted(
   args: {
     conversationId: string;
     createdAtMs?: number;
-    /** Writes the start once per key. Main's Turns pass none. */
-    idempotencyKey?: string;
+    /** Writes the start once per key. Undefined writes it each time. */
+    idempotencyKey: string | undefined;
     toolCallId: string;
     toolName: string;
   },
@@ -822,9 +822,7 @@ export async function recordToolExecutionStarted(
         toolCallId: args.toolCallId,
         toolName: args.toolName,
       },
-      ...(args.idempotencyKey === undefined
-        ? undefined
-        : { idempotencyKey: args.idempotencyKey }),
+      idempotencyKey: args.idempotencyKey,
       createdAtMs: args.createdAtMs ?? Date.now(),
     },
   ]);

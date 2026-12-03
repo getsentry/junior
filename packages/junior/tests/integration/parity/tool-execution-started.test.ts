@@ -59,10 +59,15 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
-      expect(toolEvents(events)).toEqual([
-        "tool_execution_started:systemTime",
+      const events = toolEvents(
+        await fixture.events(fixture.conversationId(THREAD_TS)),
+      );
+      // Core finishes a parallel batch's calls in any order.
+      expect(events.slice(0, 2).sort()).toEqual([
         "tool_execution_started:noReply",
+        "tool_execution_started:systemTime",
+      ]);
+      expect(events.slice(2)).toEqual([
         "tool_result:systemTime",
         "tool_result:noReply",
       ]);

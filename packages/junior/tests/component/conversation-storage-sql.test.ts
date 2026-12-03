@@ -414,6 +414,7 @@ it("writes main's tool start each time, and a core Turn's once per call", async 
   const mainStart = () =>
     recordToolExecutionStarted(testApp(), {
       conversationId,
+      idempotencyKey: undefined,
       toolCallId: call.id,
       toolName: call.name,
     });
@@ -428,8 +429,15 @@ it("writes main's tool start each time, and a core Turn's once per call", async 
 
   const events = await testApp().stores.events.loadHistory(conversationId);
   expect(
-    events.filter((event) => event.data.type === "tool_execution_started"),
-  ).toHaveLength(4);
+    events
+      .filter((event) => event.data.type === "tool_execution_started")
+      .map((event) => event.idempotencyKey ?? null),
+  ).toEqual([
+    null,
+    null,
+    "tool_execution_started:turn-a:call-1",
+    "tool_execution_started:turn-b:call-1",
+  ]);
 });
 
 describe("SQL conversation storage", () => {
