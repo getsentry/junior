@@ -13,6 +13,11 @@ import {
   type Engine,
 } from "../../fixtures/engine";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
+import {
+  SERVICE_ACCOUNT_MCP_CODE,
+  SERVICE_ACCOUNT_MCP_URL,
+  useServiceAccountMcpServer,
+} from "../../fixtures/service-account-mcp";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 import {
@@ -41,6 +46,21 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
+// A provider that an Admin's service account connects: no sign-in.
+const docsPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "docs-mcp",
+    displayName: "Docs",
+    description: "Docs",
+    mcp: {
+      transport: "http",
+      url: SERVICE_ACCOUNT_MCP_URL,
+      allowedTools: ["search"],
+    },
+    accounts: { userOAuth: false, serviceAccount: { tools: ["search"] } },
+  },
+});
+
 const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
@@ -54,16 +74,28 @@ const callBudget = call("callMcpTool", {
   arguments: { query: "Q3" },
 });
 
+/** The text of each tool result in the prompt's newest tool results. */
+function toolResults(prompt: AgentPrompt): string[] {
+  const message = [...prompt.messages]
+    .reverse()
+    .find(
+      (candidate) =>
+        typeof candidate.content !== "string" &&
+        candidate.content.some((block) => block["type"] === "tool_result"),
+    );
+  if (!message || typeof message.content === "string") return [];
+  return message.content.flatMap((block) =>
+    block["type"] === "tool_result" ? [JSON.stringify(block["content"])] : [],
+  );
+}
+
 /** How often `text` is in the prompt's messages. */
 function count(prompt: AgentPrompt, text: string): number {
   return messageTexts(prompt).join("\n").split(text).length - 1;
 }
 
-async function budgetFixture(engine: Engine) {
-  const fixture = await createEngineFixture({
-    engine,
-    plugins: [budgetPlugin],
-  });
+async function budgetFixture(engine: Engine, plugins = [budgetPlugin]) {
+  const fixture = await createEngineFixture({ engine, plugins });
   const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
   const approveLatest = async () => {
     await fixture.approve(links().at(-1)!);
@@ -158,6 +190,41 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
       ).toContain("$150,000");
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+    });
+
+    it("gives the sign-in wait only to the call whose provider needs it", async () => {
+      useServiceAccountMcpServer();
+      const { fixture, links, approveLatest } = await budgetFixture(engine, [
+        budgetPlugin,
+        docsPlugin,
+      ]);
+      await fixture.connectServiceAccount("docs-mcp", SERVICE_ACCOUNT_MCP_CODE);
+      const docs = { provider: "docs-mcp", intent: "search docs" };
+      fixture.model.reply(
+        call("searchMcpTools", docs),
+        {
+          text: "",
+          toolCalls: [
+            ...searchBudget.toolCalls,
+            {
+              name: "callMcpTool",
+              arguments: { tool_name: "mcp__docs-mcp__search" },
+            },
+          ],
+        },
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      await approveLatest();
+
+      const [budget, docsResult] = toolResults(
+        fixture.model.agentPrompts()[2]!,
+      );
+      expect(budget).not.toContain("access-");
+      expect(docsResult).not.toContain("sign in");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
 

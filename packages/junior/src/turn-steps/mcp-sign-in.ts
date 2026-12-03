@@ -3,6 +3,7 @@
 // records the request as an event. The MCP tool call that asked then waits on
 // `auth:mcp:<provider>:<userId>` until the link expires.
 import type { Destination } from "@sentry/junior-plugin-api";
+import * as z from "zod";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { createWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationId } from "@/chat/oauth-authorization";
@@ -18,6 +19,7 @@ import {
   signInWaitResult,
   type SignInWaiter,
 } from "./auth-gate";
+import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import type { TurnMcp } from "./mcp";
 import type { TurnRequester } from "./requester";
 import type { TurnContextDeps } from "./turn-context";
@@ -76,8 +78,8 @@ export async function openMcpSignIn(
 }
 
 /**
- * Wraps an MCP tool: a call after which the step's MCP asked the person to
- * sign in gives a result that waits for it.
+ * Wraps an MCP tool: a call whose provider asked the person to sign in gives
+ * a result that waits for it. Calls to other providers keep their results.
  */
 export function withMcpAuthGate(
   deps: TurnContextDeps,
@@ -91,7 +93,8 @@ export function withMcpAuthGate(
     ...tool,
     async execute(args, context) {
       const result = await tool.execute(args, context);
-      const signIn = mcp.pendingSignIn();
+      const provider = callProvider(name, args);
+      const signIn = provider ? mcp.pendingSignIn(provider) : undefined;
       if (!signIn) {
         return result;
       }
@@ -114,6 +117,23 @@ export function withMcpAuthGate(
     },
   };
 }
+
+// The provider that an MCP call names: searchMcpTools' `provider`, or the
+// prefix of callMcpTool's `tool_name`.
+function callProvider(name: string, args: unknown): string | undefined {
+  const parsed = mcpCallArgsSchema.safeParse(args);
+  if (!parsed.success) return undefined;
+  const { provider, tool_name } = parsed.data;
+  if (name === "searchMcpTools") return provider;
+  return tool_name === undefined
+    ? undefined
+    : parseMcpProviderFromToolName(tool_name);
+}
+
+const mcpCallArgsSchema = z.object({
+  provider: z.string().optional(),
+  tool_name: z.string().optional(),
+});
 
 // The Turn's newest request for `provider`, whose attempt a link can reuse,
 // as main reuses the attempt of its pending auth.

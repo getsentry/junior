@@ -46,10 +46,13 @@ export type TurnMcp = {
    * does at Turn start, and returns the active catalogs for the prompt.
    */
   restore(): Promise<ActiveMcpCatalogSummary[]>;
-  /** The sign-in that the step asked the person for, if any. */
-  pendingSignIn():
-    | { pause: McpAuthorizationPauseError; waiter: SignInWaiter }
-    | undefined;
+  /**
+   * The sign-in that the step asked the person for, if a call to `provider`
+   * asked for it or found it pending.
+   */
+  pendingSignIn(
+    provider: string,
+  ): { pause: McpAuthorizationPauseError; waiter: SignInWaiter } | undefined;
   /** Records the providers that the step connected, then closes them. */
   close(): Promise<void>;
 };
@@ -85,6 +88,7 @@ export function openTurnMcp(
   });
   // Restore cannot make the step wait, so it sends no link.
   let restoring = false;
+  const signInProviders = new Set<string>();
   const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
     registrations: app.plugins,
     auditAttributes: credentialAuditAttributes(
@@ -92,10 +96,12 @@ export function openTurnMcp(
     ),
     authProviderFactory: mcpAuth.authProviderFactory,
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: async (provider, _error, context) =>
-      restoring && signIn
-        ? false
-        : await mcpAuth.onAuthorizationRequired(provider, context),
+    onAuthorizationRequired: async (provider, _error, context) => {
+      if (restoring && signIn) return false;
+      const handled = await mcpAuth.onAuthorizationRequired(provider, context);
+      if (handled) signInProviders.add(provider);
+      return handled;
+    },
     beforeToolCall: (input) =>
       pluginHooks.beforeMcpTool({ ...input, conversationId }),
     onToolSuccess: (input) =>
@@ -146,9 +152,11 @@ export function openTurnMcp(
       /* oxlint-enable no-await-in-loop */
       return toActiveMcpCatalogSummaries(manager.getActiveToolCatalog());
     },
-    pendingSignIn() {
+    pendingSignIn(provider) {
       const pause = mcpAuth.getPendingPause();
-      return pause && signIn ? { pause, waiter: signIn.waiter } : undefined;
+      return pause && signIn && signInProviders.has(provider)
+        ? { pause, waiter: signIn.waiter }
+        : undefined;
     },
     async close() {
       try {
