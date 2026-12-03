@@ -24,6 +24,7 @@ import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
   revokeEvalMcpGrant,
+  useEvalMcpClientMetadataDocument,
 } from "../../msw/handlers/eval-mcp-auth";
 import { mswServer } from "../../msw/server";
 
@@ -228,6 +229,32 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       const [, docsResult] = toolResults(fixture.model.agentPrompts()[1]!);
       expect(docsResult).toContain("mcp__docs-mcp__search");
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("signs in with Junior's metadata document when the provider cannot register clients", async () => {
+      const clientId =
+        "https://junior.example.test/api/oauth/client-metadata/mcp/eval-auth";
+      useEvalMcpClientMetadataDocument(clientId);
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      const authorization = new URL(links()[0]!);
+      expect(authorization.searchParams.get("client_id")).toBe(clientId);
+
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+
+      // The provider reads the document at the client ID to learn the callback.
+      const document = await fixture.request(new URL(clientId).pathname);
+      expect(await document.json()).toMatchObject({
+        client_id: clientId,
+        redirect_uris: [authorization.searchParams.get("redirect_uri")],
+        token_endpoint_auth_method: "none",
+      });
     });
   });
 
