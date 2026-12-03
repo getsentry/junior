@@ -283,15 +283,14 @@ async function openAnswerForm(
     return;
   }
   if (!canAnswerInboxItem(item, actor.user.id)) {
-    // The refreshed card of a closed item shows that it is closed.
-    if (item.status === "open") {
-      await tellPerson(
-        app,
-        target,
-        actor.slackUserId,
-        "Only an assignee can act on this item.",
-      );
-    }
+    await tellPerson(
+      app,
+      target,
+      actor.slackUserId,
+      item.status === "open"
+        ? "Only an assignee can act on this item."
+        : "This item is already closed.",
+    );
     await refreshCards(app, args.services, actor.user, item.id);
     return;
   }
