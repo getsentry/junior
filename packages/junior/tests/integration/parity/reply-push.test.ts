@@ -81,9 +81,12 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
       });
       await fixture.drain();
 
+      const title = (await fixture.conversationMetadata(conversationId))?.title;
+      expect(title).toBeTruthy();
       expect(pushes).toEqual([
         expect.objectContaining({
           body: "The deploy finished.",
+          title,
           url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(conversationId)}`,
         }),
       ]);

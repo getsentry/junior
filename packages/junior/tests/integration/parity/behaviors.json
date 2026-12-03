@@ -10642,7 +10642,7 @@
       }
     ],
     "mergedIds": ["delivery:reply-notice-inbox-item"],
-    "note": "On core, turn-steps/turn-end-tasks.ts runs the session tasks after a Turn, so notifyReply runs as on main. The notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so the parity cases set web push env. The notice's title is the Conversation title, which core does not write yet."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs the session tasks after a Turn, so notifyReply runs as on main. The notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so the parity cases set web push env. The notice's title is the Conversation title (delivery:conversation-title)."
   },
   {
     "id": "product-features:inbox-dismiss-note-reaches-next-turn",
