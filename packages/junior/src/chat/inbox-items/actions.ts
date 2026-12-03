@@ -19,13 +19,13 @@ import {
   isInboxItemForEveryone,
   isOnlyAssignee,
   isPluginInboxItem,
+  hasAssigneeRoles,
 } from "./access";
 import { subjectKindActions, subjectTodo } from "./subjects";
 import { answerAutomationAlert } from "./automation-answer";
 import { legacyChoiceAction } from "./plugin";
 import { runPluginInboxItemAction } from "./plugin-action";
 import {
-  hasAssigneeRoles,
   dismissPluginInboxItem,
   leavePluginInboxItem,
   takeOverPluginClose,
@@ -255,7 +255,7 @@ export async function actOnInboxItem(
   }
 
   if (!closedNow && item.status === "open") {
-    if (!canAnswerInboxItem(item, user.id)) {
+    if (!canAnswerInboxItem(app, item, user.id)) {
       throw new InboxItemActionError(
         "forbidden",
         "Only an assignee can act on this item.",

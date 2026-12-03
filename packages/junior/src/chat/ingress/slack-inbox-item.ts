@@ -271,7 +271,7 @@ async function openAnswerForm(
     await tellPerson(app, target, actor.slackUserId, error.message);
     return;
   }
-  if (!canAnswerInboxItem(item, actor.user.id)) {
+  if (!canAnswerInboxItem(app, item, actor.user.id)) {
     await tellPerson(
       app,
       target,

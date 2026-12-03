@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
+import { hasAssigneeRoles } from "@/chat/inbox-items/access";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { hasAssigneeRoles } from "@/chat/inbox-items/plugin-dismiss";
 import { ownerConversationId, type InboxItem } from "@/chat/inbox-items/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";

@@ -32,6 +32,7 @@ import {
   inboxItemReaderForUser,
   inboxItemReaderForUserInConversation,
   type InboxItemReader,
+  hasAssigneeRoles,
 } from "@/chat/inbox-items/access";
 import {
   questionLinks,
@@ -41,7 +42,6 @@ import {
   subjectKindLabel,
   subjectTodo,
 } from "@/chat/inbox-items/subjects";
-import { hasAssigneeRoles } from "@/chat/inbox-items/plugin-dismiss";
 import {
   actOnInboxItem,
   readInboxItemForUser,
@@ -344,7 +344,7 @@ function inboxItemPayload(
     assignees: item.assignees,
     body: item.body,
     canAct: canActOnInboxItem(item, viewer.id),
-    canAnswer: canAnswerInboxItem(item, viewer.id),
+    canAnswer: canAnswerInboxItem(app, item, viewer.id),
     canTake:
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&

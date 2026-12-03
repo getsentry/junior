@@ -602,18 +602,42 @@ export function canActOnInboxItem(item: InboxItem, userId: string): boolean {
 }
 
 /**
+ * Return whether the item's assignees hold roles on its object: its plugin
+ * registered the subject kind with `assigneeRoles`. A role puts a person on
+ * the item outside the owner Conversation, and a dismiss removes only them.
+ */
+export function hasAssigneeRoles(
+  app: Pick<AppContext, "plugins">,
+  item: Pick<InboxItem, "subject">,
+): boolean {
+  const pluginName = inboxItemPlugin(item);
+  if (!pluginName) return false;
+  const own = item.subject.kind.slice(pluginName.length + 1);
+  return Boolean(
+    app.plugins
+      .find((plugin) => plugin.manifest.name === pluginName)
+      ?.inboxSubjects?.find((subject) => subject.kind === own)?.assigneeRoles,
+  );
+}
+
+/**
  * Return whether a User can answer, dismiss, or take the action of an open
  * item. Anyone who can act on it can (`canActOnInboxItem`), and so can
- * anyone who can see an item that a Conversation owns, other than a To-do.
- * An Automation alert, a To-do, and Take keep the assignee rule. The caller
- * checks that the User can see the item.
+ * anyone who can see an item that a Conversation owns. A To-do, an
+ * Automation alert, a role item, whose dismiss removes the person on the
+ * provider, and Take keep the assignee rule. The caller checks visibility.
  */
-export function canAnswerInboxItem(item: InboxItem, userId: string): boolean {
+export function canAnswerInboxItem(
+  app: Pick<AppContext, "plugins">,
+  item: InboxItem,
+  userId: string,
+): boolean {
   if (canActOnInboxItem(item, userId)) return true;
   return (
     item.status === "open" &&
     item.owner.kind === "conversation" &&
-    item.subject.kind !== INBOX_SUBJECT_KINDS.todo
+    item.subject.kind !== INBOX_SUBJECT_KINDS.todo &&
+    !hasAssigneeRoles(app, item)
   );
 }
 
