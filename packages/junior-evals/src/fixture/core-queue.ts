@@ -31,10 +31,15 @@ export async function startEvalCoreQueue(
   // While held, pushes wait, as main's work queue holds its deliveries, so
   // inputs that arrive meanwhile reach one Turn.
   let held: { gate: Promise<void>; open: () => void } | undefined;
+  // Main awaits its requeue hook before it continues a paused Turn, so input
+  // that the hook sends reaches the continued run. Pushes wait the same way
+  // for the yield hooks that run.
+  const yielding = new Set<Promise<void>>();
   const turnQueue = await startCoreTurnQueue(appContext, {
     ...args,
     fetch: async (request) => {
       await held?.gate;
+      await Promise.all(yielding);
       return await args.fetch(request);
     },
   });
@@ -50,15 +55,23 @@ export async function startEvalCoreQueue(
     // key ends in `:ended`, and other wakes start or steer work.
     const key = request.headers.get("vqs-idempotency-key") ?? "";
     const yielded = key.startsWith("yield:") && !key.endsWith(":ended");
-    args.track(
-      request
-        .clone()
-        .json()
-        .then(async (body: { conversationId: string }) => {
-          wokenConversationIds.push(body.conversationId);
-          if (yielded) await yieldHook?.(body.conversationId);
-        }),
-    );
+    const woken = request
+      .clone()
+      .json()
+      .then(async (body: { conversationId: string }) => {
+        wokenConversationIds.push(body.conversationId);
+        if (yielded) await yieldHook?.(body.conversationId);
+      });
+    args.track(woken);
+    if (yielded) {
+      // `track` reports a failed hook; the gate only waits for it to end.
+      const gate = woken.then(
+        () => undefined,
+        () => undefined,
+      );
+      yielding.add(gate);
+      void gate.then(() => yielding.delete(gate));
+    }
   };
   mswServer.events.on("request:start", noteWake);
   return {
