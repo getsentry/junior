@@ -1,8 +1,8 @@
-// The agent update of an ended core Turn of a child agent: its final text,
-// its answer, or its failure. The commit that ends the Turn writes it, with
-// an outbox row bound for the parent, and delivery appends it to the
-// parent's inbox. Like main's `publishTerminal`, a cancelled Turn reports
-// nothing: new input or a stop replaced it.
+// The agent update of an ended core Turn: its final text, its answer, or its
+// failure. The commit that ends the Turn writes it, with an outbox row bound
+// for a child agent's parent and one for each Watch on the Conversation, and
+// delivery sends each one. Like main's `publishTerminal`, a cancelled Turn
+// reports nothing: new input or a stop replaced it.
 import * as z from "zod";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
@@ -10,11 +10,14 @@ import type { AppContext } from "@/app/context-types";
 import { readChildConversationSender } from "@/chat/child-agents/child-input";
 import { childAgentStillWorks } from "@/chat/child-agents/store";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
+import { findUpdateWatches } from "@/chat/conversations/watch-events";
+import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
 import { failedTurnUpdate } from "@/chat/conversations/turn-update";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
+import { findTurnInputs } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
@@ -22,6 +25,8 @@ import { juniorConversationEvents } from "@/db/schema";
 import {
   conversationDestination,
   conversationDestinationKey,
+  watchDestination,
+  watchDestinationKey,
 } from "@/delivery/destination";
 import type { HostEngineContext } from "./engine-context";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
@@ -63,10 +68,10 @@ function agentUpdateKey(turnId: string): string {
 }
 
 /**
- * Writes the agent update of a child agent's Turn that completed or failed,
- * with its outbox row bound for the parent. Call it in the transaction that
- * ends the Turn, as the host's `recordTurnEnd` does. A repeat writes neither
- * again.
+ * Writes the agent update of a Turn that completed or failed, with an outbox
+ * row bound for a child agent's parent and one for each Watch that gets it.
+ * Call it in the transaction that ends the Turn, as the host's
+ * `recordTurnEnd` does. A repeat writes none of them again.
  */
 export async function recordAgentUpdate(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
@@ -78,11 +83,14 @@ export async function recordAgentUpdate(
   if (!turn || !endedAt || !turn.startedAt || turn.state === "cancelled") {
     return;
   }
-  const sender = await readChildConversationSender(app, turn.conversationId);
-  if (!sender) {
+  const { executor } = engineCtx;
+  const [sender, watchIds] = await Promise.all([
+    readChildConversationSender(app, turn.conversationId),
+    findTurnWatchIds(app, engineCtx, turn, endedAt),
+  ]);
+  if (!sender && watchIds.length === 0) {
     return;
   }
-  const { executor } = engineCtx;
   const { requester } = await findTurnRequester({ app, executor }, turn);
   const update = await turnUpdate(engineCtx, turn);
   const content: AgentUpdateContent = {
@@ -128,12 +136,53 @@ export async function recordAgentUpdate(
     throw new Error(`No agent update for Turn ${turn.turnId}`);
   }
   await addOutboxRows({ executor }, turn, [
-    {
+    ...(sender
+      ? [
+          {
+            eventSeq: row.seq,
+            destination: conversationDestination(sender.parentConversationId),
+            destinationKey: conversationDestinationKey(
+              sender.parentConversationId,
+            ),
+          },
+        ]
+      : []),
+    ...watchIds.map((watchId) => ({
       eventSeq: row.seq,
-      destination: conversationDestination(sender.parentConversationId),
-      destinationKey: conversationDestinationKey(sender.parentConversationId),
-    },
+      destination: watchDestination(watchId),
+      destinationKey: watchDestinationKey(watchId),
+    })),
   ]);
+}
+
+// The Watches that get the Turn's update, matched as main's
+// `publishAgentUpdate` matches them when the Turn ends. As on main, a Turn
+// that only Watch Events started reaches no Watch, so a watcher is not woken
+// for each Event that the Conversation itself watches. Main reads that from
+// `turn_started`, whose ids on core are not the inputs' own.
+async function findTurnWatchIds(
+  app: Pick<AppContext, "config" | "state">,
+  engineCtx: Pick<HostEngineContext, "executor" | "state">,
+  turn: TurnRecord,
+  endedAt: Date,
+): Promise<string[]> {
+  const watches = await findUpdateWatches(
+    app,
+    turn.conversationId,
+    endedAt.getTime(),
+    engineCtx.state,
+  );
+  if (watches.length === 0) {
+    return [];
+  }
+  const inputs = await findTurnInputs(engineCtx, turn.turnId);
+  if (
+    inputs.length > 0 &&
+    inputs.every((input) => isEventInboundMessageId(input.idempotencyKey))
+  ) {
+    return [];
+  }
+  return watches.map(({ watch }) => watch.id);
 }
 
 // As main: a failed Turn reports its failure code. Any other Turn reports
