@@ -233,8 +233,7 @@ function replyEvents(
 /**
  * Route the app's gateway calls to the emulator for the current test. The
  * agent model answers each request with the next step of the script, after
- * `reply()`. `decide()` scripts decision model answers, and other models
- * get the emulator's default answers.
+ * `reply()`. Other models get the emulator's default answers.
  */
 export async function installGateway() {
   const emulator = await startGatewayEmulator();
@@ -243,12 +242,12 @@ export async function installGateway() {
   // agent's task, which runs beside its parent in any order.
   const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
+  // The answers of the decision model's next requests, in order.
+  const decisions: Array<Record<string, unknown>> = [];
   const prompts: AgentPrompt[] = [];
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
-  // Decision model answers, which stay set beside each agent request's rule.
-  const decisions: ModelRule[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
   let ruleLock = Promise.resolve();
@@ -281,6 +280,25 @@ export async function installGateway() {
         body && new URL(request.url).pathname.endsWith("/messages")
           ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
+      const answers = new URL(request.url).pathname.endsWith("/decision-model")
+        ? decisions.shift()
+        : undefined;
+      if (answers) {
+        const decided = ruleLock.then(async () => {
+          await setModelRules([
+            {
+              match: { task: "decision" },
+              reply: [{ type: "decision", answers }],
+            },
+          ]);
+          return await forward(request, body);
+        });
+        ruleLock = decided.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await decided;
+      }
       if (messages?.model !== AGENT_MODEL) {
         return await forward(request, body);
       }
@@ -312,10 +330,7 @@ export async function installGateway() {
           ? { error: step.error }
           : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
-        await setModelRules([
-          { match: { model: AGENT_MODEL }, ...rule },
-          ...decisions,
-        ]);
+        await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
         return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(
@@ -351,23 +366,11 @@ export async function installGateway() {
       });
     },
     /**
-     * Answer the decision model's questions, by key, for the requests whose
-     * input contains `match`, such as a subscribed reply's route.
+     * Answer the decision model's next requests in order, such as
+     * `{ route: "stay_quiet" }`. Other requests get the emulator's defaults.
      */
-    decide: async (
-      match: string,
-      answers: Record<string, unknown>,
-    ): Promise<void> => {
-      decisions.push({
-        match: { task: "decision", textContains: match },
-        reply: [{ type: "decision", answers }],
-      });
-      const set = ruleLock.then(() => setModelRules(decisions));
-      ruleLock = set.then(
-        () => undefined,
-        () => undefined,
-      );
-      await set;
+    decide(...answers: Array<Record<string, unknown>>): void {
+      decisions.push(...answers);
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {

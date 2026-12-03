@@ -31,8 +31,8 @@ type ModelReplyEvent =
  */
 export type ModelRule = {
   match?: {
-    /** Such as `decision`, for a decision model request. */
-    task?: string;
+    /** The kind of request, such as `decision`. Default `text`. */
+    task?: "text" | "decision";
     model?: string;
     stream?: boolean;
     hasToolResult?: boolean;

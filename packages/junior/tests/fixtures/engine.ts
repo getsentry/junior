@@ -3,7 +3,7 @@
 // and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
-import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
+import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -55,6 +55,7 @@ import {
 } from "./engine-clock";
 import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
+import { createSlackTsLabels } from "./slack-ts-labels";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
@@ -123,8 +124,8 @@ export async function createEngineFixture({
    */
   dashboardUrl?: string;
   engine: Engine;
-  /** Production leaves these off, as here unless a test turns one on. */
-  experimental?: ExperimentalFeaturesConfig;
+  /** Experimental features to turn on, such as `passive-routing`. */
+  experimental?: Partial<Record<ExperimentalFeature, boolean>>;
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
   /** Skills that the app's skill directory holds, besides the built-in ones. */
@@ -267,20 +268,8 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
-  // A Slack ts that a test names is a label. Its first use gives it the
-  // fixture clock's time, so a message sent later has a later ts, as in Slack.
-  const slackTsByLabel = new Map<string, string>();
-  let lastSlackTsMicros = 0;
-  const slackTs = (label: string): string => {
-    const known = slackTsByLabel.get(label);
-    if (known) return known;
-    lastSlackTsMicros = Math.max(Date.now() * 1000, lastSlackTsMicros + 1);
-    const seconds = Math.floor(lastSlackTsMicros / 1_000_000);
-    const micros = String(lastSlackTsMicros % 1_000_000).padStart(6, "0");
-    const ts = `${seconds}.${micros}`;
-    slackTsByLabel.set(label, ts);
-    return ts;
-  };
+  const slackTsLabels = createSlackTsLabels();
+  const slackTs = slackTsLabels.ts;
 
   // Slack answers a thread's history with the messages people sent in it.
   const sentMessages: Array<Record<string, unknown>> = [];
@@ -350,8 +339,10 @@ export async function createEngineFixture({
     text: string;
     ts: string;
     threadTs?: string | undefined;
+    /** The author's Slack user id; the test user when unset. */
+    user?: string | undefined;
   }) => ({
-    user: TEST_USER_ID,
+    user: args.user ?? TEST_USER_ID,
     text: args.text,
     channel: TEST_CHANNEL_ID,
     ts: slackTs(args.ts),
@@ -695,6 +686,7 @@ export async function createEngineFixture({
       text: string;
       ts: string;
       threadTs: string;
+      user?: string;
     }) =>
       await postSlackEvent({
         ...slackMessage(args),
@@ -914,9 +906,7 @@ export async function createEngineFixture({
      */
     slackTs,
     /** Give a label an exact Slack ts, such as one far from the clock. */
-    pinSlackTs: (label: string, ts: string) => {
-      slackTsByLabel.set(label, ts);
-    },
+    pinSlackTs: slackTsLabels.pin,
     /** The Conversation of a Slack thread in the fixture's channel or DM. */
     conversationId: (
       threadTs: string,

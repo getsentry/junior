@@ -415,6 +415,7 @@ export async function savePersonTurn(
       authorizationUrl: "https://github.example/authorize",
       completionText: "Signed in to GitHub.",
       label: "GitHub",
+      expiresInMs: 60_000,
     });
   }
   // The Turn's prompt follows the Thread's committed history, such as its
