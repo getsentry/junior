@@ -118,11 +118,12 @@ export const turnInputPayloadSchema = z
     // builders give at intake. Only `compat__inputs-read.ts` reads it.
     compat__messageMeta: z.record(z.string(), z.unknown()).optional(),
     // A child agent's reply or message to this Conversation, and the child
-    // that sent it. It is context, not an instruction of its Actor.
-    // `stopped` marks the update that reports the child's stop.
+    // and its Turn that sent it. It is context, not an instruction of its
+    // Actor. `stopped` marks the update that reports the child's stop.
     agentUpdate: z
       .object({
         senderConversationId: z.string().min(1),
+        senderTurnId: z.string().min(1).optional(),
         stopped: z.literal(true).optional(),
       })
       .strict()
