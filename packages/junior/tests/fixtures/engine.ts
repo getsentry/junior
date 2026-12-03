@@ -940,6 +940,10 @@ export async function createEngineFixture({
      * A label's first use sets its time, so naming it early sends it early.
      */
     slackTs,
+    /** Give a label an exact Slack ts, such as one far from the clock. */
+    pinSlackTs: (label: string, ts: string) => {
+      slackTsByLabel.set(label, ts);
+    },
     /** The Conversation of a Slack thread in the fixture's channel or DM. */
     conversationId: (
       threadTs: string,
