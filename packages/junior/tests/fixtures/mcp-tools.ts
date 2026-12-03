@@ -79,6 +79,8 @@ export async function seedMcpInboxItem(
     email: string;
     /** A notice is a reply notice, with no question. Defaults to an action. */
     kind?: "action" | "notice";
+    /** False assigns it to no one by name. Defaults to the viewer. */
+    namesViewer?: boolean;
     title: string;
   },
 ): Promise<InboxItem> {
@@ -86,7 +88,7 @@ export async function seedMcpInboxItem(
   const item = await insertInboxItem(app, app.sql.db(), {
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: args.assignedToEveryone ?? false,
-    assigneeUserIds: [viewer.id],
+    assigneeUserIds: args.namesViewer === false ? [] : [viewer.id],
     body: "Pick one.",
     conversationIds: [args.conversationId],
     nowMs: Date.now(),

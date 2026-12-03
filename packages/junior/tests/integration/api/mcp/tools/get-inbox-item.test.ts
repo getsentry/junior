@@ -59,11 +59,19 @@ describe("getInboxItem MCP tool", () => {
       kind: "notice",
       title: "Release review replied",
     });
-    const forEveryone = await seedMcpInboxItem(testApp(), {
+    const forEveryoneAndViewer = await seedMcpInboxItem(testApp(), {
       assignedToEveryone: true,
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the rollout",
+    });
+    // The dashboard badge counts only items that name the viewer.
+    const forEveryoneOnly = await seedMcpInboxItem(testApp(), {
+      assignedToEveryone: true,
+      conversationId: CONVERSATION_ID,
+      email: MCP_TEST_VIEWER,
+      namesViewer: false,
+      title: "Approve the canary",
     });
     const snoozed = await seedMcpInboxItem(testApp(), {
       conversationId: CONVERSATION_ID,
@@ -78,7 +86,12 @@ describe("getInboxItem MCP tool", () => {
     const call = await connectMcpTools();
 
     const noticeResult = await call("getInboxItem", { id: notice.id });
-    const everyoneResult = await call("getInboxItem", { id: forEveryone.id });
+    const everyoneAndViewerResult = await call("getInboxItem", {
+      id: forEveryoneAndViewer.id,
+    });
+    const everyoneOnlyResult = await call("getInboxItem", {
+      id: forEveryoneOnly.id,
+    });
     const snoozedResult = await call("getInboxItem", { id: snoozed.id });
 
     expect(noticeResult.structuredContent).toEqual({
@@ -88,10 +101,17 @@ describe("getInboxItem MCP tool", () => {
         needsViewer: false,
       }),
     });
-    expect(everyoneResult.structuredContent).toEqual({
+    expect(everyoneAndViewerResult.structuredContent).toEqual({
       item: expect.objectContaining({
         assignees: [],
         needsViewer: true,
+      }),
+    });
+    expect(everyoneOnlyResult.structuredContent).toEqual({
+      item: expect.objectContaining({
+        assignees: [],
+        canAct: true,
+        needsViewer: false,
       }),
     });
     expect(snoozedResult.structuredContent).toEqual({
