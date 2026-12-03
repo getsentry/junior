@@ -444,8 +444,9 @@ async function runClaimedStep(
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
   });
-  // A host failure in compaction comes before the save, so the end commit
-  // writes the assembled prompt.
+  // The assembled prompt until the step saves it. A failure in compaction
+  // comes before the save, so the end commit writes it, as main saves its
+  // input before it compacts.
   let assembledPrompt: PromptMessage[] = [];
   const step = await endTurnOnTurnFailedError(
     ctx,
@@ -533,6 +534,7 @@ async function runClaimedStep(
                   leaseLost();
                   signal.throwIfAborted();
                 }
+                assembledPrompt = [];
               },
             }),
         );
@@ -569,7 +571,7 @@ async function runClaimedStep(
             failureCode: "attempts_exhausted",
             failureReason: TIME_LIMIT_FAILURE_REASON,
           }),
-          { prompt: [] },
+          { prompt: assembledPrompt },
         ))
           ? await turnEnded(ctx, claim.turnId, true)
           : "lease_lost";
