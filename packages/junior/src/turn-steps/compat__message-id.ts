@@ -30,11 +30,14 @@ export function compat__isPersonMessageId(messageId: string): boolean {
   );
 }
 
-/** The inbox row id of a core Turn input's visible message id, if it is one. */
+/**
+ * The inbox row id in a core Turn input's visible message id, if it has one.
+ * A web input's id is main's, which names no row.
+ */
 export function compat__personMessageInputId(
   messageId: string,
 ): string | undefined {
-  return compat__isPersonMessageId(messageId)
+  return messageId.startsWith(PERSON_MESSAGE_ID_PREFIX)
     ? messageId.slice(PERSON_MESSAGE_ID_PREFIX.length)
     : undefined;
 }
