@@ -1,6 +1,6 @@
 // One Junior app for one parity test, on the Turn engine that it names. The
-// test sends input only as signed Slack webhooks to the app's routes, and
-// reads only what people see: Slack posts and the Conversation's events.
+// test sends input only as signed Slack webhooks or dashboard API requests,
+// and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
@@ -10,8 +10,14 @@ import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
-import { createJuniorApi, type JuniorApiVariables } from "@/api";
+import {
+  createJuniorApi,
+  type ConversationWorkQueue,
+  type JuniorApiVariables,
+} from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
+import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
+import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import type { RuntimeLimits } from "@/chat/config";
 import { createTimerWatch } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -46,12 +52,14 @@ import { createSlackWebhookTestClient } from "./slack/webhook-client";
 export type Engine = "main" | "core";
 
 const ADMIN_EMAIL = "admin@example.com";
+const FIXTURE_VIEWER_HEADER = "x-fixture-viewer";
 
 /** The engines that each parity test runs on. */
 export const ENGINES: Engine[] = ["main", "core"];
 
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
+const WEB_VIEWER_EMAIL = "alice@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
 // Marks the fixture's own call that brings a retried message back.
@@ -107,6 +115,7 @@ export async function createEngineFixture({
     background.add(tracked);
     void tracked.finally(() => background.delete(tracked));
   };
+  let appWorkQueue: ConversationWorkQueue | undefined;
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
@@ -125,7 +134,8 @@ export async function createEngineFixture({
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
-    conversationWorkQueue: (consume) => workQueue.connect(consume),
+    conversationWorkQueue: (consume) =>
+      (appWorkQueue = workQueue.connect(consume)),
     pluginTaskQueue: (consume) => ({
       send: async (message) => track(consume(message)),
     }),
@@ -448,15 +458,50 @@ export async function createEngineFixture({
   };
 
   // The dashboard package mounts this API and signs people in, and junior's
-  // tests can't import it. The Admin's requests skip only that sign-in.
-  const adminApi = new Hono<{ Variables: JuniorApiVariables }>();
-  adminApi.use("*", async (context, next) => {
-    const admin = await resolveViewerUser(deployed.context, ADMIN_EMAIL);
-    if (!admin) throw new Error("Expected the Admin viewer");
-    context.set("viewer", admin);
+  // tests can't import it. Its sign-in is the one part the fixture skips: each
+  // request names its viewer's email in a header that only this mount reads.
+  const dashboardApi = new Hono<{ Variables: JuniorApiVariables }>();
+  dashboardApi.use("*", async (context, next) => {
+    const email = context.req.header(FIXTURE_VIEWER_HEADER) ?? "";
+    const viewer = await resolveViewerUser(deployed.context, email);
+    if (!viewer) throw new Error(`Expected a viewer for ${email}`);
+    context.set("viewer", viewer);
     await next();
   });
-  adminApi.route("/", createJuniorApi({ app: deployed.context }));
+  dashboardApi.route(
+    "/",
+    createJuniorApi({
+      app: deployed.context,
+      conversationWorkQueue: appWorkQueue,
+      waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    }),
+  );
+  const dashboardRequest = async (
+    viewerEmail: string,
+    url: string | URL,
+    init?: RequestInit,
+  ) => {
+    const headers = new Headers(init?.headers);
+    headers.set(FIXTURE_VIEWER_HEADER, viewerEmail);
+    const response = await dashboardApi.request(
+      new URL(url, "http://fixture.localhost"),
+      { ...init, headers },
+    );
+    if (!response.ok) {
+      throw new Error(
+        `${url} returned ${response.status}: ${await response.text()}`,
+      );
+    }
+    return response;
+  };
+  const webRequest = async (path: string, init: RequestInit) =>
+    await dashboardRequest(WEB_VIEWER_EMAIL, path, init);
+  const postJson = async (path: string, body: unknown) =>
+    await webRequest(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
   let adminSignedIn = false;
   const adminRequest = async (url: string | URL, init?: RequestInit) => {
     if (!adminSignedIn) {
@@ -469,16 +514,7 @@ export async function createEngineFixture({
       );
       adminSignedIn = true;
     }
-    const response = await adminApi.request(
-      new URL(url, "http://fixture.localhost"),
-      init,
-    );
-    if (!response.ok) {
-      throw new Error(
-        `${url} returned ${response.status}: ${await response.text()}`,
-      );
-    }
-    return response;
+    return await dashboardRequest(ADMIN_EMAIL, url, init);
   };
   const serviceAccountPath = (provider: string) =>
     `/api/service-accounts/${encodeURIComponent(provider)}`;
@@ -493,6 +529,21 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /**
+     * The person opens an authorization link and approves, so the provider
+     * sends them to the app's OAuth callback route.
+     */
+    approve: async (link: string) => {
+      const approval = await fetch(link, { redirect: "manual" });
+      const location = approval.headers.get("location");
+      if (!location) {
+        throw new Error(`The authorization link returned ${approval.status}`);
+      }
+      const response = await deployed.app.request(location);
+      if (!response.ok) {
+        throw new Error(`The OAuth callback returned ${response.status}`);
+      }
+    },
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
@@ -564,6 +615,56 @@ export async function createEngineFixture({
         type: "message",
         channel_type: "im",
       }),
+    /**
+     * The web viewer sends a dashboard message. Each file is uploaded first,
+     * as the dashboard does. Without `conversationId`, the message starts a
+     * Conversation. Returns the Conversation id.
+     */
+    webMessage: async (args: {
+      text: string;
+      conversationId?: string;
+      files?: Array<{
+        filename: string;
+        contentType: string;
+        body: string | Uint8Array;
+      }>;
+    }): Promise<string> => {
+      const idempotencyKey = randomUUID();
+      const uploadIds: string[] = [];
+      for (const file of args.files ?? []) {
+        const bytes = Buffer.from(file.body);
+        const upload = attachmentUploadSchema.parse(
+          await (
+            await postJson("/api/conversations/attachment-uploads", {
+              bytes: bytes.byteLength,
+              contentType: file.contentType,
+              conversationId: args.conversationId,
+              filename: file.filename,
+              idempotencyKey,
+            })
+          ).json(),
+        );
+        await webRequest(upload.target.url, {
+          method: "PUT",
+          headers: upload.target.headers,
+          body: bytes,
+        });
+        uploadIds.push(upload.uploadId);
+      }
+      const body = {
+        idempotencyKey,
+        message: args.text,
+        uploadIds,
+      };
+      const response = args.conversationId
+        ? await postJson(
+            `/api/conversations/${encodeURIComponent(args.conversationId)}/messages`,
+            body,
+          )
+        : await postJson("/api/conversations", body);
+      return acceptedConversationMessageSchema.parse(await response.json())
+        .conversationId;
+    },
     /** Slack sends any other event, such as `reaction_added`. */
     slackEvent: async (event: Record<string, unknown>) =>
       await postSlackEvent(event),
