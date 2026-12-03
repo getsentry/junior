@@ -270,7 +270,7 @@ describe("conversation list sidebar annotations", () => {
     }
   });
 
-  test("shows each row's objects from Junior's records of them, with its child agents' objects, and reads no provider or cache", async () => {
+  test("shows each row's objects from Junior's records of them, with its child agents' objects, even without their cache entries, and reads no provider", async () => {
     stubGitHubApp();
     const rootId = "slack:C123:live-chips";
     const childId = "agent:live-chips-child";
@@ -384,7 +384,8 @@ describe("conversation list sidebar annotations", () => {
           updated_at: T0,
         },
       });
-      // The cache entries that the webhooks also write do not show.
+      // The state shows without the cache entries that the webhooks also
+      // write.
       const cache = createPluginCache(appContext, "github");
       await cache.delete("pulls:getsentry/junior#36");
       await cache.delete("issues:getsentry/junior#37");

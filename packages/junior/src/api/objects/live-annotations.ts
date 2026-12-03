@@ -1,9 +1,9 @@
 /**
- * Annotations as people see them: each object reads its title and state
- * live, with the same resolver as the Inbox. An Annotation stores only its
- * object's subject, title, and link, so a card that cannot read the object
- * shows only the label that the plugin makes from the link. A page load
- * reads a plugin object's state from its core record (`annotation-records`).
+ * Annotations as people see them, read with the same resolver as the
+ * Inbox. An Annotation stores only its object's subject, title, and link.
+ * A page load reads a plugin object's state and title from its core record
+ * (`annotation-records`), and only extra facts, such as checks, from the
+ * plugin cache.
  */
 import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
@@ -58,23 +58,51 @@ export function annotationLabel(
   );
 }
 
+// Only a core record or the Annotation sets a page load's state and title.
+function recordedCard(
+  card: Omit<
+    NonNullable<ObjectCardView["object"]>,
+    "key" | "plugin" | "subject"
+  >,
+  annotation: ConversationAnnotation,
+  record: AnnotationRecordState | undefined,
+) {
+  const { status: _status, ...rest } = card;
+  const title =
+    record?.title ??
+    (annotation.kind === "object" ? annotation.title : card.title);
+  // Split title facts that a newer title replaced are stale.
+  const facts =
+    rest.facts?.type === "code_change" && title !== card.title
+      ? (({ titleParts: _titleParts, ...facts }) => facts)(rest.facts)
+      : rest.facts;
+  return {
+    ...rest,
+    ...(facts ? { facts } : undefined),
+    ...(record ? { status: record.status } : undefined),
+    title,
+    ...(record?.url ? { url: record.url } : undefined),
+  };
+}
+
 function liveAnnotation(
   app: Pick<AppContext, "config" | "plugins">,
   annotation: ConversationAnnotation,
   view: ObjectCardView | undefined,
   fallback: AnnotationFallback,
+  recorded: boolean,
   record?: AnnotationRecordState,
 ): LiveAnnotation {
   const { createdAt, key, objectType, plugin, updatedAt } = annotation;
   if (view?.object) {
-    // The Annotation keeps its own identity. A renamed repository gives
-    // the card a new key, but Message refs name the Annotation's key.
+    // Message refs name the Annotation's key, even after a repository rename.
     const {
       plugin: _plugin,
       key: _key,
       subject: _subject,
-      ...card
+      ...cached
     } = view.object;
+    const card = recorded ? recordedCard(cached, annotation, record) : cached;
     return {
       ...card,
       key,
@@ -119,8 +147,8 @@ function liveAnnotation(
  * Return the Annotations with the live card of each object for one viewer,
  * in the same order. Reads every Annotation in one call, so pass a whole
  * page at once. A page load passes `cacheOnly`, so it makes no provider
- * call and reads no cache: a plugin object shows the state of its core
- * record, else the Annotation's title and link.
+ * call. A plugin object then shows the state and title of its core record,
+ * else the Annotation's title, with the facts that the cache holds.
  */
 export async function readLiveAnnotations(
   app: ObjectLinkApp,
@@ -129,7 +157,7 @@ export async function readLiveAnnotations(
   fallback: AnnotationFallback = "label",
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<LiveAnnotation[]> {
-  // Core objects read their cards from Junior's own tables.
+  // Core objects read their whole cards from Junior's own tables.
   const recorded = (annotation: ConversationAnnotation) =>
     Boolean(mode.cacheOnly) && annotation.plugin !== CORE_ANNOTATION_PLUGIN;
   const [views, records] = await Promise.all([
@@ -138,7 +166,7 @@ export async function readLiveAnnotations(
       viewer,
       annotations.map((annotation) => {
         // A link saved before links had a type names no link type to read.
-        if (!annotation.objectType || recorded(annotation)) return {};
+        if (!annotation.objectType) return {};
         const subject = annotationSubject(annotation.plugin, annotation);
         return {
           owner: {
@@ -159,6 +187,7 @@ export async function readLiveAnnotations(
       annotation,
       views[index],
       fallback,
+      recorded(annotation),
       records.get(annotation),
     ),
   );
