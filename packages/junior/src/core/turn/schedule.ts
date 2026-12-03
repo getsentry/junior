@@ -299,8 +299,8 @@ export async function endFailedTurn(
   }: {
     discarded?: AgentTurnUsage;
     /**
-     * Non-empty only when the Turn fails after prompt assembly but before
-     * the save, such as on the context-limit `TurnFailedError`.
+     * Non-empty only when the Turn fails after prompt assembly, such as on
+     * the context-limit `TurnFailedError`. Saved entries are not added again.
      */
     prompt: PromptMessage[];
   },
