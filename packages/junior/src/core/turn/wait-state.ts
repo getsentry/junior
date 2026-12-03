@@ -3,6 +3,7 @@
 // reasons only for equality.
 import { and, eq, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
+import { dropUnreadInputs } from "@/core/turn/inbox";
 import {
   endTurns,
   SUPERSEDED_END,
@@ -44,14 +45,15 @@ function waitsOnAny(reasons: string[]): SQL {
 
 /**
  * The newest Turn to wait on a reason wins: ends each older Turn of the
- * Conversation that waits on one of its reasons, and returns their ids.
+ * Conversation that waits on one of its reasons, drops their unread inputs,
+ * and returns their ids.
  */
 export async function cancelOlderWaits(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string },
   wait: TurnWait,
 ): Promise<string[]> {
-  return endTurns(
+  const ended = await endTurns(
     { executor },
     and(
       eq(juniorTurns.conversationId, turn.conversationId),
@@ -65,6 +67,8 @@ export async function cancelOlderWaits(
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
   );
+  await dropUnreadInputs({ executor }, ended);
+  return ended;
 }
 
 /**
@@ -134,13 +138,14 @@ export function waitExpired(conversationId?: string): SQL {
 
 /**
  * Ends the expired waits of a Conversation as `cancelled` with
- * `wait_expired`, and returns their ids. Call it under the Conversation lock.
+ * `wait_expired`, drops their unread inputs, and returns their ids. Call it
+ * under the Conversation lock.
  */
 export async function endExpiredWaits(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
 ): Promise<string[]> {
-  return endTurns(
+  const ended = await endTurns(
     { executor },
     waitExpired(conversationId),
     { state: "cancelled", endReason: "wait_expired" },
@@ -150,4 +155,6 @@ export async function endExpiredWaits(
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
   );
+  await dropUnreadInputs({ executor }, ended);
+  return ended;
 }
