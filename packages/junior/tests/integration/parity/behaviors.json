@@ -4062,7 +4062,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Core sends one final reply per Turn by design, so it bounds cards only by that reply's event. Two replies in one core Turn would both carry the Turn's cards; main gives them to the first."
   },
   {
     "id": "delivery:slack-reply-ordered-per-conversation",
@@ -11905,8 +11905,7 @@
       "packages/junior/src/chat/plugins/hooks/runner.ts:afterMcpTool"
     ],
     "entryPoints": ["callMcpTool"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap"
+    "mainCases": []
   },
   {
     "id": "tools-guardian:after-tool-execute-nudge",

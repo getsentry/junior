@@ -228,5 +228,34 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
         replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
       ).toEqual([[ticketRef]]);
     });
+
+    it("keeps the MCP result when the hook fails", async () => {
+      serveTicketsMcp();
+      mockGuardianModel(["allow"]);
+      const failingPlugin = defineJuniorPlugin({
+        ...mcpTicketsPlugin,
+        hooks: {
+          afterMcpTool: () => {
+            throw new Error("annotation store down");
+          },
+        },
+      });
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [failingPlugin],
+      });
+      fixture.model.reply(
+        call("searchMcpTools", { provider: "tickets", intent: "file it" }),
+        call("callMcpTool", { tool_name: "mcp__tickets__file", arguments: {} }),
+        DONE,
+      );
+      await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE]);
+      expect(JSON.stringify(fixture.model.agentPrompts()[2])).toContain(
+        "filed TICKET-1",
+      );
+    });
   });
 });
