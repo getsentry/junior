@@ -185,7 +185,7 @@
     "packages/junior/src/api/conversations/display-markdown.ts": 2,
     "packages/junior/src/api/conversations/outcome-buckets.ts": 1,
     "packages/junior/src/api/conversations/outline.ts": 2,
-    "packages/junior/src/api/conversations/person-spend-days.ts": 2,
+    "packages/junior/src/api/conversations/person-spend-days.ts": 1,
     "packages/junior/src/api/conversations/pin.ts": 2,
     "packages/junior/src/api/conversations/priority.ts": 1,
     "packages/junior/src/api/conversations/routes.ts": 1,
