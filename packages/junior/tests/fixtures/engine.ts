@@ -44,6 +44,7 @@ import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
+import { deliverPluginTask } from "./plugin-task-delivery";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
 import {
@@ -142,7 +143,7 @@ export async function createEngineFixture({
     conversationWorkQueue: (consume) =>
       (appWorkQueue = workQueue.connect(consume)),
     pluginTaskQueue: (consume) => ({
-      send: async (message) => track(consume(message)),
+      send: async (message) => track(deliverPluginTask(() => consume(message))),
     }),
     backgroundCompactionQueue: (consume) => ({
       send: async (message) => track(consume(message)),
