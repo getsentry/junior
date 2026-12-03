@@ -1,6 +1,6 @@
 // The tools of each step of a core Turn: main's tools from main's registry,
-// less those that core cannot run yet, and the catalog tools (`searchTools`,
-// `executeTool`). The Turn's requester gives the credentials,
+// and the catalog tools (`searchTools`, `executeTool`). The Turn's
+// requester gives the credentials,
 // and the sandbox starts on the first call that needs it. Plugin hooks run
 // around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
@@ -250,10 +250,6 @@ const SANDBOX_TOOL_NAMES = new Set([
   "editFile",
 ]);
 
-// Main's tools that core Turns cannot run yet, so they are not listed:
-// `reportProgress`, whose status main's agent loop shows and core does not.
-const NOT_ON_CORE = new Set(["reportProgress"]);
-
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
   deps: TurnContextDeps,
@@ -352,7 +348,7 @@ async function turnTools(
       });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
-  const registry = createTools(
+  const tools = createTools(
     skills.loadable,
     {
       // Main reads the loaded skill's metadata, which has its invocation
@@ -371,10 +367,6 @@ async function turnTools(
         handleAuthSignal: async (details) => throwSandboxAuthRequired(details),
       }),
     },
-  );
-  // Main's tools in main's order, less those that core cannot run yet.
-  const tools = Object.fromEntries(
-    Object.entries(registry).filter(([name]) => !NOT_ON_CORE.has(name)),
   );
   const plan = planStepTools(deps.app, turn, tools, activeMcpCatalogs);
   if (
