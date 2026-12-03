@@ -3,6 +3,7 @@
 // transaction, and the caller wakes the target after the commit.
 import type { AppContext } from "@/app/context-types";
 import { readChildConversationSender } from "@/chat/child-agents/child-input";
+import { getChildAgentLockName } from "@/chat/child-agents/ids";
 import { starterUpdateInput } from "@/chat/child-agents/result";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
 import { writeCoreAgentInput } from "@/turn-steps/ingress";
@@ -39,18 +40,28 @@ export async function deliverToConversation(
   if (!sender) {
     return { state: "skipped" };
   }
-  const message = await starterUpdateInput(app, {
-    actor: update.actor,
-    messageKey: row.turnId,
-    sender,
-    turnId: row.turnId,
-    stillWorks: update.stillWorks,
-    update: { status: update.status, text: update.text },
-  });
+  // The parent's child agent lock orders sibling updates, so each one's
+  // `waiting_on` sees the updates written before it.
+  const message = await app.sql.withLock(
+    getChildAgentLockName(sender.parentConversationId),
+    async () => {
+      const input = await starterUpdateInput(app, {
+        actor: update.actor,
+        messageKey: row.turnId,
+        sender,
+        turnId: row.turnId,
+        stillWorks: update.stillWorks,
+        update: { status: update.status, text: update.text },
+      });
+      if (input) {
+        await writeCoreAgentInput(app, input, { childActor: update.actor });
+      }
+      return input;
+    },
+  );
   if (!message) {
     return { state: "skipped" };
   }
-  await writeCoreAgentInput(app, message, { childActor: update.actor });
   return {
     state: "sent",
     wake: {

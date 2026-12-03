@@ -177,6 +177,35 @@ export function hasOpenWorkSql(conversationId: AnyColumn): SQL<boolean> {
 }
 
 /**
+ * Finds the idempotency keys of a Conversation's inputs whose work has not
+ * ended: each one that waits for a Turn and did not drop, and each one of a
+ * Turn that is queued, running or waiting.
+ */
+export async function findOpenInputKeys(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .db()
+    .select({ idempotencyKey: juniorTurnInbox.idempotencyKey })
+    .from(juniorTurnInbox)
+    .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        or(
+          and(
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+          ),
+          inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+        ),
+      ),
+    );
+  return rows.map((row) => row.idempotencyKey);
+}
+
+/**
  * Finds Conversations with an input that waited `staleMs` with no Turn,
  * while no Turn is open to place it when the Turn ends and none ended
  * in the last `staleMs`, whose wake can still be on its way. A wake for such
@@ -313,7 +342,10 @@ export async function findTurnActor(
 }
 
 /** An input of a Turn, whether the history has read it or not. */
-export type TurnInputRecord = Pick<TurnInput, "payload" | "source"> & {
+export type TurnInputRecord = Pick<
+  TurnInput,
+  "idempotencyKey" | "payload" | "source"
+> & {
   inputId: string;
 };
 
@@ -325,6 +357,7 @@ export async function findTurnInputs(
   return executor
     .db()
     .select({
+      idempotencyKey: juniorTurnInbox.idempotencyKey,
       inputId: juniorTurnInbox.id,
       payload: juniorTurnInbox.payload,
       source: juniorTurnInbox.source,

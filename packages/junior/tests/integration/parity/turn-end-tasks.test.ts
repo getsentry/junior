@@ -1,5 +1,5 @@
-// The work after a Turn ends, on each engine: the plugin session tasks and
-// the Conversation's metadata.
+// The work after a Turn ends, on each engine: the Conversation's title, the
+// plugin session tasks and the Conversation's metadata.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
@@ -39,6 +39,29 @@ describe.each(ENGINES)(
         });
         const metadata = await fixture.conversationMetadata(conversationId);
         expect(metadata?.summary).toBeTruthy();
+      });
+    });
+
+    describe("delivery:conversation-title", () => {
+      it("titles a Conversation once, after its first Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("The deploy finished.", "The canary is green.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+        const conversationId = fixture.conversationId(THREAD_TS);
+        const first = await fixture.conversationMetadata(conversationId);
+
+        await fixture.threadMessage({
+          text: "and the canary?",
+          ts: "1712345.000901",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(first?.title).toBeTruthy();
+        expect(
+          (await fixture.conversationMetadata(conversationId))?.title,
+        ).toBe(first?.title);
       });
     });
   },

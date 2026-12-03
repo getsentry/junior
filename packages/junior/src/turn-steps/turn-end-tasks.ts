@@ -1,10 +1,17 @@
-// Main's work after a Turn, for a core Turn: its session tasks, such as
-// memory capture, its event search, and its Conversation metadata. Its own
+// Main's work after a Turn, for a core Turn: its Conversation title, its
+// session tasks, such as memory capture, its event search, and its
+// Conversation metadata. Its own
 // consumer group of the Turn-ended messages runs it, so its wait for the
 // Turn's end event does not hold up the other steps after a Turn.
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import type { QueueConsumer } from "@/chat/queue/provider";
+import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import {
+  scheduleConversationTitle,
+  settleConversationTitleWork,
+} from "@/chat/services/conversation-title";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { runTurnEndTasks } from "@/chat/task-execution/turn-end-tasks";
 import type { EngineContext } from "@/core/engine-context";
 import { readTurnEndedMessages } from "@/core/turn/ended";
@@ -52,6 +59,9 @@ async function runCoreTurnEndTasks(
   if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
+  // Main starts the title once a Turn's messages are stored, before its
+  // session tasks run, so a reply notice can show it.
+  await writeConversationTitle(app, turn.conversationId);
   const source = await findTurnRequesterSource(ctx, turn);
   const { behavior } = await readTurnConversation(ctx, turn, { source });
   await runTurnEndTasks({
@@ -62,4 +72,16 @@ async function runCoreTurnEndTasks(
     ...(send ? { send } : undefined),
     turnId: turn.turnId,
   });
+}
+
+// Main's title writer reads the stored messages, and writes a title only
+// once per Conversation.
+async function writeConversationTitle(
+  app: AppContext,
+  conversationId: string,
+): Promise<void> {
+  const conversation = coerceThreadConversationState(undefined);
+  await hydrateConversationMessages(app, { conversation, conversationId });
+  scheduleConversationTitle(app, { conversation, conversationId });
+  await settleConversationTitleWork(app, conversationId);
 }
