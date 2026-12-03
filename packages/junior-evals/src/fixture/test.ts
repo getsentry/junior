@@ -20,6 +20,7 @@ import type { AppContext } from "@/app/context";
 import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { runEvalWork } from "../eval-work";
 import { createFixtureAgent, type FixtureAgent } from "./agent";
+import { evalTurnEngine } from "./engine";
 import type { RunAgent } from "./call";
 
 export type { AppContext } from "@/app/context";
@@ -77,7 +78,11 @@ export const test = baseTest.extend<AgentFixtures>({
         ? ((await import(agentOptionsModule)) as { default: JuniorAppOptions })
             .default
         : {};
-      created = await createFixtureAgent({ ...defaults, ...options }, { task });
+      created = await createFixtureAgent(
+        { ...defaults, ...options },
+        { task },
+        evalTurnEngine(),
+      );
       const agent = created;
       return {
         run: (input, callOptions) =>
