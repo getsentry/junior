@@ -133,7 +133,7 @@ async function refreshCards(
  * an answer or action on a plugin item, starts no Turn, so the thread gets
  * the same recorded Message as the other linked Conversations, from
  * `actOnInboxItem`. An expected failure goes to the person as an ephemeral
- * message, except on a closed item: its refreshed card shows that.
+ * message, except a conflict on a closed item: its refreshed card shows that.
  */
 async function act(
   app: Pick<
@@ -206,7 +206,13 @@ async function act(
       actor.user,
       args.itemId,
     );
-    if (!refreshed || refreshed.status === "open") {
+    // A step that fails after the close, such as an Automation alert's
+    // Run again, is not a conflict, so it still gets a note.
+    if (
+      error.code !== "conflict" ||
+      !refreshed ||
+      refreshed.status === "open"
+    ) {
       await tellPerson(app, target, actor.slackUserId, error.message);
     }
     return;
