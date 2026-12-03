@@ -619,7 +619,7 @@ export async function createFixtureAgent(
         }
       };
       gateway.setProgressHook(failCallOnError(report));
-      // Main requeues a paused turn, and core sends a wake for it.
+      // Main requeues a paused turn, and core yields its wake.
       const reportPause = async (conversationId: string) => {
         if (
           typeof target === "function" ||
@@ -644,7 +644,7 @@ export async function createFixtureAgent(
         }
       };
       queue.setRequeueHook(reportPause);
-      coreQueue?.setWakeHook(failCallOnError(reportPause));
+      coreQueue?.setYieldHook(failCallOnError(reportPause));
       slack.setReplyHook(
         failCallOnError(async (post) => {
           await onProgress({ type: "reply", text: post.text }, progressActions);
@@ -678,7 +678,7 @@ export async function createFixtureAgent(
     } finally {
       gateway.setProgressHook(undefined);
       queue.setRequeueHook(undefined);
-      coreQueue?.setWakeHook(undefined);
+      coreQueue?.setYieldHook(undefined);
       slack.setReplyHook(undefined);
     }
     const record = typeof target === "function" ? target() : target;

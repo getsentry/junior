@@ -42,16 +42,21 @@ export async function startEvalCoreQueue(
   const delays = watchCoreQueueDelays(turnQueue);
   const wakeUrl = new URL(`/api/v3/topic/${TURN_WAKE_TOPIC}`, turnQueue.url);
   const wokenConversationIds: string[] = [];
-  let wakeHook: ((conversationId: string) => Promise<void>) | undefined;
+  let yieldHook: ((conversationId: string) => Promise<void>) | undefined;
   const noteWake = ({ request }: { request: Request }) => {
     if (request.method !== "POST" || request.url !== wakeUrl.href) return;
+    // A Turn that runs out of time in a wake sends the next wake with the key
+    // `yield:<turnId>:<leaseEpoch>` (core/turn/advance.ts). An ended Turn's
+    // key ends in `:ended`, and other wakes start or steer work.
+    const key = request.headers.get("vqs-idempotency-key") ?? "";
+    const yielded = key.startsWith("yield:") && !key.endsWith(":ended");
     args.track(
       request
         .clone()
         .json()
         .then(async (body: { conversationId: string }) => {
           wokenConversationIds.push(body.conversationId);
-          await wakeHook?.(body.conversationId);
+          if (yielded) await yieldHook?.(body.conversationId);
         }),
     );
   };
@@ -73,9 +78,9 @@ export async function startEvalCoreQueue(
       held?.open();
       held = undefined;
     },
-    /** Call `hook` with the Conversation of each wake that the app sends. */
-    setWakeHook: (hook: typeof wakeHook) => {
-      wakeHook = hook;
+    /** Call `hook` with the Conversation of each Turn that yields its wake. */
+    setYieldHook: (hook: typeof yieldHook) => {
+      yieldHook = hook;
     },
     /** The Conversations that core woke, in order. */
     wokenConversationIds: () => wokenConversationIds,
