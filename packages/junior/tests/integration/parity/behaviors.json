@@ -6595,7 +6595,8 @@
         "name": "when a dashboard message in a Slack Conversation needs authorization, resume as the dashboard person",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "The parity test checks on both engines that the stored message's author has the viewer's email and user name, and that the prompt's actor block has the same user id. Lowercasing and the Slack-root Identity link stay main-only."
   },
   {
     "id": "intake:web-attachment-only-message",
@@ -6643,7 +6644,8 @@
         "name": "when a dashboard turn needs authorization, show a connect prompt and resume after it",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "The parity test checks on both engines that POST /api/conversations creates a private root with its title, a public one by default, and runs the first message as one Turn. A Space start stays main-only."
   },
   {
     "id": "intake:web-empty-message-refused",
@@ -6656,7 +6658,7 @@
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
     "mainCases": [],
-    "note": "The throw comes from appendAndEnqueueWebMessage before the switch, and create.ts maps it to 500 'Unable to append message.', not 400. Inference: the schema has no min length."
+    "note": "Whitespace fails the body schema's refine (src/api/schema/conversation-create.ts), so the API answers 400 \"Invalid request body.\" before any store, on both engines. The parity test checks that no Conversation and no model request follow."
   },
   {
     "id": "intake:web-idempotency",
@@ -6687,7 +6689,8 @@
         "name": "starts a Conversation, queues its Turn, and dedupes a retry",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "The parity test checks on both engines that a retry with the same idempotency key returns the same Conversation and message ids with status duplicate, and stores and runs the message once."
   },
   {
     "id": "intake:web-message-id-matches-transcript",
@@ -6711,8 +6714,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "On core the visible message id is inbox:<inputId>, not webMessageId. readConversationMessageEventSeq(messageId) on a retry, and matching pending messages to transcript rows, then find nothing. Pending messages read main's mailbox (api/conversations/pending-messages.ts:253). Inference from the code."
+    "coreFlag": "known-core-gap",
+    "note": "Proved by the parity test: on core the transcript's person message id is inbox:<input id> (src/turn-steps/compat__message-id.ts:9-11, compat__personMessageId), not the API's api-msg id, so a client cannot match its accepted message to the transcript."
   },
   {
     "id": "intake:web-message-participants-only",
@@ -6761,7 +6764,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The composer's queue, steer, and stop controls belong to turn-lifecycle (handoff).",
+    "note": "The parity test checks on both engines that a dashboard message to a running Conversation joins its Turn at the next step. The composer's queue, steer, and stop controls belong to turn-lifecycle (handoff).",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
   },
   {
