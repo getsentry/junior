@@ -136,7 +136,7 @@ async function conversationRows(
     /** Read only the roots of this Space, in place of membership. */
     space?: { id: string; viewerUserId?: string };
     status: "active" | "archived" | "all";
-    /** Read only the roots whose roll-up asks for a person. */
+    /** Read only the recent roots whose roll-up asks for a person. */
     needsPerson?: boolean;
   },
 ) {
@@ -159,7 +159,12 @@ async function conversationRows(
       ? inArray(juniorConversations.conversationId, conversationIds)
       : undefined,
     needsPerson
-      ? rollUpNeedsPerson(db, juniorConversations.conversationId)
+      ? and(
+          rollUpNeedsPerson(db, juniorConversations.conversationId),
+          // A row idle for a week no longer joins the first page, which
+          // bounds this read to recent activity.
+          sql<boolean>`${juniorConversations.lastActivityAt} > now() - interval '7 days'`,
+        )
       : undefined,
     pinnedForUserId
       ? pinnedForUserId.pinned

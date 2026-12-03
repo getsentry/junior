@@ -114,6 +114,16 @@ describe("conversation list API response budget", () => {
       status: "needs_input",
     });
     await setConversationStatus(db, waitingIds.slice(1), { status: "failed" });
+    // A waiting row idle for over a week stays on its activity page.
+    const staleId = await recordSlackRoot(
+      fixture.conversationStore,
+      "1700000000.09999",
+    );
+    await setConversationStatus(db, [staleId], { status: "needs_input" });
+    await db
+      .update(juniorConversations)
+      .set({ lastActivityAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) })
+      .where(eq(juniorConversations.conversationId, staleId));
     for (let index = 0; index < 50; index += 1) {
       await recordSlackRoot(
         fixture.conversationStore,
@@ -163,6 +173,9 @@ describe("conversation list API response budget", () => {
     const feed = conversationFeedSchema.parse(await response.json());
     expect(feed.conversations.map((row) => row.conversationId)).toEqual(
       expect.arrayContaining([...pinnedIds, ...waitingIds]),
+    );
+    expect(feed.conversations.map((row) => row.conversationId)).not.toContain(
+      staleId,
     );
     expect(feed.nextCursor).toBeDefined();
     expect(feed.conversations[0]?.activityPreview?.text).toHaveLength(
