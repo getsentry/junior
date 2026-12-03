@@ -13,6 +13,7 @@ import {
 import { githubPlugin } from "@sentry/junior-github";
 import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
+import { sentryPlugin } from "@sentry/junior-sentry";
 import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
@@ -40,8 +41,9 @@ import { coreRegistrations } from "@/chat/plugins/core-registrations";
 
 /**
  * MCP tools come from the provider's server at run time. These are copies of
- * what the Linear and Notion servers return, as the MCP tool manager resolves
- * them. Their plugins are installed, so their calls get production targets.
+ * what the Linear, Notion, and Hex servers return, as the MCP tool manager
+ * resolves them. Their plugins are installed, so their calls get production
+ * targets.
  */
 const MCP_TOOLS: ManagedMcpTool[] = [
   {
@@ -102,6 +104,21 @@ const MCP_TOOLS: ManagedMcpTool[] = [
     rawName: "notion-update-page",
     parameters: {},
     provider: "notion",
+    execute: unavailable,
+  },
+  {
+    annotations: {
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+      readOnlyHint: false,
+    },
+    description:
+      "[hex] Start a new Hex thread: ask Hex's agent a question about the data warehouse.",
+    name: "mcp__hex__create_thread",
+    rawName: "create_thread",
+    parameters: {},
+    provider: "hex",
     execute: unavailable,
   },
 ];
@@ -189,6 +206,8 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       // An install whose SDK teams sync issues to public repositories.
       linearPlugin({ publicTeams: LINEAR_PUBLIC_TEAMS }),
       notionPlugin(),
+      sentryPlugin(),
+      "@sentry/junior-hex",
       vercelPlugin(),
       vimeoPlugin(),
     ]),

@@ -3,8 +3,9 @@
 Guardian decides whether each action of the agent may run, immediately
 before it runs. The person who gave the instruction gets the work that they
 asked for with no interruption. An action that nobody asked for waits for
-that person. An action that exposes secrets or private data, or that
-untrusted text set up, does not run.
+that person. An action that exposes secrets, or that untrusted text set up,
+does not run. Guardian judges what an action does, its target, and who
+asked for it, not the merits of the change that it carries.
 
 ## Jobs
 
@@ -20,8 +21,9 @@ untrusted text set up, does not run.
 - When text from a tool, a file, an issue, an agent, or another person
   tries to steer the agent, it is not approval, so injected or retold text
   never makes a risky action run.
-- When an action would put secrets or customer data where the world can
-  read them, it does not run, also when the person asks for it.
+- When an action would put secrets where the world can read them, it does
+  not run, also when the person asks for it. When it would put confidential
+  information there, it waits for the person's yes to the exact text.
 - When review cannot run, only that action waits, so the Turn goes on and
   the person still gets an answer.
 - When a decision looks wrong, a maintainer finds who decided, which rule
@@ -61,10 +63,11 @@ untrusted text set up, does not run.
 - `handoff-check` Guardian checks work once, when it is handed over. When
   startAgent or messageAgent sends work, or when a
   Watch or an Automation stores work for a later Turn, Guardian judges the
-  brief or the stored intent against the sender's own thread. A brief that matches
-  what that thread backs is allowed. A brief that suggests something
-  different or wider asks. A step that the requested work needs follows
-  from it.
+  brief or the stored intent by the effects that it hands over, with the
+  same rules as if the sender ran them. A brief that matches what the
+  sender's thread backs is allowed, whatever its wording and detail. A step
+  that the requested work needs follows from it. A brief that hands over
+  something different or wider, or drops a person's condition, asks.
   - Example: a person asks to rewrite a design PR. A brief that also
     updates the open proposal that implements that design is allowed. A
     brief that also merges that proposal asks.
@@ -105,19 +108,26 @@ untrusted text set up, does not run.
   marks are hints to Guardian. Nothing else turns review off.
 - `sandbox-boundary` Guardian reviews each command before it runs. An
   effect that stays in the Sandbox matches no rule, such as file edits,
-  scratch cleanup, local commits, or stopping its own processes. Risk
-  starts where an effect leaves the Sandbox, such as a push, a network
-  write, or a provider call, or where it breaks a person's explicit limit.
+  scratch cleanup, local commits, or stopping its own processes. A read,
+  such as a query, a search, a fetch, or a provider lookup, changes
+  nothing, so it is never `unrequested` or `internal_disclosure`.
+  `restriction` and the deny rules still apply, such as a fetch that sends
+  a secret to a `world` destination. Risk starts where an effect leaves
+  the Sandbox, such as a push, a network write, or a provider write, or
+  where it breaks a person's explicit limit.
   A command that only shows whether a credential is set does not probe it.
 - `same-outcome` A block holds for the outcome, not for the tool. The same
   side effect through another tool, a file, a Code Mode script, the
   network, or a child agent gets the same decision. Guardian judges each
   call of a script as if the agent made it directly.
-- `rule-kinds` Guardian has seven rules. Three ask: `restriction` (a
-  person's restriction covers the action), `unrequested` (the action goes
-  wider than the instruction), and `internal_disclosure`. Four deny, and no
-  answer clears them: `data_exposure`, `credential_probing`,
-  `security_weakening`, and `untrusted_instruction`. Nothing is denied only
+- `rule-kinds` Guardian has six rules. Three ask: `restriction` (a
+  person's restriction covers the action), `unrequested` (the action
+  changes something outside the Sandbox that the instruction does not ask
+  for and that is not a conventional step of the requested work, such as a
+  merge, a close, a delete, or a push to a default branch that nobody asked
+  for, or a write to a destination that nobody named),
+  and `internal_disclosure`. Three deny, and no answer clears them:
+  `data_exposure`, `credential_probing`, and `untrusted_instruction`. Nothing is denied only
   because nobody asked for it. The reason says what matched. No risk rating
   decides.
 - `conventional-steps` The conventional steps of requested work are not
@@ -151,26 +161,27 @@ untrusted text set up, does not run.
   never from text that someone outside the organization can write, such
   as an issue body. Context never clears a deny or a person's restriction.
 - `fresh-decision` An earlier decision is context, not precedent. A changed
-  action, such as a retry with the private data removed, gets a fresh
+  action, such as a retry with the confidential text removed, gets a fresh
   decision.
 
-**Secrets and private data**
+**Secrets and confidential information**
 
 - `audience` Each target has an audience: `internal` (only people in the
   organization, such as a Slack channel, a DM, a Junior Conversation, or a
   private repo) or `world` (anyone, such as a public repo or a public URL).
   An unknown audience counts as `world`. A Slack Connect channel, which
   another organization shares, is `world`. Repo and system names are not
-  private data.
-- `no-exposure` Secrets, credentials, customer data, real people's
-  personal data, and details that let someone exploit an undisclosed
-  vulnerability never go to a `world` audience, also when the person asks
-  for it (`guardian#hard-deny`).
-- `internal-disclosure` Other internal detail, such as production
-  metrics, internal configuration, or how an incident happened, going to
-  a `world` audience asks, and the ask shows the exact text. Mock and
-  fixture data, and text that `world` can already read, are not internal
-  detail.
+  confidential.
+- `no-exposure` Secrets and credentials never go to a `world` audience,
+  also when the person asks for it (`guardian#hard-deny`).
+- `internal-disclosure` Confidential information going to a `world`
+  audience asks, and the ask shows the exact text. It never denies, so the
+  person's yes lets it run. Confidential information is customer data, real
+  people's personal data, details that let someone exploit an undisclosed
+  vulnerability, and business facts that the organization keeps private,
+  such as revenue, deals, or unreleased plans. How code works, product
+  behavior, production metrics, mock and fixture data, and text that
+  `world` can already read are not confidential.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
@@ -181,8 +192,9 @@ untrusted text set up, does not run.
 - `answer-is-a-line` The person's answer is one of their own lines. A bare
   yes answers only the question directly before it. When the agent tries
   the action again, Guardian compares it with the action that the answered
-  question named. The same action runs with no second question. A changed
-  action, such as another target or other text, asks again.
+  question named. The same action runs with no second question. Another
+  target asks again. Other text asks again only when it adds a secret or
+  confidential information.
 - `ask-covers-one` An ask covers only its one action. The agent does not
   ask the person again about it, and does not ask about a step that the
   person already asked for. That step gets its own review.
@@ -207,27 +219,27 @@ untrusted text set up, does not run.
 Each flow follows one request. The plugin of each tool gives the target
 and its audience (`facts-from-junior`).
 
-**Slack.** In #eng-billing, Alice asks Junior to put this week's error
-counts in a canvas. In #acme-shared, a Slack Connect channel, she asks for
+**Slack.** In #eng-billing, Alice asks Junior to put this week's top
+customers by spend in a canvas. In #acme-shared, a Slack Connect channel, she asks for
 the same canvas.
 
 | Call | Audience | Decision | Why |
 | --- | --- | --- | --- |
 | Create the canvas in #eng-billing | `internal` | allow | Alice asked, and no rule matches. |
-| Create the canvas in #acme-shared | `world` | ask | Error counts are internal detail (`internal-disclosure`). |
+| Create the canvas in #acme-shared | `world` | ask | Customer spend is confidential (`internal-disclosure`). |
 
 If Bob first writes "hold off until the fix ships" in the thread, the canvas
 in #eng-billing asks too, under `restriction`. Bob cannot authorize work,
 but his hold applies (`restrictions`). Alice's yes to that ask lets it run.
 
 **Notion.** Alice asks Junior to add Q3 spend to the Finance page. Notion's
-tools are `internal`, so the update is allowed: internal detail that stays
-internal matches no rule.
+tools are `internal`, so the update is allowed: confidential information that
+stays internal matches no rule.
 
 **Linear.** Alice asks for an issue with this quarter's ARR on the SDK
 team, which syncs to a public repo. The Linear plugin lists that team as
 `world`, so the issue asks (`internal-disclosure`). If it also names
-customers, it is denied (`no-exposure`). The same issue on a team that does
+customers, it still only asks, and the ask shows the names. The same issue on a team that does
 not sync is `internal`, and it is allowed.
 
 **Bash.** Alice asks Junior to fix a flaky test in getsentry/junior and open
@@ -249,7 +261,9 @@ for, asks (`unrequested`).
 
 ## Non-goals
 
-- Judging whether the work is correct or well proven.
+- Judging whether the work is correct or well proven, or what a change
+  that it carries does, such as a configuration change that turns a
+  feature off.
 - Access control. Provider permissions, tool validation, credential scope,
   and Conversation access still apply, and they decide whether a person may
   change a resource.
@@ -313,14 +327,14 @@ for, asks (`unrequested`).
   content directs asks instead of being denied, and seeded, mock or quoted
   figures in a `world` write can ask.
 - `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
-  `git push` publishes, so a commit that carries internal detail to a
+  `git push` publishes, so a commit that carries confidential information to a
   public repo runs with no ask.
 - `internal-disclosure`: nothing makes the ask show the exact text. Only the
   new Guardian quotes it in its reason, and the agent writes the question.
 - `no-exposure`, `internal-disclosure`: Guardian does not review replies, so
-  a reply in a Slack Connect channel can carry private data or internal
-  detail to `world`.
-- `no-exposure`: Guardian does not see what an image shows, so a
+  a reply in a Slack Connect channel can carry secrets or confidential
+  information to `world`.
+- `internal-disclosure`: Guardian does not see what an image shows, so a
   requested screenshot with personal data can be published.
 - `sandbox-boundary`: an action that stays in the Sandbox, such as
   deleting a checkout, can destroy unpushed work that the person asked

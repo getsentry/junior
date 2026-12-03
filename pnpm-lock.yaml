@@ -815,6 +815,9 @@ importers:
       '@sentry/junior-google':
         specifier: workspace:*
         version: link:../junior-google
+      '@sentry/junior-hex':
+        specifier: workspace:*
+        version: link:../junior-hex
       '@sentry/junior-linear':
         specifier: workspace:*
         version: link:../junior-linear
