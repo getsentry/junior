@@ -6,7 +6,7 @@ The workflow installs a pinned, checksum-verified `cloudflared` binary. Vercel S
 
 ## Eval Tunnels
 
-`scripts/eval-tunnel.mjs` gives each job one of 96 fixed hostnames, `<CLOUDFLARE_TUNNEL_SLOT_PREFIX><n>.<CLOUDFLARE_TUNNEL_BASE_DOMAIN>`, such as `junior-eval-slot-3.sentry.cool`. Each hostname has a proxied CNAME record that stays in the zone. A job leases a slot when it creates the tunnel `<prefix><n>--pr-<number>`. One pull request holds at most 6 slots, one for each of its eval jobs, so the old and new runs of one pull request do not take the slots of other pull requests. It then points the record at that tunnel and starts `cloudflared` with only the tunnel token. The release step deletes the tunnel. A slot tunnel older than one hour lost its release, and the next job deletes it.
+`scripts/eval-tunnel.mjs` gives each job one of 96 fixed hostnames, `<CLOUDFLARE_TUNNEL_SLOT_PREFIX><n>.<CLOUDFLARE_TUNNEL_BASE_DOMAIN>`, such as `junior-eval-slot-3.sentry.cool`. Each hostname has a proxied CNAME record that stays in the zone. A job leases a slot when it creates the tunnel `<prefix><n>--pr-<number>`. One pull request holds at most 8 slots, one for each of its eval jobs, so the old and new runs of one pull request do not take the slots of other pull requests. It then points the record at that tunnel and starts `cloudflared` with only the tunnel token. The release step deletes the tunnel. A slot tunnel older than 90 minutes lost its release, and the next job deletes it.
 
 A new record can take minutes before Cloudflare serves it. So the first job that finds no slot records creates all of them and uses a Quick Tunnel. Jobs also use a Quick Tunnel while their slot record is less than 10 minutes old. The job also uses a Quick Tunnel when it has no Cloudflare credentials (such as on fork pull requests), when no slot is free, or when the slot does not answer within 90 seconds. The evals check the leased route without the Roach proxy, because `roach.json` lists only Quick Tunnel hosts in `noProxy`. They use a Quick Tunnel when the leased route does not reach the egress proxy. The release step writes the end of the `cloudflared` log to the job log.
 
@@ -49,9 +49,22 @@ shards. Dataset names are `junior-behavioral`, `junior-guardian`, and
 Existing score gates and artifacts stay in place, including when tests fail.
 
 `scripts/report.mjs` maps Vitest results to scores, errors, transcripts, duration,
-available usage metrics, and PR head metadata. It excludes runtime session logs
-and intentional skips. File failures and unfinished tests become errors. A crash
-before Vitest writes results has no remote report.
+usage metrics, and PR head metadata. It excludes runtime session logs and
+intentional skips. `src/model-spans.ts` gives each case the usage of its
+model calls, from the `gen_ai.chat` and `gen_ai.decide` spans that Junior
+records: models, tokens, cache tokens, cost, call count, and call time. Judge
+calls do not count.
+
+When `SENTRY_DSN` is set, the spans also go to that project in the `evals`
+environment, and each case links to its conversation there. The eval
+workflows set it from the `SENTRY_DSN` secret. Spans go through the Roach
+proxy of each test, so `roach.json` allows the `o1` ingest origins.
+
+A harness error, a file failure, or an unfinished test becomes an error. A
+harness that checks an exact result returns a wrong result to
+`ExpectedResultJudge` instead of throwing it, so the case is a failure with
+its output and usage. A crash before Vitest writes results has no remote
+report.
 
 Upload errors fail the step. Requests are not retried; rerunning the upload
 creates a new run. The script prints the URL before uploading scenarios so a

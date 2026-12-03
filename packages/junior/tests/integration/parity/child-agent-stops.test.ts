@@ -55,6 +55,9 @@ async function rootWithWorker(
 ) {
   const fixture = await createEngineFixture({ engine });
   const held = heldReply(calls(listAgents));
+  // The root's request after its To-do call waits too, so the To-do exists
+  // before the stop. A stop before it would leave it open on each engine.
+  const started = heldReply("Started.");
   fixture.model.replyIn(STOPPED_TEXT, "STOP-NOTED", ...SPARE_STEPS);
   fixture.model.replyIn(
     "TASK-STOPPED",
@@ -68,17 +71,20 @@ async function rootWithWorker(
       name: "todos_updateTodos",
       arguments: { add: [{ title: "Check the deploy", assignee: "worker" }] },
     }),
-    "Started.",
+    started.step,
     ...SPARE_STEPS,
   );
   let rootId = "";
-  const ran = held.requested.then(async () => {
-    const childId = JSON.parse(
-      rootResults(fixture.model.agentPrompts(), 1)[0]!,
-    ).conversation_id;
-    await whileHeld({ childId, fixture });
-    held.release();
-  });
+  const ran = Promise.all([held.requested, started.requested]).then(
+    async () => {
+      const childId = JSON.parse(
+        rootResults(fixture.model.agentPrompts(), 1)[0]!,
+      ).conversation_id;
+      await whileHeld({ childId, fixture });
+      started.release();
+      held.release();
+    },
+  );
   rootId = await fixture.webMessage({ text: PERSON_TEXT });
   await fixture.drain();
   await ran;

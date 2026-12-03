@@ -12,19 +12,20 @@ const API_URL = "https://api.cloudflare.com/client/v4";
 const TUNNEL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SLOT_PREFIX = /^[a-z0-9][a-z0-9-]*-$/;
-// About 16 concurrent PR eval runs of six jobs. More jobs fall back. The
+// About 12 concurrent PR eval runs of eight jobs. More jobs fall back. The
 // base domain zone is on the Free plan, which allows 200 DNS records.
 const SLOT_COUNT = 96;
-// One PR runs six eval jobs. A PR's old and new runs can overlap; the cap
+// One PR runs eight eval jobs. A PR's old and new runs can overlap; the cap
 // keeps one PR from taking the slots of other PRs.
-const SLOTS_PER_OWNER = 6;
+const SLOTS_PER_OWNER = 8;
 const OWNER = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // `src/eval-egress.ts` serves this port when JUNIOR_EVAL_EGRESS_PORT is set.
 const EGRESS_PORT = 18787;
 // cloudflared answers this path itself, so the check works before evals start.
 const CHECK_PATH = "/__junior_eval/tunnel";
-// Eval jobs time out after 30 minutes. An older slot tunnel lost its release.
-const STALE_MS = 60 * 60_000;
+// Eval jobs time out after at most 60 minutes. An older slot tunnel lost
+// its release.
+const STALE_MS = 90 * 60_000;
 // A record took minutes to be served (getsentry/junior#1918, #5167).
 const RECORD_WARMUP_MS = 10 * 60_000;
 // Cloudflare: "An A, AAAA, or CNAME record with that host already exists."
