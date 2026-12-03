@@ -18,6 +18,12 @@ export class TurnFailedError extends Error {
   }
 }
 
+/**
+ * The `failureReason` of a Turn whose last try the wake's time limit cut
+ * off, so its step had no tries left.
+ */
+export const TIME_LIMIT_FAILURE_REASON = "time_limit";
+
 /** A failure that core reports to the host, with the facts that core has. */
 export type FailureReport =
   /** A step threw, and the queue runs it again. */

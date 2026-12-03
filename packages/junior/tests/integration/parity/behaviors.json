@@ -16923,7 +16923,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core has no slices. Its per-step attempt limit (`attempts_exhausted`) and the tool-call and cost limits guard against a runaway Turn, so it records no slice-limit failure.",
-    "note": "Main fails a Turn that has used its last slice (src/chat/task-execution/checkpoint.ts:362-372) and posts the execution-limit note. On core the time limit cuts off each try of the step, and the Turn fails with attempts_exhausted when the step has no tries left (src/core/turn/advance.ts:runNextStep, claim.attempts > options.maxAttempts). Core posts the internal-error note. The parity case asserts each engine's side."
+    "note": "Main fails a Turn that has used its last slice (src/chat/task-execution/checkpoint.ts:362-372). On core the time limit cuts off each try of the step, and the last cut-off try fails the Turn with attempts_exhausted and the time_limit reason (src/core/turn/advance.ts:runClaimedStep). Both engines post main's execution-limit note (src/chat/services/turn-limit.ts:110-119), and main's readers see agent_run_failed with no reason on both. The request counts differ, and the parity case asserts each engine's count."
   },
   {
     "id": "turn-lifecycle:soft-deadline-completion",

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import { STEP_DEADLINE_BUFFER_MS } from "@/core/turn/advance";
+import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   createAssistantMessage,
@@ -172,11 +173,13 @@ describe("advanceTurn at the step deadline", () => {
     for (let attempt = 2; attempt <= MAX_ATTEMPTS; attempt += 1) {
       await engine.advance(cutOff(), DEADLINE_LEASE_MS);
     }
-    await engine.advance(cutOff(), DEADLINE_LEASE_MS);
 
+    // The last cut-off try ends the Turn, with the reason for the host.
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
       endReason: "attempts_exhausted",
+      failureCode: "attempts_exhausted",
+      failureReason: TIME_LIMIT_FAILURE_REASON,
       stepSeq: 0,
     });
     await expect(engine.loadHistory()).resolves.toEqual([

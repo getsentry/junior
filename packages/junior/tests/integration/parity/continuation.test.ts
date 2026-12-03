@@ -226,13 +226,18 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.model.agentRequests()).toBe(requests);
+        // Both post main's execution-limit note.
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
-          expect.stringContaining(
-            engine === "main" ? "execution limit" : "internal error",
-          ),
+          expect.stringContaining("reached its execution limit"),
         ]);
         const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(events.map((event) => event.type)).toContain("turn_failed");
+        expect(
+          events.find((event) => event.type === "turn_failed")?.payload,
+        ).toEqual({
+          turnId: expect.any(String),
+          eventId: expect.any(String),
+          failureCode: "agent_run_failed",
+        });
       });
     });
 
