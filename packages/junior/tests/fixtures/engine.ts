@@ -799,8 +799,11 @@ export async function createEngineFixture({
         open();
       }
     },
-    /** Read a file at a sandbox path from the latest Sandbox. */
-    sandbox: { readFile: sandbox.readFile },
+    /**
+     * Read a file at a sandbox path from the latest Sandbox, and count the
+     * Sandboxes made.
+     */
+    sandbox: { readFile: sandbox.readFile, created: sandbox.created },
     /** The app's real state store, for a test that makes one call fail. */
     state: deployed.context.state,
     /** Text of each message that Junior posted in a thread, oldest first. */

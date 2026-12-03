@@ -6959,34 +6959,6 @@
     "entryPoints": ["clone a repo with AGENTS.md mid-Turn", "next Turn"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 746,
-        "name": "adds newly available AGENTS.md instructions after a sandbox tool call",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 760,
-        "name": "adds AGENTS.md once across Turns and again only when it changes",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 636,
-        "name": "removes restored AGENTS context when the repository is gone",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 609,
-        "name": "keeps restored AGENTS context when no sandbox is available",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/steering.eval.ts",
         "line": 61,
@@ -13455,23 +13427,6 @@
       "packages/junior/src/chat/agent/skills.ts:restoreActiveSkill"
     ],
     "entryPoints": ["loadSkill"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 578,
-        "name": "does not create a sandbox when loadSkill only reads host-side skill data",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 589,
-        "name": "does not create a sandbox for restored skill history at turn start",
-        "path": "main-only"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
     "note": "core runs main's loadSkill on the host and starts no sandbox (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/turn-skills.test.ts 'loads a skill that the request fits from the host, with no sandbox' asserts no stored sandboxRef."
   },
   {
@@ -14601,22 +14556,6 @@
       "packages/junior/src/turn-steps/tools.ts:turnTools (\"the sandbox starts only on the first sandbox call\")"
     ],
     "entryPoints": ["bash", "readFile", "writeFile", "editFile"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 568,
-        "name": "does not create a sandbox for turns that never touch sandbox-backed tools",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 721,
-        "name": "retains and reports the sandbox reference after lazy boot on error turns",
-        "path": "main-only"
-      }
-    ],
     "note": "core shares main's createAgentSandbox and persists sandboxRef where main does (turn-steps/tools.ts); no core case"
   },
   {
