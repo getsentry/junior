@@ -2,11 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
+  queueSlackApiError,
   queueSlackRateLimit,
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
-import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import {
+  createEngineFixture,
+  ENGINES,
+  type ConversationEvent,
+} from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
   TEST_CHANNEL_ID,
@@ -218,9 +223,51 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       );
     });
   });
+
+  describe("delivery:failure-delivery-rejected-fails-turn", () => {
+    it("fails the Turn and posts a failure notice when Slack rejects the reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(events.map((event) => event.type)).toContain("turn_failed");
+      expect(events.map((event) => event.type)).not.toContain("turn_completed");
+      expect(assistantMessages(events)).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "The deploy finished.",
+        expect.stringContaining("I ran into an internal error"),
+      ]);
+    });
+  });
+
+  describe("delivery:failure-read-only-channel-silent", () => {
+    it("posts no failure reply when the channel is read-only", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      queueSlackApiError("chat.postMessage", {
+        error: "restricted_action_read_only_channel",
+      });
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(assistantMessages(events)).toEqual([]);
+      // Only the rejected reply.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
 });
 
 const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
+
+const assistantMessages = (events: ConversationEvent[]) =>
+  events.filter(
+    (event) =>
+      event.type === "message" && event.payload["role"] === "assistant",
+  );
 
 const threadStatuses = (threadTs: string) =>
   slackApiOutbox

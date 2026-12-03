@@ -173,6 +173,8 @@ export interface AgentStep {
     arguments:
       | Record<string, unknown>
       | ((prompt: AgentPrompt) => Record<string, unknown>);
+    /** The call's id, such as an earlier call's id that a replay reuses. */
+    id?: string;
   }>;
   /** Fail the request with this error instead. */
   error?: { status: number; message: string };
@@ -230,7 +232,7 @@ function replyEvents(
         typeof call.arguments === "function"
           ? call.arguments(prompt)
           : call.arguments,
-      id: `toolu_parity_${request}_${index}`,
+      id: call.id ?? `toolu_parity_${request}_${index}`,
     })),
   ];
 }
