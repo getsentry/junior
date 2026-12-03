@@ -3385,7 +3385,28 @@
         "path": "switchable"
       }
     ],
-    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through chat/conversations/completed-turn.ts. The title has its own writer (chat/services/conversation-title.ts), which this row does not cover."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through chat/conversations/completed-turn.ts. The title is delivery:conversation-title."
+  },
+  {
+    "id": "delivery:conversation-title",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "After a Turn stores its messages, an untitled Conversation gets one short title from its earliest human message, or from a dispatched run's input; later Turns do not retitle it.",
+    "sources": [
+      "packages/junior/src/chat/services/conversation-title.ts:scheduleConversationTitle",
+      "packages/junior/src/chat/conversations/messages.ts:persistConversationMessages"
+    ],
+    "entryPoints": ["end of a Turn"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts",
+        "line": 56,
+        "name": "when the first human message lands, store a conversation title",
+        "path": "switchable"
+      }
+    ],
+    "note": "On core, turn-steps/turn-end-tasks.ts starts main's title writer from the stored messages before the session tasks, and waits for it."
   },
   {
     "id": "delivery:reader-status-failed-turn-needs-input",
@@ -3621,7 +3642,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Same hook as delivery:reply-notice-inbox-item."
+    "note": "Same hook as product-features:inbox-dashboard-reply-notice, which now runs on core. No parity case yet: the engine fixture runs without @sentry/junior-dashboard, so getDashboardConversationLink is undefined and notifyReply stops at no_dashboard before the push (chat/notifications/task.ts)."
   },
   {
     "id": "delivery:reply-tool-call-text-internal",
@@ -10621,9 +10642,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:reply-notice-inbox-item"],
-    "note": "packages/junior/src/turn-steps/turn-ended.ts:turnEndedConsumer: runs recordTurnMetrics, deliverTurn, compat__writeTurnEnded only; no plugin session tasks (processSession). Also: the notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so without push config no reply notice is added at all. [delivery:reply-notice-inbox-item] Runs from scheduleSessionCompletedPluginTasks, which core never calls (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks); the task also reads main's Turn record (chat/plugins/task-runner.ts:414)."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs the session tasks after a Turn, so notifyReply runs as on main. The notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so the parity cases set web push env. The notice's title is the Conversation title, which core does not write yet."
   },
   {
     "id": "product-features:inbox-dismiss-note-reaches-next-turn",

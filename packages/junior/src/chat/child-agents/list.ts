@@ -9,6 +9,7 @@ import {
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { conversationLastTurnOutcomeSql } from "@/chat/conversations/sql/status";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import {
   conversationStatusColumn,
   type StoredConversationStatus,
@@ -242,8 +243,9 @@ export async function listUnreportedSiblingAgents(
 /**
  * List the other child agents of one core parent that have not reported
  * yet: they still run, or their update waits in the outbox. An update in the
- * parent's inbox has reported. Call it under the parent's child agent lock,
- * so of two siblings that report at once only the first names the other.
+ * parent's inbox has reported, and a stopped child's waiting update drops in
+ * `starterUpdateInput`. Call it under the parent's child agent lock, so of
+ * two siblings that report at once only the first names the other.
  */
 export async function listUnreportedCoreSiblingAgents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
@@ -254,11 +256,20 @@ export async function listUnreportedCoreSiblingAgents(
     listChildAgents(app, parentConversationId),
     listPendingConversationSenders(app, parentConversationId),
   ]);
-  return children.filter(
-    (child) =>
-      child.childConversationId !== childConversationId &&
-      (child.running || pending.has(child.childConversationId)),
-  );
+  const unreported = await mapBounded(children, async (child) => {
+    if (child.childConversationId === childConversationId) {
+      return false;
+    }
+    if (child.running) {
+      return true;
+    }
+    return (
+      pending.has(child.childConversationId) &&
+      (await getConversationStoppedAtMs(app, child.childConversationId)) ===
+        undefined
+    );
+  });
+  return children.filter((_, index) => unreported[index]);
 }
 
 /** One child agent below a Conversation, at any depth. */
