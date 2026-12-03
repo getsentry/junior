@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
-import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
+import {
+  queueSlackRateLimit,
+  type SlackApiMethod,
+} from "../../msw/handlers/slack-api";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -146,4 +149,55 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
     });
   });
+  describe("delivery:slack-assistant-status", () => {
+    it("shows a status while a mention's Turn works and clears it after the reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
+        "The deploy finished.",
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const statuses = threadStatuses(fixture.slackTs(THREAD_TS));
+      expect(statuses[0]?.params["status"]).not.toBe("");
+      expect(statuses.at(-1)?.params["status"]).toBe("");
+      expect(lastCallIndex("chat.postMessage")).toBeLessThan(
+        lastCallIndex("assistant.threads.setStatus"),
+      );
+    });
+
+    it("clears the status after the failure reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(MODEL_DOWN);
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const statuses = threadStatuses(fixture.slackTs(THREAD_TS));
+      expect(statuses[0]?.params["status"]).not.toBe("");
+      expect(statuses.at(-1)?.params["status"]).toBe("");
+      expect(fixture.slackPosts(THREAD_TS)).toHaveLength(1);
+      expect(lastCallIndex("chat.postMessage")).toBeLessThan(
+        lastCallIndex("assistant.threads.setStatus"),
+      );
+    });
+  });
 });
+
+const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
+
+const threadStatuses = (threadTs: string) =>
+  slackApiOutbox
+    .calls("assistant.threads.setStatus")
+    .filter((call) => call.params["thread_ts"] === threadTs);
+
+// The index of the last call of `method`, among all Slack calls in order.
+function lastCallIndex(method: SlackApiMethod): number {
+  const calls = slackApiOutbox.calls();
+  for (let index = calls.length - 1; index >= 0; index -= 1) {
+    if (calls[index]?.method === method) return index;
+  }
+  return -1;
+}
