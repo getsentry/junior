@@ -8000,8 +8000,7 @@
       "design/prompts.md Intent: \"Plugins add guidance.\""
     ],
     "entryPoints": ["any Turn with a plugin that has a systemPrompt hook"],
-    "mainCases": [],
-    "note": "Part of the deployment system prompt both engines use. No integration case asserts the block (searched tests for 'plugin-system-context')."
+    "mainCases": []
   },
   {
     "id": "model-prompt:plugin-user-prompt-contributions",
@@ -8812,8 +8811,7 @@
       "packages/junior/src/chat/services/turn-limit.ts:buildTurnLimitResponse"
     ],
     "entryPoints": ["model keeps calling tools after wrap-up"],
-    "mainCases": [],
-    "note": "Only a core-only case exists. Proving case (both engines): maxToolCallsPerTurn=1, model calls tools three times; Turn fails with the limit reply."
+    "mainCases": []
   },
   {
     "id": "model-prompt:turn-usage-accumulates",
