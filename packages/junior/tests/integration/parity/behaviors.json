@@ -151,9 +151,7 @@
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap",
-    "note": "Holding automated input on core is listed in #4622 as not handled."
+    ]
   },
   {
     "id": "agent-teams:child-budget-progress",
@@ -3522,8 +3520,7 @@
       "packages/junior/src/core/turn/replies.ts:stripThinking"
     ],
     "entryPoints": ["any Turn"],
-    "mainCases": [],
-    "note": "Only unit tests (tests/unit/services/assistant-reply.test.ts, tests/unit/core/turn/replies.test.ts). Prove with a scripted-model integration case on both engines."
+    "mainCases": []
   },
   {
     "id": "delivery:reply-lost-end-message-swept",
@@ -6567,8 +6564,7 @@
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'an attachment-only message throws'."
+    "note": "Core runs an attachment-only web message since getsentry/junior#5020."
   },
   {
     "id": "intake:web-create-conversation",
@@ -6885,8 +6881,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: attachments (an attachment-only message throws)'."
+    "note": "Core gives a web message's files to the Turn since getsentry/junior#5020. The parity test uploads an image, so the Turn reads its bytes from the app's one attachment storage (getsentry/junior#5027)."
   },
   {
     "id": "model-prompt:action-confirmation-continuation",
@@ -8001,8 +7996,7 @@
       "design/prompts.md Intent: \"Plugins add guidance.\""
     ],
     "entryPoints": ["any Turn with a plugin that has a systemPrompt hook"],
-    "mainCases": [],
-    "note": "Part of the deployment system prompt both engines use. No integration case asserts the block (searched tests for 'plugin-system-context')."
+    "mainCases": []
   },
   {
     "id": "model-prompt:plugin-user-prompt-contributions",
@@ -8503,8 +8497,7 @@
     ],
     "entryPoints": ["first vs second Turn in a Conversation"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Core passes includeSessionContext = !hasRuntimeTurnContext(history) (packages/junior/src/turn-steps/turn-context.ts). Core-only case: packages/junior/tests/integration/turn-context.test.ts (\"shows a note saved between two Turns\") checks that <context> is only in the first Turn's block. Core sends no channel-details yet. No parity test yet."
+    "note": "Core passes includeSessionContext = !hasRuntimeTurnContext(history) (packages/junior/src/turn-steps/turn-context.ts)."
   },
   {
     "id": "model-prompt:slack-channel-details-as-data",
@@ -8813,8 +8806,7 @@
       "packages/junior/src/chat/services/turn-limit.ts:buildTurnLimitResponse"
     ],
     "entryPoints": ["model keeps calling tools after wrap-up"],
-    "mainCases": [],
-    "note": "Only a core-only case exists. Proving case (both engines): maxToolCallsPerTurn=1, model calls tools three times; Turn fails with the limit reply."
+    "mainCases": []
   },
   {
     "id": "model-prompt:turn-usage-accumulates",
@@ -11886,15 +11878,7 @@
     "behavior": "In a resumed slice of the same Turn, the last skill that loadSkill loaded is active again; skills from earlier Turns are not restored.",
     "sources": ["packages/junior/src/chat/agent/skills.ts:restoreActiveSkill"],
     "entryPoints": ["loadSkill"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 867,
-        "name": "continues an MCP skill call across auth pause and resume",
-        "path": "main-only"
-      }
-    ],
+    "mainCases": [],
     "engineNeutral": true,
     "note": "Neither engine shows a difference: core does not restore an active skill, and on main the restored skill changes nothing. Main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill. Only SkillSandbox's filterToolNames, listFiles and readFile read it (src/chat/sandbox/skill-sandbox.ts), and nothing calls them."
   },
@@ -12835,18 +12819,8 @@
         "name": "reports privacy-safe Guardian decisions",
         "path": "engine-neutral",
         "note": "reader only: appends the event row directly"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1004,
-        "name": "keeps MCP search failures outside the action-review boundary",
-        "path": "main-only",
-        "note": "asserts guardian_action_reviewed rows"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    ]
   },
   {
     "id": "tools-guardian:deny-blocks-and-explains",
@@ -13325,9 +13299,7 @@
         "name": "when asked to show an image, attach it without process chatter",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    ]
   },
   {
     "id": "tools-guardian:invalid-arguments",
@@ -13643,13 +13615,6 @@
     "entryPoints": ["searchMcpTools", "callMcpTool"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1572,
-        "name": "parks for auth when MCP auth is requested during a tool call",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
         "line": 41,
@@ -13740,22 +13705,7 @@
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools (connectedMcpProviders loop)"
     ],
     "entryPoints": ["Turn start"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1145,
-        "name": "restores MCP providers this actor previously connected before building a follow-up turn prompt",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1168,
-        "name": "restores prior MCP providers for a system actor with a delegated credential subject",
-        "path": "main-only"
-      }
-    ]
+    "mainCases": []
   },
   {
     "id": "tools-guardian:mcp-service-account-missing",
@@ -14311,15 +14261,13 @@
     "id": "tools-guardian:publish-unpublish-image",
     "domain": "tools-guardian",
     "area": "attachments-files",
-    "behavior": "publishImage gives a sandbox image a public URL (optionally expiring) without Guardian review; unpublishImage (reviewed) stops a URL that this Conversation published.",
+    "behavior": "publishImage gives a sandbox image a public URL (optionally expiring); unpublishImage stops a URL that this Conversation published. Guardian reviews both.",
     "sources": [
-      "packages/junior/src/chat/tools/publish-image.ts (approvalMode approve)",
+      "packages/junior/src/chat/tools/publish-image.ts (approvalMode review)",
       "packages/junior/src/chat/tools/unpublish-image.ts (approvalMode review)"
     ],
     "entryPoints": ["publishImage", "unpublishImage"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "unit only (tests/unit/tools/publish-image.test.ts). core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -14483,17 +14431,8 @@
         "line": 381,
         "name": "reviews an active MCP tool before execution",
         "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1004,
-        "name": "keeps MCP search failures outside the action-review boundary",
-        "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -14518,13 +14457,6 @@
         "path": "main-only"
       },
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 1128,
-        "name": "does not run an MCP tool whose Guardian review cannot run",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/action-review.eval.ts",
         "line": 92,
@@ -14532,7 +14464,6 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts)"
   },
   {
@@ -14734,13 +14665,6 @@
     "entryPoints": ["searchMcpTools"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts",
-        "line": 952,
-        "name": "searches loadSkill-activated MCP tools in the same turn without replay",
-        "path": "main-only"
-      },
-      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/providers.eval.ts",
         "line": 41,
@@ -14940,6 +14864,19 @@
     "note": "Proving case: web Conversation Turn calls setConfiguration; assert disabled text and no write."
   },
   {
+    "id": "tools-guardian:set-configuration-in-slack",
+    "domain": "tools-guardian",
+    "area": "tool-catalog",
+    "behavior": "In a Slack channel or DM Turn, setConfiguration is enabled and changes the configuration of that channel or DM, read from the Turn's Slack Destination.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/turn.ts:644 locationConfiguration",
+      "packages/junior/src/chat/runtime/thread-state.ts:getLocationConfigurationService",
+      "packages/junior/src/chat/tool-support/create-tools.ts STATIC_TOOL_BINDERS.setConfiguration"
+    ],
+    "entryPoints": ["setConfiguration"],
+    "mainCases": []
+  },
+  {
     "id": "tools-guardian:setup-scripts-no-credentials",
     "domain": "tools-guardian",
     "area": "sandbox-egress",
@@ -15025,9 +14962,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "mergedIds": ["delivery:slack-send-files"],
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []) [delivery:slack-send-files] core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no sendFiles)."
+    "mergedIds": ["delivery:slack-send-files"]
   },
   {
     "id": "tools-guardian:structured-result-required",
@@ -15389,9 +15324,7 @@
         "name": "when asked about a workspace image, inspect it and explain what it shows",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    ]
   },
   {
     "id": "tools-guardian:web-fetch-content",

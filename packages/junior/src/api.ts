@@ -2,7 +2,6 @@ import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { createAttachmentStorage } from "./chat/attachments/storage";
 import {
   REVALIDATED_READ_PATHS,
   revalidateContent,
@@ -151,9 +150,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/conversations",
     createConversationRoutes({
       app: options.app,
-      attachmentStorage: createAttachmentStorage(
-        options.app.config.attachmentStorage,
-      ),
+      attachmentStorage: options.app.attachmentStorage,
       queue,
       waitUntil,
     }),

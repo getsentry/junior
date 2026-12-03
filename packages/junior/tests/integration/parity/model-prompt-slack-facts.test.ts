@@ -1,5 +1,6 @@
-// Main's Slack runtime facts and channel details in the first Turn's prompt,
-// for each kind of Slack conversation, and only once in a thread.
+// Main's Slack runtime facts, channel details and the person's context in the
+// first Turn's prompt, for each kind of Slack conversation, and only once in a
+// thread.
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
@@ -106,6 +107,25 @@ describe.each(ENGINES)(
         expect(blocks(prompts[1], "runtime")).toEqual(
           blocks(prompts[0], "runtime"),
         );
+      });
+    });
+
+    describe("model-prompt:session-context-bootstrap-only", () => {
+      it("gives the person's context to the thread's first Turn only", async () => {
+        const { fixture } = await mentionPrompts(engine);
+        fixture.model.reply("Still fine.");
+
+        await fixture.mention({
+          text: "and now?",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const [first, second] = fixture.model.agentPrompts();
+        expect(blocks(first, "context")).toHaveLength(1);
+        expect(blocks(second, "context")).toEqual(blocks(first, "context"));
+        expect(blocks(second, "runtime-turn-context")).toHaveLength(2);
       });
     });
 
