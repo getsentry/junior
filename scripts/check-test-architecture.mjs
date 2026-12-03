@@ -421,6 +421,20 @@ const MODEL_FAKE_EXEMPTIONS = new Map([
     "packages/junior/tests/integration/tools/transcribe-audio.test.ts",
     ["http.post(TRANSCRIPTION_MODEL_URL"],
   ],
+  // The AI SDK client tests read the request body, such as
+  // `maxOutputTokens`, and need set cache and reasoning token counts, a 5xx,
+  // and gateway cost metadata. The emulator records none of the body and
+  // counts tokens from text.
+  [
+    "packages/junior/tests/unit/pi/client.test.ts",
+    ["http.post(`${GATEWAY_URL}/${route}`"],
+  ],
+  // Web search needs a parallel search result that AI Gateway ran, and the
+  // emulator cannot answer with provider tool results.
+  [
+    "packages/junior/tests/unit/web/web-search.test.ts",
+    ["http.post(LANGUAGE_MODEL_URL"],
+  ],
 ]);
 
 // Matches of MSW handlers whose URL is a gateway URL constant.
