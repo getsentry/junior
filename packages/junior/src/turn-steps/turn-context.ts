@@ -256,7 +256,9 @@ async function loadTurnContext(
     pluginPromptContributions,
     userCustomization,
     runtime: {
-      slackConversation: slackConversation(requester.inputs, location),
+      slackConversation: behavior.slackFacts
+        ? slackConversation(requester.inputs, location)
+        : undefined,
     },
     actor: isUserActor(actor) ? actor : undefined,
     referenceFiles: listReferenceFiles(deps.app.paths.home),

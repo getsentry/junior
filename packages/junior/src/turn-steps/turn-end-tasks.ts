@@ -74,10 +74,12 @@ async function runCoreTurnEndTasks(
   });
 }
 
-// Main's title writer reads the stored messages, and writes a title only
-// once per Conversation.
-async function writeConversationTitle(
-  app: AppContext,
+/**
+ * Starts the Conversation's title from its stored Messages, as main does
+ * once it stores them, and waits for it. Main writes a title only once.
+ */
+export async function writeConversationTitle(
+  app: Parameters<typeof scheduleConversationTitle>[0],
   conversationId: string,
 ): Promise<void> {
   const conversation = coerceThreadConversationState(undefined);

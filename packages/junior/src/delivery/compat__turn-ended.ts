@@ -395,9 +395,11 @@ async function compatReplyEvents(
   if (replies.length === 0) {
     return [];
   }
-  const inputMessageIds = (await findTurnInputs({ executor }, turnId)).map(
-    (input) => compat__personMessageId(input.inputId),
-  );
+  const [inputs, requesterSource] = await Promise.all([
+    findTurnInputs({ executor }, turnId),
+    findTurnRequesterSource({ executor }, { turnId }),
+  ]);
+  const inputMessageIds = inputs.map(compat__personMessageId);
   const stored = await executor
     .db()
     .select({ key: juniorConversationEvents.idempotencyKey })
@@ -432,6 +434,7 @@ async function compatReplyEvents(
       const objectCards = cards[index] ?? [];
       const meta = {
         ...(objectCards.length > 0 ? { objectCards } : undefined),
+        // As main's reply: `slack` when Slack took it, else the web Turn's.
         ...(reply.destination?.platform === "slack"
           ? {
               source: "slack" as const,
@@ -439,7 +442,9 @@ async function compatReplyEvents(
                 ? { slackTs: reply.providerMessageId }
                 : undefined),
             }
-          : undefined),
+          : requesterSource?.kind === "web"
+            ? { source: "web" as const }
+            : undefined),
       };
       const message = toStoredConversationMessage({
         id: compat__replyMessageId(turnId, reply.eventSeq),

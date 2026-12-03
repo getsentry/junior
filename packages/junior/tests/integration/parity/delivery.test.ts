@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
+  queueSlackApiError,
   queueSlackRateLimit,
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
-import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import {
+  coreGap,
+  createEngineFixture,
+  ENGINES,
+  type ConversationEvent,
+} from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
   TEST_CHANNEL_ID,
@@ -131,6 +138,39 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:web-turn-reply-transcript-only", () => {
+    it("stores a web Turn's reply in the transcript, with the API's message id", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("WEB-REPLY");
+      const response = await fixture.dashboardRequest(
+        "alice@example.com",
+        "/api/conversations",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
+        },
+      );
+      const accepted = acceptedConversationMessageSchema.parse(
+        await response.json(),
+      );
+      await fixture.drain();
+
+      const messages = (await fixture.events(accepted.conversationId))
+        .filter(({ type }) => type === "message")
+        .map(({ payload }) => ({
+          messageId: payload["messageId"],
+          role: payload["role"],
+          source: (payload["meta"] as { source?: unknown } | undefined)?.source,
+        }));
+      expect(messages).toEqual([
+        { messageId: accepted.messageId, role: "user", source: "web" },
+        { messageId: expect.any(String), role: "assistant", source: "web" },
+      ]);
+      expect(fixture.slackMessages()).toEqual([]);
+    });
+  });
+
   describe("delivery:reply-tool-call-text-internal", () => {
     it("posts only the tool-free message, not the text beside a tool call", async () => {
       const fixture = await createEngineFixture({ engine });
@@ -184,9 +224,58 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       );
     });
   });
+
+  describe("delivery:failure-delivery-rejected-fails-turn", () => {
+    // Core marks the reply failed and ends the Turn as a success.
+    it(
+      "fails the Turn and posts a failure notice when Slack rejects the reply",
+      coreGap(engine),
+      async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("The deploy finished.");
+        queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(events.map((event) => event.type)).toContain("turn_failed");
+        expect(events.map((event) => event.type)).not.toContain(
+          "turn_completed",
+        );
+        expect(assistantMessages(events)).toEqual([]);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "The deploy finished.",
+          expect.stringContaining("I ran into an internal error"),
+        ]);
+      },
+    );
+  });
+
+  describe("delivery:failure-read-only-channel-silent", () => {
+    it("posts no failure reply when the channel is read-only", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      queueSlackApiError("chat.postMessage", {
+        error: "restricted_action_read_only_channel",
+      });
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(assistantMessages(events)).toEqual([]);
+      // Only the rejected reply.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
 });
 
 const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
+
+const assistantMessages = (events: ConversationEvent[]) =>
+  events.filter(
+    (event) =>
+      event.type === "message" && event.payload["role"] === "assistant",
+  );
 
 const threadStatuses = (threadTs: string) =>
   slackApiOutbox
