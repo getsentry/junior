@@ -865,7 +865,7 @@ describe("advanceTurn with a test step", () => {
   );
 
   it("drops a final reply when an input arrives during the step, and runs the step again", async () => {
-    const firstInputId = await engine.addTestInput("How many Turns?");
+    await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });
     const step = stepWith(testApp(), [reply]);
     let lateInputId: string | undefined;
@@ -884,9 +884,11 @@ describe("advanceTurn with a test step", () => {
     // The redo is not a failed attempt, so it uses none.
     expect(turn).toMatchObject({ state: "queued", stepSeq: 0, attempts: 0 });
     expect(turn.endedAt).toBeNull();
-    await expect(engine.loadHistory()).resolves.toEqual([]);
+    // The step saved the first input before its model call.
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+    ]);
     await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId: firstInputId }),
       expect.objectContaining({ inputId: lateInputId }),
     ]);
     // The wake's loop runs the step again, so the step sends no wake.

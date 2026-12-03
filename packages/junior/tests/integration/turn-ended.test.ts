@@ -13,6 +13,7 @@ import { fragment, type FragmentMessage, loader } from "@/core/prompt/layout";
 import type { ToolDefinition } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import { findUnreadInputs } from "@/core/turn/inbox";
+import { stopTurns } from "@/core/turn/schedule";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   modelCalls,
@@ -33,6 +34,7 @@ import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   CONVERSATION_ID,
   MAX_ATTEMPTS,
+  MODEL,
   sendCallReply,
   stepWith,
   sendTool,
@@ -362,6 +364,30 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       endReason: "memory_refused",
       failureCode: "step_failed",
     });
+  });
+
+  it("writes nothing and drops the input when a stop lands before the step saves its prompt", async () => {
+    const inputId = await engine.addTestInput("How many Turns?");
+    const complete = vi.fn();
+
+    await engine.advance({
+      client: { complete },
+      // A stop lands after the prompt is built, before the save.
+      modelSettings: async () => {
+        await stopTurns(engine.engineCtx, CONVERSATION_ID);
+        return MODEL;
+      },
+    });
+
+    expect(complete).not.toHaveBeenCalled();
+    await expect(engine.readTurn()).resolves.toMatchObject({
+      state: "cancelled",
+    });
+    await expect(engine.loadHistory()).resolves.toEqual([]);
+    // The input stays unread on the stopped Turn, so no Turn reads it.
+    await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
+      expect.objectContaining({ inputId }),
+    ]);
   });
 
   it("drops the inputs when every try of a step throws, and moves none", async () => {

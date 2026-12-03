@@ -7603,7 +7603,22 @@
         "path": "switchable"
       }
     ],
-    "note": "Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1432-1446). Core writes the failed model request's prompt, with the inputs it read, to history in the fail commit (src/core/turn/schedule.ts:endFailedTurn), so the next Turn sees it. Parity test: tests/integration/parity/turn-rows.test.ts."
+    "note": "Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1432-1446). Core saves the model request's prompt, with the inputs it read, before the model call too (src/core/turn/state.ts:savePrompt, from src/core/turn/step.ts:runStep), so the next Turn sees it. Parity test: tests/integration/parity/turn-rows.test.ts."
+  },
+  {
+    "id": "model-prompt:stopped-turn-input-kept",
+    "domain": "model-prompt",
+    "area": "history",
+    "behavior": "After a person stops a Turn during its model call, its input is still in history, and the next Turn can answer about it.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts (input checkpoint before the model call: requireDurableInputCheckpoint/commitInput)",
+      "packages/junior/src/core/turn/state.ts:savePrompt (core)"
+    ],
+    "entryPoints": [
+      "Slack stop button during a model call, then a follow-up message"
+    ],
+    "mainCases": [],
+    "note": "Main saves the prompt before the model call (src/chat/agent/index.ts:1432-1446), and a stop does not undo it. Core saves it in a lease-checked commit before the model call; a stop that lands before the save blocks it, and the input drops. Parity test: tests/integration/parity/turn-lifecycle.test.ts."
   },
   {
     "id": "model-prompt:failed-turn-note",

@@ -166,7 +166,12 @@ describe("advanceTurn after a failed model request", () => {
       stepSeq: 0,
       leaseOwner: null,
     });
-    await expect(harness.history()).resolves.toEqual([]);
+    // The step saved its prompt before the model call.
+    await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
+      turnContext(),
+      personText("How many Turns?"),
+    ]);
     expect(wakeDelays()).toEqual([2]);
     // The provider billed the input of the dropped reply.
     const discarded = await findDiscardedUsage(harness.engineCtx, turnId);
@@ -299,11 +304,11 @@ describe("advanceTurn after a failed model request", () => {
       endReason: "superseded",
     });
     // No retry, and the loop claims the Turn ahead with no wake of its own.
-    // That Turn has no input, so it fails.
+    // The superseded Turn saved its input before the model call, so the Turn
+    // ahead answers it.
     expect(wakeDelays()).toEqual([]);
     await expect(harness.turn(aheadId)).resolves.toMatchObject({
-      state: "failed",
-      attempts: 1,
+      state: "completed",
     });
     expect(
       harness.queue

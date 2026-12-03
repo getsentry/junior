@@ -312,6 +312,12 @@ describe("core Turn compaction", () => {
       failureCode: "model_execution_failed",
       failureReason: "unknown",
     });
+    // The failure comes before the save, so the end commit keeps the ask.
+    const history = await engine.loadHistory();
+    expect(history.at(-1)).toEqual(userText(ASK));
+    expect(
+      history.filter((message) => JSON.stringify(message).includes(ASK)),
+    ).toHaveLength(1);
   });
 
   it("swaps in a ready prepared summary without a summary request", async () => {

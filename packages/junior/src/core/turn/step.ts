@@ -78,6 +78,11 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   /** Records the span of each tool call. */
   tracer: EngineTracer;
   /**
+   * Saves the new messages of a model request that is not compacted, before
+   * the model call. It throws the abort reason when the lease is lost.
+   */
+  save?: (newMessages: T[]) => Promise<void>;
+  /**
    * Called with a model request before it is sent. A History replacement
    * that it gives is the step's result instead of the request.
    */
@@ -88,7 +93,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
 };
 
 /** What a tool batch reads of its step's input. */
-type ToolBatchInput = Omit<StepInput<unknown>, "request" | "compact">;
+type ToolBatchInput = Omit<StepInput<unknown>, "request" | "compact" | "save">;
 
 /**
  * Facts about one step for the host. `tool_batch`: the step ran the tool
@@ -150,6 +155,9 @@ export async function runStep<T, R extends StepRequest<T>>(
     if (replacement) {
       return { result: { outcome: "compacted", replacement }, newMessages: [] };
     }
+  }
+  if (input.save && request.newMessages.length > 0) {
+    await input.save(request.newMessages);
   }
   return {
     result: await requestModel(request, input),

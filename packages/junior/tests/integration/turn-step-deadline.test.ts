@@ -158,7 +158,10 @@ describe("advanceTurn at the step deadline", () => {
       attempts: 1,
       leaseOwner: null,
     });
-    await expect(engine.loadHistory()).resolves.toEqual([]);
+    // The step saved its prompt before the model call.
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+    ]);
     expect(
       engine.queue
         .pending(TURN_WAKE_TOPIC)
@@ -175,6 +178,8 @@ describe("advanceTurn at the step deadline", () => {
       endReason: "attempts_exhausted",
       stepSeq: 0,
     });
-    await expect(engine.loadHistory()).resolves.toEqual([]);
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+    ]);
   });
 });

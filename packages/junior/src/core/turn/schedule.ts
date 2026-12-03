@@ -279,9 +279,11 @@ async function dropInputs(
 }
 
 /**
- * Ends a running Turn as failed, appends `prompt` to history, and returns
- * inputs that came after its last claim to wait, in one commit. `discarded`
- * is the usage of the dropped reply. False when the lease is lost.
+ * Ends a running Turn as failed and, in one commit, appends `prompt` to
+ * history and returns inputs that came after its last claim to wait; it
+ * drops the rest. A crash after the commit loses no input: the sweep finds
+ * the waiting input. `discarded` is the usage of a dropped model reply.
+ * False when the lease is lost, and then nothing changes.
  */
 export async function endFailedTurn(
   {
@@ -291,13 +293,8 @@ export async function endFailedTurn(
   lease: TurnLease & { conversationId: string; stepSeq: number },
   endReason: string,
   failure: TurnFailure,
-  {
-    discarded,
-    prompt = [],
-  }: {
-    discarded?: AgentTurnUsage | undefined;
-    prompt?: PromptMessage[];
-  } = {},
+  discarded?: AgentTurnUsage,
+  prompt: PromptMessage[] = [],
 ): Promise<boolean> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
