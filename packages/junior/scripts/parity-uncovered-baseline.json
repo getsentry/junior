@@ -311,7 +311,6 @@
   "tools-guardian:public-conversation-hides-operator-sql",
   "tools-guardian:public-disclosure",
   "tools-guardian:replay-never-skips-side-effects",
-  "tools-guardian:report-progress-status",
   "tools-guardian:result-cap",
   "tools-guardian:result-cap-scripts-full",
   "tools-guardian:reviewed-tools-sequential",

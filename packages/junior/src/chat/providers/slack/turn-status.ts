@@ -8,7 +8,14 @@ import { isDmChannel } from "@/chat/slack/client";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { createSlackAdapterAssistantStatusSession } from "@/chat/slack/assistant-thread/status";
 import { createSlackAdapterStatusSender } from "@/chat/slack/assistant-thread/status-send";
+import {
+  buildReportedProgressStatus,
+  latestProgressStatus,
+} from "@/chat/runtime/report-progress";
+import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
+import { loadTurnAgentHistory } from "@/core/history/read";
+import type { ToolResult } from "@/core/tool";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findOpenTurn, findTurn } from "@/core/turn/state";
 import { inputSource } from "@/turn-steps/input-source";
@@ -19,7 +26,14 @@ type StatusApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 type StatusTarget = { teamId: string; channelId: string; threadTs: string };
 
 /** The status of one step, which the step releases when it ends. */
-type StepStatus = { release(): Promise<void> };
+type StepStatus = {
+  /** Shows a call's progress, and clears the status when its Turn waits. */
+  afterCall(
+    call: { name: string; arguments: Record<string, unknown> },
+    result: Pick<ToolResult, "waits">,
+  ): Promise<void>;
+  release(): Promise<void>;
+};
 
 /**
  * The thread of the Turn's newest Slack input, by main's rule: a channel
@@ -59,6 +73,11 @@ export async function showStepStatus(
   const target = slackStatusTarget(args.inputs);
   if (!target) return undefined;
   try {
+    // A step goes on from the progress that an earlier step reported, as
+    // main's resumed Turn does.
+    const progress = latestProgressStatus(
+      await loadTurnAgentHistory(engineCtx, args.turnId),
+    );
     // The session binds the workspace's token, so its refreshes need no
     // installation context.
     const session = await inWorkspace(app, target, () => {
@@ -68,10 +87,31 @@ export async function showStepStatus(
         getSlackAdapter: () => app.slackAdapter(),
         loadingMessages: args.loadingMessages,
       });
-      created.update();
+      created.update(progress);
       return created;
     });
     return {
+      async afterCall(call, result) {
+        try {
+          // Main clears the status when its Turn pauses. The batch runs no
+          // more calls after one that waits.
+          if (result.waits) {
+            await session.clear();
+            return;
+          }
+          const { toolName, params } = toolInvocation(
+            call.name,
+            call.arguments,
+          );
+          const status =
+            toolName === "reportProgress"
+              ? buildReportedProgressStatus(params)
+              : undefined;
+          if (status) session.update(status);
+        } catch (error) {
+          logException(error, "turn.slack_status.failed");
+        }
+      },
       async release() {
         try {
           await session.release();
