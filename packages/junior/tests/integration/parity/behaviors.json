@@ -3520,8 +3520,7 @@
       "packages/junior/src/core/turn/replies.ts:stripThinking"
     ],
     "entryPoints": ["any Turn"],
-    "mainCases": [],
-    "note": "Only unit tests (tests/unit/services/assistant-reply.test.ts, tests/unit/core/turn/replies.test.ts). Prove with a scripted-model integration case on both engines."
+    "mainCases": []
   },
   {
     "id": "delivery:reply-lost-end-message-swept",
