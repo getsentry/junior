@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { acquireEvalTunnel, releaseEvalTunnel } from "./eval-tunnel.mjs";
 
-const SLOTS = 24;
+const SLOTS = 96;
 const HOUR_MS = 60 * 60_000;
 
 /** An in-memory Cloudflare API and edge for one account and zone. */

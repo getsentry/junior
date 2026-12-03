@@ -12,8 +12,9 @@ const API_URL = "https://api.cloudflare.com/client/v4";
 const TUNNEL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SLOT_PREFIX = /^[a-z0-9][a-z0-9-]*-$/;
-// About four concurrent PR eval runs of six shards. More jobs fall back.
-const SLOT_COUNT = 24;
+// About 16 concurrent PR eval runs of six jobs. More jobs fall back. The
+// base domain zone is on the Free plan, which allows 200 DNS records.
+const SLOT_COUNT = 96;
 // One PR runs six eval jobs. A PR's old and new runs can overlap; the cap
 // keeps one PR from taking the slots of other PRs.
 const SLOTS_PER_OWNER = 6;
