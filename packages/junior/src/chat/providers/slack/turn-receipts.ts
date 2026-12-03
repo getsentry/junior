@@ -19,6 +19,10 @@ import {
 } from "@/chat/pi/transcript";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
+import {
+  clearTurnStatus,
+  slackStatusTarget,
+} from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
@@ -48,10 +52,10 @@ type SlackReceipt = {
 };
 
 /**
- * The queue consumer of the Turn-ended messages for Slack receipts. It
- * settles the processing reaction of each input of the Turn that has one,
- * once the Turn's replies are sent. A redelivery settles them again, which
- * Slack takes as a no-op.
+ * The queue consumer of the Turn-ended messages for Slack receipts. Once the
+ * Turn's replies are sent, it clears the Turn's status and settles the
+ * processing reaction of each input that has one. A redelivery does both
+ * again, which Slack takes as a no-op, and leaves a later Turn's status.
  */
 export function slackReceiptTurnEndedConsumer(
   app: ReceiptApp,
@@ -59,10 +63,9 @@ export function slackReceiptTurnEndedConsumer(
 ): QueueConsumer {
   return retryWhileRepliesPending(
     readTurnEndedMessages(engineCtx, async ({ turnId }) => {
-      const receipts = (await findTurnInputs(engineCtx, turnId)).flatMap(
-        (input) => receiptOf(input) ?? [],
-      );
-      if (receipts.length === 0) {
+      const inputs = await findTurnInputs(engineCtx, turnId);
+      const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
+      if (receipts.length === 0 && !slackStatusTarget(inputs)) {
         return;
       }
       const turn = await findTurn(engineCtx, turnId);
@@ -77,6 +80,11 @@ export function slackReceiptTurnEndedConsumer(
           throw new TurnRepliesPendingError(turnId);
         }
         await settledTurnReplies(engineCtx, turnId);
+      }
+      // As main, the status clears after the replies, however the Turn ended.
+      await clearTurnStatus(app, engineCtx, turn, inputs);
+      if (receipts.length === 0) {
+        return;
       }
       // As main's `keep()`, however the Turn ended.
       const kept = await keptReceiptKeys(app, engineCtx, turnId);

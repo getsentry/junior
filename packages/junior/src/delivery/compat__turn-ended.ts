@@ -21,7 +21,10 @@ import { findTurnDestination, findTurnInputs } from "@/core/turn/inbox";
 import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
-import { conversationDestinationSchema } from "@/delivery/destination";
+import {
+  conversationDestinationSchema,
+  watchDestinationSchema,
+} from "@/delivery/destination";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
 import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import {
@@ -289,7 +292,7 @@ export async function compat__writeTurnEnded(
   const replies = behavior.gated
     ? []
     : await findTurnReplies({ executor }, turn.conversationId, turn.turnId);
-  // A child's update to its parent is not a reply of the Turn.
+  // An agent update's rows, to a parent or a Watch, are no replies.
   const settled = (
     await executor
       .db()
@@ -301,7 +304,9 @@ export async function compat__writeTurnEnded(
       .from(juniorTurnOutbox)
       .where(eq(juniorTurnOutbox.turnId, turn.turnId))
   ).filter(
-    (row) => !conversationDestinationSchema.safeParse(row.destination).success,
+    (row) =>
+      !conversationDestinationSchema.safeParse(row.destination).success &&
+      !watchDestinationSchema.safeParse(row.destination).success,
   );
   // As main, a reply that a detached Conversation skipped stays in the
   // transcript, like a reply that has no Destination. An Automation run's
