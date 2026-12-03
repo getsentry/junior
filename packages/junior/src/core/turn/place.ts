@@ -32,15 +32,14 @@ export type WaitingInput = {
  * and wakes the Conversation at `until`. `drop` ends it.
  */
 export type PlacementDecision =
-  | { kind: "place"; rank?: number }
+  | { kind: "place"; rank: number }
   | { kind: "hold"; until: number }
   | { kind: "drop" };
 
 /**
- * Facts that only the host knows, such as a stop or an Event batching
- * window. Core calls `decide` under the Conversation lock with every waiting
- * input in sent order, the database's time, and the executor of that lock's
- * transaction.
+ * Facts that only the host knows, as rules for waiting inputs. Core calls
+ * `decide` under the Conversation lock with every waiting input in sent
+ * order, the database's time, and the executor of that lock's transaction.
  */
 export type PlacementRules = {
   decide(
@@ -52,7 +51,7 @@ export type PlacementRules = {
    * Runs once the inputs that `decide` dropped are committed as dropped, so
    * the host can clean up what it did for them at ingress.
    */
-  dropped?(inputs: Pick<TurnInput, "payload" | "source">[]): Promise<void>;
+  dropped(inputs: Pick<TurnInput, "payload" | "source">[]): Promise<void>;
 };
 
 /**
@@ -207,5 +206,5 @@ export function planPlacement({
 }
 
 function rankOf(decision: PlacementDecision): number {
-  return decision.kind === "place" ? (decision.rank ?? 0) : 0;
+  return decision.kind === "place" ? decision.rank : 0;
 }
