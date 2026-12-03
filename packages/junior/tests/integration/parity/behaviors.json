@@ -6567,8 +6567,7 @@
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'an attachment-only message throws'."
+    "note": "Core runs an attachment-only web message since getsentry/junior#5020."
   },
   {
     "id": "intake:web-create-conversation",
@@ -6885,8 +6884,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: attachments (an attachment-only message throws)'."
+    "note": "Core gives a web message's files to the Turn since getsentry/junior#5020. The parity test uploads an image, so the Turn reads its bytes from the app's one attachment storage (getsentry/junior#5027)."
   },
   {
     "id": "model-prompt:action-confirmation-continuation",
