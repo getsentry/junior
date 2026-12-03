@@ -3621,7 +3621,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Same hook as delivery:reply-notice-inbox-item."
+    "note": "Same hook as product-features:inbox-dashboard-reply-notice, which now runs on core. No parity case yet: the engine fixture runs without @sentry/junior-dashboard, so getDashboardConversationLink is undefined and notifyReply stops at no_dashboard before the push (chat/notifications/task.ts)."
   },
   {
     "id": "delivery:reply-tool-call-text-internal",
@@ -10621,9 +10621,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:reply-notice-inbox-item"],
-    "note": "packages/junior/src/turn-steps/turn-ended.ts:turnEndedConsumer: runs recordTurnMetrics, deliverTurn, compat__writeTurnEnded only; no plugin session tasks (processSession). Also: the notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so without push config no reply notice is added at all. [delivery:reply-notice-inbox-item] Runs from scheduleSessionCompletedPluginTasks, which core never calls (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks); the task also reads main's Turn record (chat/plugins/task-runner.ts:414)."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs the session tasks after a Turn, so notifyReply runs as on main. The notifications registration is enabled only when readWebPushConfig() is set (chat/plugins/core-registrations.ts:coreRegistrations), so the parity cases set web push env. The notice's title is the Conversation title, which core does not write yet."
   },
   {
     "id": "product-features:inbox-dismiss-note-reaches-next-turn",

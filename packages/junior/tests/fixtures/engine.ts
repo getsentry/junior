@@ -881,6 +881,8 @@ export async function createEngineFixture({
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
+    /** A dashboard API request from the web viewer, who sends web messages. */
+    webRequest,
     /** A Conversation's stored title and summary. */
     conversationMetadata: async (conversationId: string) =>
       await readConversationMetadata(deployed.context.sql.db(), conversationId),
