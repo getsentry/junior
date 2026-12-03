@@ -66,44 +66,38 @@ jobs:
         working-directory: apps/ios/Packages/JuniorKit
         run: swift test
 
-  # Builds each static library on its own, all at the same time. A module
-  # imports only what it depends on, so `sources` lists its own folder and
-  # those of the modules it depends on.
+  # The modules and what each depends on come from the XcodeGen target graph
+  # in apps/ios/project.yml (apps/ios/scripts/ios-target-matrix.mjs).
+  targets:
+    name: target graph
+    if: ${{ github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref) }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Test the matrix script
+        run: node --test apps/ios/scripts/ios-target-matrix.test.mjs
+      - id: matrix
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { writeModulesMatrix } = await import(`${process.env.GITHUB_WORKSPACE}/apps/ios/scripts/ios-target-matrix.mjs`);
+            await writeModulesMatrix({ core, exec });
+
+  # Builds each static library on its own, all at the same time. `sources`
+  # has the globs of its own sources and those of the modules it depends on.
   modules:
     name: build ${{ matrix.target }}
-    if: ${{ github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref) }}
+    needs: targets
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: JuniorState
-            sources: apps/ios/Modules/JuniorState/**
-          - target: JuniorComponents
-            sources: |
-              apps/ios/Modules/JuniorState/**
-              apps/ios/Modules/JuniorComponents/**
-          - target: JuniorInbox
-            sources: |
-              apps/ios/Modules/JuniorState/**
-              apps/ios/Modules/JuniorComponents/**
-              apps/ios/Modules/JuniorInbox/**
-          - target: JuniorConversations
-            sources: |
-              apps/ios/Modules/JuniorState/**
-              apps/ios/Modules/JuniorComponents/**
-              apps/ios/Modules/JuniorConversations/**
-          - target: JuniorAutomations
-            sources: |
-              apps/ios/Modules/JuniorState/**
-              apps/ios/Modules/JuniorComponents/**
-              apps/ios/Modules/JuniorAutomations/**
-          - target: JuniorSettings
-            sources: |
-              apps/ios/Modules/JuniorState/**
-              apps/ios/Modules/JuniorComponents/**
-              apps/ios/Modules/JuniorSettings/**
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
     env:
       TARGET: ${{ matrix.target }}
     steps:
