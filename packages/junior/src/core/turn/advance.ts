@@ -126,6 +126,12 @@ export type AdvanceTurnOptions = {
   /** Gives the model settings of the claimed Turn, at each step. */
   modelSettings: (turn: ClaimedTurn) => Promise<ModelSettings>;
   /**
+   * Gives the seqs of the replies that the model must not read, such as
+   * replies that their Destination refused, at each step. Core leaves out
+   * only tool-free assistant messages (`loadAgentHistory`).
+   */
+  historyOmissions: (turn: ClaimedTurn) => Promise<ReadonlySet<number>>;
+  /**
    * Gives the tools of one step of the claimed Turn, from the Turn and all of
    * its inputs. Core closes them when the step ends.
    */
@@ -426,6 +432,7 @@ async function runClaimedStep(
     client,
     prompt,
     modelSettings,
+    historyOmissions,
     tools,
     maxAttempts,
     beforeInputsRead,
@@ -439,7 +446,11 @@ async function runClaimedStep(
   if (unread.length > 0) {
     await beforeInputsRead?.(claim, unread);
   }
-  const history = await loadAgentHistory({ executor }, claim.conversationId);
+  const history = await loadAgentHistory(
+    { executor },
+    claim.conversationId,
+    await historyOmissions(claim),
+  );
   tracer.setActiveSpanAttributes({
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,

@@ -325,6 +325,7 @@ describe("core Turn compaction", () => {
     const history = await loadAgentHistory(
       { executor: engine.fixture.sql },
       CONVERSATION_ID,
+      new Set(),
     );
     await testApp().stores.events.append(CONVERSATION_ID, [
       {

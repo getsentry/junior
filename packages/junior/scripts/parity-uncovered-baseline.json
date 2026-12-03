@@ -62,7 +62,6 @@
   "delivery:child-final-text-stays-in-conversation",
   "delivery:detach-suppresses-event-replies",
   "delivery:failure-after-delivery-no-second-reply",
-  "delivery:failure-delivery-rejected-fails-turn",
   "delivery:failure-notice-final-attempt-only",
   "delivery:failure-notice-runtime-failure",
   "delivery:failure-read-only-channel-silent",

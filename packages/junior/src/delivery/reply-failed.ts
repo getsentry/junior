@@ -97,22 +97,52 @@ export async function findReplyFailure(
     .from(juniorConversationEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, turn.conversationId),
-        eq(juniorConversationEvents.type, "structured_event"),
-        eq(
-          sql`${juniorConversationEvents.payload}->>'namespace'`,
-          JUNIOR_NATIVE_EVENT_NAMESPACE,
-        ),
-        eq(
-          sql`${juniorConversationEvents.payload}->>'name'`,
-          replyFailedEvent.eventName,
-        ),
+        ...replyFailedConditions(turn.conversationId),
         eq(sql`${juniorConversationEvents.payload}->>'turnId'`, turn.turnId),
       ),
     )
     .orderBy(juniorConversationEvents.seq)
     .limit(1);
   return rows[0] ? readReplyFailure(rows[0]) : undefined;
+}
+
+/**
+ * The seqs of the Conversation's replies that a Destination refused, which
+ * later prompts leave out, as main never records a reply it did not post.
+ */
+export async function findRefusedReplySeqs(
+  { executor }: Pick<HostEngineContext, "executor">,
+  conversationId: string,
+): Promise<Set<number>> {
+  const rows = await executor
+    .db()
+    .select({
+      type: juniorConversationEvents.type,
+      payload: juniorConversationEvents.payload,
+    })
+    .from(juniorConversationEvents)
+    .where(and(...replyFailedConditions(conversationId)));
+  return new Set(
+    rows.flatMap((row) => {
+      const failure = readReplyFailure(row);
+      return failure ? [failure.replyEventSeq] : [];
+    }),
+  );
+}
+
+function replyFailedConditions(conversationId: string) {
+  return [
+    eq(juniorConversationEvents.conversationId, conversationId),
+    eq(juniorConversationEvents.type, "structured_event"),
+    eq(
+      sql`${juniorConversationEvents.payload}->>'namespace'`,
+      JUNIOR_NATIVE_EVENT_NAMESPACE,
+    ),
+    eq(
+      sql`${juniorConversationEvents.payload}->>'name'`,
+      replyFailedEvent.eventName,
+    ),
+  ];
 }
 
 function readReplyFailure(
