@@ -1,8 +1,6 @@
 [
   "agent-teams:ancestor-grant-not-inherited",
   "agent-teams:archive-closes-child-todos",
-  "agent-teams:archiveagent-apply-to-children",
-  "agent-teams:archiveagent-idle-only",
   "agent-teams:child-budget-progress",
   "agent-teams:child-closes-parent-todo",
   "agent-teams:child-no-memory-capture",
@@ -63,7 +61,6 @@
   "agent-teams:stop-grandchild-rerun-gap",
   "agent-teams:stop-pending-child-never-runs",
   "agent-teams:stop-running-child-next-step",
-  "agent-teams:stopagent-stops-tree",
   "agent-teams:stopped-keeps-watches",
   "agent-teams:stored-parent-only",
   "agent-teams:task-rejects-person-input",
