@@ -3153,7 +3153,8 @@
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [],
-    "note": "No test found."
+    "note": "Intended difference: main writes no end event for the Turn. Core ends it turn_failed with delivery_failed, and its reply_failed event has notify: false, so no notice posts (src/delivery/slack.ts DeliveryRejectedError).",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): \"turn_failed, no notice\"."
   },
   {
     "id": "delivery:github-comment-reply-shown-once",
