@@ -101,7 +101,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   integration:
-    name: integration / shard ${{ matrix.shard }}/2
+    # Main keeps its check names. Core runs the same cases next to it and is
+    # not required until core reaches parity.
+    name: ${{ matrix.engine == 'core' && 'core / ' || '' }}integration / shard ${{ matrix.shard }}/2
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -109,6 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        engine: [main, core]
         shard: [1, 2]
     services:
       postgres:
@@ -167,7 +170,10 @@ jobs:
           key: eval-sandbox-snapshots-${{ github.run_id }}
           restore-keys: eval-sandbox-snapshots-
       - name: Run integration evals
+        # A core failure is a parity gap, not a failure of the PR.
+        continue-on-error: ${{ matrix.engine == 'core' }}
         env:
+          JUNIOR_TURN_ENGINE: ${{ matrix.engine }}
           VITEST_EVALS_OUTPUT_FILE: integration-results-${{ matrix.shard }}.json
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
@@ -177,7 +183,7 @@ jobs:
         if: always() && !cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: integration-evals-${{ matrix.shard }}
+          name: ${{ matrix.engine == 'core' && 'core-' || '' }}integration-evals-${{ matrix.shard }}
           path: packages/junior-evals/integration-results-${{ matrix.shard }}.json
           if-no-files-found: warn
           retention-days: 7

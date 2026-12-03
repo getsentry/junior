@@ -60,6 +60,8 @@ import {
   type InProcessWorkQueue,
 } from "@junior-tests/fixtures/in-process-work-queue";
 import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
+import { freeLocalPort } from "@junior-tests/fixtures/local-port";
+import { createPluginTaskDedupe } from "@junior-tests/fixtures/plugin-task-queue";
 import {
   BEFORE_FIRST_EVENT,
   combinedRun,
@@ -185,6 +187,7 @@ function createViewerApi(
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
+  engine: NonNullable<JuniorAppOptions["turnEngine"]>,
 ): Promise<FixtureAgent> {
   const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
@@ -200,13 +203,26 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
+  // Core's Turn queue is a local queue server on this port. Every deployment
+  // of the test sends to it.
+  const queueApiUrl =
+    engine === "core" ? `http://127.0.0.1:${await freeLocalPort()}` : undefined;
+  // The real sender drops a second send of one plugin task, and a core Turn's
+  // end tasks can be sent twice.
+  const firstPluginTaskSend = createPluginTaskDedupe();
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
+      turnEngine: engine,
+      queue: { ...appOptions.queue, apiUrl: queueApiUrl },
       conversationWorkQueue: (consume) => queue.connect(consume),
       // Plugin tasks run in process. A call is idle only after they finish.
       pluginTaskQueue: (consume) => ({
-        send: async (message) => track(consume(message)),
+        send: async (message, sendOptions) => {
+          if (firstPluginTaskSend(message, sendOptions)) {
+            track(consume(message));
+          }
+        },
       }),
       // Background compaction jobs also run in process.
       backgroundCompactionQueue: (consume) => ({

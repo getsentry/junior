@@ -11,12 +11,16 @@
  * `agentOptionsModule`, a module whose default export is the suite's default
  * `createApp()` options. Options passed to `agent()` or `redeploy()` replace
  * those defaults key by key.
+ *
+ * The agent runs its Turns on the engine that `JUNIOR_TURN_ENGINE` selects,
+ * as a deployment does.
  */
 import { test as baseTest } from "vitest";
 // Register the `toSatisfyJudge()` matcher for call results.
 import "vitest-evals";
 import type { JuniorAppOptions } from "@/app";
 import type { AppContext } from "@/app/context";
+import { readTurnEngineEnv, turnEngineFields } from "@/config/turn-engine";
 import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { runEvalWork } from "../eval-work";
 import { createFixtureAgent, type FixtureAgent } from "./agent";
@@ -77,7 +81,13 @@ export const test = baseTest.extend<AgentFixtures>({
         ? ((await import(agentOptionsModule)) as { default: JuniorAppOptions })
             .default
         : {};
-      created = await createFixtureAgent({ ...defaults, ...options }, { task });
+      created = await createFixtureAgent(
+        { ...defaults, ...options },
+        { task },
+        turnEngineFields.turnEngine.parse(
+          readTurnEngineEnv(process.env).turnEngine,
+        ),
+      );
       const agent = created;
       return {
         run: (input, callOptions) =>
