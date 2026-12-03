@@ -23,6 +23,7 @@ import {
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { patchConfig } from "../../fixtures/config";
+import { saveThreadHistory } from "../../fixtures/slack/thread-history";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -428,6 +429,14 @@ describe("Slack webhook persistence contract", () => {
 
     const canonicalThreadId = `slack:C123:${threadTs}`;
     await state.subscribe(canonicalThreadId);
+    // The author already asked Junior, so the passive gate lets them in.
+    await saveThreadHistory(testApp(), conversationId, [
+      {
+        from: "U123",
+        text: "what changed?",
+        meta: { explicitMention: true, replied: true },
+      },
+    ]);
 
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(

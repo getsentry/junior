@@ -729,17 +729,62 @@ describe("Slack webhook: Inbox item cards", () => {
       (await getInboxItem(testApp().sql.db(), unassigned.item.id))?.status,
     ).toBe("open");
 
-    // Every reply still reaches the agent.
+    // The contractor never spoke to Junior, so the passive gate keeps that
+    // reply as history only. Ben's mention makes him a participant.
     const work = await getConversationWorkState({
       conversationId: THREAD,
       state,
     });
     expect(work?.messages.map((message) => message.input.authorId)).toEqual([
       "U456",
-      "UOUT",
       "U456",
     ]);
     expect(slackApiOutbox.calls("chat.update")).toHaveLength(0);
+  });
+
+  it("lets the assignee of an open question answer it without a mention", async () => {
+    const { reply, state } = inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    const { item } = await addItem(testApp(), ana, {
+      questions: [SHIP_QUESTION],
+    });
+    await state.subscribe(THREAD);
+    mswServer.use(
+      http.post("*/decision-model", async ({ request }) => {
+        const { questions } = (await request.json()) as {
+          questions: Record<string, unknown>;
+        };
+        return HttpResponse.json({
+          answers: Object.fromEntries(
+            Object.keys(questions).map((key) => [
+              key,
+              { type: "choice", choice: "answers" },
+            ]),
+          ),
+        });
+      }),
+    );
+
+    // Ben speaks first, but Ana never wrote to Junior here. The open
+    // question makes her reply an answer, so the passive gate lets it in.
+    await reply("U456", "1712345.0002", { mention: false });
+    await reply("U123", "1712345.0003", { mention: false });
+    // Her answer closed the question but waits for its Turn, so her quick
+    // follow-up steers that Turn.
+    await reply("U123", "1712345.0004", { mention: false });
+
+    expect((await getInboxItem(testApp().sql.db(), item.id))?.status).toBe(
+      "done",
+    );
+    const work = await getConversationWorkState({
+      conversationId: THREAD,
+      state,
+    });
+    expect(work?.messages.map((message) => message.input.authorId)).toEqual([
+      "U123",
+      "U123",
+    ]);
   });
 
   it("delivers a question that a reply closed again when the reply is retried", async () => {
