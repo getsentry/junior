@@ -571,7 +571,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
         claimed,
         "overloaded",
         { failureCode: "model_failed" },
-        { prompt: [] },
+        { prompt: [], messages: [] },
       );
 
     await expect(fail()).resolves.toBe(true);
@@ -617,7 +617,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       claimed,
       "overloaded",
       { failureCode: "model_failed" },
-      { prompt: [] },
+      { prompt: [], messages: [] },
     );
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 

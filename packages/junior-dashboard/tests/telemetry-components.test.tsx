@@ -157,11 +157,13 @@ function systemData(): SystemFixture {
       ],
       personSpendDays: [
         {
+          automationCostUsd: 0.4,
           date: "2026-01-01",
+          eventCostUsd: 0.1,
           medianPersonCostUsd: 1.5,
+          otherCostUsd: 0.06,
           people: 2,
           personCostUsd: 4,
-          unattributedCostUsd: 0.56,
         },
       ],
       source: "conversation_index",

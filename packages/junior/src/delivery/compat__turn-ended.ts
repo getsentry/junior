@@ -3,10 +3,14 @@
 // status, ACP and the eval fixture read the visible messages and Turn
 // lifecycle events. This writes them for a core Turn's replies and end, with
 // main's shapes and idempotency keys, as `commitAcceptedReply` does.
+import type { AppContext } from "@/app/context-types";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
-import type { NewConversationEvent } from "@/chat/conversations/history";
+import type {
+  ConversationEvent,
+  NewConversationEvent,
+} from "@/chat/conversations/history";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
@@ -18,10 +22,17 @@ import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnDestination, findTurnInputs } from "@/core/turn/inbox";
-import { findTurnReplies, replyText } from "@/core/turn/replies";
+import {
+  findTurnReplies,
+  replyText,
+  turnEventKeyPrefix,
+} from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
-import { conversationDestinationSchema } from "@/delivery/destination";
+import {
+  conversationDestinationSchema,
+  watchDestinationSchema,
+} from "@/delivery/destination";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
 import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import {
@@ -289,7 +300,7 @@ export async function compat__writeTurnEnded(
   const replies = behavior.gated
     ? []
     : await findTurnReplies({ executor }, turn.conversationId, turn.turnId);
-  // A child's update to its parent is not a reply of the Turn.
+  // An agent update's rows, to a parent or a Watch, are no replies.
   const settled = (
     await executor
       .db()
@@ -301,7 +312,9 @@ export async function compat__writeTurnEnded(
       .from(juniorTurnOutbox)
       .where(eq(juniorTurnOutbox.turnId, turn.turnId))
   ).filter(
-    (row) => !conversationDestinationSchema.safeParse(row.destination).success,
+    (row) =>
+      !conversationDestinationSchema.safeParse(row.destination).success &&
+      !watchDestinationSchema.safeParse(row.destination).success,
   );
   // As main, a reply that a detached Conversation skipped stays in the
   // transcript, like a reply that has no Destination. An Automation run's
@@ -382,9 +395,11 @@ async function compatReplyEvents(
   if (replies.length === 0) {
     return [];
   }
-  const inputMessageIds = (await findTurnInputs({ executor }, turnId)).map(
-    (input) => compat__personMessageId(input.inputId),
-  );
+  const [inputs, requesterSource] = await Promise.all([
+    findTurnInputs({ executor }, turnId),
+    findTurnRequesterSource({ executor }, { turnId }),
+  ]);
+  const inputMessageIds = inputs.map(compat__personMessageId);
   const stored = await executor
     .db()
     .select({ key: juniorConversationEvents.idempotencyKey })
@@ -408,13 +423,18 @@ async function compatReplyEvents(
   // As main's Message, a reply keeps the references of the cards it carries.
   const events = createSqlConversationEventStore(executor, state);
   const cards = await mapBounded(replies, (reply) =>
-    selectMessageCardRefs({ events, state }, conversationId, reply.eventSeq),
+    selectMessageCardRefs(
+      { events, executor, state },
+      conversationId,
+      reply.eventSeq,
+    ),
   );
   return [
     ...replies.flatMap((reply, index) => {
       const objectCards = cards[index] ?? [];
       const meta = {
         ...(objectCards.length > 0 ? { objectCards } : undefined),
+        // As main's reply: `slack` when Slack took it, else the web Turn's.
         ...(reply.destination?.platform === "slack"
           ? {
               source: "slack" as const,
@@ -422,11 +442,12 @@ async function compatReplyEvents(
                 ? { slackTs: reply.providerMessageId }
                 : undefined),
             }
-          : undefined),
+          : requesterSource?.kind === "web"
+            ? { source: "web" as const }
+            : undefined),
       };
       const message = toStoredConversationMessage({
-        // Main's assistant message ids start with `<turnId>:assistant:`.
-        id: `${turnId}:assistant:${reply.eventSeq}`,
+        id: compat__replyMessageId(turnId, reply.eventSeq),
         role: "assistant",
         text: normalizeConversationText(reply.text),
         createdAtMs: reply.createdAtMs,
@@ -516,4 +537,41 @@ export async function compat__hasWrittenTurnEnd(
     )
     .limit(1);
   return Boolean(row);
+}
+
+// Compat: main's assistant message ids start with `<turnId>:assistant:`. A
+// core reply's id ends with the seq of the agent message that it delivers.
+function compat__replyMessageId(turnId: string, eventSeq: number): string {
+  return `${turnId}:assistant:${eventSeq}`;
+}
+
+/**
+ * Compat: the agent message that a core reply delivers, from the reply's
+ * message id. Undefined for any other id, such as main's, whose agent
+ * message has the key `message:<id>:agent`.
+ */
+export async function compat__loadReplyAgentMessage(
+  app: Pick<AppContext, "sql" | "stores">,
+  conversationId: string,
+  messageId: string,
+): Promise<ConversationEvent | undefined> {
+  // Nine digits keep the seq within the integer column.
+  const match = /^(.+):assistant:(\d{1,9})$/.exec(messageId);
+  if (!match) return undefined;
+  const [, turnId, seq] = match;
+  const [row] = await app.sql
+    .db()
+    .select({ idempotencyKey: juniorConversationEvents.idempotencyKey })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, conversationId),
+        eq(juniorConversationEvents.seq, Number(seq)),
+        eq(juniorConversationEvents.type, "assistant_message"),
+      ),
+    );
+  const key = row?.idempotencyKey;
+  return key?.startsWith(turnEventKeyPrefix(turnId!))
+    ? await app.stores.events.loadByIdempotencyKey(conversationId, key)
+    : undefined;
 }
