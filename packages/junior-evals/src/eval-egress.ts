@@ -20,6 +20,10 @@ const PUBLIC_HEALTH_TIMEOUT_MS = 20_000;
 const QUICK_TUNNEL_ATTEMPTS = 5;
 const QUICK_TUNNEL_RETRY_BASE_DELAY_MS = 1_000;
 const QUICK_TUNNEL_RETRY_MAX_DELAY_MS = 5_000;
+const QUICK_TUNNEL_RATE_LIMITED_PATTERN =
+  /quick tunnel provisioning failed with status 429/i;
+const QUICK_TUNNEL_RATE_LIMIT_BASE_DELAY_MS = 20_000;
+const QUICK_TUNNEL_RATE_LIMIT_MAX_DELAY_MS = 90_000;
 const RESET_PATH = "/__junior_eval/reset";
 const STATE_PATH = "/__junior_eval/state";
 
@@ -292,6 +296,27 @@ function waitForQuickTunnel(tunnel: ChildProcess): Promise<{
   });
 }
 
+/** Choose the wait before the next Quick Tunnel attempt. */
+function quickTunnelRetryDelayMs(attempt: number, error: unknown): number {
+  const rateLimited =
+    error instanceof Error &&
+    QUICK_TUNNEL_RATE_LIMITED_PATTERN.test(error.message);
+  if (!rateLimited) {
+    return Math.min(
+      QUICK_TUNNEL_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
+      QUICK_TUNNEL_RETRY_MAX_DELAY_MS,
+    );
+  }
+  // trycloudflare.com rate-limits account-less tunnel creation. Eval jobs
+  // start in the same second, so short fixed waits retry inside the same
+  // limit window. Wait longer, at a random point, to spread the jobs out.
+  const ceiling = Math.min(
+    QUICK_TUNNEL_RATE_LIMIT_BASE_DELAY_MS * 2 ** (attempt - 1),
+    QUICK_TUNNEL_RATE_LIMIT_MAX_DELAY_MS,
+  );
+  return ceiling / 2 + Math.random() * (ceiling / 2);
+}
+
 /** Stop cloudflared before the worker releases its local proxy server. */
 async function stopTunnel(tunnel: ChildProcess): Promise<void> {
   if (tunnel.exitCode !== null || tunnel.signalCode !== null) return;
@@ -422,10 +447,7 @@ export async function startEvalEgress(
         await stopTunnel(tunnel);
         tunnel = undefined;
         if (attempt < QUICK_TUNNEL_ATTEMPTS) {
-          const retryDelayMs = Math.min(
-            QUICK_TUNNEL_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
-            QUICK_TUNNEL_RETRY_MAX_DELAY_MS,
-          );
+          const retryDelayMs = quickTunnelRetryDelayMs(attempt, error);
           await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
         }
       }
