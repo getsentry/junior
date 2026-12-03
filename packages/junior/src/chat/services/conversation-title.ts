@@ -4,6 +4,10 @@ import type { ConversationStore } from "@/chat/conversations/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
 import { logException, logWarn } from "@/chat/logging";
+import {
+  resolveConversationPrivacy,
+  runWithConversationPrivacy,
+} from "@/chat/conversation-privacy";
 import { completeText } from "@/chat/core-model";
 import { getPluginConversationTitleContext } from "@/chat/plugins/conversation-title-context";
 import { getThreadTitleSourceMessage } from "@/chat/services/conversation-memory";
@@ -165,14 +169,20 @@ async function ensureConversationTitleOnce(
               text: sourceText,
             })
           : undefined;
-      title = await generateShortTitle(app, {
-        completeText,
-        context,
-        cost: { conversationId: args.conversationId },
-        kind,
-        modelId: args.modelId,
-        sourceText,
-      });
+      // Titles run outside the agent Turn, so bind the stored visibility
+      // here. Without it the model span always records as private.
+      title = await runWithConversationPrivacy(
+        resolveConversationPrivacy({ visibility: stored?.visibility }),
+        () =>
+          generateShortTitle(app, {
+            completeText,
+            context,
+            cost: { conversationId: args.conversationId },
+            kind,
+            modelId: args.modelId,
+            sourceText,
+          }),
+      );
     } catch (error) {
       logWarn("conversation.title.generation.failed", {
         "exception.message":

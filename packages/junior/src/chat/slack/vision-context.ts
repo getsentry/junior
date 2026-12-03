@@ -29,6 +29,11 @@ import {
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { toOptionalString } from "@/chat/coerce";
 import { logInfo, logWarn } from "@/chat/logging";
+import {
+  getCurrentConversationPrivacy,
+  resolveConversationPrivacy,
+  runWithConversationPrivacy,
+} from "@/chat/conversation-privacy";
 import { parseSlackChannelId, type SlackChannelId } from "@/chat/slack/ids";
 import {
   parseSlackMessageTs,
@@ -269,33 +274,49 @@ async function summarizeImageWithVision(
     return undefined;
   }
 
-  const result = await args.completeText(app, {
-    modelId: visionModelId,
-    maxTokens: args.maxTokens,
-    operation: "vision_summary",
-    cost: args.cost,
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: args.prompt,
-          },
-          {
-            type: "image",
-            data: args.imageData.toString("base64"),
-            mimeType: args.mimeType,
-          },
-        ],
-        timestamp: Date.now(),
-      },
-    ],
-    metadata: {
+  // Turn preparation runs outside the agent Turn's privacy scope. Bind the
+  // stored visibility, or the span always records as private.
+  const { cost } = args;
+  const privacy =
+    getCurrentConversationPrivacy() ??
+    ("conversationId" in cost
+      ? resolveConversationPrivacy({
+          visibility: (
+            await app.stores.conversations.get({
+              conversationId: cost.conversationId,
+            })
+          )?.visibility,
+        })
+      : "private");
+  const result = await runWithConversationPrivacy(privacy, () =>
+    args.completeText(app, {
       modelId: visionModelId,
-      ...args.metadata,
-    },
-  });
+      maxTokens: args.maxTokens,
+      operation: "vision_summary",
+      cost,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: args.prompt,
+            },
+            {
+              type: "image",
+              data: args.imageData.toString("base64"),
+              mimeType: args.mimeType,
+            },
+          ],
+          timestamp: Date.now(),
+        },
+      ],
+      metadata: {
+        modelId: visionModelId,
+        ...args.metadata,
+      },
+    }),
+  );
   const summary = result.text.trim().replace(/\s+/g, " ");
   return summary || undefined;
 }
