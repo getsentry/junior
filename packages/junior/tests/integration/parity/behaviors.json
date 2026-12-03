@@ -6898,15 +6898,7 @@
       "packages/junior/src/chat/agent/index.ts:1642-1650"
     ],
     "entryPoints": ["Guardian ask rejection", "reviewed tool"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 1362,
-        "name": "delivers confirmation after resuming from an ask rejection boundary",
-        "path": "main-only"
-      }
-    ],
+    "mainCases": [],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:ask-retry-continuation"],
     "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. Proving case: forced ask + model that stops silently; assert one question reply."
@@ -6934,13 +6926,6 @@
         "file": "packages/junior/tests/component/services/context-compaction-instruction-recovery.test.ts",
         "line": 40,
         "name": "retains the latest instruction event verbatim without pending messages",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 798,
-        "name": "continues the user's request when active compaction writes a wrong summary",
         "path": "main-only"
       },
       {
@@ -7011,6 +6996,13 @@
         "file": "packages/junior-evals/evals/integration/conversation/steering.eval.ts",
         "line": 61,
         "name": "when a repository with AGENTS.md appears in the same step as a steered mention, the running turn takes the mention",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 249,
+        "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
     ],
@@ -7197,13 +7189,6 @@
         "file": "packages/junior/tests/component/services/context-compaction.test.ts",
         "line": 93,
         "name": "keeps earlier user asks before the summary at Turn start",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 865,
-        "name": "retains the complete current instruction across preflight compaction",
         "path": "main-only"
       },
       {
@@ -7887,15 +7872,7 @@
     "entryPoints": [
       "Slack message with image on a text-only model and AI_VISION_MODEL=\"\""
     ],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts",
-        "line": 456,
-        "name": "persists omitted-image context in the session-recorded Pi user message",
-        "path": "main-only"
-      }
-    ],
+    "mainCases": [],
     "coreFlag": "known-core-gap",
     "note": "getsentry/junior#4622 body, 'Not handled on core yet': attachments not mapped."
   },
@@ -8212,13 +8189,6 @@
     "mainCases": [
       {
         "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 1573,
-        "name": "does not duplicate the user prompt when a lost input commit replays against a running record",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts",
         "line": 308,
         "name": "replays checkpointed structured context after input acknowledgement fails",
@@ -8291,11 +8261,11 @@
     "entryPoints": ["provider timeout / overload mid-Turn"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 901,
-        "name": "continues from the last safe boundary after an HTTP request timeout",
-        "path": "main-only"
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 29,
+        "name": "answers after the model request times out once",
+        "path": "switchable"
       }
     ],
     "note": "Core retries through the queue (packages/junior/src/core/turn/advance.ts:advanceTurn:modelRetryDelayMs) with up to +50% jitter and a maxAttempts budget; classification by status/type (core/model/failure.ts) rather than main's text classifier."
@@ -8312,18 +8282,11 @@
     "entryPoints": ["person stops a Turn while the provider is retrying"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 984,
-        "name": "stops provider retry backoff when the host request is cancelled",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 1020,
-        "name": "aborts an active provider call when the host request is cancelled",
-        "path": "main-only"
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 45,
+        "name": "starts no retry when a person stops the Turn during the backoff",
+        "path": "switchable"
       }
     ]
   },
@@ -8338,11 +8301,11 @@
     "entryPoints": ["slow provider with retries"],
     "mainCases": [
       {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-agent-continue.test.ts",
-        "line": 537,
-        "name": "uses one wall-clock timeout budget across provider retries",
-        "path": "main-only"
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 138,
+        "name": "stops a retried model request at the time limit that the first request started",
+        "path": "switchable"
       }
     ],
     "note": "Slice/timeout handling is turn-lifecycle; listed here only for the retry interaction."
@@ -8862,15 +8825,7 @@
       "packages/junior/src/chat/task-execution/checkpoint.ts:333 (cumulativeUsage)"
     ],
     "entryPoints": ["any Turn"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts",
-        "line": 901,
-        "name": "continues from the last safe boundary after an HTTP request timeout",
-        "path": "main-only"
-      }
-    ],
+    "mainCases": [],
     "note": "Core writes metrics in turn-steps/metrics.ts:recordTurnMetrics from turn-steps/usage.ts:turnUsage. Dashboard aggregation is product-features."
   },
   {
@@ -16839,6 +16794,20 @@
         "line": 848,
         "name": "drains only the active author's Slack messages into steering",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 69,
+        "name": "gives the author's mention to the running Turn at its next step",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 100,
+        "name": "keeps a steering message that the Turn took when it continues in a new slice",
+        "path": "switchable"
       }
     ]
   },
@@ -16980,6 +16949,13 @@
         "line": 1274,
         "name": "fails timeout sessions instead of scheduling beyond the execution limit",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 227,
+        "name": "fails the Turn, with no reply, when its last slice runs out of time",
+        "path": "switchable"
       }
     ],
     "coreFlag": "likely-core-gap",
@@ -17660,6 +17636,20 @@
         "file": "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts",
         "line": 268,
         "name": "when a tool call is interrupted at a turn deadline, continue the task to completion with a message that arrived in between",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 174,
+        "name": "gives the model a timed-out result for a tool that the time limit stopped",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 201,
+        "name": "continues in a new slice and posts one reply",
         "path": "switchable"
       }
     ],
