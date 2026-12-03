@@ -70,6 +70,7 @@ final class AppModel {
   private let store = KeychainCredentialStore()
   /// Profile photos by path. A path names one photo version.
   @ObservationIgnored private var photos: [String: UIImage] = [:]
+  private var photoCache: PhotoCache { PhotoCache(server: server) }
   private var ticking: Task<Void, Never>?
   private var lastInput = Date()
 
@@ -116,7 +117,13 @@ final class AppModel {
   /// load, such as in the demo.
   func photo(_ path: String) async -> UIImage? {
     if let photo = photos[path] { return photo }
+    let cache = photoCache
+    if let data = cache.read(path), let photo = UIImage(data: data) {
+      photos[path] = photo
+      return photo
+    }
     guard let data = try? await client.photo(path), let photo = UIImage(data: data) else { return nil }
+    try? cache.write(data, for: path)
     photos[path] = photo
     return photo
   }
@@ -142,6 +149,7 @@ final class AppModel {
 
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
     UserDefaults.standard.set(server.baseURL.absoluteString, forKey: "serverURL")
+    try? photoCache.clear()
     self.server = server
     client = Self.client(for: server, store: store)
     photos = [:]
@@ -161,6 +169,8 @@ final class AppModel {
   func signOut() {
     let client = client
     Task { await client.signOut() }
+    try? photoCache.clear()
+    photos = [:]
     signedIn = false
     inboxCount = 0
     serverVersion = nil
