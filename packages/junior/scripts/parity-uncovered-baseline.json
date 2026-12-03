@@ -75,7 +75,6 @@
   "delivery:oauth-link-private-delivery",
   "delivery:provider-default-config-reply",
   "delivery:reader-api-turn-failed-sentry-link",
-  "delivery:reader-fork-delivered-reply",
   "delivery:reader-status-failed-turn-needs-input",
   "delivery:reader-thread-context-cursor",
   "delivery:reply-each-tool-free-message-delivered-mid-turn",
