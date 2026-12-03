@@ -202,6 +202,8 @@ export async function installGateway() {
   const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
   const prompts: AgentPrompt[] = [];
+  // The AI Gateway session of each agent request, by `x-session-affinity`.
+  const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
@@ -235,6 +237,7 @@ export async function installGateway() {
 
       const prompt = agentPrompt(messages);
       prompts.push(prompt);
+      sessions.push(request.headers.get("x-session-affinity"));
       const texts = messageTexts(prompt);
       const route = routes.find(
         ({ match, steps }) =>
@@ -302,6 +305,8 @@ export async function installGateway() {
     agentRequests: () => prompts.length,
     /** What each agent model request sent, oldest first. */
     agentPrompts: (): readonly AgentPrompt[] => prompts,
+    /** The AI Gateway session of each agent model request, oldest first. */
+    agentSessions: (): readonly (string | null)[] => sessions,
     /** Agent requests that had no step left, since the last call. */
     takeUnexpected: () => unexpected.splice(0),
   };

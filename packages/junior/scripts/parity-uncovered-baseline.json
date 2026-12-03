@@ -203,7 +203,6 @@
   "model-prompt:refusal-without-fallback",
   "model-prompt:run-reasoning-override",
   "model-prompt:runtime-input-tags",
-  "model-prompt:session-affinity",
   "model-prompt:session-context-bootstrap-only",
   "model-prompt:slack-thread-context",
   "model-prompt:soul-world-defaults",
