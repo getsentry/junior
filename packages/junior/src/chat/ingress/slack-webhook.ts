@@ -12,6 +12,7 @@ import {
 import { unfurlDashboardConversationLinks } from "./slack-conversation-unfurl";
 import { handleSlackForm } from "./slack-form";
 import { ingestChannelMessage } from "./slack-channel-message";
+import { holdSubscribedSlackMessage } from "./slack-passive-route";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
@@ -336,6 +337,12 @@ async function persistSlackMessage(
     ...args,
     conversationId,
   });
+  // On core, Junior decides after Slack's ack whether to answer a thread
+  // message with no mention, as main's worker does.
+  if (args.route === "subscribed" && app.config.turnEngine === "core") {
+    await holdSubscribedSlackMessage(app, inbound);
+    return;
+  }
   const isSaved = () =>
     isInboundMessageSaved(app, {
       conversationId,

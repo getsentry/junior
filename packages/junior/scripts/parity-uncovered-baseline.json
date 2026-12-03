@@ -107,7 +107,6 @@
   "intake:slack-delivery-mode",
   "intake:slack-file-limits",
   "intake:slack-input-content",
-  "intake:slack-passive-reply-classified",
   "intake:slack-thread-routes-to-owner",
   "intake:timer-creator-credentials",
   "intake:web-actor",

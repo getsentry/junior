@@ -12,7 +12,11 @@ vi.mock("@/chat/automations/tool-access", async (importOriginal) => {
   return {
     ...actual,
     requireToolCaller: async () => ({ actor: {}, viewer: { identities: [] } }),
-    requireToolAutomation: async (_caller: unknown, id: string) => ({
+    requireToolAutomation: async (
+      _app: unknown,
+      _caller: unknown,
+      id: string,
+    ) => ({
       kind: "scheduled",
       ownedByViewer: true,
       task: {

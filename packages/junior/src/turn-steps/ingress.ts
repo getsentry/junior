@@ -117,6 +117,8 @@ export type CoreIngressDeps = {
   state: StateAdapter | undefined;
   /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
+  /** Set when a thread message with no mention got the processing reaction. */
+  slackReceipt?: true;
 };
 
 type IngressContext = CoreIngressDeps & {
@@ -197,7 +199,9 @@ async function slackFacts(
         : undefined),
     },
     // The rule of main's `startProcessingReaction`, which ingress ran.
-    ...(saved.route === "mention" && !slackMessage.author.isMe && raw?.messageTs
+    ...((saved.route === "mention" || context.slackReceipt) &&
+    !slackMessage.author.isMe &&
+    raw?.messageTs
       ? { slackReceipt: true }
       : undefined),
     ...(slackMessage.attachments.length
@@ -683,6 +687,52 @@ export async function appendCoreInboundMessage(
     status: duplicate ? "duplicate" : "appended",
     answered: answer !== "none",
   };
+}
+
+/**
+ * Appends mailbox messages of one Conversation as core inputs in one commit,
+ * then wakes it once, so its placement sees them all, as main takes one
+ * batch for one Turn. Call it outside a transaction.
+ */
+export async function appendCoreInboundMessages(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  messages: readonly InboundMessage[],
+  deps: CoreIngressDeps,
+): Promise<void> {
+  const last = messages.at(-1);
+  if (!last) return;
+  const engine = createEngineContext(app);
+  const inputs: Awaited<ReturnType<typeof coreInput>>[] = [];
+  const threadIds = new Set<string>();
+  for (const message of messages) {
+    // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
+    const facts = await inputFacts(app, message, {
+      ...deps,
+      botUserName: app.config.bot.userName,
+      engine,
+    });
+    // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
+    inputs.push(await coreInput(app, message, facts));
+    if (facts.slackThreadId) threadIds.add(facts.slackThreadId);
+  }
+  await engine.executor.transaction(async () => {
+    for (const input of inputs) {
+      // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
+      await writeInput(engine, input);
+    }
+  });
+  await wakeForInput(engine, {
+    conversationId: last.conversationId,
+    idempotencyKey: last.inboundMessageId,
+  });
+  for (const threadId of threadIds) {
+    if (!deps.state) throw new Error("Slack input needs the state adapter");
+    // oxlint-disable-next-line no-await-in-loop -- One thread in practice.
+    await deps.state.subscribe(threadId);
+  }
 }
 
 /**
