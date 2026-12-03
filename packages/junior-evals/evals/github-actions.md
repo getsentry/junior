@@ -31,9 +31,16 @@ shards. Dataset names are `junior-behavioral`, `junior-guardian`, and
 Existing score gates and artifacts stay in place, including when tests fail.
 
 `scripts/report.mjs` maps Vitest results to scores, errors, transcripts, duration,
-available usage metrics, and PR head metadata. It excludes runtime session logs
-and intentional skips. File failures and unfinished tests become errors. A crash
-before Vitest writes results has no remote report.
+usage metrics, and PR head metadata. It excludes runtime session logs and
+intentional skips. Behavioral usage sums the agent model usage of each
+Conversation from the reporting API: tokens, cache tokens, cost, and models.
+LLM calls count the agent model requests that the AI Gateway observer sees.
+
+A harness error, a file failure, or an unfinished test becomes an error. A
+harness that checks an exact result returns a wrong result to
+`ExpectedResultJudge` instead of throwing it, so the case is a failure with
+its output and usage. A crash before Vitest writes results has no remote
+report.
 
 Upload errors fail the step. Requests are not retried; rerunning the upload
 creates a new run. The script prints the URL before uploading scenarios so a

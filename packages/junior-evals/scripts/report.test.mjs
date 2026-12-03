@@ -87,6 +87,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
           totalTokens: 15,
           toolCalls: 2,
           metadata: {
+            llmCalls: 3,
             costUsd: 0.02,
             cachedInputTokens: 3,
             cacheCreationTokens: 1,
@@ -144,7 +145,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   );
   assert.equal(requests[0].url, "https://evals.sentry.dev/api/runs");
   const created = requests[0].body;
-  assert.equal(created.dataset_name, "junior-behavioral");
+  assert.equal(created.dataset, "junior-behavioral");
   assert.equal(created.name, "junior behavioral / 123 / attempt 2");
   assert.equal(created.created_at, "2023-11-14T22:13:20.000Z");
   assert.equal(created.metadata.result_files, 2);
@@ -169,7 +170,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     ],
   );
   const uploaded = requests.slice(1).flatMap(({ url, body }) => {
-    assert.equal(url, "https://evals.sentry.dev/api/runs/run-1/scenarios");
+    assert.equal(url, "https://evals.sentry.dev/api/runs/run-1/cases");
     assert.equal(body.run_id, "run-1");
     return body.scenarios;
   });
@@ -195,6 +196,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     output_tokens: 5,
     total_tokens: 15,
     tool_calls: 2,
+    llm_calls: 3,
     cost_usd: 0.02,
     cache_read_tokens: 3,
     cache_write_tokens: 1,
@@ -257,7 +259,7 @@ test("surfaces an upload failure without retrying or printing server content", a
   await assert.rejects(
     reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
     {
-      message: "Sentry Evals POST /api/runs/run-1/scenarios failed (HTTP 503)",
+      message: "Sentry Evals POST /api/runs/run-1/cases failed (HTTP 503)",
     },
   );
   assert.equal(requests.length, 2);

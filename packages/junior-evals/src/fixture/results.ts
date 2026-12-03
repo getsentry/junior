@@ -19,6 +19,7 @@ import {
   toJsonValue,
   type HarnessRun,
   type TranscriptEvent,
+  type UsageSummary,
 } from "vitest-evals/harness";
 import type { CapturedSlackApiCall } from "@junior-tests/msw/captured-slack-api-calls";
 import type { RequestApp, SlackPost } from "./slack";
@@ -243,6 +244,7 @@ export async function readFailedCallRun(args: {
 }): Promise<HarnessRun> {
   const errors = [serializeError(args.error)];
   const calls = [...args.calls];
+  let usage = args.usage;
   try {
     const record =
       typeof args.target === "function" ? args.target() : args.target;
@@ -262,12 +264,20 @@ export async function readFailedCallRun(args: {
         events: toTranscriptEvents(events.visibleMessages, events.toolCalls),
         turns: events.turns,
       });
+      // The failed call spent model usage too, often the most.
+      usage = {
+        ...usage,
+        modelUsage: {
+          ...usage.modelUsage,
+          [record.conversationId]: detail.modelUsage ?? [],
+        },
+      };
     }
   } catch (snapshotError) {
     errors.push(serializeError(snapshotError));
   }
   return {
-    ...combinedRun(calls, args.usage, args.startedAtMs),
+    ...combinedRun(calls, usage, args.startedAtMs),
     errors,
   };
 }
@@ -602,10 +612,39 @@ function toTranscriptEvents(
   ];
 }
 
-/** Model spend the fixture can see: agent cost and AI Gateway requests. */
+type ModelUsage = NonNullable<ConversationDetail["modelUsage"]>[number];
+
+/** Model use the fixture can see, for the eval report. */
 export interface FixtureUsage {
-  agentCostUsd: number;
+  /** Agent model usage of each Conversation, from the reporting API. */
+  modelUsage: Record<string, ModelUsage[]>;
+  /** Agent model requests that the AI Gateway observer saw. */
+  agentModelRequests: number;
   gatewayRequests: Record<string, number>;
+}
+
+/** Sum the agent model usage of every Conversation of the test. */
+function usageSummary(usage: FixtureUsage, toolCalls: number): UsageSummary {
+  const entries = Object.values(usage.modelUsage).flat();
+  const sum = (read: (usage: ModelUsage["usage"]) => number | undefined) =>
+    entries.reduce((total, entry) => total + (read(entry.usage) ?? 0), 0);
+  const models = [...new Set(entries.map((entry) => entry.modelId))].sort();
+  return {
+    provider: "vercel-ai-gateway",
+    ...(models.length > 0 ? { model: models.join(", ") } : undefined),
+    inputTokens: sum((entry) => entry.inputTokens),
+    outputTokens: sum((entry) => entry.outputTokens),
+    reasoningTokens: sum((entry) => entry.reasoningTokens),
+    totalTokens: sum((entry) => entry.totalTokens),
+    toolCalls,
+    metadata: {
+      costUsd: sum((entry) => entry.cost?.total),
+      cachedInputTokens: sum((entry) => entry.cachedInputTokens),
+      cacheCreationTokens: sum((entry) => entry.cacheCreationTokens),
+      llmCalls: usage.agentModelRequests,
+      gatewayRequests: usage.gatewayRequests,
+    },
+  };
 }
 
 /** The vitest-evals run for one call. */
@@ -631,13 +670,7 @@ export function toHarnessRun(args: {
         [EARLIER_MESSAGES_KEY]: args.earlier.map((message) => ({ ...message })),
       },
     },
-    usage: {
-      toolCalls: args.toolCalls.length,
-      metadata: {
-        costUsd: args.usage.agentCostUsd,
-        gatewayRequests: args.usage.gatewayRequests,
-      },
-    },
+    usage: usageSummary(args.usage, args.toolCalls.length),
     timings: { totalMs: Date.now() - args.startedAtMs },
     errors: [],
   };
@@ -656,21 +689,20 @@ export function combinedRun(
   usage: FixtureUsage,
   startedAtMs: number,
 ): HarnessRun {
+  const events = calls.flatMap((entry) => entry.events);
   return {
     session: {
-      events: calls.flatMap((entry) => entry.events),
+      events,
       metadata: {
         conversation_ids: [
           ...new Set(calls.map((entry) => entry.conversationId)),
         ],
       },
     },
-    usage: {
-      metadata: {
-        costUsd: usage.agentCostUsd,
-        gatewayRequests: usage.gatewayRequests,
-      },
-    },
+    usage: usageSummary(
+      usage,
+      events.filter((event) => event.type === "tool_call").length,
+    ),
     timings: {
       totalMs: Date.now() - startedAtMs,
       metadata: {

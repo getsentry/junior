@@ -23,7 +23,7 @@ describe("failed call reporting", () => {
         },
       ],
       error: new Error("The agent was not idle within 60 seconds"),
-      usage: { agentCostUsd: 0, gatewayRequests: {} },
+      usage: { modelUsage: {}, agentModelRequests: 0, gatewayRequests: {} },
       startedAtMs: Date.now(),
     });
 

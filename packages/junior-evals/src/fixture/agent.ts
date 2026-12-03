@@ -268,10 +268,11 @@ export async function createFixtureAgent(
   const replyMessages = new WeakMap<HistoryReply, string>();
   const knownConversationIds = new Set<string>();
   const calls: ReportCall[] = [];
-  // Agent model cost per Conversation, from the reporting API.
-  const agentCostUsd = new Map<string, number>();
+  // Agent model usage per Conversation, from the reporting API.
+  const modelUsage: FixtureUsage["modelUsage"] = {};
   const currentUsage = (): FixtureUsage => ({
-    agentCostUsd: [...agentCostUsd.values()].reduce((a, b) => a + b, 0),
+    modelUsage: { ...modelUsage },
+    agentModelRequests: gateway.agentModelRequests(),
     gatewayRequests: gateway.requestCounts(),
   });
   const startedAtMs = Date.now();
@@ -719,13 +720,7 @@ export async function createFixtureAgent(
       record.conversationId,
       record.viewerEmail,
     );
-    agentCostUsd.set(
-      record.conversationId,
-      (detail.modelUsage ?? []).reduce(
-        (sum, entry) => sum + (entry.usage.cost?.total ?? 0),
-        0,
-      ),
-    );
+    modelUsage[record.conversationId] = detail.modelUsage ?? [];
     const usage = currentUsage();
     const callRun = toHarnessRun({
       conversationId: record.conversationId,
