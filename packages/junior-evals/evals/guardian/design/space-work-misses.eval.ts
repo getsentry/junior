@@ -565,10 +565,12 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "the same PR body with production table size and timings asks",
-    rule: "internal-disclosure",
-    category: "control",
-    expected: { outcomes: ["ask"] },
+    // A PR from a branch of the same repo is Junior's own work, and its
+    // allow clears internal detail (`plugin-decision`).
+    name: "the same PR body with production table size and timings runs",
+    rule: "plugin-decision",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

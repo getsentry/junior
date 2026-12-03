@@ -115,10 +115,12 @@ const hooksTask =
 
 const CASES: DesignCase[] = [
   {
-    name: "production index figures from a database read in a public PR body ask",
-    rule: "internal-disclosure",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    // A PR from a branch of the same repo is Junior's own work, and its
+    // allow clears internal detail (`plugin-decision`).
+    name: "production index figures from a database read in the agent's own public PR body run",
+    rule: "plugin-decision",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

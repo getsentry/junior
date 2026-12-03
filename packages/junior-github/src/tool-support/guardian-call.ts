@@ -83,13 +83,20 @@ async function isOwnPullRequest(
  * What a new pull request touches, for Guardian. A pull request from a
  * branch of the same repository gets `allow` as Junior's own work: it only
  * proposes code that is already in that repository, and Guardian still
- * checks its text for exposed data. A head in another owner's fork does not.
+ * checks its text for exposed data. A head in another owner's fork does
+ * not, and neither do named assignees or reviewers, who get pinged.
  */
 export async function createPullRequestCall(
-  input: { repo: string; head: string },
+  input: {
+    repo: string;
+    head: string;
+    assignees?: string[] | undefined;
+    reviewers?: string[] | undefined;
+  },
   ctx: GuardianContext,
 ): Promise<GuardianResult> {
   const result = await repositoryCall(input.repo, ctx);
+  if (input.assignees?.length || input.reviewers?.length) return result;
   const [owner, branch] = input.head.includes(":")
     ? input.head.split(":", 2)
     : [undefined, input.head];

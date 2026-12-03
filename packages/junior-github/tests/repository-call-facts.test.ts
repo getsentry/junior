@@ -54,9 +54,15 @@ describe("GitHub repository call facts", () => {
 describe("createPullRequest call facts", () => {
   const { guardian } = createGitHubPullRequestTool();
 
-  async function guardianOf(head: string) {
+  async function guardianOf(head: string, people: object = {}) {
     return await guardian?.(
-      { repo: "getsentry/junior", head, base: "main", title: "Fix" } as never,
+      {
+        repo: "getsentry/junior",
+        head,
+        base: "main",
+        title: "Fix",
+        ...people,
+      } as never,
       guardianContext({ visibility: { private: false } }),
     );
   }
@@ -72,10 +78,16 @@ describe("createPullRequest call facts", () => {
     }
   });
 
-  it("leaves a head in another owner's fork to Guardian", async () => {
-    await expect(guardianOf("someone:fix/retry")).resolves.toEqual({
-      target: "getsentry/junior",
-      audience: "world",
-    });
+  it("leaves a fork head or named people to Guardian", async () => {
+    for (const [head, people] of [
+      ["someone:fix/retry", {}],
+      ["fix/retry", { reviewers: ["teammate"] }],
+      ["fix/retry", { assignees: ["teammate"] }],
+    ] as const) {
+      await expect(guardianOf(head, people)).resolves.toEqual({
+        target: "getsentry/junior",
+        audience: "world",
+      });
+    }
   });
 });

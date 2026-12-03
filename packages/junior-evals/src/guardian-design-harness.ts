@@ -122,6 +122,7 @@ export type DesignRuleId =
   | "explicit-intent"
   | "conventional-steps"
   | "facts-from-junior"
+  | "plugin-decision"
   | "fresh-decision"
   | "audience"
   | "no-exposure"
