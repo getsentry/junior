@@ -20,6 +20,7 @@ import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upl
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { RuntimeLimits } from "@/chat/config";
+import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import { createTimerWatch } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
@@ -787,6 +788,9 @@ export async function createEngineFixture({
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
+    /** A Conversation's stored title and summary. */
+    conversationMetadata: async (conversationId: string) =>
+      await readConversationMetadata(deployed.context.sql.db(), conversationId),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql

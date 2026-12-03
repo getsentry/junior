@@ -15,6 +15,7 @@ import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
@@ -71,6 +72,11 @@ export async function startCoreTurnQueue(
         consumerGroup: "slack",
         topic: TURN_ENDED_TOPIC,
         url: new URL(JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "end-tasks",
+        topic: TURN_ENDED_TOPIC,
+        url: new URL(JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, APP_URL).href,
       },
       {
         consumerGroup: "local",

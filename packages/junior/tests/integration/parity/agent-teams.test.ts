@@ -16,6 +16,7 @@ import {
   ENGINES,
   type Engine,
 } from "../../fixtures/engine";
+import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
 
 const THREAD_TS = "1712345.000100";
 const PERSON_TEXT = "delegate the checks";
@@ -113,6 +114,30 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         "<parent-agent-task>\nCheck the logs for TASK-LOGS.\n</parent-agent-task>",
       );
       expect(fixture.slackPosts(THREAD_TS)[0]).toBe("Started.");
+    });
+  });
+
+  describe("agent-teams:child-no-memory-capture", () => {
+    it("runs session tasks for the parent's Turns, not the child's", async () => {
+      const { plugin, runs } = sessionTaskPlugin();
+      const { fixture, run } = await delegate(
+        { engine, plugins: [plugin] },
+        calls(startAgent({ task: "Check the logs for TASK-QUIET." })),
+      );
+      fixture.model.replyIn(
+        "TASK-QUIET",
+        "The logs are clean.",
+        ...SPARE_STEPS,
+      );
+
+      const prompts = await run();
+
+      const [result] = rootResults(prompts, 1);
+      const child = JSON.parse(result!).conversation_id;
+      expect(promptWith(prompts, "TASK-QUIET")).toBeDefined();
+      const ran = new Set(runs.map((each) => each.conversationId));
+      expect(ran).toEqual(new Set([fixture.conversationId(THREAD_TS)]));
+      expect(ran).not.toContain(child);
     });
   });
 

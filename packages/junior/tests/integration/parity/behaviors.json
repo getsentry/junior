@@ -218,7 +218,7 @@
     ],
     "entryPoints": ["child Turn end"],
     "mainCases": [],
-    "note": "Proving case: drain a child Turn with memory on and assert no memory capture. Core has no session tasks at all, so on core this holds trivially for children but also for roots (handoff: product-features)."
+    "note": "The parity case uses a plugin session task, not memory: the engine fixture turns memory extraction off, and memory capture is one of the session tasks."
   },
   {
     "id": "agent-teams:child-no-sign-in-wait",
@@ -3385,8 +3385,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "CONVERSATION_METADATA_TASK / indexEndedTurnEvents are not run by core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks). The title eval may pass through a separate title path (unverified)."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through chat/conversations/completed-turn.ts. The title has its own writer (chat/services/conversation-title.ts), which this row does not cover."
   },
   {
     "id": "delivery:reader-status-failed-turn-needs-input",
@@ -11398,7 +11397,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/turn-ended.ts:turnEndedConsumer: runs recordTurnMetrics, deliverTurn, compat__writeTurnEnded only; no plugin session tasks (processSession)"
+    "note": "Core runs the session tasks (turn-steps/turn-end-tasks.ts, proven by delivery:reader-metadata-task), but no parity case proves the extraction rules on core."
   },
   {
     "id": "product-features:memory-provider-result-wins",

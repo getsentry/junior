@@ -470,3 +470,28 @@ function compatEndEvent(
     },
   };
 }
+
+/**
+ * Whether the Turn has main's end event. The work after a Turn reads main's
+ * events of the Turn, so it waits for this.
+ */
+export async function compat__hasWrittenTurnEnd(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<TurnRecord, "conversationId" | "turnId">,
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ seq: juniorConversationEvents.seq })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, turn.conversationId),
+        eq(
+          juniorConversationEvents.idempotencyKey,
+          turnTerminalKey(turn.turnId),
+        ),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
