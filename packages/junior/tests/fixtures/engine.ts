@@ -4,12 +4,9 @@
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { bypass, http, HttpResponse, passthrough } from "msw";
+import { http, HttpResponse } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
@@ -19,7 +16,6 @@ import {
   type JuniorApiVariables,
 } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import type { JuniorAppPaths } from "@/app/context-types";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import type { RuntimeLimits } from "@/chat/config";
@@ -31,20 +27,14 @@ import {
 } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { AutomationTask } from "@/chat/automations/task";
-import { resolveAppContentPaths, resolveAppPaths } from "@/chat/discovery";
+import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
-import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
-import {
-  juniorConversationEvents,
-  juniorTurnInbox,
-  juniorTurnOutbox,
-  juniorTurns,
-} from "@/db/schema";
+import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
@@ -57,7 +47,12 @@ import { freeLocalPort } from "./local-port";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
-import { type TestSkill, writeTestSkill } from "./skill-dirs";
+import {
+  holdCoreWakes,
+  moveCoreTimesBack,
+  wakeDelaySeconds,
+} from "./core-time";
+import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
 import {
@@ -154,22 +149,9 @@ export async function createEngineFixture({
   let appWorkQueue: ConversationWorkQueue | undefined;
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
-  // The test's skills replace the app's skill directory.
-  let paths: JuniorAppPaths | undefined;
-  if (skills) {
-    const skillRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "junior-engine-skills-"),
-    );
-    onTestFinished(() => fs.rm(skillRoot, { recursive: true, force: true }));
-    for (const skill of skills) await writeTestSkill(skillRoot, skill);
-    paths = {
-      ...resolveAppContentPaths(process.cwd()),
-      skillRoots: [skillRoot],
-    };
-  }
   const deployed = await createApp({
     allowedDomains,
-    paths,
+    paths: skills && (await testSkillPaths(skills)),
     ...(dashboardUrl
       ? {
           build: {
@@ -226,51 +208,7 @@ export async function createEngineFixture({
     },
     track,
   });
-  // A held input's wake, such as at the end of an Event's wait, and the wake
-  // at a Turn's `wait_until` wait here until `advanceTime` makes them due,
-  // and then go to the queue server. `placeInputs` in
-  // `src/core/turn/schedule.ts` keys the first `hold:`.
-  const heldWakes = new Set<{ dueAtMs: number; request: Request }>();
-  const delaySeconds = (request: Request) =>
-    Number(request.headers.get("vqs-delay-seconds") ?? 0);
-  const isHoldWake = (request: Request) => {
-    const key = request.headers.get("vqs-idempotency-key") ?? "";
-    return (
-      (key.startsWith("hold:") || key.startsWith(WAIT_WAKE_KEY_PREFIX)) &&
-      delaySeconds(request) > 0
-    );
-  };
-  if (turnQueue) {
-    mswServer.use(
-      http.post(`${turnQueue.url.origin}/*`, ({ request }) => {
-        if (!isHoldWake(request)) return passthrough();
-        heldWakes.add({
-          dueAtMs: Date.now() + delaySeconds(request) * 1000,
-          request: request.clone(),
-        });
-        // Vercel Queues' reply to a message that it accepted with no id.
-        return new HttpResponse(null, { status: 202 });
-      }),
-    );
-  }
-  const sendDueWakes = async () => {
-    for (const wake of heldWakes) {
-      if (wake.dueAtMs > Date.now()) continue;
-      heldWakes.delete(wake);
-      const headers = new Headers(wake.request.headers);
-      headers.delete("vqs-delay-seconds");
-      const response = await fetch(
-        bypass(wake.request.url, {
-          method: "POST",
-          headers,
-          body: await wake.request.arrayBuffer(),
-        }),
-      );
-      if (!response.ok) {
-        throw new Error(`The queue server returned ${response.status}`);
-      }
-    }
-  };
+  const coreWakes = holdCoreWakes(turnQueue?.url.origin);
   // Core's queue server holds other delayed wakes, such as a retry's, unseen.
   let coreWakeDueAtMs = 0;
   // A message whose consumer asked to retry it, such as a Slack receipt
@@ -279,7 +217,7 @@ export async function createEngineFixture({
   const retryLeases = new Set<string>();
   const noteDelayedWake = ({ request }: { request: Request }) => {
     if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
-    if (isHoldWake(request)) return;
+    if (coreWakes.isHeld(request)) return;
     const lease = new URL(request.url).pathname.match(/^.*\/lease\/[^/]+/)?.[0];
     if (
       lease &&
@@ -292,7 +230,7 @@ export async function createEngineFixture({
     if (lease) return;
     coreWakeDueAtMs = Math.max(
       coreWakeDueAtMs,
-      Date.now() + delaySeconds(request) * 1000,
+      Date.now() + wakeDelaySeconds(request) * 1000,
     );
   };
   mswServer.events.on("request:start", noteDelayedWake);
@@ -495,30 +433,17 @@ export async function createEngineFixture({
     }
   };
 
-  // Time passes: `Date` moves forward, and the times that core compares with
-  // Postgres' clock move back: inbox rows, retry backoffs, waits, leases and
-  // reply retries. Main's wakes and core's held wakes that are now due start.
+  // Time passes: `Date` moves forward, and core's times move back. Main's
+  // wakes and core's held wakes that are now due start.
   const advanceTime = async (seconds: number) => {
     // The sends of running work reach the queue first.
     while (background.size > 0) {
       await Promise.allSettled(background);
     }
     installTestClock().set(Date.now() + seconds * 1000);
-    const db = deployed.context.sql.db();
-    const back = sql`${seconds}::integer * interval '1 second'`;
-    await db
-      .update(juniorTurnInbox)
-      .set({ createdAt: sql`${juniorTurnInbox.createdAt} - ${back}` });
-    await db.update(juniorTurns).set({
-      notBefore: sql`${juniorTurns.notBefore} - ${back}`,
-      waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
-      leaseExpiresAt: sql`${juniorTurns.leaseExpiresAt} - ${back}`,
-    });
-    await db
-      .update(juniorTurnOutbox)
-      .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` });
+    await moveCoreTimesBack(deployed.context, seconds);
     workQueue.startDueDeliveries();
-    await sendDueWakes();
+    await coreWakes.sendDue();
   };
 
   const heartbeat = async () => {

@@ -1,7 +1,10 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { onTestFinished } from "vitest";
 import type { AppContext } from "@/app/context";
+import type { JuniorAppPaths } from "@/app/context-types";
+import { resolveAppContentPaths } from "@/chat/discovery";
 
 /** One skill that a test writes into a skill root. */
 export type TestSkill = {
@@ -58,4 +61,17 @@ export async function installTestSkills(
       await fs.rm(root, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * App paths whose only skill directory holds `skills`, besides the built-in
+ * ones. The directory is removed when the test ends.
+ */
+export async function testSkillPaths(
+  skills: TestSkill[],
+): Promise<JuniorAppPaths> {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-skills-"));
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }));
+  for (const skill of skills) await writeTestSkill(root, skill);
+  return { ...resolveAppContentPaths(process.cwd()), skillRoots: [root] };
 }
