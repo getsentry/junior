@@ -11,6 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { inArray, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { appendAgentHistory } from "@/core/history/write";
@@ -34,6 +35,7 @@ import {
   findOpenTurns,
   findTurn,
   promptHistoryEntries,
+  stepHistoryEntries,
   supersedeTurn,
   type TurnFailure,
   type TurnLease,
@@ -279,11 +281,11 @@ async function dropInputs(
 }
 
 /**
- * Ends a running Turn as failed and, in one commit, appends `prompt` to
- * history and returns inputs that came after its last claim to wait; it
- * drops the rest. A crash after the commit loses no input: the sweep finds
- * the waiting input. `discarded` is the usage of a dropped model reply.
- * False when the lease is lost, and then nothing changes.
+ * Ends a running Turn as failed and, in one commit, appends `prompt` and the
+ * step's `messages` to history and returns inputs that came after its last
+ * claim to wait; it drops the rest. A crash after the commit loses no input.
+ * `discarded` is the usage of a dropped model reply. False, with no change,
+ * when the lease is lost.
  */
 export async function endFailedTurn(
   {
@@ -296,6 +298,7 @@ export async function endFailedTurn(
   {
     discarded,
     prompt,
+    messages,
   }: {
     discarded?: AgentTurnUsage;
     /**
@@ -303,6 +306,8 @@ export async function endFailedTurn(
      * the save, such as on the context-limit `TurnFailedError`.
      */
     prompt: PromptMessage[];
+    /** The results of a tool batch that failed the Turn. */
+    messages: ToolResultMessage[];
   },
 ): Promise<boolean> {
   return executor.transaction(() =>
@@ -312,13 +317,11 @@ export async function endFailedTurn(
       ) {
         return false;
       }
-      if (prompt.length > 0) {
-        await appendAgentHistory(
-          executor,
-          lease.conversationId,
-          lease.turnId,
-          promptHistoryEntries(lease, prompt),
-        );
+      if (prompt.length > 0 || messages.length > 0) {
+        await appendAgentHistory(executor, lease.conversationId, lease.turnId, [
+          ...promptHistoryEntries(lease, prompt),
+          ...stepHistoryEntries(lease, messages),
+        ]);
       }
       const leftovers = (
         await findUnreadInputs({ executor }, lease.turnId)
