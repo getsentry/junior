@@ -44,7 +44,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
    * Builds the model request. The step calls it only for a model request: a
    * tool batch must follow its tool calls directly, so it adds no messages.
    */
-  request: () => Promise<R>;
+  request: () => Promise<R | { wait: TurnWait }>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
@@ -146,6 +146,12 @@ export async function runStep<T, R extends StepRequest<T>>(
     return { result: await runToolCalls(pending, input), newMessages: [] };
   }
   const request = await input.request();
+  if ("wait" in request) {
+    return {
+      result: { outcome: "waiting", messages: [], wait: request.wait },
+      newMessages: [],
+    };
+  }
   if (request.messages.at(-1)?.role === "assistant") {
     throw new Error("The history ends with a reply, so the Turn has no step");
   }

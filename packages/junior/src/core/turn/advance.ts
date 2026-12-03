@@ -475,6 +475,8 @@ async function runClaimedStep(
               // inputs wait for the model request after the batch.
               request: () =>
                 traceSection("prompt_assembly", async () => {
+                  const wait = await stepTools.waitBeforeRequest?.(signal);
+                  if (wait) return { wait };
                   const assembled = await assemblePrompt(
                     await prompt(claim),
                     { turn: claim, history: messages, inputs: unread },

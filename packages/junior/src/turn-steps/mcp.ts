@@ -19,7 +19,6 @@ import {
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
 } from "@/chat/mcp/errors";
-import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
@@ -46,6 +45,12 @@ export type TurnMcp = {
    * does at Turn start, and returns the active catalogs for the prompt.
    */
   restore(): Promise<ActiveMcpCatalogSummary[]>;
+  /**
+   * Whether restore asked the person to sign in to a provider, which the
+   * step must wait for before its model request, as main pauses before its
+   * prompt.
+   */
+  restoreNeedsSignIn(): boolean;
   /** The sign-in that the step asked the person for, if any. */
   pendingSignIn():
     | { pause: McpAuthorizationPauseError; waiter: SignInWaiter }
@@ -83,8 +88,7 @@ export function openTurnMcp(
     interactiveAuthEnabled: signIn !== undefined,
     ...signIn?.input,
   });
-  // Restore cannot make the step wait, so it sends no link.
-  let restoring = false;
+  let restorePaused = false;
   const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
     registrations: app.plugins,
     auditAttributes: credentialAuditAttributes(
@@ -92,10 +96,8 @@ export function openTurnMcp(
     ),
     authProviderFactory: mcpAuth.authProviderFactory,
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: async (provider, _error, context) =>
-      restoring && signIn
-        ? false
-        : await mcpAuth.onAuthorizationRequired(provider, context),
+    onAuthorizationRequired: (provider, _error, context) =>
+      mcpAuth.onAuthorizationRequired(provider, context),
     beforeToolCall: (input) =>
       pluginHooks.beforeMcpTool({ ...input, conversationId }),
     onToolSuccess: (input) =>
@@ -120,32 +122,32 @@ export function openTurnMcp(
             credentialSubjectId,
           })
         : [];
-      restoring = true;
       /* oxlint-disable no-await-in-loop -- Main restores providers in order. */
-      try {
-        for (const provider of connected) {
-          try {
-            if (await manager.activateProvider(provider)) {
-              await recordConnected(provider);
-            }
-          } catch (error) {
-            // As on main, a provider that lost its service account stays
-            // off. One that needs a sign-in stays off until a call asks.
-            if (
-              !(error instanceof McpServiceAccountRequiredError) &&
-              !(error instanceof AuthorizationFlowDisabledError) &&
-              !(error instanceof McpAuthorizationRequiredError)
-            ) {
-              throw error;
-            }
+      for (const provider of connected) {
+        try {
+          if (await manager.activateProvider(provider)) {
+            await recordConnected(provider);
+          }
+        } catch (error) {
+          // As on main, a provider that lost its service account stays off.
+          // So does one that needs a sign-in, in a Turn that cannot wait.
+          if (
+            !(error instanceof McpServiceAccountRequiredError) &&
+            !(error instanceof AuthorizationFlowDisabledError)
+          ) {
+            throw error;
           }
         }
-      } finally {
-        restoring = false;
+        // Main stops at the first provider that needs a sign-in.
+        if (mcpAuth.getPendingPause()) {
+          restorePaused = true;
+          break;
+        }
       }
       /* oxlint-enable no-await-in-loop */
       return toActiveMcpCatalogSummaries(manager.getActiveToolCatalog());
     },
+    restoreNeedsSignIn: () => restorePaused,
     pendingSignIn() {
       const pause = mcpAuth.getPendingPause();
       return pause && signIn ? { pause, waiter: signIn.waiter } : undefined;

@@ -7,7 +7,6 @@ import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type Engine,
@@ -195,7 +194,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   describe("tools-guardian:mcp-restore-connected-providers", () => {
     it(
       "parks a later Turn whose restored provider needs a new sign-in, before its prompt",
-      coreGap(engine),
       async () => {
         const { fixture, links, approveLatest } = await budgetFixture(engine);
         fixture.model.reply(searchBudget, searchBudget, DONE, DONE);

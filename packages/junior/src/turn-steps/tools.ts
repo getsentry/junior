@@ -69,7 +69,11 @@ import {
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { openTurnMcp } from "./mcp";
-import { openMcpSignIn, withMcpAuthGate } from "./mcp-sign-in";
+import {
+  mcpWaitBeforeRequest,
+  openMcpSignIn,
+  withMcpAuthGate,
+} from "./mcp-sign-in";
 import { buildTurnToolContext } from "./tool-context";
 import { turnToolHooks, type PreparedCall } from "./tool-hooks";
 import { forgetStepTools, planStepTools } from "./tool-plan";
@@ -592,6 +596,7 @@ async function turnTools(
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
+    waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
     close: async () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();

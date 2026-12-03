@@ -758,8 +758,11 @@ async function commitOutcome(
       ),
     );
     const unread = await findUnreadInputs({ executor }, turnId);
+    // PROTOTYPE: a wait before the model request reads no input.
+    const beforeRequest =
+      step.outcome === "waiting" && step.messages.length === 0;
     if (
-      unread.every((input) => read.has(input.inputId)) &&
+      (beforeRequest || unread.every((input) => read.has(input.inputId))) &&
       // A newer input replaced a superseded Turn, so it ends, not waits.
       (step.outcome === "completed" ||
         !(await isSuperseded({ executor }, turnId)))

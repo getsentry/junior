@@ -1,3 +1,4 @@
+import type { TurnWait } from "@/core/turn/step";
 import type {
   AssistantMessage,
   ImageContent,
@@ -77,6 +78,11 @@ export type StepTools = {
     reply: AssistantMessage,
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
+  /**
+   * Before the step's model request: a wait that the Turn needs first, such
+   * as a sign-in that the step's tools need. The step then saves nothing.
+   */
+  waitBeforeRequest?(signal: AbortSignal): Promise<TurnWait | undefined>;
   close(): void | Promise<void>;
 };
 
