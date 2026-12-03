@@ -82,7 +82,8 @@ struct ComposerSurface<Content: View>: View {
 }
 
 /// The message field: 16pt text, 1.625 line height, 48-112pt tall. With
-/// `onSubmit`, Return calls it, and it sends when the composer can.
+/// `onSubmit`, Return on a hardware keyboard calls it, and it sends when the
+/// composer can.
 struct ComposerField: View {
   @Binding var text: String
   let placeholder: String
@@ -124,7 +125,6 @@ struct SendButton: View {
     .buttonStyle(UndimmedButtonStyle())
     .disabled(!enabled)
     .accessibilityLabel("Send")
-    // The software keyboard's Return key is "Send" too.
     .accessibilityIdentifier("composer-send")
   }
 }
