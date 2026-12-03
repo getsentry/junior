@@ -448,7 +448,8 @@ export async function completeDecision<
 }> {
   const credential = await resolveGatewayCredential();
   const provider = createGatewayProvider({ apiKey: credential.token });
-  const content = getCurrentConversationPrivacy() === "public";
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  const content = privacy === "public";
   try {
     const result = await withSpan(
       `${GEN_AI_OPERATION_DECIDE} ${params.modelId}`,
@@ -491,6 +492,7 @@ export async function completeDecision<
         "gen_ai.prompt.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
+        "app.conversation.privacy": privacy,
         "gen_ai.input.messages": content
           ? serializeGenAiAttribute([
               {

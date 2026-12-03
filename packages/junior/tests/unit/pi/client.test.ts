@@ -608,11 +608,11 @@ describe("completeText", () => {
       });
     await call();
     await runWithConversationPrivacy("public", call);
-    const [privateSpan, publicSpan] = mocks.withSpan.mock.calls.map((args) =>
-      JSON.stringify(args[4]),
-    );
-    expect(privateSpan).not.toContain("thread text");
-    expect(publicSpan).toContain("thread text");
+
+    expect(spanAttributes(0)["app.conversation.privacy"]).toBe("private");
+    expect(JSON.stringify(spanAttributes(0))).not.toContain("thread text");
+    expect(spanAttributes(1)["app.conversation.privacy"]).toBe("public");
+    expect(spanAttributes(1)["gen_ai.input.messages"]).toContain("thread text");
   });
 });
 
