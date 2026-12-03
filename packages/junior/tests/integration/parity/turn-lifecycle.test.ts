@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -179,56 +178,67 @@ describe.each(ENGINES)(
       });
     });
 
-    describe("Slack stop cutoff within one millisecond", () => {
-      // Input sent after a Slack stop runs. Slack ts count microseconds, but
-      // core compares sent times in whole milliseconds, so a mention in the
-      // stop's millisecond counts as sent at the stop and drops. The eval
-      // agent's Slack mock sends the messages of a test 1 µs apart.
-      it(
-        "runs a mention sent a microsecond after a Slack stop",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({ engine });
-          const steerTs = "1712345.000150";
-          for (const [index, label] of [
-            THREAD_TS,
-            steerTs,
-            LATER_TS,
-            LAST_TS,
-          ].entries()) {
-            fixture.pinSlackTs(label, `1780001234.00000${index + 1}`);
-          }
-          const reply = heldReply(REPLY);
-          fixture.model.reply(reply);
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await reply.requested;
-          await fixture.mention({
-            text: "also list the affected regions",
-            ts: steerTs,
-            threadTs: THREAD_TS,
-          });
-          await fixture.threadMessage({
-            text: "stop",
-            ts: LATER_TS,
-            threadTs: THREAD_TS,
-          });
-          await fixture.drain();
-          fixture.model.reply("ready");
-
-          await fixture.mention({
-            text: "Reply with only the word ready.",
-            ts: LAST_TS,
-            threadTs: THREAD_TS,
-          });
-          await fixture.drain();
-
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
+    // Intended difference: a Slack stop applies by sent time on core, in
+    // whole milliseconds, so core drops a mention in the stop's millisecond,
+    // as it drops one sent before the stop. Main runs it.
+    describe("turn-lifecycle:stop-sent-before-received-after", () => {
+      /** Stop a Turn, then mention Junior; `gap` is the Slack ts step. */
+      async function mentionAfterStop(gap: "1µs" | "1ms") {
+        const fixture = await createEngineFixture({ engine });
+        const steerTs = "1712345.000150";
+        const labels = [THREAD_TS, steerTs, LATER_TS, LAST_TS];
+        for (const [index, label] of labels.entries()) {
+          const micros = (index + 1) * (gap === "1ms" ? 1_000 : 1);
+          fixture.pinSlackTs(
+            label,
+            `1780001234.${String(micros).padStart(6, "0")}`,
           );
-          expect(startedTurns(events)).toHaveLength(2);
-          expect(fixture.slackPosts(THREAD_TS)).toContain("ready");
-        },
-      );
+        }
+        const reply = heldReply(REPLY);
+        fixture.model.reply(reply);
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await reply.requested;
+        await fixture.mention({
+          text: "also list the affected regions",
+          ts: steerTs,
+          threadTs: THREAD_TS,
+        });
+        await fixture.threadMessage({
+          text: "stop",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        fixture.model.reply("ready");
+
+        await fixture.mention({
+          text: "Reply with only the word ready.",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        return {
+          turns: startedTurns(
+            await fixture.events(fixture.conversationId(THREAD_TS)),
+          ),
+          posts: fixture.slackPosts(THREAD_TS),
+        };
+      }
+
+      it("runs a mention 1 µs after a Slack stop on main, and drops it on core", async () => {
+        const { turns, posts } = await mentionAfterStop("1µs");
+
+        const runs = engine === "main";
+        expect(turns).toHaveLength(runs ? 2 : 1);
+        expect(posts.includes("ready")).toBe(runs);
+      });
+
+      it("runs a mention 1 ms after a Slack stop", async () => {
+        const { turns, posts } = await mentionAfterStop("1ms");
+
+        expect(turns).toHaveLength(2);
+        expect(posts).toContain("ready");
+      });
     });
 
     describe("turn-lifecycle:stop-no-work", () => {
