@@ -12,8 +12,13 @@ import {
   buildReportedProgressStatus,
   latestProgressStatus,
 } from "@/chat/runtime/report-progress";
-import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
+import {
+  EXECUTE_TOOL_NAME,
+  toolInvocation,
+} from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
+import type { JsonObject, JsonValue } from "@earendil-works/pi-ai";
+import type { PiMessage } from "@/chat/pi/messages";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
@@ -75,7 +80,7 @@ export async function showStepStatus(
   try {
     // A step goes on from the progress that an earlier step reported, as
     // main's resumed Turn does.
-    const progress = latestProgressStatus(
+    const progress = stepProgressStatus(
       await loadTurnAgentHistory(engineCtx, args.turnId),
     );
     // The session binds the workspace's token, so its refreshes need no
@@ -133,6 +138,43 @@ export async function showStepStatus(
     logException(error, "turn.slack_status.failed");
     return undefined;
   }
+}
+
+function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Main's resume reads the last direct `reportProgress` call. A core step
+// starts from the last one that ran, direct or through `executeTool`, so
+// main's function gets only the calls that ran, each named as the tool that
+// it ran. A step's own calls have not run when it starts.
+function stepProgressStatus(messages: PiMessage[]) {
+  const ran = new Set(
+    messages.flatMap((message) =>
+      message.role === "toolResult" && !message.isError
+        ? [message.toolCallId]
+        : [],
+    ),
+  );
+  return latestProgressStatus(
+    messages.map((message) =>
+      message.role === "assistant"
+        ? {
+            ...message,
+            content: message.content.flatMap((part): (typeof part)[] => {
+              if (part.type !== "toolCall") return [part];
+              if (!ran.has(part.id)) return [];
+              const { tool_name: name, arguments: args } = part.arguments;
+              const catalog =
+                part.name === EXECUTE_TOOL_NAME &&
+                typeof name === "string" &&
+                isJsonObject(args);
+              return [catalog ? { ...part, name, arguments: args } : part];
+            }),
+          }
+        : message,
+    ),
+  );
 }
 
 /** Clears the status of an ended Turn, after its replies. */
