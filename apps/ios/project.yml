@@ -131,6 +131,8 @@ targets:
     platform: iOS
     sources:
       - path: JuniorUITests
+      # The tests pass the app's launch arguments by these names.
+      - path: Modules/JuniorState/LaunchArgument.swift
     dependencies:
       - target: Junior
     configFiles:
@@ -143,6 +145,17 @@ schemes:
         Junior: all
     run:
       config: Debug
+      # The launch arguments that the app reads (`LaunchArgument`), off. Turn
+      # one on in the scheme editor, or change it in the debug menu.
+      commandLineArguments:
+        "-JuniorServer http://127.0.0.1:4317": false
+        "-serverURL https://junior-prod.sentry.dev": false
+        "-JuniorFixedNow 2026-08-07T12:00:00Z": false
+        "-JuniorOpen /inbox": false
+        "-JuniorTheme dark": false
+        "-JuniorAccessToken mock-access-token": false
+        "-JuniorSignOut YES": false
+        "-JuniorSignInWithoutSheet YES": false
   JuniorUITests:
     build:
       targets:
@@ -151,3 +164,18 @@ schemes:
       config: Debug
       targets:
         - JuniorUITests
+      # The variables that the UI tests read (`UITestEnvironment`), off.
+      # `scripts/sim.sh` sets them as `TEST_RUNNER_<name>`.
+      environmentVariables:
+        - variable: JUNIOR_IOS_SERVER
+          value: http://127.0.0.1:4317
+          isEnabled: false
+        - variable: JUNIOR_IOS_SHOTS_DIR
+          value: /tmp/junior-shots
+          isEnabled: false
+        - variable: JUNIOR_IOS_SHOTS
+          value: conversations__dark|/|dark
+          isEnabled: false
+        - variable: JUNIOR_IOS_ORIENTATION
+          value: landscape
+          isEnabled: false

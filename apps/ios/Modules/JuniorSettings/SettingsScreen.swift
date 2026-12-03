@@ -11,6 +11,7 @@ public struct SettingsScreen: View {
   @State private var archiving = false
   @State private var archiveResult: String?
   @State private var logsResult: String?
+  @State private var debugMenu = false
 
   public init() {}
 
@@ -60,6 +61,12 @@ public struct SettingsScreen: View {
               Text(logsResult).type(.xs).foregroundStyle(Tokens.textMuted)
             }
           }
+          #if DEBUG
+            card("Debug", description: "Change launch arguments while the app runs.") {
+              Button("Debug menu") { debugMenu = true }
+                .buttonStyle(.dashboard(.outline))
+            }
+          #endif
         }
         .padding(16)
         .readableWidth()
@@ -67,6 +74,9 @@ public struct SettingsScreen: View {
     }
     .background(Tokens.bg)
     .toolbar(.hidden, for: .navigationBar)
+    #if DEBUG
+      .sheet(isPresented: $debugMenu) { DebugMenu() }
+    #endif
   }
 
   private func archiveDone() {

@@ -16,7 +16,7 @@ final class BrowserSignIn: NSObject, ASWebAuthenticationPresentationContextProvi
       // UI tests sign in to the mock server, which approves at once. The
       // sheet's view service is slow to start on CI, and a relaunch while it
       // goes away can hang, so they read the redirect without the sheet.
-      if LaunchOptions.current.signInWithoutSheet {
+      if LaunchArgument.signInWithoutSheet.boolValue {
         return try await oauth.finish(signIn, callback: Self.redirect(from: signIn.authorizeURL))
       }
     #endif

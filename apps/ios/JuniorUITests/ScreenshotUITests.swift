@@ -7,12 +7,11 @@ import XCTest
 @MainActor
 final class ScreenshotUITests: XCTestCase {
   func testShots() throws {
-    let environment = ProcessInfo.processInfo.environment
-    guard let dir = environment["JUNIOR_IOS_SHOTS_DIR"], let shots = environment["JUNIOR_IOS_SHOTS"] else {
+    guard let dir = UITestEnvironment.shotsDir.value, let shots = UITestEnvironment.shots.value else {
       throw XCTSkip("Run through scripts/screenshots.sh")
     }
-    let server = environment["JUNIOR_IOS_SERVER"] ?? "http://127.0.0.1:4317"
-    XCUIDevice.shared.orientation = environment["JUNIOR_IOS_ORIENTATION"] == "landscape" ? .landscapeLeft : .portrait
+    let server = UITestEnvironment.server.value ?? "http://127.0.0.1:4317"
+    XCUIDevice.shared.orientation = UITestEnvironment.orientation.value == "landscape" ? .landscapeLeft : .portrait
     // A cold first launch shows the list still loading after the shot delay.
     let warmUp = launch(server: server, path: "/", theme: "dark")
     let row = warmUp.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Investigate checkout latency"))
@@ -32,8 +31,9 @@ final class ScreenshotUITests: XCTestCase {
   private func launch(server: String, path: String, theme: String) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = [
-      "-JuniorServer", server, "-JuniorFixedNow", "2026-08-07T12:00:00Z", "-JuniorOpen", path,
-      "-JuniorTheme", theme, "-JuniorAccessToken", "mock-access-token",
+      LaunchArgument.server.flag, server, LaunchArgument.fixedNow.flag, "2026-08-07T12:00:00Z",
+      LaunchArgument.open.flag, path, LaunchArgument.theme.flag, theme,
+      LaunchArgument.accessToken.flag, "mock-access-token",
     ]
     app.launch()
     return app

@@ -83,14 +83,12 @@ use Console.app with the iPhone connected, or use Settings › Copy logs.
 
 ## Launch arguments
 
-| Argument          | Effect                                                        |
-| ----------------- | ------------------------------------------------------------- |
-| `-JuniorServer`   | Dashboard origin. The default is the last server signed in to, else `https://junior-prod.sentry.dev`. |
-| `-JuniorOpen`     | A dashboard path to open, such as `/inbox?item=qa-rollout`.  |
-| `-JuniorTheme`    | `dark`, `light`, or `system`.                                 |
-| `-JuniorFixedNow` | An ISO time used as "now", for screenshots of the mock data.  |
-| `-JuniorAccessToken` | Debug builds: start signed in with this token (the mock takes `mock-access-token`). |
-| `-JuniorSignOut`  | Debug builds: start signed out.                               |
+`LaunchArgument` (`Modules/JuniorState`) names and describes each launch
+argument that the app reads, such as `-JuniorServer <url>` and
+`-JuniorOpen <dashboard path>`. The Junior scheme lists each one, turned off.
+In debug builds, Settings › Debug menu changes the ones that work while the
+app runs, and saves them. A launch argument wins over a saved value. The UI
+tests read `UITestEnvironment`, which the JuniorUITests scheme lists.
 
 ## Sign-in
 
