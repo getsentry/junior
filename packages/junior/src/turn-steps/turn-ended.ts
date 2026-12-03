@@ -8,7 +8,6 @@ import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
 import { retryWhileRepliesPending } from "@/delivery/turn-replies";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
-import { recordAgentUpdate } from "@/turn-steps/agent-update";
 import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
@@ -55,7 +54,6 @@ export function turnEndedConsumer(
     readTurnEndedMessages(engineCtx, async (message) => {
       await recordTurnMetrics(engineCtx, message);
       await recordFailureNotice(app, engineCtx, message);
-      await recordAgentUpdate(app, engineCtx, message);
       await deliverConversation(
         app,
         engineCtx,

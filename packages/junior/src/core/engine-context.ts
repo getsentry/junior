@@ -5,6 +5,12 @@ import type { EngineTracer } from "@/core/telemetry";
 import type { ReportTurnEnded } from "@/core/turn/end-report";
 import type { JuniorSqlDatabase } from "@/db/db";
 
+/** Records the host's facts of an ending Turn, in the commit that ends it. */
+export type RecordTurnEnd = (
+  ctx: { executor: JuniorSqlDatabase },
+  turn: { conversationId: string; turnId: string },
+) => Promise<void>;
+
 /** The log events that core records. TELEMETRY.md names them. */
 export type EngineLogEvent =
   | "agent.turn.provider.retrying"
@@ -43,6 +49,13 @@ export interface EngineContext {
   leaseMs: number;
   /** Receives the end of each Turn once, after the commit that ended it. */
   reportTurnEnded?: ReportTurnEnded;
+  /**
+   * Records the host's facts of a Turn that completed or failed. It runs
+   * inside the transaction that ends the Turn, under its Conversation lock,
+   * after the Turn's history and replies. It may write only to the ending
+   * Conversation, and a throw fails that commit.
+   */
+  recordTurnEnd: RecordTurnEnd;
   /** Signs and checks queue messages. Unset means they cannot be signed. */
   queueSecret: string | undefined;
 }

@@ -378,7 +378,7 @@ async function enqueueAfterAppend(
  * message, as `appendAndEnqueueInboundMessage` saves it.
  */
 export async function isInboundMessageSaved(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     inboundMessageId: string;
