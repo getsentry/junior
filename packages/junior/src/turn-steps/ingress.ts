@@ -643,8 +643,7 @@ export async function appendCoreInboundMessage(
     if (!deps.state) throw new Error("Slack input needs the state adapter");
     await deps.state.subscribe(facts.slackThreadId);
   }
-  if (answered) return { status: "appended", answered };
-  return { status: duplicate ? "duplicate" : "appended" };
+  return { status: duplicate ? "duplicate" : "appended", answered };
 }
 
 /**
