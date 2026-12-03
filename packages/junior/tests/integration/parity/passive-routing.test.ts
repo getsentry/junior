@@ -1,7 +1,8 @@
 // With passive routing on, Junior decides whether to answer a message with
 // no mention in a thread that it joined. The decision model's answers are
 // scripted, so each test reads what people see: posts, receipts, and Turns.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -9,6 +10,12 @@ import {
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  EVAL_MCP_AUTH_PROVIDER,
+  EVAL_MCP_SERVER_URL,
+} from "../../msw/handlers/eval-mcp-auth";
 
 const THREAD_TS = "1712345.000700";
 const CHATTER_TS = "1712345.000800";
@@ -18,6 +25,35 @@ const LATER_TS = "1712345.001000";
 const OTHER_USER = "U0OTHER";
 const ANOTHER_USER = "U0THIRD";
 const COMPLETED = ["white_check_mark"];
+
+// An MCP provider that each person signs in to.
+const budgetPlugin = defineJuniorPlugin({
+  manifest: {
+    name: EVAL_MCP_AUTH_PROVIDER,
+    displayName: "Eval Auth",
+    description: "Budgets",
+    mcp: {
+      transport: "http",
+      url: EVAL_MCP_SERVER_URL,
+      allowedTools: ["budget-echo"],
+    },
+  },
+});
+
+/** The skip reason of the Conversation's newest Message with `text`. */
+function skipReason(events: ConversationEvent[], text: string): unknown {
+  const message = [...events]
+    .reverse()
+    .find(
+      (event) =>
+        (event.type === "message" || event.type === "message_updated") &&
+        event.payload["text"] === text,
+    );
+  const meta = message?.payload["meta"];
+  return meta && typeof meta === "object" && "skippedReason" in meta
+    ? meta.skippedReason
+    : undefined;
+}
 
 const turnsStarted = (events: ConversationEvent[]) =>
   events.filter((event) => event.type === "turn_started").length;
@@ -153,6 +189,48 @@ describe.each(ENGINES)(
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(REPLY_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual(COMPLETED);
+      });
+
+      // Main ends the live Turn when it waits for a sign-in, so its worker
+      // decides the messages that came meanwhile.
+      it("decides a thread message that came while the Turn started its sign-in wait", async () => {
+        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+        const fixture = await createEngineFixture({
+          engine,
+          experimental: { "passive-routing": true },
+          plugins: [budgetPlugin],
+        });
+        const step = heldReply({
+          text: "",
+          toolCalls: [
+            {
+              name: "searchMcpTools",
+              arguments: {
+                provider: EVAL_MCP_AUTH_PROVIDER,
+                intent: "look up the budget",
+              },
+            },
+          ],
+        });
+        fixture.model.reply(step);
+        fixture.model.decide({ route: "stay_quiet" });
+
+        await fixture.mention({ text: "what's the budget?", ts: THREAD_TS });
+        await step.requested;
+        await fixture.threadMessage({
+          text: "lunch after this?",
+          ts: CHATTER_TS,
+          threadTs: THREAD_TS,
+          user: OTHER_USER,
+        });
+        step.release();
+        await fixture.drain();
+
+        expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(skipReason(events, "lunch after this?")).toBe(
+          "side_conversation:stay_quiet p=1.00",
+        );
       });
     });
   },
