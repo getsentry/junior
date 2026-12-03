@@ -6816,7 +6816,7 @@
     "id": "intake:web-to-slack-conversation-destination",
     "domain": "intake",
     "area": "web-api",
-    "behavior": "A dashboard message to a Conversation that lives in a Slack thread, by a Slack root or by Continue in Slack, carries that Slack Destination, so the reply posts in the thread. A message that races the move follows it.",
+    "behavior": "A dashboard message to a Conversation that lives in a Slack thread, by a Slack root or by Continue in Slack, runs a Turn whose reply goes to the Conversation's history and does not post in the Slack thread.",
     "sources": [
       "packages/junior/src/chat/conversations/web-input.ts:recordWebConversationActivity, appendAndEnqueueWebMessage (retry on moved Destination)",
       "packages/junior/src/turn-steps/ingress.ts:webFacts (destination: null)",
@@ -6846,8 +6846,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core writes a null Destination for every web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts). The issue body states the null Destination but does not list this effect as a gap. The eval checks Turn states, not the Slack post."
+    "note": "Main stores the Slack Destination on the web message, and a message that races the move follows it, but main posts to the provider only for an Event Turn (chat/task-execution/conversation-turn.ts:380). Core writes a null Destination for web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts)."
   },
   {
     "id": "intake:web-uploads",
