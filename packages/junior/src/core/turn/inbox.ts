@@ -392,11 +392,8 @@ export function inputEventKey(inputId: string): string {
   return `${INPUT_EVENT_KEY_PREFIX}${inputId}`;
 }
 
-// Matches the rows of a Turn that no history event has read.
-function unreadOf(
-  { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
-) {
+// Matches the rows that no history event has read.
+function notRead({ executor }: Pick<EngineContext, "executor">) {
   const readEvent = executor
     .db()
     .select({ one: sql`1` })
@@ -413,7 +410,41 @@ function unreadOf(
         ),
       ),
     );
-  return and(eq(juniorTurnInbox.turnId, turnId), notExists(readEvent));
+  return notExists(readEvent);
+}
+
+// Matches the rows of a Turn that no history event has read.
+function unreadOf(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+) {
+  return and(eq(juniorTurnInbox.turnId, turnId), notRead({ executor }));
+}
+
+/**
+ * Whether a Conversation has an input that `where` matches, that did not
+ * drop, and that no history event has read: a Turn of the Conversation
+ * still reads it, whether it waits, is held, or has its Turn.
+ */
+export async function hasUnreadInput(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<boolean> {
+  const rows = await executor
+    .db()
+    .select({ one: sql`1` })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+        where,
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }
 
 const unreadColumns = {

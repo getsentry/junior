@@ -2,7 +2,7 @@
 // and listing the team with listAgents, on each engine. Each child's task
 // text routes its model requests, since children run beside their parent in
 // any order.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import {
@@ -357,6 +357,72 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(messageTexts(note!).join()).toMatch(
         /<agent-message conversation_id="agent:[^"]+" name="reporter" source="child_agent"/,
       );
+    });
+  });
+
+  describe("agent-teams:result-still-works-is-message", () => {
+    it("sends a child's final text as a message while its helper's result waits, then its result", async () => {
+      // The lead ends its first Turn only once its helper's Turn has ended,
+      // so the helper's result waits out its Event window in the lead's
+      // inbox.
+      const lead = heldReply("LEAD-STARTED");
+      const { fixture, run } = await delegate(
+        { engine, limits: { maxAgentDepth: 1 } },
+        calls(startAgent({ task: "TASK-LEAD.", name: "lead" })),
+      );
+      void vi
+        .waitFor(
+          async () => {
+            const [started] = resultsIn(
+              fixture.model.agentPrompts(),
+              "TASK-LEAD",
+            );
+            const helper = JSON.parse(started!).conversation_id;
+            expect(
+              (await fixture.events(helper)).map(({ type }) => type),
+            ).toContain("turn_completed");
+          },
+          { timeout: 10_000 },
+        )
+        .then(() => lead.release());
+      // A later request of the lead holds its earlier texts, so the newest
+      // text routes first.
+      fixture.model.replyIn("HELPER-DONE", "LEAD-FINAL", ...SPARE_STEPS);
+      fixture.model.replyIn(
+        "TASK-LEAD",
+        calls(startAgent({ task: "TASK-HELPER." })),
+        lead.step,
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn("TASK-HELPER", "HELPER-DONE", ...SPARE_STEPS);
+
+      await run();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const rootTexts = fixture.model
+        .agentPrompts()
+        .filter((prompt) => promptWith([prompt], PERSON_TEXT))
+        .flatMap(messageTexts);
+      const updates = [
+        ...new Set(
+          rootTexts.flatMap((text) =>
+            [...text.matchAll(/<(agent-\w+) [^>]*name="lead"[^]*?<\/\1>/g)].map(
+              ([tag]) => tag,
+            ),
+          ),
+        ),
+      ];
+      expect(updates).toEqual([
+        expect.stringMatching(
+          /^<agent-message [^]*\nLEAD-STARTED\n<\/agent-message>$/,
+        ),
+        expect.stringMatching(
+          /^<agent-result [^>]*status="done"[^]*\nLEAD-FINAL\n<\/agent-result>$/,
+        ),
+      ]);
     });
   });
 

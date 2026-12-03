@@ -42,7 +42,6 @@
   "agent-teams:result-person-thread-turn-system-actor",
   "agent-teams:result-runs-as-child-actor",
   "agent-teams:result-starter-delivery-retries",
-  "agent-teams:result-still-works-is-message",
   "agent-teams:result-waiting-not-to-starter",
   "agent-teams:result-waiting-on",
   "agent-teams:result-watch-event-turn-skip",
