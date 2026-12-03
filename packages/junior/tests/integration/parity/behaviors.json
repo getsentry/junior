@@ -3054,8 +3054,8 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core marks the outbox row failed but ends the Turn `turn_completed` outcome `success` (compatEndEvent: replied = replies.length > 0) and posts no notice; turn-delivery.test.ts:430 asserts that."
+    "coreFlag": "known-core-gap",
+    "note": "Proved by the parity test: on core a non-retryable Slack rejection marks the outbox row failed and settles the Turn (src/delivery/deliver.ts:432-446), so the Turn ends turn_completed with no failure notice. Main ends it turn_failed and posts the failure reply."
   },
   {
     "id": "delivery:failure-notice-final-attempt-only",
@@ -3132,7 +3132,7 @@
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [],
-    "note": "No test found."
+    "note": "The parity test checks on both engines that a reply rejected with restricted_action_read_only_channel stores no reply and posts no failure reply. The warning log is not checked."
   },
   {
     "id": "delivery:github-comment-reply-shown-once",
@@ -5230,8 +5230,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... Slack actor profile fields'."
+    "note": "The parity test checks on both engines that a mention's prompt actor block has the author's full name, user name, and user id. The email and Identity fields reach no prompt on either engine, so they stay unproven."
   },
   {
     "id": "intake:slack-allowed-bot-mention",
@@ -5637,7 +5636,7 @@
         "path": "main-only"
       }
     ],
-    "note": "How a running Turn takes the input belongs to turn-lifecycle (handoff)."
+    "note": "The parity test, with passive-routing on, checks on both engines that a thread reply with no `!!` and no mention runs in its own Turn after the running one. turn-lifecycle:slack-same-author-steers covers the mention, and turn-lifecycle:slack-bang-bang-override the `!!` reply. How a running Turn takes the input belongs to turn-lifecycle (handoff)."
   },
   {
     "id": "intake:slack-dm-starts-turn",
@@ -5804,8 +5803,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: attachments'. Core's payload has only {text, actor} (turn-steps/input-payload.ts)."
+    "note": "The parity test checks on both engines that a mention's text is the current instruction and its file reaches the model as an attachment with main's loadAttachment note. The raw Slack message and rich block fields for later Turns stay unproven."
   },
   {
     "id": "intake:slack-malformed-payload-400",
@@ -6065,9 +6063,8 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "decision": "Parked 2026-11-30 (Lead): passive routing is off in prod, so core does not build the classifier yet. Core joins the Slack thread of its Slack inputs (getsentry/junior#4824), so with passive-routing on, every reply with no mention in that thread would start a core Turn. Cutover check: passive-routing stays off, or this row is covered first.",
-    "note": "Core has no subscribed-reply classifier: grep for classif|subscribed|passive in src/core, src/turn-steps, and src/delivery finds none, and turn-steps/ingress.ts schedules every input. So on core every passive reply would start a Turn. Inference from reading the code."
+    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). The acknowledgment skip is not tested."
   },
   {
     "id": "intake:slack-reaction-events-ignored",
@@ -6288,7 +6285,7 @@
         "path": "main-only"
       }
     ],
-    "note": "The Conversation id is chosen before the switch, and core uses message.conversationId. The cases read the result from main's mailbox. A parity case reads the core input's conversation id instead."
+    "note": "The parity test checks on both engines that a first mention claims its thread and a later mention in that thread joins the same Conversation as a second Turn. The dispatch and moved-dashboard-Conversation owners stay main-only."
   },
   {
     "id": "intake:slack-unsubscribed-chatter",
@@ -6592,7 +6589,8 @@
         "name": "when a dashboard message in a Slack Conversation needs authorization, resume as the dashboard person",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "The parity test checks on both engines that the stored message's author has the viewer's email and user name, and that the prompt's actor block has the same user id. Lowercasing and the Slack-root Identity link stay main-only."
   },
   {
     "id": "intake:web-attachment-only-message",
@@ -6640,7 +6638,8 @@
         "name": "when a dashboard turn needs authorization, show a connect prompt and resume after it",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "The parity test checks on both engines that POST /api/conversations creates a private root with its title, a public one by default, and runs the first message as one Turn. A Space start stays main-only."
   },
   {
     "id": "intake:web-empty-message-refused",
@@ -6653,7 +6652,7 @@
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
     "mainCases": [],
-    "note": "The throw comes from appendAndEnqueueWebMessage before the switch, and create.ts maps it to 500 'Unable to append message.', not 400. Inference: the schema has no min length."
+    "note": "Whitespace fails the body schema's refine (src/api/schema/conversation-create.ts), so the API answers 400 \"Invalid request body.\" before any store, on both engines. The parity test checks that no Conversation and no model request follow."
   },
   {
     "id": "intake:web-idempotency",
@@ -6684,7 +6683,8 @@
         "name": "starts a Conversation, queues its Turn, and dedupes a retry",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "The parity test checks on both engines that a retry with the same idempotency key returns the same Conversation and message ids with status duplicate, and stores and runs the message once."
   },
   {
     "id": "intake:web-message-id-matches-transcript",
@@ -6708,8 +6708,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "On core the visible message id is inbox:<inputId>, not webMessageId. readConversationMessageEventSeq(messageId) on a retry, and matching pending messages to transcript rows, then find nothing. Pending messages read main's mailbox (api/conversations/pending-messages.ts:253). Inference from the code."
+    "note": "Core keeps main's web message id on the input (compat__messageId, src/turn-steps/compat__input-message.ts compat__webMessage), and compat__personMessageId writes it as the transcript's person message id (src/turn-steps/compat__message-id.ts)."
   },
   {
     "id": "intake:web-message-participants-only",
@@ -6758,7 +6757,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The composer's queue, steer, and stop controls belong to turn-lifecycle (handoff).",
+    "note": "The parity test checks on both engines that a dashboard message to a running Conversation joins its Turn at the next step. The composer's queue, steer, and stop controls belong to turn-lifecycle (handoff).",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
   },
   {
@@ -16785,7 +16784,8 @@
         "path": "main-only"
       }
     ],
-    "note": "The eval covers only another person's `!!`; no case proves the author's own `!!` without a mention steers."
+    "note": "Proved by the parity test, with passive-routing on: main marks the author's `!!` reply as interrupt input (src/chat/task-execution/slack-work.ts:553-563) and the running Turn takes it at its next step. Core holds every subscribed message for the decision after the Turn (src/chat/ingress/slack-webhook.ts:339-341), `!!` too, and the decision skips it, so no Turn sees it. Another person's `!!` stays with the eval.",
+    "coreFlag": "known-core-gap"
   },
   {
     "id": "turn-lifecycle:slack-batch-same-owner",

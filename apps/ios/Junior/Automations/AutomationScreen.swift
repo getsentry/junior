@@ -7,31 +7,17 @@ import SwiftUI
 struct AutomationScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
-  @Environment(\.dismiss) private var dismiss
-  @Environment(\.splitColumn) private var column
+  @Environment(\.backInHeader) private var backInHeader
   let automationId: String
   @State private var detail: AutomationDetail?
   @State private var error: JuniorAPIError?
 
   var body: some View {
     VStack(spacing: 0) {
-      AppHeader(title: app.agentName)
+      // It names where Back goes, so it shows only with the Back.
+      if backInHeader { AppHeader(title: "Automations", leading: .back) }
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          // Beside the list, there is nothing to go back to.
-          if column != .detailRoot {
-            Button {
-              dismiss()
-            } label: {
-              HStack(spacing: 8) {
-                Icon("arrow-left", size: 15)
-                Text("Automations")
-              }
-              .type(.sm, .medium, family: .display)
-              .foregroundStyle(Tokens.textMuted)
-            }
-            .buttonStyle(.plain)
-          }
           if let detail {
             overview(detail.automation)
             runs(detail.runs)
@@ -51,7 +37,6 @@ struct AutomationScreen: View {
       .refreshable { await load() }
     }
     .background(Tokens.bg)
-    .toolbar(.hidden, for: .navigationBar)
     .task { await load() }
   }
 
