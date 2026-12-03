@@ -14,7 +14,6 @@ import {
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type Engine,
 } from "../../fixtures/engine";
 
@@ -351,7 +350,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       const [sent] = resultsIn(prompts, "TASK-REPORTER");
       expect(JSON.parse(sent!)).toEqual({
-        conversation_id: slackConversationId(THREAD_TS),
+        conversation_id: fixture.conversationId(THREAD_TS),
         delivery: "queued",
       });
       const note = promptWith(prompts, "HALFWAY-NOTE\n</agent-message>");
@@ -452,7 +451,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:top-level-message-delivery", () => {
     it("adds the message to the other root as the Event system Actor", async () => {
       const fixture = await createEngineFixture({ engine });
-      const other = slackConversationId("1712345.000900");
+      const other = fixture.conversationId("1712345.000900");
       fixture.model.replyIn("OTHER-ROOT", "Waiting.", ...SPARE_STEPS);
       fixture.model.replyIn(
         PERSON_TEXT,
@@ -475,7 +474,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       });
       const note = promptWith(prompts, "CROSS-NOTE\n</agent-message>");
       expect(messageTexts(note!).join()).toContain(
-        `<agent-message conversation_id="${slackConversationId(THREAD_TS)}" source="top_level_agent">`,
+        `<agent-message conversation_id="${fixture.conversationId(THREAD_TS)}" source="top_level_agent">`,
       );
       expect(messageTexts(note!).join()).toContain("OTHER-ROOT");
     });
@@ -483,27 +482,33 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
   describe("agent-teams:top-level-message-access", () => {
     it("refuses a message to itself and from a child to another root", async () => {
-      const { fixture, run } = await delegate(
-        engine,
+      // The root's id follows the fixture's clock, so the fixture comes first.
+      const fixture = await createEngineFixture({ engine });
+      const rootId = fixture.conversationId(THREAD_TS);
+      fixture.model.reply(
         calls(
-          messageAgent(slackConversationId(THREAD_TS), "SELF-NOTE"),
+          messageAgent(rootId, "SELF-NOTE"),
           startAgent({ task: "TASK-CROSS." }),
         ),
+        "Started.",
+        ...SPARE_STEPS,
       );
       fixture.model.replyIn(
         "TASK-CROSS",
-        calls(messageAgent(slackConversationId(THREAD_TS), "UP-NOTE")),
+        calls(messageAgent(rootId, "UP-NOTE")),
         "Cross done.",
         ...SPARE_STEPS,
       );
 
-      const prompts = await run();
+      await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+      await fixture.drain();
+      const prompts = fixture.model.agentPrompts();
 
       expect(rootResults(prompts, 1)[0]).toBe(
-        `"${slackConversationId(THREAD_TS)}" is this conversation. Use listAgents to find an agent.`,
+        `"${rootId}" is this conversation. Use listAgents to find an agent.`,
       );
       expect(resultsIn(prompts, "TASK-CROSS")[0]).toBe(
-        `"${slackConversationId(THREAD_TS)}" is not "parent" or a child agent of this conversation. Use listAgents to find an agent.`,
+        `"${rootId}" is not "parent" or a child agent of this conversation. Use listAgents to find an agent.`,
       );
     });
   });
