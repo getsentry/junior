@@ -27,6 +27,7 @@ describe("OAuth private Slack delivery", () => {
         authorizationUrl,
         label: "Connect to Hex",
         completionText: "Once you've authorized, I'll continue automatically.",
+        expiresInMs: 60_000,
       },
       {
         channelId: TEST_CHANNEL_ID,

@@ -8,11 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { publishTurnEnded } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
-import {
-  createTurn,
-  findDiscardedUsage,
-  TURN_PRIORITY,
-} from "@/core/turn/state";
+import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
@@ -173,7 +170,6 @@ describe("Turn delivery", () => {
 
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
-    expect(handledDeliveries(queue, turnId)).toBe(1);
 
     expect(harness.sends()).toEqual([]);
     await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
@@ -183,6 +179,8 @@ describe("Turn delivery", () => {
     await release();
     await runAfterBackoff();
     await expect(allSent(engineCtx, conversationId)).resolves.toBe(true);
+    // The Slack status clears once the reply is sent.
+    await runAfterBackoff();
     // The stream's retry message sent it, not a second Turn-ended message.
     expect(handledDeliveries(queue, turnId)).toBe(1);
     expect(queue.delivered(DELIVERY_RETRY_TOPIC)).toHaveLength(1);
@@ -236,6 +234,8 @@ describe("Turn delivery", () => {
       { type: "turn_completed", turnId, outcome: "success" },
     ];
     await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
+    // The Slack status clears once the reply is sent.
+    await runAfterBackoff();
     // The retry has its own message, so the Turn's end ran once.
     expect(handledDeliveries(queue, turnId)).toBe(1);
     // The reply marks the person's message handled before the Turn ends.

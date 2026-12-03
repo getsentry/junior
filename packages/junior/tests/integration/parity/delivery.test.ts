@@ -1,16 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
-import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
-import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
-  createEngineFixture,
-  ENGINES,
-  slackConversationId,
-} from "../../fixtures/engine";
+  queueSlackRateLimit,
+  type SlackApiMethod,
+} from "../../msw/handlers/slack-api";
+import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  TEST_CHANNEL_ID,
+  TEST_DM_CHANNEL_ID,
+  TEST_USER_ID,
+} from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000300";
+const MENTION_TS = "1712345.000400";
 
 describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:event-turn-reply-to-location", () => {
@@ -22,7 +26,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({
-        conversationId: slackConversationId(THREAD_TS),
+        conversationId: fixture.conversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(EVENT_WAIT_MS / 1000);
@@ -73,4 +77,127 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       ]);
     });
   });
+
+  describe("delivery:slack-reply-in-request-thread", () => {
+    it("replies to a top-level mention in the mention's own thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_CHANNEL_ID, text: "The deploy finished." },
+      ]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+
+    it("replies to a mention in a thread in that thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.mention({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(fixture.slackPosts(MENTION_TS)).toEqual([]);
+    });
+  });
+
+  describe("delivery:slack-reply-dm-top-level", () => {
+    it("replies to a top-level DM in the DM, with no status and no thread title", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_DM_CHANNEL_ID, text: "The deploy finished." },
+      ]);
+      expect(
+        slackApiOutbox
+          .calls("assistant.threads.setStatus")
+          .filter((call) => call.params["status"] !== ""),
+      ).toEqual([]);
+      expect(slackApiOutbox.calls("assistant.threads.setTitle")).toEqual([]);
+    });
+  });
+
+  describe("delivery:reply-tool-call-text-internal", () => {
+    it("posts only the tool-free message, not the text beside a tool call", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        {
+          text: "Let me check the time first.",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        },
+        "The deploy finished.",
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(2);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
+  describe("delivery:slack-assistant-status", () => {
+    it("shows a status while a mention's Turn works and clears it after the reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
+        "The deploy finished.",
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const statuses = threadStatuses(fixture.slackTs(THREAD_TS));
+      expect(statuses[0]?.params["status"]).not.toBe("");
+      expect(statuses.at(-1)?.params["status"]).toBe("");
+      expect(lastCallIndex("chat.postMessage")).toBeLessThan(
+        lastCallIndex("assistant.threads.setStatus"),
+      );
+    });
+
+    it("clears the status after the failure reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(MODEL_DOWN);
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const statuses = threadStatuses(fixture.slackTs(THREAD_TS));
+      expect(statuses[0]?.params["status"]).not.toBe("");
+      expect(statuses.at(-1)?.params["status"]).toBe("");
+      expect(fixture.slackPosts(THREAD_TS)).toHaveLength(1);
+      expect(lastCallIndex("chat.postMessage")).toBeLessThan(
+        lastCallIndex("assistant.threads.setStatus"),
+      );
+    });
+  });
 });
+
+const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
+
+const threadStatuses = (threadTs: string) =>
+  slackApiOutbox
+    .calls("assistant.threads.setStatus")
+    .filter((call) => call.params["thread_ts"] === threadTs);
+
+// The index of the last call of `method`, among all Slack calls in order.
+function lastCallIndex(method: SlackApiMethod): number {
+  const calls = slackApiOutbox.calls();
+  for (let index = calls.length - 1; index >= 0; index -= 1) {
+    if (calls[index]?.method === method) return index;
+  }
+  return -1;
+}

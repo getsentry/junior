@@ -46,6 +46,8 @@ export interface InProcessWorkQueue extends ConversationWorkQueue {
   startDelayedDelivery(): boolean;
   /** Start each delayed delivery whose due time `Date.now()` has passed. */
   startDueDeliveries(): void;
+  /** When the first delivery that waits for the clock is due, if any. */
+  waitingDueAtMs(): number | undefined;
   /** Hold deliveries until `release()`, so inputs form one mailbox batch. */
   hold(): void;
   release(): void;
@@ -207,6 +209,12 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
       for (const wait of delayed) {
         if (wait.dueAtMs <= Date.now()) wait.startNow(false);
       }
+    },
+    waitingDueAtMs() {
+      const dueTimes = [...delayed]
+        .filter((wait) => !wait.canStartEarly)
+        .map((wait) => wait.dueAtMs);
+      return dueTimes.length > 0 ? Math.min(...dueTimes) : undefined;
     },
     hold() {
       held = true;

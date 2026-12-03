@@ -5,11 +5,14 @@ import {
   PLUGIN_TASK_QUEUE_TOPIC,
   WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
+import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
@@ -61,9 +64,14 @@ export function queueCallbackRoutes(): { route: string; topic: string }[] {
       topic: TURN_ENDED_TOPIC,
     },
     { route: JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    { route: JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
     {
       route: JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
       topic: DELIVERY_RETRY_TOPIC,
+    },
+    {
+      route: JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
+      topic: SLACK_PASSIVE_ROUTE_TOPIC,
     },
   ];
 }

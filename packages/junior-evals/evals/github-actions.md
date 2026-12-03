@@ -31,9 +31,22 @@ shards. Dataset names are `junior-behavioral`, `junior-guardian`, and
 Existing score gates and artifacts stay in place, including when tests fail.
 
 `scripts/report.mjs` maps Vitest results to scores, errors, transcripts, duration,
-available usage metrics, and PR head metadata. It excludes runtime session logs
-and intentional skips. File failures and unfinished tests become errors. A crash
-before Vitest writes results has no remote report.
+usage metrics, and PR head metadata. It excludes runtime session logs and
+intentional skips. `src/model-spans.ts` gives each case the usage of its
+model calls, from the `gen_ai.chat` and `gen_ai.decide` spans that Junior
+records: models, tokens, cache tokens, cost, call count, and call time. Judge
+calls do not count.
+
+When `SENTRY_DSN` is set, the spans also go to that project in the `evals`
+environment, and each case links to its conversation there. The eval
+workflows set it from the `SENTRY_DSN` secret. Spans go through the Roach
+proxy of each test, so `roach.json` allows the `o1` ingest origins.
+
+A harness error, a file failure, or an unfinished test becomes an error. A
+harness that checks an exact result returns a wrong result to
+`ExpectedResultJudge` instead of throwing it, so the case is a failure with
+its output and usage. A crash before Vitest writes results has no remote
+report.
 
 Upload errors fail the step. Requests are not retried; rerunning the upload
 creates a new run. The script prints the URL before uploading scenarios so a

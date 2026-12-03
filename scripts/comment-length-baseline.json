@@ -1077,8 +1077,6 @@
     "packages/junior/tests/component/memory/storage.test.ts": 2,
     "packages/junior/tests/component/misc/sandbox-executor.test.ts": 1,
     "packages/junior/tests/component/plugins/plugin-registry.test.ts": 1,
-    "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts": 2,
-    "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts": 1,
     "packages/junior/tests/component/slack/inbound-telemetry.test.ts": 1,
     "packages/junior/tests/component/task-execution/checkpoint.test.ts": 1,
     "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts": 1,

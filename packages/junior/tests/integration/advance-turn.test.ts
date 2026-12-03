@@ -50,6 +50,7 @@ import {
   userText,
   type Step,
   type TurnEngine,
+  MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -417,7 +418,11 @@ describe("advanceTurn", () => {
     async (state) => {
       const { turnId } = await harness.send({ text: "How many Turns?" });
       if (state === "cancelled") {
-        await stopTurns(harness.engineCtx, harness.conversationId);
+        await stopTurns(
+          harness.engineCtx,
+          harness.conversationId,
+          MOVE_EVERY_INPUT,
+        );
       } else {
         await harness.engineCtx.executor
           .db()
@@ -670,6 +675,7 @@ describe("advanceTurn with a test step", () => {
       built.push(inputs.map((input) => input.inputId));
       return Promise.resolve({
         definitions: [sendTool(executed)],
+        waitBeforeRequest: () => Promise.resolve(undefined),
         close: () => {
           closed += 1;
         },
@@ -739,7 +745,9 @@ describe("advanceTurn with a test step", () => {
 
   it("stops the step when the Turn is cancelled during it, and writes nothing", async () => {
     await engine.advance(
-      interruptedStep(() => stopTurns(engine.engineCtx, CONVERSATION_ID)),
+      interruptedStep(() =>
+        stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      ),
     );
 
     await expect(engine.readTurn()).resolves.toMatchObject({
@@ -760,7 +768,7 @@ describe("advanceTurn with a test step", () => {
     await engine.advance({
       client: {
         complete: async (request, signal) => {
-          await stopTurns(engine.engineCtx, CONVERSATION_ID);
+          await stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
           await model.complete(request, signal);
           throw new Error("The connection closed");
         },
@@ -837,7 +845,10 @@ describe("advanceTurn with a test step", () => {
   });
 
   it.each([
-    ["cancelled", () => stopTurns(engine.engineCtx, CONVERSATION_ID)],
+    [
+      "cancelled",
+      () => stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ],
     [
       "taken over",
       async () => {
@@ -865,7 +876,7 @@ describe("advanceTurn with a test step", () => {
   );
 
   it("drops a final reply when an input arrives during the step, and runs the step again", async () => {
-    const firstInputId = await engine.addTestInput("How many Turns?");
+    await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });
     const step = stepWith(testApp(), [reply]);
     let lateInputId: string | undefined;
@@ -884,9 +895,11 @@ describe("advanceTurn with a test step", () => {
     // The redo is not a failed attempt, so it uses none.
     expect(turn).toMatchObject({ state: "queued", stepSeq: 0, attempts: 0 });
     expect(turn.endedAt).toBeNull();
-    await expect(engine.loadHistory()).resolves.toEqual([]);
+    // The step saved the first input before its model call.
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+    ]);
     await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId: firstInputId }),
       expect.objectContaining({ inputId: lateInputId }),
     ]);
     // The wake's loop runs the step again, so the step sends no wake.

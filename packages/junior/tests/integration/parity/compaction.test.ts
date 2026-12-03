@@ -14,14 +14,13 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import {
+  coreGap,
   createEngineFixture,
   type Engine,
   ENGINES,
-  slackConversationId,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const FIRST_ASK = "find the deploy checksum";
 const NEXT_ASK = "compare it with build 7421";
 const LAST_ASK = "and with build 7422";
@@ -105,7 +104,7 @@ async function startConversation(engine: Engine, contextWindow: number) {
     else await fixture.mention({ text, ts, threadTs: THREAD_TS });
   };
   const compactions = async () =>
-    (await fixture.events(CONVERSATION_ID)).filter(
+    (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
       (event) => event.type === "compaction",
     );
   return { fixture, mention, compactions };
@@ -131,7 +130,7 @@ async function secondTurnAt(
 
 describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   describe("model-prompt:blocking-compaction-at-turn-start", () => {
-    it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask", async () => {
+    it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask and the current ask once", async () => {
       const { fixture, prompts, compactions } = await secondTurnAt(
         engine,
         between(LIMITS.trigger, LIMITS.inputLimit),
@@ -147,6 +146,8 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(at(FIRST_ASK)).toBeGreaterThanOrEqual(0);
       expect(at(FIRST_ASK)).toBeLessThan(at(SUMMARY));
       expect(at(SUMMARY)).toBeLessThan(at(NEXT_ASK));
+      // The current ask stays whole, once.
+      expect(textsOf(prompts[2]!).split(NEXT_ASK)).toHaveLength(2);
       expect(at(LOG_LINE)).toBe(-1);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(1);
@@ -181,6 +182,49 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(before.split("<actor>")).toHaveLength(2);
       expect(after.split("<actor>")).toHaveLength(2);
     });
+  });
+
+  describe("model-prompt:agents-md-context", () => {
+    it(
+      "keeps one copy of AGENTS.md after a summary",
+      coreGap(engine),
+      async () => {
+        const { fixture, mention, compactions } = await startConversation(
+          engine,
+          LIMITS.contextWindow,
+        );
+        const repo = "/vercel/sandbox/repos/demo";
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              {
+                name: "bash",
+                arguments: {
+                  command: `mkdir -p ${repo} && cd ${repo} && git init -q && printf 'Use pnpm.' > AGENTS.md`,
+                },
+              },
+            ],
+          },
+          { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
+          `<summary>${SUMMARY}</summary>`,
+          ANSWER,
+        );
+        await mention(FIRST_ASK, THREAD_TS);
+        await fixture.drain();
+        await mention(NEXT_ASK, "1712345.000200");
+        await fixture.drain();
+
+        expect(await compactions()).toHaveLength(1);
+        const answer = fixture.model.agentPrompts().at(-1)!;
+        expect(
+          messageTexts(answer).filter((text) =>
+            text.startsWith(`# AGENTS.md instructions for ${repo}`),
+          ),
+        ).toHaveLength(1);
+        expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+      },
+    );
   });
 
   describe("model-prompt:context-budget-thresholds", () => {
@@ -244,7 +288,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:active-compaction-between-model-calls", () => {
-    it("summarizes between model calls and keeps the instruction", async () => {
+    it("summarizes between model calls and keeps the instruction once", async () => {
       const { fixture, mention, compactions } = await startConversation(
         engine,
         LIMITS.contextWindow,
@@ -265,7 +309,8 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(prompts).toHaveLength(3);
       expect(isSummaryRequest(prompts[1]!)).toBe(true);
       const after = textsOf(prompts[2]!);
-      expect(after).toContain(FIRST_ASK);
+      // The instruction stays whole, once, after the summary.
+      expect(after.split(FIRST_ASK)).toHaveLength(2);
       expect(after).toContain(SUMMARY);
       expect(after).not.toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
@@ -344,7 +389,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     const backgroundFacts = async (
       fixture: Awaited<ReturnType<typeof startConversation>>["fixture"],
     ) =>
-      (await fixture.events(CONVERSATION_ID)).filter(
+      (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
         (event) =>
           event.type === "compaction_requested" ||
           event.type === "compaction_prepared",
@@ -474,7 +519,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       // Main waits for the running summary only once the Turn has started.
       await vi.waitFor(async () =>
         expect(
-          (await fixture.events(CONVERSATION_ID)).filter(
+          (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
             (event) => event.type === "turn_started",
           ),
         ).toHaveLength(3),

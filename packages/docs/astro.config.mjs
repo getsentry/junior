@@ -21,6 +21,7 @@ export default defineConfig({
     "/extend/amplitude": "/extend/amplitude-plugin",
     "/extend/cloudflare": "/extend/cloudflare-plugin",
     "/extend/datadog": "/extend/datadog-plugin",
+    "/extend/excalidraw": "/extend/excalidraw-plugin",
     "/extend/figma": "/extend/figma-plugin",
     "/extend/hex": "/extend/hex-plugin",
     "/extend/pagerduty": "/extend/pagerduty-plugin",
@@ -159,6 +160,10 @@ export default defineConfig({
               link: "/extend/cloudflare-plugin/",
             },
             { label: "Datadog Plugin", link: "/extend/datadog-plugin/" },
+            {
+              label: "Excalidraw Plugin",
+              link: "/extend/excalidraw-plugin/",
+            },
             { label: "Figma Plugin", link: "/extend/figma-plugin/" },
             { label: "TTS Plugin", link: "/extend/tts-plugin/" },
             { label: "GitHub Plugin", link: "/extend/github-plugin/" },

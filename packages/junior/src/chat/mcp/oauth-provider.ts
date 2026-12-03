@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type {
+  AuthorizationServerMetadata,
   OAuthClientInformationMixed,
   OAuthClientMetadata,
   OAuthTokens,
@@ -107,6 +108,8 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     | (<T>(mutation: () => Promise<T>) => Promise<T>)
     | undefined;
   private readonly oauthClient: PluginMcpOAuthClientConfig | undefined;
+  private readonly metadataDocumentUrl: string | undefined;
+  private authorizationServerMetadata: AuthorizationServerMetadata | undefined;
   private readonly app: Pick<AppContext, "config" | "sql" | "state">;
 
   constructor(
@@ -124,6 +127,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     >,
     runCredentialMutation?: <T>(mutation: () => Promise<T>) => Promise<T>,
     oauthClient?: PluginMcpOAuthClientConfig,
+    metadataDocumentUrl?: string,
   ) {
     this.app = app;
     this.authSessionId = authSessionId;
@@ -131,7 +135,26 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     this.sessionContext = sessionContext;
     this.runCredentialMutation = runCredentialMutation;
     this.oauthClient = oauthClient;
+    this.metadataDocumentUrl = metadataDocumentUrl;
     this.clientMetadata = createClientMetadata(app, callbackUrl);
+  }
+
+  /**
+   * Junior's Client ID Metadata Document, for an authorization server that
+   * cannot register clients. A server that can keeps dynamic registration,
+   * so providers that work today keep their client. The SDK reads this
+   * after it saves or restores discovery state, and uses it only when the
+   * server supports metadata documents.
+   */
+  get clientMetadataUrl(): string | undefined {
+    if (
+      this.oauthClient ||
+      this.authorizationServerMetadata?.registration_endpoint ||
+      !this.metadataDocumentUrl?.startsWith("https://")
+    ) {
+      return undefined;
+    }
+    return this.metadataDocumentUrl;
   }
 
   get redirectUrl(): string {
@@ -246,6 +269,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   }
 
   async saveDiscoveryState(state: OAuthDiscoveryState): Promise<void> {
+    this.authorizationServerMetadata = state.authorizationServerMetadata;
     await this.mutateCredentials(async () => {
       const session = await this.getCredentialContext();
       const credentials =
@@ -273,6 +297,8 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       session.userId,
       session.provider,
     );
+    this.authorizationServerMetadata =
+      credentials?.discoveryState?.authorizationServerMetadata;
     return credentials?.discoveryState;
   }
 

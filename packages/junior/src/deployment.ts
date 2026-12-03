@@ -23,6 +23,10 @@ export const JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE =
   "/api/internal/automations/turn-ended";
 export const JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE =
   "/api/internal/slack/turn-ended";
+export const JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE =
+  "/api/internal/slack/passive-route";
+export const JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE =
+  "/api/internal/turn/end-tasks";
 export const JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE =
   "/api/internal/delivery/retries";
 export const LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION =
