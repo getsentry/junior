@@ -16,7 +16,7 @@ import {
 } from "@/chat/task-execution/store";
 import { juniorConversations } from "@/db/schema";
 import { mapBounded } from "@/chat/fan-out";
-import { recordChildAgentEnded } from "./markers";
+import { recordStoppedChildAgentEnded } from "./markers";
 import { dropWaitingParentMessages } from "./parent-message";
 import { readParentMessage } from "./parent-message-input";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
@@ -296,11 +296,7 @@ export async function cancelWaitingParentMessages(
   conversationId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
-  await recordChildAgentEnded(app, conversationId, "aborted", {
-    includeWaiting: true,
-    nowMs: options.nowMs,
-    state: options.state,
-  });
+  await recordStoppedChildAgentEnded(app, conversationId, options);
   await dropWaitingParentMessages(
     app,
     conversationId,

@@ -9,7 +9,7 @@ import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { findTurnInputs } from "@/core/turn/inbox";
+import { findOpenInputKeys, findTurnInputs } from "@/core/turn/inbox";
 import { juniorConversationEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 import { readChildConversationSender } from "./child-input";
@@ -136,6 +136,33 @@ export async function recordCoreChildAgentEnded(
     inputs.map((input) => input.idempotencyKey),
     outcome,
     Date.now(),
+  );
+}
+
+/**
+ * Record in the parent Conversation that a child agent stops: the parent
+ * messages that it runs or that wait for it end as `aborted`. Call it before
+ * the stop cancels them. Each engine reads its own state of the child's work.
+ */
+export async function recordStoppedChildAgentEnded(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  childConversationId: string,
+  options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
+): Promise<void> {
+  if (app.config.turnEngine !== "core") {
+    await recordChildAgentEnded(app, childConversationId, "aborted", {
+      includeWaiting: true,
+      nowMs: options.nowMs,
+      state: options.state,
+    });
+    return;
+  }
+  await endTakenMarkers(
+    app,
+    childConversationId,
+    await findOpenInputKeys({ executor: app.sql }, childConversationId),
+    "aborted",
+    options.nowMs ?? Date.now(),
   );
 }
 

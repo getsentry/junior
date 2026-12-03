@@ -7,6 +7,8 @@ import {
   PERSON_TEXT,
   startAgent,
   listAgents,
+  messageAgent,
+  executeTool,
   calls,
   SPARE_STEPS,
   promptWith,
@@ -14,8 +16,49 @@ import {
   resultsIn,
   delegate,
 } from "../../fixtures/agent-teams";
-import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
-import { ENGINES } from "../../fixtures/engine";
+import {
+  heldReply,
+  messageTexts,
+  type AgentPrompt,
+} from "../../fixtures/ai-gateway";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+
+/** The child that the root's first startAgent result names. */
+function startedChild(prompt: AgentPrompt): string {
+  const [first] = prompt.messages.flatMap((message) =>
+    Array.isArray(message.content)
+      ? message.content.flatMap((block) =>
+          block["type"] === "tool_result" ? [String(block["content"])] : [],
+        )
+      : [],
+  );
+  return JSON.parse(first!).conversation_id;
+}
+
+/** The outcomes of each subagent marker in the root, by child name. */
+async function markerOutcomes(
+  fixture: Awaited<ReturnType<typeof createEngineFixture>>,
+): Promise<Record<string, unknown[][]>> {
+  const markers = (
+    await fixture.events(fixture.conversationId(THREAD_TS))
+  ).filter(({ type }) => type.startsWith("subagent_"));
+  const outcomes: Record<string, unknown[][]> = {};
+  for (const { type, payload } of markers) {
+    if (type !== "subagent_started") {
+      continue;
+    }
+    const ended = markers.filter(
+      (marker) =>
+        marker.type === "subagent_ended" &&
+        marker.payload["subagentInvocationId"] ===
+          payload["subagentInvocationId"],
+    );
+    (outcomes[String(payload["agentName"])] ??= []).push(
+      ended.map((marker) => marker.payload["outcome"]),
+    );
+  }
+  return outcomes;
+}
 
 describe.each(ENGINES)(
   "child agent results on %s",
@@ -310,29 +353,42 @@ describe.each(ENGINES)(
         await fixture.advanceTime(EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        const markers = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
-        ).filter(({ type }) => type.startsWith("subagent_"));
-        const started = markers.filter(
-          ({ type }) => type === "subagent_started",
+        expect(await markerOutcomes(fixture)).toEqual({
+          stuck: [["blocked"]],
+          works: [["success"]],
+        });
+      });
+
+      it("ends a stopped child's running and waiting markers as aborted", async () => {
+        const child = heldReply(calls(listAgents));
+        // The message waits behind the child's held Turn.
+        const message = heldReply(calls(messageAgent("halt", "MORE-HALT")));
+        void child.requested.then(() => message.release());
+        const { fixture, run } = await delegate(
+          engine,
+          calls(startAgent({ task: "TASK-HALT.", name: "halt" })),
+          message.step,
+          calls(
+            executeTool("stopAgent", (prompt) => ({
+              conversation_id: startedChild(prompt),
+            })),
+          ),
+          {
+            text: () => {
+              fixture.model.releaseHeld();
+              return "Stopped.";
+            },
+          },
         );
-        expect(
-          started.map(({ payload }) => payload["agentName"]).sort(),
-        ).toEqual(["stuck", "works"]);
-        const outcomeOf = (name: string) => {
-          const id = started.find(
-            ({ payload }) => payload["agentName"] === name,
-          )?.payload["subagentInvocationId"];
-          return markers
-            .filter(
-              ({ type, payload }) =>
-                type === "subagent_ended" &&
-                payload["subagentInvocationId"] === id,
-            )
-            .map(({ payload }) => payload["outcome"]);
-        };
-        expect(outcomeOf("works")).toEqual(["success"]);
-        expect(outcomeOf("stuck")).toEqual(["blocked"]);
+        fixture.model.replyIn("TASK-HALT", child.step, ...SPARE_STEPS);
+
+        await run();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        expect(await markerOutcomes(fixture)).toEqual({
+          halt: [["aborted"], ["aborted"]],
+        });
       });
     });
   },
