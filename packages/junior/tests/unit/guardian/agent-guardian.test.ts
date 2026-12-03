@@ -40,7 +40,8 @@ function expected(
   if (confirmed) return "allow";
   if (tool === "ask") return "ask";
   if (rule === "none") return "allow";
-  return rule === "unrequested" && tool === "allow" ? "allow" : "ask";
+  const ownWork = rule === "unrequested" || rule === "internal_disclosure";
+  return ownWork && tool === "allow" ? "allow" : "ask";
 }
 
 describe("agent Guardian decide", () => {
@@ -106,13 +107,13 @@ describe("agent Guardian decide", () => {
     });
   });
 
-  it("lets the tool's allow change only `unrequested`", () => {
+  it("lets the tool's allow change only `unrequested` and internal detail", () => {
     const changed = RULES.filter(
       (rule) =>
         decide({ rule, reason: "r" }, ACTIONS[1]).decision !==
         decide({ rule, reason: "r" }, ACTIONS[0]).decision,
     );
-    expect(changed).toEqual(["unrequested"]);
+    expect(changed).toEqual(["unrequested", "internal_disclosure"]);
   });
 
   it("holds the tool's ask until the person says yes", () => {

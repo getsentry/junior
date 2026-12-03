@@ -170,9 +170,10 @@ an action that matches a block rule.
   tool, with the reason, in the same place as the target. A plugin's ask
   or deny holds, and Guardian does not overrule it. The person's yes to
   that exact action still clears an ask (`answer-is-a-line`). A plugin's
-  allow clears only `unrequested`. Every other rule still applies. The
-  decision record keeps the plugin's decision and reason. So a wrong
-  plugin decision fails safe.
+  allow for Junior's own work, such as the text of a PR that this work
+  created, clears `unrequested` and `internal-disclosure`. `no-exposure` and
+  a person's hold still apply. The decision record keeps the plugin's
+  decision and reason. So a wrong plugin decision fails safe.
   - Example: the GitHub plugin allows a text edit of Junior's own PR.
 - `plugin-context` A plugin can give Guardian facts as context: facts
   about the work, and facts about one call, such as Junior's work branch

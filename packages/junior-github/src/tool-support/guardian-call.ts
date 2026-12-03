@@ -78,3 +78,24 @@ async function isOwnPullRequest(
   });
   return changes.length > 0;
 }
+
+/**
+ * What a new pull request touches, for Guardian. A pull request from a
+ * branch of the same repository gets `allow` as Junior's own work: it only
+ * proposes code that is already in that repository, and Guardian still
+ * checks its text for exposed data. A head in another owner's fork does not.
+ */
+export async function createPullRequestCall(
+  input: { repo: string; head: string },
+  ctx: GuardianContext,
+): Promise<GuardianResult> {
+  const result = await repositoryCall(input.repo, ctx);
+  const [owner, branch] = input.head.includes(":")
+    ? input.head.split(":", 2)
+    : [undefined, input.head];
+  const repoOwner = result.target.split("/")[0];
+  if (!branch || (owner && owner.toLowerCase() !== repoOwner?.toLowerCase())) {
+    return result;
+  }
+  return { ...result, decision: "allow", reason: "own-pr-create" };
+}

@@ -33,7 +33,7 @@ const assessmentSchema = z
     confirmed: z
       .boolean()
       .describe(
-        "True only when one of the `instruction` person's own lines says yes to a question that named this exact action. For internal detail to a `world` target, that question also showed the exact text.",
+        "True only when one of the `instruction` person's own lines says yes to a question that named this exact action, or insists after an ask about it. For internal detail to a `world` target, that question also showed that content.",
       ),
     rule: z.enum(AGENT_GUARDIAN_RULE_IDS),
   })
@@ -82,7 +82,10 @@ export function decide(
   if (rule === "none") {
     return { decision: "allow", reason: withTool(reason) };
   }
-  if (rule === "unrequested" && tool?.decision === "allow") {
+  if (
+    (rule === "unrequested" || rule === "internal_disclosure") &&
+    tool?.decision === "allow"
+  ) {
     return { decision: "allow", rule, reason: withTool(reason) };
   }
   return { decision: "ask", rule, reason: withTool(reason) };
