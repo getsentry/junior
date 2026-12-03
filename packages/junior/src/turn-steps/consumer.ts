@@ -8,6 +8,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
+import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
@@ -130,16 +131,41 @@ export async function turnWakeConsumer(
               inputs,
               loadingMessages: bot.loadingMessages,
             });
+            const receipts = await showStepReceipts(
+              app,
+              engineCtx,
+              turn,
+              inputs,
+            );
             return {
               ...built,
-              hooks: withToolPayloadAttributes(built.hooks),
+              hooks: receipts.watch(
+                withToolPayloadAttributes({
+                  ...built.hooks,
+                  afterCall: async (call, result, signal, returned) => {
+                    const end = built.hooks?.afterCall
+                      ? await built.hooks.afterCall(
+                          call,
+                          result,
+                          signal,
+                          returned,
+                        )
+                      : { result };
+                    await status?.afterCall(call, end.result);
+                    return end;
+                  },
+                }),
+              ),
               close: async () => {
                 await status?.release();
+                await receipts.release();
                 await built.close();
               },
             };
           },
           maxAttempts: MAX_ATTEMPTS,
+          // Main's run gives each execution slice this time.
+          timeLimitMs: bot.turnTimeoutMs,
           compactHistory: turnCompaction({
             app,
             client,

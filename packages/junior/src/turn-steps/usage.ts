@@ -8,7 +8,7 @@ import {
   extractGenAiUsageSummary,
 } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
-import { findDiscardedUsage } from "@/core/turn/state";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { microUsdToUsd } from "@/db/micro-usd";
 
 /**

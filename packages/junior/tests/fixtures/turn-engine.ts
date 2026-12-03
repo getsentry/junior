@@ -241,6 +241,8 @@ export async function startTurnEngine(
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),
@@ -392,7 +394,12 @@ export function promptForEveryTurn(
 export function staticTools(
   tools: ToolDefinition[],
 ): AdvanceTurnOptions["tools"] {
-  return () => Promise.resolve({ definitions: tools, close: () => {} });
+  return () =>
+    Promise.resolve({
+      definitions: tools,
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      close: () => {},
+    });
 }
 
 /** A step whose model gives the replies in order, with `tools`. */

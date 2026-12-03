@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import { STEP_DEADLINE_BUFFER_MS } from "@/core/turn/advance";
+import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   createAssistantMessage,
@@ -150,7 +151,8 @@ describe("advanceTurn at the step deadline", () => {
       ]),
     });
 
-    await engine.advance(cutOff(), DEADLINE_LEASE_MS);
+    // The host's time limit, not the full lease, cuts off the first try.
+    await engine.wake({ ...cutOff(), timeLimitMs: 300 });
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "queued",
@@ -171,13 +173,43 @@ describe("advanceTurn at the step deadline", () => {
     for (let attempt = 2; attempt <= MAX_ATTEMPTS; attempt += 1) {
       await engine.advance(cutOff(), DEADLINE_LEASE_MS);
     }
-    await engine.advance(cutOff(), DEADLINE_LEASE_MS);
 
+    // The last cut-off try ends the Turn, with the reason for the host.
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
       endReason: "attempts_exhausted",
+      failureCode: "attempts_exhausted",
+      failureReason: TIME_LIMIT_FAILURE_REASON,
       stepSeq: 0,
     });
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+    ]);
+  });
+  it("keeps the input once when the deadline cuts off the last try during compaction", async () => {
+    await engine.addTestInput("How many Turns?");
+    // Each try's compaction runs past the deadline, before the step saves
+    // its prompt.
+    const stalled = (): Step => ({
+      ...stepWith(testApp(), []),
+      compactHistory: (_turn, _request, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    });
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      await engine.advance(stalled(), DEADLINE_LEASE_MS);
+    }
+
+    await expect(engine.readTurn()).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "attempts_exhausted",
+      failureReason: TIME_LIMIT_FAILURE_REASON,
+    });
+    // As main, which saves the input before it compacts.
     await expect(engine.loadHistory()).resolves.toEqual([
       userText("How many Turns?"),
     ]);

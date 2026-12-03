@@ -1,9 +1,9 @@
 // An MCP provider that needs the person's sign-in, on each engine: the Turn
 // parks with a private link, and the person's approval resumes it. After a
-// stop, a late approval only saves the grant. Core cannot yet park a Turn
-// before its prompt, for a restored provider.
+// stop, a late approval only saves the grant. A restored provider that needs
+// a new sign-in parks the Turn before its prompt.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { http } from "msw";
+import { delay, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
@@ -13,13 +13,20 @@ import {
   type Engine,
 } from "../../fixtures/engine";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
+import {
+  SERVICE_ACCOUNT_MCP_CODE,
+  SERVICE_ACCOUNT_MCP_URL,
+  useServiceAccountMcpServer,
+} from "../../fixtures/service-account-mcp";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
   revokeEvalMcpGrant,
+  useEvalMcpClientMetadataDocument,
 } from "../../msw/handlers/eval-mcp-auth";
+import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
 import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
@@ -41,6 +48,21 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
+// A provider that an Admin's service account connects: no sign-in.
+const docsPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "docs-mcp",
+    displayName: "Docs",
+    description: "Docs",
+    mcp: {
+      transport: "http",
+      url: SERVICE_ACCOUNT_MCP_URL,
+      allowedTools: ["search"],
+    },
+    accounts: { userOAuth: false, serviceAccount: { tools: ["search"] } },
+  },
+});
+
 const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
@@ -54,16 +76,28 @@ const callBudget = call("callMcpTool", {
   arguments: { query: "Q3" },
 });
 
+/** The text of each tool result in the prompt's newest tool results. */
+function toolResults(prompt: AgentPrompt): string[] {
+  const message = [...prompt.messages]
+    .reverse()
+    .find(
+      (candidate) =>
+        typeof candidate.content !== "string" &&
+        candidate.content.some((block) => block["type"] === "tool_result"),
+    );
+  if (!message || typeof message.content === "string") return [];
+  return message.content.flatMap((block) =>
+    block["type"] === "tool_result" ? [JSON.stringify(block["content"])] : [],
+  );
+}
+
 /** How often `text` is in the prompt's messages. */
 function count(prompt: AgentPrompt, text: string): number {
   return messageTexts(prompt).join("\n").split(text).length - 1;
 }
 
-async function budgetFixture(engine: Engine) {
-  const fixture = await createEngineFixture({
-    engine,
-    plugins: [budgetPlugin],
-  });
+async function budgetFixture(engine: Engine, plugins = [budgetPlugin]) {
+  const fixture = await createEngineFixture({ engine, plugins });
   const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
   const approveLatest = async () => {
     await fixture.approve(links().at(-1)!);
@@ -159,6 +193,94 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       ).toContain("$150,000");
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
     });
+
+    it("gives the sign-in wait only to the call whose provider needs it", async () => {
+      useServiceAccountMcpServer();
+      // The docs search ends after the budget search asked for a sign-in.
+      mswServer.use(
+        http.post(SERVICE_ACCOUNT_MCP_URL, async () => {
+          await delay(200);
+          return undefined;
+        }),
+      );
+      const { fixture, links, approveLatest } = await budgetFixture(engine, [
+        budgetPlugin,
+        docsPlugin,
+      ]);
+      await fixture.connectServiceAccount("docs-mcp", SERVICE_ACCOUNT_MCP_CODE);
+      // searchMcpTools is not sequential, so both calls run together.
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            ...searchBudget.toolCalls,
+            {
+              name: "searchMcpTools",
+              arguments: { provider: "docs-mcp", intent: "search docs" },
+            },
+          ],
+        },
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      await approveLatest();
+
+      const [, docsResult] = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(docsResult).toContain("mcp__docs-mcp__search");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("signs in with Junior's metadata document when the provider cannot register clients", async () => {
+      const clientId =
+        "https://junior.example.test/api/oauth/client-metadata/mcp/eval-auth";
+      useEvalMcpClientMetadataDocument(clientId);
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      const authorization = new URL(links()[0]!);
+      expect(authorization.searchParams.get("client_id")).toBe(clientId);
+
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+
+      // The provider reads the document at the client ID to learn the callback.
+      const document = await fixture.request(new URL(clientId).pathname);
+      expect(await document.json()).toMatchObject({
+        client_id: clientId,
+        redirect_uris: [authorization.searchParams.get("redirect_uri")],
+        token_endpoint_auth_method: "none",
+      });
+    });
+  });
+
+  describe("delivery:slack-processing-reaction-sign-in-pause", () => {
+    it("shows no processing reaction while the Turn waits for a sign-in, and adds it again on resume", async () => {
+      const { fixture, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackReactionsShown(THREAD_TS)).toEqual([]);
+      const added = fixture.slackReactions(THREAD_TS).length;
+
+      await approveLatest();
+
+      expect(fixture.slackReactions(THREAD_TS).slice(added)).toEqual([
+        "eyes",
+        "white_check_mark",
+      ]);
+      expect(fixture.slackReactionsShown(THREAD_TS)).toEqual([
+        "white_check_mark",
+      ]);
+    });
   });
 
   describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
@@ -193,38 +315,119 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:mcp-restore-connected-providers", () => {
+    it("parks a later Turn whose restored provider needs a new sign-in, before its prompt", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      revokeEvalMcpGrant();
+
+      const followUp = "And the Q4 budget?";
+      await fixture.mention({
+        text: followUp,
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      // The model gets no request until the person signs in again.
+      expect(links()).toHaveLength(2);
+      expect(fixture.model.agentPrompts()).toHaveLength(3);
+
+      await approveLatest();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(4);
+      expect(count(prompts[3]!, followUp)).toBe(1);
+      // The first Turn's context is in the history; this one adds none.
+      expect(count(prompts[3]!, "<context>")).toBe(1);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    // Core places the new input in the waiting Turn of its person, so the
+    // input waits for the sign-in too.
     it(
-      "parks a later Turn whose restored provider needs a new sign-in, before its prompt",
+      "answers a Turn that comes while another waits on its restored provider, with no new link",
       coreGap(engine),
       async () => {
         const { fixture, links, approveLatest } = await budgetFixture(engine);
-        fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
+        fixture.model.reply(
+          searchBudget,
+          searchBudget,
+          DONE,
+          "It is noon.",
+          DONE,
+        );
         await fixture.mention({ text: ASK, ts: THREAD_TS });
         await fixture.drain();
         await approveLatest();
         revokeEvalMcpGrant();
-
-        const followUp = "And the Q4 budget?";
         await fixture.mention({
-          text: followUp,
+          text: "And the Q4 budget?",
           ts: "1712345.000200",
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-
-        // The model gets no request until the person signs in again.
         expect(links()).toHaveLength(2);
-        expect(fixture.model.agentPrompts()).toHaveLength(3);
+
+        // The waiting Turn holds the provider, so this Turn skips it.
+        await fixture.mention({
+          text: "What time is it?",
+          ts: "1712345.000300",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(links()).toHaveLength(2);
+        expect(fixture.model.agentPrompts()).toHaveLength(4);
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("It is noon.");
 
         await approveLatest();
-
-        const prompts = fixture.model.agentPrompts();
-        expect(prompts).toHaveLength(4);
-        expect(count(prompts[3]!, followUp)).toBe(1);
-        // The first Turn's context is in the history; this one adds none.
-        expect(count(prompts[3]!, "<context>")).toBe(1);
+        expect(fixture.model.agentPrompts()).toHaveLength(5);
         expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
       },
     );
+
+    // As main, nothing answers a message that waited for a sign-in whose
+    // link expired, and no later model request reads it. Core ends the wait
+    // at its `wait_until`, so the next Turn asks again with a new link.
+    it("answers no message whose sign-in link expired, and keeps it out of later requests", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      revokeEvalMcpGrant();
+      const followUp = "And the Q4 budget?";
+      await fixture.mention({
+        text: followUp,
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      expect(links()).toHaveLength(2);
+
+      await fixture.advanceTime(MCP_AUTH_SESSION_TTL_MS / 1000 + 60);
+      await fixture.drain();
+      await fixture.mention({
+        text: "What time is it?",
+        ts: "1712345.000300",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      expect(links()).toHaveLength(engine === "core" ? 3 : 2);
+      if (engine === "core") await approveLatest();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(4);
+      expect(count(prompts.at(-1)!, "What time is it?")).toBe(1);
+      expect(count(prompts.at(-1)!, followUp)).toBe(0);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      const messages = (
+        await fixture.events(fixture.conversationId(THREAD_TS))
+      ).filter((event) => JSON.stringify(event).includes(followUp));
+      expect(messages.length).toBeGreaterThan(0);
+    });
   });
 });
