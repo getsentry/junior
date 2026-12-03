@@ -7,13 +7,13 @@
  * Redis.
  */
 import type { AppContext } from "@/app/context";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import { createPluginDecider } from "@/chat/plugins/model";
 import { pullRequestDescriptionFixes } from "../../junior-github/src/tool-support/pull-request-description";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 
 interface PullRequestDescriptionCheckInput {
   body: string;
@@ -21,7 +21,7 @@ interface PullRequestDescriptionCheckInput {
   reject: false | string[];
 }
 
-interface PullRequestDescriptionCheckOutput extends Record<string, JsonValue> {
+interface PullRequestDescriptionCheckOutput extends CheckedOutput {
   fixes: string[];
 }
 
@@ -43,13 +43,8 @@ function pullRequestDescriptionCheckHarness(testApp: () => AppContext) {
           : input.reject
               .filter((words) => !fixes.some((fix) => fix.includes(words)))
               .map((words) => `missed "${words}"`);
-      if (problems.length > 0) {
-        throw new Error(
-          `Description check ${problems.join("; ")}. Fixes: ${fixes.join(" | ") || "none"}`,
-        );
-      }
       return {
-        output: { fixes },
+        output: { fixes, problems },
         events: [
           { type: "message", role: "user", content: input.body },
           {
@@ -74,8 +69,13 @@ export function createPullRequestDescriptionCheckEvals(
   return {
     harness: pullRequestDescriptionCheckHarness(testApp),
     // The harness checks the exact fixes; no rubric judge.
-    judges: [],
-    judgeThreshold: null,
+    judges: [
+      expectedResultJudge<
+        PullRequestDescriptionCheckInput,
+        PullRequestDescriptionCheckOutput
+      >(),
+    ],
+    judgeThreshold: 1,
   } satisfies DescribeEvalOptions<
     PullRequestDescriptionCheckInput,
     PullRequestDescriptionCheckOutput,

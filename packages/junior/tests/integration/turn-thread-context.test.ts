@@ -148,7 +148,11 @@ describe("the thread context of a core Turn", () => {
           joined = true;
           await harness.send({ text: "Also check staging." });
         }
-        return { definitions: [], close: () => {} };
+        return {
+          definitions: [],
+          waitBeforeRequest: () => Promise.resolve(undefined),
+          close: () => {},
+        };
       },
     });
     await setModelReplies([reply("Looking."), reply("Staging too.")]);

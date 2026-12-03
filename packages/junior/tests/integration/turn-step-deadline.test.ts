@@ -67,6 +67,7 @@ describe("advanceTurn at the step deadline", () => {
         tools: () =>
           Promise.resolve({
             definitions: [build, time],
+            waitBeforeRequest: () => Promise.resolve(undefined),
             hooks: {
               afterCall: (call, result, _signal, _returned, didTimeOut) => {
                 timedOut[call.name] = didTimeOut;

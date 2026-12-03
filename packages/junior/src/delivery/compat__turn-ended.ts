@@ -421,7 +421,11 @@ async function compatReplyEvents(
   // As main's Message, a reply keeps the references of the cards it carries.
   const events = createSqlConversationEventStore(executor, state);
   const cards = await mapBounded(replies, (reply) =>
-    selectMessageCardRefs({ events, state }, conversationId, reply.eventSeq),
+    selectMessageCardRefs(
+      { events, executor, state },
+      conversationId,
+      reply.eventSeq,
+    ),
   );
   return [
     ...replies.flatMap((reply, index) => {
