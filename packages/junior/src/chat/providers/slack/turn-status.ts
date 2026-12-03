@@ -90,12 +90,15 @@ export async function showStepStatus(
       created.update(progress);
       return created;
     });
+    // Main clears the status when its Turn pauses. The calls after one that
+    // waits are skipped, and they show no progress.
+    let waited = false;
     return {
       async afterCall(call, result) {
         try {
-          // Main clears the status when its Turn pauses. The batch runs no
-          // more calls after one that waits.
+          if (waited) return;
           if (result.waits) {
+            waited = true;
             await session.clear();
             return;
           }
