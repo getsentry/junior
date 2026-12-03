@@ -8,11 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { publishTurnEnded } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
-import {
-  createTurn,
-  findDiscardedUsage,
-  TURN_PRIORITY,
-} from "@/core/turn/state";
+import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";

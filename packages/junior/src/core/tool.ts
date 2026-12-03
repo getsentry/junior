@@ -1,4 +1,3 @@
-import type { TurnWait } from "@/core/turn/step";
 import type {
   AssistantMessage,
   ImageContent,
@@ -9,6 +8,7 @@ import type {
   ToolCall,
 } from "@earendil-works/pi-ai";
 import type { SpanAttributes } from "@/core/telemetry";
+import type { TurnWait } from "@/core/turn/step";
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -80,9 +80,10 @@ export type StepTools = {
   ): Promise<"complete" | "continue">;
   /**
    * Before the step's model request: a wait that the Turn needs first, such
-   * as a sign-in that the step's tools need. The step then saves nothing.
+   * as a sign-in that the step's tools need, or undefined. On a wait, the
+   * step reads no input and saves nothing.
    */
-  waitBeforeRequest?(signal: AbortSignal): Promise<TurnWait | undefined>;
+  waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
   close(): void | Promise<void>;
 };
 

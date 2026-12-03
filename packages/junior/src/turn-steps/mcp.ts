@@ -33,7 +33,7 @@ import {
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
-import type { McpSignIn } from "./mcp-sign-in";
+import { providersAwaitingSignIn, type McpSignIn } from "./mcp-sign-in";
 import type { TurnRequester } from "./requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
 
@@ -61,7 +61,7 @@ export type TurnMcp = {
 
 /** Opens main's MCP providers for one step of `turn`, for its requester. */
 export function openTurnMcp(
-  { app }: TurnContextDeps,
+  deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext }: TurnRequester,
   {
@@ -74,6 +74,7 @@ export function openTurnMcp(
     signIn: McpSignIn | undefined;
   },
 ): TurnMcp {
+  const { app } = deps;
   const { conversationId } = turn;
   const credentialSubjectId = credentialUserSubjectId(credentialContext);
   const mcpAuth = createMcpAuthOrchestration(app, {
@@ -122,8 +123,12 @@ export function openTurnMcp(
             credentialSubjectId,
           })
         : [];
+      const awaiting = connected.length
+        ? await providersAwaitingSignIn(deps, turn)
+        : new Set<string>();
       /* oxlint-disable no-await-in-loop -- Main restores providers in order. */
       for (const provider of connected) {
+        if (awaiting.has(provider)) continue;
         try {
           if (await manager.activateProvider(provider)) {
             await recordConnected(provider);

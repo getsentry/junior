@@ -22,12 +22,7 @@ import {
 } from "drizzle-orm";
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import {
-  addAgentTurnUsage,
-  agentTurnCostUsd,
-  type AgentTurnUsage,
-  extractGenAiUsageSummary,
-} from "@/chat/usage";
+import { type AgentTurnUsage, extractGenAiUsageSummary } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { readEventCursor } from "@/conversation-events/store";
 import {
@@ -41,11 +36,10 @@ import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
 import { turnEventKeyPrefix } from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
+import { discardedUsageUpdate } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnFailureCode, TurnState } from "@/db/schema/turns";
-import { usdToMicroUsd } from "@/db/micro-usd";
-import { usageTokensSchema, type UsageTokens } from "@/usage-schema";
 
 /** A Turn's id and state. */
 export type Turn = { turnId: string; state: TurnState };
@@ -235,62 +229,6 @@ export async function findTurn(
     .from(juniorTurns)
     .where(eq(juniorTurns.id, turnId));
   return turn;
-}
-
-/** The usage of the model replies that a Turn paid for but did not keep. */
-export type DiscardedUsage = { costMicroUsd: number; tokens?: UsageTokens };
-
-/** Reads a Turn's discarded usage. Undefined when the Turn does not exist. */
-export async function findDiscardedUsage(
-  { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
-): Promise<DiscardedUsage | undefined> {
-  return selectDiscardedUsage({ executor }, eq(juniorTurns.id, turnId));
-}
-
-async function selectDiscardedUsage(
-  { executor }: Pick<EngineContext, "executor">,
-  where: SQL | undefined,
-): Promise<DiscardedUsage | undefined> {
-  const [turn] = await executor
-    .db()
-    .select({
-      costMicroUsd: juniorTurns.discardedCostMicroUsd,
-      tokens: juniorTurns.discardedTokens,
-    })
-    .from(juniorTurns)
-    .where(where);
-  if (!turn) {
-    return undefined;
-  }
-  return turn.tokens === null
-    ? { costMicroUsd: turn.costMicroUsd }
-    : {
-        costMicroUsd: turn.costMicroUsd,
-        tokens: usageTokensSchema.parse(turn.tokens),
-      };
-}
-
-// The columns that add `usage` to the Turn's discarded usage, for the fenced
-// update that releases or ends the Turn. Only the lease holder writes them,
-// so it can read and add here instead of in SQL.
-async function discardedUsageUpdate(
-  { executor }: Pick<EngineContext, "executor">,
-  lease: TurnLease,
-  usage: AgentTurnUsage | undefined,
-): Promise<{ discardedCostMicroUsd?: number; discardedTokens?: UsageTokens }> {
-  const current = usage
-    ? await selectDiscardedUsage({ executor }, leaseFence(lease))
-    : undefined;
-  if (!current) {
-    return {};
-  }
-  const { cost: _, ...tokens } = addAgentTurnUsage(current.tokens, usage) ?? {};
-  return {
-    discardedCostMicroUsd:
-      current.costMicroUsd + usdToMicroUsd(agentTurnCostUsd(usage) ?? 0),
-    discardedTokens: tokens,
-  };
 }
 
 // Run order of a Conversation's open Turns: the running Turn first, then
@@ -655,7 +593,7 @@ export async function commitStep(
     leaseExpiresAt: null,
     // A clear holds until a tool batch asks to wait, as any step before it
     // can run while the clear lands.
-    ...(step.outcome === "waiting" ? { clearedWaitReasons: null } : undefined),
+    ...("wait" in step ? { clearedWaitReasons: null } : undefined),
     resumedWaitReasons: null,
     updatedAt: sql`now()`,
   };
@@ -668,11 +606,11 @@ export async function commitStep(
         prompt,
       );
       const cleared =
-        outcome === "waiting" && step.outcome === "waiting"
+        outcome === "waiting" && "wait" in step
           ? await waitCleared({ executor }, leaseFence(turn), step.wait)
           : [];
       const wait =
-        outcome === "waiting" && step.outcome === "waiting" && !cleared.length
+        outcome === "waiting" && "wait" in step && !cleared.length
           ? step.wait
           : undefined;
       if (outcome === "stale") {
@@ -719,7 +657,7 @@ export async function commitStep(
       }
       await appendAgentHistory(executor, turn.conversationId, turn.turnId, [
         ...promptHistoryEntries(turn, prompt),
-        ...step.messages.map((message, index) => ({
+        ...("messages" in step ? step.messages : []).map((message, index) => ({
           item: historyItemFromPiMessage(message, contextProvenance),
           idempotencyKey: stepEventKey(turn.turnId, turn.stepSeq, index),
           createdAtMs: message.timestamp,
@@ -751,23 +689,26 @@ async function commitOutcome(
   step: CommittableStep,
   prompt: PromptMessage[],
 ): Promise<"continue" | "completed" | "waiting" | "superseded" | "stale"> {
-  if (step.outcome === "completed" || step.outcome === "waiting") {
+  if (step.outcome !== "continue") {
     const read = new Set(
       prompt.flatMap((entry) =>
         entry.source === "input" ? [entry.inputId] : [],
       ),
     );
-    const unread = await findUnreadInputs({ executor }, turnId);
-    // PROTOTYPE: a wait before the model request reads no input.
-    const beforeRequest =
-      step.outcome === "waiting" && step.messages.length === 0;
+    // A wait before the model request read no input, so its inputs stay
+    // unread for the step after the wait.
+    const readAll =
+      step.outcome === "waiting_before_request" ||
+      (await findUnreadInputs({ executor }, turnId)).every((input) =>
+        read.has(input.inputId),
+      );
     if (
-      (beforeRequest || unread.every((input) => read.has(input.inputId))) &&
+      readAll &&
       // A newer input replaced a superseded Turn, so it ends, not waits.
       (step.outcome === "completed" ||
         !(await isSuperseded({ executor }, turnId)))
     ) {
-      return step.outcome;
+      return step.outcome === "completed" ? "completed" : "waiting";
     }
   }
   // A superseded Turn's unread inputs stay on it and are dropped, so its
@@ -782,6 +723,7 @@ async function commitOutcome(
 }
 
 function finalReplyOf(step: CommittableStep): AssistantMessage | undefined {
+  if (!("messages" in step)) return undefined;
   const [message] = step.messages;
   return message?.role === "assistant" ? message : undefined;
 }
@@ -802,7 +744,7 @@ async function requeueStep(
     .set({
       ...(await discardedUsageUpdate(
         { executor },
-        turn,
+        leaseFence(turn),
         extractGenAiUsageSummary(finalReplyOf(step)),
       )),
       state: "queued",
@@ -903,7 +845,11 @@ export async function failTurn(
     leaseFence(lease),
     { state: "failed", endReason },
     {
-      ...(await discardedUsageUpdate({ executor }, lease, discarded)),
+      ...(await discardedUsageUpdate(
+        { executor },
+        leaseFence(lease),
+        discarded,
+      )),
       failureCode: failure.failureCode,
       failureReason: failure.failureReason ?? null,
       failureEventId: failure.eventId ?? null,
@@ -932,7 +878,11 @@ export async function releaseTurn(
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
       const released = {
-        ...(await discardedUsageUpdate({ executor }, lease, discarded)),
+        ...(await discardedUsageUpdate(
+          { executor },
+          leaseFence(lease),
+          discarded,
+        )),
         leaseOwner: null,
         leaseExpiresAt: null,
         notBefore: delayMs ? afterMs(delayMs) : null,

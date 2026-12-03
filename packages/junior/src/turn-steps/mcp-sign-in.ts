@@ -3,6 +3,7 @@
 // records the request as an event. The MCP tool call that asked then waits on
 // `auth:mcp:<provider>:<userId>` until the link expires.
 import type { Destination } from "@sentry/junior-plugin-api";
+import { and, eq, ne } from "drizzle-orm";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { createWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationId } from "@/chat/oauth-authorization";
@@ -13,7 +14,9 @@ import type {
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import type { TurnWait } from "@/core/turn/step";
 import type { ClaimedTurn } from "@/core/turn/state";
+import { juniorTurns } from "@/db/schema";
 import {
+  parseAuthWaitReason,
   signInWaiter,
   signInWaitReason,
   signInWaitResult,
@@ -185,4 +188,34 @@ async function newestRequest(
         : [],
     )
     .at(-1);
+}
+
+/**
+ * The MCP providers that another Turn of the Conversation waits to sign in
+ * to. Restore skips them, as main skips its pending provider, so an
+ * unrelated Turn does not wait on that sign-in too.
+ */
+export async function providersAwaitingSignIn(
+  { executor }: TurnContextDeps,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+): Promise<Set<string>> {
+  const turns = await executor
+    .db()
+    .select({ waitReasons: juniorTurns.waitReasons })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.conversationId, turn.conversationId),
+        ne(juniorTurns.id, turn.turnId),
+        eq(juniorTurns.state, "waiting"),
+      ),
+    );
+  return new Set(
+    turns.flatMap(({ waitReasons }) =>
+      (waitReasons ?? []).flatMap((reason) => {
+        const parsed = parseAuthWaitReason(reason);
+        return parsed?.kind === "mcp" ? [parsed.provider] : [];
+      }),
+    ),
+  );
 }

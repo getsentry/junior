@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findUnreadInputs } from "@/core/turn/inbox";
-import {
-  createTurn,
-  findDiscardedUsage,
-  TURN_PRIORITY,
-} from "@/core/turn/state";
+import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { publishWake } from "@/core/turn/wake";
 import {

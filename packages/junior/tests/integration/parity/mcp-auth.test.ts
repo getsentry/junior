@@ -1,12 +1,13 @@
 // An MCP provider that needs the person's sign-in, on each engine: the Turn
 // parks with a private link, and the person's approval resumes it. After a
-// stop, a late approval only saves the grant. Core cannot yet park a Turn
-// before its prompt, for a restored provider.
+// stop, a late approval only saves the grant. A restored provider that needs
+// a new sign-in parks the Turn before its prompt.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
+  coreGap,
   createEngineFixture,
   ENGINES,
   type Engine,
@@ -192,35 +193,76 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:mcp-restore-connected-providers", () => {
+    it("parks a later Turn whose restored provider needs a new sign-in, before its prompt", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      revokeEvalMcpGrant();
+
+      const followUp = "And the Q4 budget?";
+      await fixture.mention({
+        text: followUp,
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      // The model gets no request until the person signs in again.
+      expect(links()).toHaveLength(2);
+      expect(fixture.model.agentPrompts()).toHaveLength(3);
+
+      await approveLatest();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(4);
+      expect(count(prompts[3]!, followUp)).toBe(1);
+      // The first Turn's context is in the history; this one adds none.
+      expect(count(prompts[3]!, "<context>")).toBe(1);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    // Core places the new input in the waiting Turn of its person, so the
+    // input waits for the sign-in too.
     it(
-      "parks a later Turn whose restored provider needs a new sign-in, before its prompt",
+      "answers a Turn that comes while another waits on its restored provider, with no new link",
+      coreGap(engine),
       async () => {
         const { fixture, links, approveLatest } = await budgetFixture(engine);
-        fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
+        fixture.model.reply(
+          searchBudget,
+          searchBudget,
+          DONE,
+          "It is noon.",
+          DONE,
+        );
         await fixture.mention({ text: ASK, ts: THREAD_TS });
         await fixture.drain();
         await approveLatest();
         revokeEvalMcpGrant();
-
-        const followUp = "And the Q4 budget?";
         await fixture.mention({
-          text: followUp,
+          text: "And the Q4 budget?",
           ts: "1712345.000200",
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-
-        // The model gets no request until the person signs in again.
         expect(links()).toHaveLength(2);
-        expect(fixture.model.agentPrompts()).toHaveLength(3);
+
+        // The waiting Turn holds the provider, so this Turn skips it.
+        await fixture.mention({
+          text: "What time is it?",
+          ts: "1712345.000300",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(links()).toHaveLength(2);
+        expect(fixture.model.agentPrompts()).toHaveLength(4);
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("It is noon.");
 
         await approveLatest();
-
-        const prompts = fixture.model.agentPrompts();
-        expect(prompts).toHaveLength(4);
-        expect(count(prompts[3]!, followUp)).toBe(1);
-        // The first Turn's context is in the history; this one adds none.
-        expect(count(prompts[3]!, "<context>")).toBe(1);
+        expect(fixture.model.agentPrompts()).toHaveLength(5);
         expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
       },
     );
