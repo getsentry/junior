@@ -103,16 +103,20 @@ jobs:
   integration:
     # Main keeps its check names. Core runs the same cases next to it and is
     # not required until core reaches parity.
-    name: ${{ matrix.engine == 'core' && 'core / ' || '' }}integration / shard ${{ matrix.shard }}/2
+    name: ${{ matrix.engine == 'core' && 'core / ' || '' }}integration / shard ${{ matrix.shard }}/${{ matrix.shards }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.engine == 'core' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        engine: [main, core]
-        shard: [1, 2]
+        # Core runs every case in one job, so a run opens one more Quick
+        # Tunnel, not one per shard.
+        include:
+          - { engine: main, shard: 1, shards: 2 }
+          - { engine: main, shard: 2, shards: 2 }
+          - { engine: core, shard: 1, shards: 1 }
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -174,11 +178,12 @@ jobs:
         continue-on-error: ${{ matrix.engine == 'core' }}
         env:
           JUNIOR_TURN_ENGINE: ${{ matrix.engine }}
+          EVAL_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           VITEST_EVALS_OUTPUT_FILE: integration-results-${{ matrix.shard }}.json
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:integration --shard=${{ matrix.shard }}/2
+        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:integration --shard="$EVAL_SHARD"
       - name: Upload integration eval results
         if: always() && !cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

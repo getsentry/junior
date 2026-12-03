@@ -113,7 +113,7 @@ jobs:
   behavioral:
     # Main keeps its check names. Core runs the same cases next to it, and
     # its results stay out of the report and the score.
-    name: ${{ matrix.engine == 'core' && 'core / ' || '' }}behavioral / shard ${{ matrix.shard }}/4
+    name: ${{ matrix.engine == 'core' && 'core / ' || '' }}behavioral / shard ${{ matrix.shard }}/${{ matrix.shards }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -122,12 +122,18 @@ jobs:
       pull-requests: read
       actions: read
       checks: write
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.engine == 'core' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        engine: [main, core]
-        shard: [1, 2, 3, 4]
+        # Core runs every case in one job, so a run opens one more Quick
+        # Tunnel, not one per shard.
+        include:
+          - { engine: main, shard: 1, shards: 4 }
+          - { engine: main, shard: 2, shards: 4 }
+          - { engine: main, shard: 3, shards: 4 }
+          - { engine: main, shard: 4, shards: 4 }
+          - { engine: core, shard: 1, shards: 1 }
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -189,11 +195,12 @@ jobs:
         continue-on-error: true
         env:
           JUNIOR_TURN_ENGINE: ${{ matrix.engine }}
+          EVAL_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           VITEST_EVALS_OUTPUT_FILE: behavioral-results-${{ matrix.shard }}.json
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:behavioral --shard=${{ matrix.shard }}/4
+        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:behavioral --shard="$EVAL_SHARD"
       - name: Require behavioral eval results
         id: results
         if: steps.run.conclusion != 'skipped'
