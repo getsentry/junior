@@ -10,6 +10,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import {
+  SERVICE_ACCOUNT_MCP_CODE,
+  SERVICE_ACCOUNT_MCP_URL,
+  useServiceAccountMcpServer,
+} from "../../fixtures/service-account-mcp";
 import { mswServer } from "../../msw/server";
 
 const MCP_URL = "https://mcp.ci.example.test/mcp";
@@ -71,6 +76,21 @@ function toolResults(prompt: AgentPrompt): string {
     )
     .join("\n");
 }
+
+// Only the Admin's service account may use it, for `search`.
+const docsPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "docs-mcp",
+    displayName: "Docs",
+    description: "Docs MCP server",
+    mcp: {
+      transport: "http",
+      url: SERVICE_ACCOUNT_MCP_URL,
+      allowedTools: ["search", "create"],
+    },
+    accounts: { userOAuth: false, serviceAccount: { tools: ["search"] } },
+  },
+});
 
 const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
@@ -198,6 +218,39 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       const result = toolResults(fixture.model.agentPrompts()[1]!);
       expect(result).not.toContain("mcp__ci__pipelines");
       expect(result).toContain("ci");
+    });
+  });
+
+  describe("an Admin's service account", () => {
+    it("answers a person who never connected, until the Admin disconnects it", async () => {
+      useServiceAccountMcpServer();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [docsPlugin],
+      });
+      const searchDocs = [
+        call("searchMcpTools", { provider: "docs-mcp", intent: "search docs" }),
+        call("callMcpTool", { tool_name: "mcp__docs-mcp__search" }),
+      ];
+      fixture.model.reply(...searchDocs, DONE, ...searchDocs, DONE);
+
+      await fixture.connectServiceAccount("docs-mcp", SERVICE_ACCOUNT_MCP_CODE);
+      await fixture.mention({ text: "Search the docs", ts: THREAD_TS });
+      await fixture.drain();
+      expect(toolResults(fixture.model.agentPrompts()[2]!)).toContain(
+        "access-1",
+      );
+
+      await fixture.disconnectServiceAccount("docs-mcp");
+      await fixture.mention({
+        text: "Search them again",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      expect(toolResults(fixture.model.agentPrompts()[5]!)).not.toContain(
+        "access-",
+      );
     });
   });
 });

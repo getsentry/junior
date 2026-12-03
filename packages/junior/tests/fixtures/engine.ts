@@ -5,14 +5,17 @@
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
 import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
+import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { RuntimeLimits } from "@/chat/config";
 import { createTimerWatch } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
+import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
@@ -41,6 +44,8 @@ import {
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
 
 export type Engine = "main" | "core";
+
+const ADMIN_EMAIL = "admin@example.com";
 
 /** The engines that each parity test runs on. */
 export const ENGINES: Engine[] = ["main", "core"];
@@ -442,6 +447,42 @@ export async function createEngineFixture({
     }
   };
 
+  // The dashboard package mounts this API and signs people in, and junior's
+  // tests can't import it. The Admin's requests skip only that sign-in.
+  const adminApi = new Hono<{ Variables: JuniorApiVariables }>();
+  adminApi.use("*", async (context, next) => {
+    const admin = await resolveViewerUser(deployed.context, ADMIN_EMAIL);
+    if (!admin) throw new Error("Expected the Admin viewer");
+    context.set("viewer", admin);
+    await next();
+  });
+  adminApi.route("/", createJuniorApi({ app: deployed.context }));
+  let adminSignedIn = false;
+  const adminRequest = async (url: string | URL, init?: RequestInit) => {
+    if (!adminSignedIn) {
+      await resolveViewerUser(deployed.context, ADMIN_EMAIL);
+      await setUserAdminFromSql(
+        deployed.context,
+        deployed.context.sql.db(),
+        ADMIN_EMAIL,
+        true,
+      );
+      adminSignedIn = true;
+    }
+    const response = await adminApi.request(
+      new URL(url, "http://fixture.localhost"),
+      init,
+    );
+    if (!response.ok) {
+      throw new Error(
+        `${url} returned ${response.status}: ${await response.text()}`,
+      );
+    }
+    return response;
+  };
+  const serviceAccountPath = (provider: string) =>
+    `/api/service-accounts/${encodeURIComponent(provider)}`;
+
   return {
     model,
     drain,
@@ -455,6 +496,34 @@ export async function createEngineFixture({
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
+    /**
+     * An Admin connects `provider`'s service account in the dashboard: the
+     * provider approves the sign-in with `code`, and its callback returns.
+     */
+    connectServiceAccount: async (provider: string, code: string) => {
+      const started = await adminRequest(serviceAccountPath(provider), {
+        body: "{}",
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      const { authorizationUrl } = (await started.json()) as {
+        authorizationUrl: string;
+      };
+      const authorization = new URL(authorizationUrl);
+      const callback = new URL(
+        authorization.searchParams.get("redirect_uri") ?? "",
+      );
+      callback.searchParams.set("code", code);
+      callback.searchParams.set(
+        "state",
+        authorization.searchParams.get("state") ?? "",
+      );
+      await adminRequest(callback);
+    },
+    /** An Admin disconnects `provider`'s service account in the dashboard. */
+    disconnectServiceAccount: async (provider: string) => {
+      await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
+    },
     /** The queue refuses the next wake that the app sends. */
     failNextWake: () => {
       if (!turnQueue) {
