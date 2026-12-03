@@ -1,4 +1,4 @@
-// Time in the engine fixture on core: core's queue server delays wakes in
+// The engine fixture's clock on core: core's queue server delays wakes in
 // real time, and core compares its Turn times with Postgres' clock. The test
 // clock moves neither, so the fixture holds the wakes and moves the times.
 import { sql } from "drizzle-orm";

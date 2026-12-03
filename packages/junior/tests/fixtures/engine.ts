@@ -51,7 +51,7 @@ import {
   holdCoreWakes,
   moveCoreTimesBack,
   wakeDelaySeconds,
-} from "./core-time";
+} from "./engine-clock";
 import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
