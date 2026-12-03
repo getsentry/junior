@@ -261,8 +261,13 @@ describe("inbox item actions API", () => {
     expect(calList.items).toHaveLength(2);
     expect(calList.items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "notice" }),
-        // Cal can see the public question, so he can answer it.
+        // Cal can read the Conversation, so he can act on its items: the
+        // notice for Ana and the public question.
+        expect.objectContaining({
+          id: noticeId,
+          canAct: false,
+          canAnswer: true,
+        }),
         expect.objectContaining({ id, canAct: false, canAnswer: true }),
       ]),
     );
@@ -287,16 +292,6 @@ describe("inbox item actions API", () => {
       (await (await inboxItemsApi(testApp(), fixture, outsider).get("")).json())
         .items,
     ).toEqual([]);
-    // Only a public question opens to its readers. Cal cannot dismiss a
-    // notice for Ana.
-    expect(
-      (
-        await inboxItemsApi(testApp(), fixture, cal).act(noticeId, {
-          action: "dismiss",
-        })
-      ).status,
-    ).toBe(403);
-
     const submitted = await inboxItemsApi(testApp(), fixture, ana).act(id, {
       action: "submit",
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
