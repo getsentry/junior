@@ -199,6 +199,7 @@ export async function advanceConversation(
     | "owner"
     | "leaseMs"
     | "reportTurnEnded"
+    | "recordTurnEnd"
     | "log"
   >,
   { conversationId }: Wake,
@@ -273,10 +274,19 @@ type Pass =
   | "yielded"
   | "lease_lost";
 
-/** What the paths that end a Turn need: the commit, its message, its report. */
+/**
+ * What the paths that end a Turn need: the commit and the host's facts in
+ * it, its message, its report.
+ */
 type EndContext = Pick<
   EngineContext,
-  "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
+  | "executor"
+  | "queue"
+  | "queueSecret"
+  | "tracer"
+  | "reportTurnEnded"
+  | "recordTurnEnd"
+  | "log"
 >;
 
 async function turnEnded(
@@ -294,28 +304,13 @@ async function turnEnded(
  * `deadlineAtMs`, and says what the pass did.
  */
 export async function runNextStep(
-  {
-    executor,
-    queue,
-    owner,
-    queueSecret,
-    tracer,
-    reportTurnEnded,
-    log,
-  }: Pick<
-    EngineContext,
-    | "executor"
-    | "queue"
-    | "queueSecret"
-    | "tracer"
-    | "owner"
-    | "reportTurnEnded"
-    | "log"
-  >,
+  ctx: EndContext & Pick<EngineContext, "owner">,
   conversationId: string,
   deadlineAtMs: number,
   options: AdvanceTurnOptions,
 ): Promise<Pass> {
+  const { executor, queue, owner, queueSecret, tracer, reportTurnEnded, log } =
+    ctx;
   await placeInputs(
     { executor, queue, queueSecret, tracer, reportTurnEnded },
     conversationId,
@@ -352,20 +347,16 @@ export async function runNextStep(
         );
         if (claim.attempts > options.maxAttempts) {
           return (await endFailedTurn(
-            { executor },
+            ctx,
             claim,
             "attempts_exhausted",
             captureAttemptsExhausted(claim, options.captureFailure),
           ))
-            ? await turnEnded(
-                { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-                claim.turnId,
-                true,
-              )
+            ? await turnEnded(ctx, claim.turnId, true)
             : "lease_lost";
         }
         return await runClaimedStep(
-          { executor, queue, queueSecret, tracer, reportTurnEnded, log },
+          ctx,
           claim,
           { unread, deadlineAtMs, startedAtMs },
           options,
@@ -405,7 +396,7 @@ export async function runNextStep(
 }
 
 async function runClaimedStep(
-  { executor, queue, queueSecret, tracer, reportTurnEnded, log }: EndContext,
+  ctx: EndContext,
   claim: ClaimedTurn,
   {
     unread,
@@ -425,6 +416,7 @@ async function runClaimedStep(
     compactHistory,
   }: AdvanceTurnOptions,
 ): Promise<Pass> {
+  const { executor, queue, queueSecret, tracer, reportTurnEnded, log } = ctx;
   if (unread.length > 0) {
     await beforeInputsRead?.(claim, unread);
   }
@@ -434,7 +426,7 @@ async function runClaimedStep(
     "gen_ai.conversation.id": claim.conversationId,
   });
   const step = await endTurnOnTurnFailedError(
-    { executor, queue, queueSecret, tracer, reportTurnEnded, log },
+    ctx,
     claim,
     captureFailure,
     async () => {
@@ -536,10 +528,7 @@ async function runClaimedStep(
         budgetMs: deadlineAtMs - startedAtMs,
         remainingMs: Math.max(0, deadlineAtMs - Date.now()),
       });
-      const retried = await retryStep(
-        { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-        claim,
-      );
+      const retried = await retryStep(ctx, claim);
       return retried === "queued" ? "yielded" : (retried ?? "lease_lost");
     }
     return "lease_lost";
@@ -554,11 +543,7 @@ async function runClaimedStep(
         history.historyVersion,
       );
       if (committed === "superseded") {
-        return await turnEnded(
-          { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-          claim.turnId,
-          false,
-        );
+        return await turnEnded(ctx, claim.turnId, false);
       }
       // A queued Turn's next step runs in this loop, so it needs no wake.
       return committed ? claim : "lease_lost";
@@ -566,12 +551,7 @@ async function runClaimedStep(
     case "continue":
     case "completed":
     case "waiting": {
-      const committed = await commitStep(
-        { executor },
-        claim,
-        result,
-        newMessages,
-      );
+      const committed = await commitStep(ctx, claim, result, newMessages);
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
         return claim;
@@ -590,11 +570,7 @@ async function runClaimedStep(
         return { ...claim, waiting: true };
       }
       return committed
-        ? await turnEnded(
-            { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-            claim.turnId,
-            false,
-          )
+        ? await turnEnded(ctx, claim.turnId, false)
         : "lease_lost";
     }
     case "failed": {
@@ -613,14 +589,10 @@ async function runClaimedStep(
         maxAttempts,
       );
       if (delayMs !== undefined) {
-        const retried = await retryStep(
-          { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-          claim,
-          {
-            delayMs,
-            discarded,
-          },
-        );
+        const retried = await retryStep(ctx, claim, {
+          delayMs,
+          discarded,
+        });
         if (retried !== "queued") {
           return retried ?? "lease_lost";
         }
@@ -639,17 +611,13 @@ async function runClaimedStep(
         captureFailure,
       );
       return (await endFailedTurn(
-        { executor },
+        ctx,
         claim,
         result.failure.message,
         failure,
         discarded,
       ))
-        ? await turnEnded(
-            { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-            claim.turnId,
-            true,
-          )
+        ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";
     }
     default: {
@@ -667,10 +635,11 @@ async function runClaimedStep(
  * the lease is lost.
  */
 async function retryStep(
-  { executor, queue, queueSecret, tracer, reportTurnEnded, log }: EndContext,
+  ctx: EndContext,
   claim: ClaimedTurn,
   options: { delayMs?: number; discarded?: AgentTurnUsage | undefined } = {},
 ): Promise<"queued" | EndedTurn | undefined> {
+  const { executor, queue, queueSecret, tracer } = ctx;
   const released = await releaseTurn({ executor }, claim, options);
   if (released === "queued") {
     await publishWake({ queue, queueSecret, tracer }, claim.conversationId, {
@@ -678,13 +647,7 @@ async function retryStep(
     });
     return "queued";
   }
-  return released
-    ? await turnEnded(
-        { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-        claim.turnId,
-        false,
-      )
-    : undefined;
+  return released ? await turnEnded(ctx, claim.turnId, false) : undefined;
 }
 
 /**
@@ -694,7 +657,7 @@ async function retryStep(
  * `runNextStep`, which releases the lease for a retry.
  */
 async function endTurnOnTurnFailedError<T>(
-  { executor, queue, queueSecret, tracer, reportTurnEnded, log }: EndContext,
+  ctx: EndContext,
   claim: ClaimedTurn,
   captureFailure: CaptureFailure | undefined,
   run: () => Promise<T>,
@@ -707,16 +670,12 @@ async function endTurnOnTurnFailedError<T>(
       throw error;
     }
     return (await endFailedTurn(
-      { executor },
+      ctx,
       claim,
       failed.message,
       captureExecutionFailure(claim, failed, captureFailure),
     ))
-      ? await turnEnded(
-          { executor, queue, queueSecret, tracer, reportTurnEnded, log },
-          claim.turnId,
-          true,
-        )
+      ? await turnEnded(ctx, claim.turnId, true)
       : undefined;
   }
 }

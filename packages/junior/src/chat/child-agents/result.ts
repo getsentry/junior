@@ -181,27 +181,23 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
   );
 }
 
+/** One message from a child agent to its parent. */
+type AgentMessageToParent = {
+  actor: Actor;
+  messageKey: string;
+  nowMs?: number;
+  sender: ChildAgentSender;
+  text: string;
+};
+
 /**
- * Append one message from a child agent to its parent mailbox and wake the
- * parent. `sender` names the child, and `actor` is the Actor of the child's
- * Turn. The parent handles the message like a result. Repeat calls with the
- * same `messageKey` are safe.
+ * The parent's input for one message from a child agent. `sender` names the
+ * child, and `actor` is the Actor of the child's Turn. The parent handles
+ * the message like a result. Its id comes from `messageKey`.
  */
-export async function enqueueAgentMessageToParent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: {
-    actor: Actor;
-    messageKey: string;
-    nowMs?: number;
-    queue: ConversationWorkQueue;
-    sender: ChildAgentSender;
-    state?: StateAdapter | undefined;
-    text: string;
-  },
-): Promise<void> {
+export function agentMessageToParentInput(
+  args: AgentMessageToParent,
+): InboundMessage {
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
   const inboundMessageId = getAgentMessageId(senderId, args.messageKey);
@@ -213,21 +209,38 @@ export async function enqueueAgentMessageToParent(
     namespace: CORE_EVENT_NAMESPACE,
     trustedSummary: summary,
   });
-  await enqueueAutomatedInput(app, {
-    message: {
-      conversationId: args.sender.parentConversationId,
-      createdAtMs: nowMs,
-      delivery: "defer",
-      inboundMessageId,
-      input: {
-        authorId: resultAuthorId(args.actor),
-        authorIdentityId: SYSTEM_IDENTITY_ID,
-        metadata,
-        text: renderMessageInput(args.sender, args.text),
-      },
-      receivedAtMs: nowMs,
-      source: "event",
+  return {
+    conversationId: args.sender.parentConversationId,
+    createdAtMs: nowMs,
+    delivery: "defer",
+    inboundMessageId,
+    input: {
+      authorId: resultAuthorId(args.actor),
+      authorIdentityId: SYSTEM_IDENTITY_ID,
+      metadata,
+      text: renderMessageInput(args.sender, args.text),
     },
+    receivedAtMs: nowMs,
+    source: "event",
+  };
+}
+
+/**
+ * Append one message from a child agent to its parent mailbox and wake the
+ * parent. Repeat calls with the same `messageKey` are safe.
+ */
+export async function enqueueAgentMessageToParent(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: AgentMessageToParent & {
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  await enqueueAutomatedInput(app, {
+    message: agentMessageToParentInput(args),
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
     state: args.state ?? app.state,
@@ -257,6 +270,11 @@ type StarterUpdate = {
   messageKey: string;
   nowMs?: number;
   sender: ChildAgentSender;
+  /**
+   * Whether the child still worked when its Turn ended, as core records at
+   * the end. Unset: decided now, as main's update comes before its stop.
+   */
+  stillWorks?: boolean;
   /** The child Turn that sent the update. */
   turnId: string;
   update: { status: StarterUpdateStatus; text: string };
@@ -278,7 +296,8 @@ async function buildStarterUpdate(
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
   const rendered = { output: args.update.text, status };
   const stillWorks =
-    status === "done" && (await childAgentStillWorks(app, senderId));
+    status === "done" &&
+    (args.stillWorks ?? (await childAgentStillWorks(app, senderId)));
   const metadata = {
     ...senderEventMetadata(args.actor, {
       eventKey: inboundMessageId,

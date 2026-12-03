@@ -19,6 +19,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import type { RuntimeLimits } from "@/chat/config";
+import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import {
   createTimerWatch,
   createWatch,
@@ -792,6 +793,15 @@ export async function createEngineFixture({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
+    /** The Conversation of each of an Automation's runs. */
+    automationRunConversations: async (automationId: string) =>
+      (
+        await deployed.context.sql
+          .db()
+          .select({ conversationId: juniorAutomationRuns.conversationId })
+          .from(juniorAutomationRuns)
+          .where(eq(juniorAutomationRuns.automationId, automationId))
+      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
@@ -871,6 +881,9 @@ export async function createEngineFixture({
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
+    /** A Conversation's stored title and summary. */
+    conversationMetadata: async (conversationId: string) =>
+      await readConversationMetadata(deployed.context.sql.db(), conversationId),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
       await deployed.context.sql

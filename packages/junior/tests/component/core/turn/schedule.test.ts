@@ -113,6 +113,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       tracer: engineTracer,
       owner: "worker-a",
       leaseMs: LEASE_MS,
+      // Core records nothing of its own when a Turn ends.
+      recordTurnEnd: async () => {},
     };
     observer = await createJuniorSqlFixture();
     await fixture.sql

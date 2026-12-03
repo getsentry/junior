@@ -62,6 +62,7 @@ import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
 import {
   engineLogger,
+  turnEndRecorder,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
@@ -179,6 +180,7 @@ export async function startTurnEngine(
     tracer: engineTracer,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },

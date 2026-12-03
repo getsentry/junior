@@ -610,7 +610,10 @@ type CommittableStep = Exclude<StepResult, { outcome: "failed" | "compacted" }>;
  * with no write, when the lease is lost or the step is already committed.
  */
 export async function commitStep(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    executor,
+    recordTurnEnd,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   step: CommittableStep,
   prompt: PromptMessage[],
@@ -719,6 +722,9 @@ export async function commitStep(
         })),
       ]);
       await recordReplies({ executor }, turn);
+      if (!wait && outcome === "completed") {
+        await recordTurnEnd({ executor }, turn);
+      }
       if (wait) {
         return { cancelled: await cancelOlderWaits({ executor }, turn, wait) };
       }
