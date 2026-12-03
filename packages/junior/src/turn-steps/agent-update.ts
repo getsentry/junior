@@ -155,11 +155,11 @@ export async function recordAgentUpdate(
   ]);
 }
 
-// The Watches that get the Turn's update, matched as main's
-// `publishAgentUpdate` matches them when the Turn ends. As on main, a Turn
-// that only Watch Events started reaches no Watch, so a watcher is not woken
-// for each Event that the Conversation itself watches. Main reads that from
-// `turn_started`, whose ids on core are not the inputs' own.
+// The Watches that get the Turn's update, as main's `publishAgentUpdate`
+// matches them. As on main, a completed Turn that only Watch Events started
+// reaches no Watch, so a watcher is not woken for each Event that the
+// Conversation itself watches. Main reads that from `turn_started`, whose ids
+// on core are not the inputs' own.
 async function findTurnWatchIds(
   app: Pick<AppContext, "config" | "state">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
@@ -174,6 +174,9 @@ async function findTurnWatchIds(
   );
   if (watches.length === 0) {
     return [];
+  }
+  if (turn.state === "failed") {
+    return watches.map(({ watch }) => watch.id);
   }
   const inputs = await findTurnInputs(engineCtx, turn.turnId);
   if (

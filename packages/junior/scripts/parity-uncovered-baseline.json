@@ -31,7 +31,6 @@
   "agent-teams:result-failed",
   "agent-teams:result-is-context",
   "agent-teams:result-nested-propagation",
-  "agent-teams:result-noreply-note-to-watch",
   "agent-teams:result-once-per-turn",
   "agent-teams:result-parallel-independent",
   "agent-teams:result-person-thread-turn-system-actor",

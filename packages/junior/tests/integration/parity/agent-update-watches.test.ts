@@ -15,7 +15,11 @@ import {
   resultsIn,
   startAgent,
 } from "../../fixtures/agent-teams";
-import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
+import {
+  messageTexts,
+  type AgentPrompt,
+  type AgentStep,
+} from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -84,16 +88,34 @@ function watchResults(prompts: readonly AgentPrompt[]): string[] {
  * cannot read. The child answers its first task before the Watch
  * exists, and `messageChild` gives it a second Turn.
  */
-async function watchedChild(engine: Engine, starter: "channel" | "dm") {
+async function watchedChild(
+  engine: Engine,
+  {
+    starter = "channel",
+    kind = "task",
+    deployStep = "DEPLOY-NOTED",
+    personStep,
+  }: {
+    starter?: "channel" | "dm";
+    kind?: "task" | "thread";
+    /** How the child answers its deploy Event. */
+    deployStep?: AgentStep | string;
+    /** How the child answers a person's PERSON-IN-THREAD. */
+    personStep?: AgentStep;
+  } = {},
+) {
   const fixture = await createEngineFixture({
     engine,
     plugins: [deployPlugin],
   });
   // Later requests hold earlier texts, so the newest text routes first.
+  if (personStep) {
+    fixture.model.replyIn("PERSON-IN-THREAD", personStep, "", ...SPARE_STEPS);
+  }
   // The update's text reaches the starter and each watcher.
   fixture.model.replyIn("SECOND-DONE", "Noted.", ...SPARE_STEPS);
   fixture.model.replyIn("AGAIN-WATCHED", "SECOND-DONE", ...SPARE_STEPS);
-  fixture.model.replyIn(DEPLOY_SUMMARY, "DEPLOY-NOTED", ...SPARE_STEPS);
+  fixture.model.replyIn(DEPLOY_SUMMARY, deployStep, ...SPARE_STEPS);
   fixture.model.replyIn("TASK-WATCHED", "FIRST-DONE", ...SPARE_STEPS);
   fixture.model.replyIn(
     "FOLLOW-UP",
@@ -103,7 +125,7 @@ async function watchedChild(engine: Engine, starter: "channel" | "dm") {
   );
   fixture.model.replyIn("WATCH-WORKER", "Watching.", ...SPARE_STEPS);
   fixture.model.reply(
-    calls(startAgent({ task: "TASK-WATCHED.", name: "worker" })),
+    calls(startAgent({ task: "TASK-WATCHED.", name: "worker", kind })),
     "Started.",
     ...SPARE_STEPS,
   );
@@ -160,13 +182,38 @@ async function watchedChild(engine: Engine, starter: "channel" | "dm") {
   return { fixture, childId, messageChild, settle };
 }
 
+/**
+ * The child watches a deploy, and the deploy finishes. Returns every model
+ * request once the child's update had time to arrive.
+ */
+async function deployFinishes(
+  fixture: Awaited<ReturnType<typeof watchedChild>>["fixture"],
+  childId: string,
+  settle: () => Promise<readonly AgentPrompt[]>,
+) {
+  await fixture.watch({
+    conversationId: childId,
+    events: ["deploy.finished"],
+    expiresAtMs: Date.now() + 3_600_000,
+    identifier: DEPLOY,
+    intent: "Tell the starter when the deploy finishes.",
+    label: `Deploy ${DEPLOY}`,
+    namespace: "parity-watched-deploys",
+    resourceType: "deploy",
+  });
+  await fixture.pluginRoute(EVENT_ROUTE, {});
+  // One Event window for the deploy Event, one for the child's update.
+  await settle();
+  return await settle();
+}
+
 describe.each(ENGINES)(
   "Agent update Watches on %s",
   { timeout: 120_000 },
   (engine) => {
     describe("agent-teams:watch-access-fails-closed", () => {
       it("delivers the update of a child that the watcher can read", async () => {
-        const { childId, messageChild } = await watchedChild(engine, "channel");
+        const { childId, messageChild } = await watchedChild(engine);
 
         const results = watchResults(await messageChild());
         expect(results).toHaveLength(1);
@@ -179,7 +226,7 @@ describe.each(ENGINES)(
       });
 
       it("delivers nothing that the watcher cannot read", async () => {
-        const { messageChild } = await watchedChild(engine, "dm");
+        const { messageChild } = await watchedChild(engine, { starter: "dm" });
 
         const prompts = await messageChild();
         // The child's second Turn ended and reported to its starter.
@@ -194,25 +241,9 @@ describe.each(ENGINES)(
 
     describe("agent-teams:result-watch-event-turn-skip", () => {
       it("skips a Turn that only the child's own Watch Events started", async () => {
-        const { fixture, childId, messageChild, settle } = await watchedChild(
-          engine,
-          "channel",
-        );
-        await fixture.watch({
-          conversationId: childId,
-          events: ["deploy.finished"],
-          expiresAtMs: Date.now() + 3_600_000,
-          identifier: DEPLOY,
-          intent: "Tell the starter when the deploy finishes.",
-          label: `Deploy ${DEPLOY}`,
-          namespace: "parity-watched-deploys",
-          resourceType: "deploy",
-        });
-
-        await fixture.pluginRoute(EVENT_ROUTE, {});
-        // One Event window for the deploy Event, one for the child's update.
-        await settle();
-        const afterEvent = await settle();
+        const { fixture, childId, messageChild, settle } =
+          await watchedChild(engine);
+        const afterEvent = await deployFinishes(fixture, childId, settle);
         expect(
           afterEvent.some((prompt) =>
             messageTexts(prompt).join().includes("DEPLOY-NOTED"),
@@ -224,6 +255,54 @@ describe.each(ENGINES)(
         const results = watchResults(await messageChild());
         expect(results).toHaveLength(1);
         expect(results[0]).toContain("SECOND-DONE");
+      });
+
+      it("still reports a failed Turn that only Watch Events started", async () => {
+        const { fixture, childId, settle } = await watchedChild(engine, {
+          deployStep: { text: "", error: { status: 400, message: "Bad" } },
+        });
+
+        const results = watchResults(
+          await deployFinishes(fixture, childId, settle),
+        );
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatch(/ source="watch" status="failed"/);
+      });
+    });
+
+    describe("agent-teams:result-noreply-note-to-watch", () => {
+      it("sends a Thread's noReply note to its parent and its Watch", async () => {
+        const { fixture, childId, settle } = await watchedChild(engine, {
+          kind: "thread",
+          personStep: {
+            text: "",
+            toolCalls: [{ name: "noReply", arguments: { note: "QUIET-NOTE" } }],
+          },
+        });
+
+        await fixture.webJoin(fixture.conversationId(THREAD_TS));
+        await fixture.webMessage({
+          text: "PERSON-IN-THREAD",
+          conversationId: childId,
+        });
+        const prompts = await settle();
+
+        const [watched] = watchResults(prompts);
+        expect(watched).toMatch(/ source="watch" status="done"/);
+        expect(watched).toContain("QUIET-NOTE");
+        const parent = prompts.flatMap((prompt) =>
+          messageTexts(prompt).filter(
+            (text) =>
+              text.includes('source="child_agent" status="done"') &&
+              text.includes("QUIET-NOTE"),
+          ),
+        );
+        expect(parent).not.toEqual([]);
+        // The Turn sent no reply, whoever heard of it.
+        const outcomes = (await fixture.events(childId))
+          .filter((event) => event.type === "turn_completed")
+          .map((event) => event.payload["outcome"]);
+        expect(outcomes.at(-1)).toBe("no_reply");
       });
     });
   },
