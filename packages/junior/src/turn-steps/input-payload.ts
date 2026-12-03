@@ -123,7 +123,7 @@ export const turnInputPayloadSchema = z
     agentUpdate: z
       .object({
         senderConversationId: z.string().min(1),
-        senderTurnId: z.string().min(1).optional(),
+        senderTurnId: z.string().min(1),
         stopped: z.literal(true).optional(),
       })
       .strict()
