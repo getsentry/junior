@@ -19,7 +19,7 @@ const OTHER_USER = "U0OTHER";
 async function replyWhileRunning(
   engine: Engine,
   reply: { text: string; user?: string },
-  decide?: "reply",
+  decide?: "reply" | "stay_quiet",
 ) {
   const fixture = await createEngineFixture({
     engine,
@@ -79,6 +79,28 @@ describe.each(ENGINES)("`!!` replies on %s", { timeout: 60_000 }, (engine) => {
         [true, true],
       ]);
       expect(posts).toEqual(["FIRST-DONE"]);
+    });
+
+    // Decided 2026-12-03 (Thomas Jiang): "Keep core's".
+    it("answers both messages on core where main's decision skips another person's `!!` reply", async () => {
+      const { requests, starts, posts } = await replyWhileRunning(
+        engine,
+        { text: "!! BANG-OTHER", user: OTHER_USER },
+        "stay_quiet",
+      );
+
+      // On main the first Turn ends with no reply, and no Turn answers.
+      const answers = engine === "core";
+      expect(starts).toBe(answers ? 2 : 1);
+      expect(requests).toEqual(
+        answers
+          ? [
+              [true, false],
+              [true, true],
+            ]
+          : [[true, false]],
+      );
+      expect(posts).toEqual(answers ? ["FIRST-DONE"] : []);
     });
   });
 });

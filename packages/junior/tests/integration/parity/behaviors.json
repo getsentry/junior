@@ -16795,7 +16795,8 @@
         "path": "main-only"
       }
     ],
-    "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and decides the `!!` reply with the passive decision. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision, so where main's decision would skip it, core still answers."
+    "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and decides the `!!` reply with the passive decision. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision, so where main's decision would skip it, main answers neither message and core answers both.",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): \"Keep core's\" for another person's `!!` reply that main's decision skips."
   },
   {
     "id": "turn-lifecycle:slack-batch-same-owner",
