@@ -1,6 +1,9 @@
 # The tools that the scripts and fastlane lanes in this folder use.
 # `make init` installs them.
 brew "xcodegen"
+# scripts/generate-swift.sh, which XcodeGen runs.
+brew "yq"
+brew "sourcery"
 brew "xcbeautify"
 brew "jq"
 brew "rbenv"

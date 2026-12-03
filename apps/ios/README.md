@@ -83,12 +83,14 @@ use Console.app with the iPhone connected, or use Settings › Copy logs.
 
 ## Launch arguments
 
-`LaunchArgument` (`Modules/JuniorState`) names and describes each launch
-argument that the app reads, such as `-JuniorServer <url>` and
-`-JuniorOpen <dashboard path>`. The Junior scheme lists each one, turned off.
-In debug builds, Settings › Debug menu changes the ones that work while the
-app runs, and saves them. A launch argument wins over a saved value. The UI
-tests read `UITestEnvironment`, which the JuniorUITests scheme lists.
+The Junior scheme in `project.yml` lists each launch argument that the app
+reads, turned off, such as `-JuniorServer <url>`, with a comment that says what
+it does. The JuniorUITests scheme lists the UI tests' environment variables the
+same way. `xcodegen generate` writes the `LaunchArgument` and
+`UITestEnvironment` enums from them (`scripts/generate-swift.sh`, with yq and
+Sourcery), so add an argument to the scheme, not to the code. In debug builds,
+Settings › Debug menu changes the ones that work while the app runs, and saves
+them. A launch argument wins over a saved value.
 
 ## Sign-in
 

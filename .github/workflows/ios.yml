@@ -46,6 +46,9 @@ env:
     apps/ios/Packages/JuniorKit/Package.swift
     apps/ios/Packages/JuniorKit/Sources/**
     apps/ios/scripts/xcbuild.sh
+    apps/ios/scripts/generate-swift.sh
+    apps/ios/scripts/sourcery-config.yq
+    apps/ios/Templates/**
 
 # Caches: a job that finds a cache for the exact hash of its target's inputs
 # skips the build, because those sources built before. Otherwise a pull

@@ -1,0 +1,27 @@
+{
+  "sources": [strenv(TEMPLATE)],
+  "templates": [strenv(TEMPLATE)],
+  "output": strenv(OUT),
+  "args": {
+    "launchArguments": [
+      .schemes.Junior.run.commandLineArguments | keys | .[] |
+      (split(" ") | .[0] | sub("^-", "")) as $key |
+      ($key | sub("^Junior", "")) as $name |
+      {
+        "key": $key,
+        "name": ($name | .[0:1] | downcase) + ($name | .[1:]),
+        "example": .,
+        "doc": (head_comment | split("\n"))
+      }
+    ],
+    "testEnvironment": [
+      .schemes.JuniorUITests.test.environmentVariables[] |
+      (.variable | sub("^JUNIOR_IOS_", "") | downcase | split("_")) as $words |
+      {
+        "key": .variable,
+        "name": $words[0] + ([$words[1:][] | (.[0:1] | upcase) + .[1:]] | join("")),
+        "doc": (head_comment | split("\n"))
+      }
+    ]
+  }
+}

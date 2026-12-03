@@ -7,3 +7,5 @@ fastlane/report.xml
 fastlane/README.md
 *.ipa
 *.dSYM.zip
+Modules/JuniorState/Generated/
+JuniorUITests/Generated/

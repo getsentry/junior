@@ -4,9 +4,11 @@ options:
   createIntermediateGroups: true
   generateEmptyDirectories: false
 
-  # open md files as plaintext instead of xcode's rich rendered format/editing experience
+  # open md files as plaintext instead of xcode's rich rendered format/editing experience.
+  # Then write the enums of the scheme options below (scripts/generate-swift.sh).
   postGenCommand: |
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
+    scripts/generate-swift.sh
 
 # Build settings live in Config/*.xcconfig, not in this file.
 configFiles:
@@ -38,6 +40,7 @@ fileGroups:
 
   - project.yml
   - Config
+  - Templates
   - Signing.xcconfig
   - Makefile
   - Brewfile
@@ -66,12 +69,17 @@ targetTemplates:
     platform: iOS
     sources:
       - path: Modules/${target_name}
+        excludes: [Generated]
     # CI builds each module on its own with this scheme.
     scheme: {}
 targets:
   # App and window state that every area reads.
   JuniorState:
     templates: [Module]
+    sources:
+      # From the Junior scheme's launch arguments.
+      - path: Modules/JuniorState/Generated/LaunchArgument.generated.swift
+        optional: true
     dependencies:
       - package: JuniorKit
   # Shared views, the theme, and Markdown rendering.
@@ -131,8 +139,12 @@ targets:
     platform: iOS
     sources:
       - path: JuniorUITests
+        excludes: [Generated]
       # The tests pass the app's launch arguments by these names.
-      - path: Modules/JuniorState/LaunchArgument.swift
+      - path: Modules/JuniorState/Generated/LaunchArgument.generated.swift
+        optional: true
+      - path: JuniorUITests/Generated/UITestEnvironment.generated.swift
+        optional: true
     dependencies:
       - target: Junior
     configFiles:
@@ -145,16 +157,27 @@ schemes:
         Junior: all
     run:
       config: Debug
-      # The launch arguments that the app reads (`LaunchArgument`), off. Turn
-      # one on in the scheme editor, or change it in the debug menu.
+      # The launch arguments that the app reads, off. Turn one on in the
+      # scheme editor, or change it in the debug menu. The comment above each
+      # one is its doc comment in the generated `LaunchArgument` enum, and the
+      # case name is the key without `-Junior`.
       commandLineArguments:
+        # The MCP server to use for this launch, such as the mock server.
         "-JuniorServer http://127.0.0.1:4317": false
+        # The server the app remembers after a sign-in. The app writes it.
         "-serverURL https://junior-prod.sentry.dev": false
+        # A fixed time for the clock (ISO 8601), so relative times do not change.
         "-JuniorFixedNow 2026-08-07T12:00:00Z": false
+        # A dashboard path to open at launch.
         "-JuniorOpen /inbox": false
+        # `dark` or `light`, in place of the saved theme.
         "-JuniorTheme dark": false
+        # Debug builds: start signed in with this access token.
         "-JuniorAccessToken mock-access-token": false
+        # Debug builds: delete the saved sign-in at launch.
         "-JuniorSignOut YES": false
+        # Debug builds: sign in without the browser sheet. Only the mock
+        # server approves without one.
         "-JuniorSignInWithoutSheet YES": false
   JuniorUITests:
     build:
@@ -164,18 +187,23 @@ schemes:
       config: Debug
       targets:
         - JuniorUITests
-      # The variables that the UI tests read (`UITestEnvironment`), off.
-      # `scripts/sim.sh` sets them as `TEST_RUNNER_<name>`.
+      # The variables that the UI tests read, off. `scripts/sim.sh` sets them
+      # as `TEST_RUNNER_<name>`. The comment above each one is its doc comment
+      # in the generated `UITestEnvironment` enum.
       environmentVariables:
+        # The mock MCP server (`scripts/mock-server.mjs`).
         - variable: JUNIOR_IOS_SERVER
           value: http://127.0.0.1:4317
           isEnabled: false
+        # The folder that `ScreenshotUITests` saves shots to.
         - variable: JUNIOR_IOS_SHOTS_DIR
           value: /tmp/junior-shots
           isEnabled: false
+        # The shots to take, as `name|dashboard path|theme`, separated by `;`.
         - variable: JUNIOR_IOS_SHOTS
           value: conversations__dark|/|dark
           isEnabled: false
+        # `portrait` or `landscape`.
         - variable: JUNIOR_IOS_ORIENTATION
           value: landscape
           isEnabled: false

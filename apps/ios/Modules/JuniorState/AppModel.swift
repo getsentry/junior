@@ -47,7 +47,7 @@ public final class AppModel {
 
   public init(launch: LaunchOptions = .current) {
     let defaults = UserDefaults.standard
-    let savedURL = LaunchArgument.rememberedServer.urlValue
+    let savedURL = LaunchArgument.serverURL.urlValue
     let server = JuniorServer(baseURL: launch.server ?? savedURL ?? JuniorServer.production.baseURL)
     #if DEBUG
       // Screenshots and UI tests start signed in to the mock server, or
@@ -104,7 +104,7 @@ public final class AppModel {
   }
 
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
-    LaunchArgument.rememberedServer.stringValue = server.baseURL.absoluteString
+    LaunchArgument.serverURL.stringValue = server.baseURL.absoluteString
     self.server = server
     client = Self.client(for: server, store: store)
     await client.signIn(credentials)

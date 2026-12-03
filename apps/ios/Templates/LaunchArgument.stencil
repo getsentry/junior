@@ -1,0 +1,31 @@
+import Foundation
+
+/// The launch arguments the app reads, as `-<rawValue> <value>`, from the
+/// Junior scheme's run arguments in `project.yml`. A launch argument wins over
+/// a value saved in `UserDefaults`, so the debug menu saves values that last
+/// until it clears them.
+public enum LaunchArgument: String, CaseIterable, Sendable {
+{% for item in argument.launchArguments %}
+{% for line in item.doc %}  /// {{ line }}
+{% endfor %}  ///
+  /// Scheme: `{{ item.example }}`
+  case {{ item.name }} = "{{ item.key }}"
+{% endfor %}
+  /// The flag to put before the value in `launchArguments`.
+  public var flag: String { "-\(rawValue)" }
+
+  /// The launch argument, or else the saved value. Setting `nil` clears the
+  /// saved value.
+  public var stringValue: String? {
+    get { UserDefaults.standard.string(forKey: rawValue) }
+    nonmutating set { UserDefaults.standard.set(newValue, forKey: rawValue) }
+  }
+
+  /// `YES` or `true` as a launch argument, or a saved `true`.
+  public var boolValue: Bool {
+    get { UserDefaults.standard.bool(forKey: rawValue) }
+    nonmutating set { UserDefaults.standard.set(newValue, forKey: rawValue) }
+  }
+
+  public var urlValue: URL? { stringValue.flatMap(URL.init(string:)) }
+}

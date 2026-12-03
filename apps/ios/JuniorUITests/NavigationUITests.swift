@@ -68,13 +68,13 @@ final class NavigationUITests: XCTestCase {
   }
 
   /// Sign in suggests Sentry's Junior until the app has signed in to another
-  /// server. `rememberedServer` stands in for the server that the app remembers.
+  /// server. `serverURL` stands in for the server that the app remembers.
   func testSignInSuggestsProduction() {
     let production = "https://junior-prod.sentry.dev"
     for (saved, shown) in [("", production), ("https://demo.junior.invalid", production), (server, server)] {
       let app = XCUIApplication()
       app.launchArguments = [
-        LaunchArgument.rememberedServer.flag, saved, LaunchArgument.signOut.flag, "YES",
+        LaunchArgument.serverURL.flag, saved, LaunchArgument.signOut.flag, "YES",
         LaunchArgument.theme.flag, "dark",
       ]
       app.launch()
