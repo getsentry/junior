@@ -37,14 +37,14 @@ const SLACK_MRKDWN = `${SLACK}/mrkdwn.ts`;
 const DASHBOARD_MARKDOWN = `${DASHBOARD}/display-text/markdown.tsx`;
 const DASHBOARD_MESSAGE = `${DASHBOARD}/conversations/TranscriptMessageView.tsx`;
 const DASHBOARD_MENTIONS = `${DASHBOARD}/display-text/mentions.tsx`;
-const IOS_BLOCKS = `${IOS_KIT}/MarkdownBlocks.swift`;
+const IOS_BLOCKS = `${IOS_KIT}/MarkdownBlock.swift`;
 const IOS_INLINE = `${IOS_APP}/Components/InlineMarkdown.swift`;
 const IOS_SLACK_LINKS = {
   file: `${IOS_KIT}/MarkdownInline.swift`,
   marker: "func normalizeSlackLinks",
 };
 const IOS_MESSAGE = {
-  file: `${IOS_APP}/Conversation/TranscriptRows.swift`,
+  file: `${IOS_APP}/Conversation/MessageRow.swift`,
   marker: "struct MessageRow",
 };
 const MCP_TEXT = {
@@ -189,7 +189,10 @@ export const CONSTRUCTS = [
     slack: native(SLACK_BLOCK),
     dashboard: native(at(DASHBOARD_MARKDOWN, "task-list-item")),
     ios: native(
-      at(`${IOS_APP}/Conversation/MarkdownView.swift`, "checkmark.square.fill"),
+      at(
+        `${IOS_APP}/Conversation/ListBlockView.swift`,
+        "checkmark.square.fill",
+      ),
     ),
   }),
   markdown("table", {

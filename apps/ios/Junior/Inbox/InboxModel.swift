@@ -1,0 +1,55 @@
+import JuniorKit
+import SwiftUI
+
+/// Shared Inbox data (`searchInboxItems`): open Inbox items, 50 at most.
+@MainActor
+@Observable
+final class InboxModel {
+  var items: [InboxItem] = []
+  /// More items match than the list holds.
+  var truncated = false
+  var loading = false
+  var error: JuniorAPIError?
+  var query = ""
+
+  private var startedLoads = 0
+  private var appliedLoad = 0
+
+  var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+  /// Load the list; out-of-order responses (an older search) are dropped.
+  func load(_ app: AppModel) async {
+    startedLoads += 1
+    let ticket = startedLoads
+    loading = items.isEmpty
+    defer { loading = false }
+    var arguments: [String: JSONValue] = ["limit": 50]
+    let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
+    if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
+    do {
+      let list = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
+      guard ticket > appliedLoad else { return }
+      appliedLoad = ticket
+      items = list.items
+      truncated = list.truncated
+      error = nil
+    } catch let error as JuniorAPIError {
+      self.error = error
+    } catch {}
+  }
+
+  /// "Needs you" (the items that the badge counts) and "FYI", newest first.
+  var groups: [(id: String, title: String, items: [InboxItem])] {
+    let newest = items.sorted { ($0.createdAt.date ?? .distantPast) > ($1.createdAt.date ?? .distantPast) }
+    let needsYou = newest.filter(\.needsViewer)
+    let fyi = newest.filter { !$0.needsViewer }
+    return [("needs-you", "Needs you", needsYou), ("fyi", "FYI", fyi)].filter { !$0.items.isEmpty }
+  }
+
+  /// The next item after this one, in Inbox order.
+  func next(after id: String) -> InboxItem? {
+    let ordered = groups.flatMap(\.items)
+    guard let index = ordered.firstIndex(where: { $0.id == id }) else { return ordered.first }
+    return ordered.dropFirst(index + 1).first
+  }
+}
