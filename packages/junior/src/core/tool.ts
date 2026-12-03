@@ -8,6 +8,7 @@ import type {
   ToolCall,
 } from "@earendil-works/pi-ai";
 import type { SpanAttributes } from "@/core/telemetry";
+import type { TurnFailure } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
 
 /**
@@ -162,4 +163,10 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
    * One result that waits is enough. Core only compares `reason`.
    */
   waits?: { reason: string; untilMs: number };
+  /**
+   * The Turn fails after this batch, with its results committed, and stores
+   * `failure`, with `reason` as its end reason. It wins over `waits`, and
+   * the later calls of a sequential batch do not run.
+   */
+  failsTurn?: { reason: string; failure: TurnFailure };
 };

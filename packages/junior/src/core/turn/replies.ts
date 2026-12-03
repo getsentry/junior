@@ -93,6 +93,31 @@ export function turnEventKeyPrefix(turnId: string): string {
   return `step:${turnId}:`;
 }
 
+/**
+ * The idempotency key of one message event of a step. It names the Turn and
+ * the step that wrote it, so Delivery finds a Turn's replies without reading
+ * the rest of the history.
+ */
+export function stepEventKey(
+  turnId: string,
+  stepSeq: number,
+  index: number,
+): string {
+  return `${turnEventKeyPrefix(turnId)}${stepSeq}:${index}`;
+}
+
+/**
+ * The idempotency key of one new message that a step's prompt added from a
+ * message fragment. It is not a step event key, so Delivery does not read it.
+ */
+export function promptEventKey(
+  turnId: string,
+  stepSeq: number,
+  index: number,
+): string {
+  return `prompt:${turnId}:${stepSeq}:${index}`;
+}
+
 /** The text that a message event delivers, or undefined when it is no reply. */
 export function replyText(row: EventRow): string | undefined {
   if (row.type !== "assistant_message") {

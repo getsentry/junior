@@ -17,6 +17,7 @@ import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import type { EngineTracer, Span } from "@/core/telemetry";
 import type { CaptureFailure } from "@/core/turn/failure";
+import type { TurnFailure } from "@/core/turn/state";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   StepTools,
@@ -119,11 +120,11 @@ export class StepDeadlineError extends Error {}
 export type TurnWait = { reasons: string[]; untilMs: number };
 
 /**
- * What the step adds to the history, and what the Turn does next: `continue`
- * runs another step, and `completed` ends the Turn. `waiting`: a tool batch,
- * or before the request the tools (`waiting_before_request`), ask it to wait.
- * `failed`: the request failed, or its `reply` is cut off or empty.
- * `compacted`: a History replacement instead of the request.
+ * What the step adds to the history, and what the Turn does next. `continue`
+ * runs another step; `completed` ends the Turn. `waiting`: the tools ask it
+ * to wait, after a batch or before the request (`waiting_before_request`).
+ * `failed_after_batch`: a batch failed it. `failed`: the request failed, or
+ * its `reply` is cut off or empty. `compacted`: a History replacement.
  */
 export type StepResult =
   | { outcome: "compacted"; replacement: HistoryReplacement }
@@ -133,7 +134,13 @@ export type StepResult =
     }
   | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
   | { outcome: "waiting_before_request"; wait: TurnWait }
-  | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure };
+  | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure }
+  | {
+      outcome: "failed_after_batch";
+      messages: ToolResultMessage[];
+      reason: string;
+      failure: TurnFailure;
+    };
 
 /**
  * Runs one step of a Turn: the pending tool calls if there are any, else one
@@ -337,8 +344,8 @@ async function runToolCalls(
 }
 
 // Runs each call after the one before it has ended. A lost lease stops the
-// rest. After a result that waits, or once the deadline passed, the rest do
-// not run, as Pi stops a batch that its run aborted.
+// rest. After a result that waits or fails the Turn, or once the deadline
+// passed, the rest do not run, as Pi stops a batch that its run aborted.
 async function runInOrder(
   checks: CheckedToolCall[],
   hooks: ToolExecutionHooks,
@@ -352,11 +359,13 @@ async function runInOrder(
     // oxlint-disable-next-line no-await-in-loop -- Each call starts after the one before it ended.
     const outcome = await runToolCall(next, hooks, input);
     outcomes.push(outcome);
-    skip ??= outcome.result.waits
-      ? "skipped_after_wait"
-      : input.signal.reason instanceof StepDeadlineError
-        ? "skipped_after_deadline"
-        : undefined;
+    skip ??= outcome.result.failsTurn
+      ? "skipped_after_failure"
+      : outcome.result.waits
+        ? "skipped_after_wait"
+        : input.signal.reason instanceof StepDeadlineError
+          ? "skipped_after_deadline"
+          : undefined;
   }
   return outcomes;
 }
@@ -392,6 +401,11 @@ async function finishToolCalls(
   const messages = results.map(({ result, call }) =>
     toResultMessage(call, result),
   );
+  const failsTurn = results.find(({ result }) => result.failsTurn)?.result
+    .failsTurn;
+  if (failsTurn) {
+    return { outcome: "failed_after_batch", messages, ...failsTurn };
+  }
   const waits = results.flatMap(({ result }) =>
     result.waits ? [result.waits] : [],
   );
@@ -486,9 +500,10 @@ function notStartedRun(call: ToolCall): ToolCallRun {
 }
 
 /**
- * How a call ended. `skipped_after_wait` and `skipped_after_deadline`: an
- * earlier call of its sequential batch gave a result that waits, or the
- * deadline passed during it, so it did not run.
+ * How a call ended. `skipped_after_wait`, `skipped_after_failure` and
+ * `skipped_after_deadline`: an earlier call of its sequential batch gave a
+ * result that waits or fails the Turn, or the deadline passed during it, so
+ * it did not run.
  */
 type ToolCallStatus =
   | "completed"
@@ -503,6 +518,7 @@ type ToolCallStatus =
   | "timed_out"
   | "not_started"
   | "skipped_after_wait"
+  | "skipped_after_failure"
   | "skipped_after_deadline";
 
 /** `thrown` is what the tool threw, when its result stands for a throw. */

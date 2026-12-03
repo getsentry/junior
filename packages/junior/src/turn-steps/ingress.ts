@@ -2,6 +2,7 @@
 // main's mailbox send calls this instead of writing the mailbox: it maps the
 // mailbox message to a core input and schedules it. So each Source that
 // sends through the mailbox reaches core with no change of its own.
+import { answerProviderDefaultConfig } from "./provider-default-config";
 import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
@@ -69,6 +70,7 @@ import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import {
+  compat__isExplicitSlackMention,
   compat__slackMessageMeta,
   compat__webMessageMeta,
 } from "./compat__input-message";
@@ -205,12 +207,12 @@ async function slackFacts(
     ...(slackMessage.attachments.length
       ? { slackFiles: slackMessage.attachments.map(slackFile) }
       : undefined),
-    // Main's mention route passes an explicit mention; its other route
-    // passes Slack's `isMention`.
     compat__messageMeta: compat__slackMessageMeta(slackMessage, {
       actor,
-      explicitMention:
-        saved.route === "mention" || Boolean(slackMessage.isMention),
+      explicitMention: compat__isExplicitSlackMention(
+        saved.route,
+        slackMessage,
+      ),
       reviewItemChange: message.input.reviewItemChange,
       text,
     }),
@@ -668,17 +670,23 @@ export async function appendCoreInboundMessage(
     botUserName: config.bot.userName,
     engine,
   });
-  const { duplicate } = await appendInput(
-    engine,
-    await coreInput(app, message, facts),
-  );
+  const answer = await answerProviderDefaultConfig(app, message, facts);
+  const duplicate =
+    answer === "duplicate" ||
+    (answer === "none" &&
+      (await appendInput(engine, await coreInput(app, message, facts)))
+        .duplicate);
   // As main's Slack Turn does, join the thread, so a reply with no mention,
   // such as `stop`, reaches Junior. A redelivery joins again.
   if (facts.slackThreadId) {
     if (!deps.state) throw new Error("Slack input needs the state adapter");
     await deps.state.subscribe(facts.slackThreadId);
   }
-  return { status: duplicate ? "duplicate" : "appended" };
+  // A redelivery titles too, in case the first delivery failed before it.
+  return {
+    status: duplicate ? "duplicate" : "appended",
+    answered: answer !== "none",
+  };
 }
 
 /**
