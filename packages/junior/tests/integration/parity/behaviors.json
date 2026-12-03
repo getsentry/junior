@@ -4353,7 +4353,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "Core writes the reply message only when the Turn ends."
+    "note": "Core writes the reply message only when the Turn ends. The parity case checks a web-only Conversation: the person message keeps the id that the API returns, and the reply has meta.source web (src/delivery/compat__turn-ended.ts:compatReplyEvents, as main's conversation-turn.ts commitAssistantMessage). A web Turn in a Slack-located Conversation stays main-only."
   },
   {
     "id": "intake:acp-auth",

@@ -81,7 +81,6 @@
   "delivery:slack-send-files-detached",
   "delivery:slack-thread-claim-on-new-thread",
   "delivery:subscribed-event-auth-failure-reply",
-  "delivery:web-turn-reply-transcript-only",
   "intake:acp-session-and-prompt",
   "intake:automation-dispatch-carries-skill-outcomes-attribution",
   "intake:automation-run-owns-its-thread",
