@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -106,30 +105,26 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
     });
   });
   describe("model-prompt:refusal-without-fallback", () => {
-    it(
-      "fails a refused request with the content-policy note, not the provider's text",
-      coreGap(engine),
-      async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply({
-          text: "",
-          error: {
-            status: 400,
-            message:
-              "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
-          },
-        });
+    it("fails a refused request with the content-policy note, not the provider's text", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply({
+        text: "",
+        error: {
+          status: 400,
+          message:
+            "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
+        },
+      });
 
-        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-        await fixture.drain();
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(ofType(events, "turn_failed")).toHaveLength(1);
-        const posts = fixture.slackPosts(THREAD_TS);
-        expect(posts).toEqual([expect.stringContaining("content policy")]);
-        expect(posts[0]).not.toContain("flagged");
-      },
-    );
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(ofType(events, "turn_failed")).toHaveLength(1);
+      const posts = fixture.slackPosts(THREAD_TS);
+      expect(posts).toEqual([expect.stringContaining("content policy")]);
+      expect(posts[0]).not.toContain("flagged");
+    });
   });
 
   describe("model-prompt:failed-turn-input-kept", () => {

@@ -8352,8 +8352,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The eval injects a provider error by its text (fixture/gateway.ts:rejectNextModelRequest). Main classifies it by text; core classifies by status and error type, not words (core/model/failure.ts header), so inference: the 'content policy' copy may not appear on core."
+    "note": "Main classifies a provider error by its text first (chat/services/provider-error.ts:87,211). Core classifies by status and error type, not words (core/model/failure.ts header), and keeps the shortened provider message as the Turn's endReason. Core's failure notice reads that text with main's classifier (turn-steps/failure-notice.ts:isContentPolicy), so both engines post main's content-policy note (provider-error.ts:362-363)."
   },
   {
     "id": "model-prompt:run-reasoning-override",

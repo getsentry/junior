@@ -131,6 +131,15 @@ function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
     case "action_review_unavailable":
       return undefined;
     default:
-      return failureReason;
+      return isContentPolicy(turn.endReason) ? "content_policy" : failureReason;
   }
+}
+
+// Core's kind ignores the words of the error. Main's classifier reads them
+// first, so a refusal that only its text names still gets main's note.
+function isContentPolicy(message: string | null): boolean {
+  return (
+    message !== null &&
+    createProviderError(new Error(message)).kind === "content_policy"
+  );
 }
