@@ -5,16 +5,16 @@
  * Calls the real `matchReplyToInboxItems` with the configured decision
  * model. It does not run the agent, Slack ingress, Postgres, or Redis.
  */
-import { getAppContext } from "@/app/context";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import type { AppContext } from "@/app/context";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import {
   matchReplyToInboxItems,
   type ReplyMatchItem,
 } from "@/chat/inbox-items/reply-match";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 
 interface InboxItemReplyEvalInput {
   /** Ids of the items that the reply answers. */
@@ -24,60 +24,64 @@ interface InboxItemReplyEvalInput {
   reply: string;
 }
 
-interface InboxItemReplyEvalOutput extends Record<string, JsonValue> {
+interface InboxItemReplyEvalOutput extends CheckedOutput {
   expected: string[];
   matched: string[];
 }
 
 /** Lightweight vitest-evals harness for exact reply match cases. */
-export const inboxItemReplyHarness = createHarness<
-  InboxItemReplyEvalInput,
-  InboxItemReplyEvalOutput
->({
-  name: "inbox-item-reply",
-  run: async ({ input }) => {
-    const ids = await matchReplyToInboxItems({
-      conversationId: "slack:CEVAL:1712345.0001",
-      items: input.items,
-      text: input.reply,
-    });
-    const order = (values: Iterable<string>) => [...values].sort();
-    const matched = order(ids);
-    const expected = order(input.expected);
-    if (JSON.stringify(matched) !== JSON.stringify(expected)) {
-      throw new Error(
-        `Reply matched [${matched.join(", ")}]; expected [${expected.join(", ")}]`,
-      );
-    }
-    return {
-      output: { expected, matched },
-      events: [
-        {
-          type: "message",
-          role: "user",
-          content: input.reply,
+function inboxItemReplyHarness(testApp: () => AppContext) {
+  return createHarness<InboxItemReplyEvalInput, InboxItemReplyEvalOutput>({
+    name: "inbox-item-reply",
+    run: async ({ input }) => {
+      const ids = await matchReplyToInboxItems(testApp(), {
+        conversationId: "slack:CEVAL:1712345.0001",
+        items: input.items,
+        text: input.reply,
+      });
+      const order = (values: Iterable<string>) => [...values].sort();
+      const matched = order(ids);
+      const expected = order(input.expected);
+      const problems =
+        JSON.stringify(matched) === JSON.stringify(expected)
+          ? []
+          : [
+              `matched [${matched.join(", ")}], expected [${expected.join(", ")}]`,
+            ];
+      return {
+        output: { expected, matched, problems },
+        events: [
+          {
+            type: "message",
+            role: "user",
+            content: input.reply,
+          },
+          {
+            type: "message",
+            role: "assistant",
+            content: `Answers: ${matched.join(", ") || "none"}`,
+          },
+        ],
+        usage: {
+          provider: "vercel-ai-gateway",
+          model: testApp().config.bot.decisionModelId,
         },
-        {
-          type: "message",
-          role: "assistant",
-          content: `Answers: ${matched.join(", ") || "none"}`,
-        },
-      ],
-      usage: {
-        provider: "vercel-ai-gateway",
-        model: getAppContext().config.bot.decisionModelId,
-      },
-    };
-  },
-});
+      };
+    },
+  });
+}
 
 /** Shared vitest-evals suite options for exact reply match evals. */
-export const inboxItemReplyEvals = {
-  harness: inboxItemReplyHarness,
-  judges: [],
-  judgeThreshold: null,
-} satisfies DescribeEvalOptions<
-  InboxItemReplyEvalInput,
-  InboxItemReplyEvalOutput,
-  typeof inboxItemReplyHarness
->;
+export function createInboxItemReplyEvals(testApp: () => AppContext) {
+  return {
+    harness: inboxItemReplyHarness(testApp),
+    judges: [
+      expectedResultJudge<InboxItemReplyEvalInput, InboxItemReplyEvalOutput>(),
+    ],
+    judgeThreshold: 1,
+  } satisfies DescribeEvalOptions<
+    InboxItemReplyEvalInput,
+    InboxItemReplyEvalOutput,
+    ReturnType<typeof inboxItemReplyHarness>
+  >;
+}

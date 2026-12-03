@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { describe, expect, it } from "vitest";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -10,6 +9,9 @@ import {
   slackWebhookRequest,
 } from "../../fixtures/conversation-work";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Slack behavior: message_changed webhook ingress", () => {
   it("ignores an edit that adds a Junior mention", async () => {
@@ -18,7 +20,7 @@ describe("Slack behavior: message_changed webhook ingress", () => {
     const adapter = createSlackAdapterFixture();
     const queue = createConversationWorkQueueTestAdapter();
     const services = {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => adapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),

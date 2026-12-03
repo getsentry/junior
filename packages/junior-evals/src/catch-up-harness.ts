@@ -5,15 +5,15 @@
  * Calls the real `generateCatchUp` with the configured fast model. It does
  * not run the agent, the API, Postgres, or Redis.
  */
-import { getAppContext } from "@/app/context";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import type { AppContext } from "@/app/context";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import { generateCatchUp } from "@/chat/catch-up/generate";
 import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
 import { completeText } from "@/chat/core-model";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 
 interface CatchUpEvalInput {
   /** True when a row waits on the reader. Leave out when either is fine. */
@@ -24,7 +24,7 @@ interface CatchUpEvalInput {
   rows: Array<Pick<TranscriptEntry, "author" | "role" | "text">>;
 }
 
-interface CatchUpEvalOutput extends Record<string, JsonValue> {
+interface CatchUpEvalOutput extends CheckedOutput {
   needsYou: string | null;
   summary: string;
 }
@@ -32,78 +32,80 @@ interface CatchUpEvalOutput extends Record<string, JsonValue> {
 const START_MS = Date.parse("2026-08-07T11:00:00.000Z");
 
 /** Lightweight vitest-evals harness for catch-up summary cases. */
-export const catchUpHarness = createHarness<
-  CatchUpEvalInput,
-  CatchUpEvalOutput
->({
-  name: "catch-up",
-  run: async ({ input }) => {
-    const catchUp = await generateCatchUp({
-      completeText,
-      conversationId: "slack:CEVAL:1712345.0001",
-      // The eval Conversation is not stored, so it records no cost.
-      cost: { owner: "none" },
-      entries: input.rows.map((row, index) => ({
-        ...row,
-        createdAtMs: START_MS + index * 60_000,
-        index: index + 10,
-      })),
-      modelId: getAppContext().config.bot.fastModelId,
-      omittedEarlierRows: false,
-      reader: input.reader,
-    });
-    const problems: string[] = [];
-    if (
-      input.expectNeedsYou !== undefined &&
-      input.expectNeedsYou !== Boolean(catchUp.needsYou)
-    ) {
-      problems.push(
-        input.expectNeedsYou
-          ? "missing the Needs you line"
-          : `added a Needs you line: ${catchUp.needsYou}`,
-      );
-    }
-    const sentences = catchUp.summary.split(/[.!?](?:\s|$)/).filter(Boolean);
-    if (sentences.length > 3) {
-      problems.push(`used ${sentences.length} sentences`);
-    }
-    const text = `${catchUp.summary}\n${catchUp.needsYou ?? ""}`;
-    for (const word of input.forbidden ?? []) {
-      if (new RegExp(`\\b${word}\\b`, "i").test(text)) {
-        problems.push(`said "${word}"`);
+function catchUpHarness(testApp: () => AppContext) {
+  return createHarness<CatchUpEvalInput, CatchUpEvalOutput>({
+    name: "catch-up",
+    run: async ({ input }) => {
+      const catchUp = await generateCatchUp(testApp(), {
+        completeText,
+        conversationId: "slack:CEVAL:1712345.0001",
+        // The eval Conversation is not stored, so it records no cost.
+        cost: { owner: "none" },
+        entries: input.rows.map((row, index) => ({
+          ...row,
+          createdAtMs: START_MS + index * 60_000,
+          index: index + 10,
+        })),
+        modelId: testApp().config.bot.fastModelId,
+        omittedEarlierRows: false,
+        reader: input.reader,
+      });
+      const problems: string[] = [];
+      if (
+        input.expectNeedsYou !== undefined &&
+        input.expectNeedsYou !== Boolean(catchUp.needsYou)
+      ) {
+        problems.push(
+          input.expectNeedsYou
+            ? "missing the Needs you line"
+            : `added a Needs you line: ${catchUp.needsYou}`,
+        );
       }
-    }
-    if (problems.length > 0) {
-      throw new Error(`Catch-up ${problems.join("; ")}: ${text}`);
-    }
-    return {
-      output: { needsYou: catchUp.needsYou ?? null, summary: catchUp.summary },
-      events: [
-        {
-          type: "message",
-          role: "user",
-          content: input.rows
-            .map((row) => `${row.author ?? row.role}: ${row.text}`)
-            .join("\n"),
+      const sentences = catchUp.summary.split(/[.!?](?:\s|$)/).filter(Boolean);
+      if (sentences.length > 3) {
+        problems.push(`used ${sentences.length} sentences`);
+      }
+      const text = `${catchUp.summary}\n${catchUp.needsYou ?? ""}`;
+      for (const word of input.forbidden ?? []) {
+        if (new RegExp(`\\b${word}\\b`, "i").test(text)) {
+          problems.push(`said "${word}"`);
+        }
+      }
+      return {
+        output: {
+          needsYou: catchUp.needsYou ?? null,
+          problems,
+          summary: catchUp.summary,
         },
-        { type: "message", role: "assistant", content: text },
-      ],
-      usage: {
-        provider: "vercel-ai-gateway",
-        model: getAppContext().config.bot.fastModelId,
-      },
-    };
-  },
-});
+        events: [
+          {
+            type: "message",
+            role: "user",
+            content: input.rows
+              .map((row) => `${row.author ?? row.role}: ${row.text}`)
+              .join("\n"),
+          },
+          { type: "message", role: "assistant", content: text },
+        ],
+        usage: {
+          provider: "vercel-ai-gateway",
+          model: testApp().config.bot.fastModelId,
+        },
+      };
+    },
+  });
+}
 
 /** Shared vitest-evals suite options for catch-up summary evals. */
-export const catchUpEvals = {
-  harness: catchUpHarness,
-  // The harness checks the fixed rules; no rubric judge.
-  judges: [],
-  judgeThreshold: null,
-} satisfies DescribeEvalOptions<
-  CatchUpEvalInput,
-  CatchUpEvalOutput,
-  typeof catchUpHarness
->;
+export function createCatchUpEvals(testApp: () => AppContext) {
+  return {
+    harness: catchUpHarness(testApp),
+    // The harness checks the fixed rules; no rubric judge.
+    judges: [expectedResultJudge<CatchUpEvalInput, CatchUpEvalOutput>()],
+    judgeThreshold: 1,
+  } satisfies DescribeEvalOptions<
+    CatchUpEvalInput,
+    CatchUpEvalOutput,
+    ReturnType<typeof catchUpHarness>
+  >;
+}

@@ -8,7 +8,7 @@
  * that waited gets the tokens that the first caller saved, and its retired
  * refresh token never reaches the provider.
  */
-import { getStateAdapter } from "@/chat/state/adapter";
+import type { AppContext } from "@/app/context-types";
 import { fenceLock, withLock } from "@/chat/state/locks";
 import {
   getMcpStoredOAuthCredentials,
@@ -42,6 +42,7 @@ function refreshTokenOf(body: unknown): string | undefined {
  * this login runs under the shared lock. Other requests pass through.
  */
 export function serializeMcpTokenRefresh(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   owner: () => Promise<McpLoginOwner>,
   fetchFn: typeof fetch = globalThis.fetch,
 ): typeof fetch {
@@ -59,13 +60,17 @@ export function serializeMcpTokenRefresh(
       return await fetchFn(input, init);
     }
     const { provider, userId } = await owner();
-    const state = getStateAdapter();
+    const state = app.state;
     await state.connect();
     const attempt = await withLock(
       state,
       `mcp-oauth-refresh:${userId}:${provider}`,
       async (lock) => {
-        const stored = await getMcpStoredOAuthCredentials(userId, provider);
+        const stored = await getMcpStoredOAuthCredentials(
+          app,
+          userId,
+          provider,
+        );
         const current = stored?.tokens;
         if (!current) {
           // The person unlinked while this caller waited. A refresh must
@@ -91,7 +96,7 @@ export function serializeMcpTokenRefresh(
         // Save before the lock opens, so the next caller sees the new
         // refresh token. A provider that does not rotate keeps the old one.
         await fenceLock(state, lock, REFRESH_LOCK_TTL_MS);
-        await putMcpStoredOAuthCredentials(userId, provider, {
+        await putMcpStoredOAuthCredentials(app, userId, provider, {
           ...stored,
           tokens: {
             ...current,

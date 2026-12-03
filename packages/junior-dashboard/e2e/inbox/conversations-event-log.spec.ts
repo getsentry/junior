@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { waitForHighlightedCode } from "../highlighted-code";
-import { openAsk } from "../askSheet";
+import { expectQuestionsPillHidden, openAsk } from "../askSheet";
 import { expect, test } from "../test";
 import { desktop, mobile, screenshot } from "../screenshot";
 import {
@@ -11,6 +11,7 @@ import {
   withRequestedMailbox,
 } from "../harness";
 import { pickOption } from "../pick-option";
+import { conversationQuestions } from "./inbox-fixture";
 
 test.describe("new UI", () => {
   test.use({ locale: "en-US", timezoneId: "America/New_York" });
@@ -882,9 +883,14 @@ test.describe("new UI", () => {
         dismissed = true;
         return route.fulfill({ json: current() });
       });
-      // The Conversation also lists the open item above the message box.
+      // The Inbox and the Conversation's Details list the open item.
       await page.route(`**/api/inbox-items?*`, (route) =>
         route.fulfill({ json: { items: dismissed ? [] : [item] } }),
+      );
+      // The transcript reads the question, which waits until the dismiss
+      // closes it.
+      await page.route(`**${api}/questions?*`, (route) =>
+        route.fulfill({ json: conversationQuestions(route, [current()]) }),
       );
       report.events = [
         ...Array.from({ length: 20 }, (_, seq) => ({
@@ -937,7 +943,7 @@ test.describe("new UI", () => {
       // The question shows in its card in the transcript. Nothing docks, so
       // the message box and the queued messages stay below the transcript.
       const record = page.getByRole("region", { name: `Asked ${item.title}` });
-      await expect(record).toContainText("Waiting on you");
+      await expect(record).toContainText("Waiting");
       await expect(
         page.getByRole("region", { name: `Question: ${item.title}` }),
       ).toHaveCount(0);
@@ -952,6 +958,7 @@ test.describe("new UI", () => {
       await expect(
         ask.getByRole("radiogroup", { name: "Owner" }),
       ).toBeAttached();
+      await expectQuestionsPillHidden(page);
       await screenshot(page, "conversation-question-form", {
         view: view.name,
       });
@@ -960,7 +967,7 @@ test.describe("new UI", () => {
       await ask.getByRole("button", { name: "Dismiss", exact: true }).click();
       await expect(question).toHaveCount(0);
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(record).toContainText("Dismissed");
+      await expect(record).toContainText("Closed");
       await screenshot(page, "conversation-question-dismissed", {
         view: view.name,
       });

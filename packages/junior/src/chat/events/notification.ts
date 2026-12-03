@@ -1,5 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import type { ObjectType } from "@sentry/junior-plugin-api";
-import * as z from "zod";
+import {
+  eventTaskFactsSchema,
+  type EventTaskFacts,
+} from "@/chat/events/watch-creator";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import {
   renderTaskBatchInput,
@@ -20,9 +24,11 @@ import type {
 import type { StateAdapter } from "chat";
 import type { Watch } from "@/chat/events/store";
 import { eventGuidance } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { EVENT_AUTHOR_ID, eventBotAuthorId } from "@/chat/events/actor";
+import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
+import { readActorIdentity } from "@/chat/plugins/viewer";
 import { eventAuthorText, type AuthorTrust } from "@/chat/identities/trust";
 import {
   credentialSubjectSchema,
@@ -51,31 +57,6 @@ export interface EventNotification {
   untrustedText?: string;
 }
 
-const eventTaskFactsSchema = z.object({
-  about: z.string().optional(),
-  instructions: z.string().min(1),
-  guidance: z.string().optional(),
-  people: z.array(z.string()).optional(),
-  trustedSummary: z.string().optional(),
-  verifiedDetails: z.record(z.string(), z.unknown()).optional(),
-  externalText: z.string().optional(),
-  doneBy: z
-    .object({ mention: z.string(), handle: z.string().optional() })
-    .optional(),
-  /** The Event author's own text and who wrote it. It is context. */
-  authorText: z
-    .object({
-      text: z.string().min(1),
-      authorId: z.string().optional(),
-      authorName: z.string().optional(),
-      verified: z.boolean(),
-    })
-    .optional(),
-});
-
-/** Facts for one Watch Event, saved so several Events can share one message. */
-export type EventTaskFacts = z.output<typeof eventTaskFactsSchema>;
-
 /**
  * Collect the task facts for one subscribed Event.
  *
@@ -83,6 +64,7 @@ export type EventTaskFacts = z.output<typeof eventTaskFactsSchema>;
  * contract. Stable delivery rules live in runtime and docs, not this prompt.
  */
 export function eventTaskFacts(
+  app: Pick<AppContext, "config" | "plugins">,
   subscription: Pick<Watch, "guidance" | "intent" | "label" | "resourceType">,
   event: Pick<
     EventNotification,
@@ -98,7 +80,7 @@ export function eventTaskFacts(
   // Plugin guidance for the event applies to every Watch. Watch guidance comes from
   // the tool that created this Watch and applies only here.
   const guidance = [
-    eventGuidance(getEventCatalog(), event.namespace, event.eventType),
+    eventGuidance(buildEventCatalog(app), event.namespace, event.eventType),
     subscription.guidance?.[event.eventType],
   ]
     .filter((text): text is string => Boolean(text?.trim()))
@@ -124,6 +106,7 @@ export function eventTaskFacts(
  * valid subject for its own Watch and the same user.
  */
 export function timerWatchCredentialSubject(
+  app: Pick<AppContext, "config">,
   conversationId: string,
   messages: readonly InboundMessage[],
 ): CredentialSubject | undefined {
@@ -137,7 +120,7 @@ export function timerWatchCredentialSubject(
     if (
       !parsed.success ||
       !metadata.event.subscriptionId ||
-      !verifyTimerWatchCredentialSubject({
+      !verifyTimerWatchCredentialSubject(app, {
         conversationId,
         subject: parsed.data,
         watchId: metadata.event.subscriptionId,
@@ -156,7 +139,7 @@ export function timerWatchCredentialSubject(
  * without a Watch or saved facts, such as child agent results and input queued
  * before facts were saved, return undefined and keep their own text.
  */
-function readEventTaskFacts(
+export function readEventTaskFacts(
   message: InboundMessage,
 ):
   | { facts: EventTaskFacts; metadata: EventMailboxMetadata; watchId: string }
@@ -344,7 +327,10 @@ function eventMessageAuthor(
 /** Build plain conversation mailbox input for one matched watch. */
 export function createEventInboundMessage(input: {
   event: EventNotification;
-  subscription: Pick<Watch, "conversationId" | "credentialSubject" | "id">;
+  subscription: Pick<
+    Watch,
+    "conversationId" | "creator" | "credentialSubject" | "id"
+  >;
   text: string;
   /** Facts behind `text`, used when several Events share one message. */
   task?: EventTaskFacts;
@@ -359,6 +345,9 @@ export function createEventInboundMessage(input: {
     ...(input.task ? { task: input.task } : undefined),
     ...(input.subscription.credentialSubject
       ? { credentialSubject: input.subscription.credentialSubject }
+      : undefined),
+    ...(input.subscription.creator
+      ? { watchCreator: input.subscription.creator }
       : undefined),
     event: {
       eventKey: input.event.eventKey,
@@ -395,12 +384,15 @@ export function createEventInboundMessage(input: {
  * runtime context. Core writes how to use it before the Event facts, so a
  * long summary that the note limit cuts never loses that rule.
  */
-export async function addQuietEventNote(args: {
-  event: EventNotification;
-  subscription: Pick<Watch, "conversationId" | "id" | "label">;
-}): Promise<void> {
+export async function addQuietEventNote(
+  app: Pick<AppContext, "stores">,
+  args: {
+    event: EventNotification;
+    subscription: Pick<Watch, "conversationId" | "id" | "label">;
+  },
+): Promise<void> {
   const { event, subscription } = args;
-  await addConversationNote({
+  await addConversationNote(app, {
     conversationId: subscription.conversationId,
     createdAtMs: event.occurredAtMs,
     key: `quiet_event:${subscription.id}:${event.eventKey}`,
@@ -409,36 +401,70 @@ export async function addQuietEventNote(args: {
 }
 
 /**
+ * Whether a trusted Event author is the same User as the Watch creator, on
+ * any linked account (`linked-account`).
+ */
+async function authorIsCreator(
+  app: Pick<AppContext, "sql" | "state">,
+  creator: Actor | undefined,
+  author: AuthorTrust | undefined,
+): Promise<boolean> {
+  if (!creator || author?.status !== "trusted" || !author.actor) return false;
+  const [mine, theirs] = await Promise.all([
+    readActorIdentity(app, creator),
+    readActorIdentity(app, author.actor),
+  ]);
+  return Boolean(mine?.user && mine.user.id === theirs?.user?.id);
+}
+
+/**
  * Enqueue a event as normal conversation mailbox input.
  *
  * The watch only names the conversation. Destination stays on the conversation
  * and is applied when the worker runs. A stopped Conversation holds the Event.
  */
-export async function enqueueEventNotification(args: {
-  /** Core's decision for the Event author. */
-  author?: AuthorTrust;
-  /** Resolved person who did what the Event describes. */
-  doneBy?: EventDoneBy | undefined;
-  event: EventNotification;
-  /** Mentions resolved from the Event people. */
-  people?: readonly string[] | undefined;
-  queue: ConversationWorkQueue;
-  subscription: Watch;
-  state?: StateAdapter | undefined;
-}): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
-  const task = eventTaskFacts(
-    args.subscription,
-    args.event,
-    args.people,
-    args.doneBy,
-    args.author,
-  );
-  return await enqueueAutomatedInput({
+export async function enqueueEventNotification(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    /** Core's decision for the Event author. */
+    author?: AuthorTrust;
+    /** Resolved person who did what the Event describes. */
+    doneBy?: EventDoneBy | undefined;
+    event: EventNotification;
+    /** Mentions resolved from the Event people. */
+    people?: readonly string[] | undefined;
+    queue: ConversationWorkQueue;
+    subscription: Watch;
+    state?: StateAdapter | undefined;
+  },
+): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
+  const task = {
+    ...eventTaskFacts(
+      app,
+      args.subscription,
+      args.event,
+      args.people,
+      args.doneBy,
+      args.author,
+    ),
+    ...((await authorIsCreator(
+      app,
+      args.subscription.creator?.actor,
+      args.author,
+    ))
+      ? { authorIsCreator: true as const }
+      : undefined),
+  };
+  return await enqueueAutomatedInput(app, {
     message: createEventInboundMessage({
       author: args.author,
       event: args.event,
       subscription: {
         conversationId: args.subscription.conversationId,
+        creator: args.subscription.creator,
         credentialSubject: args.subscription.credentialSubject,
         id: args.subscription.id,
       },
@@ -451,6 +477,6 @@ export async function enqueueEventNotification(args: {
     }),
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
-    state: args.state,
+    state: args.state ?? app.state,
   });
 }

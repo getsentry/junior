@@ -13,7 +13,7 @@ export async function migratePluginsToSql(
     onPluginMigration?: (summary: PluginMigrationSummary) => void;
   } = {},
 ): Promise<MigrationSummary> {
-  const pluginCatalog = createPluginCatalogRuntime();
+  const pluginCatalog = createPluginCatalogRuntime(context.paths);
   pluginCatalog.setConfig(await resolveUpgradePluginCatalog(context));
   return await migratePluginSchemas(
     context.sqlExecutor,

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
@@ -10,11 +9,13 @@ import {
   storeAttachment,
 } from "@/chat/attachments/store";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
 import { urlAttachmentId } from "@/chat/conversations/message-links";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -23,12 +24,12 @@ const DAY_MS = 24 * 60 * 60 * 1_000;
 // must never look like a file to them.
 describe("url Attachments", () => {
   it("stay out of every file reader, and live until purge", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
       const conversationId = "slack:C123:1700000000.000100";
       const nowMs = Date.now();
-      await createSqlStore(fixture.sql).recordActivity({
+      await createSqlStore(fixture.sql, testApp().state).recordActivity({
         conversationId,
         nowMs,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
@@ -37,7 +38,7 @@ describe("url Attachments", () => {
       const storage = createMemoryAttachmentStorage();
       const file = await storeAttachment({
         conversationId,
-        db: getSqlExecutor(),
+        db: testApp().sql,
         file: {
           data: Buffer.from("chart"),
           filename: "chart.png",
@@ -46,7 +47,7 @@ describe("url Attachments", () => {
         nowMs,
         storage,
       });
-      await getConversationEventStore().append(conversationId, [
+      await testApp().stores.events.append(conversationId, [
         {
           createdAtMs: nowMs,
           data: {
@@ -75,20 +76,20 @@ describe("url Attachments", () => {
         await readLiveAttachment({
           attachmentId: urlId,
           conversationId,
-          db: getSqlExecutor(),
+          db: testApp().sql,
         }),
       ).toBeNull();
       // Slack matches files by their Slack file id.
       expect(
         await matchSlackAttachments({
           conversationId,
-          db: getSqlExecutor(),
+          db: testApp().sql,
           providerIds: ["F1"],
         }),
       ).toEqual([]);
       const feed = conversationFeedSchema.parse(
         await (
-          await createJuniorApi({ app: getAppContext() }).request(
+          await createJuniorApi({ app: testApp() }).request(
             "http://localhost/api/conversations?include=links,media",
           )
         ).json(),
@@ -107,7 +108,7 @@ describe("url Attachments", () => {
       // its message.
       const later = nowMs + 31 * DAY_MS;
       await collectAttachmentGarbage({
-        db: getSqlExecutor(),
+        db: testApp().sql,
         nowMs: later,
         storage,
       });
@@ -116,14 +117,10 @@ describe("url Attachments", () => {
 
       // A purge by a worker from before `url` rows only marks the row. The
       // next collection deletes the row and where messages use it.
-      await requestAttachmentDeletion(
-        getSqlExecutor(),
-        [conversationId],
-        later,
-      );
+      await requestAttachmentDeletion(testApp().sql, [conversationId], later);
       expect(await uses()).toEqual([{ attachment_id: urlId }]);
       await collectAttachmentGarbage({
-        db: getSqlExecutor(),
+        db: testApp().sql,
         nowMs: later,
         storage,
       });

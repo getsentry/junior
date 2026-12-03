@@ -4,13 +4,14 @@ import {
   decideSubscribedThreadReply,
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
+import type { AppContext } from "@/app/context-types";
 
 export interface SubscribedReplyPolicyDeps {
   /** The bot name to classify mentions of, and the model that decides. */
   bot: Pick<BotConfig, "decisionModelId" | "userName">;
   completeDecision: Parameters<
     typeof decideSubscribedThreadReply
-  >[0]["completeDecision"];
+  >[1]["completeDecision"];
 }
 
 export interface SubscribedReplyDecision {
@@ -25,10 +26,11 @@ export type SubscribedReplyPolicy = (
 ) => Promise<SubscribedReplyDecision>;
 
 export function createSubscribedReplyPolicy(
+  app: Pick<AppContext, "config">,
   deps: SubscribedReplyPolicyDeps,
 ): SubscribedReplyPolicy {
   return async (args) => {
-    const decision = await decideSubscribedThreadReply({
+    const decision = await decideSubscribedThreadReply(app, {
       botUserName: deps.bot.userName,
       modelId: deps.bot.decisionModelId,
       input: args,

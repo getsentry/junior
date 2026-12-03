@@ -1,16 +1,13 @@
-import { getAppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { getConversationStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { getEventAutomation } from "@/chat/event-automations/store";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { juniorAutomations } from "@/db/schema/automations";
 import { context, execute } from "../../fixtures/event-automations";
@@ -34,6 +31,9 @@ import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -83,7 +83,7 @@ async function postChannelMessage(input: {
   ts: string;
   user?: string;
 }) {
-  const state = getStateAdapter();
+  const state = testApp().state;
   await state.connect();
   const slackAdapter = createSlackAdapterFixture();
   const {
@@ -110,7 +110,7 @@ async function postChannelMessage(input: {
   return await handleSlackWebhookAndFlush({
     request: slackWebhookRequest(envelope),
     services: {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -121,13 +121,12 @@ async function postChannelMessage(input: {
 
 describe("Slack channel-message automations", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     resetSlackApiMockState();
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -144,13 +143,13 @@ describe("Slack channel-message automations", () => {
       .delete(juniorAutomations)
       .where(eq(juniorAutomations.teamId, TEAM_ID));
     await fixture.close();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 
   it("runs for new top-level messages in its own channel and replies in their threads", async () => {
-    const catalog = getEventCatalog();
+    const catalog = buildEventCatalog(testApp());
     const channelContext = context(
+      testApp(),
       "U123",
       "C123",
       "public",
@@ -158,7 +157,11 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        testApp(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction:
           "Answer the question, or tag the Automation creator if you can't.",
@@ -202,6 +205,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      testApp(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
@@ -229,7 +233,7 @@ describe("Slack channel-message automations", () => {
     ).not.toContain("slack:C123:1712345.0004");
     const work = await getConversationWorkState({
       conversationId: runConversationId,
-      state: getStateAdapter(),
+      state: testApp().state,
     });
     expect(work?.execution.pendingMessages).toContainEqual(
       expect.objectContaining({
@@ -242,6 +246,7 @@ describe("Slack channel-message automations", () => {
     // Creator credentials cannot be turned on later.
     await execute(
       createUpdateAutomationTool(
+        testApp(),
         automationToolContext(channelContext),
         catalog,
       ),
@@ -256,8 +261,9 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for bot posts only when its match names the bot", async () => {
-    const catalog = getEventCatalog();
+    const catalog = buildEventCatalog(testApp());
     const channelContext = context(
+      testApp(),
       "U123",
       "C123",
       "public",
@@ -265,7 +271,11 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        testApp(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Triage each new alert.",
         title: "Triage alerts",
@@ -293,6 +303,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      testApp(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
@@ -302,8 +313,9 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for app integration posts that have no user only when its match names the bot ID", async () => {
-    const catalog = getEventCatalog();
+    const catalog = buildEventCatalog(testApp());
     const channelContext = context(
+      testApp(),
       "U123",
       "C123",
       "public",
@@ -311,7 +323,11 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        testApp(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Review each new report.",
         title: "Review reports",
@@ -380,6 +396,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      testApp(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
@@ -395,6 +412,7 @@ describe("Slack channel-message automations", () => {
 
   it("runs for app integration posts only when Slack places the bot in this workspace", async () => {
     const channelContext = context(
+      testApp(),
       "U123",
       "C123",
       "public",
@@ -403,8 +421,9 @@ describe("Slack channel-message automations", () => {
     );
     await execute(
       createAutomationTool(
+        testApp(),
         automationToolContext(channelContext),
-        getEventCatalog(),
+        buildEventCatalog(testApp()),
       ),
       {
         instruction: "Review each new report.",
@@ -478,8 +497,9 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for thread replies only when its match names the thread location", async () => {
-    const catalog = getEventCatalog();
+    const catalog = buildEventCatalog(testApp());
     const channelContext = context(
+      testApp(),
       "U123",
       "C123",
       "public",
@@ -487,6 +507,7 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const create = createAutomationTool(
+      testApp(),
       automationToolContext(channelContext),
       catalog,
     );
@@ -522,6 +543,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      testApp(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
@@ -539,8 +561,9 @@ describe("Slack channel-message automations", () => {
   });
 
   it("watches only the channel where the automation posts", async () => {
-    const catalog = getEventCatalog();
+    const catalog = buildEventCatalog(testApp());
     const channelContext = context(
+      testApp(),
       "U123",
       "C123",
       "public",
@@ -550,7 +573,11 @@ describe("Slack channel-message automations", () => {
 
     await expect(
       execute(
-        createAutomationTool(automationToolContext(channelContext), catalog),
+        createAutomationTool(
+          testApp(),
+          automationToolContext(channelContext),
+          catalog,
+        ),
         {
           instruction: "Summarize new messages.",
           title: "Summarize secrets",
@@ -563,7 +590,11 @@ describe("Slack channel-message automations", () => {
     // A message runs only automations that post in its own channel, even
     // when a saved row names that channel and posts somewhere else.
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        testApp(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Summarize new messages.",
         title: "Summarize messages",
@@ -584,7 +615,11 @@ describe("Slack channel-message automations", () => {
 
     // An update cannot drop the channel filter.
     const { automation: scoped } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        testApp(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Summarize new messages.",
         title: "Summarize scoped messages",
@@ -595,6 +630,7 @@ describe("Slack channel-message automations", () => {
     )) as { automation: { id: string } };
     await execute(
       createUpdateAutomationTool(
+        testApp(),
         automationToolContext(channelContext),
         catalog,
       ),
@@ -627,8 +663,9 @@ describe("Slack channel-message automations", () => {
     await expect(
       execute(
         createAutomationTool(
+          testApp(),
           automationToolContext(
-            context("U123", "D123", "private", undefined, TEAM_ID),
+            context(testApp(), "U123", "D123", "private", undefined, TEAM_ID),
           ),
           catalog,
         ),

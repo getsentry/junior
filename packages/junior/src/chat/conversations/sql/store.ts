@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelConversation } from "./listed";
@@ -262,9 +263,12 @@ function keepsStoredDestination(existing: Conversation | undefined): boolean {
 
 export class SqlStore implements ConversationStore {
   private readonly executor: JuniorSqlDatabase;
+  /** The state whose identity cache Identity writes clear. */
+  private readonly app: { state: StateAdapter };
 
-  constructor(executor: JuniorSqlDatabase) {
+  constructor(executor: JuniorSqlDatabase, state: StateAdapter) {
     this.executor = executor;
+    this.app = { state };
   }
 
   async getConversationIdByProviderConversation(
@@ -648,7 +652,7 @@ export class SqlStore implements ConversationStore {
     visibility: ConversationPrivacy;
   }): Promise<void> {
     await upsertDestination(
-      this.executor,
+      this.executor.db(),
       destinationUpsertFromDestination(args),
       args.nowMs ?? Date.now(),
     );
@@ -763,7 +767,7 @@ export class SqlStore implements ConversationStore {
     const currentExecutionVersion = sql`coalesce(${juniorConversations.executionUpdatedAt}, ${juniorConversations.updatedAt})`;
     const incomingExecutionIsFresh = sql`${incomingExecutionVersion} >= ${currentExecutionVersion}`;
     const upsertedDestination = await upsertDestination(
-      this.executor,
+      this.executor.db(),
       destinationUpsertFromDestination({
         channelName: conversation.channelName,
         conversationId: conversation.conversationId,
@@ -793,6 +797,7 @@ export class SqlStore implements ConversationStore {
       sessionSource: conversation.sessionSource,
     });
     const actorIdentityId = await resolveConversationActorIdentityId(
+      this.app,
       this.executor,
       conversation,
     );
@@ -975,6 +980,9 @@ export class SqlStore implements ConversationStore {
 }
 
 /** Create a SQL-backed conversation store. */
-export function createSqlStore(executor: JuniorSqlDatabase): SqlStore {
-  return new SqlStore(executor);
+export function createSqlStore(
+  executor: JuniorSqlDatabase,
+  state: StateAdapter,
+): SqlStore {
+  return new SqlStore(executor, state);
 }

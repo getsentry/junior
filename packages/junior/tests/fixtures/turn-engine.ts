@@ -3,16 +3,22 @@
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
+import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
-import type { Destination } from "@sentry/junior-plugin-api";
+import {
+  exactDestinationKey,
+  type Destination,
+} from "@sentry/junior-plugin-api";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
+import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
+import type { TurnEndReport } from "@/core/turn/end-report";
+import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import {
   definePromptLayout,
@@ -28,6 +34,7 @@ import {
   runNextStep,
   STEP_DEADLINE_BUFFER_MS,
   type AdvanceTurnOptions,
+  type WakeOutcome,
 } from "@/core/turn/advance";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
@@ -40,6 +47,7 @@ import {
 } from "@/db/schema";
 import {
   buildJuniorSqlConversation,
+  createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "./sql";
@@ -52,6 +60,12 @@ import {
 import { createInProcessQueue, type InProcessQueue } from "./in-process-queue";
 import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
+import {
+  engineLogger,
+  turnEndRecorder,
+  type HostEngineContext,
+} from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 export const CONVERSATION_ID = "slack:C123:1718123456.000000";
 // The default function duration, so one wake has the time for several steps.
@@ -60,16 +74,23 @@ export const MAX_ATTEMPTS = 4;
 export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
   reasoning: "none",
-  privacy: "private",
+  recordContent: false,
 };
 
 /** Placement rules that place every waiting input at once. */
 export const PLACE_EVERY_INPUT: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
-      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
+  dropped: async () => {},
+};
+
+/** Stop rules that move every input sent after the stop and keep none. */
+export const MOVE_EVERY_INPUT = {
+  canMove: () => true,
+  keepWaiting: () => false,
 };
 
 /**
@@ -91,12 +112,12 @@ export type TurnEngine = {
   /** The queue that core sends to. Nothing is delivered until a test asks. */
   queue: InProcessQueue;
   /** The context that core runs with: the test database and its queue. */
-  engineCtx: EngineContext;
+  engineCtx: HostEngineContext;
   turnId: string;
   /** Runs one step of the Conversation's open Turn, as each wake pass does. */
   advance: (step: Step, leaseMs?: number) => Promise<void>;
   /** Runs one wake: the steps of the open Turn until it ends or waits. */
-  wake: (step: Step, leaseMs?: number) => Promise<void>;
+  wake: (step: Step, leaseMs?: number) => Promise<WakeOutcome>;
   readTurn: () => Promise<typeof juniorTurns.$inferSelect>;
   /** The Conversation history as the model reads it. */
   loadHistory: () => ReturnType<typeof loadMessages>;
@@ -108,12 +129,24 @@ export type TurnEngine = {
   ) => Promise<string>;
   /** Counts the wakes sent. */
   sentWakes: () => number;
+  /** The Turn ends that core reported, in report order. */
+  turnEnds: TurnEndReport[];
+  /** The step facts that core reported, in report order. */
+  stepFacts: StepFacts[];
   close: () => Promise<void>;
 };
 
-/** Starts the harness of one test. */
-export async function startTurnEngine(): Promise<TurnEngine> {
-  const fixture = await createJuniorSqlFixture();
+/**
+ * Starts the harness of one test. With `appDatabase`, it uses the app
+ * context's database, for host code that reads the app's stores.
+ */
+export async function startTurnEngine(
+  app: AppContext,
+  { appDatabase = false }: { appDatabase?: boolean } = {},
+): Promise<TurnEngine> {
+  const fixture = appDatabase
+    ? await appDatabaseFixture(app)
+    : await createJuniorSqlFixture();
   await fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
     id: "identity:actor",
@@ -136,11 +169,21 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   });
 
   const queue = createInProcessQueue();
-  const engineCtx: EngineContext = {
+  const turnEnds: TurnEndReport[] = [];
+  const stepFacts: StepFacts[] = [];
+  const engineCtx: HostEngineContext = {
     executor: fixture.sql,
     queue,
+    queueSecret: app.config.secrets.juniorSecret,
+    state: app.state,
+    log: engineLogger,
+    tracer: engineTracer,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    recordTurnEnd: turnEndRecorder(app),
+    reportTurnEnded: async (report) => {
+      turnEnds.push(report);
+    },
   };
 
   // No consumer takes wakes, so each one that was sent is pending.
@@ -179,6 +222,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
           visibility: "public",
         },
         destination,
+        destinationKey: destination ? exactDestinationKey(destination) : null,
         payload: { text },
         idempotencyKey: `slack-event:${inputId}`,
         sentAt: new Date(),
@@ -189,7 +233,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   function options(step: Step): AdvanceTurnOptions {
     return {
       placement: step.placement ?? PLACE_EVERY_INPUT,
-      client: step.client ?? replyingClient([]),
+      client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
       tools:
@@ -197,6 +241,16 @@ export async function startTurnEngine(): Promise<TurnEngine> {
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
+      ...(step.captureFailure
+        ? { captureFailure: step.captureFailure }
+        : undefined),
+      ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
+      ...(step.compactHistory
+        ? { compactHistory: step.compactHistory }
+        : undefined),
+      reportStep: (facts) => stepFacts.push(facts),
     };
   }
 
@@ -212,7 +266,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   function wake(step: Step, leaseMs = LEASE_MS) {
     return advanceConversation(
       { ...engineCtx, leaseMs },
-      { conversationId: CONVERSATION_ID, sentAt: new Date(), deliveryCount: 1 },
+      { conversationId: CONVERSATION_ID },
       options(step),
     );
   }
@@ -225,11 +279,21 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     advance,
     wake,
     readTurn,
-    loadHistory: () => loadMessages(fixture),
+    loadHistory: () => loadMessages(app, fixture),
     addTestInput,
     sentWakes,
+    turnEnds,
+    stepFacts,
     close: () => fixture.close(),
   };
+}
+
+async function appDatabaseFixture(
+  app: AppContext,
+): Promise<LocalJuniorSqlFixture> {
+  const fixture = createConfiguredJuniorSqlFixture(app);
+  await migrateSchema(fixture.sql);
+  return fixture;
 }
 
 const carriedTurnIdSchema = z.looseObject({ turnId: z.string() });
@@ -240,9 +304,10 @@ export function messageTurnId(payload: unknown): string | undefined {
   return parsed.success ? parsed.data.turnId : undefined;
 }
 
-async function loadMessages(fixture: LocalJuniorSqlFixture) {
+async function loadMessages(app: AppContext, fixture: LocalJuniorSqlFixture) {
   const events = await createSqlConversationEventStore(
     fixture.sql,
+    app.state,
   ).loadCurrentHistory(CONVERSATION_ID);
   return projectConversationEvents(events).messages;
 }
@@ -264,9 +329,10 @@ function inputMessage(input: UnreadInput): InputPrompt {
  * as a fault.
  */
 function replyingClient(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
 ): ModelClient {
-  const client = emulatedModelClient();
+  const client = emulatedModelClient(app);
   const rules = replies.map((reply) =>
     "role" in reply ? replyRule(reply) : reply,
   );
@@ -328,15 +394,21 @@ export function promptForEveryTurn(
 export function staticTools(
   tools: ToolDefinition[],
 ): AdvanceTurnOptions["tools"] {
-  return () => Promise.resolve({ definitions: tools, close: () => {} });
+  return () =>
+    Promise.resolve({
+      definitions: tools,
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      close: () => {},
+    });
 }
 
 /** A step whose model gives the replies in order, with `tools`. */
 export function stepWith(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
   tools: ToolDefinition[] = [],
 ): { client: ModelClient; tools: ToolDefinition[] } {
-  return { client: replyingClient(replies), tools };
+  return { client: replyingClient(app, replies), tools };
 }
 
 /** A tool that must not run twice, which records each call it runs. */

@@ -1,27 +1,23 @@
-import {
-  getAttachmentStorage,
-  type AttachmentStorage,
-} from "@/chat/attachments/storage";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   publicArtifactHeaders,
   readPublicArtifact,
   unpublishedArtifactHeaders,
 } from "@/chat/artifacts/store";
-import { getSqlExecutor } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import type { JuniorSqlDatabase } from "@/db/db";
 
 /** Serve one content-addressed public artifact without authentication. */
 export async function publicArtifactGET(args: {
-  db?: JuniorSqlDatabase;
+  db: JuniorSqlDatabase;
   filename: string;
-  storage?: Pick<AttachmentStorage, "get">;
+  storage: Pick<AttachmentStorage, "get">;
 }): Promise<Response> {
   try {
     const artifact = await readPublicArtifact({
-      db: args.db ?? getSqlExecutor(),
+      db: args.db,
       filename: args.filename,
-      storage: args.storage ?? getAttachmentStorage(),
+      storage: args.storage,
     });
     if (!artifact) {
       return new Response("Not Found", {

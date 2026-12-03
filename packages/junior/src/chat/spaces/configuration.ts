@@ -4,6 +4,7 @@
  * It wins over the Slack channel's value and the install default, and an
  * explicit target in a request wins over it.
  */
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -14,7 +15,6 @@ import {
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
-import { getDb } from "@/chat/db";
 import {
   juniorConversations,
   juniorSpaceConfigurations,
@@ -32,9 +32,11 @@ export interface SpaceConfigEntry {
 
 /** List the configuration of a Space, by key. */
 export async function listSpaceConfiguration(
+  app: Pick<AppContext, "sql">,
   spaceId: string,
 ): Promise<SpaceConfigEntry[]> {
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       key: juniorSpaceConfigurations.key,
       value: juniorSpaceConfigurations.value,
@@ -53,12 +55,15 @@ export async function listSpaceConfiguration(
  * Set one configuration value of a Space. Returns an error message when the
  * key or the value is not allowed, such as a secret.
  */
-export async function setSpaceConfiguration(args: {
-  key: string;
-  spaceId: string;
-  updatedByUserId: string;
-  value: ConfigValue;
-}): Promise<string | undefined> {
+export async function setSpaceConfiguration(
+  app: Pick<AppContext, "sql">,
+  args: {
+    key: string;
+    spaceId: string;
+    updatedByUserId: string;
+    value: ConfigValue;
+  },
+): Promise<string | undefined> {
   const error = validateConfigKey(args.key) ?? validateConfigValue(args.value);
   if (error) return error;
   const values = {
@@ -66,7 +71,8 @@ export async function setSpaceConfiguration(args: {
     updatedAt: new Date(),
     updatedByUserId: args.updatedByUserId,
   };
-  await getDb()
+  await app.sql
+    .db()
     .insert(juniorSpaceConfigurations)
     .values({ spaceId: args.spaceId, key: args.key, ...values })
     .onConflictDoUpdate({
@@ -81,10 +87,12 @@ export async function setSpaceConfiguration(args: {
 
 /** Remove one configuration value of a Space. */
 export async function unsetSpaceConfiguration(
+  app: Pick<AppContext, "sql">,
   spaceId: string,
   key: string,
 ): Promise<void> {
-  await getDb()
+  await app.sql
+    .db()
     .delete(juniorSpaceConfigurations)
     .where(
       and(
@@ -98,18 +106,20 @@ export async function unsetSpaceConfiguration(
 export interface ConversationSpace {
   id: string;
   name: string;
-  description: string | null;
+  instructions: string | null;
 }
 
 /** Return the Space that a Conversation's root is in, if any. */
 export async function readConversationSpace(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<ConversationSpace | undefined> {
-  const [row] = await getDb()
+  const [row] = await app.sql
+    .db()
     .select({
       id: juniorSpaces.id,
       name: sql<string>`coalesce(${rootConversation.title}, '')`,
-      description: juniorSpaces.description,
+      instructions: juniorSpaces.instructions,
     })
     .from(juniorConversations)
     .innerJoin(
@@ -131,9 +141,11 @@ export async function readConversationSpace(
  * child is in the Space of its root. A Conversation outside a Space has none.
  */
 export async function readConversationSpaceConfiguration(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<Record<string, ConfigValue>> {
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       key: juniorSpaceConfigurations.key,
       value: juniorSpaceConfigurations.value,

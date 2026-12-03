@@ -1,0 +1,12 @@
+id: no-outbox-updates-outside-delivery
+language: TypeScript
+severity: error
+message: "Only the host's delivery in packages/junior/src/delivery/ may change a juniorTurnOutbox row. Core inserts each row; delivery owns its delivery columns (state after the insert, attempts, next_attempt_at, provider_message_id, error, sent_at). Add a function in src/delivery/ that makes the change, and call it."
+files:
+  - packages/junior/src/**/*.ts
+ignores:
+  - packages/junior/src/delivery/**/*.ts
+rule:
+  any:
+    - pattern: $DB.update(juniorTurnOutbox)
+    - pattern: $DB.delete(juniorTurnOutbox)

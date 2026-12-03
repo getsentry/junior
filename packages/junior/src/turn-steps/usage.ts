@@ -1,14 +1,14 @@
 // What a core Turn spent on the model. The Turn's limits and its dashboard
 // metrics both read it, so they count the same spend.
-import { extractGenAiUsageSummary } from "@/chat/logging";
 import type { PiMessage } from "@/chat/pi/messages";
 import {
   addAgentTurnUsage,
   agentTurnCostUsd,
   type AgentTurnUsage,
+  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
-import { findDiscardedUsage } from "@/core/turn/state";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { microUsdToUsd } from "@/db/micro-usd";
 
 /**

@@ -5,19 +5,24 @@
 // which `ai-emulator-server.ts` owns. Each test starts with no rules and no
 // recorded calls.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { streamSimple } from "@earendil-works/pi-ai/compat";
+import type { AppContext } from "@/app/context-types";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
+import { gatewayModelSpans } from "@/turn-steps/model-spans";
+import { engineTracer } from "@/turn-steps/tracer";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
+  | { type: "object"; value: unknown }
   | {
       type: "tool_call";
       name: string;
       arguments: Record<string, unknown>;
       id?: string;
-    };
+    }
+  | { type: "decision"; answers: Record<string, unknown> };
 
 /**
  * What the emulator answers to a model request. The first rule that matches
@@ -25,7 +30,14 @@ type ModelReplyEvent =
  * of `emulate`'s README for every field.
  */
 export type ModelRule = {
-  match?: { stream?: boolean; hasToolResult?: boolean };
+  match?: {
+    /** The kind of request, such as `decision`. Default `text`. */
+    task?: "text" | "decision";
+    model?: string;
+    stream?: boolean;
+    hasToolResult?: boolean;
+    textContains?: string;
+  };
   times?: number;
   reply?: ModelReplyEvent[];
   finish?: "stop" | "tool_calls" | "length" | "refusal" | "content_filter";
@@ -35,6 +47,7 @@ export type ModelRule = {
 
 /** One model request that the emulator answered. */
 export type ModelCall = {
+  model: string;
   stream: boolean;
   status: number;
   /** `none`, or the fault that a rule injected. */
@@ -58,15 +71,26 @@ async function control(path: string, init: RequestInit = {}) {
   return (await response.json()) as unknown;
 }
 
-/** The production model client, with its requests sent to the emulator. */
-export function emulatedModelClient(): ModelClient {
+/** The model client of `app`, with its requests sent to the emulator. */
+export function emulatedModelClient(
+  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans,
+    tracer: engineTracer,
     apiKey: () => Promise.resolve("test-gateway-key"),
-    resolveModel: (id) => ({
-      ...resolveGatewayModel(id),
-      baseUrl: emulator.url,
-    }),
-    send: streamSimple,
+    resolveModel: (id) => {
+      const model = resolveGatewayModel(id);
+      return {
+        ...model,
+        baseUrl: emulator.url,
+        // The emulator takes no system message after the first message, as
+
+        // main's test model, so pi-ai folds them into the system prompt.
+        compat: { ...model.compat, supportsMidConvoSystemMessages: false },
+      };
+    },
+    send: modelStreamFor(app),
   });
 }
 

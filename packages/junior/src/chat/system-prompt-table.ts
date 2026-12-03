@@ -18,6 +18,13 @@ export type SystemPromptTable = Record<
   Record<PromptMode, SystemPromptSection[]>
 >;
 
+/** What `#junior/system-prompts` exports. */
+export type BuiltSystemPrompts = {
+  systemPrompts: SystemPromptTable;
+  /** The `SOUL.md` text that the personality section holds. */
+  personality: string;
+};
+
 /** Block 9: the guidance of `plugins` for one platform, if they give any. */
 export async function buildPluginSections(
   plugins: readonly PluginRegistration[],
@@ -35,7 +42,7 @@ export function buildModeSections(args: {
   mode: PromptMode;
   botName: string;
   pluginSections: SystemPromptSection[];
-  files?: SystemPromptFiles;
+  files: SystemPromptFiles;
 }): SystemPromptSection[] {
   return [
     ...buildCoreSystemPromptSections(
@@ -68,18 +75,20 @@ async function buildPlatformSections(
 
 /**
  * Build the system prompt sections of every platform and Prompt mode: the
- * core blocks with `botName`, then the guidance of `plugins`. `juniorNitro` runs it once at build. A plugin hook that
- * fails, a `SOUL.md` or `WORLD.md` that exists but can't be read, or an empty
- * `SOUL.md` throws an error that names it.
+ * core blocks with `botName` and the `SOUL.md` and `WORLD.md` in `home`,
+ * then the guidance of `plugins`. `juniorNitro` runs it once at build. A
+ * plugin hook that fails, a `SOUL.md` or `WORLD.md` that exists but can't be
+ * read, or an empty `SOUL.md` throws an error that names it.
  */
-export async function buildSystemPromptTable(
+export async function buildSystemPrompts(
   plugins: readonly PluginRegistration[],
   botName: string,
-): Promise<SystemPromptTable> {
-  const files = readSystemPromptFilesForBuild();
+  home: string,
+): Promise<BuiltSystemPrompts> {
+  const files = readSystemPromptFilesForBuild(home);
   const [slack, local] = await Promise.all([
     buildPlatformSections(plugins, "slack", botName, files),
     buildPlatformSections(plugins, "local", botName, files),
   ]);
-  return { slack, local };
+  return { systemPrompts: { slack, local }, personality: files.soul };
 }

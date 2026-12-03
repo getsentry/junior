@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
@@ -11,16 +10,14 @@ import {
 } from "@/api/schema";
 import { connectedState } from "@/chat/cache-warming/request";
 import {
-  addHistoryPeriod,
-  addHistoryWarmupCost,
   recordIdlePeriodSavings,
   recordWarmupCost,
-  replaceHistorySavings,
-  type HistorySavings,
 } from "@/chat/cache-warming/savings";
-import { closeDb, getDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const BASE_URL = "https://junior.example.com";
 const ADMIN = "admin@example.com";
@@ -154,14 +151,14 @@ async function readHealth(app: Awaited<ReturnType<typeof authenticatedApi>>) {
 
 // The viewer resolves once here, so a SQL budget counts only the route.
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -173,23 +170,22 @@ async function listBreakers(app: Awaited<ReturnType<typeof authenticatedApi>>) {
 
 describe("cache warming API", () => {
   beforeEach(async () => {
-    await resolveViewerUser(ADMIN);
-    await resolveViewerUser(PERSON);
-    await setUserAdminFromSql(getDb(), ADMIN, true);
+    await resolveViewerUser(testApp(), ADMIN);
+    await resolveViewerUser(testApp(), PERSON);
+    await setUserAdminFromSql(testApp(), testApp().sql.db(), ADMIN, true);
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    const state = await connectedState();
+    const state = await connectedState(testApp());
     await state.delete(OPEN_KEY);
     await state.delete(OUTCOMES_KEY);
     await state.delete(HEALTH_KEY);
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("lets an admin turn warming back on after the breaker opens", async () => {
-    const state = await connectedState();
+    const state = await connectedState(testApp());
     await state.set(OPEN_KEY, true, 60_000);
     await state.appendToList(OUTCOMES_KEY, 1, { maxLength: 20 });
     const admin = await authenticatedApi(ADMIN);
@@ -241,34 +237,30 @@ describe("cache warming API", () => {
   it("serves net savings per day of the range and in total", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const person = await authenticatedApi(PERSON);
+    vi.setSystemTime(new Date("2031-05-08T12:00:00.000Z"));
+    await recordIdlePeriodSavings(
+      testApp(),
+      "anthropic/claude-opus-5.5",
+      { hit: true, oracleUsd: 2, savedUsd: 3 },
+      { warmed: true, outcome: "saved" },
+    );
+    await recordWarmupCost(testApp(), "anthropic/claude-opus-5.5", 0.5);
     vi.setSystemTime(new Date("2031-05-09T08:00:00.000Z"));
     await recordIdlePeriodSavings(
+      testApp(),
       "anthropic/claude-opus-5.5",
       { hit: true, oracleUsd: 0.8, savedUsd: 1 },
       { warmed: true, outcome: "saved" },
     );
-    await recordWarmupCost("anthropic/claude-opus-5.5", 0.3);
+    await recordWarmupCost(testApp(), "anthropic/claude-opus-5.5", 0.3);
     vi.setSystemTime(new Date("2031-05-10T20:00:00.000Z"));
     await recordIdlePeriodSavings(
+      testApp(),
       "anthropic/claude-opus-5.5",
       { hit: false, oracleUsd: 0.2, savedUsd: 0 },
       { warmed: false, outcome: "not_warmed" },
     );
-    await recordWarmupCost("anthropic/claude-opus-5.5", 0.1);
-    // A day from history counts in the totals, with its recorded warmup
-    // cost.
-    const history: HistorySavings = {};
-    addHistoryPeriod(
-      history,
-      Date.parse("2031-05-08T12:00:00.000Z"),
-      "anthropic/claude-opus-5.5",
-      { hit: true, oracleUsd: 2, savedUsd: 3 },
-    );
-    addHistoryWarmupCost(history, "2031-05-08", 0.5);
-    await replaceHistorySavings(history, {
-      start: "2031-05-08",
-      end: "2031-05-09",
-    });
+    await recordWarmupCost(testApp(), "anthropic/claude-opus-5.5", 0.1);
 
     // One read of the stats rows of the range, however many days it spans.
     const response = await expectSqlBudget(
@@ -288,13 +280,11 @@ describe("cache warming API", () => {
     ]);
     expect(report.days.at(-3)).toMatchObject({
       date: "2031-05-08",
-      history: true,
       savedUsd: expect.closeTo(3),
       warmupCostUsd: expect.closeTo(0.5),
       netSavingsUsd: expect.closeTo(2.5),
     });
     expect(report.days.at(-1)).toMatchObject({
-      history: false,
       idlePeriods: 1,
       hits: 0,
       netSavingsUsd: expect.closeTo(-0.1),
@@ -308,9 +298,7 @@ describe("cache warming API", () => {
       warmupCostUsd: expect.closeTo(0.9),
       netSavingsUsd: expect.closeTo(3.1),
       oracleSavingsUsd: expect.closeTo(3),
-      liveOracleSavingsUsd: expect.closeTo(1),
       effectiveness: expect.closeTo(3.1 / 3),
-      historyDays: 1,
     });
 
     // A range with no idle periods has no effectiveness.
@@ -350,7 +338,7 @@ describe("cache warming API", () => {
       new Set(sentry.reads.map((url) => url.searchParams.get("project"))),
     ).toEqual(new Set(["4242"]));
     expect(sentry.reads[0]?.searchParams.get("query")).toBe(
-      `span.op:gen_ai.chat !has:gen_ai.prompt.name gen_ai.request.model:"${getAppContext().config.bot.modelId}"`,
+      `span.op:gen_ai.chat !has:gen_ai.prompt.name gen_ai.request.model:"${testApp().config.bot.modelId}"`,
     );
     expect(report).toMatchObject({
       status: "ok",
@@ -394,7 +382,7 @@ describe("cache warming API", () => {
     );
 
     // Loads within a minute share the answer, but the breaker state is live.
-    const state = await connectedState();
+    const state = await connectedState(testApp());
     await state.set(OPEN_KEY, true, 60_000);
     vi.setSystemTime(new Date("2031-05-09T08:30:59.000Z"));
     expect(await readHealth(person)).toMatchObject({

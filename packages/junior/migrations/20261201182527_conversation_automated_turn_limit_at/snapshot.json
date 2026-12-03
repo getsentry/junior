@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a46421e2-d496-40a8-ab57-3cba280dc0e8",
+  "prevIds": ["bef79ef6-6bd0-40c9-9bdf-9020d3d026e9"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_conversations",
+        "automated_turn_limit_at"
+      ],
+      "writes": [
+        "s|col|public.junior_conversations.automated_turn_limit_at",
+        "n|col|public.junior_conversations.automated_turn_limit_at",
+        "e|col|public.junior_conversations.automated_turn_limit_at"
+      ],
+      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "automated_turn_limit_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -271,15 +271,20 @@ export {
   watchParamsSchema,
 } from "./schema/watch";
 export {
+  conversationQuestionSchema,
+  conversationQuestionsQuerySchema,
+  conversationQuestionsReportSchema,
+  CONVERSATION_QUESTIONS_MAX_IDS,
+} from "./schema/conversation-questions";
+export type {
+  ConversationQuestion,
+  ConversationQuestionsReport,
+} from "./schema/conversation-questions";
+export {
   conversationTodoSchema,
   conversationTodosReportSchema,
-  todoStatusBodySchema,
 } from "./schema/todos";
-export type {
-  ConversationTodo,
-  ConversationTodosReport,
-  TodoStatusBody,
-} from "./schema/todos";
+export type { ConversationTodo, ConversationTodosReport } from "./schema/todos";
 export type {
   ConversationWatch,
   ConversationWatchesReport,
@@ -348,13 +353,11 @@ export {
   cacheHealthQuerySchema,
   cacheHealthReportSchema,
   cacheWarmingBreakerListSchema,
-  cacheWarmingSavingsRefillResponseSchema,
   cacheWarmingSavingsReportSchema,
   closeCacheWarmingBreakerResponseSchema,
 } from "./schema/cache-warming";
 export type {
   CacheHealthReport,
-  CacheWarmingSavingsRefill,
   CacheWarmingSavingsReport,
 } from "./schema/cache-warming";
 export {
@@ -382,7 +385,7 @@ export type { PersonalTokenMetadata } from "./schema/personal-token";
 export {
   archiveSpaceBodySchema,
   createSpaceBodySchema,
-  SPACE_DESCRIPTION_MAX_CHARS,
+  SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
   spaceListQuerySchema,
   spaceListSchema,

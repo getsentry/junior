@@ -6,7 +6,6 @@
  * matches call the configured fast model. It does not run the agent, Slack,
  * Postgres, or Redis.
  */
-import { getAppContext } from "@/app/context";
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -14,17 +13,17 @@ import {
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 
 const CONVERSATION_ID = "local:eval:tool-search";
 
@@ -35,7 +34,7 @@ interface ToolSearchEvalInput {
   expected: string | null;
 }
 
-interface ToolSearchEvalOutput extends Record<string, JsonValue> {
+interface ToolSearchEvalOutput extends CheckedOutput {
   expected: string | null;
   found: string[];
 }
@@ -93,15 +92,19 @@ const trackerPlugin = defineJuniorPlugin({
 
 type AgentTools = ReturnType<typeof createPiAgentTools>;
 
-let agentTools: Promise<AgentTools> | undefined;
+let agentTools: Promise<{ modelId: string; tools: AgentTools }> | undefined;
 
-async function buildAgentTools(): Promise<AgentTools> {
+async function buildAgentTools(): Promise<{
+  modelId: string;
+  tools: AgentTools;
+}> {
   // createApp registers the plugins as a host does. The database client it
   // makes does not connect.
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
-  return createPiAgentTools(
+  const tools = createPiAgentTools(
+    app,
     createTools(
       [],
       {},
@@ -133,13 +136,13 @@ async function buildAgentTools(): Promise<AgentTools> {
       },
     },
   );
+  return { modelId: app.config.bot.fastModelId, tools };
 }
 
 async function search(query: string, source: string | null) {
   agentTools ??= buildAgentTools();
-  const searchTools = (await agentTools).find(
-    ({ name }) => name === "searchTools",
-  );
+  const { modelId, tools: agentToolList } = await agentTools;
+  const searchTools = agentToolList.find(({ name }) => name === "searchTools");
   if (!searchTools) {
     throw new Error("searchTools was not registered");
   }
@@ -148,7 +151,7 @@ async function search(query: string, source: string | null) {
     source,
   });
   const { tools } = result.details as { tools: Array<{ tool_name: string }> };
-  return tools.map(({ tool_name }) => tool_name);
+  return { found: tools.map(({ tool_name }) => tool_name), modelId };
 }
 
 /** Lightweight vitest-evals harness for exact tool search cases. */
@@ -158,18 +161,21 @@ export const toolSearchHarness = createHarness<
 >({
   name: "tool-search",
   run: async ({ input }) => {
-    const found = await search(input.query, input.source);
+    const { found, modelId } = await search(input.query, input.source);
     const ok =
       input.expected === null
         ? found.length === 0
         : found[0] === input.expected;
-    if (!ok) {
-      throw new Error(
-        `Search found [${found.join(", ")}]; expected ${input.expected ?? "none"} first`,
-      );
-    }
     return {
-      output: { expected: input.expected, found },
+      output: {
+        expected: input.expected,
+        found,
+        problems: ok
+          ? []
+          : [
+              `found [${found.join(", ")}], expected ${input.expected ?? "none"} first`,
+            ],
+      },
       events: [
         {
           type: "message",
@@ -184,7 +190,7 @@ export const toolSearchHarness = createHarness<
       ],
       usage: {
         provider: "vercel-ai-gateway",
-        model: getAppContext().config.bot.fastModelId,
+        model: modelId,
       },
     };
   },
@@ -193,8 +199,8 @@ export const toolSearchHarness = createHarness<
 /** Shared vitest-evals suite options for exact tool search evals. */
 export const toolSearchEvals = {
   harness: toolSearchHarness,
-  judges: [],
-  judgeThreshold: null,
+  judges: [expectedResultJudge<ToolSearchEvalInput, ToolSearchEvalOutput>()],
+  judgeThreshold: 1,
 } satisfies DescribeEvalOptions<
   ToolSearchEvalInput,
   ToolSearchEvalOutput,

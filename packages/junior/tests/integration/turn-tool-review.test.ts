@@ -1,19 +1,18 @@
+import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { buildAgentDispatchInboundMessage } from "@/chat/agent-dispatch/work";
-import { getChatConfig } from "@/chat/config";
 import { bindScheduledAutomationCredentialSubject } from "@/chat/credentials/subject";
-import { getSqlExecutor } from "@/chat/db";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import type { WatchCreator } from "@/chat/events/watch-creator";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorConversations, juniorTurnInbox } from "@/db/schema";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
@@ -21,7 +20,11 @@ import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
 import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
-import { DENIED_REASON, mockGuardianModel } from "../fixtures/guardian-model";
+import {
+  DENIED_REASON,
+  mockAgentGuardianModel,
+  mockGuardianModel,
+} from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   ACTOR,
@@ -29,6 +32,9 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { sendTool } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Action review of a core Turn's tool calls, through the host's tool hooks
 // and main's Guardian. Only Guardian's model is a fake.
@@ -37,27 +43,34 @@ const EMPTY_INPUT = { type: "object", properties: {} } as const;
 
 /**
  * Starts a harness whose steps give the model `send`, which needs review,
- * and `note`, a read-only tool that main's `auto` mode skips. No core Turn
- * tool needs review yet, so they stand in for one. Returns the calls that ran.
+ * `note`, a read-only tool that main's `auto` mode skips, and `bash`, which
+ * only the agent Guardian reviews. Returns the calls that ran.
  */
-async function startHarness(conversationId?: string) {
+async function startHarness(appContext: AppContext, conversationId?: string) {
   const executed: string[] = [];
-  const app = getAppContext();
-  const harness = await createTurnHarness({
+  const app = appContext;
+  const harness = await createTurnHarness(appContext, {
     conversationId,
     tools: async (turn) => ({
       definitions: [
         sendTool(executed),
         { ...sendTool(executed), name: "note" },
+        { ...sendTool(executed), name: "bash" },
       ],
       hooks: turnToolHooks({
         limits: app.config.bot,
-        ctx: { executor: getSqlExecutor() },
+        gated: false,
+        ctx: { executor: appContext.sql },
         turnId: turn.turnId,
+        recordStart: async () => {},
         review: await createTurnToolReview(
-          { executor: getSqlExecutor(), app },
+          { executor: appContext.sql, app },
           turn,
-          await findTurnRequester({ executor: getSqlExecutor() }, turn),
+          await findTurnRequester(
+            { app: appContext, executor: appContext.sql },
+            turn,
+          ),
+          () => undefined,
         ),
         tools: new Map<string, AnyToolDefinition>([
           [
@@ -77,9 +90,24 @@ async function startHarness(conversationId?: string) {
               annotations: { readOnlyHint: true },
             },
           ],
+          [
+            "bash",
+            { description: "Runs a command.", inputSchema: EMPTY_INPUT },
+          ],
         ]),
+        prepareCall: async (call, tool) => ({
+          toolName: call.name,
+          tool,
+          input: call.arguments,
+        }),
+        routes: {
+          catalogTools: {},
+          modelToolNames: new Set(["send", "note", "bash"]),
+          scriptTools: {},
+        },
         workspace: { writeFiles: async () => {} },
       }),
+      waitBeforeRequest: () => Promise.resolve(undefined),
       close: () => {},
     }),
   });
@@ -92,22 +120,26 @@ async function startHarness(conversationId?: string) {
 const CREATOR_ID = "U777";
 
 // Fires a timer Watch that CREATOR_ID set, through the heartbeat on the core
-// Turn engine.
-async function fireTimer(harness: TurnHarness) {
-  patchConfig({ turnEngine: "core" });
-  await createTimerWatch({
+// Turn engine. `creator` is who set it, as the Watch tools save it.
+async function fireTimer(
+  base: AppContext,
+  harness: TurnHarness,
+  creator?: WatchCreator,
+): Promise<AppContext> {
+  const app = patchConfig(base, { turnEngine: "core" });
+  await createTimerWatch(app, {
     conversationId: harness.conversationId,
+    creator,
     creatorUserId: CREATOR_ID,
     toolCallId: randomUUID(),
     afterMs: 0,
     intent: "Send the digest.",
   });
-  await harness.withAppQueue(() =>
-    runTimerWatchHeartbeat({
-      nowMs: Date.now(),
-      queue: createConversationWorkQueueTestAdapter(),
-    }),
-  );
+  await runTimerWatchHeartbeat(harness.withAppQueue(app), {
+    nowMs: Date.now(),
+    queue: createConversationWorkQueueTestAdapter(),
+  });
+  return app;
 }
 
 // Runs the waiting Events once their batching window ends. Placement reads
@@ -125,6 +157,23 @@ async function runAfterEventWindow(harness: TurnHarness) {
   await harness.runUntilIdle();
 }
 
+// Turns on the agent Guardian, and answers each of its model requests with
+// `none`, which allows the action. Returns the app with it on, and the
+// action of each request.
+function useAgentGuardian(base: AppContext): {
+  app: AppContext;
+  reviews: string[];
+} {
+  const app = patchConfig(base, {
+    experimental: {
+      ...base.config.experimental,
+      "guardian-agent": true,
+    },
+  });
+  const reviews = mockAgentGuardianModel();
+  return { app, reviews };
+}
+
 /** A model reply that calls `name` once, as `id`. */
 function callReply(name: string, id: string) {
   return createAssistantMessage({
@@ -135,7 +184,7 @@ function callReply(name: string, id: string) {
 
 describe("core Turn tool review", () => {
   it("runs a call that Guardian allows, and saves its result", async () => {
-    const { harness, executed } = await startHarness();
+    const { harness, executed } = await startHarness(testApp());
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
@@ -173,7 +222,7 @@ describe("core Turn tool review", () => {
   });
 
   it("does not run a denied call, tells the model why, and records the decision", async () => {
-    const { harness, executed } = await startHarness();
+    const { harness, executed } = await startHarness(testApp());
     mockGuardianModel(["deny"]);
     await setModelReplies([
       callReply("send", "call-1"),
@@ -221,7 +270,7 @@ describe("core Turn tool review", () => {
   });
 
   it("shows Guardian a rejection that an earlier step of the Turn saved", async () => {
-    const { harness, executed } = await startHarness();
+    const { harness, executed } = await startHarness(testApp());
     const guardian = mockGuardianModel(["deny", "allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
@@ -244,7 +293,7 @@ describe("core Turn tool review", () => {
   });
 
   it("fails the Turn with no retry when review cannot run", async () => {
-    const { harness, executed } = await startHarness();
+    const { harness, executed } = await startHarness(testApp());
     mockGuardianModel(["unavailable"]);
     await setModelReplies([callReply("send", "call-1")]);
     const { turnId } = await harness.send({ text: "Send it." });
@@ -253,23 +302,28 @@ describe("core Turn tool review", () => {
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
-      failureReason: "invalid_request",
+      failureCode: "step_failed",
+      failureReason: "action_review_unavailable",
       attempts: 1,
     });
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({
+        text: expect.stringContaining("used for action review"),
+      }),
+    ]);
     expect(executed).toEqual([]);
     expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([]);
   });
 
   it("shows Guardian the creator of a timer Watch as the credential subject", async () => {
-    const { harness, executed } = await startHarness();
+    const { harness, executed } = await startHarness(testApp());
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
       createAssistantMessage({ type: "text", text: "Sent." }),
     ]);
 
-    await fireTimer(harness);
+    await fireTimer(testApp(), harness);
     await runAfterEventWindow(harness);
 
     expect(executed).toEqual(["call-1"]);
@@ -291,19 +345,19 @@ describe("core Turn tool review", () => {
   });
 
   it("gives a timer Turn no credential subject when one of its Events no longer verifies", async () => {
-    const { harness } = await startHarness();
+    const { harness } = await startHarness(testApp());
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
       createAssistantMessage({ type: "text", text: "Sent." }),
     ]);
-    await fireTimer(harness);
+    const core = await fireTimer(testApp(), harness);
     // The secret changes after the first timer's intake, so its subject no
     // longer verifies. The second timer's subject does.
-    patchConfig({
-      secrets: { ...getChatConfig().secrets, juniorSecret: "rotated" },
+    const rotated = patchConfig(core, {
+      secrets: { ...core.config.secrets, juniorSecret: "rotated" },
     });
-    await fireTimer(harness);
+    await fireTimer(rotated, harness);
 
     await runAfterEventWindow(harness);
 
@@ -328,8 +382,9 @@ describe("core Turn tool review", () => {
 
   it("shows Guardian the creator of a creator-mode Automation run as the credential subject", async () => {
     const dispatch = await createAgentDispatchTestRecord(
+      testApp(),
       `creator-run-${randomUUID()}`,
-      bindScheduledAutomationCredentialSubject({
+      bindScheduledAutomationCredentialSubject(testApp(), {
         plugin: "scheduler",
         subject: {
           type: "user",
@@ -340,6 +395,7 @@ describe("core Turn tool review", () => {
       }),
     );
     const { harness, executed } = await startHarness(
+      testApp(),
       getDispatchConversationId(dispatch),
     );
     const guardian = mockGuardianModel(["allow"]);
@@ -347,15 +403,14 @@ describe("core Turn tool review", () => {
       callReply("send", "call-1"),
       createAssistantMessage({ type: "text", text: "Sent." }),
     ]);
-    patchConfig({ turnEngine: "core" });
+    const app = patchConfig(testApp(), { turnEngine: "core" });
 
     // The run's mailbox send. The harness made its Conversation.
-    await harness.withAppQueue(() =>
-      appendAndEnqueueInboundMessage({
-        message: buildAgentDispatchInboundMessage(dispatch),
-        queue: createConversationWorkQueueTestAdapter(),
-      }),
-    );
+    await appendAndEnqueueInboundMessage(harness.withAppQueue(app), {
+      message: buildAgentDispatchInboundMessage(dispatch),
+      queue: createConversationWorkQueueTestAdapter(),
+      state: app.state,
+    });
     await harness.runUntilIdle();
 
     expect(executed).toEqual(["call-1"]);
@@ -378,7 +433,7 @@ describe("core Turn tool review", () => {
   });
 
   it("runs a read-only call with no Guardian review", async () => {
-    const { harness, executed } = await startHarness();
+    const { harness, executed } = await startHarness(testApp());
     const guardian = mockGuardianModel([]);
     await setModelReplies([
       callReply("note", "call-1"),
@@ -393,5 +448,142 @@ describe("core Turn tool review", () => {
     });
     expect(executed).toEqual(["call-1"]);
     expect(guardian).toEqual([]);
+  });
+
+  it("runs a shell command with no review while the agent Guardian is off", async () => {
+    const { harness, executed } = await startHarness(testApp());
+    const guardian = mockGuardianModel([]);
+    await setModelReplies([
+      callReply("bash", "call-1"),
+      createAssistantMessage({ type: "text", text: "Ran it." }),
+    ]);
+    const { turnId } = await harness.send({ text: "Run it." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(executed).toEqual(["call-1"]);
+    expect(guardian).toEqual([]);
+  });
+
+  it("has the agent Guardian review each call, shell commands too, while it is on", async () => {
+    const { app, reviews } = useAgentGuardian(testApp());
+    const { harness, executed } = await startHarness(app);
+    await setModelReplies([
+      callReply("bash", "call-1"),
+      callReply("send", "call-2"),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+    const { turnId } = await harness.send({ text: "Run it, then send it." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(executed).toEqual(["call-1", "call-2"]);
+    expect(reviews).toHaveLength(2);
+  });
+
+  it("tells Guardian that a Lead's Turn is a Lead's", async () => {
+    const { harness } = await startHarness(testApp());
+    await testApp()
+      .sql.db()
+      .update(juniorConversations)
+      .set({ kind: "lead" })
+      .where(eq(juniorConversations.conversationId, harness.conversationId));
+    const guardian = mockGuardianModel(["allow"]);
+    await setModelReplies([
+      callReply("send", "call-1"),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+
+    await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    expect(guardian).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({ lead: true }),
+      }),
+    ]);
+  });
+
+  it("shows Guardian a child's earlier parent tasks as the requester's", async () => {
+    const { app, reviews } = useAgentGuardian(testApp());
+    const { harness, executed } = await startHarness(app);
+    const parentMessage = {
+      source: {
+        kind: "parent_message",
+        parentConversationId: await harness.addParent(),
+      },
+      destination: null,
+    } as const;
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Checked." }),
+      callReply("send", "call-1"),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+
+    await harness.send({ text: "Check the digest.", ...parentMessage });
+    await harness.runUntilIdle();
+    await harness.send({ text: "Now send it.", ...parentMessage });
+    await harness.runUntilIdle();
+
+    expect(executed).toEqual(["call-1"]);
+    // As on main, the earlier task authorizes, though the parent's Turn
+    // ran as a person's Actor.
+    expect(reviews).toEqual([
+      expect.stringContaining("[instruction] Check the digest."),
+    ]);
+  });
+
+  describe("of an Event Turn with the agent Guardian", () => {
+    const WATCH_INTENT = "Watch intent: Send the digest.";
+    const ASK = "Remind me to send the digest.";
+
+    // ACTOR asks for the Watch in a Turn of their own, then its timer fires.
+    async function watchTurn(...creators: Array<WatchCreator | undefined>) {
+      const { app, reviews } = useAgentGuardian(testApp());
+      const { harness, executed } = await startHarness(app);
+      await setModelReplies([
+        createAssistantMessage({ type: "text", text: "I will." }),
+        callReply("send", "call-1"),
+        createAssistantMessage({ type: "text", text: "Sent." }),
+      ]);
+      await harness.send({ text: ASK });
+      await harness.runUntilIdle();
+      for (const creator of creators) {
+        await fireTimer(app, harness, creator);
+      }
+      await runAfterEventWindow(harness);
+      expect(executed).toEqual(["call-1"]);
+      expect(reviews).toHaveLength(1);
+      return reviews[0]!;
+    }
+
+    it("shows Guardian the Watch and its creator's messages", async () => {
+      const review = await watchTurn({ actor: ACTOR });
+
+      expect(review).toContain(WATCH_INTENT);
+      expect(review).toContain(ASK);
+    });
+
+    it("shows no Watch when its Events have different creators", async () => {
+      const review = await watchTurn(
+        { actor: ACTOR },
+        { actor: { ...ACTOR, userId: "U999" } },
+      );
+
+      expect(review).not.toContain(WATCH_INTENT);
+      expect(review).not.toContain(ASK);
+    });
+
+    it("shows no Watch when one of its Events has no creator", async () => {
+      const review = await watchTurn({ actor: ACTOR }, undefined);
+
+      expect(review).not.toContain(WATCH_INTENT);
+    });
   });
 });

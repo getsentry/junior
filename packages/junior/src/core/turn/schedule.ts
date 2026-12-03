@@ -7,14 +7,15 @@
 // the Turn's stored state. It lives here because a failed or stopped Turn
 // returns its late inputs to wait, and only this file writes input rows.
 // Every part of it is safe to repeat: every path in `advanceConversation`
-// runs it, and a redelivered wake runs `resendTurnsEnded`.
+// runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
-import { inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { logException } from "@/chat/logging";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { publishTurnEnded } from "@/core/turn/ended";
+import { appendAgentHistory } from "@/core/history/write";
+import type { PromptMessage } from "@/core/prompt/assemble";
+import { publishEndedTurns } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
   findSourcedUnreadInputs,
@@ -32,7 +33,7 @@ import {
   findOpenTurn,
   findOpenTurns,
   findTurn,
-  findTurnsEndedSince,
+  promptHistoryEntries,
   supersedeTurn,
   type TurnFailure,
   type TurnLease,
@@ -56,7 +57,27 @@ import { juniorTurnInbox, juniorTurns } from "@/db/schema";
  * outside a transaction, so the wake reaches a worker that sees the input.
  */
 export async function appendInput(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+    tracer,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
+  input: TurnInput & { delivery: MailboxDelivery },
+): Promise<{ duplicate: boolean }> {
+  const written = await writeInput({ executor }, input);
+  await wakeForInput({ queue, queueSecret, tracer }, input);
+  return written;
+}
+
+/**
+ * Stores an input to wait for placement, with no wake. A known idempotency
+ * key writes nothing. Call it in the transaction that makes the input true,
+ * then `wakeForInput` after the commit. The sweep wakes a Conversation whose
+ * wake was lost.
+ */
+export async function writeInput(
+  { executor }: Pick<EngineContext, "executor">,
   input: TurnInput & { delivery: MailboxDelivery },
 ): Promise<{ duplicate: boolean }> {
   const inserted = await executor
@@ -67,10 +88,24 @@ export async function appendInput(
       target: [juniorTurnInbox.conversationId, juniorTurnInbox.idempotencyKey],
     })
     .returning({ id: juniorTurnInbox.id });
-  await publishWake({ queue }, input.conversationId, {
+  return { duplicate: inserted.length === 0 };
+}
+
+/**
+ * Wakes the Conversation of an input that `writeInput` stored. The wake's
+ * key drops a second wake for the same input.
+ */
+export async function wakeForInput(
+  {
+    queue,
+    queueSecret,
+    tracer,
+  }: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
+  input: Pick<TurnInput, "conversationId" | "idempotencyKey">,
+): Promise<void> {
+  await publishWake({ queue, queueSecret, tracer }, input.conversationId, {
     idempotencyKey: `wake:${input.conversationId}:${input.idempotencyKey}`,
   });
-  return { duplicate: inserted.length === 0 };
 }
 
 /**
@@ -80,7 +115,16 @@ export async function appendInput(
  * that a hold asks for. Call it outside a transaction.
  */
 export async function placeInputs(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+    tracer,
+    reportTurnEnded,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+  >,
   conversationId: string,
   rules: PlacementRules,
 ): Promise<void> {
@@ -93,32 +137,36 @@ export async function placeInputs(
       if (inputs.length === 0) {
         return undefined;
       }
-      const { decisions, carry } = await rules.decide(conversationId, inputs, {
+      const { decisions } = await rules.decide(conversationId, inputs, {
         executor,
         nowMs,
       });
       const plan = planPlacement({
         inputs,
         decisions,
-        carry,
         openTurns: await findOpenTurns({ executor }, conversationId),
       });
       return {
-        ended: await applyPlacement({ executor }, conversationId, plan),
+        ...(await applyPlacement({ executor }, conversationId, plan)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
         wakeAtMs: plan.wakeAtMs,
       };
     }),
   );
-  for (const turnId of placed?.ended ?? []) {
-    // oxlint-disable-next-line no-await-in-loop -- One placement ends few Turns.
-    await publishTurnEnded({ queue }, { conversationId, turnId });
+  if (placed?.dropped.length) {
+    await rules.dropped(placed.dropped);
+  }
+  if (placed?.ended.length) {
+    await publishEndedTurns(
+      { executor, queue, queueSecret, tracer, reportTurnEnded },
+      conversationId,
+    );
   }
   if (placed?.wakeAtMs !== undefined && placed.wakeDelayMs !== undefined) {
     // Each placement decides held inputs again, so a later wake for the same
     // time sends nothing new.
-    await publishWake({ queue }, conversationId, {
+    await publishWake({ queue, queueSecret, tracer }, conversationId, {
       delayMs: Math.max(0, placed.wakeDelayMs),
       idempotencyKey: `hold:${conversationId}:${placed.wakeAtMs}`,
     });
@@ -126,12 +174,15 @@ export async function placeInputs(
 }
 
 // Writes a plan under the Conversation lock. Returns the queued Turns that a
-// supersede ended.
+// supersede ended, and the inputs it dropped.
 async function applyPlacement(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
   plan: PlacementPlan,
-): Promise<string[]> {
+): Promise<{
+  ended: string[];
+  dropped: Pick<TurnInput, "payload" | "source">[];
+}> {
   const db = executor.db();
   const update = (
     ids: string[],
@@ -143,11 +194,17 @@ async function applyPlacement(
           .set(set)
           .where(inArray(juniorTurnInbox.id, ids))
       : undefined;
-  await update(plan.drop, { droppedAt: sql`now()` });
-  await update(plan.hold, {
-    heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
-  });
-  await update(plan.unhold, { heldAt: null });
+  const dropped =
+    plan.drop.length > 0
+      ? await db
+          .update(juniorTurnInbox)
+          .set({ droppedAt: sql`now()` })
+          .where(inArray(juniorTurnInbox.id, plan.drop))
+          .returning({
+            payload: juniorTurnInbox.payload,
+            source: juniorTurnInbox.source,
+          })
+      : [];
   if (plan.resume) {
     await resumeTurns({ executor }, inArray(juniorTurns.id, plan.resume));
   }
@@ -176,16 +233,7 @@ async function applyPlacement(
       turnId: turnOf("create" in step ? step.create : step.join),
     });
   }
-  if (plan.carry) {
-    // The database keeps one group key per Turn, so a carried input takes
-    // the Turn's. Its hold time marks it as context of the Turn.
-    await update(plan.carry.inputIds, {
-      turnId: turnOf(plan.carry.turn),
-      groupKey: plan.carry.groupKey,
-      heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
-    });
-  }
-  return ended;
+  return { ended, dropped };
 }
 
 // Takes inputs of an ended Turn off it, so they wait again and the next
@@ -231,18 +279,58 @@ async function dropInputs(
 }
 
 /**
- * Ends a running Turn as failed and, in the same commit, returns its inputs
- * that arrived after its last claim to wait; it drops the rest. A crash
- * after the commit loses no input: the sweep finds the waiting input.
- * `discarded` is the usage of a failed model reply that the Turn drops.
+ * Drops a Conversation's waiting inputs that `where` matches, under its
+ * lock, so no placement takes them. An input that a Turn took stays.
+ */
+export async function dropWaitingInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<void> {
+  await executor.transaction(() =>
+    withConversationEventLock(executor, conversationId, async () => {
+      await executor
+        .db()
+        .update(juniorTurnInbox)
+        .set({ droppedAt: sql`now()` })
+        .where(
+          and(
+            eq(juniorTurnInbox.conversationId, conversationId),
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+            where,
+          ),
+        );
+    }),
+  );
+}
+
+/**
+ * Ends a running Turn as failed and, in one commit, appends `prompt` to
+ * history and returns inputs that came after its last claim to wait; it
+ * drops the rest. A crash after the commit loses no input: the sweep finds
+ * the waiting input. `discarded` is the usage of a dropped model reply.
  * False when the lease is lost, and then nothing changes.
  */
 export async function endFailedTurn(
-  { executor }: Pick<EngineContext, "executor">,
-  lease: TurnLease & { conversationId: string },
+  {
+    executor,
+    recordTurnEnd,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
+  lease: TurnLease & { conversationId: string; stepSeq: number },
   endReason: string,
   failure: TurnFailure,
-  discarded?: AgentTurnUsage,
+  {
+    discarded,
+    prompt,
+  }: {
+    discarded?: AgentTurnUsage;
+    /**
+     * Non-empty only when the Turn fails after prompt assembly, such as on
+     * the context-limit `TurnFailedError`. Saved entries are not added again.
+     */
+    prompt: PromptMessage[];
+  },
 ): Promise<boolean> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
@@ -251,10 +339,19 @@ export async function endFailedTurn(
       ) {
         return false;
       }
+      if (prompt.length > 0) {
+        await appendAgentHistory(
+          executor,
+          lease.conversationId,
+          lease.turnId,
+          promptHistoryEntries(lease, prompt),
+        );
+      }
       const leftovers = (
         await findUnreadInputs({ executor }, lease.turnId)
       ).filter((input) => input.attemptedAt === null);
       await returnInputs({ executor }, leftovers);
+      await recordTurnEnd({ executor }, lease);
       return true;
     }),
   );
@@ -276,21 +373,31 @@ export type StoppedTurns = {
 /**
  * Stops a Conversation's work by sent time, in one commit under the lock.
  * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
- * accepts wait; unclaimed carried inputs and waiting ones that `keepWaiting`
- * accepts stay, in neither list; the rest drop. Then it wakes.
+ * accepts wait; waiting ones that `keepWaiting` accepts stay, in neither
+ * list; the rest drop. Then it wakes.
  */
 export async function stopTurns(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+    tracer,
+    reportTurnEnded,
+    log,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
+  >,
   conversationId: string,
   {
     sentAtOrBeforeMs,
-    canMove = () => true,
-    keepWaiting = () => false,
+    canMove,
+    keepWaiting,
   }: {
     sentAtOrBeforeMs?: number | undefined;
-    canMove?: ((input: SourcedUnreadInput) => boolean) | undefined;
-    keepWaiting?: ((input: SourcedUnreadInput) => boolean) | undefined;
-  } = {},
+    canMove: (input: SourcedUnreadInput) => boolean;
+    keepWaiting: (input: SourcedUnreadInput) => boolean;
+  },
 ): Promise<StoppedTurns> {
   const afterCutoff = (input: SourcedUnreadInput) =>
     sentAtOrBeforeMs !== undefined &&
@@ -308,16 +415,11 @@ export async function stopTurns(
         // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
         unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
       }
-      // No transcript shows a carried input that no attempt claimed, so it
-      // keeps `held_at` and waits for the next Turn, as held input does.
-      const carried = unread.filter(
-        (input) => input.heldAt !== null && input.attemptedAt === null,
-      );
       const kept = waiting.filter(
         (input) => !afterCutoff(input) && keepWaiting(input),
       );
       const stays = (input: SourcedUnreadInput) =>
-        carried.includes(input) || kept.includes(input) || afterCutoff(input);
+        kept.includes(input) || afterCutoff(input);
       await returnInputs({ executor }, unread.filter(stays));
       await dropInputs(
         { executor },
@@ -327,22 +429,23 @@ export async function stopTurns(
       return {
         turnIds,
         dropped: all.filter((input) => !stays(input)),
-        returned: all.filter(
-          (input) => afterCutoff(input) && !carried.includes(input),
-        ),
+        returned: all.filter(afterCutoff),
         keptAny: kept.length > 0,
       };
     }),
   );
   for (const turnId of stopped.turnIds) {
     // The stop is committed, so a failed send does not fail it, and the
-    // caller still gets the input it dropped. The sweep (`sweep.ts`) finds
-    // a returned input whose wake was lost.
+    // caller still gets the input it dropped. The next wake or the sweep
+    // (`sweep.ts`) sends what this could not.
     try {
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
-      await reconcileTurn({ executor, queue }, turnId);
+      await reconcileTurn(
+        { executor, queue, queueSecret, tracer, reportTurnEnded },
+        turnId,
+      );
     } catch (error) {
-      logException(error, "turn.stop.reconcile.failed", {
+      log.exception(error, "turn.stop.reconcile.failed", {
         "app.turn.id": turnId,
         "gen_ai.conversation.id": conversationId,
       });
@@ -353,9 +456,9 @@ export async function stopTurns(
   const { keptAny, ...result } = stopped;
   if (result.turnIds.length === 0 && (keptAny || result.returned.length > 0)) {
     try {
-      await publishWake({ queue }, conversationId);
+      await publishWake({ queue, queueSecret, tracer }, conversationId);
     } catch (error) {
-      logException(error, "turn.stop.wake.failed", {
+      log.exception(error, "turn.stop.wake.failed", {
         "gen_ai.conversation.id": conversationId,
       });
     }
@@ -364,52 +467,33 @@ export async function stopTurns(
 }
 
 /**
- * Sends the Turn-ended message again for each Turn of the Conversation that
- * ended at or after `since`. The consumer of that message handles a Turn
- * once, however often the message comes.
- */
-export async function resendTurnsEnded(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
-  conversationId: string,
-  since: Date,
-): Promise<void> {
-  for (const turnId of await findTurnsEndedSince(
-    { executor },
-    conversationId,
-    since,
-  )) {
-    // oxlint-disable-next-line no-await-in-loop -- One wake ends few Turns.
-    await publishTurnEnded({ queue }, { conversationId, turnId });
-  }
-}
-
-/**
  * Brings the queue in line with this Turn's stored state, so it is safe to
- * repeat: it says the Turn ended if it has, then wakes the Conversation
- * unless a Turn runs. `wake: false` leaves the wake out, for the wake's own
- * loop. Call it after its commit, outside a transaction.
+ * repeat: it wakes the Conversation unless a Turn runs, then, if the Turn
+ * ended, sends the unsent Turn-ended messages, so a failed send leaves a
+ * wake. `wake: false` leaves the wake out, for the wake's own loop. Call it
+ * after its commit, outside a transaction.
  */
 export async function reconcileTurn(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+  >,
   turnId: string,
   { wake = true }: { wake?: boolean } = {},
 ): Promise<void> {
+  const { executor, queue, queueSecret, tracer } = ctx;
   const turn = await findTurn({ executor }, turnId);
   if (!turn) {
     return;
   }
+  if (wake) {
+    const openTurn = await findOpenTurn({ executor }, turn.conversationId);
+    // A running Turn's worker places the waiting inputs at its next pass.
+    if (openTurn?.state !== "running") {
+      await publishWake({ queue, queueSecret, tracer }, turn.conversationId);
+    }
+  }
   if (turn.endedAt) {
-    await publishTurnEnded(
-      { queue },
-      { conversationId: turn.conversationId, turnId },
-    );
-  }
-  if (!wake) {
-    return;
-  }
-  const openTurn = await findOpenTurn({ executor }, turn.conversationId);
-  // A running Turn's worker places the waiting inputs at its next pass.
-  if (openTurn?.state !== "running") {
-    await publishWake({ queue }, turn.conversationId);
+    await publishEndedTurns(ctx, turn.conversationId);
   }
 }

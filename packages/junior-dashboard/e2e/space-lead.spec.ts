@@ -64,7 +64,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await expect(
     details
       .getByRole("region", { name: "Participants" })
-      .getByRole("img", { name: /^Avery Chen/ }),
+      .getByRole("button", { name: /^Participants, .*Avery Chen/ }),
   ).toBeVisible();
   await details
     .getByRole("region", { exact: true, name: "Agents" })
@@ -153,7 +153,8 @@ test("the Lead's own link shows the Conversation header", async ({
   ).toBeVisible();
   // A Space is always in the pane, so its menu has no Pin or Unpin.
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await expect(conversationMenuRow(page, "Rename")).toBeVisible();
+  await expect(conversationMenuRow(page, "Edit Space")).toBeVisible();
+  await expect(conversationMenuRow(page, "Rename")).toHaveCount(0);
   await expect(conversationMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
 });
 
@@ -228,7 +229,7 @@ test.describe("on a touch screen", () => {
     await expect(
       sheet
         .getByRole("region", { name: "Participants" })
-        .getByRole("img", { name: /^Avery/ }),
+        .getByRole("button", { name: /^Participants, .*Avery/ }),
     ).toBeVisible();
     await sheet
       .getByRole("region", { exact: true, name: "Agents" })

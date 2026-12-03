@@ -16,10 +16,14 @@ import { test as baseTest } from "vitest";
 // Register the `toSatisfyJudge()` matcher for call results.
 import "vitest-evals";
 import type { JuniorAppOptions } from "@/app";
+import type { AppContext } from "@/app/context";
+import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { runEvalWork } from "../eval-work";
 import { createFixtureAgent, type FixtureAgent } from "./agent";
+import { evalTurnEngine } from "./engine";
 import type { RunAgent } from "./call";
 
+export type { AppContext } from "@/app/context";
 export type { CallOptions, Conversation, RunAgent, TurnProgress } from "./call";
 export type { Reply, ToolCall, Turn, TurnStatus } from "./results";
 
@@ -44,6 +48,11 @@ interface TestAgent {
 }
 
 interface AgentFixtures {
+  /**
+   * The test's app, for fixtures that read or seed the database and state
+   * before or after the agent runs. The agent runs on its own app.
+   */
+  app: AppContext;
   /** Create the test's agent with `createApp()` options. */
   agent: (options?: JuniorAppOptions) => Promise<TestAgent>;
   /** Path of the module with the suite's default `createApp()` options. */
@@ -55,6 +64,10 @@ interface AgentFixtures {
 /** Vitest `test` with the agent fixtures. */
 export const test = baseTest.extend<AgentFixtures>({
   agentOptionsModule: [undefined, { injected: true }],
+  // oxlint-disable-next-line no-empty-pattern -- Vitest reads the fixtures that a fixture uses from this pattern.
+  app: async ({}, use) => {
+    await use(createTestAppContext());
+  },
   agent: async ({ agentOptionsModule, task }, use) => {
     let created: FixtureAgent | undefined;
     await use(async (options = {}) => {
@@ -65,7 +78,11 @@ export const test = baseTest.extend<AgentFixtures>({
         ? ((await import(agentOptionsModule)) as { default: JuniorAppOptions })
             .default
         : {};
-      created = await createFixtureAgent({ ...defaults, ...options }, { task });
+      created = await createFixtureAgent(
+        { ...defaults, ...options },
+        { task },
+        evalTurnEngine(),
+      );
       const agent = created;
       return {
         run: (input, callOptions) =>

@@ -3,6 +3,8 @@
  *
  * Durable writes go through `saveTurnCheckpoint` only.
  */
+import type { TurnWatch } from "@/chat/events/watch-creator";
+import type { AppContext } from "@/app/context-types";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
@@ -23,8 +25,12 @@ import {
   AuthPausePersistenceError,
   type AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
-import { hasAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
-import { extractGenAiUsageSummary, logWarn } from "@/chat/logging";
+import {
+  hasAgentTurnUsage,
+  type AgentTurnUsage,
+  extractGenAiUsageSummary,
+} from "@/chat/usage";
+import { logWarn } from "@/chat/logging";
 import {
   isAssistantMessage,
   isContinuablePiBoundary,
@@ -44,6 +50,8 @@ import { isTurnMessage } from "@/chat/task-execution/turn-membership";
 interface ResumeStateArgs {
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject;
+  /** The Watch that started the Turn, so a resume keeps it. */
+  watch?: TurnWatch;
   destination: Destination;
   dispatchId?: string;
   durability: AgentDurability;
@@ -99,7 +107,10 @@ function boundaryKey(messages: PiMessage[]): string {
 }
 
 /** Create resume state for one slice. */
-export function createResumeState(args: ResumeStateArgs) {
+export function createResumeState(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: ResumeStateArgs,
+) {
   let beforeMessageCount = 0;
   let inputCommitted = false;
   let latestSafeBoundaryMessages: PiMessage[] = [];
@@ -144,6 +155,7 @@ export function createResumeState(args: ResumeStateArgs) {
     turnId: args.turnId,
     channelName: args.channelName,
     credentialSubject: args.credentialSubject,
+    watch: args.watch,
     cumulativeToolCallCount,
     ...(turnLimitWrappedUp ? { turnLimitWrappedUp } : undefined),
     ...(holdsPrompt(messages) ? { promptSaved: true } : undefined),
@@ -266,7 +278,7 @@ export function createResumeState(args: ResumeStateArgs) {
       messages: PiMessage[],
       trailingMessageProvenance?: ConversationMessageProvenance[],
     ): Promise<boolean> {
-      const saved = await saveTurnCheckpoint({
+      const saved = await saveTurnCheckpoint(app, {
         mode: "running",
         ...writeBase(messages),
         sliceId: currentSliceId,
@@ -331,7 +343,7 @@ export function createResumeState(args: ResumeStateArgs) {
           : undefined);
       try {
         await args.recordActiveMcpProviders();
-        const record = await saveTurnCheckpoint({
+        const record = await saveTurnCheckpoint(app, {
           mode: "paused",
           reason: "auth",
           ...writeBase(resumeMessages),
@@ -414,7 +426,7 @@ export function createResumeState(args: ResumeStateArgs) {
           "app.ai.resume_slice_id": currentSliceId,
           "app.ai.resume_reason": reason,
         });
-        await saveTurnCheckpoint({
+        await saveTurnCheckpoint(app, {
           mode: "failed",
           ...writeBase(parkMessages),
           sliceId: currentSliceId,
@@ -432,7 +444,7 @@ export function createResumeState(args: ResumeStateArgs) {
         ending.currentUsage ??
         extractSliceUsage(parkMessages, beforeMessageCount);
       await args.recordActiveMcpProviders();
-      const record = await saveTurnCheckpoint({
+      const record = await saveTurnCheckpoint(app, {
         mode: "paused",
         reason,
         ...writeBase(parkMessages),

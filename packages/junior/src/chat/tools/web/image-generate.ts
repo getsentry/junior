@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { renderTag } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
@@ -11,8 +12,8 @@ import {
   generateImages,
   type ConversationModelCost,
 } from "@/chat/core-model";
-import { JUNIOR_PERSONALITY } from "@/chat/prompt";
 import { logInfo, logWarn } from "@/chat/logging";
+import { readDeploymentPersonality } from "@/chat/system-prompt";
 import { generatedFileRefSchema } from "@/chat/sandbox/file-uploads";
 import { readSandboxImage } from "@/chat/sandbox/image-files";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -54,23 +55,34 @@ const imageGenerateOutputSchema = juniorToolOutputSchema
   })
   .strict();
 
-const ENRICHMENT_SYSTEM_PROMPT = `You are an image prompt enrichment agent. Your job is to rewrite image generation requests to reflect a specific visual identity and mood.
+function enrichmentSystemPrompt(personality: string): string {
+  return `You are an image prompt enrichment agent. Your job is to rewrite image generation requests to reflect a specific visual identity and mood.
 
-${renderTag("personality", {}, [JUNIOR_PERSONALITY])}
+${renderTag("personality", {}, [personality])}
 
 Rewrite the user's image request into a detailed image generation prompt that encodes this personality's visual aesthetic. Output ONLY the rewritten prompt text — no explanation, no wrapper.`;
+}
 
 async function enrichImagePrompt(
+  app: Pick<
+    AppContext,
+    | "builtSystemPrompts"
+    | "gatewayProviderCopies"
+    | "paths"
+    | "state"
+    | "stores"
+  >,
   rawPrompt: string,
   cost: ConversationModelCost,
   modelId: string,
 ): Promise<string> {
+  const system = enrichmentSystemPrompt(readDeploymentPersonality(app));
   try {
-    const { text } = await completeText({
+    const { text } = await completeText(app, {
       operation: "image_prompt_enrichment",
       cost,
       modelId,
-      system: ENRICHMENT_SYSTEM_PROMPT,
+      system,
       messages: [{ role: "user", content: rawPrompt, timestamp: Date.now() }],
       maxTokens: 1024,
     });
@@ -177,6 +189,14 @@ function extensionForMediaType(mediaType: string): string {
  * @runBuilt imageGenerate
  */
 export function createImageGenerateTool(
+  app: Pick<
+    AppContext,
+    | "builtSystemPrompts"
+    | "gatewayProviderCopies"
+    | "paths"
+    | "state"
+    | "stores"
+  >,
   hooks: Required<Pick<ToolHooks, "writeGeneratedFiles">>,
   options: {
     /** The model that rewrites the prompt before generation. */
@@ -245,11 +265,12 @@ export function createImageGenerateTool(
         inputImages.length > 0
           ? prompt
           : await enrichImagePrompt(
+              app,
               prompt,
               options.modelCost,
               options.enrichmentModelId,
             );
-      const { images: generatedImages } = await generateImages({
+      const { images: generatedImages } = await generateImages(app, {
         operation: "image_generation",
         cost: options.modelCost,
         modelId: model,

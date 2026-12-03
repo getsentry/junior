@@ -1,82 +1,200 @@
 // The host code that core runs around the tool calls of a core Turn step.
+import type { AppContext } from "@/app/context-types";
+import { recordToolExecutionStarted } from "@/chat/conversations/projection";
+import { logException } from "@/chat/logging";
+import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
+import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import {
+  isPiMissingToolResult,
+  missingToolText,
+  type ToolCallRoutes,
+} from "@/chat/tool-support/missing-tool-result";
 import type { EngineContext } from "@/core/engine-context";
-import type { ToolExecutionHooks, ToolResult } from "@/core/tool";
-import { checkTurnLimits, type TurnLimits } from "./limits";
+import type { ToolCall } from "@earendil-works/pi-ai";
+import type {
+  BeforeCallResult,
+  ToolExecutionHooks,
+  ToolResult,
+} from "@/core/tool";
+import { isAnswerToolName } from "@/chat/turn-answer";
+import {
+  checkTurnLimits,
+  failedAnswerPastLimit,
+  type TurnLimits,
+} from "./limits";
+
+/** The tool and input that a call runs, such as an `executeTool` target. */
+export type PreparedCall = {
+  toolName: string;
+  tool: AnyToolDefinition;
+  input: Record<string, unknown>;
+};
 
 /**
  * Builds the tool hooks of one step. A batch past the Turn's limits does not
- * run. `review` decides each call that needs review, and a rejected call does
- * not run. Its rejection goes into the call's saved result, so the next
- * step's review restores it.
+ * run. Before each call, `prepareCall` gives its tool and input, or fails it,
+ * and `review` decides them. A rejected call does not run; its result keeps
+ * the rejection for the next step's review, and its span gets the decision.
+ * As on main, an answer tool's own result ends the Turn.
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
   limits: TurnLimits;
   turnId: string;
+  /** The Turn must end with an answer tool, as main's gated Turns do. */
+  gated: boolean;
   review: ToolActionReview;
   /** Main's definition of each of the step's tools, by name. */
   tools: Map<string, AnyToolDefinition>;
+  prepareCall(call: ToolCall, tool: AnyToolDefinition): Promise<PreparedCall>;
+  /** Where each tool can be called, to explain a call to an unknown name. */
+  routes: ToolCallRoutes;
   /** Where a cut result's full text goes. */
   workspace: Pick<SandboxWorkspace, "writeFiles">;
+  /** Records that a call starts, as main does before it prepares one. */
+  recordStart(call: ToolCall): Promise<void>;
 }): ToolExecutionHooks {
+  let answerCallsPastLimit = new Set<string>();
+  let batchResults = new Map<string, ToolResult>();
   return {
-    async beforeBatch(calls, signal) {
-      const limited = await checkTurnLimits(
+    async beforeBatch(calls) {
+      // As on main, an exclusive tool, such as `reply`, runs only alone. A
+      // message that mixes one with other calls runs none of them, with
+      // main's reason.
+      const exclusive = exclusiveToolName(calls);
+      if (exclusive && calls.length > 1) {
+        const reason = errorResult(
+          `${exclusive} must be the only tool call in its assistant message; reissue it alone`,
+        );
+        batchResults = new Map(calls.map((call) => [call.id, reason]));
+        return batchResults;
+      }
+      const checked = await checkTurnLimits(
         options.ctx,
-        options.turnId,
+        { turnId: options.turnId, gated: options.gated },
         calls,
         options.limits,
       );
-      if (limited) {
-        return limited;
-      }
-      // Each call alone, as main reviews a direct call. One batch of more than
-      // MAX_TOOL_ACTION_BATCH would also reject the calls that need no review.
-      const reviews = await Promise.all(
-        // oxlint-disable-next-line junior/bounded-fan-out -- One review per call of one model message.
-        calls.map(async (call) => {
-          const tool = options.tools.get(call.name);
-          if (!tool) {
-            throw new Error(`Tool ${call.name} has no definition`);
-          }
-          const action = {
-            toolCallId: call.id,
-            toolName: call.name,
-            tool,
-            input: call.arguments,
-          };
-          const results = await reviewToolActions(
-            [action],
-            options.review,
-            signal,
-          );
-          return [call.id, results.get(call.id)] as const;
-        }),
-      );
-      return new Map(
-        reviews.flatMap(([callId, review]): [string, ToolResult][] =>
-          review && !review.allowed
-            ? [
-                [
-                  callId,
-                  {
-                    content: [{ type: "text", text: review.error.message }],
-                    isError: true,
-                  },
-                ],
-              ]
-            : [],
-        ),
-      );
+      answerCallsPastLimit = checked.answerCallsPastLimit;
+      batchResults = checked.results;
+      return batchResults;
     },
-    afterCall: (call, result) =>
-      capToolResult(options.review.projectToolResult(call.id, result), {
+    async beforeCall(call, signal) {
+      await options.recordStart(call);
+      const tool = options.tools.get(call.name);
+      if (!tool) {
+        throw new Error(`Tool ${call.name} has no definition`);
+      }
+      let prepared: PreparedCall;
+      try {
+        prepared = await options.prepareCall(call, tool);
+      } catch (error) {
+        return { result: errorResult(error) };
+      }
+      const review = (
+        await reviewToolActions(
+          [{ toolCallId: call.id, ...prepared }],
+          options.review,
+          signal,
+        )
+      ).get(call.id);
+      if (!review) {
+        return undefined;
+      }
+      const before: BeforeCallResult = {};
+      if (!review.allowed) {
+        before.result = errorResult(review.error);
+      }
+      const spanAttributes = guardianSpanAttributes(review);
+      if (spanAttributes) {
+        before.spanAttributes = spanAttributes;
+      }
+      return before;
+    },
+    async afterCall(call, result) {
+      // Main writes each call's start before its checks run, so a call that
+      // `beforeBatch` replaced starts too, in message order. A call after a
+      // wait gets core's result instead and no start, as on main.
+      if (batchResults.get(call.id) === result) {
+        await options.recordStart(call);
+      }
+      const explained = explainMissingTool(call, result, options.routes);
+      const projected = options.review.projectToolResult(call.id, explained);
+      const capped = await capToolResult(projected, {
         toolCallId: call.id,
         workspace: options.workspace,
-      }),
+      });
+      if (!isAnswerToolName(call.name)) {
+        return { result: capped };
+      }
+      // Main's rule: the answer tool's own result, with no review override.
+      if (!result.isError && projected === result) {
+        return { result: { ...capped, endsTurn: true } };
+      }
+      return {
+        result:
+          result.isError && answerCallsPastLimit.has(call.id)
+            ? await failedAnswerPastLimit(options.ctx, options.turnId, capped)
+            : capped,
+      };
+    },
+  };
+}
+
+/**
+ * Writes main's start event of a core Turn's call, once per Turn and call, so
+ * a retried step does not write it again. As on main, a failed write only
+ * logs, and the call runs.
+ */
+export async function recordToolStart(
+  app: Pick<AppContext, "stores">,
+  turn: { conversationId: string; turnId: string },
+  call: Pick<ToolCall, "id" | "name">,
+): Promise<void> {
+  try {
+    await recordToolExecutionStarted(app, {
+      conversationId: turn.conversationId,
+      idempotencyKey: `tool_execution_started:${turn.turnId}:${call.id}`,
+      toolCallId: call.id,
+      toolName: call.name,
+    });
+  } catch (error) {
+    logException(error, "agent.turn.session_log_append.failed", {
+      "gen_ai.tool.name": call.name,
+    });
+  }
+}
+
+// As on main, a call to a name outside the tool list says what to call.
+function explainMissingTool(
+  call: ToolCall,
+  result: ToolResult,
+  routes: ToolCallRoutes,
+): ToolResult {
+  const missing =
+    !routes.modelToolNames.has(call.name) &&
+    isPiMissingToolResult({
+      content: result.content,
+      isError: result.isError === true,
+      toolName: call.name,
+    });
+  return missing
+    ? errorResult(new Error(missingToolText(call.name, routes)))
+    : result;
+}
+
+function errorResult(error: unknown): ToolResult {
+  return {
+    content: [
+      {
+        type: "text",
+        text: error instanceof Error ? error.message : String(error),
+      },
+    ],
+    isError: true,
   };
 }

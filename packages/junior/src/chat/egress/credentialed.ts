@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   credentialAccount,
   credentialAuditAttributes,
@@ -6,7 +7,7 @@ import { isGitReceivePack, readGitPush } from "@/chat/egress/git-push";
 import { isGraphqlPost, readGraphqlRequest } from "@/chat/egress/graphql";
 import { logAudit, logException, logWarn } from "@/chat/logging";
 import { onPluginEgressResponse } from "@/chat/plugins/credential-hooks";
-import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
+import { requestHeaders, responseHeaders } from "@/chat/egress/headers";
 import {
   hasSandboxEgressLeaseTransformForHost,
   isWorkloadIdentityProvider,
@@ -26,10 +27,7 @@ import {
   type SandboxEgressCredentialContext,
   type SandboxEgressCredentialLease,
 } from "@/chat/sandbox/egress/session";
-import {
-  shouldPropagateSandboxEgressTrace,
-  type SandboxEgressTracePropagationConfig,
-} from "@/chat/sandbox/egress/tracing";
+import { type SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import {
   EgressAuthRequired,
   EgressPolicyDenied,
@@ -51,33 +49,6 @@ import {
 // persistence and auth/permission signal storage stay in their caller-specific
 // adapters until a second host/plugin caller needs a different storage surface.
 
-const HOP_BY_HOP_HEADERS = new Set([
-  "connection",
-  "host",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
-]);
-const PROXY_ONLY_HEADERS = new Set([
-  "vercel-sandbox-oidc-token",
-  "vercel-forwarded-host",
-  "vercel-forwarded-scheme",
-  "vercel-forwarded-port",
-  "vercel-forwarded-path",
-]);
-const TRACE_PROPAGATION_HEADERS = new Set([
-  "baggage",
-  "sentry-trace",
-  "traceparent",
-]);
-const DECODED_RESPONSE_HEADERS = new Set([
-  "content-encoding",
-  "content-length",
-]);
 const UPSTREAM_TOKEN_REJECTION_STATUS = 401;
 const UPSTREAM_PERMISSION_REJECTION_STATUS = 403;
 const GRANT_SELECTION_BODY_TEXT_LIMIT_BYTES = 64 * 1024;
@@ -355,70 +326,6 @@ function grantSelectionBodyText(
   return new TextDecoder().decode(body);
 }
 
-/**
- * Build the upstream request headers.
- *
- * Sandbox/proxy-only headers are stripped so they cannot leak to providers, and
- * trace headers are preserved only for hosts opted into trace propagation.
- * Credential lease transforms win last because they are the host-issued
- * authority for provider auth headers.
- */
-function requestHeaders(
-  request: Request,
-  headerTransforms: SandboxEgressCredentialLease["headerTransforms"],
-  upstreamHost: string,
-  tracePropagation: SandboxEgressTracePropagationConfig,
-): Headers {
-  const headers = new Headers();
-  const mayPropagateTrace = shouldPropagateSandboxEgressTrace(
-    upstreamHost,
-    tracePropagation,
-  );
-  for (const [key, value] of request.headers) {
-    const normalized = key.toLowerCase();
-    if (
-      HOP_BY_HOP_HEADERS.has(normalized) ||
-      PROXY_ONLY_HEADERS.has(normalized)
-    ) {
-      continue;
-    }
-    if (TRACE_PROPAGATION_HEADERS.has(normalized) && !mayPropagateTrace) {
-      continue;
-    }
-    headers.append(key, value);
-  }
-
-  for (const transform of headerTransforms) {
-    if (!matchesSandboxEgressDomain(upstreamHost, transform.domain)) {
-      continue;
-    }
-    for (const [key, value] of Object.entries(transform.headers)) {
-      if (
-        TRACE_PROPAGATION_HEADERS.has(key.toLowerCase()) &&
-        !mayPropagateTrace
-      ) {
-        continue;
-      }
-      headers.set(key, value);
-    }
-  }
-  return headers;
-}
-
-function responseHeaders(upstream: Response): Headers {
-  const headers = new Headers();
-  for (const [key, value] of upstream.headers) {
-    const normalized = key.toLowerCase();
-    if (
-      !HOP_BY_HOP_HEADERS.has(normalized) &&
-      !DECODED_RESPONSE_HEADERS.has(normalized)
-    ) {
-      headers.append(key, value);
-    }
-  }
-  return headers;
-}
-
 function leaseLogAttributes(input: {
   egressId: string;
   lease: SandboxEgressCredentialLease;
@@ -443,15 +350,18 @@ function leaseLogAttributes(input: {
   };
 }
 
-async function recordSandboxPermissionDenied(input: {
-  credentialContext: SandboxEgressCredentialContext;
-  lease: SandboxEgressCredentialLease;
-  message: string;
-  provider: string;
-  upstream: Response;
-  upstreamUrl: URL;
-}): Promise<void> {
-  await setSandboxEgressPermissionDeniedSignal(input.credentialContext, {
+async function recordSandboxPermissionDenied(
+  app: Pick<AppContext, "state">,
+  input: {
+    credentialContext: SandboxEgressCredentialContext;
+    lease: SandboxEgressCredentialLease;
+    message: string;
+    provider: string;
+    upstream: Response;
+    upstreamUrl: URL;
+  },
+): Promise<void> {
+  await setSandboxEgressPermissionDeniedSignal(app, input.credentialContext, {
     provider: input.provider,
     grant: input.lease.grant,
     ...(input.lease.account ? { account: input.lease.account } : undefined),
@@ -463,14 +373,17 @@ async function recordSandboxPermissionDenied(input: {
   });
 }
 
-async function recordSandboxPolicyDenied(input: {
-  credentialContext: SandboxEgressCredentialContext;
-  message: string;
-  provider: string;
-  request: Request;
-  upstreamUrl: URL;
-}): Promise<void> {
-  await setSandboxEgressPermissionDeniedSignal(input.credentialContext, {
+async function recordSandboxPolicyDenied(
+  app: Pick<AppContext, "state">,
+  input: {
+    credentialContext: SandboxEgressCredentialContext;
+    message: string;
+    provider: string;
+    request: Request;
+    upstreamUrl: URL;
+  },
+): Promise<void> {
+  await setSandboxEgressPermissionDeniedSignal(app, input.credentialContext, {
     message: input.message,
     method: input.request.method.toUpperCase(),
     provider: input.provider,
@@ -552,22 +465,25 @@ async function forwardWithoutCredential(input: {
  * lease, and applies its header transforms. A provider auth failure becomes a
  * 401 response and `authRequired`, not raw upstream details for the agent.
  */
-export async function executeCredentialedEgressRequest(input: {
-  activeEgressId: string;
-  credentialContext: SandboxEgressCredentialContext;
-  deps: CredentialedEgressDeps;
-  operation?: string;
-  provider: string;
-  request: Request;
-  upstreamUrl: URL;
-  /** Use only the credential subject's own stored OAuth token. */
-  userOAuthOnly?: boolean;
-  /**
-   * Forward the request without a credential, because it carries its own
-   * or asks for none. The plugin's egress policy still applies.
-   */
-  withoutCredential?: Exclude<SandboxCredentialRequest, "placeholder">;
-}): Promise<CredentialedEgressResult> {
+export async function executeCredentialedEgressRequest(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  input: {
+    activeEgressId: string;
+    credentialContext: SandboxEgressCredentialContext;
+    deps: CredentialedEgressDeps;
+    operation?: string;
+    provider: string;
+    request: Request;
+    upstreamUrl: URL;
+    /** Use only the credential subject's own stored OAuth token. */
+    userOAuthOnly?: boolean;
+    /**
+     * Forward the request without a credential, because it carries its own
+     * or asks for none. The plugin's egress policy still applies.
+     */
+    withoutCredential?: Exclude<SandboxCredentialRequest, "placeholder">;
+  },
+): Promise<CredentialedEgressResult> {
   const {
     activeEgressId,
     credentialContext,
@@ -604,7 +520,7 @@ export async function executeCredentialedEgressRequest(input: {
   }
   let grantSelection: SandboxEgressGrantSelection;
   try {
-    grantSelection = await selectSandboxEgressGrant({
+    grantSelection = await selectSandboxEgressGrant(app, {
       ...(isGitHubPullRequestReviewPost({
         provider,
         requestMethod: request.method,
@@ -645,7 +561,7 @@ export async function executeCredentialedEgressRequest(input: {
         ...egressDecisionAttributes("denied", error.message),
       });
       // Sandbox commands read this signal. Host plugin tools read the 403.
-      await recordSandboxPolicyDenied({
+      await recordSandboxPolicyDenied(app, {
         credentialContext,
         message: error.message,
         provider,
@@ -675,6 +591,7 @@ export async function executeCredentialedEgressRequest(input: {
   > {
     try {
       return await sandboxEgressCredentialLease(
+        app,
         provider,
         grantSelection,
         credentialContext,
@@ -791,7 +708,7 @@ export async function executeCredentialedEgressRequest(input: {
     });
     let pluginPermissionDenied: { message: string } | undefined;
     try {
-      const effects = await onPluginEgressResponse({
+      const effects = await onPluginEgressResponse(app, {
         ...(credentialContext.conversationId
           ? { conversationId: credentialContext.conversationId }
           : undefined),
@@ -813,6 +730,7 @@ export async function executeCredentialedEgressRequest(input: {
         throw error;
       }
       await clearSandboxEgressCredentialLease(
+        app,
         provider,
         lease.grant,
         credentialContext,
@@ -849,7 +767,7 @@ export async function executeCredentialedEgressRequest(input: {
     // app, so a new token cannot fix an HTTP 403. Apps and Google APIs also
     // use 403 for resource access and quota errors, so egress forwards the
     // 403 body and keeps the shared lease.
-    const workloadIdentity = isWorkloadIdentityProvider(provider);
+    const workloadIdentity = isWorkloadIdentityProvider(app, provider);
     if (
       upstream.status === UPSTREAM_TOKEN_REJECTION_STATUS &&
       workloadIdentity
@@ -861,6 +779,7 @@ export async function executeCredentialedEgressRequest(input: {
         ...attributes(lease, upstream.status),
       });
       await clearSandboxEgressCredentialLease(
+        app,
         provider,
         lease.grant,
         credentialContext,
@@ -883,6 +802,7 @@ export async function executeCredentialedEgressRequest(input: {
           upstream.headers.get("www-authenticate") ?? undefined,
       });
       await clearSandboxEgressCredentialLease(
+        app,
         provider,
         lease.grant,
         credentialContext,
@@ -911,6 +831,7 @@ export async function executeCredentialedEgressRequest(input: {
         ...attributes(lease, upstream.status),
       });
       await clearSandboxEgressCredentialLease(
+        app,
         provider,
         lease.grant,
         credentialContext,
@@ -933,12 +854,13 @@ export async function executeCredentialedEgressRequest(input: {
       });
       if (!workloadIdentity) {
         await clearSandboxEgressCredentialLease(
+          app,
           provider,
           lease.grant,
           credentialContext,
         );
       }
-      await recordSandboxPermissionDenied({
+      await recordSandboxPermissionDenied(app, {
         credentialContext,
         provider,
         lease,
@@ -963,7 +885,7 @@ export async function executeCredentialedEgressRequest(input: {
     }
 
     if (pluginPermissionDenied) {
-      await recordSandboxPermissionDenied({
+      await recordSandboxPermissionDenied(app, {
         credentialContext,
         provider,
         lease,

@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
+import type { CoreTurnLink } from "@/chat/oauth-flow";
 import { fetchWithBoundedOAuthErrorBodies } from "@/chat/oauth-response";
-import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { getMcpAuthSession, type McpAuthSessionState } from "./auth-store";
 import { StateBackedMcpOAuthClientProvider } from "./oauth-provider";
@@ -14,8 +14,16 @@ export function getMcpOAuthCallbackPath(provider: string): string {
   return `/api/oauth/callback/mcp/${provider}`;
 }
 
-function requirePluginWithMcp(provider: string): PluginDefinition {
-  const plugin = getAppContext().catalog.getDefinition(provider);
+/** Path of Junior's Client ID Metadata Document for `provider`. */
+export function getMcpOAuthClientMetadataPath(provider: string): string {
+  return `/api/oauth/client-metadata/mcp/${provider}`;
+}
+
+function requirePluginWithMcp(
+  app: Pick<AppContext, "catalog">,
+  provider: string,
+): PluginDefinition {
+  const plugin = app.catalog.getDefinition(provider);
   if (!plugin?.manifest.mcp) {
     throw new Error(`Plugin "${provider}" does not support MCP`);
   }
@@ -23,23 +31,27 @@ function requirePluginWithMcp(provider: string): PluginDefinition {
 }
 
 /** Create one immutable provider authorization attempt for the active turn. */
-export async function createMcpOAuthClientProvider(input: {
-  provider: string;
-  conversationId: string;
-  destination?: Destination | undefined;
-  source?: Source | undefined;
-  sessionId: string;
-  userId: string;
-  userMessage: string;
-  channelId?: string;
-  threadTs?: string;
-  toolChannelId?: string;
-  configuration?: Record<string, unknown>;
-  createAuthorizationState?: (() => Promise<string>) | undefined;
-}): Promise<StateBackedMcpOAuthClientProvider> {
-  const plugin = requirePluginWithMcp(input.provider);
+export async function createMcpOAuthClientProvider(
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  input: {
+    provider: string;
+    conversationId: string;
+    destination?: Destination | undefined;
+    source?: Source | undefined;
+    sessionId: string;
+    userId: string;
+    userMessage: string;
+    channelId?: string;
+    threadTs?: string;
+    toolChannelId?: string;
+    configuration?: Record<string, unknown>;
+    createAuthorizationState?: (() => Promise<string>) | undefined;
+    coreTurn?: CoreTurnLink | undefined;
+  },
+): Promise<StateBackedMcpOAuthClientProvider> {
+  const plugin = requirePluginWithMcp(app, input.provider);
 
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     throw new Error(
       "Cannot determine base URL (set JUNIOR_BASE_URL or deploy to Vercel)",
@@ -51,6 +63,7 @@ export async function createMcpOAuthClientProvider(input: {
     : randomUUID();
 
   return new StateBackedMcpOAuthClientProvider(
+    app,
     authSessionId,
     `${baseUrl}${getMcpOAuthCallbackPath(input.provider)}`,
     {
@@ -69,25 +82,28 @@ export async function createMcpOAuthClientProvider(input: {
       ...(input.configuration
         ? { configuration: input.configuration }
         : undefined),
+      ...(input.coreTurn ? { coreTurn: input.coreTurn } : undefined),
     },
     undefined,
     plugin.manifest.mcp?.oauthClient,
+    `${baseUrl}${getMcpOAuthClientMetadataPath(input.provider)}`,
   );
 }
 
 /** Exchange a callback code while guarding every shared credential mutation. */
 export async function finalizeMcpAuthorization(
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
   authSessionId: string,
   authorizationCode: string,
   runCredentialMutation?: <T>(mutation: () => Promise<T>) => Promise<T>,
 ): Promise<McpAuthSessionState> {
-  const plugin = requirePluginWithMcp(provider);
+  const plugin = requirePluginWithMcp(app, provider);
   const mcp = plugin.manifest.mcp;
   if (!mcp) {
     throw new Error(`Plugin "${provider}" does not support MCP`);
   }
-  const session = await getMcpAuthSession(authSessionId);
+  const session = await getMcpAuthSession(app, authSessionId);
   if (!session) {
     throw new Error(`Unknown MCP auth session: ${authSessionId}`);
   }
@@ -97,7 +113,7 @@ export async function finalizeMcpAuthorization(
     );
   }
 
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     throw new Error(
       "Cannot determine base URL (set JUNIOR_BASE_URL or deploy to Vercel)",
@@ -105,11 +121,25 @@ export async function finalizeMcpAuthorization(
   }
 
   const callbackUrl = `${baseUrl}${getMcpOAuthCallbackPath(provider)}`;
+  // A guard failure, such as a newer attempt, is Junior's own error, so the
+  // caller gets it as is instead of as a provider error.
+  let guardFailure: unknown;
+  const guardedMutation = runCredentialMutation
+    ? async <T>(mutation: () => Promise<T>): Promise<T> => {
+        try {
+          return await runCredentialMutation(mutation);
+        } catch (error) {
+          guardFailure = error;
+          throw error;
+        }
+      }
+    : undefined;
   const authProvider = new StateBackedMcpOAuthClientProvider(
+    app,
     authSessionId,
     callbackUrl,
     undefined,
-    runCredentialMutation,
+    guardedMutation,
     mcp.oauthClient,
   );
   const headers = mcp.headers
@@ -128,12 +158,14 @@ export async function finalizeMcpAuthorization(
   try {
     await transport.finishAuth(authorizationCode);
   } catch (error) {
-    failure = toMcpProviderError(error, {
-      phase: "oauth_callback",
-      provider,
-      resourceHost: new URL(mcp.url).hostname,
-      status: providerStatus,
-    });
+    failure =
+      guardFailure ??
+      toMcpProviderError(error, {
+        phase: "oauth_callback",
+        provider,
+        resourceHost: new URL(mcp.url).hostname,
+        status: providerStatus,
+      });
   }
   try {
     await transport.close();
@@ -148,7 +180,7 @@ export async function finalizeMcpAuthorization(
     throw failure;
   }
 
-  const nextSession = await getMcpAuthSession(authSessionId);
+  const nextSession = await getMcpAuthSession(app, authSessionId);
   if (!nextSession) {
     throw new Error(`Unknown MCP auth session: ${authSessionId}`);
   }

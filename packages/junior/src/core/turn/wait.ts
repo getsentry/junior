@@ -5,7 +5,7 @@
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";
-import { publishTurnEnded } from "@/core/turn/ended";
+import { publishEndedTurns } from "@/core/turn/ended";
 import {
   clearWaitReason,
   endExpiredWaits,
@@ -13,6 +13,9 @@ import {
 } from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
+
+/** Starts the idempotency key of the wake that ends a Turn's wait. */
+export const WAIT_WAKE_KEY_PREFIX = "wait:";
 
 // The queue drops a message older than its signature, so a wake at a later
 // `wait_until` cannot be sent. The sweep ends those waits.
@@ -25,7 +28,12 @@ const MAX_WAKE_DELAY_MS = QUEUE_SIGNATURE_MAX_AGE_MS - 10 * 60_000;
  * queues instead. The record lasts until that Turn's next commit.
  */
 export async function clearWait(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+    tracer,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
   {
     conversationId,
     turnId,
@@ -38,7 +46,7 @@ export async function clearWait(
     ),
   );
   if (resumed) {
-    await publishWake({ queue }, conversationId);
+    await publishWake({ queue, queueSecret, tracer }, conversationId);
   }
 }
 
@@ -49,33 +57,51 @@ export async function clearWait(
  * Turn-ended message: a reply ends a Turn, so it has no reply to send.
  */
 export async function announceWait(
-  { queue }: Pick<EngineContext, "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+    tracer,
+    reportTurnEnded,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+  >,
   turn: { conversationId: string; turnId: string; stepSeq: number },
   { untilMs, cancelled }: { untilMs: number; cancelled: string[] },
 ): Promise<void> {
-  for (const turnId of cancelled) {
-    // oxlint-disable-next-line no-await-in-loop -- Few Turns wait on one reason.
-    await publishTurnEnded(
-      { queue },
-      { conversationId: turn.conversationId, turnId },
+  if (cancelled.length > 0) {
+    await publishEndedTurns(
+      { executor, queue, queueSecret, tracer, reportTurnEnded },
+      turn.conversationId,
     );
   }
   const delayMs = untilMs - Date.now();
   if (delayMs <= MAX_WAKE_DELAY_MS) {
-    await publishWake({ queue }, turn.conversationId, {
+    await publishWake({ queue, queueSecret, tracer }, turn.conversationId, {
       delayMs: Math.max(0, delayMs),
-      idempotencyKey: `wait:${turn.turnId}:${turn.stepSeq}`,
+      idempotencyKey: `${WAIT_WAKE_KEY_PREFIX}${turn.turnId}:${turn.stepSeq}`,
     });
   }
 }
 
 /**
  * Ends each waiting Turn of the Conversation whose `wait_until` passed, as
- * `cancelled` with `wait_expired`, then sends its Turn-ended message. A
- * waiting Turn has read all of its inputs, so none returns to wait.
+ * `cancelled` with `wait_expired`, then sends its Turn-ended message. A Turn
+ * that waited before its request drops its unread inputs; none returns to
+ * wait.
  */
 export async function expireWaits(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    queueSecret,
+    tracer,
+    reportTurnEnded,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+  >,
   conversationId: string,
 ): Promise<string[]> {
   // Most wakes find nothing, so they take no lock.
@@ -93,10 +119,10 @@ export async function expireWaits(
       endExpiredWaits({ executor }, conversationId),
     ),
   );
-  for (const turnId of ended) {
-    // oxlint-disable-next-line no-await-in-loop -- Few Turns of one Conversation wait.
-    await publishTurnEnded({ queue }, { conversationId, turnId });
-  }
+  await publishEndedTurns(
+    { executor, queue, queueSecret, tracer, reportTurnEnded },
+    conversationId,
+  );
   return ended;
 }
 

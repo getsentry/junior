@@ -3,12 +3,14 @@
  * skill with `disable-model-invocation`, because the Automation names it.
  */
 import { discoverSkills, type SkillMetadata } from "@/chat/skills";
+import type { AppContext } from "@/app/context-types";
 
 /** Find an installed skill by name. */
 export async function findAutomationSkill(
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   name: string,
 ): Promise<SkillMetadata | undefined> {
-  return (await discoverSkills()).find((skill) => skill.name === name);
+  return (await discoverSkills(app)).find((skill) => skill.name === name);
 }
 
 /** Say why an Automation whose skill is gone cannot run. */

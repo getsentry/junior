@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type {
   PluginAuthorization,
@@ -11,19 +12,38 @@ import { resolveSandboxEgressProviderForHost } from "@/chat/sandbox/egress/polic
 import type { SandboxEgressCredentialContext } from "@/chat/sandbox/egress/session";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 
+/** What egress reports when a request has no usable credential. */
+export interface PluginEgressAuthRequired {
+  authorization?: PluginAuthorization;
+  grant: {
+    access: "read" | "write";
+    name: string;
+    reason?: string | undefined;
+    requirements?: string[] | undefined;
+  };
+  kind: "auth_required" | "unavailable";
+  message: string;
+  provider: string;
+}
+
 interface PluginEgressAuth {
-  handleAuthRequired(input: {
-    authorization?: PluginAuthorization;
-    grant: {
-      access: "read" | "write";
-      name: string;
-      reason?: string | undefined;
-      requirements?: string[] | undefined;
-    };
-    kind: "auth_required" | "unavailable";
-    message: string;
-    provider: string;
-  }): Promise<void>;
+  handleAuthRequired(input: PluginEgressAuthRequired): Promise<void>;
+}
+
+/** The `auth_required` tool-result details that plugin auth reads. */
+export function pluginEgressAuthSignal(signal: PluginEgressAuthRequired) {
+  return {
+    auth_required: {
+      ...(signal.authorization
+        ? { authorization: signal.authorization }
+        : undefined),
+      createdAtMs: Date.now(),
+      grant: signal.grant,
+      kind: signal.kind,
+      message: signal.message,
+      provider: signal.provider,
+    },
+  };
 }
 
 interface PluginEgressDeps {
@@ -62,7 +82,10 @@ function credentialContextForPluginEgress(
 }
 
 /** Create host-owned provider egress for plugin runtime tools. */
-export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
+export function createPluginEgress(
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  deps: PluginEgressDeps,
+): PluginEgress {
   const credentialContext = deps.credentialContext
     ? credentialContextForPluginEgress(
         deps.credentialContext,
@@ -88,6 +111,7 @@ export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
         throw new Error("Plugin egress requires HTTPS provider URLs");
       }
       const resolvedProvider = resolveSandboxEgressProviderForHost(
+        app,
         upstreamUrl.hostname,
       );
       if (resolvedProvider !== input.provider) {
@@ -96,7 +120,7 @@ export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
         );
       }
 
-      const result = await executeCredentialedEgressRequest({
+      const result = await executeCredentialedEgressRequest(app, {
         activeEgressId: credentialContext.egressId,
         credentialContext,
         deps: {
@@ -126,7 +150,7 @@ export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
   return {
     async fetch(input) {
       if (input.request.method !== "GET") return await egress.fetch(input);
-      return await readThroughHttpCache({
+      return await readThroughHttpCache(app, {
         ...httpCache,
         request: input.request,
         scope,

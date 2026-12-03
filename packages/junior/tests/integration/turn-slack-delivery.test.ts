@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { closeDb } from "@/chat/db";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
 import { createSlackAdapterFixture } from "../fixtures/conversation-work";
@@ -8,6 +7,9 @@ import {
   queueSlackApiError,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // The deployment's Delivery of core Turn replies, against the fake Slack API.
 
@@ -20,7 +22,7 @@ const SLACK_DESTINATION = {
 } as const;
 
 function delivery() {
-  return createDeploymentDelivery({
+  return createDeploymentDelivery(testApp(), {
     getSlackAdapter: createSlackAdapterFixture,
   });
 }
@@ -32,7 +34,6 @@ describe("deployment Delivery", () => {
 
   afterEach(async () => {
     resetSlackApiMockState();
-    await closeDb();
   });
 
   it("posts a reply to its Slack thread", async () => {

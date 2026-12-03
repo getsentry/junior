@@ -1,4 +1,5 @@
 /** Plugin operational and profile reports. */
+import type { AppContext } from "@/app/context-types";
 import type {
   PluginReadState,
   PluginOperationalReport,
@@ -310,22 +311,35 @@ function failedOperationalReport(args: {
 
 /** Collect read-only operational summaries exposed by plugins. */
 export async function getPluginOperationalReports(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   nowMs: number,
 ): Promise<PluginOperationalReport[]> {
   const reports: PluginOperationalReport[] = [];
-  const outcomes = await runPluginHooksAtOnce(getRegistrations(), (plugin) => {
-    const hook = plugin.hooks?.operationalReport;
-    return (
-      hook &&
-      (() =>
-        hook({
-          ...basePluginContext(plugin),
-          eventStats: createPluginConversationEventStats(plugin, () => nowMs),
-          nowMs,
-          state: pluginReadState(createPluginState(plugin.manifest.name)),
-        }))
-    );
-  });
+  const outcomes = await runPluginHooksAtOnce(
+    getRegistrations(app),
+    (plugin) => {
+      const hook = plugin.hooks?.operationalReport;
+      return (
+        hook &&
+        (() =>
+          hook({
+            ...basePluginContext(app, plugin),
+            eventStats: createPluginConversationEventStats(
+              app,
+              plugin,
+              () => nowMs,
+            ),
+            nowMs,
+            state: pluginReadState(
+              createPluginState(app, plugin.manifest.name),
+            ),
+          }))
+      );
+    },
+  );
   for (const outcome of outcomes) {
     const pluginName = outcome.plugin.manifest.name;
     try {
@@ -352,26 +366,37 @@ export async function getPluginOperationalReports(
 }
 
 /** Collect person-scoped plugin reports for one profile subject. */
-export async function getPluginProfileReports(args: {
-  nowMs: number;
-  subject: User;
-  viewer: User;
-}): Promise<PluginOperationalReport[]> {
+export async function getPluginProfileReports(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    nowMs: number;
+    subject: User;
+    viewer: User;
+  },
+): Promise<PluginOperationalReport[]> {
   const reports: PluginOperationalReport[] = [];
-  const outcomes = await runPluginHooksAtOnce(getRegistrations(), (plugin) => {
-    const hook = plugin.hooks?.profileReport;
-    return (
-      hook &&
-      (() =>
-        hook({
-          ...basePluginContext(plugin),
-          nowMs: args.nowMs,
-          state: pluginReadState(createPluginState(plugin.manifest.name)),
-          subject: args.subject,
-          viewer: args.viewer,
-        }))
-    );
-  });
+  const outcomes = await runPluginHooksAtOnce(
+    getRegistrations(app),
+    (plugin) => {
+      const hook = plugin.hooks?.profileReport;
+      return (
+        hook &&
+        (() =>
+          hook({
+            ...basePluginContext(app, plugin),
+            nowMs: args.nowMs,
+            state: pluginReadState(
+              createPluginState(app, plugin.manifest.name),
+            ),
+            subject: args.subject,
+            viewer: args.viewer,
+          }))
+      );
+    },
+  );
   for (const outcome of outcomes) {
     const pluginName = outcome.plugin.manifest.name;
     try {

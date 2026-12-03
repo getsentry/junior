@@ -12,27 +12,21 @@ import {
 import { eq } from "drizzle-orm";
 import { githubPlugin } from "@sentry/junior-github";
 import { http, HttpResponse } from "msw";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { patchConfig } from "../fixtures/config";
-import { installTestAppContext } from "../fixtures/app-context";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { createTestAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
+import { defineJuniorPlugins } from "@/app";
 import * as z from "zod";
 import {
   createPluginAnnotations,
   listConversationAnnotations,
 } from "@/chat/plugins/annotations";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
 import { juniorConversationAnnotations } from "@/db/schema";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { sendSlackReply } from "@/chat/slack/reply";
-import {
-  closeConversationFixture,
-  createConversationWebHarness,
-} from "../fixtures/conversation";
+import { createConversationWebHarness } from "../fixtures/conversation";
+import { mockGuardianAllows } from "../fixtures/guardian-model";
 import {
   GITHUB_API,
   GITHUB_REPO,
@@ -86,13 +80,13 @@ const readResult = () => ({
   ],
 });
 
-afterEach(closeConversationFixture);
-
 it("saves plugin object results once per reply, rejects them from reads, leaves background updates silent, and stores only Message card references", async () => {
+  // `save` writes, so Guardian reviews it.
+  mockGuardianAllows();
   const saveInputs: unknown[] = [];
   // What the provider shows now. Undefined means the provider is down.
   let liveStatus: string | undefined = "draft";
-  installTestAppContext({
+  const configured = createTestAppContext({
     plugins: [
       defineJuniorPlugin({
         manifest: {
@@ -118,7 +112,6 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
         hooks: {
           tools: () => ({
             save: definePluginTool({
-              approvalMode: "approve",
               exposure: "direct",
               annotations: {
                 destructiveHint: false,
@@ -154,7 +147,6 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
               },
             }),
             read: definePluginTool({
-              approvalMode: "approve",
               exposure: "direct",
               annotations: {
                 destructiveHint: false,
@@ -172,13 +164,14 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       }),
     ],
   });
-  patchConfig({
+  const patched = patchConfig(configured, {
     dashboard: {
       baseURL: "https://junior.example.com",
       basePath: "/ops",
     },
   });
   const harness = await createConversationWebHarness(
+    patched,
     createModelStream([
       {
         type: "toolCall",
@@ -220,7 +213,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   });
   await harness.drain();
   expect(saveInputs[0]).toEqual({ status: "open" });
-  const history = await getConversationEventStore().loadHistory(conversationId);
+  const history = await patched.stores.events.loadHistory(conversationId);
   const message = history.find(
     (event) => event.data.type === "message" && event.data.role === "assistant",
   );
@@ -251,13 +244,17 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   }
 
   // The Annotation stores no state: the card reads it live.
-  const stored = await listConversationAnnotations(getDb(), conversationId);
+  const stored = await listConversationAnnotations(
+    patched.sql.db(),
+    conversationId,
+  );
   expect(stored).toMatchObject([{ ...annotation, plugin: "objects" }]);
   expect(JSON.stringify(stored)).not.toMatch(/draft|status|label|facts/);
   // The row names the object by its subject. A later change keeps
   // `created`, because the Conversation still created the object.
   await expect(
-    getDb()
+    patched.sql
+      .db()
       .select({
         action: juniorConversationAnnotations.action,
         subjectId: juniorConversationAnnotations.subjectId,
@@ -268,8 +265,10 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   ).resolves.toEqual([
     { action: "created", subjectId: "1", subjectKind: "objects:change" },
   ]);
-  await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
-  await sendSlackReply({
+  await expect(
+    loadPendingMessageCards(patched, conversationId),
+  ).resolves.toEqual([]);
+  await sendSlackReply(patched, {
     channelId: "C123",
     conversationId,
     text: "The object is ready.",
@@ -372,7 +371,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       facts: undefined,
     },
   ];
-  await sendSlackReply({
+  await sendSlackReply(patched, {
     channelId: "C123",
     conversationId,
     text: "Linked work",
@@ -478,8 +477,8 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     "Automation",
   ])
     expect(mixedPost?.["text"]).toContain(type);
-  patchConfig({ dashboard: undefined });
-  await sendSlackReply({
+  const noDashboard = patchConfig(patched, { dashboard: undefined });
+  await sendSlackReply(noDashboard, {
     channelId: "C123",
     conversationId,
     text: "Linked work",
@@ -493,7 +492,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   });
   expect(JSON.stringify(headless?.["metadata"])).not.toContain("product_icon");
   expect(headless?.["text"]).toContain("Ticket");
-  patchConfig({
+  const withDashboard = patchConfig(noDashboard, {
     dashboard: {
       baseURL: "https://junior.example.com",
       basePath: "/ops",
@@ -502,8 +501,10 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
 
   // The provider merged the object. No Annotation write follows it.
   liveStatus = "merged";
-  await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
-  const saved = await getConversationEventStore().loadHistory(conversationId);
+  await expect(
+    loadPendingMessageCards(withDashboard, conversationId),
+  ).resolves.toEqual([]);
+  const saved = await withDashboard.stores.events.loadHistory(conversationId);
   expect(saved.find((event) => event.seq === message?.seq)?.data).toMatchObject(
     { meta: { objectCards: refs } },
   );
@@ -515,7 +516,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   // cache, so the page shows the stored title, the label, and the link,
   // also with the provider down.
   liveStatus = undefined;
-  const detail = await readConversationDetail(conversationId, {
+  const detail = await readConversationDetail(withDashboard, conversationId, {
     viewer: testViewer(harness.actor.email),
   });
   expect(detail?.annotations).toEqual([
@@ -546,7 +547,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     message: "Any news?",
   });
   await harness.drain();
-  const later = (await getConversationEventStore().loadHistory(conversationId))
+  const later = (await withDashboard.stores.events.loadHistory(conversationId))
     .filter(
       (event) =>
         event.data.type === "message" && event.data.role === "assistant",
@@ -579,7 +580,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     message: "Any news?",
   });
   await harness.drain();
-  const last = (await getConversationEventStore().loadHistory(conversationId))
+  const last = (await withDashboard.stores.events.loadHistory(conversationId))
     .filter(
       (event) =>
         event.data.type === "message" && event.data.role === "assistant",
@@ -605,11 +606,13 @@ it("reads each delivered card once with the access of the person who started the
     ),
   );
   try {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    const { context: appContext } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     // Alice starts the Conversation. She sees the repository on GitHub.
-    await linkGitHubMember();
+    await linkGitHubMember(appContext);
     const conversationId = "slack:CALICE:1712345.0038";
-    await getConversationStore().recordActivity({
+    await appContext.stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
       conversationId,
       destination: { channelId: "CALICE", platform: "slack", teamId: "T123" },
@@ -627,10 +630,10 @@ it("reads each delivered card once with the access of the person who started the
     await createPluginAnnotations({
       conversationId,
       plugin: "github",
-      db: getDb(),
+      db: appContext.sql.db(),
     }).upsert(saved);
     // The Turn that opened the pull request selected its card.
-    await getConversationEventStore().append(conversationId, [
+    await appContext.stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -654,11 +657,15 @@ it("reads each delivered card once with the access of the person who started the
 
     // GitHub is down, so the card posts the title, GitHub's label, and the
     // link that Junior saved.
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([
+    await expect(
+      loadPendingMessageCards(appContext, conversationId),
+    ).resolves.toEqual([
       { ...saved, label: "getsentry/junior#38", plugin: "github" },
     ]);
     githubUp = true;
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([
+    await expect(
+      loadPendingMessageCards(appContext, conversationId),
+    ).resolves.toEqual([
       expect.objectContaining({
         key: saved.key,
         label: "getsentry/junior#38",
@@ -669,27 +676,30 @@ it("reads each delivered card once with the access of the person who started the
     ]);
     // Bo moves the thread into a Space that Bo created. Bo cannot see the
     // repository, but the card still reads with Alice's access.
-    const bo = await signedInViewer("bo@example.com");
-    const space = await createSpace({
+    const bo = await signedInViewer(appContext, "bo@example.com");
+    const space = await createSpace(appContext, {
       creator: bo,
-      description: null,
+      instructions: null,
       name: "Uploads",
       visibility: "public",
     });
-    const lead = await getSpaceRoot(space.id);
+    const lead = await getSpaceRoot(appContext, space.id);
     await expect(
       setConversationSpace(
+        appContext,
         conversationId,
         { rootConversationId: lead.conversationId, spaceId: space.id },
         null,
       ),
     ).resolves.toBeUndefined();
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([
+    await expect(
+      loadPendingMessageCards(appContext, conversationId),
+    ).resolves.toEqual([
       expect.objectContaining({ status: "merged", title: "Retry uploads" }),
     ]);
     // Delivery stores nothing: the Annotation keeps what the tool saved.
     await expect(
-      listConversationAnnotations(getDb(), conversationId),
+      listConversationAnnotations(appContext.sql.db(), conversationId),
     ).resolves.toMatchObject([{ title: saved.title }]);
   } finally {
     vi.unstubAllEnvs();

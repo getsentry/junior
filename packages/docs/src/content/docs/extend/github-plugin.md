@@ -219,7 +219,7 @@ export const plugins = defineJuniorPlugins([
 - **Required:** No
 - **Environment override:** None
 
-`pullRequestDescriptionChecks` checks the description before `github_createPullRequest` or `github_updatePullRequest` writes it. The decision model answers a few yes/no questions about it. The tool rejects a description that has check results, a test plan or test coverage notes, a work log, or talk about the request, or that does not say why the change is needed. The agent gets the fixes and sends the description again.
+`pullRequestDescriptionChecks` checks the description before `github_createPullRequest` or `github_updatePullRequest` writes it. The decision model answers a few yes/no questions about it. The tool rejects a description that has check results, a test plan or test coverage notes, a work log, or talk about the request, or that does not say why the change is needed. Before and after measurements of the change's effect, such as CI timings for a CI speedup, are allowed. The agent gets the fixes and sends the description again.
 
 </details>
 
@@ -338,6 +338,9 @@ and person profiles.
 Once configured, Junior can:
 
 - Create, update, and comment on issues and pull requests
+- End each issue, pull request, comment, and review that it writes with a
+  `via` line that names the person or Automation it works for, when there is
+  one
 - After it files an issue for a person, ask them with an Inbox item whether
   to start a Thread that implements it. When they already asked for the fix,
   start the Thread without asking. Automation runs, events, and child agents

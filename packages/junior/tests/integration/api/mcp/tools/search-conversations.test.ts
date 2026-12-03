@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { getSqlExecutor } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
@@ -12,17 +11,20 @@ import {
   mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
 describe("searchConversations MCP tool", () => {
   it("returns only the Conversations that the viewer takes part in", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
       email: MCP_TEST_VIEWER,
       title: "Viewer launch plan",
     });
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000200",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's roadmap",
@@ -56,17 +58,17 @@ describe("searchConversations MCP tool", () => {
   });
 
   it("matches the query against the viewer's Conversations only", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000300",
       email: MCP_TEST_VIEWER,
       title: "Budget review",
     });
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000400",
       email: MCP_TEST_VIEWER,
       title: "Launch plan",
     });
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000500",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Budget forecast",
@@ -85,18 +87,18 @@ describe("searchConversations MCP tool", () => {
   });
 
   it("labels a Space that the viewer is a member of", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000600",
       email: MCP_TEST_VIEWER,
       title: "Billing notes",
     });
-    const space = await createSpace({
-      creator: (await resolveViewerUser(MCP_TEST_VIEWER))!,
-      description: null,
+    const space = await createSpace(testApp(), {
+      creator: (await resolveViewerUser(testApp(), MCP_TEST_VIEWER))!,
+      instructions: null,
       name: "Billing migration",
       visibility: "private",
     });
-    const lead = await getSpaceRoot(space.id);
+    const lead = await getSpaceRoot(testApp(), space.id);
     const call = await connectMcpTools();
 
     const result = await call("searchConversations", { q: "billing" });
@@ -133,17 +135,17 @@ describe("searchConversations MCP tool", () => {
   it("nests visible Threads only when asked", async () => {
     const rootId = "slack:C123:1700000000.000600";
     const otherRootId = "slack:C123:1700000000.000700";
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: rootId,
       email: MCP_TEST_VIEWER,
       title: "Deploy triage",
     });
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: otherRootId,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's triage",
     });
-    const store = createSqlStore(getSqlExecutor());
+    const store = createSqlStore(testApp().sql, testApp().state);
     const child = (
       childConversationId: string,
       parentConversationId: string,

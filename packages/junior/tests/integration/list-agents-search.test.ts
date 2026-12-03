@@ -1,13 +1,12 @@
 import { asc, eq } from "drizzle-orm";
-import { createApp, defineJuniorPlugins } from "@/app";
+import { defineJuniorPlugins } from "@/app";
 import { githubPlugin } from "@sentry/junior-github";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { createPluginConversations } from "@/chat/conversations/plugin-search";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
@@ -25,12 +24,15 @@ import {
   slackError,
 } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+import { createTestApp } from "../fixtures/test-app";
+
+const testApp = useAppContext();
 
 const teamId = parseSlackTeamId("T123");
 if (!teamId) {
   throw new Error("test Slack team id did not parse");
 }
-const channels = createSlackConversationSearchChannelPort(teamId);
 
 async function executeTool<TInput>(tool: any, input: TInput) {
   if (typeof tool?.execute !== "function") {
@@ -40,14 +42,10 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("listAgents query", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
     const recordPublic = async (channelId: string, title: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -59,12 +57,12 @@ describe("listAgents query", () => {
     };
     const other = await recordPublic("CARCHIVE", "Launch decision");
     const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(testApp().sql.db(), {
       conversationId: other,
       summary,
       throughSeq: 1,
     });
-    await getConversationStore().recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:CPRIVATE:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIVATE" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -74,10 +72,10 @@ describe("listAgents query", () => {
     });
     const requester = await recordPublic("CREQUEST", "Planning");
     // An older child agent of the requester still ranks first.
-    const harness = await createHarness();
+    const harness = await createHarness(testApp());
     let child: string;
     try {
-      child = await startChildAgent({
+      child = await startChildAgent(testApp(), {
         actor: slackSpawnInput.actor,
         conversationStore: harness.conversationStore,
         idempotencyKey: "launch-child",
@@ -93,20 +91,23 @@ describe("listAgents query", () => {
     }
     // Its person takes part in this one. It matches the query less closely
     // than the other public match and still ranks before it.
-    const person = await signedInViewer("list-agents-person@example.com");
+    const person = await signedInViewer(
+      testApp(),
+      "list-agents-person@example.com",
+    );
     const personWork = "slack:CPERSON:1700000000.100000";
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: personWork,
       email: "list-agents-person@example.com",
       title: "Launch window and the decision log",
     });
-    patchConfig({
+    const configured = patchConfig(testApp(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
 
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(configured, {
       conversationId: requester,
       resolvePersonUserId: async () => person.id,
     });
@@ -166,9 +167,11 @@ describe("listAgents query", () => {
 
   it("returns bounded summary details with a dashboard link, else a best-effort Slack link", async () => {
     // GitHub makes the label of the link. Search reads no state.
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    const { context: appContext } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     const conversationId = "slack:CARCHIVE:1700000000.100000";
-    await getConversationStore().recordActivity({
+    await appContext.stores.conversations.recordActivity({
       conversationId,
       channelName: "archive",
       destination: {
@@ -181,28 +184,28 @@ describe("listAgents query", () => {
       title: "Launch decision",
       visibility: "public",
     });
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(appContext.sql.db(), {
       conversationId,
       summary: "The launch decision uses a blue rollout.",
       throughSeq: 1,
     });
     await createPluginAnnotations({
       conversationId,
-      db: getDb(),
+      db: appContext.sql.db(),
       plugin: "github",
     }).upsert({
       kind: "resource_link",
       key: "getsentry/junior#1805",
       url: "https://github.com/getsentry/junior/pull/1805",
     });
-    patchConfig({
+    const configured = patchConfig(appContext, {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
 
-    const tool = createListAgentsTool({
-      channels,
+    const tool = createListAgentsTool(configured, {
+      channels: createSlackConversationSearchChannelPort(configured, teamId),
       conversationId: "slack:CREQUEST:1700000000.900000",
     });
     expect(tool.inputSchema["properties"]).toHaveProperty("channel_id");
@@ -241,14 +244,23 @@ describe("listAgents query", () => {
     });
 
     // Without the dashboard, the Slack thread is the link.
-    patchConfig({ dashboard: undefined });
+    const withoutDashboard = patchConfig(configured, {
+      dashboard: undefined,
+    });
     queueSlackApiResponse("chat.getPermalink", {
       body: chatGetPermalinkOk({
         permalink:
           "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
       }),
     });
-    const resultWithThreadUrl = await executeTool(tool, {
+    const toolWithoutDashboard = createListAgentsTool(withoutDashboard, {
+      channels: createSlackConversationSearchChannelPort(
+        withoutDashboard,
+        teamId,
+      ),
+      conversationId: "slack:CREQUEST:1700000000.900000",
+    });
+    const resultWithThreadUrl = await executeTool(toolWithoutDashboard, {
       query: "launch decision",
     });
     expect(resultWithThreadUrl.agents[0]).toMatchObject({
@@ -258,14 +270,14 @@ describe("listAgents query", () => {
     queueSlackApiResponse("chat.getPermalink", {
       body: slackError({ error: "missing_scope" }),
     });
-    const resultWithoutUrl = await executeTool(tool, {
+    const resultWithoutUrl = await executeTool(toolWithoutDashboard, {
       query: "launch decision",
     });
     expect(resultWithoutUrl.agents[0]).not.toHaveProperty("url");
 
     // A child agent gives the Slack channel and thread of its root.
     const childId = "agent:launch-child";
-    await getConversationStore().createChild({
+    await withoutDashboard.stores.conversations.createChild({
       childConversationId: childId,
       kind: "thread",
       parentConversationId: conversationId,
@@ -279,7 +291,7 @@ describe("listAgents query", () => {
           "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
       }),
     });
-    const childResult = await executeTool(tool, {
+    const childResult = await executeTool(toolWithoutDashboard, {
       query: "follow-up",
       roots_only: false,
     });
@@ -294,12 +306,12 @@ describe("listAgents query", () => {
       }),
     ]);
 
-    patchConfig({
+    const patched = patchConfig(withoutDashboard, {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    const publicTool = createListAgentsTool({
+    const publicTool = createListAgentsTool(patched, {
       conversationId: "local:test:current",
     });
     expect(publicTool.inputSchema["properties"]).not.toHaveProperty(
@@ -320,10 +332,10 @@ describe("listAgents query", () => {
   });
 
   it("embeds summaries again after a model change, so search finds them by meaning", async () => {
-    const db = getDb();
+    const db = testApp().sql.db();
     const record = async (channelId: string, summary: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -368,8 +380,8 @@ describe("listAgents query", () => {
       },
     };
 
-    await runConversationEmbeddingBackfill(embedder);
-    await runConversationEmbeddingBackfill(embedder);
+    await runConversationEmbeddingBackfill(testApp(), embedder);
+    await runConversationEmbeddingBackfill(testApp(), embedder);
 
     // One batch for both summaries. The second run finds the model done.
     expect(requests).toEqual([
@@ -400,7 +412,7 @@ describe("listAgents query", () => {
       },
     ]);
 
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(testApp(), {
       conversationId: "local:test:embedding-requester",
       embedder,
     });
@@ -420,7 +432,7 @@ describe("listAgents query", () => {
       visibility?: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -432,7 +444,7 @@ describe("listAgents query", () => {
         title: `Digest in ${args.channelId}`,
         visibility: args.visibility ?? "public",
       });
-      await recordAutomationExecution(args.automationId, {
+      await recordAutomationExecution(testApp(), args.automationId, {
         conversationId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
@@ -440,7 +452,7 @@ describe("listAgents query", () => {
       return conversationId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
-      await seedMcpAutomation({
+      await seedMcpAutomation(testApp(), {
         email: "list-agents-runs@example.com",
         id,
         instruction: "Post the digest.",
@@ -476,7 +488,9 @@ describe("listAgents query", () => {
       channelId: "CNEW",
       minutesAgo: 0,
     });
-    const tool = createListAgentsTool({ conversationId: currentRun });
+    const tool = createListAgentsTool(testApp(), {
+      conversationId: currentRun,
+    });
     const ids = (result: { agents: Array<{ conversation_id: string }> }) =>
       result.agents.map((agent) => agent.conversation_id);
 
@@ -498,10 +512,12 @@ describe("listAgents query", () => {
   });
 
   it("finds a linked resource by its reference or link, also after its repository is renamed", async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const db = getDb();
+    const { context: appContext } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const db = appContext.sql.db();
     const conversationId = "slack:CRENAME:1700000000.100000";
-    await getConversationStore().recordActivity({
+    await appContext.stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "CRENAME" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -531,7 +547,7 @@ describe("listAgents query", () => {
       state: "open",
       updatedAt: new Date("2026-07-02T12:00:00.000Z"),
     });
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(appContext, {
       conversationId: "local:test:rename-requester",
     });
     const found = async (annotation: string) =>
@@ -562,7 +578,7 @@ describe("listAgents query", () => {
     // subject is GitHub's id of the pull request, which the rename keeps.
     const key = "getsentry/junior-old#691";
     const subject = { id: "2900691", kind: "pull_request" };
-    const db = getDb();
+    const db = testApp().sql.db();
     const nowMs = Date.now();
     const hourAgoMs = nowMs - 60 * 60 * 1000;
     const minuteAgoMs = nowMs - 60 * 1000;
@@ -591,7 +607,7 @@ describe("listAgents query", () => {
       visibility: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -627,7 +643,7 @@ describe("listAgents query", () => {
     });
     // The requester's own child agent touched the pull request too.
     const ownChild = "agent:own-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: ownChild,
       kind: "task",
       parentConversationId: requester,
@@ -659,7 +675,7 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     const otherChild = "agent:other-child";
-    await getConversationStore().createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: otherChild,
       kind: "task",
       parentConversationId: parent,
@@ -687,7 +703,11 @@ describe("listAgents query", () => {
       visibility: "public",
     });
 
-    const conversations = createPluginConversations(ownChild, "github");
+    const conversations = createPluginConversations(
+      testApp(),
+      ownChild,
+      "github",
+    );
 
     const workingMatch = {
       conversationId: working,
@@ -726,12 +746,12 @@ describe("listAgents query", () => {
 
   it("lets plugin tools find a card saved without its subject by its link", async () => {
     // A card from a pasted link can lack GitHub's id, so it has only its link.
-    const db = getDb();
+    const db = testApp().sql.db();
     const url = "https://github.com/getsentry/junior/pull/691";
     const subject = { id: "2900691", kind: "pull_request" };
     const record = async (channelId: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.now(),
@@ -755,7 +775,11 @@ describe("listAgents query", () => {
       url,
     });
 
-    const conversations = createPluginConversations(requester, "github");
+    const conversations = createPluginConversations(
+      testApp(),
+      requester,
+      "github",
+    );
 
     await expect(
       conversations.search({ subject, url: url.toUpperCase() }),

@@ -91,6 +91,14 @@ export const juniorConversationEvents = pgTable(
         table.seq,
       )
       .where(sql`${table.type} = 'structured_event'`),
+    // The starts of the tool calls that one transcript page shows results
+    // for. Postgres picks it only with statistics on the expression. Drizzle
+    // cannot declare statistics, so
+    // `junior_conversation_events_tool_call_id_stats` lives only in its
+    // migration.
+    index("junior_conversation_events_tool_start_idx")
+      .on(table.conversationId, sql`(${table.payload}->>'toolCallId')`)
+      .where(sql`${table.type} = 'tool_execution_started'`),
     index("junior_conversation_events_actor_identity_idx").on(
       table.actorIdentityId,
       table.conversationId,

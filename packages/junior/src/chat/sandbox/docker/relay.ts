@@ -16,6 +16,7 @@ import { ensureRuntimeImage } from "@/chat/sandbox/docker/runtime-image";
 import { DOCKER_SANDBOX_LABEL } from "@/chat/sandbox/docker/settings";
 import { packTar } from "@/chat/sandbox/docker/tar";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
+import type { AppContext } from "@/app/context-types";
 
 // Module overview: the egress relay for Docker daemons in a VM.
 //
@@ -55,9 +56,12 @@ export function usesEgressRelay(): boolean {
   return process.platform !== "linux";
 }
 
-async function inspectRelay(name: string): Promise<RelayInspect | undefined> {
+async function inspectRelay(
+  app: Pick<AppContext, "config">,
+  name: string,
+): Promise<RelayInspect | undefined> {
   try {
-    return await dockerJson<RelayInspect>({
+    return await dockerJson<RelayInspect>(app, {
       path: `/containers/${encodeURIComponent(name)}/json`,
     });
   } catch (error) {
@@ -100,12 +104,13 @@ function relayFiles(ca: EgressCa, container: SandboxContainer): Buffer {
  * this replaces the relay so that it sends to that process's proxy.
  */
 export async function ensureEgressRelay(
+  app: Pick<AppContext, "config">,
   container: SandboxContainer,
   ca: EgressCa,
   proxyPort: number,
 ): Promise<string> {
   const name = egressRelayName(container.name);
-  const existing = await inspectRelay(name);
+  const existing = await inspectRelay(app, name);
   if (
     existing?.State.Running &&
     existing.Config.Labels[TARGET_LABEL] === String(proxyPort)
@@ -113,18 +118,18 @@ export async function ensureEgressRelay(
     return relayAddress(container, existing);
   }
   if (existing) {
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "DELETE",
       path: `/containers/${existing.Id}`,
       query: { force: true },
     });
   }
-  const created = await dockerJson<{ Id: string }>({
+  const created = await dockerJson<{ Id: string }>(app, {
     method: "POST",
     path: "/containers/create",
     query: { name },
     body: {
-      Image: await ensureRuntimeImage(SANDBOX_RUNTIME),
+      Image: await ensureRuntimeImage(app, SANDBOX_RUNTIME),
       Cmd: [
         "socat",
         `TCP-LISTEN:${RELAY_PORT},fork,reuseaddr`,
@@ -142,17 +147,17 @@ export async function ensureEgressRelay(
       },
     },
   });
-  await dockerRequest({
+  await dockerRequest(app, {
     method: "PUT",
     path: `/containers/${created.Id}/archive`,
     query: { path: "/" },
     body: relayFiles(ca, container),
   });
-  await dockerRequest({
+  await dockerRequest(app, {
     method: "POST",
     path: `/containers/${created.Id}/start`,
   });
-  const started = await inspectRelay(created.Id);
+  const started = await inspectRelay(app, created.Id);
   if (!started?.State.Running) {
     throw new Error(`Egress relay of ${container.name} did not start`);
   }

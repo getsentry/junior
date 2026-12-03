@@ -1,42 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import {
-  getQueueProvider,
   type QueueConsumer,
   type QueueMessageMetadata,
 } from "@/chat/queue/provider";
+import { useAppContext } from "../fixtures/app-context";
+import { freeLocalPort } from "../fixtures/local-port";
 
-// Chat config reads the queue API URL when it loads, so pick the port first.
-// Each test starts its own server on this port.
-const { port, previousEnv } = await vi.hoisted(async () => {
-  const { createServer: createPortProbe } = await import("node:net");
-  const probe = createPortProbe();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const address = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  if (!address || typeof address === "string") {
-    throw new Error("No free port for the local queue server");
-  }
-  const previousEnv = {
-    JUNIOR_QUEUE_API_URL: process.env["JUNIOR_QUEUE_API_URL"],
-  };
-  process.env["JUNIOR_QUEUE_API_URL"] = `http://127.0.0.1:${address.port}`;
-  return { port: address.port, previousEnv };
-});
-
-// Later test files in this worker read chat config again.
-afterAll(() => {
-  for (const [name, value] of Object.entries(previousEnv)) {
-    if (value === undefined) {
-      delete process.env[name];
-    } else {
-      process.env[name] = value;
-    }
-  }
+// Each test starts its own local queue server on this port.
+const port = await freeLocalPort();
+const testApp = useAppContext({
+  options: { queue: { apiUrl: `http://127.0.0.1:${port}` } },
 });
 
 let server: LocalVercelQueueServer | undefined;
@@ -58,7 +36,7 @@ async function startConsumer(
 ): Promise<LocalVercelQueueServer> {
   const consumer: QueueConsumer = { handler, retry };
   const url = `http://app.localhost/api/queue/${topic}`;
-  const callback = getQueueProvider().createCallback(consumer);
+  const callback = testApp().queue.createCallback(consumer);
   server = await startLocalVercelQueueServer({
     consumers: [{ consumerGroup: `${topic}_local`, topic, url }],
     fetch: async (request) =>
@@ -93,7 +71,7 @@ describe("Vercel queue provider on the local queue server", () => {
       deliveries.push({ metadata, payload });
     });
 
-    const provider = getQueueProvider();
+    const provider = testApp().queue;
     expect(provider.messagingSystem).toBe("vercel_queue");
     const key = `message:conversation_1:${Date.now()}`;
     const first = await provider.send(topic, { n: 1 }, { idempotencyKey: key });
@@ -135,7 +113,7 @@ describe("Vercel queue provider on the local queue server", () => {
       },
     );
 
-    await getQueueProvider().send(topic, {});
+    await testApp().queue.send(topic, {});
     await waitFor(() => acknowledged, 10_000);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
 
@@ -150,7 +128,7 @@ describe("Vercel queue provider on the local queue server", () => {
     });
 
     const sentAt = Date.now();
-    await getQueueProvider().send(topic, {}, { delaySeconds: 2 });
+    await testApp().queue.send(topic, {}, { delaySeconds: 2 });
     await waitFor(() => deliveredAt !== undefined);
 
     expect((deliveredAt ?? 0) - sentAt).toBeGreaterThanOrEqual(2_000);
@@ -163,7 +141,7 @@ describe("Vercel queue provider on the local queue server", () => {
       payloads.push(payload);
     });
 
-    const provider = getQueueProvider();
+    const provider = testApp().queue;
     await provider.send(
       topic,
       { kept: false },
@@ -189,9 +167,7 @@ describe("Vercel queue provider on the local queue server", () => {
       finished += 1;
     });
 
-    await Promise.all(
-      [1, 2, 3].map((n) => getQueueProvider().send(topic, { n })),
-    );
+    await Promise.all([1, 2, 3].map((n) => testApp().queue.send(topic, { n })));
     await waitFor(() => finished === 3);
 
     expect(mostRunning).toBe(3);
@@ -207,7 +183,7 @@ describe("Vercel queue provider on the local queue server", () => {
       finished = true;
     });
 
-    await getQueueProvider().send(topic, {});
+    await testApp().queue.send(topic, {});
     await waitFor(() => started);
     await running.close();
     server = undefined;

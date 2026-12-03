@@ -1,10 +1,10 @@
+import type { AppContext } from "@/app/context";
 import type { Event, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inviteToConversation } from "@/api/conversations/subscription";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -16,7 +16,6 @@ import {
   juniorConversations,
 } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -33,32 +32,39 @@ import {
   useGitHubRepository,
   user,
 } from "../../../fixtures/snoozes";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const HOUR_MS = 60 * 60 * 1000;
 const THREAD = "agent:thread-of-snooze-root";
 const SPACE_THREAD = "agent:thread-in-private-space";
 
 describe("To-dos for a person in the Inbox", () => {
+  // The test's app, or the app that a test builds with useGitHubEvents().
+  let appContext: AppContext;
   let fixture: ConversationFixture;
 
   beforeEach(async () => {
+    appContext = testApp();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture();
-    await conversation(ROOT, "public");
+    fixture = await createConversationFixture(appContext);
+    await conversation(appContext, ROOT, "public");
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeConversationFixture();
   });
 
   /** The `updateTodos` tool of the agent in one Conversation. */
   function agentTodos(conversationId: string) {
     const tool = createUpdateTodosTool(
+      appContext,
       { conversationId },
-      createSlackInboxItemToolServices(() => fixture.queue).findMentionedUserId,
+      createSlackInboxItemToolServices(appContext, () => fixture.queue)
+        .findMentionedUserId,
     );
     return async (input: unknown) =>
       (await tool.execute!(tool.prepareArguments!(input) as never, {})) as {
@@ -68,7 +74,7 @@ describe("To-dos for a person in the Inbox", () => {
 
   /** What one person's Inbox shows: its items and its counts. */
   function inbox(viewer: User) {
-    const asViewer = api(fixture, viewer);
+    const asViewer = api(appContext, fixture, viewer);
     const read = async (path: string) =>
       await (await asViewer.request(path)).json();
     return {
@@ -83,8 +89,8 @@ describe("To-dos for a person in the Inbox", () => {
   }
 
   it("shows a To-do for a person only in their Inbox, and Done closes the To-do", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
+    const ana = await user(appContext, "ana@example.com");
+    const bob = await user(appContext, "bob@example.com");
     const updateTodos = agentTodos(ROOT);
     const added = await updateTodos({
       add: [
@@ -127,10 +133,16 @@ describe("To-dos for a person in the Inbox", () => {
       }),
     );
     expect(
-      (await waitingConversationIdsQuery(getDb(), ana.id)).map(
+      (await waitingConversationIdsQuery(appContext.sql.db(), ana.id)).map(
         (row) => row.conversationId,
       ),
     ).toContain(ROOT);
+
+    // The item stores no copy of the To-do's title, and a filter by it
+    // finds the item.
+    expect(await asAna.items(`q=rollback`)).toEqual([
+      expect.objectContaining({ id: item!.id }),
+    ]);
 
     // The Conversation is public, but the To-do is Ana's alone.
     expect(await asBob.items()).toEqual([]);
@@ -185,7 +197,7 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("Dismiss drops the To-do", async () => {
-    const ana = await user("ana@example.com");
+    const ana = await user(appContext, "ana@example.com");
     const updateTodos = agentTodos(ROOT);
     const {
       todos: [todo],
@@ -216,9 +228,13 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("a resolve trigger marks the To-do done, alone and in a stack", async () => {
-    await useGitHubEvents();
+    appContext = await useGitHubEvents();
     useGitHubRepository(["ana-gh"]);
-    const ana = await linkGitHub(await user("ana@example.com"), "ana-gh");
+    const ana = await linkGitHub(
+      appContext,
+      await user(appContext, "ana@example.com"),
+      "ana-gh",
+    );
     const asAna = inbox(ana);
     const merged = async () =>
       await publisher().publish(otherPullRequestMerged());
@@ -254,7 +270,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await todoState(alone!.id)).toEqual(
       expect.objectContaining({ changedBy: "ana@example.com", status: "done" }),
     );
-    expect(await getInboxItem(getDb(), item!.id)).toEqual(
+    expect(await getInboxItem(appContext.sql.db(), item!.id)).toEqual(
       expect.objectContaining({ status: "done" }),
     );
     expect(await asAna.items()).toEqual([]);
@@ -266,7 +282,12 @@ describe("To-dos for a person in the Inbox", () => {
     } = await updateTodos({
       add: [{ title: "Approve the copy", assignee: "ana@example.com" }],
     });
-    const review = await addPullRequestItem(ROOT, [ana], "Review acme entry");
+    const review = await addPullRequestItem(
+      appContext,
+      ROOT,
+      [ana],
+      "Review acme entry",
+    );
     expect(await asAna.items()).toHaveLength(2);
     expect((await resolveOnMerge({ conversationId: ROOT })).status).toBe(201);
     expect(await asAna.items()).toEqual([]);
@@ -274,7 +295,9 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await todoState(stacked!.id)).toEqual(
       expect.objectContaining({ changedBy: "ana@example.com", status: "done" }),
     );
-    expect((await getInboxItem(getDb(), review))?.status).toBe("dismissed");
+    expect((await getInboxItem(appContext.sql.db(), review))?.status).toBe(
+      "dismissed",
+    );
     expect(await asAna.items()).toEqual([]);
     expect(await asAna.count()).toEqual(
       expect.objectContaining({ needsViewer: 0, snoozed: 0 }),
@@ -282,8 +305,8 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("follows the To-do as the agent changes it", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
+    const ana = await user(appContext, "ana@example.com");
+    const bob = await user(appContext, "bob@example.com");
     const updateTodos = agentTodos(ROOT);
     const {
       todos: [todo],
@@ -304,6 +327,16 @@ describe("To-dos for a person in the Inbox", () => {
         title: "Pick a launch week",
       }),
     ]);
+    // Search finds the item by its To-do's new title.
+    expect(
+      await (
+        await asAna.request("/search?q=launch%20week&sources=inboxItems")
+      ).json(),
+    ).toEqual({
+      inboxItems: [
+        expect.objectContaining({ id: first!.id, title: "Pick a launch week" }),
+      ],
+    });
 
     await updateTodos({
       update: [{ id: todo!.id, assignee: "bob@example.com" }],
@@ -314,7 +347,7 @@ describe("To-dos for a person in the Inbox", () => {
     ]);
     // Done that Ana sent before the move does not close Bob's To-do.
     expect(
-      await setTodoStatusByUser(getSqlExecutor(), {
+      await setTodoStatusByUser(appContext, appContext.sql, {
         assignedOnly: true,
         conversationId: ROOT,
         id: Number(todo!.id.replace("TODO-", "")),
@@ -345,7 +378,7 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("snoozes a To-do with its Conversation's stack", async () => {
-    const ana = await user("ana@example.com");
+    const ana = await user(appContext, "ana@example.com");
     await updateTodosFor(ROOT, "Confirm the rollback window");
     const asAna = inbox(ana);
     const [item] = await asAna.items();
@@ -380,10 +413,11 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("goes only to a person who can see the Conversation", async () => {
-    await conversation(PRIVATE_ROOT, "private");
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    await getDb()
+    await conversation(appContext, PRIVATE_ROOT, "private");
+    const ana = await user(appContext, "ana@example.com");
+    const bob = await user(appContext, "bob@example.com");
+    await appContext.sql
+      .db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
@@ -401,7 +435,8 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await inbox(bob).items()).toEqual([]);
 
     // A root with no stored root id is its own root, so Ana still sees it.
-    await getDb()
+    await appContext.sql
+      .db()
       .update(juniorConversations)
       .set({ rootConversationId: null })
       .where(eq(juniorConversations.conversationId, PRIVATE_ROOT));
@@ -413,7 +448,8 @@ describe("To-dos for a person in the Inbox", () => {
     );
 
     // When Ana leaves the Conversation, the item leaves her Inbox too.
-    await getDb()
+    await appContext.sql
+      .db()
       .delete(juniorConversationParticipants)
       .where(eq(juniorConversationParticipants.userId, ana.id));
     expect(await inbox(ana).items()).toEqual([]);
@@ -426,20 +462,21 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   it("in a private Space, goes only to the Space's members", async () => {
-    const ana = await user("ana@example.com");
-    const bob = await user("bob@example.com");
-    const cy = await user("cy@example.com");
-    const space = await createSpace({
+    const ana = await user(appContext, "ana@example.com");
+    const bob = await user(appContext, "bob@example.com");
+    const cy = await user(appContext, "cy@example.com");
+    const space = await createSpace(appContext, {
       creator: ana,
-      description: null,
+      instructions: null,
       name: "Payroll audit",
       visibility: "private",
     });
-    const [root] = await getDb()
+    const [root] = await appContext.sql
+      .db()
       .select({ id: juniorConversations.conversationId })
       .from(juniorConversations)
       .where(eq(juniorConversations.spaceId, space.id));
-    await getConversationStore().createChild({
+    await appContext.stores.conversations.createChild({
       childConversationId: SPACE_THREAD,
       kind: "thread",
       nowMs: NOW_MS,
@@ -450,7 +487,9 @@ describe("To-dos for a person in the Inbox", () => {
     // Bob a Participant of the Space's root: a member. He never writes in the
     // Thread. A Thread has no Participants of its own, so nobody can be one
     // without being a member.
-    await inviteToConversation(ana, SPACE_THREAD, { userId: bob.id });
+    await inviteToConversation(appContext, ana, SPACE_THREAD, {
+      userId: bob.id,
+    });
     await agentTodos(SPACE_THREAD)({
       add: [
         { title: "Check the dates", assignee: "bob@example.com" },
@@ -479,7 +518,7 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   function publisher() {
-    return createEventAppPublisher({
+    return createEventAppPublisher(appContext, {
       conversationWork: () => ({ queue: fixture.queue }),
     });
   }
@@ -499,9 +538,11 @@ describe("To-dos for a person in the Inbox", () => {
   /** A To-do of `ROOT`, as the Conversation's To-do list shows it. */
   async function todoState(ref: string) {
     const { todos } = (await (
-      await api(fixture, await user("ana@example.com")).request(
-        `/conversations/${ROOT}/todos`,
-      )
+      await api(
+        appContext,
+        fixture,
+        await user(appContext, "ana@example.com"),
+      ).request(`/conversations/${ROOT}/todos`)
     ).json()) as {
       todos: { id: number; status: string; changedBy?: string }[];
     };
@@ -515,7 +556,7 @@ describe("To-dos for a person in the Inbox", () => {
   }
 
   async function conversationThread() {
-    await getConversationStore().createChild({
+    await appContext.stores.conversations.createChild({
       childConversationId: THREAD,
       kind: "thread",
       nowMs: NOW_MS,

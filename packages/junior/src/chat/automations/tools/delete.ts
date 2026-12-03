@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { removedCardSchema } from "@/chat/conversations/cards";
 import {
@@ -24,6 +25,10 @@ export const deleteAutomationToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
+  // Only people in this organization see an Automation.
+  guardian: ({ automation_id }) => ({
+    target: { ref: `Automation ${automation_id}`, audience: "internal" },
+  }),
   executionMode: "sequential",
   description:
     "Delete one scheduled or event automation. Anyone in the workspace can delete an automation in a public channel. Automations in private channels and DMs can be deleted from there or by their creator.",
@@ -44,6 +49,7 @@ export const deleteAutomationToolDefinition = zodToolDefinition({
 
 /** Create the tool that deletes one Automation. */
 export function createDeleteAutomationTool(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {
@@ -51,14 +57,15 @@ export function createDeleteAutomationTool(
     ...deleteAutomationToolDefinition,
     async execute({ automation_id: automationId }) {
       const current = await requireToolAutomation(
+        app,
         await requireToolCaller(context),
         automationId,
       );
-      const deleted = await deleteToolAutomation(current);
+      const deleted = await deleteToolAutomation(app, current);
       // Linked work keeps the Automation. The reply shows no card for it,
       // because no card shows that the Automation is deleted.
       return {
-        automation: compactAutomation(deleted, catalog),
+        automation: compactAutomation(app, deleted, catalog),
         removedCards: [{ plugin: "junior", key: automationId }],
       };
     },

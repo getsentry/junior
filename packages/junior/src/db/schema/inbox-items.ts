@@ -5,6 +5,7 @@ import {
   index,
   jsonb,
   pgTable,
+  pgView,
   primaryKey,
   text,
   type AnyPgColumn,
@@ -35,6 +36,9 @@ export function inboxItemFuzzyTitle(table: { title: AnyPgColumn }): SQL {
   return sql`lower(${table.title})`;
 }
 
+/** What owns an Inbox item: a Conversation, or the Automation of an alert. */
+export type InboxItemOwnerKind = "conversation" | "automation";
+
 /**
  * One Inbox item: something that needs a person. An action item stores its
  * `request`, and
@@ -45,9 +49,7 @@ export function inboxItemFuzzyTitle(table: { title: AnyPgColumn }): SQL {
  * says what the item asks. A plugin kind starts with the plugin name, such
  * as `github:pull_request_review`. Junior reads the subject's title, state,
  * and link from the subject when it shows the item, and never copies them
- * into a column here. `inbox-item-fields:check` keeps it that way. The
- * subject also names the item's owner, which sets who can see it, so the
- * item stores no owner (`chat/inbox-items/owner.ts`).
+ * into a column here. `inbox-item-fields:check` keeps it that way.
  */
 export const juniorInboxItems = pgTable(
   "junior_inbox_items",
@@ -72,6 +74,10 @@ export const juniorInboxItems = pgTable(
       .default(false),
     subjectKind: text("subject_kind").notNull(),
     subjectId: text("subject_id").notNull(),
+    // The owner that the subject names, set when the item is added. Who
+    // can see the item comes from the owner, read live (`owner.ts`).
+    ownerKind: text("owner_kind").$type<InboxItemOwnerKind>().notNull(),
+    ownerId: text("owner_id").notNull(),
     /**
      * Turn of the agent that added the item, or that last added it again with
      * its subject. Null for a plugin item, which has no Turn.
@@ -113,7 +119,18 @@ export const juniorInboxItems = pgTable(
       table.updatedAt,
       table.id,
     ),
+    // The Done tab pages closed items by when they closed
+    // (`searchInboxItems` with `order: "closed"`).
+    index("junior_inbox_items_closed_idx")
+      .on(table.closedAt.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`${table.status} <> 'open'`),
     index("junior_inbox_items_subject_idx").on(table.subjectId, table.status),
+    // Reads find the items of one owner, such as a Conversation's.
+    index("junior_inbox_items_owner_idx").on(
+      table.ownerId,
+      table.ownerKind,
+      table.status,
+    ),
     // Reads find the open items of one kind, such as the To-dos.
     index("junior_inbox_items_subject_kind_idx").on(
       table.subjectKind,
@@ -223,3 +240,16 @@ export const juniorInboxItemDeliveries = pgTable(
     ),
   ],
 );
+
+/**
+ * What `junior upgrade` derives for each plugin item from where its data
+ * lives: the ask of an open item, from the kind's registered `ask`, and the
+ * code change of a `codeChange` kind. Upgrade rebuilds it from the plugins
+ * after their migrations (`chat/inbox-items/subject-heads.ts`). It is a
+ * plain view, so it stores nothing.
+ */
+export const juniorInboxItemHeads = pgView("junior_inbox_item_heads", {
+  itemId: text("item_id").notNull(),
+  ask: text("ask"),
+  name: text("name"),
+}).existing();

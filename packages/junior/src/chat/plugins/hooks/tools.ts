@@ -1,4 +1,5 @@
 /** Plugin tools for one Turn. */
+import type { AppContext } from "@/app/context-types";
 import {
   missingToolAnnotationKeys,
   type PluginSandbox,
@@ -7,8 +8,13 @@ import {
   type SlackToolRegistrationHookContext,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
+import {
+  actionFromGuardian,
+  guardianContext,
+} from "@/chat/guardian/call-facts";
+import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { resolveWorkOwner } from "@/chat/conversations/work-owner";
-import { getDb } from "@/chat/db";
+import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
@@ -64,17 +70,19 @@ function pluginToolNamespace(pluginName: string): string {
  */
 function pluginToolDefinitions(
   plugin: PluginRegistration,
+  pluginTools = plugin.hooks?.tools?.(),
 ): Record<string, AnyToolDefinition> {
-  const hook = plugin.hooks?.tools;
-  if (!hook) return {};
+  if (!pluginTools) return {};
   const pluginName = plugin.manifest.name;
   const namespace = pluginToolNamespace(pluginName);
   const definitions: Record<string, AnyToolDefinition> = {};
-  for (const [localName, definition] of Object.entries(hook())) {
+  for (const [localName, definition] of Object.entries(pluginTools)) {
     const execute = definition.execute;
+    // Only `getPluginTools` binds the plugin's `guardian`.
+    const { guardian: _guardian, approvalMode, ...rest } = definition;
     // Naming conventions belong in lint, not on the turn's critical path.
     definitions[`${namespace}_${localName}`] = {
-      ...(definition as AnyToolDefinition),
+      ...(rest as AnyToolDefinition),
       // Keep prototype methods and their receiver on class-instance tools.
       // `getPluginTools` passes the Turn context as the third argument.
       ...(execute
@@ -82,7 +90,12 @@ function pluginToolDefinitions(
             execute: execute.bind(definition) as AnyToolDefinition["execute"],
           }
         : undefined),
-      approvalMode: definition.approvalMode ?? "auto",
+      // An app plugin cannot skip review (`review-by-default`). A core
+      // registration can, for a tool whose effects stay in the Conversation.
+      approvalMode:
+        approvalMode && isCoreRegistrationName(pluginName)
+          ? approvalMode
+          : "auto",
       identity: {
         id: `${pluginName}.${localName}`,
         name: localName,
@@ -96,12 +109,14 @@ function pluginToolDefinitions(
 }
 
 /** Model-facing definitions of every plugin tool, with no Turn. */
-export function getStaticPluginToolDefinitions(): Record<
-  string,
-  AnyToolDefinition
-> {
+export function getStaticPluginToolDefinitions(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};
-  for (const plugin of getRegistrations()) {
+  for (const plugin of getRegistrations(app)) {
     Object.assign(definitions, pluginToolDefinitions(plugin));
   }
   return definitions;
@@ -114,10 +129,11 @@ export function getPluginTools(
 ): Record<string, AnyToolDefinition> {
   const tools: Record<string, AnyToolDefinition> = {};
   const artifacts = createPluginArtifacts(
+    context.app,
     context.attachmentStorage,
     context.conversationId,
   );
-  for (const plugin of getRegistrations()) {
+  for (const plugin of getRegistrations(context.app)) {
     const pluginName = plugin.manifest.name;
     const hook = plugin.hooks?.tools;
     if (!hook) {
@@ -132,6 +148,7 @@ export function getPluginTools(
         })
       : undefined;
     const dashboardConversationUrl = getDashboardConversationLink(
+      context.app,
       context.conversationId,
     );
     const slackContext: SlackToolRegistrationHookContext | undefined =
@@ -143,27 +160,33 @@ export function getPluginTools(
             ...(credentialSubject ? { credentialSubject } : undefined),
           }
         : undefined;
+    const db = context.app.sql.db();
     const annotations = createPluginAnnotations({
       conversationId: context.conversationId,
-      db: getDb(),
+      db,
       plugin: pluginName,
     });
     const mcp = pluginMcpContext(plugin, context);
-    const events = createPluginWatches(plugin, context.conversationId);
+    const events = createPluginWatches(
+      context.app,
+      plugin,
+      context.conversationId,
+      context.watchCreator,
+    );
     const resolveActor =
       context.resolveActorIdentity ?? (async () => undefined);
-    const onCost = createPluginModelCostRecorder({
+    const onCost = createPluginModelCostRecorder(context.app, {
       conversationId: context.conversationId,
       pluginName,
       source: "tool",
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     });
     const common = {
-      ...basePluginContext(plugin),
+      ...basePluginContext(context.app, plugin),
       annotations,
-      codeChanges: createPluginCodeChanges(pluginName),
+      codeChanges: createPluginCodeChanges(context.app, pluginName),
       resolveWorkOwner: async () =>
-        await resolveWorkOwner({
+        await resolveWorkOwner(context.app, {
           actor: context.actor,
           conversationId: context.conversationId,
           resolveActor,
@@ -174,6 +197,7 @@ export function getPluginTools(
         : undefined),
       conversationId: context.conversationId,
       conversations: createPluginConversations(
+        context.app,
         context.conversationId,
         pluginName,
       ),
@@ -198,14 +222,14 @@ export function getPluginTools(
       ),
       events,
       sandbox,
-      state: createPluginState(pluginName),
+      state: createPluginState(context.app, pluginName),
       users: {
         resolveActor,
         async resolveTimezone() {
           const actor = context.actor;
           const resolved = await resolveActor();
-          return await resolveUserTimezone({
-            db: getDb(),
+          return await resolveUserTimezone(context.app, {
+            db,
             nowMs: Date.now(),
             ...(actor?.platform === "slack"
               ? { slack: { teamId: actor.teamId, userId: actor.userId } }
@@ -213,7 +237,8 @@ export function getPluginTools(
             ...(resolved?.user ? { userId: resolved.user.id } : undefined),
           });
         },
-        replaceSlackMentions,
+        replaceSlackMentions: async <T>(value: T, provider: string) =>
+          await replaceSlackMentions(context.app, value, provider),
         async findLinkedHandle(query: string, provider: string) {
           const teamId =
             slackToolContext?.teamId ??
@@ -222,10 +247,10 @@ export function getPluginTools(
               : undefined);
           // People are found through a Slack workspace's directory.
           if (!teamId) return { status: "not_found" } as const;
-          return await findLinkedHandle({
+          return await findLinkedHandle(context.app, {
             egress: context.egress,
             provider,
-            providers: userLookupIdentityProviders(),
+            providers: userLookupIdentityProviders(context.app),
             query,
             teamId,
           });
@@ -235,14 +260,16 @@ export function getPluginTools(
         async active() {
           const id = context.workspaces?.activeWorkspaceId();
           if (!id) return undefined;
-          const workspace = await getWorkspace(getDb(), id);
+          const workspace = await getWorkspace(context.app, db, id);
           return workspace ? { name: workspace.name } : {};
         },
         async findByRepository(input: { provider: string; repo: string }) {
-          return await listWorkspaceNamesByRepository(getDb(), input);
+          return await listWorkspaceNamesByRepository(db, input);
         },
       },
     };
+    const conversationIds = async () =>
+      await readAncestorAndDescendantIds(db, context.conversationId);
     let pluginContext: ToolRegistrationHookContext;
     switch (context.source.kind) {
       case "slack":
@@ -294,7 +321,8 @@ export function getPluginTools(
         };
         break;
     }
-    const definitions = pluginToolDefinitions(plugin);
+    const pluginTools = hook();
+    const definitions = pluginToolDefinitions(plugin, pluginTools);
     const namespace = pluginToolNamespace(pluginName);
     const disabled = plugin.hooks?.disabledTools?.(pluginContext) ?? {};
     for (const localName of Object.keys(disabled)) {
@@ -324,17 +352,35 @@ export function getPluginTools(
       const execute = definition.execute as
         | PluginToolDefinition["execute"]
         | undefined;
+      const source = pluginTools[localName];
+      // Keep the receiver of the plugin's object, like `execute`.
+      const guardian = source?.guardian?.bind(source);
       const disabledReason = disabled[localName];
       tools[name] = {
         ...definition,
         ...(disabledReason ? { disabledReason } : undefined),
+        ...(guardian
+          ? {
+              guardian: async (input: unknown) =>
+                actionFromGuardian(
+                  await guardian(
+                    input,
+                    guardianContext(context.app, {
+                      plugin: pluginName,
+                      conversationIds,
+                    }),
+                  ),
+                ),
+            }
+          : undefined),
         ...(execute
           ? {
               execute: async (input: unknown, options: ToolExecuteOptions) =>
                 annotateToolResult(
+                  context.app,
                   context.conversationId,
                   pluginName,
-                  await recordToolReply({
+                  await recordToolReply(context.app, {
                     conversationId: context.conversationId,
                     plugin: pluginName,
                     result: await execute(input, options, pluginContext),

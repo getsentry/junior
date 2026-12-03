@@ -87,11 +87,14 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
           totalTokens: 15,
           toolCalls: 2,
           metadata: {
+            llmCalls: 3,
+            llmDurationMs: 2500,
             costUsd: 0.02,
             cachedInputTokens: 3,
             cacheCreationTokens: 1,
           },
         },
+        artifacts: { conversationId: "conversation-1" },
         errors: [],
       },
     },
@@ -104,10 +107,10 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   await writeFile(report, JSON.stringify(artifact));
   const second = await reportFile(root, "second.json");
   const shard = JSON.parse(await readFile(second, "utf8"));
-  // The integration suite also runs the evals of the agent test fixture.
+  // Each shard runs different eval files.
   shard.testResults[0].name = shard.testResults[0].name.replace(
     "evals/guardian/review.eval.ts",
-    "src/fixture/history.eval.ts",
+    "evals/guardian/review-other.eval.ts",
   );
   await writeFile(second, JSON.stringify(shard));
   const event = path.join(root, "event.json");
@@ -144,7 +147,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   );
   assert.equal(requests[0].url, "https://evals.sentry.dev/api/runs");
   const created = requests[0].body;
-  assert.equal(created.dataset_name, "junior-behavioral");
+  assert.equal(created.dataset, "junior-behavioral");
   assert.equal(created.name, "junior behavioral / 123 / attempt 2");
   assert.equal(created.created_at, "2023-11-14T22:13:20.000Z");
   assert.equal(created.metadata.result_files, 2);
@@ -165,11 +168,11 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     [
       "evals/guardian/review.eval.ts > Review allows the action",
       "evals/guardian/review.eval.ts > Review fails an assertion",
-      "src/fixture/history.eval.ts > Review allows the action",
+      "evals/guardian/review-other.eval.ts > Review allows the action",
     ],
   );
   const uploaded = requests.slice(1).flatMap(({ url, body }) => {
-    assert.equal(url, "https://evals.sentry.dev/api/runs/run-1/scenarios");
+    assert.equal(url, "https://evals.sentry.dev/api/runs/run-1/cases");
     assert.equal(body.run_id, "run-1");
     return body.scenarios;
   });
@@ -195,10 +198,14 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     output_tokens: 5,
     total_tokens: 15,
     tool_calls: 2,
+    llm_calls: 3,
+    llm_duration_seconds: 2.5,
     cost_usd: 0.02,
     cache_read_tokens: 3,
     cache_write_tokens: 1,
   });
+  assert.equal(uploaded[0].conversation_id, "conversation-1");
+  assert.equal(uploaded[1].conversation_id, null);
   assert.equal(uploaded[0].duration_seconds, 1.5);
   assert.equal(uploaded[1].error, "expected allow, got deny");
 });
@@ -257,7 +264,7 @@ test("surfaces an upload failure without retrying or printing server content", a
   await assert.rejects(
     reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
     {
-      message: "Sentry Evals POST /api/runs/run-1/scenarios failed (HTTP 503)",
+      message: "Sentry Evals POST /api/runs/run-1/cases failed (HTTP 503)",
     },
   );
   assert.equal(requests.length, 2);

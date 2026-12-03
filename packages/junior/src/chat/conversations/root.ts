@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import { eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 
 /**
@@ -8,7 +8,10 @@ import { juniorConversations } from "@/db/schema";
  * Identity id. A root is its own root. A child stores no root Actor of its
  * own that counts, so this reads the root row.
  */
-export async function readConversationRoot(conversationId: string): Promise<
+export async function readConversationRoot(
+  app: Pick<AppContext, "sql">,
+  conversationId: string,
+): Promise<
   | {
       conversationId: string;
       actorIdentityId?: string;
@@ -16,7 +19,8 @@ export async function readConversationRoot(conversationId: string): Promise<
   | undefined
 > {
   const root = alias(juniorConversations, "root");
-  const [row] = await getDb()
+  const [row] = await app.sql
+    .db()
     .select({
       conversationId: root.conversationId,
       actorIdentityId: root.actorIdentityId,

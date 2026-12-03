@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   build:
-    name: test / build
+    name: build
     if: ${{ github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref) }}
     runs-on: xcode-27
     timeout-minutes: 30
@@ -57,8 +57,32 @@ jobs:
           -sdk iphoneos -destination 'generic/platform=iOS' -quiet
           CODE_SIGNING_ALLOWED=NO
 
+  # The UI and screenshot jobs start this bundle, so the macOS runners skip the
+  # pnpm install and the dashboard build.
+  mock-server:
+    name: mock server
+    if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Build the dashboard
+        run: pnpm --filter "@sentry/junior-dashboard..." run build
+      - name: Bundle the mock MCP server
+        run: node apps/ios/scripts/bundle-mock-server.mjs "$RUNNER_TEMP/mock-server/mock-server.mjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-mock-server
+          path: ${{ runner.temp }}/mock-server
+          if-no-files-found: error
+          retention-days: 1
+
   ui:
-    name: test / ui
+    name: ui tests
+    needs: mock-server
     if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
     timeout-minutes: 45
@@ -66,14 +90,20 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
       - name: Test the beta status script
         run: node --test apps/ios/scripts/ios-beta.test.mjs
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-mock-server
+          path: ${{ runner.temp }}/mock-server
       - name: Start the mock MCP server
+        env:
+          JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
-      # Build before the boot. A new simulator takes about four minutes to boot.
+      # Build, then boot. On these runners, work that runs while a new
+      # simulator boots takes several times longer.
       - name: Build for the simulator
         run: >-
           apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
@@ -109,8 +139,9 @@ jobs:
           name: ios-mock-server-log
           path: ${{ runner.temp }}/mock-server.log
 
-  devices:
-    name: screenshots / ${{ matrix.device }} ${{ matrix.orientation }}
+  screenshots:
+    name: ${{ matrix.device }} ${{ matrix.orientation }} screenshots
+    needs: mock-server
     if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
     timeout-minutes: 30
@@ -137,13 +168,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-mock-server
+          path: ${{ runner.temp }}/mock-server
       - name: Start the mock MCP server
+        env:
+          JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
-      # One simulator for every step that needs one. A new simulator takes
-      # about four minutes to boot, and other work slows down while it boots.
+      # Build, then boot. On these runners, work that runs while a new
+      # simulator boots takes several times longer.
+      - name: Build for the simulator
+        run: >-
+          apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
       - name: Boot a simulator
         run: |
           udid="$(apps/ios/scripts/sim.sh boot)"

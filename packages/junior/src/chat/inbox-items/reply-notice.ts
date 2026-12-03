@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, gt, inArray, max, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -32,13 +33,13 @@ import { INBOX_SUBJECT_KINDS } from "./subjects";
  * open item.
  */
 export async function upsertReplyNotice(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   input: {
     body: string;
     conversationId: string;
     nowMs: number;
     starterUserId: string;
-    title: string;
     turnId: string;
   },
 ): Promise<string> {
@@ -49,7 +50,8 @@ export async function upsertReplyNotice(
     conversationIds: [input.conversationId],
     kind: "notice",
     subject: { id: input.conversationId, kind: INBOX_SUBJECT_KINDS.reply },
-    title: input.title,
+    // The item's name comes from the Conversation (`subject-heads.ts`).
+    title: "",
   };
   const open = await getOpenInboxItemBySubject(db, content.subject);
   if (open) {
@@ -61,7 +63,7 @@ export async function upsertReplyNotice(
     });
     if (updated) return open.id;
   }
-  const inserted = await insertInboxItem(db, {
+  const inserted = await insertInboxItem(app, db, {
     ...content,
     addedByTurnId: input.turnId,
     nowMs: input.nowMs,

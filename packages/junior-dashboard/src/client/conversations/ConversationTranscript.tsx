@@ -24,8 +24,7 @@ import {
 } from "../components/ui/empty";
 import { Card } from "../components/layout/Card";
 import { unavailableTranscriptLabel } from "../format";
-import { KnownObjectsProvider } from "../display-text/DisplayText";
-import { ConversationSummary } from "./ConversationSummary";
+import { DisplayText, KnownObjectsProvider } from "../display-text/DisplayText";
 import { transcriptMessagesFromEvents } from "./eventTranscript";
 import type {
   ConversationTranscript,
@@ -312,11 +311,7 @@ function ExpiredTranscriptView(props: {
           <h3 className="mt-0 mb-3 font-display text-lg font-medium text-dashboard-text">
             Summary
           </h3>
-          <ConversationSummary
-            mentions={summaryMentions}
-            summary={summary}
-            variant="full"
-          />
+          <DisplayText mentions={summaryMentions} text={summary} />
         </Card>
       ) : null}
       <Empty className="flex items-start gap-3 border-dashed border-dashboard-border-emphasis bg-dashboard-fill-soft">

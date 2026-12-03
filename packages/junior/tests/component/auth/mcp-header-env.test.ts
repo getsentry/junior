@@ -7,11 +7,14 @@ import {
 import { mswServer } from "../../msw/server";
 import { PluginMcpClient } from "@/chat/mcp/client";
 import { parsePluginManifest } from "@/chat/plugins/manifest";
+import { useAppContext } from "../../fixtures/app-context";
 
 const MCP_URL = "https://header-mcp.example.test/mcp";
 const REDIRECTED_MCP_URL = `${MCP_URL}/endpoint`;
 const API_KEY_ENV = "TEST_BOT_MCP_API_KEY";
 const API_KEY = "bot-api-key";
+
+const testApp = useAppContext();
 
 describe("env-backed MCP headers through PluginMcpClient", () => {
   afterEach(() => {
@@ -58,7 +61,7 @@ describe("env-backed MCP headers through PluginMcpClient", () => {
       ].join("\n"),
       "/plugins/header-mcp",
     );
-    const client = new PluginMcpClient({
+    const client = new PluginMcpClient(testApp(), {
       dir: "/plugins/header-mcp",
       manifest,
     });
@@ -104,7 +107,7 @@ describe("env-backed MCP headers through PluginMcpClient", () => {
       ].join("\n"),
       "/plugins/header-mcp",
     );
-    const client = new PluginMcpClient({
+    const client = new PluginMcpClient(testApp(), {
       dir: "/plugins/header-mcp",
       manifest,
     });

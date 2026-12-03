@@ -59,6 +59,12 @@ whenever any Sentry metric alert for project javascript goes critical, summarize
 whenever a pull request opens in getsentry/junior, review it
 ```
 
+To skip some events, add an exclude filter. It uses the same filters, and any one of them skips the event. A list value, such as the projects of a metric alert, is skipped only when every entry is excluded. An event without the filter still runs:
+
+```text
+whenever a Sentry metric alert goes critical, investigate it, but skip alert rule 231322
+```
+
 Automations that were saved with an exact resource keep it. Junior does not change it when you edit them.
 
 Each plugin decides which events can run for every resource, and each plugin page lists them. Some events need a filter. For example, GitHub issue, pull request, and release events need a `repo` filter, and Linear issue events need a `team_key` or `issue_identifier` filter. Junior names the missing filter when it cannot save the automation. Junior saves filter values in the case that event data uses, so `getsentry/Junior` matches `getsentry/junior`. One event runs the automation once, even when the plugin publishes the event for more than one resource, such as each project of a metric alert. Slack channel-message automations always need their own channel.

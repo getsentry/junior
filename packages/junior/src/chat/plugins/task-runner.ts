@@ -18,7 +18,6 @@ import type {
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb } from "@/chat/db";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { withSpan } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -50,9 +49,9 @@ import {
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
 import {
-  getTurnRecord,
-  type TurnRecord,
-} from "@/chat/task-execution/checkpoint";
+  readCompletedTurn,
+  type CompletedTurn,
+} from "@/chat/conversations/completed-turn";
 import {
   CONVERSATION_METADATA_TASK,
   updateConversationMetadata,
@@ -69,11 +68,8 @@ import {
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { Lock } from "chat";
 import { mapBounded } from "@/chat/fan-out";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
-import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 
 // Plugin task messages that one run sends at once.
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;
@@ -213,18 +209,14 @@ function runTranscriptEntry(
  * runtime turn context. Stripping can drop or rewrite messages, so each
  * surviving message keeps the exact provenance recorded for it.
  */
-async function turnMessagesWithProvenance(
-  record: TurnRecord,
-): Promise<
-  Array<{ message: PiMessage; provenance: ConversationMessageProvenance }>
-> {
-  const turnStart = await loadTurnStart(record.conversationId, record.turnId);
-  return savedTurnMessages(record, turnStart).flatMap(
-    ({ message, provenance }) =>
-      stripRuntimeTurnContext([message]).map((stripped) => ({
-        message: stripped,
-        provenance,
-      })),
+function turnMessagesWithProvenance(
+  record: CompletedTurn,
+): Array<{ message: PiMessage; provenance: ConversationMessageProvenance }> {
+  return record.messages.flatMap(({ message, provenance }) =>
+    stripRuntimeTurnContext([message]).map((stripped) => ({
+      message: stripped,
+      provenance,
+    })),
   );
 }
 
@@ -287,7 +279,8 @@ function messageExistedAtRunCompletion(
  * local Conversations add nothing here.
  */
 async function loadConversationContextTranscriptEntries(
-  record: TurnRecord,
+  app: Pick<AppContext, "state" | "stores">,
+  record: CompletedTurn,
   location: Location | undefined,
   visibility: ConversationPrivacy | undefined,
   runActor: Actor | undefined,
@@ -295,9 +288,9 @@ async function loadConversationContextTranscriptEntries(
   if (location?.provider !== "slack" || visibility !== "public") {
     return [];
   }
-  const state = await getPersistedThreadState(record.conversationId);
+  const state = await getPersistedThreadState(app, record.conversationId);
   const conversation = coerceThreadConversationState(state);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: record.conversationId,
   });
@@ -306,7 +299,7 @@ async function loadConversationContextTranscriptEntries(
     if (message.role !== "user") {
       continue;
     }
-    if (!messageExistedAtRunCompletion(message, record.updatedAtMs)) {
+    if (!messageExistedAtRunCompletion(message, record.completedAtMs)) {
       continue;
     }
     const text = sanitizeText(message.text);
@@ -329,10 +322,11 @@ async function loadConversationContextTranscriptEntries(
 }
 
 async function withPluginTaskLock<T>(
+  app: Pick<AppContext, "state">,
   taskId: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const lock: Lock | null = await state.acquireLock(
     `plugin:task:${taskId}`,
@@ -351,17 +345,22 @@ async function withPluginTaskLock<T>(
 
 /** Load the bounded completed-run projection exposed to plugin tasks. */
 async function loadPluginRun(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
-  const record = await getTurnRecord(params.conversationId, params.sessionId);
+  const record = await readCompletedTurn(
+    app,
+    params.conversationId,
+    params.sessionId,
+  );
   if (!record) {
-    throw new Error("Completed plugin task session record is unavailable");
-  }
-  if (record.state !== "completed") {
     throw new Error("Completed plugin task session record is not completed");
   }
-  const conversationStore = getConversationStore();
-  const routing = await resolveConversationRouting({
+  const conversationStore = app.stores.conversations;
+  const routing = await resolveConversationRouting(app, {
     conversationId: params.conversationId,
     conversationStore,
   });
@@ -386,12 +385,12 @@ async function loadPluginRun(
     record.actor ??
     record.actors[0] ??
     (record.dispatchId
-      ? (await getDispatchRecord(record.dispatchId))?.actor
+      ? (await getDispatchRecord(app, record.dispatchId))?.actor
       : undefined);
   const actorUser = runActor
-    ? (await readActorIdentity(runActor))?.user
+    ? (await readActorIdentity(app, runActor))?.user
     : undefined;
-  const runEntries = (await turnMessagesWithProvenance(record))
+  const runEntries = turnMessagesWithProvenance(record)
     .map(({ message, provenance }) =>
       runTranscriptEntry(message, provenance, runActor),
     )
@@ -403,6 +402,7 @@ async function loadPluginRun(
   );
   const contextEntries = (
     await loadConversationContextTranscriptEntries(
+      app,
       record,
       conversation?.location,
       conversation?.visibility,
@@ -413,7 +413,7 @@ async function loadPluginRun(
   );
   return pluginRunContextSchema.parse({
     ...(actorUser ? { actorUserId: actorUser.id } : undefined),
-    completedAtMs: record.updatedAtMs,
+    completedAtMs: record.completedAtMs,
     conversationId: record.conversationId,
     destination: routing.destination,
     ...(routing.location ? { locationId: routing.location.id } : undefined),
@@ -435,19 +435,19 @@ function taskPluginContext(
 ): PluginTaskContext {
   const pluginName = plugin.manifest.name;
   const sessionParams = pluginTaskParamsSchema.parse(message.params);
-  const onCost = createPluginModelCostRecorder({
+  const onCost = createPluginModelCostRecorder(options.app, {
     conversationId: sessionParams.conversationId,
     pluginName,
     source: "task",
     turnId: sessionParams.sessionId,
   });
   return {
-    db: getDb(),
+    db: options.app.sql.db(),
     embedder: createPluginEmbedder(options.app.config.bot, pluginName, {
       onCost,
       signal: options.signal,
     }),
-    events: createPluginConversationEvents({
+    events: createPluginConversationEvents(options.app, {
       conversationId: sessionParams.conversationId,
       operationId: pluginTaskId(message),
       plugin,
@@ -461,14 +461,14 @@ function taskPluginContext(
     }),
     name: message.name,
     plugin: { name: pluginName },
-    cache: createPluginCache(pluginName),
+    cache: createPluginCache(options.app, pluginName),
     run: {
       async load() {
-        return await loadPluginRun(sessionParams);
+        return await loadPluginRun(options.app, sessionParams);
       },
     },
-    state: createPluginState(pluginName),
-    turnEvents: createPluginTurnEventReader({
+    state: createPluginState(options.app, pluginName),
+    turnEvents: createPluginTurnEventReader(options.app, {
       conversationId: sessionParams.conversationId,
       plugin,
       turnId: sessionParams.sessionId,
@@ -485,8 +485,14 @@ function isConversationMetadataTask(
   );
 }
 
-function findPluginTask(message: SessionPluginTaskMessage) {
-  const plugin = getRegistrations().find(
+function findPluginTask(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  message: SessionPluginTaskMessage,
+) {
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === message.plugin,
   );
   if (!plugin?.tasks || !Object.hasOwn(plugin.tasks, message.name)) {
@@ -502,23 +508,28 @@ function findPluginTask(message: SessionPluginTaskMessage) {
  * a completed agent-run session.
  */
 export async function scheduleSessionCompletedPluginTasks(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   params: PluginTaskParams,
   send: SendPluginTask,
 ): Promise<void> {
   const coreParams = pluginTaskParamsSchema.parse(params);
   const tasks = [
-    ...getRegistrations().flatMap((plugin) =>
+    ...getRegistrations(app).flatMap((plugin) =>
       Object.entries(plugin.tasks ?? {})
         .filter(([, task]) => !task.payload)
         .map(([name]) => ({ name, plugin: plugin.manifest.name })),
     ),
     CONVERSATION_METADATA_TASK,
   ];
-  const record = await getTurnRecord(
+  const record = await readCompletedTurn(
+    app,
     coreParams.conversationId,
     coreParams.sessionId,
   );
-  if (!record || record.state !== "completed") {
+  if (!record) {
     throw new Error("Completed plugin task session record is not ready");
   }
   const messages = tasks.map(({ name, plugin }) => ({
@@ -551,7 +562,7 @@ export async function processPluginTask(
         "A started plugin task needs the app event publisher and task sender",
       );
     }
-    await processStartedPluginTask(message, {
+    await processStartedPluginTask(options.app, message, {
       ...options,
       events,
       sendPluginTask,
@@ -564,16 +575,16 @@ export async function processPluginTask(
     "plugin.task",
     { conversationId: params.conversationId },
     () =>
-      withPluginTaskLock(pluginTaskId(message), async () => {
+      withPluginTaskLock(options.app, pluginTaskId(message), async () => {
         if (isConversationMetadataTask(message)) {
-          await updateConversationMetadata({
+          await updateConversationMetadata(options.app, {
             conversationId: params.conversationId,
             models: options.app.config.bot,
             turnId: params.sessionId,
           });
           return;
         }
-        const resolved = findPluginTask(message);
+        const resolved = findPluginTask(options.app, message);
         if (!resolved?.task) {
           throw new Error(
             `Plugin task "${message.plugin}.${message.name}" is not registered`,

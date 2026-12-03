@@ -9,6 +9,9 @@ import {
   appendMcpMessages,
   seedMcpConversation,
 } from "../../../../fixtures/mcp-tools";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
@@ -16,12 +19,12 @@ const CONVERSATION_ID = "slack:C123:1700000000.000300";
 
 describe("markConversationRead MCP tool", () => {
   it("marks every message read and does not move back", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await appendMcpMessages(CONVERSATION_ID, [
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
       { role: "user", text: "What broke?" },
       { role: "assistant", text: "The relay deploy broke ingestion." },
     ]);
@@ -47,7 +50,7 @@ describe("markConversationRead MCP tool", () => {
   });
 
   it("reports another person's Conversation as not found", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",

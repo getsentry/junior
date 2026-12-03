@@ -3,7 +3,9 @@
 // reasons only for equality.
 import { and, eq, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
+import { dropUnreadInputs } from "@/core/turn/inbox";
 import {
+  endTurns,
   SUPERSEDED_END,
   TURN_PRIORITY,
   type TurnLease,
@@ -43,32 +45,30 @@ function waitsOnAny(reasons: string[]): SQL {
 
 /**
  * The newest Turn to wait on a reason wins: ends each older Turn of the
- * Conversation that waits on one of its reasons, and returns their ids.
+ * Conversation that waits on one of its reasons, drops their unread inputs,
+ * and returns their ids.
  */
 export async function cancelOlderWaits(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string },
   wait: TurnWait,
 ): Promise<string[]> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
-      ...SUPERSEDED_END,
+  const ended = await endTurns(
+    { executor },
+    and(
+      eq(juniorTurns.conversationId, turn.conversationId),
+      ne(juniorTurns.id, turn.turnId),
+      waitsOnAny(wait.reasons),
+    ),
+    SUPERSEDED_END,
+    {
       waitReasons: null,
       waitUntil: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      updatedAt: sql`now()`,
-    })
-    .where(
-      and(
-        eq(juniorTurns.conversationId, turn.conversationId),
-        ne(juniorTurns.id, turn.turnId),
-        waitsOnAny(wait.reasons),
-      ),
-    )
-    .returning({ id: juniorTurns.id });
-  return rows.map((row) => row.id);
+    },
+  );
+  await dropUnreadInputs({ executor }, ended);
+  return ended;
 }
 
 /**
@@ -138,25 +138,23 @@ export function waitExpired(conversationId?: string): SQL {
 
 /**
  * Ends the expired waits of a Conversation as `cancelled` with
- * `wait_expired`, and returns their ids. Call it under the Conversation lock.
+ * `wait_expired`, drops their unread inputs, and returns their ids. Call it
+ * under the Conversation lock.
  */
 export async function endExpiredWaits(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
 ): Promise<string[]> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
-      state: "cancelled",
-      endReason: "wait_expired",
+  const ended = await endTurns(
+    { executor },
+    waitExpired(conversationId),
+    { state: "cancelled", endReason: "wait_expired" },
+    {
       waitReasons: null,
       waitUntil: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(waitExpired(conversationId))
-    .returning({ id: juniorTurns.id });
-  return rows.map((row) => row.id);
+    },
+  );
+  await dropUnreadInputs({ executor }, ended);
+  return ended;
 }

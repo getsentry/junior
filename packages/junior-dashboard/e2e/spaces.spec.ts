@@ -56,7 +56,7 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
   await expect(
     details
       .getByRole("region", { name: "Participants" })
-      .getByRole("img", { name: /^Avery Chen/ }),
+      .getByRole("button", { name: /^Participants, .*Avery Chen/ }),
   ).toBeVisible();
   await screenshot(page, "space-page", { view: "desktop" });
   await details
@@ -310,10 +310,17 @@ test("archiving a Space asks first and takes it out of the pane until a restore"
     name: "Billing migration",
   });
   await expect(pane).toHaveCount(0);
+  const archivedTag = page
+    .getByTestId("conversation-transcript")
+    .getByTitle("Archived", { exact: true });
+  await expect(archivedTag).toBeVisible();
+  // The composer waits for a restore.
+  await expect(page.getByText("This Space is archived.")).toBeVisible();
+  await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Restore").click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
+  await expect(archivedTag).toHaveCount(0);
 });
 
 test("creating a Space opens it", async ({ dashboard, page }) => {
@@ -328,7 +335,7 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
     .getByRole("textbox", { name: "Name" })
     .fill("Checkout reliability");
   await dialog
-    .getByRole("textbox", { name: "Description" })
+    .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
   await screenshot(page, "space-create", { view: "desktop" });
   await create.click();
@@ -343,20 +350,37 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("a member renames a Space from its Lead, and edits it from the pane", async ({
+test("a member edits a Space from its Lead and from the pane", async ({
   dashboard,
   page,
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
+  // The Lead's details show the instructions that its Space follows.
+  const instructions = page
+    .getByRole("complementary", { name: "Conversation details" })
+    .getByRole("region", { name: "Instructions" });
+  await expect(instructions).toContainText(
+    "Move invoicing to the new billing provider without double charges.",
+  );
+  await screenshot(page, "space-instructions", { view: "desktop" });
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Rename").click();
-  const title = page.getByRole("textbox", { name: "Conversation title" });
-  await title.fill("Billing cutover");
-  await title.press("Enter");
+  await conversationMenuRow(page, "Edit Space").click();
+  const leadDialog = page.getByRole("dialog", { name: "Edit Space" });
+  await leadDialog
+    .getByRole("textbox", { name: "Name" })
+    .fill("Billing cutover");
+  await leadDialog
+    .getByRole("textbox", { name: "Instructions" })
+    .fill("Cut invoicing over without double charges.");
+  await leadDialog.getByRole("button", { name: "Save" }).click();
+  await expect(leadDialog).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Billing cutover" }),
   ).toBeVisible();
+  await expect(instructions).toContainText(
+    "Cut invoicing over without double charges.",
+  );
   const spaces = page.getByRole("list", { name: "Spaces" });
   await expect(
     spaces.getByRole("link", { name: "Billing cutover" }),
@@ -371,10 +395,8 @@ test("a member renames a Space from its Lead, and edits it from the pane", async
   const save = dialog.getByRole("button", { name: "Save" });
   await expect(name).toHaveValue("Billing cutover");
   await expect(
-    dialog.getByRole("textbox", { name: "Description" }),
-  ).toHaveValue(
-    "Move invoicing to the new billing provider without double charges.",
-  );
+    dialog.getByRole("textbox", { name: "Instructions" }),
+  ).toHaveValue("Cut invoicing over without double charges.");
   // A Space keeps the visibility it was created with.
   await expect(dialog.getByRole("radiogroup")).toHaveCount(0);
   await expect(save).toBeDisabled();
@@ -499,10 +521,12 @@ test("a member invites people to a private Space's Lead", async ({
 }) => {
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${PRICING}`);
-  const members = page
+  await page
     .getByRole("complementary", { name: "Conversation details" })
-    .getByRole("region", { name: "Participants" });
-  await members.getByRole("button", { name: "Invite" }).click();
+    .getByRole("region", { name: "Participants" })
+    .getByRole("button", { name: /^Participants/ })
+    .click();
+  const members = page.getByRole("dialog", { name: "Participants" });
   const search = members.getByRole("combobox", { name: "Invite people" });
   const settled = members.getByRole("listbox", { includeHidden: true });
   await expect(search).toBeFocused();
@@ -512,31 +536,30 @@ test("a member invites people to a private Space's Lead", async ({
   await expect(
     members.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
+  // Choosing a person Invites them, and the list shows them.
   await search.press("Enter");
   await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
+  ).toBeVisible();
   // A Participant shows, but cannot be chosen.
-  await search.fill("avery");
+  await search.fill("casey");
   await expect(settled).toHaveAttribute("aria-busy", "false");
-  const avery = members.getByRole("option", { name: /Avery Chen/ });
-  await expect(avery).toHaveAttribute("aria-disabled", "true");
-  await expect(avery).toContainText("Participant");
+  const casey = members.getByRole("option", { name: /Casey Nguyen/ });
+  await expect(casey).toHaveAttribute("aria-disabled", "true");
+  await expect(casey).toContainText("Participant");
   await screenshot(page, "space-add-members", {
     lightTheme: true,
     target: members,
     view: "desktop",
   });
   await search.press("Enter");
-  await search.press("Escape");
+  await expect(search).toHaveValue("casey");
   await expect(
-    members.getByRole("list", { name: "Chosen people" }).getByRole("listitem"),
-  ).toHaveText(["Casey Nguyen"]);
-
-  await members.getByRole("button", { exact: true, name: "Invite" }).click();
-  await expect(search).toHaveCount(0);
-  await expect(
-    members.getByRole("img", { name: /^Casey Nguyen/ }),
+    members
+      .getByRole("list", { name: "Participants" })
+      .getByText("Casey Nguyen"),
   ).toBeVisible();
 });
 

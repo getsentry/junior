@@ -1,18 +1,16 @@
+import type { AppContext } from "@/app/context-types";
 import fs from "node:fs";
 import path from "node:path";
 import type { WebClient } from "@slack/web-api";
 import type { KnownBlock, SectionBlock } from "@slack/types";
 import { readConnectedOAuthTokens } from "@/chat/credentials/connections";
-import { homeDir } from "@/chat/discovery";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
-import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { discoverSkills } from "@/chat/skills";
 import type {
   StoredProviderAccount,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
-import { getRuntimeMetadata } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 
 interface HomeView {
@@ -33,8 +31,8 @@ function clampSectionText(text: string): string {
   return `${text.slice(0, MAX_SECTION_TEXT_CHARS - 1)}…`;
 }
 
-function loadDescriptionText(): string {
-  const descriptionPath = path.join(homeDir(), "DESCRIPTION.md");
+function loadDescriptionText(home: string): string {
+  const descriptionPath = path.join(home, "DESCRIPTION.md");
   try {
     const raw = fs.readFileSync(descriptionPath, "utf8").trim();
     if (raw.length > 0) {
@@ -46,8 +44,10 @@ function loadDescriptionText(): string {
   return DEFAULT_DESCRIPTION_TEXT;
 }
 
-async function buildSkillsSummaryText(): Promise<string> {
-  const skills = (await discoverSkills()).filter(
+async function buildSkillsSummaryText(
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+): Promise<string> {
+  const skills = (await discoverSkills(app)).filter(
     (skill) => !HIDDEN_HOME_SKILLS.has(skill.name),
   );
   if (skills.length === 0) {
@@ -79,6 +79,7 @@ function connectedAccountText(
 }
 
 async function hasConnectedMcpAccount(
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   plugin: PluginDefinition,
 ): Promise<boolean> {
@@ -89,6 +90,7 @@ async function hasConnectedMcpAccount(
   // Any stored MCP credential state counts, including DCR client/discovery
   // left behind when authorization never finished.
   const credentials = await getMcpStoredOAuthCredentials(
+    app,
     userId,
     plugin.manifest.name,
   );
@@ -101,13 +103,15 @@ async function hasConnectedMcpAccount(
 
 /** Build the Slack App Home tab view showing skills, connected accounts, and version. */
 export async function buildHomeView(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "sql" | "state"
+  >,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<HomeView> {
-  const runtimeMetadata = getRuntimeMetadata();
-  const descriptionText = loadDescriptionText();
-  const skillsSummaryText = await buildSkillsSummaryText();
-  const app = getAppContext();
+  const descriptionText = loadDescriptionText(app.paths.home);
+  const skillsSummaryText = await buildSkillsSummaryText(app);
   const providers = app.catalog.getProviders();
   const connections = await mapBounded(providers, async (plugin) => {
     const tokens = await readConnectedOAuthTokens(
@@ -116,7 +120,7 @@ export async function buildHomeView(
       userTokenStore,
     );
     const connected =
-      Boolean(tokens) || (await hasConnectedMcpAccount(userId, plugin));
+      Boolean(tokens) || (await hasConnectedMcpAccount(app, userId, plugin));
     return { connected, plugin, tokens };
   });
   const connectedSections: SectionBlock[] = [];
@@ -199,7 +203,7 @@ export async function buildHomeView(
         elements: [
           {
             type: "mrkdwn",
-            text: `*junior version:* \`${runtimeMetadata.version ?? "unknown"}\``,
+            text: `*junior version:* \`${app.config.deployment.commitSha ?? "unknown"}\``,
           },
         ],
       },
@@ -209,10 +213,14 @@ export async function buildHomeView(
 
 /** Publish the App Home view to a specific Slack user. */
 export async function publishAppHomeView(
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "sql" | "state"
+  >,
   slackClient: WebClient,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<void> {
-  const view = await buildHomeView(userId, userTokenStore);
+  const view = await buildHomeView(app, userId, userTokenStore);
   await slackClient.views.publish({ user_id: userId, view });
 }

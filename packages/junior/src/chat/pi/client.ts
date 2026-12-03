@@ -1,14 +1,10 @@
 import {
   calculateCost,
-  completeSimple,
-  registerApiProvider,
-  streamAnthropic,
-  streamSimpleAnthropic,
   type CacheRetention,
   type Message,
   type ThinkingLevel,
   type Tool,
-} from "@/chat/pi/sdk";
+} from "@earendil-works/pi-ai/compat";
 import {
   findGatewayModel,
   GATEWAY_PROVIDER,
@@ -43,15 +39,8 @@ import {
   type LanguageModelUsage,
 } from "ai";
 
-// Directly register the anthropic provider at import time. pi-ai's built-in
-// registration relies on opaque dynamic import() calls that break under
-// Nitro's rolldown bundler (the lazy import paths resolve relative to the
-// bundled chunk, not the original module).
-registerApiProvider({
-  api: "anthropic-messages",
-  stream: withEnabledGatewayProviders(streamAnthropic),
-  streamSimple: withEnabledGatewayProviders(streamSimpleAnthropic),
-});
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { ModelStream } from "@/chat/pi/model-streams";
 import type * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import {
@@ -82,7 +71,6 @@ import {
 import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
-import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 
 export const GEN_AI_PROVIDER_NAME = GATEWAY_PROVIDER;
 export const GEN_AI_SERVER_ADDRESS = "ai-gateway.vercel.sh";
@@ -156,7 +144,8 @@ export async function completeText(params: {
   messages: Message[];
   /** Tool definitions to send. They are part of the cached prompt prefix. */
   tools?: Tool[];
-  messageAttributeMode?: "content" | "metadata";
+  /** `metadata` drops content even in a public Conversation. */
+  messageAttributeMode?: "metadata";
   cacheRetention?: CacheRetention;
   thinkingLevel?: ThinkingLevel;
   maxTokens?: number;
@@ -165,16 +154,20 @@ export async function completeText(params: {
   promptName?: string;
   /** AI Gateway session ID. Pass the Conversation ID to share its session. */
   sessionId?: string;
+  /** The model stream of the app that makes the call. */
+  stream: (
+    ...args: Parameters<ModelStream>
+  ) => Pick<ReturnType<ModelStream>, "result">;
 }) {
   const model = resolveGatewayModel(params.modelId);
   const credential = await resolveGatewayCredential();
   const apiKey = credential.token;
   const authMode = credential.mode;
   const effectivePrivacy = getCurrentConversationPrivacy() ?? "private";
-  const messageAttributeMode =
-    params.messageAttributeMode ??
-    (effectivePrivacy === "public" ? "content" : "metadata");
-  const recordContent = messageAttributeMode === "content";
+  // Only a public Conversation records content. A caller can narrow this,
+  // never widen it.
+  const recordContent =
+    effectivePrivacy === "public" && params.messageAttributeMode !== "metadata";
   const baseAttributes = {
     "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
@@ -205,39 +198,41 @@ export async function completeText(params: {
     "gen_ai.chat",
     logContextFromMetadata(params.modelId, params.metadata),
     async (setSpanAttributes) => {
-      let message: Awaited<ReturnType<typeof completeSimple>>;
+      let message: AssistantMessage;
       try {
-        message = await completeSimple(
-          model,
-          {
-            systemPrompt: params.system,
-            messages: params.messages,
-            ...(params.tools ? { tools: params.tools } : undefined),
-          },
-          {
-            apiKey,
-            maxTokens: params.maxTokens,
-            reasoning: params.thinkingLevel,
-            cacheRetention: params.cacheRetention,
-            signal: params.signal,
-            metadata: params.metadata,
-            sessionId: params.sessionId,
-            onPayload: (payload) => {
-              setSpanAttributes(requestPrefixAttributes(payload));
-              return undefined;
+        message = await params
+          .stream(
+            model,
+            {
+              systemPrompt: params.system,
+              messages: params.messages,
+              ...(params.tools ? { tools: params.tools } : undefined),
             },
-            // The edge request id lets Vercel trace how the gateway routed
-            // the call, for example when a cache warmup misses.
-            onResponse: (response) => {
-              setSpanAttributes({
-                "app.ai.gateway.vercel_id": response.headers["x-vercel-id"],
-              });
+            {
+              apiKey,
+              maxTokens: params.maxTokens,
+              reasoning: params.thinkingLevel,
+              cacheRetention: params.cacheRetention,
+              signal: params.signal,
+              metadata: params.metadata,
+              sessionId: params.sessionId,
+              onPayload: (payload) => {
+                setSpanAttributes(requestPrefixAttributes(payload));
+                return undefined;
+              },
+              // The edge request id lets Vercel trace how the gateway routed
+              // the call, for example when a cache warmup misses.
+              onResponse: (response) => {
+                setSpanAttributes({
+                  "app.ai.gateway.vercel_id": response.headers["x-vercel-id"],
+                });
+              },
+              onProviderStreamEvent: (event) => {
+                setSpanAttributes(gatewayRoutingAttributes(event) ?? {});
+              },
             },
-            onProviderStreamEvent: (event) => {
-              setSpanAttributes(gatewayRoutingAttributes(event) ?? {});
-            },
-          },
-        );
+          )
+          .result();
       } catch (error) {
         throw createProviderError(error, { modelId: params.modelId });
       }
@@ -381,6 +376,7 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
   const credential = await resolveGatewayCredential();
   const provider = createGatewayProvider({ apiKey: credential.token });
   let result: GenerateObjectResult<unknown>;
+  let costUsd: number | undefined;
   try {
     result = await withSpan(
       `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
@@ -406,9 +402,11 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
           }
           throw error;
         });
-        setSpanAttributes(
-          objectCompletionAttributes(result.finishReason, result.usage),
-        );
+        costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
+        setSpanAttributes({
+          ...objectCompletionAttributes(result.finishReason, result.usage),
+          "app.cost.total_usd": costUsd,
+        });
         return result;
       },
       {
@@ -431,7 +429,6 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
     }
     throw createProviderError(error, { modelId: params.modelId });
   }
-  const costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
   return {
     object: result.object as z.infer<TSchema>,
     ...(costUsd !== undefined ? { costUsd } : undefined),
@@ -454,6 +451,8 @@ export async function completeDecision<
 }> {
   const credential = await resolveGatewayCredential();
   const provider = createGatewayProvider({ apiKey: credential.token });
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  const content = privacy === "public";
   try {
     const result = await withSpan(
       `${GEN_AI_OPERATION_DECIDE} ${params.modelId}`,
@@ -472,11 +471,21 @@ export async function completeDecision<
           params.modelId,
           result.usage.inputTokens,
         );
-        setSpanAttributes(
-          extractGenAiUsageAttributes(result.usage, {
+        setSpanAttributes({
+          ...extractGenAiUsageAttributes(result.usage, {
             cost: { input: costUsd, total: costUsd },
           }),
-        );
+          "gen_ai.output.messages": content
+            ? serializeGenAiAttribute([
+                {
+                  role: "assistant",
+                  parts: [
+                    { type: "text", content: JSON.stringify(result.answers) },
+                  ],
+                },
+              ])
+            : undefined,
+        });
         return { answers: result.answers, costUsd };
       },
       {
@@ -486,6 +495,20 @@ export async function completeDecision<
         "gen_ai.prompt.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
+        "app.conversation.privacy": privacy,
+        "gen_ai.input.messages": content
+          ? serializeGenAiAttribute([
+              {
+                role: "user",
+                parts: [{ type: "text", content: params.state }],
+              },
+            ])
+          : undefined,
+        "gen_ai.system_instructions": content
+          ? serializeGenAiAttribute([
+              { type: "text", content: JSON.stringify(params.questions) },
+            ])
+          : undefined,
       },
     );
     return {

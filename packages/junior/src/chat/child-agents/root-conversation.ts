@@ -5,16 +5,16 @@
  * person behind the Run's Actor or, in a Run that an agent started, when the
  * parent agent sent it. Others are context (`design/guardian.md`).
  */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import type { ConversationEvent } from "@/chat/conversations/history";
 import { sameActorIdentity } from "@/chat/conversations/provenance";
 import type { Conversation } from "@/chat/conversations/store";
-import {
-  ROOT_LINE_BREAK,
-  type RootConversation,
-  type RootConversationMessage,
+import { LINE_BREAK } from "@sentry/junior-plugin-api";
+import type {
+  RootConversation,
+  RootConversationMessage,
 } from "@/chat/guardian/proposal";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { isParentMessageAuthor } from "./parent-message";
@@ -75,8 +75,11 @@ function messageAuthor(
  * their User, or only the Actor's own Identity when it has no User. A system
  * or local Actor has no user Identity, so this set is empty for it.
  */
-async function actorIdentityIds(actor: Actor): Promise<Set<string>> {
-  const resolved = await readActorIdentity(actor);
+async function actorIdentityIds(
+  app: Pick<AppContext, "sql" | "state">,
+  actor: Actor,
+): Promise<Set<string>> {
+  const resolved = await readActorIdentity(app, actor);
   const identities =
     resolved?.user?.identities ?? (resolved ? [resolved.identity] : []);
   return new Set(identities.map((identity) => identity.id));
@@ -137,7 +140,7 @@ function canAuthorize(message: RootConversationMessage): boolean {
 
 /** Use one line break, so a label cannot hide inside another line. */
 function normalizeLines(text: string): string {
-  return text.split(ROOT_LINE_BREAK).join("\n");
+  return text.split(LINE_BREAK).join("\n");
 }
 
 function truncate(text: string, maxChars: number): string {
@@ -154,10 +157,11 @@ function truncate(text: string, maxChars: number): string {
  * message is older than the read page.
  */
 async function readOpeningMessage(
+  app: Pick<AppContext, "stores">,
   root: Conversation,
   page: ReadonlyMap<string, MessageData>,
 ): Promise<{ data: MessageData; seq?: number } | undefined> {
-  const store = getConversationEventStore();
+  const store = app.stores.events;
   const event = (
     await store.query(root.conversationId, {
       afterSeq: -1,
@@ -180,17 +184,20 @@ async function readOpeningMessage(
  * messages are labeled as authority. For a Run that an agent started, those
  * are its parent agent's tasks and messages.
  */
-export async function readRootConversation(args: {
-  actor: Actor | undefined;
-  conversationId: string;
-}): Promise<RootConversation> {
-  const root = await getConversationStore().get({
+export async function readRootConversation(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
+  args: {
+    actor: Actor | undefined;
+    conversationId: string;
+  },
+): Promise<RootConversation> {
+  const root = await app.stores.conversations.get({
     conversationId: args.conversationId,
   });
   if (!root) {
     return { messages: [], truncated: false };
   }
-  const page = await getConversationEventStore().query(root.conversationId, {
+  const page = await app.stores.events.query(root.conversationId, {
     limit: MAX_ROOT_MESSAGE_EVENTS,
     types: ["message", "message_updated"],
   });
@@ -214,7 +221,7 @@ export async function readRootConversation(args: {
   }
   // The opening message holds the original request or task, so it stays when
   // newer messages push it out of the window.
-  const pinnedRead = await readOpeningMessage(root, byId);
+  const pinnedRead = await readOpeningMessage(app, root, byId);
   // The opening message has a position, so an edit of it in the page counts.
   const openingEdit = pinnedRead
     ? orphanEdits.get(pinnedRead.data.messageId)
@@ -227,7 +234,7 @@ export async function readRootConversation(args: {
       ? { ...pinnedRead.data, text: openingEdit }
       : pinnedRead?.data;
   const personIdentityIds = args.actor
-    ? await actorIdentityIds(args.actor)
+    ? await actorIdentityIds(app, args.actor)
     : new Set<string>();
   const all: Array<RootConversationMessage & { messageId: string }> = [];
   for (const data of byId.values()) {
@@ -315,7 +322,7 @@ export async function readRootConversation(args: {
     pinnedRead?.seq === undefined || firstSeq === undefined
       ? page.hasOlder
       : (
-          await getConversationEventStore().query(root.conversationId, {
+          await app.stores.events.query(root.conversationId, {
             afterSeq: pinnedRead.seq,
             beforeSeq: firstSeq,
             limit: 1,

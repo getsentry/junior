@@ -1,8 +1,11 @@
+import type { AppContext } from "@/app/context-types";
 import { syncAutomationAlert } from "@/chat/automations/alert-items";
 import { requireAutomationRevision } from "@/chat/automations/revision";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 import { automationTaskColumns } from "@/chat/automations/task";
 import { recordAutomationVersion } from "@/chat/automations/versions";
 import {
+  eventExcluded,
   eventMatches,
   type Event,
   type EventData,
@@ -35,10 +38,14 @@ export type StoredEventAutomation = EventAutomation & {
 };
 
 /**
- * Validate an event automation and split it into its SQL columns. Lifecycle
- * columns are written separately.
+ * Validate an event automation and split it into its SQL columns, with the
+ * id of its channel's Destination row. Lifecycle columns are written
+ * separately.
  */
-function eventAutomationColumns(task: EventAutomation | StoredEventAutomation) {
+async function eventAutomationColumns(
+  db: JuniorDatabase,
+  task: EventAutomation | StoredEventAutomation,
+) {
   const {
     status: _status,
     statusReason: _statusReason,
@@ -55,6 +62,7 @@ function eventAutomationColumns(task: EventAutomation | StoredEventAutomation) {
     channelId: record.destination.channelId,
     creatorIdentityId,
     creatorSlackUserId: record.createdBy.slackUserId,
+    destinationId: await automationDestinationId(db, record.destination),
     identifier: record.trigger.identifier ?? null,
     ...automationTaskColumns(record.task),
     namespace: record.trigger.namespace,
@@ -140,14 +148,15 @@ export async function getEventAutomation(
 
 /** Create one retry-stable event automation, or revive a deleted row with the new payload. */
 export async function createEventAutomation(
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   task: EventAutomation,
 ): Promise<StoredEventAutomation> {
-  const columns = eventAutomationColumns(task);
+  const columns = await eventAutomationColumns(db, task);
   // A revived row starts with a new run-limit window. Clear while the row is
   // still deleted and cannot match Events. Live retries keep their count.
   if ((await getEventAutomation(db, task.id))?.status === "deleted") {
-    await clearEventAutomationRuns(task.id);
+    await clearEventAutomationRuns(app, task.id);
   }
   return db.transaction(async (tx) => {
     const inserted = await tx
@@ -164,7 +173,7 @@ export async function createEventAutomation(
     if (inserted[0]) {
       const created = parseEventAutomationRow(inserted[0]);
       await recordAutomationVersion(tx, created, undefined);
-      await syncAutomationAlert(tx, created.id);
+      await syncAutomationAlert(app, tx, created.id);
       return created;
     }
     const existing = await getEventAutomation(tx, task.id);
@@ -197,7 +206,7 @@ export async function createEventAutomation(
     }
     const revived = parseEventAutomationRow(rows[0]);
     await recordAutomationVersion(tx, revived, undefined);
-    await syncAutomationAlert(tx, revived.id);
+    await syncAutomationAlert(app, tx, revived.id);
     return revived;
   });
 }
@@ -207,12 +216,13 @@ export async function createEventAutomation(
  * Pass `editedBy` when a person changes the definition so its version names them.
  */
 export async function saveEventAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   task: EventAutomation,
   expectedRevision?: string,
   editedBy?: EventAutomation["createdBy"],
 ): Promise<StoredEventAutomation | undefined> {
-  const columns = eventAutomationColumns(task);
+  const columns = await eventAutomationColumns(db, task);
   return db.transaction(async (tx) => {
     const rows = await tx
       .select()
@@ -230,13 +240,14 @@ export async function saveEventAutomation(
       .returning();
     const saved = parseEventAutomationRow(updated[0]!);
     await recordAutomationVersion(tx, saved, current, editedBy);
-    await syncAutomationAlert(tx, saved.id);
+    await syncAutomationAlert(app, tx, saved.id);
     return saved;
   });
 }
 
 /** Mark one existing event automation deleted while retaining the row for history. */
 export async function deleteEventAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   id: string,
 ): Promise<StoredEventAutomation | undefined> {
@@ -246,7 +257,7 @@ export async function deleteEventAutomation(
     .where(and(eq(juniorAutomations.id, id), activeEventAutomationWhere()))
     .returning();
   if (!rows[0]) return undefined;
-  await syncAutomationAlert(db, id);
+  await syncAutomationAlert(app, db, id);
   return parseEventAutomationRow(rows[0]);
 }
 
@@ -434,7 +445,11 @@ export async function collectEventAutomationMatchKeys(
     ) {
       continue;
     }
-    for (const key of Object.keys(task.trigger.match ?? {})) {
+    // Exclude keys load early too, so an excluded event skips the rest.
+    for (const key of Object.keys({
+      ...task.trigger.match,
+      ...task.trigger.exclude,
+    })) {
       keys.add(key);
     }
   }
@@ -475,7 +490,8 @@ export async function findMatchingEventAutomations(
         (task.trigger.identifier === undefined ||
           task.trigger.identifier === event.identifier) &&
         task.trigger.events.includes(event.eventType) &&
-        eventMatches(task.trigger.match, event.data),
+        eventMatches(task.trigger.match, event.data) &&
+        !eventExcluded(task.trigger.exclude, event.data),
     ),
   );
 }
@@ -487,6 +503,7 @@ export async function findMatchingEventAutomations(
  * clear the reason. A resume also clears the run-limit count first.
  */
 export async function setEventAutomationStatus(
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   id: string,
   status: "active" | "paused",
@@ -498,7 +515,7 @@ export async function setEventAutomationStatus(
     status === "active" &&
     (await getEventAutomation(db, id))?.status !== "active"
   ) {
-    await clearEventAutomationRuns(id);
+    await clearEventAutomationRuns(app, id);
   }
   return db.transaction(async (tx) => {
     const rows = await tx
@@ -520,7 +537,7 @@ export async function setEventAutomationStatus(
       .update(juniorAutomations)
       .set({ status: next.status, statusReason: next.statusReason ?? null })
       .where(eventAutomationWhere(id));
-    await syncAutomationAlert(tx, id);
+    await syncAutomationAlert(app, tx, id);
     const { statusReason: _statusReason, ...rest } = current;
     return {
       ...rest,
@@ -539,6 +556,7 @@ export async function setEventAutomationStatus(
  * an automation that the dashboard shows as paused.
  */
 export async function blockEventAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   id: string,
   reason: string,
@@ -562,6 +580,6 @@ export async function blockEventAutomation(
       ),
     )
     .returning({ status: juniorAutomations.status });
-  if (updated[0]) await syncAutomationAlert(db, id);
+  if (updated[0]) await syncAutomationAlert(app, db, id);
   return updated[0]?.status === "blocked";
 }

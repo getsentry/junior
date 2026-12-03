@@ -6,7 +6,7 @@ import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
 
 test.describe("new UI", () => {
-  test("pages the Automations list as it scrolls and expands a row in place", async ({
+  test("pages the Automations list as it scrolls", async ({
     page,
     dashboard,
   }) => {
@@ -36,13 +36,6 @@ test.describe("new UI", () => {
         json: mockAutomationCollection(collection, params),
       });
     });
-    // Reads of one Automation page, which only a row hover starts here.
-    const summaryReads: string[] = [];
-    page.on("request", (request) => {
-      const { pathname } = new URL(request.url());
-      if (/^\/api\/automations\/scheduled-1(?:\/executions)?$/.test(pathname))
-        summaryReads.push(pathname);
-    });
     await page.goto(`${dashboard.baseURL}/automations`);
     const main = page.getByRole("main");
     const rows = main.getByRole("link", { name: /^Open automation: / });
@@ -63,9 +56,33 @@ test.describe("new UI", () => {
     await expect(rows).toHaveCount(119);
     await expect(rows.last()).toHaveText("Weekly summary 116");
     await expect(main.getByRole("status")).toHaveCount(0);
+  });
+
+  // A short list, so the full-page shots of the open card stay cheap.
+  test("expands a row in place", async ({ page, dashboard }) => {
+    await page.clock.setFixedTime(LIST_NOW);
+    const weekly = automationReport.automations[0]!;
+    await page.route(/\/api\/automations(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: mockAutomationCollection(
+          automationReport,
+          new URL(route.request().url()).searchParams,
+        ),
+      }),
+    );
+    // Reads of one Automation page, which only a row hover starts here.
+    const summaryReads: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (/^\/api\/automations\/scheduled-1(?:\/executions)?$/.test(pathname))
+        summaryReads.push(pathname);
+    });
+    await page.goto(`${dashboard.baseURL}/automations`);
+    const main = page.getByRole("main");
+    const rows = main.getByRole("link", { name: /^Open automation: / });
+    await expect(rows.first()).toHaveText("Weekly project summary");
 
     // A click on the card opens it in place, as an Inbox row does.
-    await rows.first().scrollIntoViewIfNeeded();
     const card = main.locator('[data-automation-id="scheduled-1"]');
     const details = main.getByRole("region", {
       name: "Weekly project summary: details",

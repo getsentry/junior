@@ -5,11 +5,18 @@ import {
   PLUGIN_TASK_QUEUE_TOPIC,
   WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
+import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
+  JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
+  JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
@@ -18,11 +25,11 @@ import {
 
 // Only build code reads this list: the Vercel queue triggers and the dev
 // queue server. So it lives in build/ and may name the topics of chat and of
-// core, and chat/ never imports core.
+// core and delivery, and chat/ never imports core.
 
 /**
- * Return the callback route of each queue topic. The queue pushes each
- * message of a topic to its route.
+ * Return the callback route of each queue consumer group. The queue pushes
+ * each message of a topic to every route of that topic.
  */
 export function queueCallbackRoutes(): { route: string; topic: string }[] {
   return [
@@ -51,5 +58,20 @@ export function queueCallbackRoutes(): { route: string; topic: string }[] {
     },
     { route: JUNIOR_TURN_WAKE_CALLBACK_ROUTE, topic: TURN_WAKE_TOPIC },
     { route: JUNIOR_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    // Their own consumer groups, which get every Turn-ended message too.
+    {
+      route: JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+      topic: TURN_ENDED_TOPIC,
+    },
+    { route: JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    { route: JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    {
+      route: JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
+      topic: DELIVERY_RETRY_TOPIC,
+    },
+    {
+      route: JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
+      topic: SLACK_PASSIVE_ROUTE_TOPIC,
+    },
   ];
 }

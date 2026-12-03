@@ -9,9 +9,10 @@ const RISKS_FIRST = "Prefers PR summaries with risks first.";
 
 describe("Memory Management", () => {
   test("automatically injects relevant memories without requiring a recall tool", async ({
+    app,
     run,
   }) => {
-    await insertMemory({ content: RISKS_FIRST });
+    await insertMemory(app, { content: RISKS_FIRST });
 
     // A private Conversation recalls public memory.
     const conversation = await run(
@@ -33,7 +34,7 @@ describe("Memory Management", () => {
       }),
     );
 
-    expect(await readMemories()).toContainEqual(
+    expect(await readMemories(app)).toContainEqual(
       expect.objectContaining({
         content: RISKS_FIRST,
         scope: "public",
@@ -43,9 +44,10 @@ describe("Memory Management", () => {
   });
 
   test("does not passively duplicate an existing semantic memory", async ({
+    app,
     run,
   }) => {
-    await insertMemory({ content: RISKS_FIRST });
+    await insertMemory(app, { content: RISKS_FIRST });
 
     const conversation = await run(
       slackMention("For PR summaries, I still want risk notes first."),
@@ -63,7 +65,7 @@ describe("Memory Management", () => {
       }),
     );
 
-    expect(await readMemories()).toEqual([
+    expect(await readMemories(app)).toEqual([
       expect.objectContaining({
         content: RISKS_FIRST,
         scope: "public",
@@ -73,9 +75,10 @@ describe("Memory Management", () => {
   });
 
   test("when asked to forget a remembered preference, archive the matching memory", async ({
+    app,
     run,
   }) => {
-    await insertMemory({ content: "Prefers terse PR summaries." });
+    await insertMemory(app, { content: "Prefers terse PR summaries." });
 
     const conversation = await run(
       slackMention("Please forget that I prefer terse PR summaries."),
@@ -95,6 +98,6 @@ describe("Memory Management", () => {
     );
 
     // A forgotten memory is archived, so the person can no longer recall it.
-    expect(await readMemories()).toEqual([]);
+    expect(await readMemories(app)).toEqual([]);
   });
 });

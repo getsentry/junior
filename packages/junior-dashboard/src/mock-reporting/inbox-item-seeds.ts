@@ -66,7 +66,7 @@ const DAY = 24 * 60;
  */
 export type MockSubject = Pick<
   InboxItemPayload["subject"],
-  "actions" | "id" | "label" | "objectType" | "resource" | "url"
+  "actions" | "ask" | "id" | "label" | "objectType" | "resource" | "url"
 > & {
   kind?: string;
   title?: string;
@@ -294,8 +294,8 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/junior/pull/2201",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
-        label: "Ready to merge",
+        ask: "Ready to merge",
+        label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,
         title: "Update the package to 0.288.0",
@@ -339,8 +339,8 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/payments/pull/91",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
-        label: "Review requested",
+        ask: "Review requested",
+        label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,
         title: "Pin the release train to payments 4.2",
@@ -402,8 +402,8 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/sentaur/pull/418",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
-        label: "Review requested",
+        ask: "Review requested",
+        label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,
         title: "ref(gocd)!: Retry a canary stage once on a lost agent",
@@ -550,8 +550,8 @@ export function seeds(nowMs: number): MockItemSeed[] {
       subject: {
         id: "https://github.com/getsentry/junior/pull/3052",
         kind: "github:pull_request",
-        // The viewer's ask, as the GitHub plugin reads it from the live card.
-        label: "Review requested",
+        ask: "Review requested",
+        label: "Pull request",
         objectType: "code_change",
         resource: PULL_REQUEST_RESOURCE,
         title: "feat(dashboard): Tabs in the dashboard sidebar",

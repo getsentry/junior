@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
+import type { AppContext } from "@/app/context-types";
 import { readConversationFeed } from "@/api/conversations/list";
 import {
   conversationFeedQuerySchema,
@@ -23,11 +24,14 @@ const mcpThreadSchema: z.ZodType<McpThread> = mcpConversationSchema.extend({
     .describe("Threads under this one, each with its own `threads`."),
 });
 
-function mcpThread(item: ConversationFeedItem): McpThread {
+function mcpThread(
+  app: Pick<AppContext, "config">,
+  item: ConversationFeedItem,
+): McpThread {
   return {
-    ...mcpConversation(item),
+    ...mcpConversation(app, item),
     ...(item.threads?.length
-      ? { threads: item.threads.map(mcpThread) }
+      ? { threads: item.threads.map((thread) => mcpThread(app, thread)) }
       : undefined),
   };
 }
@@ -60,7 +64,7 @@ const searchRowSchema = mcpConversationSchema.extend({
 /** Register `searchConversations`, which searches the Conversations of the user. */
 export function registerSearchConversationsTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
   const feedQuery = conversationFeedQuerySchema.shape;
@@ -94,15 +98,15 @@ export function registerSearchConversationsTool(
       },
     },
     async ({ includeThreads, q, status }) => {
-      const feed = await readConversationFeed({ q, status, viewer: user });
+      const feed = await readConversationFeed(app, { q, status, viewer: user });
       return mcpToolResult({
         conversations: feed.conversations.map((row) => ({
-          ...mcpConversation(row),
+          ...mcpConversation(app, row),
           kind: row.kind,
           space: row.space ?? undefined,
           ...(includeThreads && row.threads?.length
             ? {
-                threads: row.threads.map(mcpThread),
+                threads: row.threads.map((thread) => mcpThread(app, thread)),
                 omittedThreadCount: row.omittedThreadCount,
               }
             : undefined),

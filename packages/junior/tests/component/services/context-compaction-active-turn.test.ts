@@ -1,8 +1,14 @@
-import { getAppContext } from "@/app/context";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
+import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
+import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
+import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const OVERSIZED_CONTEXT_TEXT = "x".repeat(1_600_000);
 
@@ -60,13 +66,11 @@ function textOf(message: PiMessage): string {
 }
 
 describe("active-turn context compaction", () => {
-  beforeEach(() => {
-    installTestAppContext({
-      config: loadConfig({
-        env: process.env,
-        options: { state: { adapter: "memory" } },
-      }),
-    });
+  const testApp = useAppContext({
+    config: loadConfig({
+      env: process.env,
+      options: { state: { adapter: "memory" } },
+    }),
   });
 
   it("includes provider output in measured context usage", async () => {
@@ -78,7 +82,8 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId: "conversation-provider-usage",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -92,6 +97,7 @@ describe("active-turn context compaction", () => {
         ],
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result.compacted).toBe(true);
@@ -105,7 +111,8 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        app: testApp(),
+        contextWindowTokens: testApp().config.bot.contextWindowTokens,
         conversationId: "conversation-tool-details",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -127,6 +134,7 @@ describe("active-turn context compaction", () => {
         ],
       },
       summarize,
+      writeCompactionPlan,
     );
 
     expect(result).toEqual({ compacted: false, reason: "below_threshold" });
@@ -138,18 +146,16 @@ describe("active-turn context compaction", () => {
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
       await import("@/chat/conversations/projection");
-    const { getConversationEventStore } = await import("@/chat/db");
     const conversationId = "conversation-active-capacity";
-    await commitMessages({
+    await commitMessages(testApp(), {
       conversationId,
       messages: [user("Make the requested edit.", 1)],
     });
-    const { getSqlExecutor } = await import("@/chat/db");
     const { changeTodos } = await import("@/chat/todos/store");
     const self = { conversationId };
     const {
       todos: [edit, test],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(testApp(), testApp().sql, {
       conversationId,
       nowMs: 1,
       change: {
@@ -210,32 +216,35 @@ describe("active-turn context compaction", () => {
         timestamp: 6,
       } as PiMessage,
     ];
-    const result = await compactActiveContextIfNeeded(
-      {
-        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
-        conversationId,
-        mode: "active",
-        modelId: "openai/gpt-5.4",
-        pendingMessages: [
-          {
-            message: user(
-              "<current-instruction>\nAlso run the focused test.\n</current-instruction>",
-              7,
-            ),
-            provenance: {
-              authority: "instruction",
-              actor: {
-                platform: "slack",
-                teamId: "T123",
-                userId: "U_STEER",
-                userName: "steering-user",
-              },
+    const args: ActiveContextCompactionArgs = {
+      app: testApp(),
+      contextWindowTokens: testApp().config.bot.contextWindowTokens,
+      conversationId,
+      mode: "active",
+      modelId: "openai/gpt-5.4",
+      pendingMessages: [
+        {
+          message: user(
+            "<current-instruction>\nAlso run the focused test.\n</current-instruction>",
+            7,
+          ),
+          provenance: {
+            authority: "instruction",
+            actor: {
+              platform: "slack",
+              teamId: "T123",
+              userId: "U_STEER",
+              userName: "steering-user",
             },
           },
-        ],
-        piMessages: activeMessages,
-      },
+        },
+      ],
+      piMessages: activeMessages,
+    };
+    const result = await compactActiveContextIfNeeded(
+      args,
       async () => ({ summary: "No outstanding asks." }),
+      compat__writeCompactionPlan(args),
     );
 
     expect(result.compacted).toBe(true);
@@ -270,15 +279,18 @@ describe("active-turn context compaction", () => {
       "<current-instruction>",
     );
     await expect(
-      commitMessages({
+      commitMessages(testApp(), {
         conversationId,
         messages: result.piMessages!,
       }),
     ).resolves.toBeDefined();
-    const durable = (await loadConversationProjection({ conversationId }))
-      .messages;
+    const durable = (
+      await loadConversationProjection(testApp(), { conversationId })
+    ).messages;
     expect(durable).toEqual(result.piMessages);
-    const projection = await loadConversationProjection({ conversationId });
+    const projection = await loadConversationProjection(testApp(), {
+      conversationId,
+    });
     expect(projection.provenance[0]).toEqual({ authority: "context" });
     expect(projection.provenance[1]).toMatchObject({
       authority: "instruction",
@@ -286,7 +298,7 @@ describe("active-turn context compaction", () => {
     });
     expect(projection.provenance[2]).toEqual({ authority: "context" });
     const compactionEvent = (
-      await getConversationEventStore().loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(conversationId)
     ).find((event) => event.data.type === "compaction");
     expect(compactionEvent?.data).toMatchObject({
       type: "compaction",
@@ -301,15 +313,12 @@ describe("active-turn context compaction", () => {
         summaryChars: 20,
       },
     });
-    expect(
+    const details = compactionDetailsSchema.parse(
       compactionEvent?.data.type === "compaction"
-        ? compactionEvent.data.details?.estimatedInputTokens
+        ? compactionEvent.data.details
         : undefined,
-    ).toBeGreaterThan(360_000);
-    expect(
-      compactionEvent?.data.type === "compaction"
-        ? compactionEvent.data.details?.replacementInputTokens
-        : undefined,
-    ).toBeLessThan(380_000);
+    );
+    expect(details.estimatedInputTokens).toBeGreaterThan(360_000);
+    expect(details.replacementInputTokens).toBeLessThan(380_000);
   });
 });

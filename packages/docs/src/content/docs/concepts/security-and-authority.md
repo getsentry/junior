@@ -6,6 +6,7 @@ summary: Understand how Junior limits actions, credentials, and data access.
 prerequisites:
   - /concepts/execution-model/
 related:
+  - /concepts/security-and-authority/guardian/
   - /concepts/credentials-and-oauth/
   - /concepts/conversations/
   - /operate/security-hardening/
@@ -27,17 +28,7 @@ Junior rejects work when required identity or destination context is missing.
 
 ## Action Review
 
-Some actions are reviewed immediately before they run. A separate reviewer called **Guardian** checks the exact action against the user's request and the active security context.
-
-Guardian can:
-
-- allow the action
-- ask the user to confirm its target and side effects
-- deny the action
-
-Guardian receives relevant conversation context and a description of the available account access. It does not receive credential values. A rejected action cannot bypass review by switching tools, and the action stays blocked if review is unavailable.
-
-Action review checks risk and user authorization. It works alongside fixed controls such as provider permissions, tool validation, task ownership, and credential scope.
+A reviewer called **Guardian** checks each action that can change something outside Junior's sandbox, immediately before it runs. It allows the action, asks the person the work is for to confirm it, or denies it. Only that person can authorize an action. Guardian does not receive credential values, and it works alongside fixed controls such as provider permissions, tool validation, and credential scope. See [Guardian](/concepts/security-and-authority/guardian/).
 
 ## Limits
 

@@ -1,5 +1,5 @@
 import { useMemo, useRef, type Ref } from "react";
-import { Lock } from "lucide-react";
+import { Archive, Lock } from "lucide-react";
 
 import { Button } from "../components/ui/button";
 
@@ -115,6 +115,35 @@ export function ConversationJoinDock(props: {
         </p>
         <Button disabled={props.joining} onClick={props.onJoin}>
           {props.joining ? "Joining…" : "Join"}
+        </Button>
+      </div>
+    </ComposerDock>
+  );
+}
+
+/**
+ * Take the place of the composer for a Participant of an archived
+ * Conversation, so they restore it on purpose before they post.
+ */
+export function ConversationArchivedDock(props: {
+  notice: string;
+  onRestore(): void;
+  restoring: boolean;
+}) {
+  return (
+    <ComposerDock>
+      <div className="flex items-center justify-center gap-3 rounded-lg border border-dashboard-border px-3 py-2">
+        <p className="m-0 flex items-center gap-1.5 text-xs text-dashboard-text-muted">
+          <Archive
+            aria-hidden="true"
+            className="shrink-0"
+            size={12}
+            strokeWidth={2}
+          />
+          {props.notice}
+        </p>
+        <Button disabled={props.restoring} onClick={props.onRestore}>
+          {props.restoring ? "Restoring…" : "Restore"}
         </Button>
       </div>
     </ComposerDock>

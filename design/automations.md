@@ -45,3 +45,7 @@ result to a Slack Destination.
   Junior stops it and posts a stop notice to the Destination. This breaks
   "posts nothing unless it chooses to" and "never posts a failure to the
   Destination".
+- On the main Turn engine, a run's Conversation stays at its Destination. A
+  reply in the thread of a post elsewhere, such as the creator's DM, starts a
+  new Conversation in that thread. This breaks "puts later replies in that
+  message's thread, where people continue it".

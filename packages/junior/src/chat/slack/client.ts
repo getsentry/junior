@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { WebClient } from "@slack/web-api";
-import { getSlackBotToken } from "@/chat/config";
 import { logWarn, setSpanAttributes, withSpan } from "@/chat/logging";
 import {
   parseSlackChannelReferenceId,
@@ -9,6 +8,7 @@ import {
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { untilAborted } from "@sentry/junior-plugin-api";
 import { sleep } from "@/chat/sleep";
+import type { AppContext } from "@/app/context-types";
 
 // Slack canvas/list methods are not exposed by the current chat adapter public API,
 // so this module owns direct Web API calls for artifact actions.
@@ -217,7 +217,7 @@ export function runWithSlackInstallationToken<T>(
  * failure for team-scoped calls — a call scoped to one workspace must never
  * silently fall through to another workspace's credentials.
  */
-function resolveSlackToken(): string {
+function resolveSlackToken(app: Pick<AppContext, "config">): string {
   const ambientToken = installationTokenStorage.getStore()?.token;
   if (ambientToken) {
     return ambientToken;
@@ -226,7 +226,7 @@ function resolveSlackToken(): string {
   // The env token mirrors the Slack adapter's single-workspace mode: when a
   // default bot token is configured, installation-scoped entry points do not
   // bind a per-team token because the env token is the workspace's token.
-  const envToken = getSlackBotToken();
+  const envToken = app.config.slack.botToken;
   if (envToken) {
     return envToken;
   }
@@ -259,8 +259,8 @@ export function normalizeSlackConversationId(
  * full unbounded Retry-After inside the request, so both internal behaviors
  * are disabled here.
  */
-function getClient(): WebClient {
-  const token = resolveSlackToken();
+function getClient(app: Pick<AppContext, "config">): WebClient {
+  const token = resolveSlackToken(app);
   let cached = clientsByToken.get(token);
   if (!cached) {
     cached = new WebClient(token, {
@@ -625,15 +625,18 @@ export async function withSlackRetries<T>(
  * is workspace-scoped and no installation token can be resolved, so a write
  * never goes out with another workspace's credentials.
  */
-export function getSlackClient(options?: { timeoutMs: number }): WebClient {
+export function getSlackClient(
+  app: Pick<AppContext, "config">,
+  options?: { timeoutMs: number },
+): WebClient {
   if (options) {
-    return new WebClient(resolveSlackToken(), {
+    return new WebClient(resolveSlackToken(app), {
       retryConfig: { retries: 0 },
       rejectRateLimitedCalls: true,
       timeout: options.timeoutMs,
     });
   }
-  return getClient();
+  return getClient(app);
 }
 
 /**
@@ -671,9 +674,10 @@ export function isConversationChannel(channelId: string | undefined): boolean {
 }
 
 export async function getFilePermalink(
+  app: Pick<AppContext, "config">,
   fileId: string,
 ): Promise<string | undefined> {
-  const client = getClient();
+  const client = getClient(app);
   const response = await withSlackRetries(
     () =>
       client.files.info({
@@ -697,9 +701,10 @@ export async function getFilePermalink(
  * tombstone without a download URL.
  */
 export async function readPrivateSlackFile(
+  app: Pick<AppContext, "config">,
   fileId: string,
 ): Promise<{ bytes: number; url: string } | undefined> {
-  const client = getClient();
+  const client = getClient(app);
   let response;
   try {
     response = await withSlackRetries(
@@ -728,10 +733,13 @@ export async function readPrivateSlackFile(
   return { bytes, url };
 }
 
-async function fetchPrivateSlackFile(url: string): Promise<Response> {
+async function fetchPrivateSlackFile(
+  app: Pick<AppContext, "config">,
+  url: string,
+): Promise<Response> {
   // Private file URLs are workspace-scoped, so downloads use the same
   // destination-installation token resolution as Web API calls.
-  const token = resolveSlackToken();
+  const token = resolveSlackToken(app);
 
   const response = await fetch(url, {
     headers: {
@@ -751,16 +759,20 @@ async function fetchPrivateSlackFile(url: string): Promise<Response> {
 }
 
 /** Download a small private Slack file into memory. */
-export async function downloadPrivateSlackFile(url: string): Promise<Buffer> {
-  const response = await fetchPrivateSlackFile(url);
+export async function downloadPrivateSlackFile(
+  app: Pick<AppContext, "config">,
+  url: string,
+): Promise<Buffer> {
+  const response = await fetchPrivateSlackFile(app, url);
   return Buffer.from(await response.arrayBuffer());
 }
 
 /** Open a private Slack file as a stream, so a large file is never held whole. */
 export async function streamPrivateSlackFile(
+  app: Pick<AppContext, "config">,
   url: string,
 ): Promise<ReadableStream<Uint8Array>> {
-  const response = await fetchPrivateSlackFile(url);
+  const response = await fetchPrivateSlackFile(app, url);
   if (!response.body) {
     throw new Error("Slack file download returned no body");
   }

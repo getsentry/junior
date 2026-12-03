@@ -1,5 +1,5 @@
+import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { readConversationAccessFromSql } from "../conversations/access";
 import { throwApiError } from "../http";
 import type { UserSearchQuery, UserSearchResult } from "../schema/user-search";
@@ -17,23 +17,25 @@ import {
  * them.
  */
 export async function searchUsersForViewer(
+  db: JuniorDatabase,
   viewer: User,
   query: UserSearchQuery,
 ): Promise<UserSearchResult[]> {
-  return await readUserSearchFromSql({
+  return await readUserSearchFromSql(db, {
     limit: query.limit,
     query: query.q,
-    target: await readUserSearchTarget(viewer, query),
+    target: await readUserSearchTarget(db, viewer, query),
   });
 }
 
 async function readUserSearchTarget(
+  db: JuniorDatabase,
   viewer: User,
   query: UserSearchQuery,
 ): Promise<UserSearchTarget> {
   const { conversationId } = query;
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], viewer)
+    await readConversationAccessFromSql(db, [conversationId], viewer)
   ).get(conversationId);
   if (!access?.canViewPrivateContent || !access.rootConversationId) {
     throwApiError(404, "Conversation not found.");

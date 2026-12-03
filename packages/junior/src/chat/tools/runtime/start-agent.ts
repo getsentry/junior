@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
   AgentDepthLimitError,
@@ -99,6 +100,13 @@ export const startAgentToolDefinition = zodToolDefinition({
   exposure: "modelOnly",
   // Action review judges the actions that the task names.
   approvalMode: "auto",
+  // A child agent is part of this organization's work.
+  guardian: (input) => ({
+    target: {
+      ref: input.name ? `new child agent ${input.name}` : "new child agent",
+      audience: "internal",
+    },
+  }),
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
@@ -111,6 +119,10 @@ export const startAgentToolDefinition = zodToolDefinition({
 
 /** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ConversationModelCost; modelId: string },
 ) {
@@ -123,7 +135,7 @@ export function createStartAgentTool(
           "startAgent requires an active tool call ID. No change to the call can fix this.",
         );
       }
-      const title = await resolveTaskTitle({
+      const title = await resolveTaskTitle(app, {
         completeText,
         cost: titleModel.cost,
         instruction: input.task,
@@ -177,7 +189,7 @@ export function createStartAgentTool(
         }
         throw error;
       }
-      const url = getDashboardConversationLink(result.childConversationId);
+      const url = getDashboardConversationLink(app, result.childConversationId);
       return {
         conversation_id: result.childConversationId,
         ...(url ? { url } : undefined),

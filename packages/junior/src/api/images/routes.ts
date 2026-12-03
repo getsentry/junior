@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { decodeImageId } from "@/chat/images/ids";
 import { readImage } from "@/chat/images/read";
@@ -13,7 +14,9 @@ import { requireViewer } from "../viewer";
  * never load them from another host. The path has a signed id, never the
  * address of the image.
  */
-export function createImageRoutes(): Hono<JuniorApiEnv> {
+export function createImageRoutes(options: {
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get(
     "/:id",
@@ -21,10 +24,11 @@ export function createImageRoutes(): Hono<JuniorApiEnv> {
     validateRequest("param", imageParamsSchema, "Invalid route parameters."),
     validateRequest("query", imageQuerySchema, "Invalid image width."),
     async (context) => {
-      const image = decodeImageId(context.req.valid("param").id);
+      const image = decodeImageId(options.app, context.req.valid("param").id);
       const { v, w } = context.req.valid("query");
       const served =
-        image && (await readImage(context.get("viewer"), image, w));
+        image &&
+        (await readImage(options.app, context.get("viewer"), image, w));
       if (!served) throwApiError(404, "Image not found.");
       return imageResponse(served, Boolean(v));
     },

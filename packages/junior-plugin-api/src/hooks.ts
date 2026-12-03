@@ -32,6 +32,9 @@ import type {
 } from "./operations";
 import type {
   AfterMcpToolHookContext,
+  BeforeMcpToolHookContext,
+  GuardianContext,
+  GuardianResult,
   AfterToolExecuteHookContext,
   BeforeToolExecuteHookContext,
   PluginEgress,
@@ -52,7 +55,49 @@ import type {
   UserPromptContribution,
 } from "./prompt";
 
+/** One call that Guardian reviews, as a plugin's `guardian` hooks see it. */
+export interface PluginGuardianCall {
+  /** The real tool, such as `bash` or `mcp__linear__save_issue`. */
+  tool: string;
+  input: Record<string, unknown>;
+}
+
+/** What a plugin's `guardian.context` may read. Reads only. */
+export interface GuardianFactsContext extends GuardianContext {
+  /** The repositories of the active Workspace, such as `owner/name`. */
+  workspaceRepos(): Promise<Array<{ provider: string; repo: string }>>;
+}
+
+/**
+ * What a plugin tells Guardian beyond its own tools' `guardian`. Core turns
+ * every answer into one result per call, so one decision path applies.
+ */
+export interface PluginGuardianHooks {
+  /**
+   * Facts for Guardian: general ones without a call, and ones about the
+   * call with it. Write each line from a template, from plugin code and
+   * stored records, never from text that outsiders can write. Lines are
+   * facts, never permissions or instructions.
+   */
+  context?(
+    call: PluginGuardianCall | undefined,
+    ctx: GuardianFactsContext,
+  ): Promise<string[]>;
+  /**
+   * The `guardian` of a remote MCP tool that has no definition in plugin
+   * code, by the exact name that the server lists.
+   */
+  tools?: Record<
+    string,
+    (
+      input: Record<string, unknown>,
+      ctx: GuardianContext,
+    ) => Promise<GuardianResult>
+  >;
+}
+
 /** Input for a pure Markdown rewrite before destination delivery formatting. */
+
 export interface FormatMarkdownHookContext {
   /**
    * String config values of this plugin for the Conversation's Location, by
@@ -181,6 +226,14 @@ export interface PluginHooks {
    */
   afterToolExecute?(ctx: AfterToolExecuteHookContext): Promise<void> | void;
   /**
+   * Change the arguments of one hosted MCP call just before it runs, such
+   * as to add a requester footer to a body. Return the new arguments, or
+   * nothing to keep them.
+   */
+  beforeMcpTool?(
+    ctx: BeforeMcpToolHookContext,
+  ): Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
+  /**
    * Run after a successful hosted MCP tool call.
    *
    * Prefer this for junior-owned side effects such as conversation annotations.
@@ -192,6 +245,12 @@ export interface PluginHooks {
     | Promise<{ objectAnnotations: AnnotatedObject[] } | void>
     | { objectAnnotations: AnnotatedObject[] }
     | void;
+  /**
+   * Guardian facts and remote MCP tool decisions. A remote tool without an
+   * entry in `tools` gets the manifest's `mcp.guardian.audience`, else
+   * `world`.
+   */
+  guardian?: PluginGuardianHooks;
   /**
    * Select the grant for one sandbox egress request.
    *

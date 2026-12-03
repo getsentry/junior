@@ -10,6 +10,7 @@ import { createOperationKey } from "@/chat/tool-support/idempotency";
 import type { ToolState } from "@/chat/tool-support/types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
+import type { AppContext } from "@/app/context-types";
 
 export const slackCanvasWriteToolDefinition = zodToolDefinition({
   exposure: "deferred",
@@ -20,6 +21,7 @@ export const slackCanvasWriteToolDefinition = zodToolDefinition({
     openWorldHint: true,
     readOnlyHint: false,
   },
+  approvalMode: "review",
   description: "Replace the full markdown body of a Slack canvas.",
   executionMode: "sequential",
   inputSchema: z.object({
@@ -30,7 +32,10 @@ export const slackCanvasWriteToolDefinition = zodToolDefinition({
 });
 
 /** Create a tool that deliberately replaces a Slack canvas body. */
-export function createSlackCanvasWriteTool(state: ToolState) {
+export function createSlackCanvasWriteTool(
+  app: Pick<AppContext, "config">,
+  state: ToolState,
+) {
   return zodTool({
     ...slackCanvasWriteToolDefinition,
     execute: async ({ canvas, content }) => {
@@ -54,7 +59,7 @@ export function createSlackCanvasWriteTool(state: ToolState) {
         };
       }
 
-      const written = await writeCanvasMarkdown({
+      const written = await writeCanvasMarkdown(app, {
         canvasId: target.canvasId,
         markdown: content,
       });

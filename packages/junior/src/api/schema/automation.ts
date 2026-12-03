@@ -108,6 +108,7 @@ export const eventTriggerDescriptionSchema = z
   .object({
     events: z.array(z.string().min(1)).min(1),
     filters: z.array(z.string().min(1)),
+    exclude: z.array(z.string().min(1)),
     /** Why the trigger cannot work. The trigger is available when empty. */
     problems: z.array(z.string().min(1)),
   })

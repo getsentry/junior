@@ -3,7 +3,7 @@
 // Conversation that waits for sign-in gets main's private link, and the Turn
 // waits on `auth:<kind>:<provider>` until the link expires. Any other
 // requester, such as a dispatch or a child agent, gets main's blocked result.
-import type { Source } from "@sentry/junior-plugin-api";
+import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
@@ -25,9 +25,11 @@ import {
   startOAuthFlow,
 } from "@/chat/oauth-flow";
 import {
+  AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
   missingAuthorizationReason,
 } from "@/chat/services/auth-pause";
+import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   pluginAuthRequiredSignal,
@@ -36,29 +38,104 @@ import {
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
 } from "@/chat/services/plugin-auth-orchestration";
+import { logException } from "@/chat/logging";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
+import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
+import { createSlackSender } from "@/delivery/slack";
 import type { TurnRequester } from "./requester";
-import { readTurnDestination, type TurnContextDeps } from "./turn-context";
+import {
+  readTurnDestination,
+  requestText,
+  type TurnContextDeps,
+} from "./turn-context";
 
 /**
- * The wait reason of a plugin sign-in by one credential user. It names no
- * Turn, so that person's newer Turn on the same provider waits on the same
- * reason, and another person's sign-in waits on its own.
+ * The wait reason of a sign-in by one credential user. It names no Turn, so
+ * that person's newer Turn on the same provider waits on the same reason, and
+ * another person's sign-in waits on its own.
  */
-export function pluginWaitReason(provider: string, userId: string): string {
-  return `auth:plugin:${provider}:${userId}`;
+export function signInWaitReason(
+  kind: AuthorizationKind,
+  provider: string,
+  userId: string,
+): string {
+  return `${AUTH_WAIT_REASON_PREFIX}${kind}:${provider}:${userId}`;
+}
+
+/** Who a sign-in link goes to, when the Turn can wait for it. */
+export type SignInWaiter = {
+  userId: string;
+  actor: UserActor;
+  source: Extract<Source, { kind: "slack" | "web" }>;
+};
+
+/**
+ * Main's rule for a Turn that can wait for a sign-in: a person's Turn, with
+ * their credentials, where `waitsForSignIn` allows it. Else gives whether the
+ * Turn acts with a person's credentials, which main's reason names.
+ */
+export async function signInWaiter(
+  { requester, credentialContext }: TurnRequester,
+  waitsForSignIn: () => Promise<boolean>,
+): Promise<SignInWaiter | { personCredentials: boolean }> {
+  const { actor } = requester.payload;
+  // The link goes to the user whose credentials the Turn acts with.
+  const userId = credentialUserSubjectId(credentialContext);
+  if (
+    userId === undefined ||
+    !isUserActor(actor) ||
+    !isPersonSource(requester.source) ||
+    !(await waitsForSignIn())
+  ) {
+    return { personCredentials: userId !== undefined };
+  }
+  return { userId, actor, source: requester.source };
+}
+
+/**
+ * Posts main's thread notice and gives the result of a call that waits for
+ * the person's sign-in: it waits on `reason` until the link expires.
+ */
+export async function signInWaitResult(
+  deps: TurnContextDeps,
+  turn: ClaimedTurn,
+  args: {
+    actor: UserActor;
+    providerLabel: string;
+    request: string;
+    reused: boolean;
+    reason: string;
+    untilMs: number;
+    details: ToolResult["details"];
+  },
+): Promise<ToolResult> {
+  const { providerLabel: label } = args;
+  await postAuthPauseNotice(deps, turn, args);
+  return {
+    content: [
+      {
+        type: "text",
+        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in.`,
+      },
+    ],
+    details: args.details,
+    waits: { reason: args.reason, untilMs: args.untilMs },
+  };
 }
 
 /** The kind and provider of a sign-in wait reason, else undefined. */
 export function parseAuthWaitReason(
   reason: string,
 ): { kind: AuthorizationKind; provider: string } | undefined {
+  if (!reason.startsWith(AUTH_WAIT_REASON_PREFIX)) return undefined;
   // Provider names have no `:`; the user id after them may.
-  const [prefix, kind, provider, ...userId] = reason.split(":");
+  const [kind, provider, ...userId] = reason
+    .slice(AUTH_WAIT_REASON_PREFIX.length)
+    .split(":");
   const parsed = authorizationKindSchema.safeParse(kind);
-  return prefix === "auth" && parsed.success && provider && userId.length > 0
+  return parsed.success && provider && userId.length > 0
     ? { kind: parsed.data, provider }
     : undefined;
 }
@@ -70,9 +147,10 @@ export function parseAuthWaitReason(
 export function withAuthGate(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
-  { requester, credentialContext }: TurnRequester,
+  turnRequester: TurnRequester,
   tool: ToolDefinition,
 ): ToolDefinition {
+  const { requester } = turnRequester;
   return {
     ...tool,
     async execute(args, context) {
@@ -81,27 +159,24 @@ export function withAuthGate(
       if (!signal) {
         return result;
       }
-      const target = pluginAuthTarget(signal);
+      const target = pluginAuthTarget(deps.app, signal);
       if (target instanceof PluginCredentialFailureError) {
         return failed(result, target.message);
       }
-      const { actor } = requester.payload;
-      // The link goes to the user whose credentials the Turn acts with.
-      const userId = credentialUserSubjectId(credentialContext);
-      if (
-        userId === undefined ||
-        !isUserActor(actor) ||
-        !isPersonSource(requester.source) ||
-        !(await waitsForSignIn(deps, turn.conversationId))
-      ) {
+      const waiter = await signInWaiter(turnRequester, () =>
+        waitsForSignIn(deps, turn.conversationId),
+      );
+      if (!("userId" in waiter)) {
         return failed(
           result,
-          missingAuthorizationReason(target.provider, {
-            personCredentials: userId !== undefined,
-          }),
+          missingAuthorizationReason(target.provider, waiter),
         );
       }
-      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      const unconfigured = unconfiguredOAuthFailure(
+        deps.app,
+        signal,
+        target.provider,
+      );
       if (unconfigured) {
         return failed(result, unconfigured.message);
       }
@@ -113,31 +188,52 @@ export function withAuthGate(
           new AuthorizationFlowDisabledError("plugin", target.provider).message,
         );
       }
-      const link = await sendLink(deps, turn, {
-        userId,
-        actor,
-        source: requester.source,
-        ...target,
-      });
+      const link = await sendLink(deps, turn, { ...waiter, ...target });
       if (typeof link === "string") {
         return failed(result, link);
       }
-      const label = formatProviderLabel(target.provider);
-      return {
-        content: [
-          {
-            type: "text",
-            text: `${label} needs the person to sign in. ${link.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in.`,
-          },
-        ],
+      return await signInWaitResult(deps, turn, {
+        actor: waiter.actor,
+        providerLabel: formatProviderLabel(deps.app, target.provider),
+        request: requestText([requester]),
+        reused: link.reused,
+        reason: signInWaitReason("plugin", target.provider, waiter.userId),
+        untilMs: link.expiresAtMs,
         details: result.details,
-        waits: {
-          reason: pluginWaitReason(target.provider, userId),
-          untilMs: link.expiresAtMs,
-        },
-      };
+      });
     },
   };
+}
+
+// Main's thread notice of a Turn that waits for sign-in. As main's, it goes
+// only to the Turn's Slack thread through the reply sender, it is not stored,
+// and a failed post leaves the wait as it is.
+async function postAuthPauseNotice(
+  deps: TurnContextDeps,
+  turn: ClaimedTurn,
+  args: { actor: UserActor; providerLabel: string; request: string },
+): Promise<void> {
+  const place = await findTurnPlace(deps, turn.turnId);
+  const destination = destinationSchema.safeParse(place?.destination).data;
+  if (destination?.platform !== "slack") {
+    return;
+  }
+  const text = buildAuthPauseResponse(
+    args.actor.platform === "slack" ? args.actor.userId : undefined,
+    args.providerLabel,
+    args.request || undefined,
+  );
+  const send = createSlackSender(deps.app, {
+    getSlackAdapter: () => deps.app.slackAdapter(),
+  });
+  try {
+    await send({ conversationId: turn.conversationId, destination, text });
+  } catch (error) {
+    logException(error, "slack.auth_pause.notice_post.failed", {
+      "app.slack.reply_stage": "thread_reply_auth_pause_notice",
+      "gen_ai.conversation.id": turn.conversationId,
+    });
+  }
 }
 
 function failed(result: ToolResult, text: string): ToolResult {
@@ -169,13 +265,7 @@ async function waitsForSignIn(
   }).waitsForSignIn;
 }
 
-type LinkTarget = {
-  userId: string;
-  actor: UserActor;
-  source: Extract<Source, { kind: "slack" | "web" }>;
-  provider: string;
-  scope?: string;
-};
+type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
 /**
  * Sends the person a private sign-in link, or keeps the one that this Turn
@@ -201,7 +291,7 @@ async function sendLink(
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
     const { destination } = await readTurnDestination(deps, turn);
-    const started = await startOAuthFlow(provider, {
+    const started = await startOAuthFlow(deps.app, provider, {
       actorId: userId,
       actor,
       destination,
@@ -213,9 +303,10 @@ async function sendLink(
       coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
       authorization:
         actor.platform === "web"
-          ? createWebAuthorization({
+          ? createWebAuthorization(deps.app, {
               actorId: userId,
               conversationId: turn.conversationId,
+              turnId: turn.turnId,
             })
           : undefined,
     });
@@ -223,10 +314,10 @@ async function sendLink(
       return started.error;
     }
     if (!started.delivery) {
-      return privateLinkFailedMessage(formatProviderLabel(provider));
+      return privateLinkFailedMessage(formatProviderLabel(deps.app, provider));
     }
   }
-  await recordAuthorizationRequested({
+  await recordAuthorizationRequested(deps.app, {
     conversationId: turn.conversationId,
     kind: "plugin",
     provider,
@@ -245,12 +336,12 @@ async function sendLink(
 // The expiry of the newest link of this request, when main's reuse window
 // still covers it.
 async function reusableLinkExpiry(
-  { executor }: TurnContextDeps,
+  { app, executor }: TurnContextDeps,
   turn: ClaimedTurn,
   id: string,
   pending: { actorId: string; provider: string; scope: string | undefined },
 ): Promise<number | undefined> {
-  const store = createSqlConversationEventStore(executor);
+  const store = createSqlConversationEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
     store.loadEventsOfType(turn.conversationId, "authorization_requested"),
     store.loadEventsOfType(turn.conversationId, "authorization_completed"),

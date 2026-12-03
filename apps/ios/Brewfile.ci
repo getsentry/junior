@@ -2,3 +2,5 @@
 brew "xcodegen"
 brew "xcbeautify"
 brew "jq"
+# The beta lane uploads dSYMs with it.
+cask "sentry-cli"

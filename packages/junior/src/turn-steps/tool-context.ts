@@ -1,0 +1,183 @@
+// The one place where a core Turn builds main's `ToolRuntimeContext`, the
+// facts that main's tools and plugin tools read: the Conversation, where the
+// Turn acts and for whom, the Turn's tools, the requester's credential
+// egress, and the sandbox. Egress that needs a sign-in stops the call with
+// main's `auth_required` signal, for the auth gate.
+import type { Destination } from "@sentry/junior-plugin-api";
+import type { AgentSandbox } from "@/chat/agent/sandbox";
+import {
+  canMessageAgents,
+  canStartChildAgents,
+  resolveToolRuntimeRoute,
+} from "@/chat/agent/tools";
+import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
+import type { ChildTurnInbox } from "@/chat/child-agents/create";
+import { bindMessageAgent } from "@/chat/child-agents/message";
+import { bindSpawnAgent } from "@/chat/child-agents/spawn";
+import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
+import {
+  promptModeTurnTools,
+  type TurnBehavior,
+} from "@/chat/conversations/kind-behavior";
+import { credentialAuditSource } from "@/chat/credentials/audit";
+import { createPluginEgress } from "@/chat/egress/plugin";
+import { watchCreatorFor } from "@/chat/events/watch-creator";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
+import { readConversationSpace } from "@/chat/spaces/configuration";
+import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ClaimedTurn } from "@/core/turn/state";
+import { throwAuthRequired } from "./auth-signal";
+import {
+  appendCoreAgentInput,
+  wakeCoreInput,
+  writeCoreParentMessage,
+} from "./ingress";
+import type { TurnRequester } from "./requester";
+import {
+  readTurnDestination,
+  requestText,
+  resolveTurnConfiguration,
+  type TurnContextDeps,
+} from "./turn-context";
+import { readTurnConversation } from "./turn-behavior";
+
+// On the core Turn engine, main's mailbox writes append core inputs and send
+// nothing on a work queue. Main's Inbox item tools and messageAgent still
+// take one, so core passes this one, which fails if anything sends on it.
+const NO_WORK_QUEUE: ConversationWorkQueue = {
+  send: async () => {
+    throw new Error("Core Turns have no conversation work queue");
+  },
+};
+
+/**
+ * Builds main's tool context of one step of a core Turn, for its requester,
+ * with the behavior that main gives the Turn and the Turn's Destination. It
+ * binds starting and messaging agents as main does, for the requester's Actor
+ * and credentials.
+ */
+export async function buildTurnToolContext(
+  deps: TurnContextDeps,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  { inputs, requester, credentialContext, watch }: TurnRequester,
+  sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
+): Promise<{
+  context: ToolRuntimeContext;
+  behavior: TurnBehavior;
+  destination: Destination;
+}> {
+  const destinationRead = readTurnDestination(deps, turn);
+  const [{ destination, location }, conversation, space, configuration] =
+    await Promise.all([
+      destinationRead,
+      readTurnConversation(deps, turn, requester),
+      readConversationSpace(deps.app, turn.conversationId),
+      destinationRead.then(({ destination }) =>
+        resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+      ),
+    ]);
+  const { behavior } = conversation;
+  const { actor, authorIsBot } = requester.payload;
+  const context: ToolRuntimeContext = {
+    app: deps.app,
+    conversationWorkQueue: NO_WORK_QUEUE,
+    conversationId: turn.conversationId,
+    // Core inputs carry no brief provenance yet.
+    watchCreator: watchCreatorFor({ actor, watch }),
+    turnId: turn.turnId,
+    parentConversationId: conversation.parentConversationId,
+    ...(location ? { location, locationId: location.id } : undefined),
+    conversationPrivacy: resolveConversationPrivacy({
+      visibility: conversation.visibility,
+    }),
+    spaceId: space?.id,
+    // As on main, a Slack Destination's channel or DM has a configuration.
+    ...(destination.platform === "slack"
+      ? {
+          locationConfiguration: getLocationConfigurationService(
+            deps.app,
+            destination,
+          ),
+        }
+      : undefined),
+    userText: requestText(inputs),
+    // As on main, tools read the Turn's configuration here, and
+    // `setConfiguration` keeps it current.
+    configuration,
+    egress: createPluginEgress(deps.app, {
+      credentialAuditSource: credentialAuditSource(requester.source),
+      credentialContext,
+      pluginAuth: {
+        handleAuthRequired: async (signal) => throwAuthRequired(signal),
+      },
+    }),
+    workspace: sandbox.workspace,
+    attachmentStorage: deps.attachmentStorage,
+    supportsImageInput: () =>
+      resolveGatewayModel(deps.app.config.bot.modelId).input.includes("image"),
+    workspaces: {
+      activeWorkspaceId: () => sandbox.sandboxRef()?.workspaceId,
+      switch: sandbox.switchWorkspace,
+    },
+    ...(authorIsBot ? { actorIsApp: true } : undefined),
+    resolveActorIdentity: () =>
+      readIdentityByIdFromSql(
+        deps.app,
+        deps.executor.db(),
+        requester.actorIdentityId,
+      ),
+    turnTools: behavior.tools,
+    listedTools: promptModeTurnTools(behavior.promptMode),
+    ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
+    ...resolveToolRuntimeRoute({
+      actor,
+      run: { destination, source: requester.source },
+    }),
+  };
+  return { context, behavior, destination };
+}
+
+// As main, a child's task or message goes to its inbox under the parent
+// lock, and the child wakes after the lock commits. A message to the parent
+// or to a top-level agent reaches the target's inbox at once, as on main.
+function agentToolsFor(
+  deps: TurnContextDeps,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  requester: TurnRequester["requester"],
+  credentialContext: TurnRequester["credentialContext"],
+  behavior: TurnBehavior,
+): { messageAgent?: MessageAgent; spawnAgent?: SpawnAgent } {
+  const { agents } = behavior.tools;
+  const { maxAgentDepth } = deps.app.config.bot;
+  const run = {
+    actor: requester.payload.actor,
+    conversationId: turn.conversationId,
+    credentialContext,
+    turnId: turn.turnId,
+  };
+  const turnInbox: ChildTurnInbox = {
+    write: async (message) => await writeCoreParentMessage(deps.app, message),
+    wake: async (message) => await wakeCoreInput(deps.app, message),
+  };
+  const spawn = canStartChildAgents(agents, maxAgentDepth)
+    ? bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox })
+    : undefined;
+  const messageAgent = canMessageAgents(agents, maxAgentDepth)
+    ? bindMessageAgent(deps.app, run, {
+        agentInbox: async (message, childActor) =>
+          await appendCoreAgentInput(deps.app, message, {
+            childActor,
+            senderTurnId: turn.turnId,
+          }),
+        queue: NO_WORK_QUEUE,
+        turnInbox,
+      })
+    : undefined;
+  return {
+    ...(messageAgent ? { messageAgent } : undefined),
+    ...(spawn ? { spawnAgent: spawn } : undefined),
+  };
+}

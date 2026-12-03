@@ -2,16 +2,20 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readConversationLineage } from "@/chat/conversations/lineage";
+import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore, type SqlStore } from "@/chat/conversations/sql/store";
 import { juniorConversations } from "@/db/schema";
 import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+useDatabase();
+
+const testApp = useAppContext();
 
 const ROOT_ID = "slack:C123:1700000000.000100";
 const CHILD_ID = "agent:child";
@@ -22,9 +26,9 @@ describe("Conversation lineage", () => {
   let store: SqlStore;
 
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    store = createSqlStore(fixture.sql);
+    store = createSqlStore(fixture.sql, testApp().state);
     await store.recordActivity({
       conversationId: ROOT_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
@@ -56,7 +60,9 @@ describe("Conversation lineage", () => {
   });
 
   it("reads the parent chain root first", async () => {
-    await expect(readConversationLineage(GRANDCHILD_ID)).resolves.toEqual([
+    await expect(
+      readConversationLineage(testApp(), GRANDCHILD_ID),
+    ).resolves.toEqual([
       { conversationId: ROOT_ID, kind: "thread" },
       { conversationId: CHILD_ID, kind: "task", parentConversationId: ROOT_ID },
       {
@@ -68,10 +74,28 @@ describe("Conversation lineage", () => {
   });
 
   it("reads a root as a chain of one and a missing Conversation as no chain", async () => {
-    await expect(readConversationLineage(ROOT_ID)).resolves.toEqual([
+    await expect(readConversationLineage(testApp(), ROOT_ID)).resolves.toEqual([
       { conversationId: ROOT_ID, kind: "thread" },
     ]);
-    await expect(readConversationLineage("agent:missing")).resolves.toEqual([]);
+    await expect(
+      readConversationLineage(testApp(), "agent:missing"),
+    ).resolves.toEqual([]);
+  });
+
+  it("reads the ancestors and descendants of a Conversation, not its siblings", async () => {
+    await store.createChild({
+      childConversationId: "agent:sibling",
+      kind: "task",
+      parentConversationId: ROOT_ID,
+      nowMs: 4_000,
+    });
+
+    const ids = await readAncestorAndDescendantIds(fixture.sql.db(), CHILD_ID);
+
+    expect(ids.sort()).toEqual([CHILD_ID, GRANDCHILD_ID, ROOT_ID].sort());
+    await expect(
+      readAncestorAndDescendantIds(fixture.sql.db(), "agent:missing"),
+    ).resolves.toEqual(["agent:missing"]);
   });
 
   it("stops a parent cycle at the first repeated Conversation", async () => {
@@ -86,7 +110,7 @@ describe("Conversation lineage", () => {
       })
       .where(eq(juniorConversations.conversationId, ROOT_ID));
 
-    const lineage = await readConversationLineage(GRANDCHILD_ID);
+    const lineage = await readConversationLineage(testApp(), GRANDCHILD_ID);
 
     expect(lineage.map((entry) => entry.conversationId)).toEqual([
       ROOT_ID,

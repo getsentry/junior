@@ -15,6 +15,7 @@ import {
 } from "@/build/virtual-config";
 import { injectVirtualSystemPrompts } from "@/build/virtual-system-prompts";
 import { resolveBotName } from "@/chat/bot-name";
+import { resolveHomeDir } from "@/chat/discovery";
 import { queueCallbackRoutes } from "@/build/queue-routes";
 import {
   JUNIOR_AUTO_ARCHIVE_CRON_SCHEDULE,
@@ -201,8 +202,8 @@ function configureVercelDeployment(
 
   nitro.options.vercel.functionRules ??= {};
   const functionRules = nitro.options.vercel.functionRules;
-  // Each queue topic pushes to one callback route. Keep the other triggers of
-  // that route.
+  // Each consumer group pushes to its own callback route. Keep the other
+  // triggers of that route.
   for (const { route, topic } of queueCallbackRoutes()) {
     const existingRule = functionRules[route] ?? {};
     const existingTriggers = Array.isArray(existingRule.experimentalTriggers)
@@ -330,6 +331,7 @@ export function juniorNitro(options: JuniorNitroOptions = {}): {
         });
         injectVirtualSystemPrompts(nitro, {
           botName,
+          home: resolveHomeDir(cwd),
           loadPlugins: async () =>
             pluginRuntimeRegistrationsFromPluginSet(
               await loadConfiguredPluginSet(),

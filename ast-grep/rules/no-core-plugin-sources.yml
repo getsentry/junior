@@ -1,0 +1,24 @@
+# Core keeps the Source of a Turn input opaque: the host writes it and reads
+# it back. The plugin-api Source types name the host's Sources, such as Slack
+# or an Automation, so core and its tables do not import them.
+id: no-core-plugin-sources
+language: TypeScript
+severity: error
+message: Core must not import a Source type from @sentry/junior-plugin-api. Store the Source as `TurnSource` from db/schema/turn-inbox.ts, and read it in the host.
+files:
+  - packages/junior/src/core/**/*.ts
+  - packages/junior/src/db/schema/turns.ts
+  - packages/junior/src/db/schema/turn-inbox.ts
+  - packages/junior/src/db/schema/turn-outbox.ts
+  - packages/junior/src/db/schema/conversation-events.ts
+rule:
+  kind: import_specifier
+  has:
+    field: name
+    regex: Source$
+  inside:
+    kind: import_statement
+    stopBy: end
+    has:
+      kind: string
+      regex: ^["']@sentry/junior-plugin-api["']$

@@ -205,7 +205,7 @@ describe("decideWarmup", () => {
   });
 
   it("counts warmups every TTL minus the margin in a plan", () => {
-    // A warmup runs 45 seconds before expiry, so warmups come every 255
+    // A warmup runs 20 seconds before expiry, so warmups come every 280
     // seconds. A plan that reaches replies 20 minutes out costs more warmups
     // than one 5-minute step each would count, and then it does not pay.
     const decision = decideWarmup({
@@ -343,12 +343,12 @@ describe("decideWarmup", () => {
 describe("timerFloorMaxDueIdleMs", () => {
   it("warms for a timer only while the warmups cost less than a miss", () => {
     // A miss costs 4.8, about 21.8 warmups at 0.22, so 21 warmups, one each
-    // 4.25 minutes, keep the cache until 94.25 minutes. The timer's Turn
-    // starts 2 minutes late.
-    expect(timerFloorMaxDueIdleMs(prices)).toBe(92.25 * MINUTE);
+    // 280 seconds, keep the cache until 103 minutes. The timer's Turn starts
+    // 2 minutes late.
+    expect(timerFloorMaxDueIdleMs(prices)).toBe(101 * MINUTE);
     // A read at twice the price allows 10 warmups.
     expect(timerFloorMaxDueIdleMs({ ...prices, cacheReadPrice: 0.4 })).toBe(
-      45.5 * MINUTE,
+      2_980_000,
     );
     expect(timerFloorMaxDueIdleMs({ ...prices, cacheReadPrice: 0 })).toBe(0);
   });

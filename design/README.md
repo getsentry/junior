@@ -20,6 +20,9 @@ Then it has these H2 sections, in this order:
 3. `Gaps`: only when the product does not meet a goal or a rule yet. Say
    how it falls short, and which goal or rule it breaks.
 
+A file may add an optional `Flows` section after `Rules`: worked examples
+that each follow one request through the rules.
+
 These files state intent. The code shows what the product does, not what it
 should do. Do not change a goal or a rule only to match the code. Name only
 user actions, visible names, required access, and outcomes that a user can
@@ -50,6 +53,7 @@ Do not list behaviors. The verification map in
 - [Inbox](./inbox.md): work that waits for a person.
 - [Inbox stacks](./inbox-stacks.md): the Inbox rows in the dashboard, one
   stack for each root Conversation.
+- [Mobile](./mobile.md): the Junior app for iPhone and iPad.
 - [Prompts](./prompts.md): what the model reads in each Turn, and who wrote
   each part.
 - [Sandbox credentials](./sandbox-credentials.md): provider access for

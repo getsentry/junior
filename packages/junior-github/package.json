@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-github",
-  "version": "0.326.0",
+  "version": "0.328.0",
   "private": false,
   "publishConfig": {
     "access": "public"

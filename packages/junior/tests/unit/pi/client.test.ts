@@ -1,65 +1,31 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
+import type { ModelStream } from "@/chat/pi/model-streams";
+import { useLogRecords } from "../../fixtures/logging";
+import { useSentryCapture } from "../../fixtures/sentry";
+import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
 
 const mocks = vi.hoisted(() => ({
-  calculateCost: vi.fn(() => ({
-    input: 0.001,
-    output: 0.002,
-    cacheRead: 0,
-    cacheWrite: 0,
-    total: 0.003,
-  })),
   completeSimple: vi.fn(),
   createGatewayProvider: vi.fn(() => ({
     chat: vi.fn((modelId: string) => ({ modelId })),
+    decisionModel: vi.fn((modelId: string) => ({ modelId })),
     embeddingModel: vi.fn((modelId: string) => ({ modelId })),
     rerankingModel: vi.fn((modelId: string) => ({ modelId })),
     transcriptionModel: vi.fn((modelId: string) => ({ modelId })),
   })),
+  decide: vi.fn(),
   embedMany: vi.fn(),
   generateObject: vi.fn(),
-  getModels: vi.fn((): Array<{ id: string; maxTokens?: number }> => [
-    { id: "openai/gpt-4o-mini" },
-  ]),
-  logException: vi.fn(),
-  logWarn: vi.fn(),
   noObjectGeneratedErrorIsInstance: vi.fn(),
-  registerApiProvider: vi.fn(),
   rerank: vi.fn(),
-  resolveGatewayCredential: vi.fn(),
-  setSpanAttributes: vi.fn(),
-  streamAnthropic: vi.fn(),
-  streamSimpleAnthropic: vi.fn(),
   transcribe: vi.fn(),
-  withSpan: vi.fn(
-    async (
-      _name: string,
-      _op: string,
-      _context: Record<string, unknown>,
-      callback: (
-        setSpanAttributes: (attributes: Record<string, unknown>) => void,
-      ) => Promise<unknown>,
-      _attributes?: Record<string, unknown>,
-    ) => callback(mocks.setSpanAttributes),
-  ),
 }));
 
-vi.mock("@/chat/pi/sdk", () => ({
-  calculateCost: mocks.calculateCost,
-  completeSimple: mocks.completeSimple,
-  getModels: mocks.getModels,
-  registerApiProvider: mocks.registerApiProvider,
-  streamAnthropic: mocks.streamAnthropic,
-  streamSimpleAnthropic: mocks.streamSimpleAnthropic,
-}));
-
-vi.mock("@/chat/pi/gateway-auth", () => ({
-  getGatewayApiKey: vi.fn(async () => {
-    const credential = await mocks.resolveGatewayCredential();
-    return credential?.token;
-  }),
-  resolveGatewayCredential: mocks.resolveGatewayCredential,
-}));
+// The app's model stream; `completeSimple` stands in for its result.
+const stream = (...args: Parameters<ModelStream>) => ({
+  result: () => mocks.completeSimple(...args),
+});
 
 vi.mock("@ai-sdk/gateway", () => ({
   createGatewayProvider: mocks.createGatewayProvider,
@@ -67,6 +33,7 @@ vi.mock("@ai-sdk/gateway", () => ({
 
 vi.mock("ai", () => ({
   embedMany: mocks.embedMany,
+  experimental_decide: mocks.decide,
   generateObject: mocks.generateObject,
   NoObjectGeneratedError: {
     isInstance: mocks.noObjectGeneratedErrorIsInstance,
@@ -75,18 +42,25 @@ vi.mock("ai", () => ({
   transcribe: mocks.transcribe,
 }));
 
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  logException: mocks.logException,
-  logWarn: mocks.logWarn,
-  setSpanAttributes: mocks.setSpanAttributes,
-  withSpan: mocks.withSpan,
-}));
+const records = useLogRecords();
+const sentry = useSentryCapture();
+
+/** Attributes of the spans that the call ended, oldest first. */
+function spanAttributes(index = 0): Record<string, unknown> {
+  return sentry.spans[index]?.attributes ?? {};
+}
+
+/** Warnings, errors, and captures that the call reported. */
+function reportedFailures(): unknown[] {
+  return [
+    ...records.filter((record) => record.level !== "info"),
+    ...sentry.events,
+  ];
+}
 
 describe("resolveGatewayModel", () => {
   afterEach(() => {
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it.each([
@@ -113,14 +87,10 @@ describe("resolveGatewayModel", () => {
 describe("completeText", () => {
   afterEach(() => {
     vi.clearAllMocks();
-    vi.resetModules();
   });
 
   it("creates a gen_ai.chat span for provider completions", async () => {
-    mocks.resolveGatewayCredential.mockResolvedValue({
-      mode: "oidc",
-      token: "oidc-token",
-    });
+    vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
     mocks.completeSimple.mockImplementation(
       async (_model, _context, options) => {
         await options.onResponse?.({
@@ -142,41 +112,36 @@ describe("completeText", () => {
 
     const { completeText, GEN_AI_PROVIDER_NAME } =
       await import("@/chat/pi/client");
+    const { runWithConversationPrivacy } =
+      await import("@/chat/conversation-privacy");
 
-    const result = await completeText({
-      modelId: "openai/gpt-4o-mini",
-      system: "Be concise.",
-      messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
-      thinkingLevel: "low",
-      cacheRetention: "none",
-      messageAttributeMode: "content",
-      sessionId: "slack:C123:1700000000.000",
-    });
-
-    expect(result.text).toBe("hello world");
-    expect(mocks.withSpan).toHaveBeenCalledTimes(1);
-    expect(mocks.completeSimple).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.objectContaining({
-        apiKey: "oidc-token",
+    const result = await runWithConversationPrivacy("public", () =>
+      completeText({
+        stream,
+        modelId: "openai/gpt-4o-mini",
+        system: "Be concise.",
+        messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
+        thinkingLevel: "low",
         cacheRetention: "none",
         sessionId: "slack:C123:1700000000.000",
       }),
     );
 
-    const [name, op, context, _callback, attributes] = mocks.withSpan.mock
-      .calls[0] as [
-      string,
-      string,
-      Record<string, unknown>,
-      () => Promise<unknown>,
-      Record<string, unknown>,
-    ];
+    expect(result.text).toBe("hello world");
+    expect(sentry.spans).toHaveLength(1);
+    expect(mocks.completeSimple).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        apiKey: VERCEL_DEPLOYMENT_OIDC_TOKEN,
+        cacheRetention: "none",
+        sessionId: "slack:C123:1700000000.000",
+      }),
+    );
 
-    expect(name).toBe("chat openai/gpt-4o-mini");
-    expect(op).toBe("gen_ai.chat");
-    expect(context).toEqual({ modelId: "openai/gpt-4o-mini" });
+    const attributes = spanAttributes();
+    expect(sentry.spans[0]?.name).toBe("chat openai/gpt-4o-mini");
+    expect(attributes["sentry.op"]).toBe("gen_ai.chat");
     expect(attributes).toEqual(
       expect.objectContaining({
         "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
@@ -190,16 +155,14 @@ describe("completeText", () => {
     expect(attributes["gen_ai.system_instructions"]).toBeDefined();
     expect(attributes["gen_ai.input.messages"]).toBeDefined();
 
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith(
+    expect(attributes).toEqual(
       expect.objectContaining({
         "gen_ai.output.messages": expect.any(String),
         "gen_ai.response.finish_reasons": ["stop"],
         "gen_ai.response.id": "gen_123",
+        "app.ai.gateway.vercel_id": "iad1::iad1::abc-123",
       }),
     );
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith({
-      "app.ai.gateway.vercel_id": "iad1::iad1::abc-123",
-    });
   });
 
   it("omits opt-in semantic content for non-public conversation traces", async () => {
@@ -212,6 +175,7 @@ describe("completeText", () => {
     const { completeText } = await import("@/chat/pi/client");
 
     await completeText({
+      stream,
       modelId: "openai/gpt-4o-mini",
       system: "private system",
       messages: [
@@ -223,18 +187,10 @@ describe("completeText", () => {
       },
     });
 
-    const attributes = mocks.withSpan.mock.calls[0]?.[4] as Record<
-      string,
-      unknown
-    >;
-    const context = mocks.withSpan.mock.calls[0]?.[2] as Record<
-      string,
-      unknown
-    >;
-    expect(context).toMatchObject({
-      conversationId: "slack:D1:123",
-      destinationName: "D1",
-      modelId: "openai/gpt-4o-mini",
+    const attributes = spanAttributes();
+    expect(attributes).toMatchObject({
+      "gen_ai.conversation.id": "slack:D1:123",
+      "messaging.destination.name": "D1",
     });
     expect(attributes["app.conversation.privacy"]).toBe("private");
     expect(attributes["server.address"]).toBe("ai-gateway.vercel.sh");
@@ -243,13 +199,9 @@ describe("completeText", () => {
     expect(attributes["gen_ai.system_instructions"]).toBeUndefined();
     expect(attributes["gen_ai.input.messages"]).toBeUndefined();
 
-    const endAttributes = mocks.setSpanAttributes.mock.calls[0]?.[0] as Record<
-      string,
-      unknown
-    >;
-    expect(endAttributes["gen_ai.output.message_count"]).toBe(1);
-    expect(endAttributes["gen_ai.output.content_chars"]).toBe(14);
-    expect(endAttributes["gen_ai.output.messages"]).toBeUndefined();
+    expect(attributes["gen_ai.output.message_count"]).toBe(1);
+    expect(attributes["gen_ai.output.content_chars"]).toBe(14);
+    expect(attributes["gen_ai.output.messages"]).toBeUndefined();
   });
 
   it("scrubs C-prefixed channel traces unless the turn confirmed the channel public", async () => {
@@ -266,22 +218,21 @@ describe("completeText", () => {
     // Modern Slack private channels also use C ids: without a confirmed
     // signal the capture stays metadata-only.
     await completeText({
+      stream,
       modelId: "openai/gpt-4o-mini",
       messages: [
         { role: "user", content: "possibly private question", timestamp: 1 },
       ] as any,
       metadata: { conversationId: "slack:C1:123", channelId: "C1" },
     });
-    const noSignal = mocks.withSpan.mock.calls[0]?.[4] as Record<
-      string,
-      unknown
-    >;
+    const noSignal = spanAttributes(0);
     expect(noSignal["app.conversation.privacy"]).toBe("private");
     expect(noSignal["gen_ai.input.messages"]).toBeUndefined();
 
     // The turn-scoped privacy context carries the source-confirmed signal.
     await runWithConversationPrivacy("public", () =>
       completeText({
+        stream,
         modelId: "openai/gpt-4o-mini",
         messages: [
           { role: "user", content: "public question", timestamp: 1 },
@@ -289,10 +240,7 @@ describe("completeText", () => {
         metadata: { conversationId: "slack:C1:123", channelId: "C1" },
       }),
     );
-    const publicSignal = mocks.withSpan.mock.calls[1]?.[4] as Record<
-      string,
-      unknown
-    >;
+    const publicSignal = spanAttributes(1);
     expect(publicSignal["app.conversation.privacy"]).toBe("public");
     expect(publicSignal["gen_ai.input.messages"]).toContain("public question");
   });
@@ -325,7 +273,7 @@ describe("completeText", () => {
     });
 
     expect(result).toEqual({
-      costUsd: 0.003,
+      costUsd: 0.00000315,
       object: { ok: true },
     });
     expect(mocks.generateObject).toHaveBeenCalledWith(
@@ -336,11 +284,9 @@ describe("completeText", () => {
         system: "structured only",
       }),
     );
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith(
-      expect.objectContaining({
-        "gen_ai.response.finish_reasons": ["stop"],
-      }),
-    );
+    expect(spanAttributes()["gen_ai.response.finish_reasons"]).toEqual([
+      "stop",
+    ]);
   });
 
   it("keeps a successful object when cost estimation fails", async () => {
@@ -359,13 +305,10 @@ describe("completeText", () => {
         totalTokens: 13,
       },
     });
-    mocks.calculateCost.mockImplementationOnce(() => {
-      throw new Error("pricing unavailable");
-    });
-
     const { completeObject } = await import("@/chat/pi/client");
+    // A model outside the catalog has no pricing.
     const result = await completeObject({
-      modelId: "openai/gpt-4o-mini",
+      modelId: "plugin/custom",
       schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
     });
@@ -387,8 +330,7 @@ describe("completeText", () => {
         prompt: "return json",
       }),
     ).rejects.toThrow("AI provider error: network");
-    expect(mocks.logWarn).not.toHaveBeenCalled();
-    expect(mocks.logException).not.toHaveBeenCalled();
+    expect(reportedFailures()).toEqual([]);
   });
 
   it("classifies invalid structured output without capturing it or its text", async () => {
@@ -427,8 +369,7 @@ describe("completeText", () => {
       ).not.toContain("model output");
       return true;
     });
-    expect(mocks.logWarn).not.toHaveBeenCalled();
-    expect(mocks.logException).not.toHaveBeenCalled();
+    expect(reportedFailures()).toEqual([]);
   });
 
   it("adds reasoning room to the object budget and reports a spent budget", async () => {
@@ -454,6 +395,7 @@ describe("completeText", () => {
     });
     mocks.createGatewayProvider.mockReturnValueOnce({
       chat: vi.fn(() => model),
+      decisionModel: vi.fn((modelId: string) => ({ modelId })),
       embeddingModel: vi.fn((modelId: string) => ({ modelId })),
       rerankingModel: vi.fn((modelId: string) => ({ modelId })),
       transcriptionModel: vi.fn((modelId: string) => ({ modelId })),
@@ -487,7 +429,7 @@ describe("completeText", () => {
       return true;
     });
     expect(model.doGenerateCalls[0]?.maxOutputTokens).toBe(8_500);
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith(
+    expect(spanAttributes()).toEqual(
       expect.objectContaining({
         "gen_ai.response.finish_reasons": ["length"],
         "gen_ai.usage.output_tokens": 8_500,
@@ -508,9 +450,6 @@ describe("completeText", () => {
       8_500,
     ],
   ] as const)("%s", async (_name, modelId, maxOutputTokens) => {
-    mocks.getModels.mockReturnValueOnce([
-      { id: "mistral/mistral-small", maxTokens: 4_000 },
-    ]);
     mocks.generateObject.mockResolvedValue({
       object: { ok: true },
       finishReason: "stop",
@@ -557,18 +496,17 @@ describe("completeText", () => {
 
     expect(result.dimensions).toBe(3);
     expect(result.costUsd).toBe(0.00000016);
-    const startAttributes = mocks.withSpan.mock.calls[0]?.[4] as Record<
-      string,
-      unknown
-    >;
-    expect(startAttributes["gen_ai.operation.name"]).toBe("embeddings");
-    expect(startAttributes["gen_ai.output.type"]).toBeUndefined();
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith({
-      "app.cost.input_usd": 0.00000016,
-      "app.cost.total_usd": 0.00000016,
-      "gen_ai.embeddings.dimension.count": 3,
-      "gen_ai.usage.input_tokens": 8,
-    });
+    const attributes = spanAttributes();
+    expect(attributes["gen_ai.operation.name"]).toBe("embeddings");
+    expect(attributes["gen_ai.output.type"]).toBeUndefined();
+    expect(attributes).toEqual(
+      expect.objectContaining({
+        "app.cost.input_usd": 0.00000016,
+        "app.cost.total_usd": 0.00000016,
+        "gen_ai.embeddings.dimension.count": 3,
+        "gen_ai.usage.input_tokens": 8,
+      }),
+    );
   });
 
   it("sends the input type only to models that embed queries differently", async () => {
@@ -610,10 +548,13 @@ describe("completeText", () => {
     });
 
     expect(result).not.toHaveProperty("costUsd");
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith({
-      "gen_ai.embeddings.dimension.count": 3,
-      "gen_ai.usage.input_tokens": 8,
-    });
+    expect(spanAttributes()).toEqual(
+      expect.objectContaining({
+        "gen_ai.embeddings.dimension.count": 3,
+        "gen_ai.usage.input_tokens": 8,
+      }),
+    );
+    expect(spanAttributes()).not.toHaveProperty(["app.cost.total_usd"]);
   });
 
   it("validates embedding output before the embedding span ends", async () => {
@@ -630,7 +571,10 @@ describe("completeText", () => {
         texts: ["one", "two"],
       }),
     ).rejects.toThrow("AI provider error: invalid_response");
-    expect(mocks.setSpanAttributes).not.toHaveBeenCalled();
+    expect(sentry.spans).toHaveLength(1);
+    expect(spanAttributes()).not.toHaveProperty([
+      "gen_ai.embeddings.dimension.count",
+    ]);
   });
 
   it("returns rerank scores in input order with the gateway cost", async () => {
@@ -651,9 +595,27 @@ describe("completeText", () => {
     });
 
     expect(result).toEqual({ costUsd: 0.0000074, scores: [0.2, 0.9] });
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith({
-      "app.cost.total_usd": 0.0000074,
-    });
+    expect(spanAttributes()["app.cost.total_usd"]).toBe(0.0000074);
+  });
+
+  it("records decision content only in public Conversations", async () => {
+    mocks.decide.mockResolvedValue({ answers: {}, usage: {} });
+    const { completeDecision } = await import("@/chat/pi/client");
+    const { runWithConversationPrivacy } =
+      await import("@/chat/conversation-privacy");
+    const call = () =>
+      completeDecision({
+        modelId: "typesafe-ai/jev",
+        state: "thread text",
+        questions: {},
+      });
+    await call();
+    await runWithConversationPrivacy("public", call);
+
+    expect(spanAttributes(0)["app.conversation.privacy"]).toBe("private");
+    expect(JSON.stringify(spanAttributes(0))).not.toContain("thread text");
+    expect(spanAttributes(1)["app.conversation.privacy"]).toBe("public");
+    expect(spanAttributes(1)["gen_ai.input.messages"]).toContain("thread text");
   });
 });
 
@@ -666,18 +628,10 @@ describe("transcribeFromUrl", () => {
 
   /** Every span attribute and log that the call recorded. */
   function recordedTelemetry(): string {
-    return JSON.stringify([
-      mocks.withSpan.mock.calls.map((call) => [call[0], call[2], call[4]]),
-      mocks.setSpanAttributes.mock.calls,
-      mocks.logException.mock.calls,
-    ]);
+    return JSON.stringify([sentry.spans, records, sentry.events]);
   }
 
   it("records model, audio length, cost, and generation id on the span", async () => {
-    mocks.resolveGatewayCredential.mockResolvedValue({
-      mode: "api_key",
-      token: "gateway-key",
-    });
     mocks.transcribe.mockResolvedValue({
       durationInSeconds: 30,
       language: "eng",
@@ -704,12 +658,10 @@ describe("transcribeFromUrl", () => {
       audio: new Uint8Array(),
       providerOptions: { elevenlabs: { diarize: true, sourceUrl: SIGNED_URL } },
     });
-    expect(mocks.withSpan.mock.calls[0]?.[1]).toBe("gen_ai.transcription");
-    expect(mocks.withSpan.mock.calls[0]?.[4]).toMatchObject({
+    expect(spanAttributes()).toMatchObject({
+      "sentry.op": "gen_ai.transcription",
       "gen_ai.operation.name": "transcription",
       "gen_ai.request.model": "elevenlabs/scribe-v2",
-    });
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith({
       "app.cost.total_usd": 0.00183336,
       "app.transcription.audio_seconds": 30,
       "app.transcription.entry_count": 1,
@@ -720,10 +672,6 @@ describe("transcribeFromUrl", () => {
   });
 
   it("marks a file with no audio on the span without capturing it", async () => {
-    mocks.resolveGatewayCredential.mockResolvedValue({
-      mode: "api_key",
-      token: "gateway-key",
-    });
     mocks.transcribe.mockRejectedValue(
       new Error(
         "File is corrupted. Please ensure it is playable audio. (invalid_audio)",
@@ -739,9 +687,7 @@ describe("transcribeFromUrl", () => {
         sourceUrl: SIGNED_URL,
       }),
     ).rejects.toBeInstanceOf(NoAudioError);
-    expect(mocks.setSpanAttributes).toHaveBeenCalledWith({
-      "error.type": "invalid_audio",
-    });
-    expect(mocks.logException).not.toHaveBeenCalled();
+    expect(spanAttributes()["error.type"]).toBe("invalid_audio");
+    expect(sentry.events).toEqual([]);
   });
 });

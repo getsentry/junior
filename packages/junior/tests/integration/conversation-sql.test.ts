@@ -12,7 +12,6 @@ import {
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import {
   buildJuniorSqlConversation,
@@ -27,6 +26,9 @@ import {
   insertLegacyConversationEvent,
   RETIRED_INBOX_ITEM_COLUMNS,
 } from "../fixtures/conversation-sql-migrations";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const coreMigrations = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
@@ -197,6 +199,7 @@ ORDER BY conversation_id
 
       const history = await createSqlConversationEventStore(
         fixture.sql,
+        testApp().state,
       ).loadCurrentHistory(conversationId);
       expect(history.map(({ data }) => data)).toEqual([
         {
@@ -466,11 +469,14 @@ ORDER BY conversation_id
         table_name: string;
       }>(
         `
-SELECT table_name, column_name
-FROM information_schema.columns
-WHERE table_schema = 'public'
-  AND table_name LIKE 'junior_%'
-ORDER BY table_name ASC, ordinal_position ASC
+SELECT c.table_name, c.column_name
+FROM information_schema.columns c
+JOIN information_schema.tables t
+  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+WHERE c.table_schema = 'public'
+  AND c.table_name LIKE 'junior_%'
+  AND t.table_type = 'BASE TABLE'
+ORDER BY c.table_name ASC, c.ordinal_position ASC
 `,
       );
       const actual = new Map<string, string[]>();
@@ -836,13 +842,13 @@ CREATE TABLE junior_conversations (
   it("mirrors completed scheduler turns into SQL conversation record", async () => {
     // Turn summaries resolve the Turn Actor's Identity in the runtime
     // database, so the store must use it too.
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, testApp().state);
 
-      await recordTurnSummary({
+      await recordTurnSummary(testApp(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2400,
         cumulativeUsage: {
@@ -862,7 +868,7 @@ CREATE TABLE junior_conversations (
         conversationStore: store,
         surface: "scheduler",
       });
-      await recordTurnSummary({
+      await recordTurnSummary(testApp(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2_600,
         turnId: "dispatch:scheduler-run",
@@ -871,7 +877,7 @@ CREATE TABLE junior_conversations (
         conversationStore: store,
         surface: "scheduler",
       });
-      await recordTurnSummary({
+      await recordTurnSummary(testApp(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 3_000,
         cumulativeUsage: {
@@ -904,7 +910,7 @@ CREATE TABLE junior_conversations (
         source: "scheduler",
         updatedAtMs: Date.now(),
       });
-      await recordTurnSummary({
+      await recordTurnSummary(testApp(), {
         actor: {
           email: "person@example.com",
           fullName: "Person",
@@ -981,7 +987,7 @@ ORDER BY m.run_id
         { runId: "dispatch:scheduler-run-2", subject: "U123" },
       ]);
     } finally {
-      await disconnectStateAdapter();
+      await testApp().state.close();
       await fixture.close();
     }
   });

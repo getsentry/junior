@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { runAutomationNow } from "@/chat/automations/edit";
 import {
@@ -12,6 +13,8 @@ import {
 import type { EventCatalog } from "@/chat/events/catalog";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
+import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export const runAutomationNowToolDefinition = zodToolDefinition({
   exposure: "deferred",
@@ -41,19 +44,34 @@ export const runAutomationNowToolDefinition = zodToolDefinition({
 
 /** Create the tool that marks an active scheduled Automation due now. */
 export function createRunAutomationNowTool(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {
   return zodTool({
     ...runAutomationNowToolDefinition,
+    // A run delivers where the stored Automation says. One that the caller
+    // cannot reach gets no facts, and the call itself fails.
+    guardian: async ({ automation_id: automationId }) => {
+      const current = await requireToolCaller(context)
+        .then((caller) => requireToolAutomation(app, caller, automationId))
+        .catch((error: unknown) => {
+          if (error instanceof ToolInputError) return undefined;
+          throw error;
+        });
+      return current?.kind === "scheduled"
+        ? { target: await storedAutomationDeliveryTarget(app, current.task) }
+        : undefined;
+    },
     async execute({ automation_id: automationId }) {
       const current = await requireToolAutomation(
+        app,
         await requireToolCaller(context),
         automationId,
       );
-      const next = await runAutomationNow(current);
+      const next = await runAutomationNow(app, current);
       return {
-        automation: compactAutomation(next, catalog),
+        automation: compactAutomation(app, next, catalog),
       };
     },
   });

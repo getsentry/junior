@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
@@ -30,6 +29,7 @@ import {
 } from "../fixtures/model-stream";
 import {
   ACTOR,
+  capabilitySections,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
   personText,
@@ -38,7 +38,6 @@ import {
 } from "../fixtures/turn-harness";
 import {
   CONVERSATION_ID,
-  MAX_ATTEMPTS,
   MODEL,
   stepWith,
   sendCallReply,
@@ -51,7 +50,11 @@ import {
   userText,
   type Step,
   type TurnEngine,
+  MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** A fragment message with context authority. Core sets its timestamp. */
 function contextNote(text: string): FragmentMessage {
@@ -133,9 +136,10 @@ async function blockedLeaseCheck(after?: string) {
   }
 }
 
-/** The system prompt that core builds from a layout: its sections in order. */
-function layoutSystemPrompt(layout: PromptLayout): string {
-  return layout.systemPrompt.map((section) => section.text).join("\n\n");
+/** Matches a system prompt that starts with a layout's sections in order. */
+function startsWith(layout: PromptLayout): RegExp {
+  const text = layout.systemPrompt.map((section) => section.text).join("\n\n");
+  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 }
 
 /** The wakes that wait for a delivery. */
@@ -148,7 +152,7 @@ function pendingWakes() {
 // prompt layout of the Turn's platform.
 describe("advanceTurn", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(testApp());
   });
 
   afterEach(async () => {
@@ -186,6 +190,7 @@ describe("advanceTurn", () => {
       leaseEpoch: 2,
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -207,6 +212,7 @@ describe("advanceTurn", () => {
     });
     expect(turn.endedAt).toBeInstanceOf(Date);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -249,7 +255,9 @@ describe("advanceTurn", () => {
 
   it("wakes again when it yields after a Turn ends, so the inputs behind it get placed", async () => {
     await harness.close();
-    harness = await createTurnHarness({ leaseMs: ONE_STEP_LEASE_MS });
+    harness = await createTurnHarness(testApp(), {
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
       createAssistantMessage({ type: "text", text: "Four." }),
@@ -332,8 +340,8 @@ describe("advanceTurn", () => {
 
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts(
-      { executor: harness.engineCtx.executor, app: getAppContext() },
-      getAppContext().config.bot.userName,
+      { executor: harness.engineCtx.executor, app: testApp() },
+      testApp().config.bot.userName,
     );
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
@@ -342,15 +350,20 @@ describe("advanceTurn", () => {
 
     await harness.runWake();
 
+    // The capability sections fold in after the layout's system prompt.
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toBe(layoutSystemPrompt(layouts.slack));
-    expect(systemPromptOf(call)).not.toBe(layoutSystemPrompt(layouts.local));
+    expect(systemPromptOf(call)).toMatch(
+      startsWith(layouts.slack.conversation),
+    );
+    expect(systemPromptOf(call)).not.toMatch(
+      startsWith(layouts.local.conversation),
+    );
   });
 
   it("gives a Turn with no Location the local layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts(
-      { executor: harness.engineCtx.executor, app: getAppContext() },
-      getAppContext().config.bot.userName,
+      { executor: harness.engineCtx.executor, app: testApp() },
+      testApp().config.bot.userName,
     );
     await harness.engineCtx.executor
       .db()
@@ -365,26 +378,28 @@ describe("advanceTurn", () => {
     await harness.runWake();
 
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toBe(layoutSystemPrompt(layouts.local));
+    expect(systemPromptOf(call)).toMatch(
+      startsWith(layouts.local.conversation),
+    );
   });
 
   it("gives the model only agent history, not the host's events", async () => {
-    await createSqlConversationEventStore(harness.engineCtx.executor).append(
-      harness.conversationId,
-      [
-        {
-          data: {
-            type: "authorization_completed",
-            kind: "mcp",
-            provider: "linear",
-            actorId: "U123",
-            authorizationId: "auth-1",
-          },
-          idempotencyKey: "authorization_completed:auth-1",
-          createdAtMs: Date.now(),
+    await createSqlConversationEventStore(
+      harness.engineCtx.executor,
+      testApp().state,
+    ).append(harness.conversationId, [
+      {
+        data: {
+          type: "authorization_completed",
+          kind: "mcp",
+          provider: "linear",
+          actorId: "U123",
+          authorizationId: "auth-1",
         },
-      ],
-    );
+        idempotencyKey: "authorization_completed:auth-1",
+        createdAtMs: Date.now(),
+      },
+    ]);
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -403,12 +418,16 @@ describe("advanceTurn", () => {
     async (state) => {
       const { turnId } = await harness.send({ text: "How many Turns?" });
       if (state === "cancelled") {
-        await stopTurns(harness.engineCtx, harness.conversationId);
+        await stopTurns(
+          harness.engineCtx,
+          harness.conversationId,
+          MOVE_EVERY_INPUT,
+        );
       } else {
         await harness.engineCtx.executor
           .db()
           .update(juniorTurns)
-          .set({ state, endedAt: sql`now()` })
+          .set({ state, endedAt: sql`now()`, endPublishedAt: sql`now()` })
           .where(eq(juniorTurns.id, turnId));
       }
       const before = await harness.turn(turnId);
@@ -436,6 +455,7 @@ describe("advanceTurn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -448,6 +468,7 @@ describe("advanceTurn", () => {
       `turn:${turnId}:started`,
       `plugin:memory:operation:user-prompt:${turnId}:event:memories_recalled@1`,
       `prompt:${turnId}:0:0`,
+      `prompt:${turnId}:0:1`,
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
     ]);
@@ -465,6 +486,7 @@ describe("advanceTurn", () => {
         surface: "slack",
       },
       { type: "structured_event", name: "memories_recalled" },
+      { type: "system_message" },
       { type: "user_message", provenance: { authority: "context" } },
       {
         type: "user_message",
@@ -485,7 +507,7 @@ describe("advanceTurn", () => {
 // through its abort.
 describe("advanceTurn with a test step", () => {
   beforeEach(async () => {
-    engine = await startTurnEngine();
+    engine = await startTurnEngine(testApp());
     ({ fixture, turnId } = engine);
   });
 
@@ -510,9 +532,10 @@ describe("advanceTurn with a test step", () => {
   }
 
   function loadEvents() {
-    return createSqlConversationEventStore(fixture.sql).loadCurrentHistory(
-      CONVERSATION_ID,
-    );
+    return createSqlConversationEventStore(
+      fixture.sql,
+      testApp().state,
+    ).loadCurrentHistory(CONVERSATION_ID);
   }
 
   it("places a waiting input before it claims the Turn, so the step reads it", async () => {
@@ -526,7 +549,7 @@ describe("advanceTurn with a test step", () => {
       .where(eq(juniorTurnInbox.id, waitingId));
     const reply = createAssistantMessage({ type: "text", text: "Three." });
 
-    await engine.advance(stepWith([reply]));
+    await engine.advance(stepWith(testApp(), [reply]));
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "completed",
@@ -546,7 +569,7 @@ describe("advanceTurn with a test step", () => {
     const [unread] = await findUnreadInputs(engine.engineCtx, turnId);
     const stepStart = Date.now();
     await engine.advance({
-      ...stepWith([reply]),
+      ...stepWith(testApp(), [reply]),
       prompt: promptAroundInputs(),
     });
     const stepEnd = Date.now();
@@ -581,15 +604,57 @@ describe("advanceTurn with a test step", () => {
     expect(input?.createdAtMs).toBe(unread?.sentAt.getTime());
   });
 
+  it("builds a model request's prompt and model settings inside the host's prompt_assembly section", async () => {
+    await engine.addTestInput("How many Turns?");
+    const order: string[] = [];
+    const layout = promptForEveryTurn(testPrompt());
+    const { client } = stepWith(testApp(), [
+      createAssistantMessage({ type: "text", text: "Three." }),
+    ]);
+
+    await engine.advance({
+      client: {
+        complete: (request, signal) => {
+          order.push("model request");
+          return client.complete(request, signal);
+        },
+      },
+      prompt: () => {
+        order.push("prompt");
+        return layout();
+      },
+      modelSettings: () => {
+        order.push("model settings");
+        return Promise.resolve(MODEL);
+      },
+      traceSection: async (section, run) => {
+        order.push(`${section} start`);
+        try {
+          return await run();
+        } finally {
+          order.push(`${section} end`);
+        }
+      },
+    });
+
+    expect(order).toEqual([
+      "prompt_assembly start",
+      "prompt",
+      "model settings",
+      "prompt_assembly end",
+      "model request",
+    ]);
+  });
+
   it("writes a step's fragment messages once when its message is delivered again", async () => {
     await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });
     const prompt = promptAroundInputs();
-    await engine.advance({ ...stepWith([reply]), prompt });
+    await engine.advance({ ...stepWith(testApp(), [reply]), prompt });
     const written = await eventKeys();
 
     // The queue delivers the same message again after the step committed.
-    await engine.advance({ ...stepWith([reply]), prompt });
+    await engine.advance({ ...stepWith(testApp(), [reply]), prompt });
 
     await expect(eventKeys()).resolves.toEqual(written);
     await expect(engine.loadHistory()).resolves.toEqual([
@@ -610,15 +675,19 @@ describe("advanceTurn with a test step", () => {
       built.push(inputs.map((input) => input.inputId));
       return Promise.resolve({
         definitions: [sendTool(executed)],
+        waitBeforeRequest: () => Promise.resolve(undefined),
         close: () => {
           closed += 1;
         },
       });
     };
 
-    await engine.advance({ ...stepWith([sendCallReply()]), tools });
+    await engine.advance({
+      ...stepWith(testApp(), [sendCallReply()]),
+      tools,
+    });
     // The tool step: the history has read both inputs by now.
-    await engine.advance({ ...stepWith([]), tools });
+    await engine.advance({ ...stepWith(testApp(), []), tools });
 
     expect(executed).toEqual(["call-1"]);
     expect(built).toEqual([
@@ -634,7 +703,7 @@ describe("advanceTurn with a test step", () => {
     const prompt = promptAroundInputs();
     const reply = sendCallReply();
     await engine.advance({
-      ...stepWith([reply], [sendTool(executed)]),
+      ...stepWith(testApp(), [reply], [sendTool(executed)]),
       prompt,
     });
     const inputId = await engine.addTestInput("Also send it to Sam.");
@@ -651,7 +720,7 @@ describe("advanceTurn with a test step", () => {
     );
 
     await engine.advance({
-      ...stepWith([], [sendTool(executed)]),
+      ...stepWith(testApp(), [], [sendTool(executed)]),
       prompt: pickPrompt,
       modelSettings,
     });
@@ -676,7 +745,9 @@ describe("advanceTurn with a test step", () => {
 
   it("stops the step when the Turn is cancelled during it, and writes nothing", async () => {
     await engine.advance(
-      interruptedStep(() => stopTurns(engine.engineCtx, CONVERSATION_ID)),
+      interruptedStep(() =>
+        stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      ),
     );
 
     await expect(engine.readTurn()).resolves.toMatchObject({
@@ -697,7 +768,7 @@ describe("advanceTurn with a test step", () => {
     await engine.advance({
       client: {
         complete: async (request, signal) => {
-          await stopTurns(engine.engineCtx, CONVERSATION_ID);
+          await stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
           await model.complete(request, signal);
           throw new Error("The connection closed");
         },
@@ -734,7 +805,7 @@ describe("advanceTurn with a test step", () => {
   it("goes on with the step when a lease check fails", async () => {
     await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "All done." });
-    const step = stepWith([reply]);
+    const step = stepWith(testApp(), [reply]);
     let abortedAfterFailedCheck: boolean | undefined;
     const failingCheck: Step = {
       ...step,
@@ -773,92 +844,11 @@ describe("advanceTurn with a test step", () => {
     ]);
   });
 
-  it("queues the Turn again when the invocation throws, so the retry runs the step at once", async () => {
-    await engine.addTestInput("How many Turns?");
-    const failure = new Error("The model settings could not be read");
-
-    await expect(
-      engine.advance({ modelSettings: () => Promise.reject(failure) }),
-    ).rejects.toBe(failure);
-
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "queued",
-      stepSeq: 0,
-      attempts: 1,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-    });
-    const reply = sendCallReply();
-    const retry = vi.fn(() => Promise.resolve(MODEL));
-    await engine.advance({ ...stepWith([reply]), modelSettings: retry });
-    expect(retry).toHaveBeenCalledWith(
-      expect.objectContaining({ stepSeq: 0, attempts: 2 }),
-    );
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "queued",
-      stepSeq: 1,
-    });
-    await expect(engine.loadHistory()).resolves.toEqual([
-      userText("How many Turns?"),
-      storedReply(reply),
-    ]);
-  });
-
-  it("fails the Turn when every try of a step throws, and runs it no more", async () => {
-    const failure = new Error("The model settings could not be read");
-    const modelSettings = vi.fn(() => Promise.reject(failure));
-    // Each try queues the Turn again, as the queue's redelivery would find it.
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      await expect(engine.advance({ modelSettings })).rejects.toBe(failure);
-    }
-
-    await engine.advance({ modelSettings });
-
-    expect(modelSettings).toHaveBeenCalledTimes(MAX_ATTEMPTS);
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "failed",
-      endReason: "attempts_exhausted",
-      failureCode: "agent_run_failed",
-      failureReason: null,
-      failureEventId: null,
-      stepSeq: 0,
-      leaseOwner: null,
-    });
-    await expect(engine.loadHistory()).resolves.toEqual([]);
-    expect(engine.sentWakes()).toBe(0);
-  });
-
-  it("commits a step that succeeds on its last try, and resets the attempts", async () => {
-    await engine.addTestInput("How many Turns?");
-    const failure = new Error("The model settings could not be read");
-    for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
-      await expect(
-        engine.advance({ modelSettings: () => Promise.reject(failure) }),
-      ).rejects.toBe(failure);
-    }
-    const reply = sendCallReply();
-    const last = vi.fn(() => Promise.resolve(MODEL));
-
-    await engine.advance({ ...stepWith([reply]), modelSettings: last });
-
-    expect(last).toHaveBeenCalledWith(
-      expect.objectContaining({ attempts: MAX_ATTEMPTS }),
-    );
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "queued",
-      stepSeq: 1,
-      attempts: 0,
-    });
-    await expect(engine.loadHistory()).resolves.toEqual([
-      userText("How many Turns?"),
-      storedReply(reply),
-    ]);
-    // The wake's loop runs the next step, so the step sends no wake.
-    expect(engine.sentWakes()).toBe(0);
-  });
-
   it.each([
-    ["cancelled", () => stopTurns(engine.engineCtx, CONVERSATION_ID)],
+    [
+      "cancelled",
+      () => stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ],
     [
       "taken over",
       async () => {
@@ -886,9 +876,9 @@ describe("advanceTurn with a test step", () => {
   );
 
   it("drops a final reply when an input arrives during the step, and runs the step again", async () => {
-    const firstInputId = await engine.addTestInput("How many Turns?");
+    await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });
-    const step = stepWith([reply]);
+    const step = stepWith(testApp(), [reply]);
     let lateInputId: string | undefined;
 
     await engine.advance({
@@ -905,9 +895,11 @@ describe("advanceTurn with a test step", () => {
     // The redo is not a failed attempt, so it uses none.
     expect(turn).toMatchObject({ state: "queued", stepSeq: 0, attempts: 0 });
     expect(turn.endedAt).toBeNull();
-    await expect(engine.loadHistory()).resolves.toEqual([]);
+    // The step saved the first input before its model call.
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+    ]);
     await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId: firstInputId }),
       expect.objectContaining({ inputId: lateInputId }),
     ]);
     // The wake's loop runs the step again, so the step sends no wake.

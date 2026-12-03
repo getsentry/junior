@@ -1,6 +1,6 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
   apiErrorSchema,
@@ -8,14 +8,12 @@ import {
   workspaceListSchema,
   workspaceSchema,
 } from "@/api/schema";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   create as createSnapshotProfile,
   hash as workspaceProfileHash,
 } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   createWorkspace,
   getWorkspace,
@@ -25,13 +23,16 @@ import {
 import type { WorkspaceSnapshot } from "@/chat/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
 import { useConfig } from "../../../fixtures/config";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function insertReadySnapshot(
   workspaceId: string,
   snapshot: WorkspaceSnapshot,
 ): Promise<void> {
   const now = new Date();
-  await getDb().insert(juniorSnapshots).values({
+  await testApp().sql.db().insert(juniorSnapshots).values({
     id: snapshot.id,
     workspaceId,
     profileHash: snapshot.profileHash,
@@ -45,28 +46,24 @@ async function insertReadySnapshot(
   });
 }
 
-function authenticatedApi(email = "person@example.com") {
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+function authenticatedApi(app: AppContext, email = "person@example.com") {
+  const api = new Hono<{ Variables: JuniorApiVariables }>();
+  api.use("*", async (c, next) => {
+    const viewer = await resolveViewerUser(app, email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
-  return app;
+  api.route("/", createJuniorApi({ app }));
+  return api;
 }
 
 describe("workspace admin API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("creates, lists, updates, and deletes Workspace recipes", async () => {
-    useConfig({ sandbox: { vcpus: 4 } });
-    const app = authenticatedApi();
+    const configured = useConfig(testApp(), { sandbox: { vcpus: 4 } });
+    const app = authenticatedApi(configured);
 
     const createResponse = await app.request(
       "http://localhost/api/workspaces",
@@ -171,10 +168,10 @@ describe("workspace admin API", () => {
   });
 
   it("returns the baseline snapshot registry entry on the Workspace list", async () => {
-    const app = authenticatedApi();
-    const profile = createSnapshotProfile(SANDBOX_RUNTIME);
+    const app = authenticatedApi(testApp());
+    const profile = createSnapshotProfile(testApp(), SANDBOX_RUNTIME);
     expect(profile).toBeTruthy();
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
     await state.set(
       `junior:sandbox_snapshot_profile:v2:${profile!.hash}`,
@@ -202,14 +199,14 @@ describe("workspace admin API", () => {
   });
 
   it("keeps Workspace list available when baseline registry read fails", async () => {
-    const app = authenticatedApi();
-    const created = await createWorkspace({
+    const app = authenticatedApi(testApp());
+    const created = await createWorkspace(testApp(), {
       name: "baseline-optional",
       repos: [{ provider: "github", repo: "getsentry/sentry" }],
     });
-    const profile = createSnapshotProfile(SANDBOX_RUNTIME);
+    const profile = createSnapshotProfile(testApp(), SANDBOX_RUNTIME);
     expect(profile).toBeTruthy();
-    const state = getStateAdapter();
+    const state = testApp().state;
     await state.connect();
     // Corrupt cache value makes getCachedSnapshot throw.
     await state.set(
@@ -228,7 +225,7 @@ describe("workspace admin API", () => {
   });
 
   it("returns SQL-backed snapshot metadata on Workspace detail", async () => {
-    const app = authenticatedApi();
+    const app = authenticatedApi(testApp());
     const createResponse = await app.request(
       "http://localhost/api/workspaces",
       {
@@ -244,9 +241,17 @@ describe("workspace admin API", () => {
     const created = workspaceSchema.parse(await createResponse.json());
     expect(created.snapshot).toBeNull();
 
-    const workspace = await getWorkspace(getDb(), created.id);
+    const workspace = await getWorkspace(
+      testApp(),
+      testApp().sql.db(),
+      created.id,
+    );
     expect(workspace).toBeDefined();
-    const profileHash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+    const profileHash = workspaceProfileHash(
+      testApp(),
+      SANDBOX_RUNTIME,
+      workspace,
+    );
     expect(profileHash).toBeTruthy();
 
     await insertReadySnapshot(created.id, {
@@ -273,7 +278,7 @@ describe("workspace admin API", () => {
   });
 
   it("selects snapshot metadata for the current Workspace recipe", async () => {
-    const app = authenticatedApi();
+    const app = authenticatedApi(testApp());
     const createResponse = await app.request(
       "http://localhost/api/workspaces",
       {
@@ -287,9 +292,17 @@ describe("workspace admin API", () => {
     );
     expect(createResponse.status).toBe(201);
     const created = workspaceSchema.parse(await createResponse.json());
-    const workspace = await getWorkspace(getDb(), created.id);
+    const workspace = await getWorkspace(
+      testApp(),
+      testApp().sql.db(),
+      created.id,
+    );
     expect(workspace).toBeDefined();
-    const profileHash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+    const profileHash = workspaceProfileHash(
+      testApp(),
+      SANDBOX_RUNTIME,
+      workspace,
+    );
     expect(profileHash).toBeTruthy();
 
     await insertReadySnapshot(created.id, {
@@ -345,9 +358,14 @@ describe("workspace admin API", () => {
       snapshot: null,
     });
 
-    const changedWorkspace = await getWorkspace(getDb(), created.id);
+    const changedWorkspace = await getWorkspace(
+      testApp(),
+      testApp().sql.db(),
+      created.id,
+    );
     expect(changedWorkspace).toBeDefined();
     const changedProfileHash = workspaceProfileHash(
+      testApp(),
       SANDBOX_RUNTIME,
       changedWorkspace,
     );
@@ -382,7 +400,7 @@ describe("workspace admin API", () => {
   });
 
   it("rejects invalid recipes with the stable error contract", async () => {
-    const response = await authenticatedApi().request(
+    const response = await authenticatedApi(testApp()).request(
       "http://localhost/api/workspaces",
       {
         body: JSON.stringify({
@@ -401,8 +419,8 @@ describe("workspace admin API", () => {
   });
 
   it("rolls back recipe writes when repository replacement fails", async () => {
-    const executor = getSqlExecutor();
-    const original = await createWorkspace({
+    const executor = testApp().sql;
+    const original = await createWorkspace(testApp(), {
       name: "original",
       setupScript: "pnpm install",
       repos: [
@@ -429,7 +447,7 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
 
     try {
       await expect(
-        createWorkspace({
+        createWorkspace(testApp(), {
           name: "partial-create",
           repos: [
             {
@@ -440,11 +458,15 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
         }),
       ).rejects.toThrow(/junior_workspace_repos/);
       expect(
-        await getWorkspaceByName(getDb(), "partial-create"),
+        await getWorkspaceByName(
+          testApp(),
+          testApp().sql.db(),
+          "partial-create",
+        ),
       ).toBeUndefined();
 
       await expect(
-        updateWorkspace(original.id, {
+        updateWorkspace(testApp(), original.id, {
           name: "partial-update",
           setupScript: "changed",
           repos: [
@@ -455,7 +477,9 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
           ],
         }),
       ).rejects.toThrow(/junior_workspace_repos/);
-      expect(await getWorkspace(getDb(), original.id)).toEqual(original);
+      expect(
+        await getWorkspace(testApp(), testApp().sql.db(), original.id),
+      ).toEqual(original);
     } finally {
       await executor.execute(
         "DROP TRIGGER IF EXISTS junior_test_reject_workspace_repo ON junior_workspace_repos",
@@ -467,7 +491,7 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
   });
 
   it("rejects duplicate names", async () => {
-    const app = authenticatedApi();
+    const app = authenticatedApi(testApp());
     const body = {
       name: "shared",
       repos: [

@@ -2,7 +2,7 @@
  * Object link API helpers: a signed-in viewer's card reads, and a GitHub App
  * with webhooks for `getsentry/junior`.
  */
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { Hono } from "hono";
@@ -13,24 +13,26 @@ import { createJuniorApi } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
-import { getSqlExecutor } from "@/chat/db";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
+import { buildInboxItemHeads } from "@/chat/inbox-items/subject-heads";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
+import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { linkSlackUser } from "./slack-user";
 import { signedInViewer } from "./user";
 import { mswServer } from "../msw/server";
+import { createTestApp } from "./test-app";
 
 /**
  * Read `/api/objects` as one signed-in viewer. Returns the cards by URL.
  */
-export async function viewerApi(email: string) {
-  const viewer = await signedInViewer(email);
+export async function viewerApi(appContext: AppContext, email: string) {
+  const viewer = await signedInViewer(appContext, email);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return async (...urls: string[]) => {
     const query = new URLSearchParams(urls.map((url) => ["url", url]));
     const response = await app.request(`http://localhost/api/objects?${query}`);
@@ -94,9 +96,9 @@ export function stubGitHubApp() {
 }
 
 /** Link alice@example.com to the GitHub account that sees the repository. */
-export async function linkGitHubMember() {
-  const alice = await linkSlackUser("alice@example.com", "UALICE");
-  await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+export async function linkGitHubMember(app: AppContext) {
+  const alice = await linkSlackUser(app, "alice@example.com", "UALICE");
+  await upsertLinkedIdentity(app, app.sql, alice.id, {
     handle: "alice_acme",
     kind: "user",
     provider: "github",
@@ -132,25 +134,38 @@ export async function sendGitHubWebhook(
   expect(response.status).toBe(202);
 }
 
-/** Create the app with the GitHub plugin and its tables. */
+/**
+ * Create the app with the GitHub plugin and its tables, and return it with
+ * its context.
+ */
 export async function createGitHubApp(
   options: Pick<
     NonNullable<Parameters<typeof createApp>[0]>,
     "pluginTaskQueue"
   > = {},
 ) {
-  const { app } = await createApp({
+  const { app, context } = await createTestApp({
     ...options,
     plugins: defineJuniorPlugins([githubPlugin()]),
   });
-  // Webhooks record lifecycles in the plugin's tables.
-  await migratePluginSchemas(getSqlExecutor(), [
+  await migrateGitHubPlugin(context.sql);
+  return { app, context };
+}
+
+/**
+ * Add the GitHub plugin's tables, which webhooks record lifecycles in, and
+ * build the Inbox item heads from its kinds, as `junior upgrade` does.
+ */
+export async function migrateGitHubPlugin(
+  sql: JuniorSqlMigrationExecutor,
+): Promise<void> {
+  await migratePluginSchemas(sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
       pluginName: "github",
     },
   ]);
-  return app;
+  await buildInboxItemHeads(sql, [githubPlugin()]);
 }
 
 /** `updated_at` of the pull request payloads below. */
