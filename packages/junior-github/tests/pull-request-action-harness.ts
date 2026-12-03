@@ -869,7 +869,7 @@ export function route(
       warn() {},
     },
     plugin: { name: "github" },
-    tickets: { async recordAnnotated() {} },
+    tickets: { async recordAnnotated() {}, async remove() {} },
     events: { hasMatch: async () => false, async publish() {} },
     cache: {
       // The pull request webhook refreshes its cached object.

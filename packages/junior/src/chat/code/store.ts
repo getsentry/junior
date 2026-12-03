@@ -168,20 +168,23 @@ export async function recordAnnotatedCodeChange(
     ...(change.title ? { title: change.title } : undefined),
     updatedAt: change.updatedAt,
   };
-  const newer = lte(changes.updatedAt, change.updatedAt);
-  const updated = await db
-    .update(changes)
-    .set(state)
+  const stored = await db
+    .select({ id: changes.id })
+    .from(changes)
     .where(
       and(
         eq(changes.provider, provider),
         eq(changes.providerId, change.providerId),
-        newer,
       ),
     )
-    .returning({ id: changes.id });
-  if (updated.length > 0) return;
-  if (!(await isAnnotated(db, subjectKinds, change.providerId))) return;
+    .limit(1);
+  if (
+    stored.length === 0 &&
+    !(await isAnnotated(db, subjectKinds, change.providerId))
+  ) {
+    return;
+  }
+  // As `recordCodeChange` does, so a renamed repository moves its links.
   const repositoryId = await recordCodeRepository(db, provider, {
     ...change.repository,
     updatedAt: change.updatedAt,
@@ -200,8 +203,8 @@ export async function recordAnnotatedCodeChange(
     })
     .onConflictDoUpdate({
       target: [changes.provider, changes.providerId],
-      set: state,
-      where: newer,
+      set: { ...state, repositoryId },
+      where: lte(changes.updatedAt, change.updatedAt),
     });
 }
 

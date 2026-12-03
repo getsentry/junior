@@ -35,7 +35,10 @@ const pullRequestEventSchema = z.object({
   }),
   repository: repositorySchema,
 });
-const issueEventSchema = z.object({ issue: z.object(objectFields) });
+const issueEventSchema = z.object({
+  action: z.string().optional(),
+  issue: z.object(objectFields),
+});
 
 /**
  * Record the state that a `pull_request` or `issues` webhook carries. Call
@@ -70,8 +73,13 @@ export async function recordGitHubAnnotatedObject(args: {
     return;
   }
   if (args.eventName === "issues") {
-    const issue = issueEventSchema.safeParse(args.body).data?.issue;
-    if (!issue) return;
+    const event = issueEventSchema.safeParse(args.body).data;
+    if (!event) return;
+    const { issue } = event;
+    if (event.action === "deleted") {
+      await args.tickets.remove(String(issue.id));
+      return;
+    }
     await args.tickets.recordAnnotated({
       ...(issue.closed_at ? { closedAt: issue.closed_at } : undefined),
       openedAt: issue.created_at,

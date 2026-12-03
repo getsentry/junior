@@ -343,7 +343,7 @@ export function createPluginHarness(
       events,
       log: { error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
-      tickets: { async recordAnnotated() {} },
+      tickets: { async recordAnnotated() {}, async remove() {} },
       inboxItems,
       state,
       tasks: {

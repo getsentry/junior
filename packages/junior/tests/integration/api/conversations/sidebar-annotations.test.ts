@@ -414,6 +414,39 @@ describe("conversation list sidebar annotations", () => {
       });
       expect(cardReads()).toEqual([]);
       outbound.stop();
+      // A renamed repository moves the pull request's link, and a deleted
+      // issue loses its recorded state.
+      await sendGitHubWebhook(app, "pull_request", {
+        action: "edited",
+        pull_request: pullRequest(36, {
+          merged: true,
+          merged_at: T0,
+          state: "closed",
+          title: "Retry flaky uploads",
+          updated_at: "2026-01-02T05:00:00Z",
+        }),
+        repository: { full_name: "getsentry/junior-next", id: 2001 },
+      });
+      await sendGitHubWebhook(app, "issues", {
+        action: "deleted",
+        issue: {
+          created_at: "2026-01-01T00:00:00Z",
+          html_url: `${GITHUB_REPO}/issues/37`,
+          id: 37000,
+          number: 37,
+          state: "closed",
+          title: "Uploads fail",
+          updated_at: "2026-01-02T05:00:00Z",
+        },
+      });
+      await expect(chips(alice)).resolves.toEqual([
+        titleOnly[0],
+        {
+          ...recorded[1],
+          label: "junior-next",
+          url: "https://github.com/getsentry/junior-next/pull/36",
+        },
+      ]);
       // Only the annotated pull request has a record, and it is not
       // Junior's, so the Code pages leave it out.
       await expect(

@@ -25,4 +25,6 @@ export interface PluginTickets {
    * names it, and updates one that it has. An older update changes nothing.
    */
   recordAnnotated(input: TicketInput): Promise<void>;
+  /** Forget a Ticket that its provider deleted. */
+  remove(providerId: string): Promise<void>;
 }

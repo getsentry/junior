@@ -9,6 +9,22 @@ import { isAnnotated } from "@/chat/plugins/annotations";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorTickets } from "@/db/schema";
 
+/** Forget one Ticket that its provider deleted. */
+export async function removeTicket(
+  db: JuniorDatabase,
+  provider: string,
+  providerId: string,
+): Promise<void> {
+  await db
+    .delete(juniorTickets)
+    .where(
+      and(
+        eq(juniorTickets.provider, provider),
+        eq(juniorTickets.providerId, providerId),
+      ),
+    );
+}
+
 /**
  * Record the latest state of one Ticket for the cards of its Annotations.
  * It updates a stored Ticket, and adds one only when an Annotation of
