@@ -4,7 +4,10 @@
 // failTurn fails it. cancelTurns ends an open Turn. completed, failed and
 // cancelled are final. A lease covers one step. `not_before` holds a backoff.
 import { randomUUID } from "node:crypto";
-import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type {
+  AssistantMessage,
+  ToolResultMessage,
+} from "@earendil-works/pi-ai";
 import {
   and,
   asc,
@@ -39,7 +42,7 @@ import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
-import { turnEventKeyPrefix } from "@/core/turn/replies";
+import { promptEventKey, stepEventKey } from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
@@ -549,27 +552,6 @@ export async function findStalledTurns(
 }
 
 /**
- * The idempotency key of one message event of a step. It names the Turn and
- * the step that wrote it, so Delivery finds a Turn's replies without reading
- * the rest of the history.
- */
-function stepEventKey(turnId: string, stepSeq: number, index: number): string {
-  return `${turnEventKeyPrefix(turnId)}${stepSeq}:${index}`;
-}
-
-/**
- * The idempotency key of one new message that a step's prompt added from a
- * message fragment. It is not a step event key, so Delivery does not read it.
- */
-function promptEventKey(
-  turnId: string,
-  stepSeq: number,
-  index: number,
-): string {
-  return `prompt:${turnId}:${stepSeq}:${index}`;
-}
-
-/**
  * The history entries of a step's prompt messages. An input's entry has the
  * input's key, so writing it marks the input read.
  */
@@ -592,8 +574,26 @@ export function promptHistoryEntries(
   );
 }
 
-/** A step that adds messages to the history. */
-type CommittableStep = Exclude<StepResult, { outcome: "failed" | "compacted" }>;
+/**
+ * The history entries of a step's own messages, keyed so Delivery finds the
+ * Turn's replies.
+ */
+export function stepHistoryEntries(
+  turn: { turnId: string; stepSeq: number },
+  messages: Array<AssistantMessage | ToolResultMessage>,
+) {
+  return messages.map((message, index) => ({
+    item: historyItemFromPiMessage(message, contextProvenance),
+    idempotencyKey: stepEventKey(turn.turnId, turn.stepSeq, index),
+    createdAtMs: message.timestamp,
+  }));
+}
+
+/** A step that adds messages to the history and goes on or ends. */
+type CommittableStep = Exclude<
+  StepResult,
+  { outcome: "failed" | "failed_after_batch" | "compacted" }
+>;
 
 /**
  * Commits a step in one transaction: appends the prompt's new messages, with
@@ -689,11 +689,7 @@ export async function commitStep(
       }
       await appendAgentHistory(executor, turn.conversationId, turn.turnId, [
         ...promptHistoryEntries(turn, prompt),
-        ...("messages" in step ? step.messages : []).map((message, index) => ({
-          item: historyItemFromPiMessage(message, contextProvenance),
-          idempotencyKey: stepEventKey(turn.turnId, turn.stepSeq, index),
-          createdAtMs: message.timestamp,
-        })),
+        ...stepHistoryEntries(turn, "messages" in step ? step.messages : []),
       ]);
       await recordReplies({ executor }, turn);
       if (!wait && outcome === "completed") {
