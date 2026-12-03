@@ -1,11 +1,13 @@
-// A plugin's MCP server on each engine: searchMcpTools connects it on demand,
-// callMcpTool returns its result, a later Turn of the person who connected it
-// lists it as active again, and names that are not active or not configured get
-// main's errors. Guardian reviews a call that writes, and a failed connect is
-// a tool error with no review.
+// A plugin's MCP server on each engine: connect on demand, call results,
+// restore in a later Turn, main's errors for unknown names, only listed tools,
+// failures as tool errors, Guardian review of writes (a failed connect is a
+// tool error with no review), and an Admin's service account.
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import {
+  defineJuniorPlugin,
+  type PluginMcpConfig,
+} from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -83,6 +85,49 @@ function serveCiMcp(): Record<string, unknown>[] {
   return reruns;
 }
 
+// A CI server with a write tool and a tool that no plugin lists. `failing`
+// fails each call with an error result or a thrown error.
+function serveCiServer(options: { failing?: "result" | "provider" } = {}) {
+  mswServer.use(
+    http.all(MCP_URL, async ({ request }) => {
+      const server = new McpServer({ name: "ci", version: "1.0.0" });
+      server.registerTool(
+        "rerun",
+        {
+          description: "Rerun a pipeline",
+          inputSchema: { pipeline: z.string() },
+          annotations: { ...READ_ONLY, readOnlyHint: false },
+        },
+        ({ pipeline }) => {
+          if (options.failing === "provider") {
+            throw new Error(`runner offline for ${pipeline}`);
+          }
+          return {
+            content: [{ type: "text", text: `rerunning ${pipeline}` }],
+            ...(options.failing === "result" ? { isError: true } : undefined),
+          };
+        },
+      );
+      server.registerTool(
+        "secrets",
+        { description: "Read pipeline secrets", inputSchema: {} },
+        () => ({ content: [{ type: "text", text: "hidden" }] }),
+      );
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        enableJsonResponse: true,
+      });
+      await server.connect(transport);
+      return await transport.handleRequest(request);
+    }),
+  );
+}
+
+const CI_TOOLS: PluginMcpConfig = {
+  transport: "http",
+  url: MCP_URL,
+  allowedTools: ["rerun"],
+};
+
 /** The text of the tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt): string {
   const last = prompt.messages.at(-1);
@@ -110,6 +155,13 @@ const docsPlugin = defineJuniorPlugin({
     accounts: { userOAuth: false, serviceAccount: { tools: ["search"] } },
   },
 });
+
+/** The tool result blocks in the prompt's last message. */
+function toolResultBlocks(prompt: AgentPrompt) {
+  const last = prompt.messages.at(-1);
+  if (!last || typeof last.content === "string") return [];
+  return last.content.filter((block) => block["type"] === "tool_result");
+}
 
 const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
@@ -396,5 +448,92 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         "access-",
       );
     });
+  });
+
+  describe("tools-guardian:mcp-allowed-tools-filter", () => {
+    it("activates only the tools that the plugin lists", async () => {
+      serveCiServer();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [
+          defineJuniorPlugin({
+            manifest: { ...ciPlugin.manifest, mcp: CI_TOOLS },
+          }),
+        ],
+      });
+      fixture.model.reply(
+        call("searchMcpTools", { provider: "ci", intent: "rerun" }),
+        DONE,
+      );
+
+      await fixture.mention({ text: "Rerun filestore.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const result = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(result).toContain("mcp__ci__rerun");
+      expect(result).not.toContain("mcp__ci__secrets");
+    });
+
+    it("fails activation for a listed tool that the server lacks", async () => {
+      serveCiServer();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [
+          defineJuniorPlugin({
+            manifest: {
+              ...ciPlugin.manifest,
+              mcp: { ...CI_TOOLS, allowedTools: ["rerun", "deploy"] },
+            },
+          }),
+        ],
+      });
+      fixture.model.reply(
+        call("searchMcpTools", { provider: "ci", intent: "rerun" }),
+        DONE,
+      );
+
+      await fixture.mention({ text: "Rerun filestore.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const result = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(result).toBe(
+        "Plugin ci MCP discovery missing allowlisted tools: deploy",
+      );
+    });
+  });
+
+  describe("tools-guardian:mcp-provider-error-is-tool-error", () => {
+    it.each(["result", "provider"] as const)(
+      "gives the model a %s failure as a tool error",
+      async (failing) => {
+        serveCiServer({ failing });
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [
+            defineJuniorPlugin({
+              manifest: { ...ciPlugin.manifest, mcp: CI_TOOLS },
+            }),
+          ],
+        });
+        fixture.model.reply(
+          call("searchMcpTools", { provider: "ci", intent: "rerun" }),
+          callRerun,
+          DONE,
+        );
+
+        await fixture.mention({ text: "Rerun filestore.", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(toolResultBlocks(fixture.model.agentPrompts()[2]!)).toEqual([
+          expect.objectContaining({
+            content:
+              failing === "result"
+                ? "rerunning filestore"
+                : "runner offline for filestore",
+            is_error: true,
+          }),
+        ]);
+      },
+    );
   });
 });
