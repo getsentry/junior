@@ -39,7 +39,7 @@ const DESCRIPTION_CHECKS = [
  * tools, so the first draft can pass without a rejection.
  */
 export const PULL_REQUEST_BODY_RULES =
-  "Say what changes and why. Omit your own test or CI results, test plans or coverage, work logs, and the request or chat behind it. Describing what a test tool checks is fine. For a performance or CI-time change, state the before → after measurements with run counts and run IDs: they show the change's effect. The runtime appends attribution and the footer.";
+  "Say what changes and why. Omit your own test or CI results, test plans or coverage, work logs, and the request or chat behind it. Describing what a test tool checks is fine. The runtime appends attribution and the footer.";
 
 /** List the fixes that a pull request description needs. Empty means it passes. */
 export async function pullRequestDescriptionFixes(
