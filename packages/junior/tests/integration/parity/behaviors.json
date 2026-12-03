@@ -14988,6 +14988,19 @@
     "note": "Proving case: web Conversation Turn calls setConfiguration; assert disabled text and no write."
   },
   {
+    "id": "tools-guardian:set-configuration-in-slack",
+    "domain": "tools-guardian",
+    "area": "tool-catalog",
+    "behavior": "In a Slack channel or DM Turn, setConfiguration is enabled and changes the configuration of that channel or DM, read from the Turn's Slack Destination.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/turn.ts:644 locationConfiguration",
+      "packages/junior/src/chat/runtime/thread-state.ts:getLocationConfigurationService",
+      "packages/junior/src/chat/tool-support/create-tools.ts STATIC_TOOL_BINDERS.setConfiguration"
+    ],
+    "entryPoints": ["setConfiguration"],
+    "mainCases": []
+  },
+  {
     "id": "tools-guardian:setup-scripts-no-credentials",
     "domain": "tools-guardian",
     "area": "sandbox-egress",

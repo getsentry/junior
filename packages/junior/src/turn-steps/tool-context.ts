@@ -24,6 +24,7 @@ import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
+import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -78,6 +79,15 @@ export async function buildTurnToolContext(
       visibility: conversation.visibility,
     }),
     spaceId: space?.id,
+    // As on main, a Slack Destination's channel or DM has a configuration.
+    ...(destination.platform === "slack"
+      ? {
+          locationConfiguration: getLocationConfigurationService(
+            deps.app,
+            destination,
+          ),
+        }
+      : undefined),
     userText: requestText(inputs),
     egress: createPluginEgress(deps.app, {
       credentialAuditSource: credentialAuditSource(requester.source),
