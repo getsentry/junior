@@ -366,7 +366,6 @@
   "turn-lifecycle:queue-message-signature",
   "turn-lifecycle:retries-not-reset-by-input",
   "turn-lifecycle:saved-tool-work-not-rerun",
-  "turn-lifecycle:slack-bang-bang-override",
   "turn-lifecycle:soft-deadline-completion",
   "turn-lifecycle:stalled-worker-returns",
   "turn-lifecycle:status-stop-done",

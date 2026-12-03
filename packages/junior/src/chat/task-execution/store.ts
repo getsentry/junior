@@ -421,6 +421,8 @@ export async function appendAndEnqueueInboundMessage(
 
     /** The bot's Slack user id, which core strips from a mention's text. */
     slackBotUserId?: string | undefined;
+    /** Core settles the Slack receipt of a message that is not a mention. */
+    slackReceipt?: true;
     state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueInboundMessageResult> {
@@ -428,6 +430,7 @@ export async function appendAndEnqueueInboundMessage(
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
+      ...(args.slackReceipt ? { slackReceipt: true } : undefined),
       state: args.state,
     });
   }
