@@ -3,6 +3,7 @@
 // and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
+import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -95,6 +96,7 @@ export async function createEngineFixture({
   allowedDomains,
   dashboardUrl,
   engine,
+  experimental,
   limits,
   plugins,
 }: {
@@ -106,6 +108,8 @@ export async function createEngineFixture({
    */
   dashboardUrl?: string;
   engine: Engine;
+  /** Experimental features to turn on, such as `passive-routing`. */
+  experimental?: Partial<Record<ExperimentalFeature, boolean>>;
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
 }) {
@@ -150,6 +154,7 @@ export async function createEngineFixture({
         }
       : undefined),
     turnEngine: engine,
+    experimental,
     // Core's Turn queue is a local queue server on this port.
     queue: {
       apiUrl:
@@ -375,8 +380,10 @@ export async function createEngineFixture({
     text: string;
     ts: string;
     threadTs?: string | undefined;
+    /** The author's Slack user id; the test user when unset. */
+    user?: string | undefined;
   }) => ({
-    user: TEST_USER_ID,
+    user: args.user ?? TEST_USER_ID,
     text: args.text,
     channel: TEST_CHANNEL_ID,
     ts: slackTs(args.ts),
@@ -724,6 +731,7 @@ export async function createEngineFixture({
       text: string;
       ts: string;
       threadTs: string;
+      user?: string;
     }) =>
       await postSlackEvent({
         ...slackMessage(args),

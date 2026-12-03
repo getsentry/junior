@@ -105,6 +105,8 @@ export type CoreIngressDeps = {
   state: StateAdapter | undefined;
   /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
+  /** Set when a thread message with no mention got the processing reaction. */
+  slackReceipt?: true;
 };
 
 type IngressContext = CoreIngressDeps & {
@@ -183,7 +185,9 @@ async function slackFacts(
         : undefined),
     },
     // The rule of main's `startProcessingReaction`, which ingress ran.
-    ...(saved.route === "mention" && !slackMessage.author.isMe && raw?.messageTs
+    ...((saved.route === "mention" || context.slackReceipt) &&
+    !slackMessage.author.isMe &&
+    raw?.messageTs
       ? { slackReceipt: true }
       : undefined),
     ...(slackMessage.attachments.length

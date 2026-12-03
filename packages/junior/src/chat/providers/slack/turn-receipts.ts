@@ -6,6 +6,7 @@
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
+import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { logException } from "@/chat/logging";
 import {
   settleProcessingReaction,
@@ -62,38 +63,49 @@ export function slackReceiptTurnEndedConsumer(
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ turnId }) => {
-      const inputs = await findTurnInputs(engineCtx, turnId);
-      const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
-      if (receipts.length === 0 && !slackStatusTarget(inputs)) {
-        return;
-      }
-      const turn = await findTurn(engineCtx, turnId);
-      if (!turn) {
-        return;
-      }
-      // As main, the reaction changes after the Turn's replies and notice.
-      if (turn.state === "completed") {
-        await settledTurnReplies(engineCtx, turnId);
-      } else if (getsFailureNotice(turn) && turn.failureEventId) {
-        if (!(await compat__hasFailureNotice(engineCtx, turn))) {
-          throw new TurnRepliesPendingError(turnId);
-        }
-        await settledTurnReplies(engineCtx, turnId);
-      }
-      // As main, the status clears after the replies, however the Turn ended.
-      await clearTurnStatus(app, engineCtx, turn, inputs);
-      if (receipts.length === 0) {
-        return;
-      }
-      // As main's `keep()`, however the Turn ended.
-      const kept = await keptReceiptKeys(app, engineCtx, turnId);
-      await settleSlackReceipts(
-        app,
-        receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
-        receiptOutcome(turn),
-      );
+    readTurnEndedMessages(engineCtx, async ({ conversationId, turnId }) => {
+      await settleTurnReceipts(app, engineCtx, turnId);
+      // As main's worker, the messages that the Turn held get their reply
+      // decision after its replies.
+      await routeHeldSlackMessages(app, engineCtx, conversationId);
     }),
+  );
+}
+
+async function settleTurnReceipts(
+  app: ReceiptApp,
+  engineCtx: EngineContext,
+  turnId: string,
+): Promise<void> {
+  const inputs = await findTurnInputs(engineCtx, turnId);
+  const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
+  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
+    return;
+  }
+  const turn = await findTurn(engineCtx, turnId);
+  if (!turn) {
+    return;
+  }
+  // As main, the reaction changes after the Turn's replies and notice.
+  if (turn.state === "completed") {
+    await settledTurnReplies(engineCtx, turnId);
+  } else if (getsFailureNotice(turn) && turn.failureEventId) {
+    if (!(await compat__hasFailureNotice(engineCtx, turn))) {
+      throw new TurnRepliesPendingError(turnId);
+    }
+    await settledTurnReplies(engineCtx, turnId);
+  }
+  // As main, the status clears after the replies, however the Turn ended.
+  await clearTurnStatus(app, engineCtx, turn, inputs);
+  if (receipts.length === 0) {
+    return;
+  }
+  // As main's `keep()`, however the Turn ended.
+  const kept = await keptReceiptKeys(app, engineCtx, turnId);
+  await settleSlackReceipts(
+    app,
+    receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
+    receiptOutcome(turn),
   );
 }
 
