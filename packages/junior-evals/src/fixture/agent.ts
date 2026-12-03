@@ -820,37 +820,40 @@ export async function createFixtureAgent(
     );
   };
 
-  const fork = async (
+  const quickQuestion = async (
     record: ConversationRecord,
-    forkReply: Reply | HistoryReply,
+    askedReply: Reply | HistoryReply,
+    quote: string,
   ): Promise<Conversation> => {
     const messageId =
-      "messageId" in forkReply
-        ? forkReply.messageId
-        : replyMessages.get(forkReply);
+      "messageId" in askedReply
+        ? askedReply.messageId
+        : replyMessages.get(askedReply);
     if (!messageId) {
-      throw new Error("fork() needs a reply from this test");
+      throw new Error("quickQuestion() needs a reply from this test");
     }
     const response = await api.request(
       `/api/conversations/${encodeURIComponent(record.conversationId)}/forks`,
       jsonRequest(record.viewerEmail, {
         idempotencyKey: fixtureId("fork", 32),
         messageId,
+        quickQuestion: { quote },
       }),
     );
     if (response.status !== 200) {
       throw new Error(
-        `Fork returned ${response.status}: ${await response.text()}`,
+        `Quick question returned ${response.status}: ${await response.text()}`,
       );
     }
     const forked = forkConversationResponseSchema.parse(await response.json());
-    // The person who forked owns the fork.
+    // The person who asks owns the Quick question.
     return await openWebConversation(forked.conversationId, record.viewerEmail);
   };
 
   /**
-   * Open a web Conversation that already exists, such as a fork or a child,
-   * as one person. Its stored messages are the earlier messages of its calls.
+   * Open a web Conversation that already exists, such as a Quick question or
+   * a child, as one person. Its stored messages are the earlier messages of
+   * its calls.
    */
   const openWebConversation = async (
     conversationId: string,
@@ -900,14 +903,15 @@ export async function createFixtureAgent(
     record: ConversationRecord,
     result: Omit<
       Conversation,
-      "child" | "continue" | "conversationId" | "fork"
+      "child" | "continue" | "conversationId" | "quickQuestion"
     >,
   ): Conversation => ({
     conversationId: record.conversationId,
     ...result,
     continue: (input, options = {}) =>
       runEvalWork(() => converse(record, input, options)),
-    fork: (reply) => runEvalWork(() => fork(record, reply)),
+    quickQuestion: (reply, quote) =>
+      runEvalWork(() => quickQuestion(record, reply, quote)),
     child: (conversationId) =>
       runEvalWork(() =>
         openWebConversation(conversationId, record.viewerEmail),
