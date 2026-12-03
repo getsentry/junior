@@ -1264,7 +1264,9 @@
     "area": "results",
     "behavior": "The Annotation cards of the child Turn that replied are delivered with the parent's reply and shown on the root.",
     "sources": [
-      "src/chat/child-agents/result.ts:enqueueStarterUpdate (sender turnId)"
+      "src/chat/child-agents/result.ts:enqueueStarterUpdate (sender turnId)",
+      "packages/junior/src/chat/conversations/pending-cards.ts:selectChildResultCards",
+      "packages/junior/src/turn-steps/compat__message-senders.ts (core)"
     ],
     "entryPoints": ["parent reply"],
     "mainCases": [
@@ -1276,8 +1278,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Main reads each input's sender from its mailbox state (execution.messageSenders). A core input keeps its sender's Conversation and Turn in its inbox payload (agentUpdate.senderTurnId), which compat__inputMessageSenders reads. On both engines, a child's visible final text takes its Turn's cards, so only a child Turn with no visible reply, such as a blocked one, hands its cards to the parent. Parity test: tests/integration/parity/reply-cards.test.ts."
   },
   {
     "id": "agent-teams:result-done-final-text",

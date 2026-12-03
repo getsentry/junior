@@ -54,7 +54,10 @@ export async function deliverToConversation(
         update: { status: update.status, text: update.text },
       });
       if (input) {
-        await writeCoreAgentInput(app, input, { childActor: update.actor });
+        await writeCoreAgentInput(app, input, {
+          childActor: update.actor,
+          senderTurnId: row.turnId,
+        });
       }
       return input;
     },
