@@ -16,7 +16,6 @@
   "agent-teams:lead-tool-list",
   "agent-teams:listagents-parent-todos",
   "agent-teams:listagents-search",
-  "agent-teams:message-ends-child-stop",
   "agent-teams:message-stopped-parent-noted",
   "agent-teams:parent-owns-child-watches",
   "agent-teams:person-and-parent-input-separate",

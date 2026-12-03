@@ -829,7 +829,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Parent messages bypass the engine switch (#4622)."
+    "note": "On core, a parent message goes to the child's Turn inbox, not through appendParentMessage, so src/turn-steps/placement-rules.ts decidePlacement ends the stop: a parent message sent after it resumes the tree, as a person's input does, and one sent by it is dropped. A replay has the same idempotency key, so it adds no input and ends no stop. The parity case checks an idle child: after its parent's new message, a timer Event starts a Turn. The replay and grandchild cases stay main-only."
   },
   {
     "id": "agent-teams:message-root-has-no-parent",
