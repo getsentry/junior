@@ -2,12 +2,14 @@
 // of the messages that a Turn ended, with the Delivery that sends its replies.
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
+import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
 import { retryWhileRepliesPending } from "@/delivery/turn-replies";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
+import { recordAgentUpdate } from "@/turn-steps/agent-update";
 import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
@@ -17,20 +19,35 @@ import type { HostEngineContext } from "./engine-context";
 
 /**
  * Creates the Delivery of this deployment. It sends replies to Slack
- * Destinations. Other platforms have no sender yet, so their replies fail.
+ * Destinations, with the cards of their Turn's tool results. Other platforms
+ * have no sender yet, so their replies fail.
  */
 export function createDeploymentDelivery(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Parameters<typeof loadPendingMessageCards>[0] &
+    Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     getSlackAdapter: () => SlackAdapter;
   },
 ): Delivery {
   const sendToSlack = createSlackSender(app, args);
   return {
-    send: async (reply) => {
+    send: async ({ replyEventSeq, ...reply }) => {
       const { destination } = reply;
       if (destination.platform === "slack") {
-        return sendToSlack({ ...reply, destination });
+        return sendToSlack({
+          ...reply,
+          destination,
+          // As main, a reply carries the cards of its Turn's tool results.
+          ...(replyEventSeq === undefined
+            ? undefined
+            : {
+                cards: await loadPendingMessageCards(
+                  app,
+                  reply.conversationId,
+                  replyEventSeq,
+                ),
+              }),
+        });
       }
       throw new Error(`No sender for ${destination.platform} Destinations`);
     },
@@ -39,9 +56,10 @@ export function createDeploymentDelivery(
 
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
- * metrics, sends its replies, its failure or automated-Turn limit notice, and
- * closes its open sign-ins. Each step is safe to rerun, so the limit notice
- * can retry until the replies are sent. The app's bot authors the replies.
+ * metrics, sends its replies, its notices, and a child's update to its
+ * parent, and closes its open sign-ins. Each step is safe to rerun, so the
+ * limit notice can retry until the replies are sent. The app's bot authors
+ * the replies.
  */
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
@@ -53,6 +71,7 @@ export function turnEndedConsumer(
     readTurnEndedMessages(engineCtx, async (message) => {
       await recordTurnMetrics(engineCtx, message);
       await recordFailureNotice(app, engineCtx, message);
+      await recordAgentUpdate(app, engineCtx, message);
       await deliverConversation(
         app,
         engineCtx,

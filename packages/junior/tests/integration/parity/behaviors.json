@@ -2870,7 +2870,7 @@
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn. Main cannot reach it either: createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/chat/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
   },
   {
     "id": "delivery:auth-pause-thread-notice",
@@ -4058,8 +4058,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core's sender passes no cards (delivery/slack.ts), and core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts)."
+    "note": "Core sends one final reply per Turn by design, so it bounds cards only by that reply's event. Two replies in one core Turn would both carry the Turn's cards; main gives them to the first."
   },
   {
     "id": "delivery:slack-reply-ordered-per-conversation",
@@ -5154,7 +5153,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts); no case proves a quiet Event note on core."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). tests/integration/parity/quiet-events.test.ts proves the note and the skip on both engines."
   },
   {
     "id": "intake:slack-actor-profile",
@@ -6957,34 +6956,6 @@
     ],
     "entryPoints": ["clone a repo with AGENTS.md mid-Turn", "next Turn"],
     "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 746,
-        "name": "adds newly available AGENTS.md instructions after a sandbox tool call",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 760,
-        "name": "adds AGENTS.md once across Turns and again only when it changes",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 636,
-        "name": "removes restored AGENTS context when the repository is gone",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 609,
-        "name": "keeps restored AGENTS context when no sandbox is available",
-        "path": "main-only"
-      },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/steering.eval.ts",
@@ -11888,9 +11859,7 @@
       "packages/junior/src/chat/plugins/hooks/runner.ts:afterMcpTool"
     ],
     "entryPoints": ["callMcpTool"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "card rendering itself belongs to product-features (annotations). Proving case: MCP fixture + plugin hook returns a card; assert objectCards and annotation row."
+    "mainCases": []
   },
   {
     "id": "tools-guardian:after-tool-execute-nudge",
@@ -13454,23 +13423,6 @@
       "packages/junior/src/chat/agent/skills.ts:restoreActiveSkill"
     ],
     "entryPoints": ["loadSkill"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 578,
-        "name": "does not create a sandbox when loadSkill only reads host-side skill data",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 589,
-        "name": "does not create a sandbox for restored skill history at turn start",
-        "path": "main-only"
-      }
-    ],
-    "coreFlag": "likely-core-gap",
     "note": "core runs main's loadSkill on the host and starts no sandbox (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/turn-skills.test.ts 'loads a skill that the request fits from the host, with no sandbox' asserts no stored sandboxRef."
   },
   {
@@ -14600,22 +14552,6 @@
       "packages/junior/src/turn-steps/tools.ts:turnTools (\"the sandbox starts only on the first sandbox call\")"
     ],
     "entryPoints": ["bash", "readFile", "writeFile", "editFile"],
-    "mainCases": [
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 568,
-        "name": "does not create a sandbox for turns that never touch sandbox-backed tools",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/runtime/agent-run-sandbox.test.ts",
-        "line": 721,
-        "name": "retains and reports the sandbox reference after lazy boot on error turns",
-        "path": "main-only"
-      }
-    ],
     "note": "core shares main's createAgentSandbox and persists sandboxRef where main does (turn-steps/tools.ts); no core case"
   },
   {

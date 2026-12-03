@@ -8,6 +8,7 @@ import type { SlackDestination } from "@sentry/junior-plugin-api";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
+import type { MessageCard } from "@/chat/conversations/cards";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 
@@ -25,6 +26,7 @@ export function createSlackSender(
     conversationId: string;
     destination: SlackDestination;
     text: string;
+    cards?: MessageCard[];
   }): Promise<{
     providerMessageId?: string;
     providerConversationId?: string;
@@ -37,6 +39,7 @@ export function createSlackSender(
         installation: { teamId },
         task: async () =>
           sendSlackReply(app, {
+            cards: reply.cards,
             channelId,
             threadTs,
             conversationId: reply.conversationId,
