@@ -4,6 +4,7 @@
 import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
+import { automationSkillNameSchema } from "@/chat/automations/task";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
 import {
   credentialContextSchema,
@@ -89,6 +90,9 @@ export const turnInputPayloadSchema = z
       .strict()
       .optional(),
     answerDestinations: answerDestinationsSchema,
+    // The skill that an Automation in skill mode names, which its run
+    // invokes, as main's dispatch `skill`.
+    automationSkill: automationSkillNameSchema.optional(),
     // Set when Slack ingress added the processing reaction to this message,
     // as main's does for a mention. The Turn's end settles it.
     slackReceipt: z.literal(true).optional(),

@@ -4448,7 +4448,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Still missing on core: the dispatch skill, outcome Destinations and reply attribution (getsentry/junior#4622 body, 'Not handled on core yet'). The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
+    "note": "Still missing on core: outcome Destinations and reply attribution (getsentry/junior#4622 body, 'Not handled on core yet'). The dispatch skill reaches core as the input's `automationSkill`. The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
   },
   {
     "id": "intake:automation-run-owns-its-thread",
@@ -10183,7 +10183,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 'dispatch skill' unmapped; core Turns get skills: [] (turn-steps/tools.ts)."
+    "note": "Core loads the dispatch's skill (tests/integration/turn-automation-run.test.ts 'loads the manual-only skill that its Automation names'). The block when the skill is gone runs before the dispatch, on both engines. No parity case yet: the engine fixture cannot install skills or run a skill-mode Automation."
   },
   {
     "id": "product-features:auto-tool-saves-automation-annotation",
