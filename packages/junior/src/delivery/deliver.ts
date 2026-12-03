@@ -10,7 +10,6 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { logException } from "@/chat/logging";
 import type { QueueConsumer } from "@/chat/queue/provider";
-import { findTurnSource } from "@/core/turn/inbox";
 import { replyText } from "@/core/turn/replies";
 import { runAnswerReplyText } from "@/turn-steps/run-answer";
 import {
@@ -259,12 +258,10 @@ async function sendNextRow(
       idempotencyKey: retryKey(row.id, row.attempts),
     };
   }
-  // As main, a detached Conversation gets no Event Turn reply, now or after
-  // the person attaches it again. A person's own Turn still replies.
-  if (
-    (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
-    (await isConversationDeliveryPaused(app, conversationId))
-  ) {
+  // As main, a detached or published Conversation posts no reply, now or
+  // after it is attached again. That includes a Turn that ran while it was
+  // detached. A Slack mention attaches it again before its Turn starts.
+  if (await isConversationDeliveryPaused(app, conversationId)) {
     await db
       .update(juniorTurnOutbox)
       .set({ state: "skipped", nextAttemptAt: null, updatedAt: new Date() })

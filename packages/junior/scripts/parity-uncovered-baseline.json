@@ -78,7 +78,6 @@
   "agent-teams:watch-access-fails-closed",
   "agent-teams:watch-quiet-update-note",
   "delivery:child-final-text-stays-in-conversation",
-  "delivery:detach-suppresses-event-replies",
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:failure-delivery-rejected-fails-turn",
   "delivery:failure-notice-final-attempt-only",

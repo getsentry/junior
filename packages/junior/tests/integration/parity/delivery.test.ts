@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
+import { heldReply } from "../../fixtures/ai-gateway";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -28,6 +29,22 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         "I'll check the deploy in an hour.",
         "The deploy finished.",
       ]);
+    });
+  });
+
+  describe("delivery:detach-suppresses-event-replies", () => {
+    it("keeps a running Turn's reply out of a thread it was detached from", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const reply = heldReply("Here's the plan.");
+      fixture.model.reply(reply);
+      await fixture.mention({ text: "plan the theme work", ts: THREAD_TS });
+      await reply.requested;
+
+      await fixture.detach(fixture.conversationId(THREAD_TS));
+      reply.release();
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
     });
   });
 

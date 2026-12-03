@@ -64,6 +64,10 @@ import {
   sourceFromValue,
 } from "./row-decode";
 import {
+  keepsStoredDestination,
+  keepWhenStoredLocal,
+} from "./final-destination";
+import {
   copiesRootVisibility,
   isTopLevel,
   keepsStoredParent,
@@ -246,18 +250,6 @@ function assertSameConversationDestination(args: {
   }
   throw new Error(
     `Conversation destination changed for ${args.conversationId}`,
-  );
-}
-
-/**
- * Return whether a write keeps the stored Destination, whatever Destination
- * it names. A child stores its parent's. A local one is final: Slack input
- * in a thread that moved into a Space, or left one, does not reconnect it.
- */
-function keepsStoredDestination(existing: Conversation | undefined): boolean {
-  return (
-    existing !== undefined &&
-    (!isTopLevel(existing) || existing.destination?.platform === "local")
   );
 }
 
@@ -881,13 +873,22 @@ export class SqlStore implements ConversationStore {
           // Origin source is set-once so dashboard continues cannot rewrite a Slack root.
           source: sql`coalesce(${juniorConversations.source}, excluded.source)`,
           sessionSource: sql`coalesce(${juniorConversations.sessionSource}, excluded.source_json)`,
-          location: sql`coalesce(excluded.location_json, ${juniorConversations.location})`,
-          destinationId: sql`coalesce(excluded.destination_id, ${juniorConversations.destinationId})`,
+          location: keepWhenStoredLocal(
+            sql`coalesce(excluded.location_json, ${juniorConversations.location})`,
+            juniorConversations.location,
+          ),
+          destinationId: keepWhenStoredLocal(
+            sql`coalesce(excluded.destination_id, ${juniorConversations.destinationId})`,
+            juniorConversations.destinationId,
+          ),
           // Keep the stored Identity. A human reply cannot replace a system root.
           actorIdentityId: sql`coalesce(${juniorConversations.actorIdentityId}, excluded.actor_identity_id)`,
           creatorIdentityId: sql`coalesce(excluded.creator_identity_id, ${juniorConversations.creatorIdentityId})`,
           credentialSubjectIdentityId: sql`coalesce(excluded.credential_subject_identity_id, ${juniorConversations.credentialSubjectIdentityId})`,
-          channelName: sql`coalesce(excluded.channel_name, ${juniorConversations.channelName})`,
+          channelName: keepWhenStoredLocal(
+            sql`coalesce(excluded.channel_name, ${juniorConversations.channelName})`,
+            juniorConversations.channelName,
+          ),
           title: sql`coalesce(excluded.title, ${juniorConversations.title})`,
           createdAt: sql`least(${juniorConversations.createdAt}, excluded.created_at)`,
           lastActivityAt: sql`greatest(${juniorConversations.lastActivityAt}, excluded.last_activity_at)`,

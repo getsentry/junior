@@ -2,9 +2,10 @@ import type { User } from "@sentry/junior-plugin-api";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
 import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/chat/spaces/root";
-import { runBestEffort } from "@/chat/logging";
-import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { postSlackMovedNotice } from "@/chat/slack/detach-notice";
+import {
+  postSlackMovedNotice,
+  postSlackThreadNotice,
+} from "@/chat/slack/detach-notice";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { readSpace, type Space } from "@/chat/spaces/store";
 import { throwApiError } from "../http";
@@ -97,18 +98,12 @@ export async function setConversationSpaceForViewer(
   }
   const location = conversation.location;
   if (location?.provider === "slack") {
-    // Best-effort: the move is saved and dropped the Location, so a retry
-    // would not post again.
-    await runBestEffort(
-      () =>
-        runWithSlackInstallation(app, {
-          adapter: app.slackAdapter(),
-          installation: { teamId: location.teamId },
-          task: () => postSlackMovedNotice(app, { conversationId, location }),
-        }),
-      "conversation.moved_notice.failed",
-      { "app.conversation.id": conversationId },
-    );
+    await postSlackThreadNotice(app, {
+      conversationId,
+      failureEvent: "conversation.moved_notice.failed",
+      location,
+      post: () => postSlackMovedNotice(app, { conversationId, location }),
+    });
   }
   return response;
 }

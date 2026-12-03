@@ -1161,19 +1161,6 @@ async function writeConversation(
   });
 }
 
-function assertSameConversationDestination(args: {
-  conversationId: string;
-  current: Destination | undefined;
-  next: Destination;
-}): void {
-  if (!args.current || sameDestination(args.current, args.next)) {
-    return;
-  }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
-}
-
 function assertSameOptionalConversationDestination(args: {
   conversationId: string;
   current: Destination | undefined;
@@ -1190,6 +1177,21 @@ function assertSameOptionalConversationDestination(args: {
   throw new Error(
     `Conversation destination changed for ${args.conversationId}`,
   );
+}
+
+/**
+ * Check the Destination that a Run's write carries. A Run keeps the copy it
+ * started with, so after publish moves its Conversation to the final local
+ * Destination, that copy is older and the stored one stays. Inbound
+ * Messages stay strict: Slack ingress never routes to such a Conversation.
+ */
+function assertRunDestination(args: {
+  conversationId: string;
+  current: Destination | undefined;
+  next: Destination | undefined;
+}): void {
+  if (args.current?.platform === "local") return;
+  assertSameOptionalConversationDestination(args);
 }
 
 function conversationWorkState(
@@ -1606,7 +1608,7 @@ export async function requestConversationWork(args: {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
     if (existing) {
-      assertSameOptionalConversationDestination({
+      assertRunDestination({
         conversationId: args.conversationId,
         current: existing.destination,
         next: args.destination,
@@ -1655,8 +1657,8 @@ export async function recordConversationActivity(args: {
   const activityAtMs = args.activityAtMs ?? nowMs;
   await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
-    if (existing && args.destination) {
-      assertSameConversationDestination({
+    if (existing) {
+      assertSameOptionalConversationDestination({
         conversationId: args.conversationId,
         current: existing.destination,
         next: args.destination,
@@ -1700,11 +1702,9 @@ export async function recordConversationActivity(args: {
 /**
  * Move a Conversation that has no active Run to a new Destination.
  *
- * `move` commits the durable change while this holds the mutation lock, so
- * no inbound Message can join with the old Destination in between. Pending
- * Messages get the new Destination too. A Run that holds the lease or waits
- * to resume keeps its own copy, so this returns `busy` without calling
- * `move`.
+ * `move` commits under the mutation lock, so no inbound Message joins with
+ * the old Destination in between; pending Messages get the new one. A Run
+ * that holds the lease or waits to resume keeps its own copy: `busy`.
  */
 export async function moveIdleConversationDestination(args: {
   conversationId: string;
@@ -1718,19 +1718,46 @@ export async function moveIdleConversationDestination(args: {
       return "busy";
     }
     if (!(await args.move())) return "not_moved";
-    if (existing) {
-      await writeConversation(state, lock, {
-        ...existing,
-        destination: args.destination,
-        execution: {
-          ...existing.execution,
-          pendingMessages: existing.execution.pendingMessages.map(
-            (message) => ({ ...message, destination: args.destination }),
-          ),
-        },
-      });
-    }
+    if (existing) await writeMovedDestination(state, lock, existing, args);
     return "moved";
+  });
+}
+
+/**
+ * Move a Conversation to its own local Destination, also while a Run holds
+ * it. The Destination is final, so the Run's older copy is ignored
+ * (`assertRunDestination`).
+ */
+export async function moveConversationToFinalDestination(args: {
+  conversationId: string;
+  destination: Extract<Destination, { platform: "local" }>;
+  move: () => Promise<boolean>;
+  state: StateAdapter;
+}): Promise<boolean> {
+  return await withConversationMutation(args, async (state, lock) => {
+    const existing = await readConversation(state, args.conversationId);
+    if (!(await args.move())) return false;
+    if (existing) await writeMovedDestination(state, lock, existing, args);
+    return true;
+  });
+}
+
+async function writeMovedDestination(
+  state: StateAdapter,
+  lock: Lock,
+  existing: ConversationExecutionState,
+  args: { destination: Destination },
+): Promise<void> {
+  await writeConversation(state, lock, {
+    ...existing,
+    destination: args.destination,
+    execution: {
+      ...existing.execution,
+      pendingMessages: existing.execution.pendingMessages.map((message) => ({
+        ...message,
+        destination: args.destination,
+      })),
+    },
   });
 }
 
@@ -2529,7 +2556,7 @@ export async function requestAnotherSlice(args: {
     if (!current || current.execution.lease?.token !== args.leaseToken) {
       return false;
     }
-    assertSameOptionalConversationDestination({
+    assertRunDestination({
       conversationId: args.conversationId,
       current: current.destination,
       next: args.destination,
