@@ -258,6 +258,30 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:slack-processing-reaction-sign-in-pause", () => {
+    it("shows no processing reaction while the Turn waits for a sign-in, and adds it again on resume", async () => {
+      const { fixture, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackReactionsShown(THREAD_TS)).toEqual([]);
+      const added = fixture.slackReactions(THREAD_TS).length;
+
+      await approveLatest();
+
+      expect(fixture.slackReactions(THREAD_TS).slice(added)).toEqual([
+        "eyes",
+        "white_check_mark",
+      ]);
+      expect(fixture.slackReactionsShown(THREAD_TS)).toEqual([
+        "white_check_mark",
+      ]);
+    });
+  });
+
   describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
     it("saves a sign-in that comes after a stop, and runs nothing", async () => {
       const { fixture, links } = await budgetFixture(engine);
