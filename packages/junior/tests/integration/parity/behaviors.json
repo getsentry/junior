@@ -6719,8 +6719,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Proved by the parity test: on core the transcript's person message id is inbox:<input id> (src/turn-steps/compat__message-id.ts:9-11, compat__personMessageId), not the API's api-msg id, so a client cannot match its accepted message to the transcript."
+    "note": "Core keeps main's web message id on the input (compat__messageId, src/turn-steps/compat__input-message.ts compat__webMessage), and compat__personMessageId writes it as the transcript's person message id (src/turn-steps/compat__message-id.ts)."
   },
   {
     "id": "intake:web-message-participants-only",
