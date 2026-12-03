@@ -71,10 +71,13 @@ export interface ConversationEvent {
  * `limits`. The app and its queues close when the test ends.
  */
 export async function createEngineFixture({
+  allowedDomains,
   engine,
   limits,
   plugins,
 }: {
+  /** Only Slack authors with a verified email on these domains get a Turn. */
+  allowedDomains?: string[];
   engine: Engine;
   limits?: RuntimeLimits;
   plugins?: PluginRegistration[];
@@ -102,6 +105,7 @@ export async function createEngineFixture({
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
   const deployed = await createApp({
+    allowedDomains,
     turnEngine: engine,
     // Core's Turn queue is a local queue server on this port.
     queue: {
@@ -463,6 +467,9 @@ export async function createEngineFixture({
         throw new Error(`The OAuth callback returned ${response.status}`);
       }
     },
+    /** Any other request reaches the app, such as a webhook. */
+    request: async (path: string, init?: RequestInit) =>
+      await deployed.app.request(path, init),
     /** The queue refuses the next wake that the app sends. */
     failNextWake: () => {
       if (!turnQueue) {

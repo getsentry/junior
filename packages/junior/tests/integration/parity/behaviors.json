@@ -5245,8 +5245,7 @@
         "name": "lets only Slack authors on the allowed domains or allowed bots start a Turn",
         "path": "main-only"
       }
-    ],
-    "note": "The refusal runs before the switch. The accept path is main-only as written."
+    ]
   },
   {
     "id": "intake:slack-app-home",
@@ -6188,8 +6187,7 @@
         "name": "runs a person's Turn in a Thread as private when the Slack root has no visibility",
         "path": "main-only"
       }
-    ],
-    "note": "Only the missing-type case runs on core. No core case covers a public channel."
+    ]
   },
   {
     "id": "intake:slack-subscribed-reply-history-only",
@@ -6350,8 +6348,7 @@
         "name": "shares membership lookups, isolates users and workspaces, and rechecks expired access",
         "path": "main-only"
       }
-    ],
-    "note": "The refusal runs before the switch. The accept half of each case reads main's queue."
+    ]
   },
   {
     "id": "intake:timer-creator-credentials",
@@ -6417,8 +6414,7 @@
       "packages/junior/src/app.ts (app.post(\"/api/webhooks/:platform\") 404)"
     ],
     "entryPoints": ["POST /api/webhooks/:platform"],
-    "mainCases": [],
-    "note": "No case covers it."
+    "mainCases": []
   },
   {
     "id": "intake:watch-event-dedupe",
