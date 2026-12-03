@@ -79,11 +79,17 @@ function scenarioResult(file, assertion) {
           reasoning_tokens: usage.reasoningTokens,
           tool_calls: usage.toolCalls,
           llm_calls: metadata?.llmCalls,
+          llm_duration_seconds:
+            typeof metadata?.llmDurationMs === "number"
+              ? metadata.llmDurationMs / 1000
+              : undefined,
           cache_read_tokens: metadata?.cachedInputTokens,
           cache_write_tokens: metadata?.cacheCreationTokens,
           cost_usd: metadata?.costUsd,
         }
       : null,
+    // Sentry Evals links the case to this conversation's spans in Sentry.
+    conversation_id: run?.artifacts?.conversationId ?? null,
   };
 }
 

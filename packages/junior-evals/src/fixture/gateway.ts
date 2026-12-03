@@ -97,8 +97,6 @@ export function requestsTool(
 export interface GatewayObserver {
   /** AI Gateway requests seen since the observer started, by endpoint. */
   requestCounts(): Record<string, number>;
-  /** Agent model requests seen since the observer started. */
-  agentModelRequests(): number;
   /** Called for agent model requests and their tool requests. */
   setProgressHook(
     hook: ((progress: GatewayProgress) => Promise<void>) | undefined,
@@ -160,7 +158,6 @@ function toolRequests(body: string): Array<{ name: string; args: unknown }> {
 /** Install the AI Gateway observer for the current test. */
 export function installGatewayObserver(): GatewayObserver {
   const counts: Record<string, number> = {};
-  let agentModelRequests = 0;
   let progressHook: ((progress: GatewayProgress) => Promise<void>) | undefined;
   resetGuardianReviews();
 
@@ -175,15 +172,18 @@ export function installGatewayObserver(): GatewayObserver {
       if (request.url === GATEWAY_IMAGE_MODEL_URL) {
         return HttpResponse.json({ images: [generatedImageBase64] });
       }
-      if (!request.url.startsWith(GATEWAY_MESSAGES_URL)) return passthrough();
+      const hook = progressHook;
+      if (
+        (!hook && modelRejections.length === 0) ||
+        !request.url.startsWith(GATEWAY_MESSAGES_URL)
+      ) {
+        return passthrough();
+      }
       const payload = (await request.clone().json()) as { tools?: unknown[] };
       if (!payload.tools?.length) {
         // Titles and other side calls do not offer tools.
         return passthrough();
       }
-      agentModelRequests += 1;
-      const hook = progressHook;
-      if (!hook && modelRejections.length === 0) return passthrough();
       const rejection = modelRejections.shift();
       if (rejection) {
         return HttpResponse.json(
@@ -225,7 +225,6 @@ export function installGatewayObserver(): GatewayObserver {
 
   return {
     requestCounts: () => ({ ...counts }),
-    agentModelRequests: () => agentModelRequests,
     setProgressHook(hook) {
       progressHook = hook;
     },

@@ -375,6 +375,7 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
   const credential = await resolveGatewayCredential();
   const provider = createGatewayProvider({ apiKey: credential.token });
   let result: GenerateObjectResult<unknown>;
+  let costUsd: number | undefined;
   try {
     result = await withSpan(
       `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
@@ -400,9 +401,11 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
           }
           throw error;
         });
-        setSpanAttributes(
-          objectCompletionAttributes(result.finishReason, result.usage),
-        );
+        costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
+        setSpanAttributes({
+          ...objectCompletionAttributes(result.finishReason, result.usage),
+          "app.cost.total_usd": costUsd,
+        });
         return result;
       },
       {
@@ -425,7 +428,6 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
     }
     throw createProviderError(error, { modelId: params.modelId });
   }
-  const costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
   return {
     object: result.object as z.infer<TSchema>,
     ...(costUsd !== undefined ? { costUsd } : undefined),

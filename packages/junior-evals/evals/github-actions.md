@@ -32,9 +32,14 @@ Existing score gates and artifacts stay in place, including when tests fail.
 
 `scripts/report.mjs` maps Vitest results to scores, errors, transcripts, duration,
 usage metrics, and PR head metadata. It excludes runtime session logs and
-intentional skips. Behavioral usage sums the agent model usage of each
-Conversation from the reporting API: tokens, cache tokens, cost, and models.
-LLM calls count the agent model requests that the AI Gateway observer sees.
+intentional skips. `src/model-spans.ts` gives each case the usage of its
+model calls, from the `gen_ai.chat` and `gen_ai.decide` spans that Junior
+records: models, tokens, cache tokens, cost, call count, and call time. Judge
+calls do not count.
+
+With `JUNIOR_EVALS_SENTRY_DSN` set, the spans also go to Sentry in the `evals`
+environment, and each case links to its conversation there. The CI network
+jail sends traffic only through Roach, so CI does not set it yet.
 
 A harness error, a file failure, or an unfinished test becomes an error. A
 harness that checks an exact result returns a wrong result to

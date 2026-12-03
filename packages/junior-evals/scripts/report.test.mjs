@@ -88,11 +88,13 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
           toolCalls: 2,
           metadata: {
             llmCalls: 3,
+            llmDurationMs: 2500,
             costUsd: 0.02,
             cachedInputTokens: 3,
             cacheCreationTokens: 1,
           },
         },
+        artifacts: { conversationId: "conversation-1" },
         errors: [],
       },
     },
@@ -197,10 +199,13 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     total_tokens: 15,
     tool_calls: 2,
     llm_calls: 3,
+    llm_duration_seconds: 2.5,
     cost_usd: 0.02,
     cache_read_tokens: 3,
     cache_write_tokens: 1,
   });
+  assert.equal(uploaded[0].conversation_id, "conversation-1");
+  assert.equal(uploaded[1].conversation_id, null);
   assert.equal(uploaded[0].duration_seconds, 1.5);
   assert.equal(uploaded[1].error, "expected allow, got deny");
 });
