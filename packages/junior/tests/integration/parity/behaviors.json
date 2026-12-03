@@ -151,9 +151,7 @@
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "known-core-gap",
-    "note": "Holding automated input on core is listed in #4622 as not handled."
+    ]
   },
   {
     "id": "agent-teams:child-budget-progress",
