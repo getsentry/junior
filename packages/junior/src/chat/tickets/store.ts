@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte } from "drizzle-orm";
 import {
   ticketInputSchema,
   type TicketInput,
@@ -9,20 +9,48 @@ import { isAnnotated } from "@/chat/plugins/annotations";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorTickets } from "@/db/schema";
 
-/** Forget one Ticket that its provider deleted. */
-export async function removeTicket(
+/**
+ * Record that the provider deleted one Ticket. It marks a stored Ticket, or
+ * adds a marked one when an Annotation of `subjectKinds` names it, so a
+ * late webhook cannot bring the Ticket back.
+ */
+export async function recordDeletedTicket(
   db: JuniorDatabase,
   provider: string,
-  providerId: string,
+  subjectKinds: readonly string[],
+  input: TicketInput,
 ): Promise<void> {
-  await db
-    .delete(juniorTickets)
+  const ticket = ticketInputSchema.parse(input);
+  const tickets = juniorTickets;
+  const deleted = { deletedAt: ticket.updatedAt, updatedAt: ticket.updatedAt };
+  const updated = await db
+    .update(tickets)
+    .set(deleted)
     .where(
       and(
-        eq(juniorTickets.provider, provider),
-        eq(juniorTickets.providerId, providerId),
+        eq(tickets.provider, provider),
+        eq(tickets.providerId, ticket.providerId),
       ),
-    );
+    )
+    .returning({ id: tickets.id });
+  if (updated.length > 0) return;
+  if (!(await isAnnotated(db, subjectKinds, ticket.providerId))) return;
+  await db
+    .insert(tickets)
+    .values({
+      ...deleted,
+      closedAt: ticket.closedAt ?? null,
+      id: randomUUID(),
+      openedAt: ticket.openedAt,
+      provider,
+      providerId: ticket.providerId,
+      state: ticket.state,
+      ...(ticket.title ? { title: ticket.title } : undefined),
+    })
+    .onConflictDoUpdate({
+      target: [tickets.provider, tickets.providerId],
+      set: deleted,
+    });
 }
 
 /**
@@ -44,7 +72,11 @@ export async function recordAnnotatedTicket(
     ...(ticket.title ? { title: ticket.title } : undefined),
     updatedAt: ticket.updatedAt,
   };
-  const newer = lte(tickets.updatedAt, ticket.updatedAt);
+  // A deleted Ticket takes no update.
+  const newer = and(
+    lte(tickets.updatedAt, ticket.updatedAt),
+    isNull(tickets.deletedAt),
+  );
   const updated = await db
     .update(tickets)
     .set(state)
@@ -100,6 +132,7 @@ export async function readTicketStates(
     .from(tickets)
     .where(
       and(
+        isNull(tickets.deletedAt),
         inArray(tickets.provider, [
           ...new Set(refs.map((ref) => ref.provider)),
         ]),

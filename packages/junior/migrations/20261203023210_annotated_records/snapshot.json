@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "3644d3a5-477a-4dfb-8a0f-3d7e2241fe33",
+  "id": "86ce47d0-7bb1-4a59-a2ca-078e3c47a57c",
   "prevIds": ["2a5b1f0b-f350-42df-9963-86f8d986a9c9"],
   "footprints": [
     {
@@ -129,6 +129,22 @@
         "schema": "public",
         "table": "junior_tickets",
         "name": "closed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_tickets",
+        "name": "deleted_at",
         "type": "timestamp with time zone",
         "typeSchema": null,
         "notNull": false,

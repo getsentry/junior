@@ -415,7 +415,7 @@ describe("conversation list sidebar annotations", () => {
       expect(cardReads()).toEqual([]);
       outbound.stop();
       // A renamed repository moves the pull request's link, and a deleted
-      // issue loses its recorded state.
+      // issue loses its recorded state for good.
       await sendGitHubWebhook(app, "pull_request", {
         action: "edited",
         pull_request: pullRequest(36, {
@@ -437,6 +437,20 @@ describe("conversation list sidebar annotations", () => {
           state: "closed",
           title: "Uploads fail",
           updated_at: "2026-01-02T05:00:00Z",
+        },
+      });
+      // No later delivery brings the issue back.
+      await sendGitHubWebhook(app, "issues", {
+        action: "edited",
+        issue: {
+          closed_at: T0,
+          created_at: "2026-01-01T00:00:00Z",
+          html_url: `${GITHUB_REPO}/issues/37`,
+          id: 37000,
+          number: 37,
+          state: "closed",
+          title: "Uploads fail",
+          updated_at: "2026-01-02T06:00:00Z",
         },
       });
       await expect(chips(alice)).resolves.toEqual([

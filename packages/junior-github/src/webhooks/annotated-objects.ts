@@ -76,17 +76,16 @@ export async function recordGitHubAnnotatedObject(args: {
     const event = issueEventSchema.safeParse(args.body).data;
     if (!event) return;
     const { issue } = event;
-    if (event.action === "deleted") {
-      await args.tickets.remove(String(issue.id));
-      return;
-    }
-    await args.tickets.recordAnnotated({
+    const ticket = {
       ...(issue.closed_at ? { closedAt: issue.closed_at } : undefined),
       openedAt: issue.created_at,
       providerId: String(issue.id),
       state: issue.state,
       ...(issue.title ? { title: issue.title } : undefined),
       updatedAt: issue.updated_at,
-    });
+    };
+    await (event.action === "deleted"
+      ? args.tickets.recordDeleted(ticket)
+      : args.tickets.recordAnnotated(ticket));
   }
 }

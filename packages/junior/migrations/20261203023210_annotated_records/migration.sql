@@ -1,6 +1,7 @@
 CREATE TABLE "junior_tickets" (
 	"id" uuid PRIMARY KEY,
 	"closed_at" timestamp with time zone,
+	"deleted_at" timestamp with time zone,
 	"opened_at" timestamp with time zone NOT NULL,
 	"provider" text NOT NULL,
 	"provider_id" text NOT NULL,

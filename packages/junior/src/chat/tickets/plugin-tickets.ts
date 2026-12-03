@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginTickets } from "@sentry/junior-plugin-api";
 import { subjectRecordKinds } from "@/chat/inbox-items/subject-links";
-import { recordAnnotatedTicket, removeTicket } from "./store";
+import { recordAnnotatedTicket, recordDeletedTicket } from "./store";
 
 /** Return one plugin's view of Junior's Tickets. */
 export function createPluginTickets(
@@ -17,8 +17,13 @@ export function createPluginTickets(
         input,
       );
     },
-    async remove(providerId) {
-      await removeTicket(app.sql.db(), provider, providerId);
+    async recordDeleted(input) {
+      await recordDeletedTicket(
+        app.sql.db(),
+        provider,
+        subjectRecordKinds(app.plugins, "ticket", provider),
+        input,
+      );
     },
   };
 }

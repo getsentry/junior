@@ -11,6 +11,8 @@ export const juniorTickets = pgTable(
   {
     id: uuid("id").primaryKey(),
     closedAt: timestamptz("closed_at"),
+    /** Set once the provider deletes the Ticket. A later update is ignored. */
+    deletedAt: timestamptz("deleted_at"),
     openedAt: timestamptz("opened_at").notNull(),
     provider: text("provider").notNull(),
     providerId: text("provider_id").notNull(),
