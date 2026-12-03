@@ -1,19 +1,22 @@
-// A plugin's MCP server on each engine: searchMcpTools connects it on demand,
-// callMcpTool returns its result, a later Turn of the person who connected it
-// lists it as active again, names that are not active or not configured get
-// main's errors, only listed tools are active, and MCP failures are tool
-// errors.
+// A plugin's MCP server on each engine: connect on demand, call results,
+// restore in a later Turn, main's errors for unknown names, only listed tools,
+// failures as tool errors, and Guardian review of writes (a failed connect is
+// a tool error with no review).
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   defineJuniorPlugin,
   type PluginMcpConfig,
 } from "@sentry/junior-plugin-api";
-import { http } from "msw";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import {
+  DENIED_REASON,
+  mockGuardianModel,
+} from "../../fixtures/guardian-model";
 import { mswServer } from "../../msw/server";
 
 const MCP_URL = "https://mcp.ci.example.test/mcp";
@@ -36,8 +39,9 @@ const ciPlugin = defineJuniorPlugin({
 });
 
 // A stateless MCP server: each request gets its own server, as a Turn's
-// client connects again on each step.
-function serveCiMcp() {
+// client connects again on each step. Returns the arguments of each `rerun`.
+function serveCiMcp(): Record<string, unknown>[] {
+  const reruns: Record<string, unknown>[] = [];
   mswServer.use(
     http.all(MCP_URL, async ({ request }) => {
       const server = new McpServer({ name: "ci", version: "1.0.0" });
@@ -54,6 +58,18 @@ function serveCiMcp() {
           structuredContent: { pipelines: ["filestore"] },
         }),
       );
+      server.registerTool(
+        "rerun",
+        {
+          description: "Rerun a pipeline",
+          inputSchema: { pipeline: z.string() },
+          annotations: { ...READ_ONLY, readOnlyHint: false },
+        },
+        (input) => {
+          reruns.push(input);
+          return { content: [{ type: "text", text: "Rerun started." }] };
+        },
+      );
       const transport = new WebStandardStreamableHTTPServerTransport({
         enableJsonResponse: true,
       });
@@ -61,36 +77,8 @@ function serveCiMcp() {
       return await transport.handleRequest(request);
     }),
   );
+  return reruns;
 }
-
-/** The text of the tool results in the prompt's last message. */
-function toolResults(prompt: AgentPrompt): string {
-  const last = prompt.messages.at(-1);
-  if (!last || typeof last.content === "string") return "";
-  return last.content
-    .flatMap((block) =>
-      block["type"] === "tool_result" && typeof block["content"] === "string"
-        ? [block["content"]]
-        : [],
-    )
-    .join("\n");
-}
-
-/** The tool result blocks in the prompt's last message. */
-function toolResultBlocks(prompt: AgentPrompt) {
-  const last = prompt.messages.at(-1);
-  if (!last || typeof last.content === "string") return [];
-  return last.content.filter((block) => block["type"] === "tool_result");
-}
-
-const call = (name: string, args: Record<string, unknown>) => ({
-  text: "",
-  toolCalls: [{ name, arguments: args }],
-});
-const callPipelines = call("callMcpTool", {
-  tool_name: "mcp__ci__pipelines",
-  arguments: {},
-});
 
 // A CI server with a write tool and a tool that no plugin lists. `failing`
 // fails each call with an error result or a thrown error.
@@ -135,10 +123,57 @@ const CI_TOOLS: PluginMcpConfig = {
   allowedTools: ["rerun"],
 };
 
+/** The text of the tool results in the prompt's last message. */
+function toolResults(prompt: AgentPrompt): string {
+  const last = prompt.messages.at(-1);
+  if (!last || typeof last.content === "string") return "";
+  return last.content
+    .flatMap((block) =>
+      block["type"] === "tool_result" && typeof block["content"] === "string"
+        ? [block["content"]]
+        : [],
+    )
+    .join("\n");
+}
+
+/** The tool result blocks in the prompt's last message. */
+function toolResultBlocks(prompt: AgentPrompt) {
+  const last = prompt.messages.at(-1);
+  if (!last || typeof last.content === "string") return [];
+  return last.content.filter((block) => block["type"] === "tool_result");
+}
+
+const call = (name: string, args: Record<string, unknown>) => ({
+  text: "",
+  toolCalls: [{ name, arguments: args }],
+});
+const callPipelines = call("callMcpTool", {
+  tool_name: "mcp__ci__pipelines",
+  arguments: {},
+});
+const searchCi = call("searchMcpTools", {
+  provider: "ci",
+  intent: "rerun a pipeline",
+});
 const callRerun = call("callMcpTool", {
   tool_name: "mcp__ci__rerun",
   arguments: { pipeline: "filestore" },
 });
+const RERUN_ASK = "Rerun filestore.";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+/** A mention that has the model search CI and then call `rerun`. */
+async function askToRerun(fixture: Fixture) {
+  fixture.model.reply(searchCi, callRerun, DONE);
+  await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+  await fixture.drain();
+}
+
+const reviewedEvents = async (fixture: Fixture) =>
+  (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+    (event) => event.type === "guardian_action_reviewed",
+  );
 
 describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
   // Main's MCP auth builds its OAuth callback URL from the base URL.
@@ -259,6 +294,109 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       expect(result).toContain("ci");
     });
   });
+
+  describe("tools-guardian:decision-recorded", () => {
+    it("records Guardian's decision on a call that writes, and then runs it", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      const reviews = mockGuardianModel(["allow"]);
+
+      await askToRerun(fixture);
+
+      expect(reviews).toEqual([
+        expect.objectContaining({
+          context: expect.objectContaining({ userIntent: RERUN_ASK }),
+          input: {
+            tool_name: "mcp__ci__rerun",
+            arguments: { pipeline: "filestore" },
+          },
+        }),
+      ]);
+      expect(await reviewedEvents(fixture)).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            toolName: "mcp__ci__rerun",
+            decision: "allow",
+          }),
+        }),
+      ]);
+      expect(reruns).toEqual([{ pipeline: "filestore" }]);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
+    });
+
+    it("does not run a call that Guardian denies, and tells the model why", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["deny"]);
+
+      await askToRerun(fixture);
+
+      expect(reruns).toEqual([]);
+      expect(toolResults(fixture.model.agentPrompts()[2]!)).toContain(
+        DENIED_REASON,
+      );
+      expect(await reviewedEvents(fixture)).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({ decision: "deny" }),
+        }),
+      ]);
+    });
+  });
+
+  describe("tools-guardian:review-unavailable-fails-closed", () => {
+    it("does not run a call whose review cannot run", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["unavailable"]);
+      fixture.model.reply(searchCi, callRerun);
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(reruns).toEqual([]);
+      expect(fixture.model.agentPrompts()).toHaveLength(2);
+      // The person learns that the review model failed, with a reference.
+      const [reply] = fixture.slackPosts(THREAD_TS);
+      expect(reply).toContain("used for action review");
+      expect(reply).toMatch(/event_id=\w+/);
+    });
+  });
+
+  describe("tools-guardian:review-scope", () => {
+    it("gives the model a failed connect as a tool error, with no review", async () => {
+      mswServer.use(
+        http.all(MCP_URL, () => new HttpResponse(null, { status: 503 })),
+      );
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      const reviews = mockGuardianModel([]);
+      fixture.model.reply(searchCi, DONE);
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      const prompt = fixture.model.agentPrompts()[1]!;
+      expect(prompt.messages.at(-1)?.content).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: "tool_result", is_error: true }),
+        ]),
+      );
+      expect(reviews).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
+    });
+  });
+
   describe("tools-guardian:mcp-allowed-tools-filter", () => {
     it("activates only the tools that the plugin lists", async () => {
       serveCiServer();
