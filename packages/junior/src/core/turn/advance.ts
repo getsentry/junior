@@ -444,9 +444,9 @@ async function runClaimedStep(
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
   });
-  // The assembled prompt until the step saves it. A failure in compaction
-  // comes before the save, so the end commit writes it, as main saves its
-  // input before it compacts.
+  // The step's assembled prompt. A failure in compaction comes before the
+  // save, so the end commit writes it, as main saves its input before it
+  // compacts. After the save, its idempotency keys make that write a no-op.
   let assembledPrompt: PromptMessage[] = [];
   const step = await endTurnOnTurnFailedError(
     ctx,
@@ -534,7 +534,6 @@ async function runClaimedStep(
                   leaseLost();
                   signal.throwIfAborted();
                 }
-                assembledPrompt = [];
               },
             }),
         );
