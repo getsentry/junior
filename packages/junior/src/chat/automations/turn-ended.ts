@@ -34,7 +34,7 @@ import {
 type TurnRef = { conversationId: string; turnId: string };
 type SettleApp = Pick<
   AppContext,
-  "config" | "plugins" | "sql" | "state" | "stores"
+  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
 >;
 
 /**

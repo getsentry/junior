@@ -24,12 +24,16 @@ import {
   deliverToConversation,
   type ConversationWake,
 } from "@/delivery/conversation";
-import { conversationDestinationSchema } from "@/delivery/destination";
+import {
+  conversationDestinationSchema,
+  watchDestinationSchema,
+} from "@/delivery/destination";
 import {
   publishDeliveryRetry,
   readDeliveryRetryMessages,
   type DeliveryStream,
 } from "@/delivery/retry";
+import { deliverToWatch } from "@/delivery/watch";
 import {
   juniorConversationEvents,
   juniorTurnOutbox,
@@ -37,10 +41,11 @@ import {
 } from "@/db/schema";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
-// What delivery reads, and what it writes to another Conversation's inbox.
+// What delivery reads, and what it writes to another Conversation's inbox
+// or Watch.
 type DeliveryApp = Pick<
   AppContext,
-  "config" | "plugins" | "sql" | "state" | "stores"
+  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
 >;
 
 /** Sends a Turn's replies to their Destinations, one at a time. */
@@ -178,6 +183,16 @@ async function deliverStream(
     const next = await executor.transaction(() =>
       sendNextRow(app, { executor, state }, stream, delivery, botName),
     );
+    if (next.kind === "watch") {
+      // oxlint-disable-next-line no-await-in-loop -- After the pick's commit.
+      await deliverToWatch(
+        app,
+        { executor, state },
+        { ...next, conversationId: stream.conversationId },
+      );
+      settledTurnIds.add(next.turnId);
+      continue;
+    }
     if (next.kind === "settled") {
       settledTurnIds.add(next.turnId);
       if (next.wake) {
@@ -221,7 +236,15 @@ type NextRow =
       /** The inbox to wake after the commit. */
       wake?: ConversationWake;
     }
-  | { kind: "later"; delayMs: number; idempotencyKey?: string };
+  | { kind: "later"; delayMs: number; idempotencyKey?: string }
+  | {
+      /** A row bound for a Watch, to send after this transaction. */
+      kind: "watch";
+      rowId: string;
+      eventSeq: number;
+      turnId: string;
+      watchId: string;
+    };
 
 /** One retry message per row and attempt, however often it is sent. */
 function retryKey(rowId: string, attempts: number): string {
@@ -286,6 +309,16 @@ async function sendNextRow(
       kind: "later",
       delayMs: row.waitMs,
       idempotencyKey: retryKey(row.id, row.attempts),
+    };
+  }
+  const toWatch = watchDestinationSchema.safeParse(row.destination);
+  if (toWatch.success) {
+    return {
+      kind: "watch",
+      rowId: row.id,
+      eventSeq: row.eventSeq,
+      turnId: row.turnId,
+      watchId: toWatch.data.watchId,
     };
   }
   const toConversation = conversationDestinationSchema.safeParse(

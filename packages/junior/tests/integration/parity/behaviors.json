@@ -3720,9 +3720,7 @@
         "name": "restores explicit progress from the active turn",
         "path": "main-only"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "No status session in core/turn-steps/delivery (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
+    ]
   },
   {
     "id": "delivery:slack-assistant-thread-title",
@@ -8305,7 +8303,9 @@
         "path": "switchable"
       }
     ],
-    "note": "Slice/timeout handling is turn-lifecycle; listed here only for the retry interaction."
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core releases the Turn with `not_before` and retries in a fresh invocation instead of sleeping in-process, so a retry gets its own time limit. The person gets the same reply.",
+    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side."
   },
   {
     "id": "model-prompt:reference-files-block",
@@ -13542,7 +13542,7 @@
     "id": "tools-guardian:mcp-auth-newer-request",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "When the person sends another message or drops the request before authorizing, the authorization answers the newest request and does not run the dropped one; a stop while waiting ignores a late authorization.",
+    "behavior": "When the person sends another message or drops the request before authorizing, the authorization answers the newest request and does not run the dropped one.",
     "sources": [
       "packages/junior/src/chat/services/mcp-auth-orchestration.ts (pendingAuth)"
     ],
@@ -13564,13 +13564,6 @@
       },
       {
         "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 179,
-        "name": "when the person says stop while Junior waits for authorization, ignore a late authorization",
-        "path": "switchable"
-      },
-      {
-        "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
         "line": 153,
         "name": "when the person asks again before authorizing, the first link resumes the newest request",
@@ -13578,7 +13571,38 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "note": "Not checked on core since core Turns got MCP sign-in (src/turn-steps/mcp-sign-in.ts)."
+  },
+  {
+    "id": "tools-guardian:mcp-auth-stop-ignores-late-authorization",
+    "domain": "tools-guardian",
+    "area": "mcp-and-auth",
+    "behavior": "When the person stops a Turn that waits for an MCP sign-in, a later authorization saves the credential for later requests, its page says the request no longer waits, and the stopped request does not run.",
+    "sources": [
+      "packages/junior/src/handlers/mcp-oauth-callback.ts (readMcpAuthorizationAttempt, \"connected\" page)"
+    ],
+    "entryPoints": ["auth callback"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
+        "line": 179,
+        "name": "when the person says stop while Junior waits for authorization, ignore a late authorization",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
+    "id": "tools-guardian:sign-in-wait-skips-later-calls",
+    "domain": "tools-guardian",
+    "area": "mcp-and-auth",
+    "behavior": "When a call in a sequential tool batch waits for the person's MCP or plugin sign-in, the later calls of that batch do not run, and after the sign-in the model gets a \"No result provided\" error for each of them.",
+    "sources": [
+      "packages/junior/src/chat/services/mcp-auth-orchestration.ts (abortAgent)",
+      "@earendil-works/pi-agent-core dist/agent-loop.js executeToolCallsSequential (break when the run aborted)",
+      "@earendil-works/pi-ai dist/api/transform-messages.js (\"No result provided\" for a call without a result)"
+    ],
+    "entryPoints": ["searchMcpTools", "callMcpTool", "plugin tools"]
   },
   {
     "id": "tools-guardian:mcp-auth-pause",
@@ -13607,9 +13631,7 @@
         "name": "when Junior used the sandbox earlier in the thread, the authorization resumes the turn and the answer uses that work",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    ]
   },
   {
     "id": "tools-guardian:mcp-auth-per-person",
@@ -13630,7 +13652,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "note": "Not checked on core since core Turns got MCP sign-in (src/turn-steps/mcp-sign-in.ts)."
   },
   {
     "id": "tools-guardian:mcp-pending-provider-not-restored",
@@ -16770,8 +16792,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The new-slice half fails on core: core ignores turnTimeoutMs and ends a step at its queue lease (src/core/turn/advance.ts:208), while main ends the Turn at turnTimeoutMs (src/chat/agent/index.ts:434). signin-core is designing the fix."
+    "note": "Main ends each execution slice at replyStartedAtMs + bot.turnTimeoutMs (src/chat/agent/index.ts:433-434). Core ends each advanceConversation call at the same limit: Junior passes bot.turnTimeoutMs as timeLimitMs (src/turn-steps/consumer.ts, src/core/turn/advance.ts:advanceConversation). The model request that the limit cuts off runs again in the next call, with the steering message once in its prompt."
   },
   {
     "id": "turn-lifecycle:slack-stop-ack",
@@ -16920,8 +16941,9 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no slices and no step cap found in src/core/turn (inference from reading advance.ts/state.ts)."
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core has no slices. Its per-step attempt limit (`attempts_exhausted`) and the tool-call and cost limits guard against a runaway Turn, so it records no slice-limit failure.",
+    "note": "Main fails a Turn that has used its last slice (src/chat/task-execution/checkpoint.ts:362-372). On core the time limit cuts off each try of the step, and the last cut-off try fails the Turn with attempts_exhausted and the time_limit reason (src/core/turn/advance.ts:runClaimedStep). Both engines post main's execution-limit note (src/chat/services/turn-limit.ts:110-119), and main's readers see agent_run_failed with no reason on both. The request counts differ, and the parity case asserts each engine's count."
   },
   {
     "id": "turn-lifecycle:soft-deadline-completion",
@@ -17615,7 +17637,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core runs each step in its own invocation with a lease of the function duration (src/turn-steps/engine-context.ts:19), so a long Turn needs no slice. AGENT_TURN_TIMEOUT_MS has no effect on core."
+    "note": "Main gives each execution slice AGENT_TURN_TIMEOUT_MS (src/chat/agent/index.ts:433-434). Core gives each advanceConversation call the same time limit, or less when the lease ends first (timeLimitMs in src/core/turn/advance.ts:advanceConversation), and the next call runs a cut-off step again. The timed-out tool result shape is still a core gap."
   },
   {
     "id": "turn-lifecycle:turn-end-outcomes",

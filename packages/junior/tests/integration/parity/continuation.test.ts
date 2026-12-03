@@ -11,8 +11,6 @@ const THREAD_TS = "1712345.000100";
 const REPLY = "Here is the deploy status.";
 const STEER = "actually check the other service";
 const TIMEOUT = { status: 408, message: "Request timed out" };
-// Core times a step by its queue lease and ignores `turnTimeoutMs`, so each
-// test that sets it is a core gap.
 
 const turnOutcomes = (events: ConversationEvent[]) =>
   events
@@ -95,79 +93,70 @@ describe.each(ENGINES)(
         ]);
       });
 
-      it(
-        "keeps a steering message that the Turn took when it continues in a new slice",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            coreGap: true,
-            engine,
-            limits: { turnTimeoutMs: 1_500 },
-          });
+      it("keeps a steering message that the Turn took when it continues in a new slice", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_500 },
+        });
 
-          const step = heldReply({
-            text: "",
-            toolCalls: [{ name: "systemTime", arguments: {} }],
-          });
-          // The step after the steering outlives the time limit.
-          fixture.model.reply(step, heldReply(REPLY), REPLY);
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        // The step after the steering outlives the time limit.
+        fixture.model.reply(step, heldReply(REPLY), REPLY);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await step.requested;
-          await fixture.mention({
-            text: STEER,
-            ts: "1712345.000200",
-            threadTs: THREAD_TS,
-          });
-          step.release();
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+        await fixture.mention({
+          text: STEER,
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        step.release();
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(3);
-          expect(
-            messageTexts(fixture.model.agentPrompts()[2]!)
-              .join("\n")
-              .split(STEER),
-          ).toHaveLength(2);
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(3);
+        expect(
+          messageTexts(fixture.model.agentPrompts()[2]!)
+            .join("\n")
+            .split(STEER),
+        ).toHaveLength(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
 
     describe("model-prompt:provider-retry-shared-deadline", () => {
-      it(
-        "stops a retried model request at the time limit that the first request started",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            coreGap: true,
-            engine,
-            limits: { turnTimeoutMs: 3_000 },
-          });
-          const failure = heldReply({ text: "", error: TIMEOUT });
-          const nextSlice = heldReply(REPLY);
-          // The retry waits out a 2 s backoff, then outlives the time limit.
-          fixture.model.reply(failure, heldReply(REPLY), nextSlice);
+      it("stops a retried model request at the time limit that the first request started", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 3_000 },
+        });
+        const failure = heldReply({ text: "", error: TIMEOUT });
+        const nextSlice = heldReply(REPLY);
+        // The retry waits out a 2 s backoff, then outlives the time limit.
+        fixture.model.reply(failure, heldReply(REPLY), nextSlice);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await failure.requested;
-          const startedAtMs = Date.now();
-          failure.release();
-          const drained = fixture.drain();
-          // Core never sends it, so the wait ends when the check below fails.
-          await Promise.race([
-            nextSlice.requested,
-            new Promise((resolve) => setTimeout(resolve, 4_000)),
-          ]);
-          const elapsedMs = Date.now() - startedAtMs;
-          nextSlice.release();
-          await drained;
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await failure.requested;
+        const startedAtMs = Date.now();
+        failure.release();
+        const drained = fixture.drain();
+        await Promise.race([
+          nextSlice.requested,
+          new Promise((resolve) => setTimeout(resolve, 10_000)),
+        ]);
+        const elapsedMs = Date.now() - startedAtMs;
+        nextSlice.release();
+        await drained;
 
-          // A retry with a time limit of its own would end 5 s after the start.
-          expect(elapsedMs).toBeLessThan(4_000);
+        // Main's retry ends at the first request's time limit. Core retries
+        // in a new invocation with its own time limit, so it ends 5 s or
+        // more after the start.
+        expect(elapsedMs >= 4_000).toBe(engine === "core");
 
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
 
     describe("turn-lifecycle:turn-continues-past-time-limit", () => {
@@ -199,57 +188,58 @@ describe.each(ENGINES)(
         },
       );
 
-      it(
-        "continues in a new slice and posts one reply",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            coreGap: true,
-            engine,
-            limits: { turnTimeoutMs: 1_000 },
-          });
-          // The first request outlives the time limit, so the slice stops it.
-          fixture.model.reply(heldReply(REPLY), REPLY);
+      it("continues in a new slice and posts one reply", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000 },
+        });
+        // The first request outlives the time limit, so the slice stops it.
+        fixture.model.reply(heldReply(REPLY), REPLY);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(2);
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
-          expect(
-            events.filter((event) => event.type === "turn_started"),
-          ).toHaveLength(1);
-          expect(turnOutcomes(events)).toEqual(["success"]);
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(
+          events.filter((event) => event.type === "turn_started"),
+        ).toHaveLength(1);
+        expect(turnOutcomes(events)).toEqual(["success"]);
+      });
     });
 
     describe("turn-lifecycle:slice-limit", () => {
-      it(
-        "fails the Turn, with no reply, when its last slice runs out of time",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            coreGap: true,
-            engine,
-            limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
-          });
-          fixture.model.reply(heldReply(REPLY));
+      it("fails the Turn, with no reply, when its last slice runs out of time", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
+        });
+        // Main fails at its slice limit. Core has no slices: the time limit
+        // cuts off each try, and the Turn fails when the step has no tries
+        // left (MAX_ATTEMPTS in src/turn-steps/consumer.ts).
+        const requests = engine === "main" ? 1 : 4;
+        fixture.model.reply(
+          ...Array.from({ length: requests }, () => heldReply(REPLY)),
+        );
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(1);
-          expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
-          expect(events.map((event) => event.type)).toContain("turn_failed");
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(requests);
+        // Both post main's execution-limit note.
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          expect.stringContaining("reached its execution limit"),
+        ]);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(
+          events.find((event) => event.type === "turn_failed")?.payload,
+        ).toEqual({
+          turnId: expect.any(String),
+          eventId: expect.any(String),
+          failureCode: "agent_run_failed",
+        });
+      });
     });
 
     describe("model-prompt:agents-md-context", () => {

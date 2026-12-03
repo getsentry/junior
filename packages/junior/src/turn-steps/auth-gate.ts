@@ -52,12 +52,77 @@ import {
 } from "./turn-context";
 
 /**
- * The wait reason of a plugin sign-in by one credential user. It names no
- * Turn, so that person's newer Turn on the same provider waits on the same
- * reason, and another person's sign-in waits on its own.
+ * The wait reason of a sign-in by one credential user. It names no Turn, so
+ * that person's newer Turn on the same provider waits on the same reason, and
+ * another person's sign-in waits on its own.
  */
-export function pluginWaitReason(provider: string, userId: string): string {
-  return `${AUTH_WAIT_REASON_PREFIX}plugin:${provider}:${userId}`;
+export function signInWaitReason(
+  kind: AuthorizationKind,
+  provider: string,
+  userId: string,
+): string {
+  return `${AUTH_WAIT_REASON_PREFIX}${kind}:${provider}:${userId}`;
+}
+
+/** Who a sign-in link goes to, when the Turn can wait for it. */
+export type SignInWaiter = {
+  userId: string;
+  actor: UserActor;
+  source: Extract<Source, { kind: "slack" | "web" }>;
+};
+
+/**
+ * Main's rule for a Turn that can wait for a sign-in: a person's Turn, with
+ * their credentials, where `waitsForSignIn` allows it. Else gives whether the
+ * Turn acts with a person's credentials, which main's reason names.
+ */
+export async function signInWaiter(
+  { requester, credentialContext }: TurnRequester,
+  waitsForSignIn: () => Promise<boolean>,
+): Promise<SignInWaiter | { personCredentials: boolean }> {
+  const { actor } = requester.payload;
+  // The link goes to the user whose credentials the Turn acts with.
+  const userId = credentialUserSubjectId(credentialContext);
+  if (
+    userId === undefined ||
+    !isUserActor(actor) ||
+    !isPersonSource(requester.source) ||
+    !(await waitsForSignIn())
+  ) {
+    return { personCredentials: userId !== undefined };
+  }
+  return { userId, actor, source: requester.source };
+}
+
+/**
+ * Posts main's thread notice and gives the result of a call that waits for
+ * the person's sign-in: it waits on `reason` until the link expires.
+ */
+export async function signInWaitResult(
+  deps: TurnContextDeps,
+  turn: ClaimedTurn,
+  args: {
+    actor: UserActor;
+    providerLabel: string;
+    request: string;
+    reused: boolean;
+    reason: string;
+    untilMs: number;
+    details: ToolResult["details"];
+  },
+): Promise<ToolResult> {
+  const { providerLabel: label } = args;
+  await postAuthPauseNotice(deps, turn, args);
+  return {
+    content: [
+      {
+        type: "text",
+        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in.`,
+      },
+    ],
+    details: args.details,
+    waits: { reason: args.reason, untilMs: args.untilMs },
+  };
 }
 
 /** The kind and provider of a sign-in wait reason, else undefined. */
@@ -82,9 +147,10 @@ export function parseAuthWaitReason(
 export function withAuthGate(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
-  { requester, credentialContext }: TurnRequester,
+  turnRequester: TurnRequester,
   tool: ToolDefinition,
 ): ToolDefinition {
+  const { requester } = turnRequester;
   return {
     ...tool,
     async execute(args, context) {
@@ -97,20 +163,13 @@ export function withAuthGate(
       if (target instanceof PluginCredentialFailureError) {
         return failed(result, target.message);
       }
-      const { actor } = requester.payload;
-      // The link goes to the user whose credentials the Turn acts with.
-      const userId = credentialUserSubjectId(credentialContext);
-      if (
-        userId === undefined ||
-        !isUserActor(actor) ||
-        !isPersonSource(requester.source) ||
-        !(await waitsForSignIn(deps, turn.conversationId))
-      ) {
+      const waiter = await signInWaiter(turnRequester, () =>
+        waitsForSignIn(deps, turn.conversationId),
+      );
+      if (!("userId" in waiter)) {
         return failed(
           result,
-          missingAuthorizationReason(target.provider, {
-            personCredentials: userId !== undefined,
-          }),
+          missingAuthorizationReason(target.provider, waiter),
         );
       }
       const unconfigured = unconfiguredOAuthFailure(
@@ -129,34 +188,19 @@ export function withAuthGate(
           new AuthorizationFlowDisabledError("plugin", target.provider).message,
         );
       }
-      const link = await sendLink(deps, turn, {
-        userId,
-        actor,
-        source: requester.source,
-        ...target,
-      });
+      const link = await sendLink(deps, turn, { ...waiter, ...target });
       if (typeof link === "string") {
         return failed(result, link);
       }
-      const label = formatProviderLabel(deps.app, target.provider);
-      await postAuthPauseNotice(deps, turn, {
-        actor,
-        providerLabel: label,
+      return await signInWaitResult(deps, turn, {
+        actor: waiter.actor,
+        providerLabel: formatProviderLabel(deps.app, target.provider),
         request: requestText([requester]),
-      });
-      return {
-        content: [
-          {
-            type: "text",
-            text: `${label} needs the person to sign in. ${link.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in.`,
-          },
-        ],
+        reused: link.reused,
+        reason: signInWaitReason("plugin", target.provider, waiter.userId),
+        untilMs: link.expiresAtMs,
         details: result.details,
-        waits: {
-          reason: pluginWaitReason(target.provider, userId),
-          untilMs: link.expiresAtMs,
-        },
-      };
+      });
     },
   };
 }
@@ -221,13 +265,7 @@ async function waitsForSignIn(
   }).waitsForSignIn;
 }
 
-type LinkTarget = {
-  userId: string;
-  actor: UserActor;
-  source: Extract<Source, { kind: "slack" | "web" }>;
-  provider: string;
-  scope?: string;
-};
+type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
 /**
  * Sends the person a private sign-in link, or keeps the one that this Turn
