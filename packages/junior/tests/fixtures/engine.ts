@@ -5,11 +5,11 @@
 // core runs them from the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
 import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
-import { Hono } from "hono";
 import {
   createJuniorApi,
   type ConversationWorkQueue,
@@ -18,7 +18,6 @@ import {
 import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { RuntimeLimits } from "@/chat/config";
 import {
   createTimerWatch,
@@ -26,6 +25,7 @@ import {
   type CreateWatchInput,
 } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
+import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
@@ -54,6 +54,9 @@ import {
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
 
 export type Engine = "main" | "core";
+
+const ADMIN_EMAIL = "admin@example.com";
+const FIXTURE_VIEWER_HEADER = "x-fixture-viewer";
 
 /** The engines that each parity test runs on. */
 export const ENGINES: Engine[] = ["main", "core"];
@@ -458,48 +461,67 @@ export async function createEngineFixture({
     }
   };
 
-  // The dashboard package mounts this API in a deployed app, and junior's
-  // tests can't import it. Its sign-in is the one part the fixture skips.
-  let webApi: Hono<{ Variables: JuniorApiVariables }> | undefined;
-  const webRequest = async (path: string, init: RequestInit) => {
-    if (!webApi) {
-      const viewer = await resolveViewerUser(
-        deployed.context,
-        WEB_VIEWER_EMAIL,
-      );
-      if (!viewer) throw new Error("Expected a web viewer");
-      webApi = new Hono<{ Variables: JuniorApiVariables }>();
-      webApi.use("*", async (context, next) => {
-        context.set("viewer", viewer);
-        await next();
-      });
-      webApi.route(
-        "/",
-        createJuniorApi({
-          app: deployed.context,
-          conversationWorkQueue: appWorkQueue,
-          waitUntil: (task) =>
-            track(typeof task === "function" ? task() : task),
-        }),
-      );
-    }
-    const response = await webApi.request(
-      new URL(path, "http://fixture.localhost"),
-      init,
+  // The dashboard package mounts this API and signs people in, and junior's
+  // tests can't import it. Its sign-in is the one part the fixture skips: each
+  // request names its viewer's email in a header that only this mount reads.
+  const dashboardApi = new Hono<{ Variables: JuniorApiVariables }>();
+  dashboardApi.use("*", async (context, next) => {
+    const email = context.req.header(FIXTURE_VIEWER_HEADER) ?? "";
+    const viewer = await resolveViewerUser(deployed.context, email);
+    if (!viewer) throw new Error(`Expected a viewer for ${email}`);
+    context.set("viewer", viewer);
+    await next();
+  });
+  dashboardApi.route(
+    "/",
+    createJuniorApi({
+      app: deployed.context,
+      conversationWorkQueue: appWorkQueue,
+      waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    }),
+  );
+  const dashboardRequest = async (
+    viewerEmail: string,
+    url: string | URL,
+    init?: RequestInit,
+  ) => {
+    const headers = new Headers(init?.headers);
+    headers.set(FIXTURE_VIEWER_HEADER, viewerEmail);
+    const response = await dashboardApi.request(
+      new URL(url, "http://fixture.localhost"),
+      { ...init, headers },
     );
     if (!response.ok) {
       throw new Error(
-        `${path} returned ${response.status}: ${await response.text()}`,
+        `${url} returned ${response.status}: ${await response.text()}`,
       );
     }
     return response;
   };
+  const webRequest = async (path: string, init: RequestInit) =>
+    await dashboardRequest(WEB_VIEWER_EMAIL, path, init);
   const postJson = async (path: string, body: unknown) =>
     await webRequest(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+  let adminSignedIn = false;
+  const adminRequest = async (url: string | URL, init?: RequestInit) => {
+    if (!adminSignedIn) {
+      await resolveViewerUser(deployed.context, ADMIN_EMAIL);
+      await setUserAdminFromSql(
+        deployed.context,
+        deployed.context.sql.db(),
+        ADMIN_EMAIL,
+        true,
+      );
+      adminSignedIn = true;
+    }
+    return await dashboardRequest(ADMIN_EMAIL, url, init);
+  };
+  const serviceAccountPath = (provider: string) =>
+    `/api/service-accounts/${encodeURIComponent(provider)}`;
 
   return {
     model,
@@ -529,6 +551,34 @@ export async function createEngineFixture({
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
+    /**
+     * An Admin connects `provider`'s service account in the dashboard: the
+     * provider approves the sign-in with `code`, and its callback returns.
+     */
+    connectServiceAccount: async (provider: string, code: string) => {
+      const started = await adminRequest(serviceAccountPath(provider), {
+        body: "{}",
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      const { authorizationUrl } = (await started.json()) as {
+        authorizationUrl: string;
+      };
+      const authorization = new URL(authorizationUrl);
+      const callback = new URL(
+        authorization.searchParams.get("redirect_uri") ?? "",
+      );
+      callback.searchParams.set("code", code);
+      callback.searchParams.set(
+        "state",
+        authorization.searchParams.get("state") ?? "",
+      );
+      await adminRequest(callback);
+    },
+    /** An Admin disconnects `provider`'s service account in the dashboard. */
+    disconnectServiceAccount: async (provider: string) => {
+      await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
+    },
     /** The queue refuses the next wake that the app sends. */
     failNextWake: () => {
       if (!turnQueue) {
