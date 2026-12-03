@@ -288,7 +288,8 @@ export async function startTurnEngine(
   };
 }
 
-async function appDatabaseFixture(
+/** The app's own database, migrated, for host code that reads its stores. */
+export async function appDatabaseFixture(
   app: AppContext,
 ): Promise<LocalJuniorSqlFixture> {
   const fixture = createConfiguredJuniorSqlFixture(app);

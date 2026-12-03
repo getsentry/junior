@@ -1,10 +1,10 @@
 id: no-system-prompt-content-tests
 valid:
   - 'import { buildPluginSystemPromptContributions } from "@/chat/prompt";'
-  - 'import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";'
+  - 'import { buildDeploymentSystemPromptSections } from "@/chat/system-prompt";'
   - "expect(result.systemPrompt).toBe(other.systemPrompt);"
   - "expect(result.systemPrompt).toEqual(other.systemPrompt);"
-  - 'expect(sections.join("\\n\\n")).toBe(await buildDeploymentSystemPrompt("local", "conversation"));'
+  - 'expect(sections.join("\\n\\n")).toBe(await buildDeploymentSystemPromptSections("local", "conversation"));'
 invalid:
   - 'import { buildCoreSystemPromptSections } from "@/chat/prompt";'
   - 'import { buildCoreSystemPromptSections, type SystemPromptSection } from "@/chat/prompt";'

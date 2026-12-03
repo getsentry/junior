@@ -11,6 +11,7 @@ import { connectedState } from "@/chat/cache-warming/request";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
 import { commitMessages } from "@/chat/conversations/projection";
 import { createAgent } from "../fixtures/agent";
+import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
 import { mockTitleModel } from "../fixtures/title-model";
@@ -240,6 +241,80 @@ describe("model message history", () => {
     ]);
     expect(undone["available-skills"]).not.toContain("release-notes");
     expect(undone["workspaces"]).toBeNull();
+  });
+
+  it("keeps the system prompt of the first request across a deployment", async () => {
+    mockTitleModel("Conversation title");
+    const before = await createAgent(testApp(), { responses: ["First."] });
+    await before.run("first");
+    const kept = before.snapshot();
+    const conversationId = before.conversationId();
+
+    // The next deployment changes one system prompt section.
+    const built = await buildSystemPrompts(
+      testApp().plugins,
+      testApp().config.bot.userName,
+      testApp().paths.home,
+    );
+    const changed = built.systemPrompts.local.conversation[0]!;
+    const changedText = `${changed.text}\n\nA rule from the new deployment.`;
+    for (const modes of Object.values(built.systemPrompts)) {
+      for (const sections of Object.values(modes)) {
+        sections[0] = { ...sections[0]!, text: changedText };
+      }
+    }
+    const deployed = { ...testApp(), builtSystemPrompts: built };
+    const summary = "<summary>## Goal\n- Answer the person.</summary>";
+    const after = await createAgent(deployed, {
+      conversationId,
+      responses: [
+        "Second.",
+        "Third.",
+        // This puts the history over the compaction threshold.
+        {
+          type: "toolCall",
+          name: "systemTime",
+          arguments: { timezone: "x".repeat(1_600_000) },
+        },
+        summary,
+        "Fourth.",
+      ],
+    });
+    const systemMessages = async () =>
+      (await after.agentHistory()).filter(
+        (message) => message.role === "system",
+      );
+
+    await after.run("second");
+    const second = after.snapshot();
+    await after.run("third");
+    const third = after.snapshot();
+
+    // The leading prompt stays byte-identical, and one system message
+    // after the history sends only what changed.
+    for (const request of [second, third]) {
+      expect(request.systemPrompt).toBe(kept.systemPrompt);
+      expect(JSON.stringify(request.tools)).toBe(JSON.stringify(kept.tools));
+    }
+    const [, update, ...rest] = await systemMessages();
+    expect(rest).toEqual([]);
+    expect(update!.sections).toMatchObject({ [changed.name]: changedText });
+    expect(second.messages.filter(({ role }) => role === "system")).toEqual([
+      update,
+    ]);
+    expect(
+      JSON.stringify(third.messages.slice(0, second.messages.length)),
+    ).toBe(JSON.stringify(second.messages));
+
+    // Compaction folds the update into the system prompt, and the new
+    // History version keeps this deployment's prompt.
+    await after.run("fourth");
+    const compacted = after.snapshot();
+    expect(
+      (await after.historyEvents()).map(({ data }) => data.type),
+    ).toContain("compaction");
+    expect(compacted.systemPrompt).not.toBe(kept.systemPrompt);
+    expect(compacted.messages.map(({ role }) => role)).not.toContain("system");
   });
 
   it("sends To-do changes that a person made once, and none for the agent's own", async () => {

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
 import { buildPluginSystemPromptContributions } from "@/chat/prompt";
 import {
-  buildDeploymentSystemPrompt,
+  buildDeploymentSystemPromptSections,
   readDeploymentPersonality,
 } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -140,13 +140,8 @@ describe("juniorNitro system prompts", () => {
         const sections = systemPrompts[platform][mode];
         // The runtime here has no app plugins, so it builds only the core
         // blocks.
-        expect(
-          sections
-            .slice(0, -1)
-            .map((section) => section.text)
-            .join("\n\n"),
-        ).toBe(
-          await buildDeploymentSystemPrompt(
+        expect(sections.slice(0, -1)).toEqual(
+          await buildDeploymentSystemPromptSections(
             testApp(),
             platform,
             mode,
@@ -175,8 +170,8 @@ describe("juniorNitro system prompts", () => {
     for (const platform of ["slack", "local"] as const) {
       const sections = table[platform].conversation;
       // The runtime builds the same prompt when its bot name is `jr`.
-      expect(sections.map((section) => section.text).join("\n\n")).toBe(
-        await buildDeploymentSystemPrompt(
+      expect(sections).toEqual(
+        await buildDeploymentSystemPromptSections(
           configured,
           platform,
           "conversation",
@@ -236,8 +231,8 @@ describe("juniorNitro system prompts", () => {
     expect(sections.map((section) => section.name)).toContain("world");
     expect(built.personality).toBe(readDeploymentPersonality(app));
     // With no SOUL.md, the runtime also uses the default personality.
-    expect(sections.map((section) => section.text).join("\n\n")).toBe(
-      await buildDeploymentSystemPrompt(
+    expect(sections).toEqual(
+      await buildDeploymentSystemPromptSections(
         app,
         "local",
         "conversation",

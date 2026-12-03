@@ -18,6 +18,7 @@ import {
   writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
+import type { RequestPrefix } from "@/core/prompt/system-messages";
 
 const model = {
   id: "anthropic/claude-test",
@@ -97,6 +98,10 @@ function replies(messages: AssistantMessage[]): {
   return { calls, streamFn };
 }
 
+const PREFIX: RequestPrefix = {
+  sections: { identity: "You are a helper." },
+};
+
 /** An agent wired like Junior's: its stream gets Junior's own request. */
 function createAgent(streamFn: AgentRequestStreamFn): Agent {
   const systemPrompt = "You are a helper.";
@@ -112,7 +117,7 @@ function createAgent(streamFn: AgentRequestStreamFn): Agent {
   return new Agent({
     getApiKey: () => "gateway-key",
     sessionId: "conversation-1",
-    streamFn: withAgentRequest(streamFn, { systemPrompt, tools }),
+    streamFn: withAgentRequest(streamFn, () => ({ prefix: PREFIX, tools })),
     thinkingBudgets: { low: 1_024 },
     initialState: { model, systemPrompt, thinkingLevel: "low", tools },
   });
@@ -138,6 +143,7 @@ describe("context summary", () => {
 
     const request = await buildAgentModelRequest(
       agent,
+      PREFIX,
       readAgentHistory(agent.state.messages).slice(0, -1),
     );
 
@@ -169,9 +175,11 @@ describe("context summary", () => {
         0.25,
       ),
     ]);
-    const request = await buildAgentModelRequest(createAgent(streamFn), [
-      { role: "user", content: "Fix the failing check.", timestamp: 0 },
-    ]);
+    const request = await buildAgentModelRequest(
+      createAgent(streamFn),
+      PREFIX,
+      [{ role: "user", content: "Fix the failing check.", timestamp: 0 }],
+    );
 
     const summary = await requestContextSummary(request, streamFn);
 
@@ -204,9 +212,11 @@ describe("context summary", () => {
       ),
       assistant([{ type: "text", text: "<summary>## Goal" }], "length", 0.5),
     ]);
-    const request = await buildAgentModelRequest(createAgent(streamFn), [
-      { role: "user", content: "Fix the failing check.", timestamp: 0 },
-    ]);
+    const request = await buildAgentModelRequest(
+      createAgent(streamFn),
+      PREFIX,
+      [{ role: "user", content: "Fix the failing check.", timestamp: 0 }],
+    );
 
     await expect(
       requestContextSummary(request, streamFn),

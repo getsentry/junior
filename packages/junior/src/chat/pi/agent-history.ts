@@ -3,17 +3,16 @@
  *
  * Pi keeps the system prompt and tool declarations in `role: "system"`
  * messages in `agent.state.messages`. The Agent puts the leading one there
- * from `initialState`. Junior builds its system prompt and tools again for
- * each slice, so the leading system message is never saved. A later system
- * message is history: Junior saves it in order and sends it again unchanged,
- * because a changed or removed system message breaks the provider cache.
+ * from `initialState`. Junior sends the kept request prefix instead, so the
+ * leading system message is never saved. A later system message is history:
+ * Junior saves it and sends it again unchanged, because a changed or removed
+ * one breaks the provider cache.
  *
  * - Read with `readAgentHistory`. It drops the leading system message.
- * - Write with `writeAgentHistory`. It keeps the leading system message of
- *   the current list, so Pi still sends the prompt and tools.
+ * - Write with `writeAgentHistory`.
  * - Fold with `foldSystemMessages` when a history replacement drops them.
- * - Change named sections with `systemSectionsUpdate`.
- * - Fold the leading ones into the request with `foldLeadingSystemMessages`.
+ * - Change sections with `requestPrefixUpdate`.
+ * - Build the request with `agentRequestContext`.
  */
 import type { AgentTool, StreamFn } from "@earendil-works/pi-agent-core";
 import {
@@ -26,7 +25,11 @@ import {
   type SystemMessage,
 } from "@earendil-works/pi-ai/compat";
 import type { PiMessage } from "@/chat/pi/messages";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import {
+  foldLeadingSystemMessages,
+  prefixSystemMessage,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
 
 /**
  * A stream function that takes Junior's request: its system prompt, tools,
@@ -70,8 +73,8 @@ export function writeAgentHistory(
  * Fold the system messages of Junior history into one system message with
  * their current content and sections, or none when they hold neither. A
  * history replacement that drops them keeps it, so the model keeps the
- * latest sections. Junior's leading system message declares the tools and no
- * sections, so tool changes are not kept and a removed section is left out.
+ * latest sections. Junior history holds no tool changes: each request sends
+ * the current tools.
  */
 export function foldSystemMessages(
   history: readonly PiMessage[],
@@ -83,19 +86,30 @@ export function foldSystemMessages(
 }
 
 /**
- * Return a system message that sets each section of `sections` that differs
- * from the current state of Junior history, or none when all match. A null
- * section removes it; a section that history does not have needs no removal.
+ * Return a system message that changes `prefix` with the system messages of
+ * Junior history into `current`, or none when they match. It sets each
+ * section that differs and removes each section that `current` does not
+ * have. A null section in `current` means it has none.
  */
-export function systemSectionsUpdate(
+export function requestPrefixUpdate(
+  prefix: RequestPrefix,
   history: readonly PiMessage[],
-  sections: Record<string, string | null>,
+  current: Record<string, string | null>,
   timestamp: number,
 ): SystemMessage | undefined {
-  const current = getCurrentSystemMessage(history)?.sections ?? {};
-  const changed = Object.entries(sections).filter(
-    ([name, value]) => (current[name] ?? null) !== value,
-  );
+  const state = getCurrentSystemMessage([
+    prefixSystemMessage(prefix),
+    ...history,
+  ])!;
+  const sections = state.sections ?? {};
+  const changed = [
+    ...Object.entries(current).filter(
+      ([name, value]) => (sections[name] ?? null) !== value,
+    ),
+    ...Object.keys(sections)
+      .filter((name) => !(name in current))
+      .map((name) => [name, null] as const),
+  ];
   return changed.length > 0
     ? {
         role: "system",
@@ -106,25 +120,52 @@ export function systemSectionsUpdate(
     : undefined;
 }
 
+/** Return whether a model takes system messages after the first message. */
+export function takesLaterSystemMessages(
+  model: Pick<Model<Api>, "compat">,
+): boolean {
+  const { compat } = model;
+  return (
+    compat !== undefined &&
+    "supportsMidConvoSystemMessages" in compat &&
+    compat.supportsMidConvoSystemMessages === true
+  );
+}
+
 /**
- * Give the stream path Junior's own system prompt and tools, with Junior
- * history as the messages. The traced stream and cache warming then read the
- * same request on every Pi version, with saved system messages in place.
+ * Return the request context for a request prefix, Junior history and the
+ * current tools. A model that takes no later system messages gets all of
+ * them folded into the prefix: Pi would add their sections to the prompt
+ * text again, not replace them by name.
+ */
+export function agentRequestContext(
+  model: Pick<Model<Api>, "compat">,
+  request: { prefix: RequestPrefix; tools: Context["tools"] },
+  history: readonly PiMessage[],
+): Context {
+  return {
+    ...foldLeadingSystemMessages(request.prefix, history, {
+      all: !takesLaterSystemMessages(model),
+    }),
+    tools: request.tools,
+  };
+}
+
+/**
+ * Give the stream path the request prefix that the Conversation keeps and
+ * the current tools, with Junior history as the messages. The traced stream
+ * and cache warming then read the same request on every Pi version, with
+ * saved system messages in place. `request` is read on each request,
+ * because a history replacement changes the prefix.
  */
 export function withAgentRequest(
   base: AgentRequestStreamFn,
-  request: { systemPrompt: string; tools: AgentTool[] },
+  request: () => { prefix: RequestPrefix; tools: AgentTool[] },
 ): StreamFn {
   return (model, context, options) =>
     base(
       model,
-      {
-        ...foldLeadingSystemMessages(
-          request.systemPrompt,
-          readAgentHistory(context.messages),
-        ),
-        tools: request.tools,
-      },
+      agentRequestContext(model, request(), readAgentHistory(context.messages)),
       options,
     );
 }

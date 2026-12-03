@@ -30,6 +30,7 @@ import {
 } from "@/core/model/failure";
 import { assemblePrompt, type PromptMessage } from "@/core/prompt/assemble";
 import type { PromptLayout } from "@/core/prompt/layout";
+import type { RequestPrefix } from "@/core/prompt/system-messages";
 import type { StepTools } from "@/core/tool";
 import {
   TIME_LIMIT_FAILURE_REASON,
@@ -97,8 +98,8 @@ export type CompactionRequest = {
   history: AgentHistoryEntry[];
   /** The request's system prompt, with the history's system message in it. */
   systemPrompt: string;
-  /** The layout's system prompt, before that fold. */
-  baseSystemPrompt: string;
+  /** The request's prefix, before that fold. */
+  prefix: RequestPrefix;
   /** The step's new messages. A compacted step stores none of them. */
   newMessages: PromptMessage[];
   /** The tool declarations that the request sends. */
@@ -108,7 +109,7 @@ export type CompactionRequest = {
 
 /** A step's model request, as `assemblePrompt` builds it. */
 type HostStepRequest = StepRequest<PromptMessage> & {
-  baseSystemPrompt: string;
+  prefix: RequestPrefix;
 };
 
 /** What the host gives `advanceConversation` to run its steps. */
@@ -469,7 +470,7 @@ async function runClaimedStep(
                   historyVersion: history.historyVersion,
                   history: history.entries,
                   systemPrompt: request.systemPrompt,
-                  baseSystemPrompt: request.baseSystemPrompt,
+                  prefix: request.prefix,
                   newMessages: request.newMessages,
                   tools: stepTools.definitions.map(toToolDeclaration),
                   model: request.model,

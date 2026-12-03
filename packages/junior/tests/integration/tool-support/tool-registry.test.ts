@@ -20,7 +20,7 @@ import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { readSlackActionToken } from "@/chat/slack/action-token";
-import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
+import { buildDeploymentSystemPromptSections } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { createTools } from "@/chat/tool-support/create-tools";
@@ -182,12 +182,16 @@ async function sentTurn(
     }),
     sender: behavior.sender!,
     spawnAgent,
-    systemPrompt: await buildDeploymentSystemPrompt(
-      app,
-      promptPlatform(run, behavior.promptMode),
-      behavior.promptMode,
-      app.config.bot.userName,
-    ),
+    systemPrompt: (
+      await buildDeploymentSystemPromptSections(
+        app,
+        promptPlatform(run, behavior.promptMode),
+        behavior.promptMode,
+        app.config.bot.userName,
+      )
+    )
+      .map(({ text }) => text)
+      .join("\n\n"),
     tools,
   };
 }

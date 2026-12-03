@@ -263,7 +263,8 @@ describe("context compaction projection reset", () => {
       await import("@/chat/services/context-compaction");
     const { buildCapabilitySections, buildTurnContextPrompt } =
       await import("@/chat/prompt");
-    const { systemSectionsUpdate } = await import("@/chat/pi/agent-history");
+    const { requestPrefixUpdate } = await import("@/chat/pi/agent-history");
+    const prefix = { sections: {}, tools: [] };
     const conversationId = "conversation-active-split-context";
     const skill = (name: string) => ({
       name,
@@ -289,8 +290,14 @@ describe("context compaction projection reset", () => {
       "\n\n</runtime-turn-context>",
       "\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
     );
-    const firstSections = systemSectionsUpdate([], sections(["skill-a"]), 1)!;
-    const laterSections = systemSectionsUpdate(
+    const firstSections = requestPrefixUpdate(
+      prefix,
+      [],
+      sections(["skill-a"]),
+      1,
+    )!;
+    const laterSections = requestPrefixUpdate(
+      prefix,
       [firstSections],
       sections(["skill-a", "skill-b"]),
       2,

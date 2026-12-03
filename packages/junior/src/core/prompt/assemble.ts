@@ -19,7 +19,10 @@ import {
   type PromptLayout,
   type Skip,
 } from "@/core/prompt/layout";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import {
+  foldLeadingSystemMessages,
+  type RequestPrefix,
+} from "@/core/prompt/system-messages";
 
 /**
  * One new message of a prompt, and where it came from: a message fragment,
@@ -41,7 +44,7 @@ export type PromptMessage =
  * that names it. When `signal` aborts, each load's signal aborts too, and
  * this throws the abort reason. `newMessages` are the new messages in layout
  * order, which go after `ctx.history` in `messages`. System messages before
- * the first reply fold into `systemPrompt`. Core sets message timestamps: an
+ * the first reply fold into `prefix`. Core sets message timestamps: an
  * input's send time, or the step's time for a fragment message.
  */
 export async function assemblePrompt(
@@ -49,8 +52,8 @@ export async function assemblePrompt(
   ctx: PromptBuildContext,
   { signal }: { signal: AbortSignal },
 ): Promise<{
-  /** The layout's system prompt, before the fold. */
-  baseSystemPrompt: string;
+  /** The request's prefix, before the fold. */
+  prefix: RequestPrefix;
   systemPrompt: string;
   messages: Message[];
   newMessages: PromptMessage[];
@@ -58,7 +61,7 @@ export async function assemblePrompt(
 }> {
   signal.throwIfAborted();
   const disabled = new Set<object>();
-  const needed = new Set<Loader<unknown>>();
+  const needed = new Set<Loader<unknown>>(layout.prefix ? [layout.prefix] : []);
   for (const item of layout.messages) {
     const { enabled } = item;
     if (enabled && !inFragment(item.name, () => enabled(ctx))) {
@@ -134,15 +137,20 @@ export async function assemblePrompt(
       });
     }
   }
-  const baseSystemPrompt = layout.systemPrompt
-    .map(({ text }) => text)
-    .join("\n\n");
+  const prefix: RequestPrefix = layout.prefix
+    ? layout.prefix.valueIn(values)
+    : {
+        sections: Object.fromEntries(
+          layout.systemPrompt.map(({ name, text }) => [name, text]),
+        ),
+      };
   return {
-    baseSystemPrompt,
-    ...foldLeadingSystemMessages(baseSystemPrompt, [
-      ...ctx.history,
-      ...newMessages.map(({ message }) => message),
-    ]),
+    prefix,
+    ...foldLeadingSystemMessages(
+      prefix,
+      [...ctx.history, ...newMessages.map(({ message }) => message)],
+      { all: layout.foldEverySystemMessage === true },
+    ),
     newMessages,
     diagnostics: {
       systemPrompt: layout.systemPrompt.map(({ name, text }) => ({
