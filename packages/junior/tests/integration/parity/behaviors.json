@@ -3074,8 +3074,8 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core marks the outbox row failed but ends the Turn `turn_completed` outcome `success` (compatEndEvent: replied = replies.length > 0) and posts no notice; turn-delivery.test.ts:430 asserts that."
+    "coreFlag": "known-core-gap",
+    "note": "Proved by the parity test: on core a non-retryable Slack rejection marks the outbox row failed and settles the Turn (src/delivery/deliver.ts:432-446), so the Turn ends turn_completed with no failure notice. Main ends it turn_failed and posts the failure reply."
   },
   {
     "id": "delivery:failure-notice-final-attempt-only",
@@ -3152,7 +3152,7 @@
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [],
-    "note": "No test found."
+    "note": "The parity test checks on both engines that a reply rejected with restricted_action_read_only_channel stores no reply and posts no failure reply. The warning log is not checked."
   },
   {
     "id": "delivery:github-comment-reply-shown-once",
@@ -5254,8 +5254,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... Slack actor profile fields'."
+    "note": "The parity test checks on both engines that a mention's prompt actor block has the author's full name, user name, and user id. The email and Identity fields reach no prompt on either engine, so they stay unproven."
   },
   {
     "id": "intake:slack-allowed-bot-mention",
@@ -5828,8 +5827,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: attachments'. Core's payload has only {text, actor} (turn-steps/input-payload.ts)."
+    "note": "The parity test checks on both engines that a mention's text is the current instruction and its file reaches the model as an attachment with main's loadAttachment note. The raw Slack message and rich block fields for later Turns stay unproven."
   },
   {
     "id": "intake:slack-malformed-payload-400",
@@ -6312,7 +6310,7 @@
         "path": "main-only"
       }
     ],
-    "note": "The Conversation id is chosen before the switch, and core uses message.conversationId. The cases read the result from main's mailbox. A parity case reads the core input's conversation id instead."
+    "note": "The parity test checks on both engines that a first mention claims its thread and a later mention in that thread joins the same Conversation as a second Turn. The dispatch and moved-dashboard-Conversation owners stay main-only."
   },
   {
     "id": "intake:slack-unsubscribed-chatter",
