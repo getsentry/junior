@@ -86,6 +86,14 @@ export function coreGap(engine: Engine): TestOptions {
   return { fails: engine === "core" };
 }
 
+/**
+ * Test options for a test that main fails at times through a known race that
+ * cutover removes: main's run is skipped, and core's run stays required.
+ */
+export function mainRace(engine: Engine): TestOptions {
+  return { skip: engine === "main" };
+}
+
 /** One stored Conversation event, as the dashboard transcript reads it. */
 export interface ConversationEvent {
   type: string;

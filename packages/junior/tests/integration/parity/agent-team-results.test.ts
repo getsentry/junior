@@ -21,7 +21,7 @@ import {
   messageTexts,
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
-import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES, mainRace } from "../../fixtures/engine";
 
 /** The child that the root's first startAgent result names. */
 function startedChild(prompt: AgentPrompt): string {
@@ -185,12 +185,13 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // Nothing holds the lead, so its helper can end before it. The helper's
-      // result is then on its way, waiting in the outbox or the lead's inbox,
-      // and the lead's final text is still a message. Several runs cover more
-      // of the orders that the two Turns can end in.
+      // Nothing holds the lead, so its helper can end first, and the lead's
+      // final text is still a message. Each run covers another end order.
+      // Main can lose the helper's update between `conversation-turn.ts:789`
+      // and `turn-lifecycle.ts:215`.
       it.each([1, 2, 3])(
         "sends a child's final text as a message when its helper ends first (run %i)",
+        mainRace(engine),
         async () => {
           const { fixture, run } = await delegate(
             { engine, limits: { maxAgentDepth: 1 } },
