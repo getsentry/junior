@@ -471,7 +471,6 @@
     "packages/junior-dashboard/src/client/conversations/ConversationTranscript.tsx": 1,
     "packages/junior-dashboard/src/client/conversations/EventDetails.tsx": 2,
     "packages/junior-dashboard/src/client/conversations/EventUsage.tsx": 1,
-    "packages/junior-dashboard/src/client/conversations/ForkConversationButton.tsx": 1,
     "packages/junior-dashboard/src/client/conversations/GitHubMark.tsx": 1,
     "packages/junior-dashboard/src/client/conversations/LeaveConversationDialog.tsx": 1,
     "packages/junior-dashboard/src/client/conversations/PendingMailboxStack.tsx": 4,
