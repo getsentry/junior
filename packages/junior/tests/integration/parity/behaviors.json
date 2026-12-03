@@ -3311,6 +3311,33 @@
     "note": "Reader is engine-neutral given rows; compatEndEvent drops a failureEventId that is not a 32-hex Sentry id (SENTRY_EVENT_ID), so such a link disappears on core."
   },
   {
+    "id": "delivery:reader-person-message-meta",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "A person's visible Message records its author, Source and explicit mention, and for Slack its ts, files and image state, so the dashboard shows who wrote it and from where. A web Turn saves its first input unreplied.",
+    "sources": [
+      "packages/junior/src/chat/runtime/conversation-message.ts:toConversationMessage",
+      "packages/junior/src/chat/task-execution/mailbox-input.ts:webConversationMessage"
+    ],
+    "entryPoints": ["Slack message", "dashboard message"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/src/fixture/history.eval.ts",
+        "line": 187,
+        "name": "matches the rows of a real web turn",
+        "path": "switchable"
+      },
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/src/fixture/history.eval.ts",
+        "line": 197,
+        "name": "matches the rows of a real Slack turn",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
     "id": "delivery:reader-fork-delivered-reply",
     "domain": "delivery",
     "area": "turn-readers",

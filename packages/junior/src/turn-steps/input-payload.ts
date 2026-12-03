@@ -110,6 +110,9 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
+    // Compat: main's visible message meta for a person's input, which main's
+    // builders give at intake. Only `compat__inputs-read.ts` reads it.
+    compat__messageMeta: z.record(z.string(), z.unknown()).optional(),
     // A child agent's reply or message to this Conversation, and the child
     // that sent it. It is context, not an instruction of its Actor.
     agentUpdate: z
