@@ -541,11 +541,20 @@ describe("Turn delivery", () => {
         attempts: 1,
         error: "channel_not_found",
       }),
+      expect.objectContaining({ state: "sent" }),
     ]);
-    expect(harness.sends()).toHaveLength(1);
-    // Compat: the Turn still ends, with no reply message.
+    // As main: the failure notice, and the Turn fails with no reply message.
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({ text: "Three." }),
+      expect.objectContaining({
+        text: expect.stringContaining("I ran into an internal error"),
+      }),
+    ]);
     await expect(compatReplyEvents(harness)).resolves.toEqual([
-      expect.objectContaining({ type: "turn_completed", outcome: "success" }),
+      expect.objectContaining({
+        type: "turn_failed",
+        failureCode: "delivery_failed",
+      }),
     ]);
   });
 
@@ -701,10 +710,16 @@ describe("Turn delivery", () => {
         sentAt: null,
       }),
       expect.objectContaining({ state: "sent", attempts: 0 }),
+      expect.objectContaining({ state: "sent", attempts: 0 }),
     ]);
+    // The failure notice of "Three." is the stream's last row.
     expect(harness.sends()).toEqual([
       { text: "Three.", destination },
       { text: "None.", destination },
+      {
+        text: expect.stringContaining("I ran into an internal error"),
+        destination,
+      },
     ]);
   });
 });
