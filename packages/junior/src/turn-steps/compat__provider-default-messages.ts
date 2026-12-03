@@ -39,6 +39,7 @@ export async function compat__saveProviderDefaultAnswer(
   args: {
     conversationId: string;
     request: Message;
+    explicitMention: boolean;
     requestText: string;
     answerText: string;
   },
@@ -46,7 +47,7 @@ export async function compat__saveProviderDefaultAnswer(
   const conversation = coerceThreadConversationState(undefined);
   const request = toConversationMessage({
     entry: args.request,
-    explicitMention: Boolean(args.request.isMention),
+    explicitMention: args.explicitMention,
     text: args.requestText,
   });
   upsertConversationMessage(conversation, {

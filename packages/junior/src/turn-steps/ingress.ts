@@ -70,6 +70,7 @@ import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import {
+  compat__isExplicitSlackMention,
   compat__slackMessageMeta,
   compat__webMessageMeta,
 } from "./compat__input-message";
@@ -202,12 +203,12 @@ async function slackFacts(
     ...(slackMessage.attachments.length
       ? { slackFiles: slackMessage.attachments.map(slackFile) }
       : undefined),
-    // Main's mention route passes an explicit mention; its other route
-    // passes Slack's `isMention`.
     compat__messageMeta: compat__slackMessageMeta(slackMessage, {
       actor,
-      explicitMention:
-        saved.route === "mention" || Boolean(slackMessage.isMention),
+      explicitMention: compat__isExplicitSlackMention(
+        saved.route,
+        slackMessage,
+      ),
       reviewItemChange: message.input.reviewItemChange,
       text,
     }),
@@ -677,9 +678,10 @@ export async function appendCoreInboundMessage(
     if (!deps.state) throw new Error("Slack input needs the state adapter");
     await deps.state.subscribe(facts.slackThreadId);
   }
+  // A redelivery titles too, in case the first delivery failed before it.
   return {
     status: duplicate ? "duplicate" : "appended",
-    answered: answer === "answered",
+    answered: answer !== "none",
   };
 }
 

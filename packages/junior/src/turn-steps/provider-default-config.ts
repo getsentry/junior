@@ -23,6 +23,7 @@ import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
+import { compat__isExplicitSlackMention } from "./compat__input-message";
 import {
   compat__isMessageHandled,
   compat__saveProviderDefaultAnswer,
@@ -81,6 +82,7 @@ export async function answerProviderDefaultConfig(
   await compat__saveProviderDefaultAnswer(app, {
     conversationId,
     request,
+    explicitMention: compat__isExplicitSlackMention(saved.route, request),
     requestText: facts.text,
     answerText: answer.text,
   });

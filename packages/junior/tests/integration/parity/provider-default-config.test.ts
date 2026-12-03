@@ -2,7 +2,7 @@
 // sets it and answers with a fixed reply before any agent Turn, titles the
 // thread, and a later Turn in the thread sees both Messages. A redelivered
 // request changes nothing.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
@@ -71,6 +71,44 @@ describe.each(ENGINES)(
         expect(messageTexts(prompt!).join("\n")).toContain(
           "github.repo: getsentry/sentry",
         );
+      });
+      it("saves a request in a DM as addressed to Junior", async () => {
+        const fixture = await createEngineFixture({ engine });
+
+        await fixture.directMessage({ text: REQUEST, ts: THREAD_TS });
+        await fixture.drain();
+
+        const events = await fixture.events(
+          fixture.conversationId(THREAD_TS, "dm"),
+        );
+        // A DM always addresses Junior, so its Message can clear needs_input.
+        expect(
+          events
+            .filter(
+              ({ type, payload }) =>
+                type === "message" && payload["role"] === "user",
+            )
+            .map(({ payload }) => payload["meta"]),
+        ).toEqual([expect.objectContaining({ explicitMention: true })]);
+      });
+
+      it("titles the thread when Slack sends the request again after a failure", async () => {
+        const fixture = await createEngineFixture({ engine });
+        vi.spyOn(fixture.state, "subscribe").mockRejectedValueOnce(
+          new Error("state unavailable"),
+        );
+
+        // Joining the thread fails after the answer. Core's webhook fails so
+        // Slack sends the request again; main's logs the failure.
+        await fixture.mention({ text: REQUEST, ts: THREAD_TS }).catch(() => {});
+        await fixture.drain();
+        await fixture.mention({ text: REQUEST, ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
+        await expect(
+          fixture.conversationMetadata(fixture.conversationId(THREAD_TS)),
+        ).resolves.toMatchObject({ title: expect.any(String) });
       });
     });
   },
