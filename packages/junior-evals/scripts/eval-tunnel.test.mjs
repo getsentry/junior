@@ -146,6 +146,8 @@ async function job(t, cloudflare, overrides = {}) {
       CLOUDFLARE_ACCOUNT_ID: "acct",
       CLOUDFLARE_ZONE_ID: "zone",
       CLOUDFLARE_TUNNEL_BASE_DOMAIN: "example.com",
+      CLOUDFLARE_TUNNEL_SLOT_PREFIX: "junior-eval-slot-",
+      CLOUDFLARE_TUNNEL_SLOT_COUNT: "24",
       PATH: "/usr/bin",
       HOME: "/home/runner",
       RUNNER_TEMP: runnerTemp,
@@ -202,7 +204,7 @@ test("leases a free slot, reclaims a stale one, and releases it", async (t) => {
   assert.equal(leased[0].ingress.at(-2).service, "http://127.0.0.1:18787");
   assert.match(
     deps.core.notices[0],
-    /^Eval tunnel junior-eval-slot-2 ready in /,
+    /^Eval tunnel lease junior-eval-slot-2: ready in \S+ \(lease \S+, configure \S+, record \S+, route \S+\)$/,
   );
   const saved = JSON.parse(await readFile(statePath, "utf8"));
   assert.equal(saved.token, undefined);
@@ -210,6 +212,10 @@ test("leases a free slot, reclaims a stale one, and releases it", async (t) => {
   await releaseEvalTunnel(deps);
 
   assert.deepEqual(stopped, [saved.pid]);
+  assert.match(
+    deps.core.notices[1],
+    /^Eval tunnel release junior-eval-slot-2: released in \S+ \(stop \S+, delete \S+\)$/,
+  );
   assert.deepEqual(
     cloudflare.state.tunnels.map((tunnel) => tunnel.name),
     ["junior-eval-slot-1", "unrelated-tunnel"],
@@ -258,6 +264,21 @@ test("creates the records of every slot on first use", async (t) => {
   assert.equal(cloudflare.state.records.length, SLOTS);
   assert.deepEqual(cloudflare.state.tunnels, []);
   assert.match(deps.core.warnings[0], /created the slot records/);
+});
+
+test("falls back to a Quick Tunnel when the slot variables are invalid", async (t) => {
+  const cloudflare = fakeCloudflare();
+  const { deps } = await job(t, cloudflare);
+  deps.env.CLOUDFLARE_TUNNEL_SLOT_PREFIX = "bad prefix";
+
+  await acquireEvalTunnel(deps);
+
+  assert.deepEqual(cloudflare.state.calls, []);
+  assert.deepEqual(deps.core.exported, {});
+  assert.match(
+    deps.core.warnings[0],
+    /CLOUDFLARE_TUNNEL_SLOT_PREFIX must match/,
+  );
 });
 
 test("does nothing without Cloudflare credentials", async (t) => {

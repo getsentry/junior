@@ -9,11 +9,10 @@ import path from "node:path";
 // the Quick Tunnel of `src/eval-egress.ts`. See `evals/github-actions.md`.
 
 const API_URL = "https://api.cloudflare.com/client/v4";
-const SLOT_COUNT = 24;
-const SLOT_PREFIX = "junior-eval-slot-";
-const SLOT_NAME = /^junior-eval-slot-([1-9][0-9]*)$/;
 const TUNNEL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SLOT_PREFIX = /^[a-z0-9][a-z0-9-]*-$/;
+const MAX_SLOTS = 100;
 // `src/eval-egress.ts` serves this port when JUNIOR_EVAL_EGRESS_PORT is set.
 const EGRESS_PORT = 18787;
 // cloudflared answers this path itself, so the check works before evals start.
@@ -27,7 +26,51 @@ const REQUIRED_ENV = [
   "CLOUDFLARE_ACCOUNT_ID",
   "CLOUDFLARE_ZONE_ID",
   "CLOUDFLARE_TUNNEL_BASE_DOMAIN",
+  "CLOUDFLARE_TUNNEL_SLOT_PREFIX",
+  "CLOUDFLARE_TUNNEL_SLOT_COUNT",
 ];
+
+/** Read the slot names and count from the repository variables. */
+function slotConfig(env) {
+  const prefix = env.CLOUDFLARE_TUNNEL_SLOT_PREFIX;
+  const count = Number(env.CLOUDFLARE_TUNNEL_SLOT_COUNT);
+  if (!SLOT_PREFIX.test(prefix)) {
+    throw new Error(
+      `CLOUDFLARE_TUNNEL_SLOT_PREFIX must match ${SLOT_PREFIX}, such as "junior-eval-slot-"`,
+    );
+  }
+  if (!Number.isInteger(count) || count < 1 || count > MAX_SLOTS) {
+    throw new Error(
+      `CLOUDFLARE_TUNNEL_SLOT_COUNT must be a whole number from 1 to ${MAX_SLOTS}`,
+    );
+  }
+  return {
+    prefix,
+    count,
+    // The prefix has only letters, digits, and hyphens: safe in a pattern.
+    pattern: new RegExp(`^${prefix}([1-9][0-9]*)$`),
+  };
+}
+
+/** Run named phases and keep the time of each one. */
+function phaseTimer(core, now) {
+  const startedAt = now();
+  const phases = [];
+  return {
+    phases,
+    total: () => now() - startedAt,
+    async time(name, run) {
+      const phaseStartedAt = now();
+      try {
+        return await run();
+      } finally {
+        const ms = now() - phaseStartedAt;
+        phases.push({ name, ms });
+        core.info(`Eval tunnel ${name}: ${ms}ms`);
+      }
+    },
+  };
+}
 
 function cloudflareApi(env, fetchImpl) {
   return async (method, apiPath, body) => {
@@ -57,12 +100,8 @@ function query(params) {
   return new URLSearchParams(params).toString();
 }
 
-function slotName(slot) {
-  return `${SLOT_PREFIX}${slot}`;
-}
-
-function slotHost(slot, env) {
-  return `${slotName(slot)}.${env.CLOUDFLARE_TUNNEL_BASE_DOMAIN}`;
+function slotHost(name, env) {
+  return `${name}.${env.CLOUDFLARE_TUNNEL_BASE_DOMAIN}`;
 }
 
 function byCreation(left, right) {
@@ -81,20 +120,20 @@ async function deleteTunnel(api, accountId, tunnelId) {
 }
 
 /** Create the tunnel of a free slot. Return undefined when none is free. */
-async function leaseSlot({ api, env, core, now, random }) {
+async function leaseSlot({ api, env, slots, core, now, random }) {
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const tunnels = await api(
     "GET",
     `/accounts/${accountId}/cfd_tunnel?${query({
       is_deleted: "false",
-      include_prefix: SLOT_PREFIX,
+      include_prefix: slots.prefix,
       per_page: "1000",
     })}`,
   );
   const busy = new Set();
   for (const tunnel of tunnels) {
-    const slot = Number(SLOT_NAME.exec(tunnel.name)?.[1]);
-    if (!slot) continue;
+    const slot = Number(slots.pattern.exec(tunnel.name)?.[1]);
+    if (!slot || slot > slots.count) continue;
     if (now() - Date.parse(tunnel.created_at) <= STALE_MS) {
       busy.add(slot);
       continue;
@@ -107,13 +146,13 @@ async function leaseSlot({ api, env, core, now, random }) {
       busy.add(slot);
     }
   }
-  const free = Array.from({ length: SLOT_COUNT }, (_, index) => index + 1)
+  const free = Array.from({ length: slots.count }, (_, index) => index + 1)
     .filter((slot) => !busy.has(slot))
     .map((slot) => ({ slot, order: random() }))
     .sort((left, right) => left.order - right.order)
     .map(({ slot }) => slot);
   for (const slot of free.slice(0, LEASE_ATTEMPTS)) {
-    const name = slotName(slot);
+    const name = `${slots.prefix}${slot}`;
     let created;
     try {
       created = await api("POST", `/accounts/${accountId}/cfd_tunnel`, {
@@ -140,21 +179,21 @@ async function leaseSlot({ api, env, core, now, random }) {
   return undefined;
 }
 
-async function findSlotRecord(api, env, slot) {
+async function findSlotRecord(api, env, name) {
   const [record] = await api(
     "GET",
     `/zones/${env.CLOUDFLARE_ZONE_ID}/dns_records?${query({
       type: "CNAME",
-      name: slotHost(slot, env),
+      name: slotHost(name, env),
     })}`,
   );
   return record;
 }
 
-async function createSlotRecord(api, env, slot, tunnelId) {
+async function createSlotRecord(api, env, name, tunnelId) {
   await api("POST", `/zones/${env.CLOUDFLARE_ZONE_ID}/dns_records`, {
     type: "CNAME",
-    name: slotHost(slot, env),
+    name: slotHost(name, env),
     content: `${tunnelId}.cfargotunnel.com`,
     proxied: true,
     ttl: 1,
@@ -166,8 +205,8 @@ async function createSlotRecord(api, env, slot, tunnelId) {
  * is new: then create the records of every slot, because a new record is not
  * served at once and an early lookup caches NXDOMAIN for 30 minutes.
  */
-async function pointSlotRecord(api, env, lease) {
-  const record = await findSlotRecord(api, env, lease.slot);
+async function pointSlotRecord(api, env, slots, lease) {
+  const record = await findSlotRecord(api, env, lease.name);
   if (record) {
     await api(
       "PATCH",
@@ -176,9 +215,10 @@ async function pointSlotRecord(api, env, lease) {
     );
     return true;
   }
-  for (let slot = 1; slot <= SLOT_COUNT; slot += 1) {
-    if (slot === lease.slot || !(await findSlotRecord(api, env, slot))) {
-      await createSlotRecord(api, env, slot, lease.id);
+  for (let slot = 1; slot <= slots.count; slot += 1) {
+    const name = `${slots.prefix}${slot}`;
+    if (slot === lease.slot || !(await findSlotRecord(api, env, name))) {
+      await createSlotRecord(api, env, name, lease.id);
     }
   }
   return false;
@@ -265,17 +305,19 @@ async function writeState(env, lease) {
   await writeFile(statePath(env), JSON.stringify(state), { mode: 0o600 });
 }
 
-async function releaseLease({ api, env, lease, stopConnector }) {
-  if (lease.pid) await stopConnector(lease.pid);
-  // The state file is writable by eval code. Delete only a slot tunnel.
-  const tunnel = await api(
-    "GET",
-    `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/cfd_tunnel/${lease.id}`,
-  );
-  if (tunnel.name !== lease.name || !SLOT_NAME.test(tunnel.name)) {
-    throw new Error(`Tunnel ${lease.id} is not ${lease.name}`);
-  }
-  await deleteTunnel(api, env.CLOUDFLARE_ACCOUNT_ID, lease.id);
+async function releaseLease({ api, env, slots, lease, stopConnector, timer }) {
+  if (lease.pid) await timer.time("stop", () => stopConnector(lease.pid));
+  await timer.time("delete", async () => {
+    // The state file is writable by eval code. Delete only a slot tunnel.
+    const tunnel = await api(
+      "GET",
+      `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/cfd_tunnel/${lease.id}`,
+    );
+    if (tunnel.name !== lease.name || !slots.pattern.test(tunnel.name)) {
+      throw new Error(`Tunnel ${lease.id} is not ${lease.name}`);
+    }
+    await deleteTunnel(api, env.CLOUDFLARE_ACCOUNT_ID, lease.id);
+  });
   await rm(statePath(env), { force: true });
 }
 
@@ -283,13 +325,27 @@ function seconds(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-async function report(core, row) {
+function phaseList(timer) {
+  return timer.phases
+    .map((phase) => `${phase.name} ${seconds(phase.ms)}`)
+    .join(", ");
+}
+
+/** Write the phase times to the job summary and a notice, for monitoring. */
+async function report(core, { step, name, result, timer }) {
+  const message = `Eval tunnel ${step} ${name ?? "-"}: ${result} in ${seconds(timer.total())} (${phaseList(timer)})`;
+  core.notice(message, { title: `Eval tunnel ${step}` });
   await core.summary
     .addRaw(
       [
-        "| Eval tunnel | Result | Lease | Record | Route | Total |",
-        "| --- | --- | --- | --- | --- | --- |",
-        `| ${row.name ?? "-"} | ${row.result} | ${row.lease ?? "-"} | ${row.record ?? "-"} | ${row.route ?? "-"} | ${row.total} |`,
+        `**Eval tunnel ${step}**: ${name ?? "-"}, ${result}`,
+        "",
+        "| Phase | Time |",
+        "| --- | --- |",
+        ...timer.phases.map(
+          (phase) => `| ${phase.name} | ${seconds(phase.ms)} |`,
+        ),
+        `| total | ${seconds(timer.total())} |`,
         "",
       ].join("\n"),
     )
@@ -316,92 +372,103 @@ export async function acquireEvalTunnel({
     return;
   }
   const api = cloudflareApi(env, fetchImpl);
-  const startedAt = now();
-  const elapsed = () => seconds(now() - startedAt);
-  const fallBack = async (row, reason) => {
+  const timer = phaseTimer(core, now);
+  let slots;
+  let lease;
+  const fallBack = async (reason) => {
     core.warning(`Using a Quick Tunnel: ${reason}`);
     await report(core, {
-      ...row,
-      result: `Quick Tunnel: ${reason}`,
-      total: elapsed(),
+      step: "lease",
+      name: lease?.name,
+      result: `Quick Tunnel (${reason})`,
+      timer,
     });
   };
-  let lease;
   try {
-    lease = await leaseSlot({ api, env, core, now, random });
+    slots = slotConfig(env);
+    lease = await timer.time("lease", () =>
+      leaseSlot({ api, env, slots, core, now, random }),
+    );
     if (!lease) {
-      await fallBack({}, "no free slot");
+      await fallBack("no free slot");
       return;
     }
     await writeState(env, lease);
-    const row = { name: lease.name, lease: elapsed() };
-    const host = slotHost(lease.slot, env);
-    await api(
-      "PUT",
-      `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/cfd_tunnel/${lease.id}/configurations`,
-      {
-        config: {
-          ingress: [
-            {
-              hostname: host,
-              path: `^${CHECK_PATH}$`,
-              service: "http_status:204",
-            },
-            { hostname: host, service: `http://127.0.0.1:${EGRESS_PORT}` },
-            { service: "http_status:404" },
-          ],
+    const host = slotHost(lease.name, env);
+    await timer.time("configure", () =>
+      api(
+        "PUT",
+        `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/cfd_tunnel/${lease.id}/configurations`,
+        {
+          config: {
+            ingress: [
+              {
+                hostname: host,
+                path: `^${CHECK_PATH}$`,
+                service: "http_status:204",
+              },
+              { hostname: host, service: `http://127.0.0.1:${EGRESS_PORT}` },
+              { service: "http_status:404" },
+            ],
+          },
         },
-      },
+      ),
     );
-    const recordReady = await pointSlotRecord(api, env, lease);
-    row.record = recordReady ? "updated" : "created";
+    const recordReady = await timer.time("record", () =>
+      pointSlotRecord(api, env, slots, lease),
+    );
     if (!recordReady) {
-      await releaseLease({ api, env, lease, stopConnector });
-      lease = undefined;
-      await fallBack(row, "created the slot records; later jobs use them");
+      lease.released = true;
+      await releaseLease({ api, env, slots, lease, stopConnector, timer });
+      await fallBack("created the slot records; later jobs use them");
       return;
     }
     const token =
       lease.token ??
-      (await api(
-        "GET",
-        `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/cfd_tunnel/${lease.id}/token`,
+      (await timer.time("token", () =>
+        api(
+          "GET",
+          `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/cfd_tunnel/${lease.id}/token`,
+        ),
       ));
-    const routeStartedAt = now();
     lease.pid = startConnector({
       token,
       env,
       logPath: path.join(env.RUNNER_TEMP, "junior-eval-tunnel.log"),
     });
     await writeState(env, lease);
-    const route = await waitForRoute(`https://${host}${CHECK_PATH}`, {
-      fetchImpl,
-      now,
-      sleep,
-    });
-    row.route = seconds(now() - routeStartedAt);
+    const route = await timer.time("route", () =>
+      waitForRoute(`https://${host}${CHECK_PATH}`, { fetchImpl, now, sleep }),
+    );
     if (!route.ok) {
-      await releaseLease({ api, env, lease, stopConnector });
-      lease = undefined;
-      await fallBack(row, `https://${host} did not answer (${route.last})`);
+      lease.released = true;
+      await releaseLease({ api, env, slots, lease, stopConnector, timer });
+      await fallBack(`https://${host} did not answer (${route.last})`);
       return;
     }
     core.exportVariable("JUNIOR_EVAL_EGRESS_URL", `https://${host}`);
     core.exportVariable("JUNIOR_EVAL_EGRESS_PORT", String(EGRESS_PORT));
-    core.notice(
-      `Eval tunnel ${lease.name} ready in ${elapsed()} (lease ${row.lease}, route ${row.route})`,
-    );
-    await report(core, { ...row, result: "ready", total: elapsed() });
+    await report(core, {
+      step: "lease",
+      name: lease.name,
+      result: "ready",
+      timer,
+    });
   } catch (error) {
     // Quick Tunnels still work, so a Cloudflare failure must not fail the job.
-    if (lease) {
-      await releaseLease({ api, env, lease, stopConnector }).catch(
-        (releaseError) => {
-          core.warning(`Eval tunnel release failed: ${releaseError.message}`);
-        },
-      );
+    if (lease && !lease.released) {
+      await releaseLease({
+        api,
+        env,
+        slots,
+        lease,
+        stopConnector,
+        timer,
+      }).catch((releaseError) => {
+        core.warning(`Eval tunnel release failed: ${releaseError.message}`);
+      });
     }
-    await fallBack({ name: lease?.name }, error.message);
+    await fallBack(error.message);
   }
 }
 
@@ -411,6 +478,7 @@ export async function releaseEvalTunnel({
   env = process.env,
   fetch: fetchImpl = globalThis.fetch,
   stopConnector = stopCloudflared,
+  now = Date.now,
 }) {
   if (REQUIRED_ENV.some((key) => !env[key])) return;
   let lease;
@@ -420,18 +488,22 @@ export async function releaseEvalTunnel({
     if (error.code === "ENOENT") return;
     throw error;
   }
-  if (!SLOT_NAME.test(lease.name) || !TUNNEL_ID.test(lease.id)) {
+  const slots = slotConfig(env);
+  if (!slots.pattern.test(lease.name) || !TUNNEL_ID.test(lease.id)) {
     throw new Error("Eval tunnel state does not name a slot tunnel");
   }
   if (lease.pid !== undefined && !Number.isInteger(lease.pid)) {
     throw new Error("Eval tunnel state has an invalid connector pid");
   }
   const api = cloudflareApi(env, fetchImpl);
+  const timer = phaseTimer(core, now);
+  let result = "released";
   try {
-    await releaseLease({ api, env, lease, stopConnector });
-    core.info(`Released eval tunnel ${lease.name}`);
+    await releaseLease({ api, env, slots, lease, stopConnector, timer });
   } catch (error) {
     // A lost release only blocks the slot until it is stale.
     core.warning(`Eval tunnel release failed: ${error.message}`);
+    result = "failed";
   }
+  await report(core, { step: "release", name: lease.name, result, timer });
 }
