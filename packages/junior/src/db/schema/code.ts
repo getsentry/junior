@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   index,
   integer,
   pgTable,
@@ -51,7 +52,11 @@ export const juniorCodeRepositories = pgTable(
   ],
 );
 
-/** Latest known state for one code change created by Junior. */
+/**
+ * Latest known state for one code change that Junior opened or that an
+ * Annotation names. Junior's code reports and the code plugin's lists read
+ * only the ones that Junior opened.
+ */
 export const juniorCodeChanges = pgTable(
   "junior_code_changes",
   {
@@ -61,11 +66,14 @@ export const juniorCodeChanges = pgTable(
       .array()
       .notNull()
       .default(sql`ARRAY[]::text[]`),
+    draft: boolean("draft").notNull().default(false),
     /** Latest push, review, or comment by a person, from the code plugin. */
     lastActivityAt: timestamptz("last_activity_at"),
     mergedAt: timestamptz("merged_at"),
     number: integer("number").notNull(),
     openedAt: timestamptz("opened_at").notNull(),
+    /** False for a code change that only an Annotation names. */
+    openedByJunior: boolean("opened_by_junior").notNull().default(true),
     provider: text("provider").notNull(),
     providerId: text("provider_id").notNull(),
     repositoryId: uuid("repository_id")

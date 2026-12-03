@@ -582,6 +582,7 @@ export function githubPlugin(
         return [
           createGitHubWebhookRoute({
             annotations: ctx.annotations,
+            tickets: ctx.tickets,
             appIdEnv,
             botEmail: () => readEnv(botEmailEnv),
             cache: ctx.cache,

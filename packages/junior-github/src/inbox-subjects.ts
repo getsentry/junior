@@ -105,6 +105,7 @@ export const githubInboxSubjectKinds: PluginInboxSubjectKind[] = [
     kind: GITHUB_INBOX_SUBJECTS.issue,
     label: "Issue",
     owner: "annotation",
+    ticket: true,
   },
 ];
 

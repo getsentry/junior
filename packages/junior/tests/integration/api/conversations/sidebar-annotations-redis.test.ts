@@ -1,27 +1,17 @@
-import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { recordAnnotatedCodeChange } from "@/chat/code/store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationParticipants } from "@/db/schema";
-import {
-  GITHUB_API,
-  GITHUB_REPO,
-  linkGitHubMember,
-  pullRequest,
-  stubGitHubApp,
-} from "../../../fixtures/github-objects";
-import {
-  readLiveCards,
-  recordOutboundRequests,
-} from "../../../fixtures/object-cards";
+import { GITHUB_REPO, T0 } from "../../../fixtures/github-objects";
+import { recordOutboundRequests } from "../../../fixtures/object-cards";
 import { patchConfig } from "../../../fixtures/config";
 import { measureRedis } from "../../../fixtures/redis-budget";
 import { measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
-import { mswServer } from "../../../msw/server";
 import { createTestApp } from "../../../fixtures/test-app";
 
 // Chat config reads the state adapter when it loads, so set it first. CI
@@ -49,35 +39,20 @@ afterAll(() => {
 });
 
 describe("conversation list card reads", () => {
-  test("reads the cached objects of a page in the same Redis and SQL calls for any number of rows", async () => {
-    stubGitHubApp();
-    mswServer.use(
-      http.get(`${GITHUB_API}/pulls/:number`, ({ params }) =>
-        HttpResponse.json(
-          pullRequest(Number(params["number"]), {
-            title: `feat(feed): Card ${String(params["number"])}`,
-          }),
-        ),
-      ),
-      // The repository has no release config, so cards use the default
-      // change types.
-      http.get(
-        `${GITHUB_API}/contents/.github/release.yml`,
-        () => new HttpResponse(null, { status: 404 }),
-      ),
-    );
+  test("reads the recorded objects of a page in the same Redis and SQL calls for any number of rows", async () => {
     try {
       const { context: appContext } = await createTestApp({
         plugins: defineJuniorPlugins([githubPlugin()]),
       });
-      await linkGitHubMember(appContext);
       const alice = await signedInViewer(appContext, "alice@example.com");
       const store = appContext.stores.conversations;
+      const db = appContext.sql.db();
       const urlOf = (index: number) => `${GITHUB_REPO}/pull/${index + 100}`;
       let rows = 0;
       const addRows = async (count: number) => {
         for (let index = rows; index < rows + count; index += 1) {
           const conversationId = `slack:C123:card-${index}`;
+          const number = index + 100;
           await store.recordActivity({
             conversationId,
             destination: {
@@ -90,33 +65,40 @@ describe("conversation list card reads", () => {
             title: `Row ${index}`,
             visibility: "public",
           });
-          await appContext.sql
-            .db()
-            .insert(juniorConversationParticipants)
-            .values({
-              lastMessageAt: new Date(),
-              rootConversationId: conversationId,
-              userId: alice.id,
-            });
+          await db.insert(juniorConversationParticipants).values({
+            lastMessageAt: new Date(),
+            rootConversationId: conversationId,
+            userId: alice.id,
+          });
           await createPluginAnnotations({
             conversationId,
-            db: appContext.sql.db(),
+            db,
             plugin: "github",
           }).upsert({
             kind: "object",
             objectType: "code_change",
-            key: `getsentry/junior#${index + 100}`,
+            key: `getsentry/junior#${number}`,
+            subject: { id: String(number * 1000), kind: "pull_request" },
             title: "Stored title",
             url: urlOf(index),
           });
+          // A webhook records each annotated pull request.
+          await recordAnnotatedCodeChange(
+            db,
+            "github",
+            ["github:pull_request"],
+            {
+              number,
+              openedAt: new Date(T0),
+              providerId: String(number * 1000),
+              repository: { name: "getsentry/junior", providerId: "2001" },
+              state: "open",
+              title: `feat(feed): Card ${number}`,
+              updatedAt: new Date(T0),
+            },
+          );
         }
         rows += count;
-        // A live read keeps each object, as a webhook does.
-        await readLiveCards(
-          appContext,
-          alice,
-          Array.from({ length: rows }, (_, index) => urlOf(index)),
-        );
       };
 
       const readPage = async () => {

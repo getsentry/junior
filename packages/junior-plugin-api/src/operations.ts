@@ -20,6 +20,7 @@ import type { PluginConversationChanges } from "./conversation-changes";
 import type { PluginHttpCache } from "./http-cache";
 import type { PluginConversationInboxItems } from "./inbox-items";
 import type { PluginTaskStarter } from "./tasks";
+import type { PluginTickets } from "./tickets";
 
 /** People that a plugin reads outside a Turn. */
 export interface PluginUsers {
@@ -237,6 +238,8 @@ export interface RouteRegistrationHookContext extends PluginContext {
   conversationChanges: PluginConversationChanges;
   /** Core-owned delivery boundary for provider webhook events. */
   events: EventPublisher;
+  /** Junior's records of the plugin's Tickets. */
+  tickets: PluginTickets;
   /** Junior's HTTP cache, for reads with a token that the plugin minted. */
   httpCache: PluginHttpCache;
   /** Inbox items that the plugin adds and closes from its events. */

@@ -155,7 +155,7 @@ export async function readWindowMerges(
       mergedAt: changes.mergedAt,
     })
     .from(changes)
-    .where(eq(changes.state, "merged"))
+    .where(and(eq(changes.state, "merged"), eq(changes.openedByJunior, true)))
     .as("merged_ids");
   const mergedRoots = db
     .selectDistinct({

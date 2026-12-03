@@ -21,6 +21,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { setSpanAttributes } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
+import { isAnnotated } from "@/chat/plugins/annotations";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 
 /**
@@ -93,7 +94,7 @@ function withAddedValues(
   )`;
 }
 
-/** Record the latest details for one code change created by Junior. */
+/** Record the latest details for one code change that Junior opened. */
 export async function recordCodeChange(
   db: JuniorDatabase,
   provider: string,
@@ -119,9 +120,12 @@ export async function recordCodeChange(
       juniorCodeChanges.conversationIds,
       change.conversationIds,
     ),
+    ...(change.draft === undefined ? undefined : { draft: change.draft }),
     mergedAt: change.mergedAt ?? null,
     number: change.number,
     openedAt: change.openedAt,
+    // An Annotation may have named the code change first.
+    openedByJunior: true,
     repositoryId,
     state: change.state,
     ...(change.title ? { title: change.title } : undefined),
@@ -140,6 +144,64 @@ export async function recordCodeChange(
       target: [juniorCodeChanges.provider, juniorCodeChanges.providerId],
       set: values,
       where: lte(juniorCodeChanges.updatedAt, change.updatedAt),
+    });
+}
+
+/**
+ * Record the latest state of one code change for the cards of its
+ * Annotations. It updates a stored code change, and adds one only when an
+ * Annotation of `subjectKinds` names it. An older update changes nothing.
+ */
+export async function recordAnnotatedCodeChange(
+  db: JuniorDatabase,
+  provider: string,
+  subjectKinds: readonly string[],
+  input: CodeChangeInput,
+): Promise<void> {
+  const change = codeChangeInputSchema.parse(input);
+  const changes = juniorCodeChanges;
+  const state = {
+    closedAt: change.closedAt ?? null,
+    ...(change.draft === undefined ? undefined : { draft: change.draft }),
+    mergedAt: change.mergedAt ?? null,
+    state: change.state,
+    ...(change.title ? { title: change.title } : undefined),
+    updatedAt: change.updatedAt,
+  };
+  const newer = lte(changes.updatedAt, change.updatedAt);
+  const updated = await db
+    .update(changes)
+    .set(state)
+    .where(
+      and(
+        eq(changes.provider, provider),
+        eq(changes.providerId, change.providerId),
+        newer,
+      ),
+    )
+    .returning({ id: changes.id });
+  if (updated.length > 0) return;
+  if (!(await isAnnotated(db, subjectKinds, change.providerId))) return;
+  const repositoryId = await recordCodeRepository(db, provider, {
+    ...change.repository,
+    updatedAt: change.updatedAt,
+  });
+  await db
+    .insert(changes)
+    .values({
+      ...state,
+      id: randomUUID(),
+      number: change.number,
+      openedAt: change.openedAt,
+      openedByJunior: false,
+      provider,
+      providerId: change.providerId,
+      repositoryId,
+    })
+    .onConflictDoUpdate({
+      target: [changes.provider, changes.providerId],
+      set: state,
+      where: newer,
     });
 }
 
@@ -220,8 +282,8 @@ export async function associateCodeChangeRequesters(
 }
 
 /**
- * List one provider's code changes that match every part of the filter,
- * oldest update first, in one query.
+ * List one provider's code changes that Junior opened and that match every
+ * part of the filter, oldest update first, in one query.
  */
 export async function listCodeChanges(
   db: JuniorDatabase,
@@ -247,6 +309,7 @@ export async function listCodeChanges(
     .where(
       and(
         eq(changes.provider, provider),
+        eq(changes.openedByJunior, true),
         filter.conversationIds
           ? arrayOverlaps(changes.conversationIds, filter.conversationIds)
           : undefined,

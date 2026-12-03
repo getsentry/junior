@@ -1,6 +1,4 @@
 import type { AppContext } from "@/app/context";
-import { githubPlugin } from "@sentry/junior-github";
-import { encodeObjectImageRef } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
@@ -15,8 +13,8 @@ import {
 } from "@/api/schema";
 import { defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginCache } from "@/chat/plugins/cache";
 import {
   createTestAppContext,
   useAppContext,
@@ -24,7 +22,6 @@ import {
 import { createTestApp } from "../../../fixtures/test-app";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import {
-  checkRuns,
   createGitHubApp,
   GITHUB_API,
   GITHUB_REPO,
@@ -32,14 +29,12 @@ import {
   pullRequest,
   sendGitHubWebhook,
   stubGitHubApp,
-  stubGraphql,
   T0,
 } from "../../../fixtures/github-objects";
 import {
   readLiveCards,
   recordOutboundRequests,
 } from "../../../fixtures/object-cards";
-import { createPluginTaskQueueTestAdapter } from "../../../fixtures/plugin-task-queue";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
 
@@ -107,32 +102,11 @@ describe("conversation detail annotations", () => {
     });
   });
 
-  it("shows each annotation's stored object to anyone who can read the Conversation, and reads no provider", async () => {
+  it("shows each annotated object's recorded state to anyone who can read the Conversation, and reads no provider or cache", async () => {
     // createApp installs its plugins; the next test starts without them.
     createTestAppContext();
     stubGitHubApp();
-    const attachment =
-      "https://github.com/user-attachments/assets/0f8c2d6e-5a4b-4c3d-9e8f-7a6b5c4d3e2f";
-    mswServer.use(
-      http.get(`${GITHUB_API}/pulls/35`, () =>
-        HttpResponse.json(
-          pullRequest(35, {
-            body: `Before and after:\n\n![after](${attachment})`,
-            merged: true,
-            state: "closed",
-            title: "Show screenshots on cards",
-          }),
-        ),
-      ),
-      // What GitHub shows signed out.
-      http.get(
-        `${GITHUB_REPO}/pull/35`,
-        () => new HttpResponse(null, { status: 404 }),
-      ),
-    );
-    const { context: appContext } = await createTestApp({
-      plugins: defineJuniorPlugins([githubPlugin()]),
-    });
+    const { app: github, context: appContext } = await createGitHubApp();
     await linkGitHubMember(appContext);
     const conversationId = "local:test:live-annotations";
     await appContext.stores.conversations.recordActivity({
@@ -143,7 +117,6 @@ describe("conversation detail annotations", () => {
       title: "Pull request with screenshots",
       visibility: "public",
     });
-    // Junior saved the pull request when it opened it.
     await createPluginAnnotations({
       conversationId,
       db: appContext.sql.db(),
@@ -152,7 +125,7 @@ describe("conversation detail annotations", () => {
       kind: "object",
       objectType: "code_change",
       key: "getsentry/junior#35",
-      // A card never shows the stored label. GitHub makes it.
+      subject: { id: "35000", kind: "pull_request" },
       title: "Draft title",
       url: `${GITHUB_REPO}/pull/35`,
     });
@@ -160,8 +133,8 @@ describe("conversation detail annotations", () => {
     const alice = await signedInViewer(appContext, "alice@example.com");
     const outbound = recordOutboundRequests();
     try {
-      // Nothing holds the object yet, so the page shows the stored title
-      // and the link, and asks GitHub nothing.
+      // Junior has no record of the pull request yet, so the page shows
+      // the Annotation's title and link.
       const unknown = await readConversationDetail(appContext, conversationId, {
         viewer: alice,
       });
@@ -180,13 +153,23 @@ describe("conversation detail annotations", () => {
       ]);
       expect(outbound.urls).toEqual([]);
 
-      // A live read keeps the object, as a webhook does.
-      await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/35`]);
+      await sendGitHubWebhook(github, "pull_request", {
+        action: "closed",
+        pull_request: pullRequest(35, {
+          merged: true,
+          merged_at: T0,
+          state: "closed",
+          title: "Show screenshots on cards",
+        }),
+      });
+      // The cache entry that the webhook also writes does not show.
+      await createPluginCache(appContext, "github").delete(
+        "pulls:getsentry/junior#35",
+      );
       outbound.urls.length = 0;
       const member = await readConversationDetail(appContext, conversationId, {
         viewer: alice,
       });
-      expect(outbound.urls).toEqual([]);
       expect(member?.annotations).toEqual([
         expect.objectContaining({
           key: "getsentry/junior#35",
@@ -203,24 +186,9 @@ describe("conversation detail annotations", () => {
           title: "Show screenshots on cards",
         }),
       ]);
-      // The live card names its description images by Junior image paths.
-      const [image] = member?.annotations?.[0]?.previewImages ?? [];
-      const id = image?.src.match(/^\/api\/images\/([^?]+)\?w=320$/)?.[1];
-      expect(image?.srcSet).toBe(
-        `${image?.src} 1x, /api/images/${id}?w=640 2x`,
-      );
-      // The browser gets a signed id, never the address of the image.
-      expect(JSON.stringify(image)).not.toContain("user-attachments");
-      expect(id && decodeImageId(appContext, id)).toEqual({
-        ref: encodeObjectImageRef({
-          key: "getsentry/junior#35",
-          url: attachment,
-        }),
-        source: "github",
-      });
 
-      // A reader without access to the repository sees the stored object
-      // too, because they can read the Conversation.
+      // A reader without access to the repository sees the same state,
+      // because they can read the Conversation.
       const outsider = await readConversationDetail(
         appContext,
         conversationId,
@@ -228,13 +196,7 @@ describe("conversation detail annotations", () => {
           viewer: await signedInViewer(appContext, "bob@example.com"),
         },
       );
-      expect(outsider?.annotations).toEqual([
-        expect.objectContaining({
-          kind: "object",
-          status: "merged",
-          title: "Show screenshots on cards",
-        }),
-      ]);
+      expect(outsider?.annotations).toEqual(member?.annotations);
       expect(outbound.urls).toEqual([]);
     } finally {
       outbound.stop();
@@ -242,7 +204,7 @@ describe("conversation detail annotations", () => {
     }
   });
 
-  it("shows a Sentry issue that the plugin cache holds, and reads no provider", async () => {
+  it("shows a Sentry issue by its Annotation's title and link, even when the plugin cache holds it", async () => {
     createTestAppContext();
     vi.stubEnv("SENTRY_READ_TOKEN", "org-read-token");
     const issueUrl = "https://sentry.sentry.io/issues/4567/";
@@ -307,16 +269,10 @@ describe("conversation detail annotations", () => {
       ]);
       expect(outbound.urls).toEqual([]);
 
+      // Junior keeps no record of Sentry issues, so a cached issue does
+      // not show either.
       await readLiveCards(appContext, alice, [issueUrl]);
       outbound.urls.length = 0;
-      const cached = [
-        expect.objectContaining({
-          label: "JUNIOR-3ZK",
-          status: "resolved",
-          title: "TypeError: cart.total is undefined",
-        }),
-      ];
-      // A reader without a Sentry account sees the cached issue too.
       const bob = await signedInViewer(appContext, "bob@example.com");
       const outsider = await readConversationDetail(
         appContext,
@@ -325,17 +281,16 @@ describe("conversation detail annotations", () => {
           viewer: bob,
         },
       );
-      expect(outsider?.annotations).toEqual(cached);
-      // After the entry's five minutes, the page shows the last good issue.
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(Date.now() + 301_000);
-      const later = await readConversationDetail(appContext, conversationId, {
-        viewer: bob,
-      });
-      expect(later?.annotations).toEqual(cached);
+      expect(outsider?.annotations).toEqual([
+        expect.objectContaining({
+          kind: "object",
+          title: "Stored title",
+          url: issueUrl,
+        }),
+      ]);
+      expect(outsider?.annotations?.[0]).not.toHaveProperty("status");
       expect(outbound.urls).toEqual([]);
     } finally {
-      vi.useRealTimers();
       outbound.stop();
       vi.unstubAllEnvs();
     }
@@ -354,8 +309,9 @@ describe("conversation detail annotations", () => {
     const { poll, annotation } = await annotatedPullRequestPage(appContext, 36);
 
     try {
+      // Junior has no record of the pull request yet.
       const open = await poll("none");
-      expect((await annotation(open)).status).toBe("open");
+      expect((await annotation(open)).status).toBeUndefined();
       const openEtag = open.headers.get(CONVERSATION_DETAIL_VERSION_HEADER)!;
       const openVersion = open.headers.get(CONVERSATION_VERSION_HEADER);
       expect((await poll(openEtag)).status).toBe(304);
@@ -372,7 +328,7 @@ describe("conversation detail annotations", () => {
         pull_request: merged,
       });
       // The merge writes no Annotation, but the page's version moves, so
-      // an open page and the versions poll read the live card again.
+      // an open page and the versions poll read the recorded state.
       const refreshed = await poll(openEtag);
       expect(refreshed.status).toBe(200);
       expect(refreshed.headers.get(CONVERSATION_VERSION_HEADER)).not.toBe(
@@ -390,74 +346,6 @@ describe("conversation detail annotations", () => {
       });
       expect((await poll(mergedEtag)).status).toBe(304);
     } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it("refreshes an open page when a check event and its patch change the checks", async () => {
-    // createApp installs its plugins; the next test starts without them.
-    createTestAppContext();
-    stubGitHubApp();
-    mswServer.use(
-      http.get(`${GITHUB_API}/pulls/37`, () =>
-        HttpResponse.json(pullRequest(37)),
-      ),
-    );
-    stubGraphql({
-      patches: [
-        [
-          {
-            commits: checkRuns({ SUCCESS: 3 }),
-            headRefOid: "aaa111",
-            mergeable: "MERGEABLE",
-            number: 37,
-            updatedAt: T0,
-          },
-        ],
-      ],
-    });
-    const tasks = createPluginTaskQueueTestAdapter();
-    const { app: github, context: appContext } = await createGitHubApp(tasks);
-    const { poll, annotation } = await annotatedPullRequestPage(appContext, 37);
-
-    try {
-      const open = await poll("none");
-      const openEtag = open.headers.get(CONVERSATION_DETAIL_VERSION_HEADER)!;
-      expect((await poll(openEtag)).status).toBe(304);
-
-      // A check event marks the checks pending, and the page reads that.
-      await sendGitHubWebhook(github, "check_suite", {
-        action: "completed",
-        check_suite: {
-          conclusion: "success",
-          head_branch: "feat/object-cache",
-          head_sha: "aaa111",
-          id: 7001,
-          pull_requests: [{ id: 37000, number: 37 }],
-          status: "completed",
-        },
-      });
-      const pending = await poll(openEtag);
-      expect(pending.status).toBe(200);
-      expect((await annotation(pending)).facts).toMatchObject({
-        checks: "pending",
-      });
-
-      // Its patch counts the checks, and the page reads the counts.
-      const pendingEtag = pending.headers.get(
-        CONVERSATION_DETAIL_VERSION_HEADER,
-      )!;
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(Date.now() + 60_000);
-      await tasks.deliver();
-      vi.useRealTimers();
-      const counted = await poll(pendingEtag);
-      expect(counted.status).toBe(200);
-      expect((await annotation(counted)).facts).toMatchObject({
-        checks: { failed: 0, passed: 3, pending: 0 },
-      });
-    } finally {
-      vi.useRealTimers();
       vi.unstubAllEnvs();
     }
   });
@@ -492,8 +380,6 @@ async function annotatedPullRequestPage(
     url: `${GITHUB_REPO}/pull/${number}`,
   });
   const viewer = await signedInViewer(appContext, "alice@example.com");
-  // A live read, such as an Attach, caches her access and the object.
-  await readLiveCards(appContext, viewer, [`${GITHUB_REPO}/pull/${number}`]);
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (context, next) => {
     context.set("viewer", viewer);

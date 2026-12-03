@@ -149,7 +149,12 @@ export async function readCodeChangeSearchFromSql(
         eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
       )
       .where(
-        and(matches, inArray(juniorCodeChanges.provider, providers), visible),
+        and(
+          matches,
+          eq(juniorCodeChanges.openedByJunior, true),
+          inArray(juniorCodeChanges.provider, providers),
+          visible,
+        ),
       )
       .orderBy(
         ...(number
