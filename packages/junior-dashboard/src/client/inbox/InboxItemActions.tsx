@@ -14,9 +14,9 @@ import { UserInputForm } from "../components/UserInputForm";
 import { Button } from "../components/ui/button";
 import { DisplayText } from "../display-text/DisplayText";
 import { DashboardApiError } from "../http";
-import { useFailedInboxItemAnswer, useInboxItemAction } from "./queries";
+import { useFailedInboxItemAction, useInboxItemAction } from "./queries";
 import { InboxItemRelated } from "./InboxItemRelated";
-import { answerRows } from "./inboxItemFormat";
+import { answerRows, itemConversationId } from "./inboxItemFormat";
 import { useReportUnsentAnswer } from "./UnsentAnswers";
 import { formatRelativeTime } from "../time";
 import { InboxItemCloser } from "./InboxItemPeople";
@@ -128,8 +128,9 @@ export function InboxItemActions(props: {
 }) {
   const { item } = props;
   const action = useInboxItemAction();
-  const draft = useFailedInboxItemAnswer(item.id);
-  const [error, setError] = useState<string>();
+  // A closing action takes the card away at once, and a failed one brings
+  // it back, so the failure comes from the action, not from state here.
+  const failed = useFailedInboxItemAction(item.id);
   const [unsent, setUnsent] = useState(false);
   // `onAction` sends without `action`, so it keeps its own pending state.
   const [sending, setSending] = useState(false);
@@ -168,13 +169,14 @@ export function InboxItemActions(props: {
         setSending(false);
       }
     }
-    setError(undefined);
-    try {
-      await action.mutateAsync({ body, id: item.id });
-    } catch (failure) {
-      setError(actionError(failure));
-      throw failure;
-    }
+    const conversationId = itemConversationId(item);
+    await action.mutateAsync({
+      body,
+      id: item.id,
+      ...(item.subject.kind === "question" && conversationId
+        ? { question: { conversationId, id: item.subject.id } }
+        : undefined),
+    });
   }
 
   // A To-do for the viewer closes with Mark done, its main action. A plugin
@@ -278,7 +280,7 @@ export function InboxItemActions(props: {
           ) : null}
           <InboxItemRelated item={item} />
           <UserInputForm
-            draft={draft}
+            draft={failed?.answer}
             mentions={item.mentions}
             onUnsentChange={setUnsent}
             onSubmit={(answer) =>
@@ -310,7 +312,9 @@ export function InboxItemActions(props: {
           </div>
         </div>
       ) : null}
-      {error ? <InlineError>{error}</InlineError> : null}
+      {failed && !props.onAction ? (
+        <InlineError>{actionError(failed.error)}</InlineError>
+      ) : null}
     </div>
   );
 }

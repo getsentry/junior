@@ -69,7 +69,7 @@ function openRowKey(scroller: HTMLElement): string {
  * names the action and offers Retry. The row opens again only when the
  * viewer has not moved on: the row that opened in its place is still the
  * open one, and they are not typing. A near row scrolls into view. A failed
- * answer keeps its draft (`useFailedInboxItemAnswer`). The returned
+ * answer keeps its draft (`useFailedInboxItemAction`). The returned
  * promise rejects when an action fails.
  */
 export function useInboxRowActs(options: {
@@ -79,7 +79,7 @@ export function useInboxRowActs(options: {
   scroller: RefObject<HTMLElement | null>;
   setExpandedKey(key: string): void;
 }) {
-  const action = useInboxItemAction({ optimistic: true });
+  const action = useInboxItemAction();
   const { add, close } = useToastManager();
   const { holdLeaving, leave, leaveCard, scroller, setExpandedKey } = options;
 

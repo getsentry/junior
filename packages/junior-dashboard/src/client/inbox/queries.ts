@@ -15,6 +15,8 @@ import {
 import {
   inboxItemQuestion,
   conversationDetailReportSchema,
+  type ConversationQuestion,
+  type ConversationQuestionsReport,
   inboxItemActionSchema,
   inboxItemCountSchema,
   inboxItemListSchema,
@@ -279,6 +281,8 @@ const INBOX_ITEM_ACTION_KEY = [...INBOX_ITEMS_QUERY_KEY, "action"];
 const inboxItemActionVariablesSchema = z.object({
   body: inboxItemActionSchema,
   id: z.string(),
+  /** The question that the item asks, so its transcript card closes too. */
+  question: z.object({ conversationId: z.string(), id: z.string() }).optional(),
 });
 
 /** One action on one Inbox item, as `useInboxItemAction` sends it. */
@@ -435,20 +439,100 @@ function putBackItem(queryClient: QueryClient, { item, places }: ItemPlaces) {
   if (restored) changeCounts(queryClient, item, 1);
 }
 
+type QuestionsCache = ContentVersioned<ConversationQuestionsReport>;
+
+/** A question in each read before an action closed it, and when. */
+type QuestionPlaces = {
+  closedAt: string;
+  previous: ConversationQuestion;
+  queryKey: QueryKey;
+}[];
+
+/**
+ * Close the question that an action closes in its Conversation's question
+ * reads at once, so its transcript card shows the answer. Return the
+ * question as it was, to put it back if the action fails.
+ */
+async function closeAskedQuestion(
+  queryClient: QueryClient,
+  action: InboxItemAction,
+): Promise<QuestionPlaces> {
+  const { question } = action;
+  if (!question) return [];
+  const reads = {
+    queryKey: conversationSideReadQueryKey(
+      question.conversationId,
+      "questions",
+    ),
+  };
+  // A read in flight would open the question again.
+  await queryClient.cancelQueries(reads);
+  const closedAt = new Date().toISOString();
+  const answer =
+    action.body.action === "submit"
+      ? { ...action.body.answer, requestId: action.id }
+      : undefined;
+  const places: QuestionPlaces = [];
+  for (const [queryKey, report] of queryClient.getQueriesData<QuestionsCache>(
+    reads,
+  )) {
+    const previous = report?.questions.find(({ id }) => id === question.id);
+    if (!report || !previous || previous.closedAt) continue;
+    const closed = {
+      ...previous,
+      closedAt,
+      ...(answer ? { answer, answeredAt: closedAt } : undefined),
+    };
+    places.push({ closedAt, previous, queryKey });
+    // Without its token, the next read gets the server's state in full.
+    queryClient.setQueryData<QuestionsCache>(
+      queryKey,
+      withoutVersion(
+        {
+          ...report,
+          questions: report.questions.map((entry) =>
+            entry === previous ? closed : entry,
+          ),
+        },
+        "contentVersion",
+      ),
+    );
+  }
+  return places;
+}
+
+/** Put back a question that a failed action closed, unless a read did. */
+function reopenQuestion(queryClient: QueryClient, places: QuestionPlaces) {
+  for (const { closedAt, previous, queryKey } of places) {
+    queryClient.setQueryData<QuestionsCache>(
+      queryKey,
+      (report) =>
+        report && {
+          ...report,
+          questions: report.questions.map((entry) =>
+            entry.id === previous.id && entry.closedAt === closedAt
+              ? previous
+              : entry,
+          ),
+        },
+    );
+  }
+}
+
 /** How many Inbox item actions are in flight. */
 export function inboxItemActionsInFlight(queryClient: QueryClient): number {
   return queryClient.isMutating({ mutationKey: INBOX_ITEM_ACTION_KEY });
 }
 
 /**
- * Take, submit, or dismiss one Inbox item. `optimistic` takes an item that
- * closes out of the lists and counts before the server answers, and puts it
- * back in its place if the action fails. Each action settles by itself, and
- * the lists read again after the last one in flight.
+ * Take, submit, or dismiss one Inbox item. A close takes the item out of
+ * the lists and counts, and closes its question, before the server answers,
+ * and puts them back if it fails. Then the linked Conversations read again
+ * at once, since it can start a Turn there. The lists read again after the
+ * last action in flight.
  */
-export function useInboxItemAction(options: { optimistic?: boolean } = {}) {
+export function useInboxItemAction() {
   const queryClient = useQueryClient();
-  const { optimistic = false } = options;
   return useMutation({
     mutationKey: INBOX_ITEM_ACTION_KEY,
     mutationFn: (args: InboxItemAction) =>
@@ -457,37 +541,54 @@ export function useInboxItemAction(options: { optimistic?: boolean } = {}) {
         `/api/inbox-items/${encodeURIComponent(args.id)}/actions`,
         args.body,
       ),
-    onMutate: (args) =>
-      optimistic && closesItem(args.body)
-        ? takeOutClosedItem(queryClient, args.id)
-        : undefined,
-    onError: (_error, args, places) => {
-      if (places) putBackItem(queryClient, places);
-      return queryClient.invalidateQueries({
+    onMutate: async (args) => {
+      if (!closesItem(args.body)) return undefined;
+      const [item, question] = await Promise.all([
+        takeOutClosedItem(queryClient, args.id),
+        closeAskedQuestion(queryClient, args),
+      ]);
+      return { item, question };
+    },
+    onError: (_error, args, closed) => {
+      if (closed?.item) putBackItem(queryClient, closed.item);
+      if (closed) reopenQuestion(queryClient, closed.question);
+      void queryClient.invalidateQueries({
         exact: true,
         queryKey: inboxItemQueryKey(args.id),
       });
     },
     // The row of an item that this closes reads it by itself, so it starts
-    // from the answer.
-    onSuccess: async (item) => {
+    // from the answer. The reads below start at once and nothing waits on
+    // them.
+    onSuccess: (item) => {
       if (item.status !== "open") clearAnswerDraft(item.id);
       queryClient.setQueryData(inboxItemQueryKey(item.id), item);
-      // A To-do item's action can change the To-do, which Details lists.
+      // The action sends each linked Conversation a message, which can
+      // start a Turn. An idle detail would wait for the versions poll.
+      for (const conversationId of item.conversationIds) {
+        void queryClient.invalidateQueries({
+          exact: true,
+          queryKey: conversationDetailQueryKey(conversationId),
+        });
+      }
       const conversationId = itemConversationId(item);
-      if (item.todoId !== undefined && conversationId) {
-        await queryClient.invalidateQueries({
+      if (!conversationId) return;
+      // A To-do item's action can change the To-do, which Details lists.
+      if (item.todoId !== undefined) {
+        void queryClient.invalidateQueries({
           queryKey: conversationSideReadQueryKey(conversationId, "todos"),
         });
       }
       // A question's transcript card reads the question, which this can close.
-      if (item.subject.kind === "question" && conversationId) {
-        await queryClient.invalidateQueries({
+      if (item.subject.kind === "question") {
+        void queryClient.invalidateQueries({
           queryKey: conversationSideReadQueryKey(conversationId, "questions"),
         });
       }
     },
     // A read while another action is in flight would show its item again.
+    // The action stays in flight until the lists read again, so the lists
+    // leave its item out until then.
     onSettled: () =>
       inboxItemActionsInFlight(queryClient) === 1
         ? invalidateInboxItemCollections(queryClient)
@@ -509,24 +610,29 @@ export function useClosingInboxItemIds(): ReadonlySet<string> {
 }
 
 /**
- * The answer of the viewer's last action on an item, when that action was
- * an answer that failed, so the form shows it again.
+ * The viewer's last action on an item, when it failed: its error, and its
+ * answer when it was one, so the form shows them again. The form leaves
+ * while the action runs, so it cannot keep them itself.
  */
-export function useFailedInboxItemAnswer(id: string) {
+export function useFailedInboxItemAction(id: string) {
   const actions = useMutationState({
     filters: { mutationKey: INBOX_ITEM_ACTION_KEY },
     select: (mutation) => {
       const action = actionOf(mutation);
       return action?.id === id
-        ? { body: action.body, failed: mutation.state.status === "error" }
+        ? { body: action.body, error: mutation.state.error }
         : undefined;
     },
   });
   // The mutation cache keeps insertion order, so the last one is newest.
   const last = actions.filter(Boolean).at(-1);
-  return last?.failed && last.body.action === "submit"
-    ? last.body.answer
-    : undefined;
+  if (!last?.error) return undefined;
+  return {
+    error: last.error,
+    ...(last.body.action === "submit"
+      ? { answer: last.body.answer }
+      : undefined),
+  };
 }
 
 /**

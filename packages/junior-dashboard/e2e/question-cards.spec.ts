@@ -114,6 +114,69 @@ for (const view of [desktop, mobile]) {
   });
 }
 
+test.describe("with a slow server", () => {
+  // No versions poll runs, so only the answer can read the Conversation.
+  test.use({ controlTimers: true });
+
+  test("an answer closes the card before the server answers, and the Conversation reads again when it does", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize(desktop);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox-items/*/actions", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+    const card = page.getByRole("region", {
+      name: "Asked Approve the payments-v42 rollout",
+    });
+    await card.getByRole("button", { name: /Roll out/ }).click();
+    const answered = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/actions") && request.method() === "POST",
+    );
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await answered;
+    await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
+    await expect(card).toContainText("Answered");
+    await expect(card).toContainText("Roll out");
+
+    const detailPath = `/api/conversations/${encodeURIComponent(ONE_QUESTION_ID)}`;
+    const detailRead = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === detailPath &&
+        response.request().method() === "GET",
+    );
+    release();
+    await detailRead;
+    await expect(card).toContainText("Answered");
+  });
+
+  test("a failed answer brings the form back with the pick and the error", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize(desktop);
+    await page.route("**/api/inbox-items/*/actions", (route) =>
+      route.fulfill({ json: { error: "Inbox item is closed." }, status: 409 }),
+    );
+    await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+    const card = page.getByRole("region", {
+      name: "Asked Approve the payments-v42 rollout",
+    });
+    await card.getByRole("button", { name: /Roll out/ }).click();
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(card).toContainText("Inbox item is closed.");
+    await expect(
+      card.getByRole("button", { name: /Roll out/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(card).toContainText("Waiting");
+  });
+});
+
 test("a second click takes the pick back, and a note alone answers", async ({
   dashboard,
   page,

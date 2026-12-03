@@ -147,7 +147,7 @@ export function AutomationsPage(props: { enabled: boolean }) {
         ),
         attention.data?.automations ?? EMPTY,
       );
-  const dismiss = useInboxItemAction({ optimistic: true });
+  const dismiss = useInboxItemAction();
   const automations = pages.automations;
   const loading = !list && !query.error;
   const scroll = usePaneRowScroll("automations", Boolean(list));

@@ -477,6 +477,45 @@ test.describe("new UI", () => {
     ).toBeVisible();
   });
 
+  test("a Dismiss in a Needs you dialog closes it before the server answers", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1600 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox-items/*/actions", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA456:1770028800.000900")}`,
+    );
+    const needsYou = page
+      .getByRole("complementary", { exact: true, name: "Conversation details" })
+      .getByRole("region", { name: "Needs you" });
+    const card = needsYou.getByRole("button", {
+      name: /Pause canary rollouts/,
+    });
+    await card.click();
+    const dialog = page.getByRole("dialog");
+    const dismissed = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/actions") && request.method() === "POST",
+    );
+    await dialog.getByRole("button", { exact: true, name: "Dismiss" }).click();
+    await dismissed;
+    await expect(dialog).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+
+    const answer = page.waitForResponse((response) =>
+      response.url().endsWith("/actions"),
+    );
+    release();
+    expect((await answer).ok()).toBe(true);
+    await expect(card).toHaveCount(0);
+  });
+
   test("on a phone, an Inbox item in the details opens in its own sheet", async ({
     dashboard,
     page,
