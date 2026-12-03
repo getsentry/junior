@@ -144,7 +144,8 @@ export async function completeText(params: {
   messages: Message[];
   /** Tool definitions to send. They are part of the cached prompt prefix. */
   tools?: Tool[];
-  messageAttributeMode?: "content" | "metadata";
+  /** `metadata` drops content even in a public Conversation. */
+  messageAttributeMode?: "metadata";
   cacheRetention?: CacheRetention;
   thinkingLevel?: ThinkingLevel;
   maxTokens?: number;
@@ -163,10 +164,10 @@ export async function completeText(params: {
   const apiKey = credential.token;
   const authMode = credential.mode;
   const effectivePrivacy = getCurrentConversationPrivacy() ?? "private";
-  const messageAttributeMode =
-    params.messageAttributeMode ??
-    (effectivePrivacy === "public" ? "content" : "metadata");
-  const recordContent = messageAttributeMode === "content";
+  // Only a public Conversation records content. A caller can narrow this,
+  // never widen it.
+  const recordContent =
+    effectivePrivacy === "public" && params.messageAttributeMode !== "metadata";
   const baseAttributes = {
     "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
