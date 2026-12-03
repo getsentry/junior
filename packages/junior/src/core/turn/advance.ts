@@ -33,6 +33,7 @@ import type { PromptLayout } from "@/core/prompt/layout";
 import type { StepTools } from "@/core/tool";
 import {
   TIME_LIMIT_FAILURE_REASON,
+  WORKER_LOST_FAILURE_REASON,
   TurnFailedError,
   type CaptureFailure,
 } from "@/core/turn/failure";
@@ -367,7 +368,12 @@ export async function runNextStep(
               claim,
               options.captureFailure,
               claim.attempts - 1,
-              { failureCode: "attempts_exhausted" },
+              {
+                failureCode: "attempts_exhausted",
+                ...(claim.tookOverExpiredLease
+                  ? { failureReason: WORKER_LOST_FAILURE_REASON }
+                  : undefined),
+              },
             ),
             { prompt: [] },
           ))

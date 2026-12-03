@@ -3,6 +3,7 @@
 // and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -135,7 +136,22 @@ export async function createEngineFixture({
       HttpResponse.json(authTestOk({ userId: TEST_BOT_USER_ID })),
     ),
   );
-  const model = await installGateway();
+  // A worker dies at a `lostWorker` model request: its delivery ends with
+  // `done`, as a killed process's message, and its run never comes back.
+  const workers = new AsyncLocalStorage<{ lose(): void }>();
+  const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
+    new Promise<T>((resolve, reject) => {
+      workers.run({ lose: () => resolve(done) }, () => {
+        void run().then(resolve, reject);
+      });
+    });
+  const model = await installGateway({
+    loseWorker: () => {
+      const worker = workers.getStore();
+      if (!worker) throw new Error("The lost request ran in no worker");
+      worker.lose();
+    },
+  });
   const workQueue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
   const errors: unknown[] = [];
@@ -182,7 +198,9 @@ export async function createEngineFixture({
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
     conversationWorkQueue: (consume) =>
-      (appWorkQueue = workQueue.connect(consume)),
+      (appWorkQueue = workQueue.connect((message, delivery) =>
+        runAsWorker(undefined, () => consume(message, delivery)),
+      )),
     // A core Turn's end tasks can run twice for one Turn, and the queue
     // drops the second send of each task, as the real sender keys it.
     pluginTaskQueue: (consume) => {
@@ -202,10 +220,12 @@ export async function createEngineFixture({
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
   const turnQueue = await startCoreTurnQueue(deployed.context, {
-    fetch: async (request) => {
-      await corePushGate;
-      return await deployed.app.request(request);
-    },
+    // A dead worker's push gets no retry: the sweep finds its Turn.
+    fetch: (request) =>
+      runAsWorker(new Response(null, { status: 200 }), async () => {
+        await corePushGate;
+        return await deployed.app.request(request);
+      }),
     track,
   });
   const coreWakes = holdCoreWakes(turnQueue?.url.origin);

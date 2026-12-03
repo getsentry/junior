@@ -12,7 +12,6 @@ import {
   exists,
   inArray,
   isNull,
-  lt,
   lte,
   ne,
   notExists,
@@ -145,6 +144,11 @@ export type ClaimedTurn = TurnLease & {
   attempts: number;
   /** Wait reasons whose clear queued the Turn again since its last commit. */
   resumedFrom: string[];
+  /**
+   * The claim took the Turn from a lease that expired, so the try before it
+   * lost its worker and did not release the Turn.
+   */
+  tookOverExpiredLease: boolean;
 };
 
 // Writers take the Conversation lock before the Turn row, in that order, so
@@ -160,8 +164,8 @@ function afterMs(ms: number) {
   return sql`now() + ${Math.ceil(ms)}::bigint * interval '1 millisecond'`;
 }
 
-// The Turn is not waiting out a retry backoff.
-function pastNotBefore() {
+/** The Turn is not waiting out a retry backoff. */
+export function pastNotBefore() {
   return or(
     isNull(juniorTurns.notBefore),
     lte(juniorTurns.notBefore, sql`now()`),
@@ -377,9 +381,11 @@ export async function findOpenTurns(
   }));
 }
 
-// Another Turn of the outer Turn's Conversation that runs, or that is queued
-// before it in run order.
-function turnAhead({ executor }: Pick<EngineContext, "executor">) {
+/**
+ * Another Turn of the outer Turn's Conversation that runs, or that is queued
+ * before it in run order.
+ */
+export function turnAhead({ executor }: Pick<EngineContext, "executor">) {
   const ahead = alias(juniorTurns, "ahead");
   return executor
     .db()
@@ -499,8 +505,20 @@ export async function claimTurn(
           string[]
         >`coalesce(${juniorTurns.resumedWaitReasons}, '[]'::jsonb)`,
       });
-  const [claimed] = await executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, claim),
+  // Under the lock, the state before the claim is the one the claim sees.
+  // Only an expired lease lets a claim take a running Turn.
+  const claimed = await executor.transaction(() =>
+    withConversationEventLock(executor, turn.conversationId, async () => {
+      const [before] = await executor
+        .db()
+        .select({ state: juniorTurns.state })
+        .from(juniorTurns)
+        .where(eq(juniorTurns.id, turnId));
+      const [row] = await claim();
+      return (
+        row && { ...row, tookOverExpiredLease: before?.state === "running" }
+      );
+    }),
   );
   return claimed;
 }
@@ -519,66 +537,6 @@ export async function holdsLease(
     .from(juniorTurns)
     .where(leaseFence(lease));
   return rows.length > 0;
-}
-
-/** A Turn that no queue message will touch again. */
-type StalledTurn = {
-  turnId: string;
-  conversationId: string;
-  reason: "queued_lost" | "lease_expired";
-  stalledMs: number;
-};
-
-/**
- * Finds Turns that a claim could take now but that no wake is likely to
- * reach: the next queued Turn of its Conversation, unchanged for `staleMs`
- * and past its `not_before`, and running Turns whose lease expired `staleMs`
- * ago. The queue redelivers a dead invocation's wake soon after its lease
- * expires, so only a Turn that missed that redelivery is stalled.
- */
-export async function findStalledTurns(
-  { executor }: Pick<EngineContext, "executor">,
-  { staleMs, limit }: { staleMs: number; limit: number },
-): Promise<StalledTurn[]> {
-  const staleBefore = sql`now() - make_interval(secs => ${staleMs / 1000})`;
-  const rows = await executor
-    .db()
-    .select({
-      turnId: juniorTurns.id,
-      conversationId: juniorTurns.conversationId,
-      state: juniorTurns.state,
-      updatedAt: juniorTurns.updatedAt,
-      leaseExpiresAt: juniorTurns.leaseExpiresAt,
-    })
-    .from(juniorTurns)
-    .where(
-      or(
-        and(
-          eq(juniorTurns.state, "queued"),
-          lt(juniorTurns.updatedAt, staleBefore),
-          pastNotBefore(),
-          notExists(turnAhead({ executor })),
-        ),
-        and(
-          eq(juniorTurns.state, "running"),
-          lt(juniorTurns.leaseExpiresAt, staleBefore),
-        ),
-      ),
-    )
-    .limit(limit);
-  const nowMs = Date.now();
-  return rows.map((row) => {
-    const since =
-      row.state === "running" && row.leaseExpiresAt
-        ? row.leaseExpiresAt
-        : row.updatedAt;
-    return {
-      turnId: row.turnId,
-      conversationId: row.conversationId,
-      reason: row.state === "running" ? "lease_expired" : "queued_lost",
-      stalledMs: Math.max(0, nowMs - since.getTime()),
-    };
-  });
 }
 
 /**
