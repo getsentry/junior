@@ -173,7 +173,7 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
  * The roots where the open items that need the User now wait, as
  * `waitingItemsQuery` finds them. It reads no item content. Postgres reads
  * all of `junior_inbox_item_heads` for each item that joins it, so the
- * feed's waiting filter must not join it.
+ * waiting check must not join it.
  */
 function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
   return db
@@ -194,18 +194,6 @@ function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
           ),
         ),
     );
-}
-
-/**
- * Return a query for the ids of the root Conversations that wait on a User,
- * as `listWaitingConversations` lists them, to filter another query by.
- */
-export function waitingConversationIdsQuery(
-  db: JuniorDatabase,
-  userId: string,
-) {
-  const items = waitingRootIdsQuery(db, userId).as("waiting_items");
-  return db.select({ conversationId: items.conversationId }).from(items);
 }
 
 /**

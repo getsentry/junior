@@ -200,6 +200,11 @@ export const juniorConversations = pgTable(
     index("junior_conversations_working_idx")
       .on(table.conversationId)
       .where(sql`${table.status} = 'working'`),
+    // The feed's Needs you rows: the roots whose roll-up asks for a person
+    // (`rollUpNeedsPerson`).
+    index("junior_conversations_needs_person_idx")
+      .on(table.rootConversationId)
+      .where(sql`${table.status} in ('needs_input', 'failed')`),
     index("junior_conversations_destination_activity_idx").on(
       table.destinationId,
       table.lastActivityAt.desc(),
