@@ -81,16 +81,16 @@ Logs use the subsystem `io.sentry.junior`. Message text shows only in a debugger
 Stream with `log stream --level debug --predicate 'subsystem == "io.sentry.junior"'`,
 use Console.app with the iPhone connected, or use Settings › Copy logs.
 
-## Launch arguments
+## Launch settings
 
-| Argument          | Effect                                                        |
-| ----------------- | ------------------------------------------------------------- |
-| `-JuniorServer`   | Dashboard origin. The default is the last server signed in to, else `https://junior-prod.sentry.dev`. |
-| `-JuniorOpen`     | A dashboard path to open, such as `/inbox?item=qa-rollout`.  |
-| `-JuniorTheme`    | `dark`, `light`, or `system`.                                 |
-| `-JuniorFixedNow` | An ISO time used as "now", for screenshots of the mock data.  |
-| `-JuniorAccessToken` | Debug builds: start signed in with this token (the mock takes `mock-access-token`). |
-| `-JuniorSignOut`  | Debug builds: start signed out.                               |
+`LaunchEnvironment` (`Modules/JuniorState`) names and describes each
+environment variable that the app reads, such as `JUNIOR_SERVER` and
+`JUNIOR_OPEN`. `LaunchArgument` does the same for each flag, such as
+`-JuniorSignOut`; a flag is on when it is passed. The Junior scheme lists each
+one, turned off. In debug builds, Settings › Debug menu changes the ones that
+work while the app runs, and saves them. A setting passed at launch wins over a
+saved value. The UI tests read `UITestEnvironment`, which the JuniorUITests
+scheme lists.
 
 ## Sign-in
 
