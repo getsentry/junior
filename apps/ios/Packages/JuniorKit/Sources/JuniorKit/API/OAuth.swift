@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Every scope of Junior's MCP server. The app asks for all of them.
+/// The scopes of Junior's MCP server that the app uses. It asks for all of them.
 public let mcpScopes = [
   "conversations:read", "conversations:manage", "conversations:write", "inbox_items:read", "automations:read",
 ]
