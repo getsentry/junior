@@ -65,6 +65,15 @@ export default defineConfig({
   test: {
     exclude: [...configDefaults.exclude, "e2e/**"],
     include: ["tests/**/*.{test,spec}.{ts,tsx}", "visual/**/*.test.ts"],
+    server: {
+      deps: {
+        // `dashboard-output` imports the server that Nitro built, with all of
+        // Junior in one file. Node loads it as it is. Through Vite, it blocks
+        // the main process for about 7s, and the module loads of every other
+        // test file wait.
+        external: [/\/\.vercel\/output\/functions\//],
+      },
+    },
     // Junior's Postgres harness, so route tests read and write real state.
     // A test that sends SQL calls `useDatabase()`.
     globalSetup: [
