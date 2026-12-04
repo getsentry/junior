@@ -53,6 +53,7 @@ function stepInput(
     skipDanglingToolCalls: false,
     signal: new AbortController().signal,
     deadlineAtMs: Number.MAX_SAFE_INTEGER,
+    afterReply: () => Promise.resolve([]),
     ...overrides,
   };
 }
@@ -708,7 +709,7 @@ describe("runStep", () => {
     ]);
   });
 
-  it("starts no later call of a sequential message after the deadline", async () => {
+  it("starts no later call of a sequential message after the deadline, nor the after-reply hook", async () => {
     const reached: string[] = [];
     const controller = new AbortController();
     const sequentialTool = (name: string, run: () => void): ToolDefinition => ({
@@ -722,9 +723,13 @@ describe("runStep", () => {
       sequential: true,
     });
 
-    const { result } = await runStep(
+    const { result, afterReply } = await runStep(
       stepInput({
         history: [user, replyWithCalls("post", "send")],
+        afterReply: () => {
+          reached.push("afterReply");
+          return Promise.resolve([{ ...user, content: "Too late." }]);
+        },
         tools: [
           sequentialTool("post", () => {
             reached.push("run post");
@@ -752,6 +757,7 @@ describe("runStep", () => {
       "afterCall post timedOut=true",
       "afterCall send timedOut=false",
     ]);
+    expect(afterReply).toEqual([]);
     expect(result).toMatchObject({
       messages: [
         // The deadline came during the call, so it timed out. Core gives no

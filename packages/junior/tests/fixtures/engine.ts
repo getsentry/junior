@@ -20,6 +20,7 @@ import {
 import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { spaceSchema } from "@/api/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
 import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import {
@@ -36,7 +37,11 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
-import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorConversations,
+  juniorTurnInbox,
+} from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
@@ -74,6 +79,8 @@ export const ENGINES: Engine[] = ["main", "core"];
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
 const WEB_VIEWER_EMAIL = "alice@example.com";
+/** A second web viewer, so a test can have two Actors. */
+export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
 
@@ -479,14 +486,25 @@ export async function createEngineFixture({
     }
     return response;
   };
-  const webRequest = async (path: string, init: RequestInit) =>
-    await dashboardRequest(WEB_VIEWER_EMAIL, path, init);
-  const postJson = async (path: string, body: unknown) =>
-    await webRequest(path, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+  const webRequest = async (
+    path: string,
+    init: RequestInit,
+    viewerEmail = WEB_VIEWER_EMAIL,
+  ) => await dashboardRequest(viewerEmail, path, init);
+  const postJson = async (
+    path: string,
+    body: unknown,
+    viewerEmail = WEB_VIEWER_EMAIL,
+  ) =>
+    await webRequest(
+      path,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      viewerEmail,
+    );
   let adminSignedIn = false;
   const adminRequest = async (url: string | URL, init?: RequestInit) => {
     if (!adminSignedIn) {
@@ -610,6 +628,8 @@ export async function createEngineFixture({
     webMessage: async (args: {
       text: string;
       conversationId?: string;
+      /** The viewer who sends it; `WEB_VIEWER_EMAIL` when unset. */
+      viewerEmail?: string;
       files?: Array<{
         filename: string;
         contentType: string;
@@ -622,20 +642,24 @@ export async function createEngineFixture({
         const bytes = Buffer.from(file.body);
         const upload = attachmentUploadSchema.parse(
           await (
-            await postJson("/api/conversations/attachment-uploads", {
-              bytes: bytes.byteLength,
-              contentType: file.contentType,
-              conversationId: args.conversationId,
-              filename: file.filename,
-              idempotencyKey,
-            })
+            await postJson(
+              "/api/conversations/attachment-uploads",
+              {
+                bytes: bytes.byteLength,
+                contentType: file.contentType,
+                conversationId: args.conversationId,
+                filename: file.filename,
+                idempotencyKey,
+              },
+              args.viewerEmail,
+            )
           ).json(),
         );
-        await webRequest(upload.target.url, {
-          method: "PUT",
-          headers: upload.target.headers,
-          body: bytes,
-        });
+        await webRequest(
+          upload.target.url,
+          { method: "PUT", headers: upload.target.headers, body: bytes },
+          args.viewerEmail,
+        );
         uploadIds.push(upload.uploadId);
       }
       const body = {
@@ -647,13 +671,32 @@ export async function createEngineFixture({
         ? await postJson(
             `/api/conversations/${encodeURIComponent(args.conversationId)}/messages`,
             body,
+            args.viewerEmail,
           )
-        : await postJson("/api/conversations", body);
+        : await postJson("/api/conversations", body, args.viewerEmail);
       return acceptedConversationMessageSchema.parse(await response.json())
         .conversationId;
     },
+    /**
+     * The web viewer creates a Space, so they are its member, and its root
+     * becomes a Lead. Nothing in the product creates a Lead yet, so the row
+     * changes as an operator's would.
+     */
+    createLead: async (args: { name: string }) => {
+      const space = spaceSchema.parse(
+        await (await postJson("/api/spaces", { name: args.name })).json(),
+      );
+      await deployed.context.sql
+        .db()
+        .update(juniorConversations)
+        .set({ kind: "lead" })
+        .where(
+          eq(juniorConversations.conversationId, space.rootConversationId),
+        );
+      return { spaceId: space.id, leadId: space.rootConversationId };
+    },
     /** The web viewer joins a public root Conversation, as Join does. */
-    webJoin: async (conversationId: string) => {
+    webJoin: async (conversationId: string, viewerEmail?: string) => {
       await webRequest(
         `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
         {
@@ -661,6 +704,7 @@ export async function createEngineFixture({
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ subscribed: true }),
         },
+        viewerEmail,
       );
     },
     /** Slack sends any other event, such as `reaction_added`. */
