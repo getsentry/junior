@@ -1,7 +1,8 @@
 // The queue message that tries one stream of replies again: the pending
 // replies of one Conversation to one Destination. Delivery sends it after a
 // retryable failure or a held lock, and the sweep sends it for a stream that
-// no message will send. A handler gets it at least once.
+// no message will send. Its handler sends the whole Conversation, at least
+// once.
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
 import type {

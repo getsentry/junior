@@ -207,14 +207,13 @@ describe("an Automation run's dispatch Turn on core", () => {
   });
 
   // The host's Turn-end consumer and the Automations consumer both send the
-  // Conversation's pending rows, in either order.
+  // Conversation's pending rows. The posts keep the run's outcome order.
   async function expectEachRowSentOnce(run: TurnHarness, id: string) {
     await run.runUntilIdle();
-    const sent = run.sends().map((send) => send.destination);
-    expect(sent).toHaveLength(2);
-    expect(sent).toEqual(
-      expect.arrayContaining([DIGEST_THREAD, DIGEST_CHANNEL]),
-    );
+    expect(run.sends().map((send) => send.destination)).toEqual([
+      DIGEST_THREAD,
+      DIGEST_CHANNEL,
+    ]);
     await expect(outboxStates(id)).resolves.toEqual([
       { destinationKey: "slack:T123:C111:1700000000.000100", state: "sent" },
       { destinationKey: "slack:T123:C222:", state: "sent" },
@@ -251,6 +250,40 @@ describe("an Automation run's dispatch Turn on core", () => {
     held.release();
     await automations;
 
+    await expectEachRowSentOnce(run, id);
+  });
+
+  it("posts no later outcome while another delivery holds the first outcome's stream", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held!: () => void;
+    const lockHeld = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    const holder = run.engineCtx.executor.withLock(
+      `junior:delivery:${id}:slack:T123:C111:1700000000.000100`,
+      async () => {
+        held();
+        await released;
+      },
+    );
+    await lockHeld;
+
+    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
+    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
+    expect(run.sends()).toEqual([]);
+
+    release();
+    await holder;
+    await run.advanceTime(1);
     await expectEachRowSentOnce(run, id);
   });
 

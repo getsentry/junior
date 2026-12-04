@@ -110,7 +110,7 @@ export class DeliveryRetryableError extends Error {
 }
 
 // Another delivery of the stream holds the lock. It sends the rows that are
-// pending when it looks again, so this one only checks back soon.
+// pending when it looks again, so this one stops and checks back soon.
 const LOCK_MISS_DELAY_MS = 1_000;
 // A row fails after this many retryable failures, so the rows after it are
 // not stuck behind it.
@@ -168,13 +168,18 @@ export async function deliverConversation(
     .orderBy(asc(juniorTurnOutbox.eventSeq));
   for (const destinationKey of await streamOrder({ executor }, pending)) {
     // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
-    await deliverStream(
+    const held = await deliverStream(
       app,
       { executor, queue, queueSecret, tracer, state },
       { conversationId, destinationKey },
       delivery,
       botName,
     );
+    // The holder sends this stream, then the streams after it, so a later
+    // stream does not post first. The retry message sends what it missed.
+    if (held) {
+      return;
+    }
   }
 }
 
@@ -218,8 +223,9 @@ async function streamOrder(
 }
 
 /**
- * The queue consumer of the messages that try a stream again. The host mounts
- * it on `engineCtx.queue`.
+ * The queue consumer of the messages that try a stream again. It sends the
+ * stream's whole Conversation, so its other streams keep their order. The
+ * host mounts it on `engineCtx.queue`.
  */
 export function deliveryRetryConsumer(
   app: DeliveryApp,
@@ -227,14 +233,15 @@ export function deliveryRetryConsumer(
   delivery: Delivery,
   botName: string,
 ): QueueConsumer {
-  return readDeliveryRetryMessages(engineCtx, (stream) =>
-    deliverStream(app, engineCtx, stream, delivery, botName),
+  return readDeliveryRetryMessages(engineCtx, ({ conversationId }) =>
+    deliverConversation(app, engineCtx, conversationId, delivery, botName),
   );
 }
 
 /**
  * Sends the stream's pending rows in event order. To try again later, it
- * sends the stream's retry message, with a delay.
+ * sends the stream's retry message, with a delay. Returns true when another
+ * delivery holds the stream.
  */
 async function deliverStream(
   app: DeliveryApp,
@@ -251,8 +258,9 @@ async function deliverStream(
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
-): Promise<void> {
+): Promise<boolean> {
   const settledTurnIds = new Set<string>();
+  let held = false;
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
     const next = await executor.transaction(() =>
@@ -282,6 +290,13 @@ async function deliverStream(
       }
       continue;
     }
+    if (next.kind === "held") {
+      held = true;
+      // oxlint-disable-next-line no-await-in-loop -- The loop ends here.
+      await publishDeliveryRetry({ queue, queueSecret, tracer }, stream, {
+        delayMs: LOCK_MISS_DELAY_MS,
+      });
+    }
     if (next.kind === "later") {
       // oxlint-disable-next-line no-await-in-loop -- The loop ends here.
       await publishDeliveryRetry({ queue, queueSecret, tracer }, stream, {
@@ -302,10 +317,12 @@ async function deliverStream(
       "skip",
     );
   }
+  return held;
 }
 
 type NextRow =
   | { kind: "idle" }
+  | { kind: "held" }
   | {
       kind: "settled";
       turnId: string;
@@ -347,7 +364,7 @@ async function sendNextRow(
     ),
   );
   if (!lock.rows[0].locked) {
-    return { kind: "later", delayMs: LOCK_MISS_DELAY_MS };
+    return { kind: "held" };
   }
   const [row] = await db
     .select({

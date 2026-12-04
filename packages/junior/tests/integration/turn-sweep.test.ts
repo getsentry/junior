@@ -521,7 +521,10 @@ describe("Turn sweep", () => {
       retries: [exactDestinationKey(otherThread)],
     });
     await harness.runUntilIdle();
+    // The retry sends the whole Conversation in order, so the first stream's
+    // reply, due now, goes out first.
     expect(harness.sends()).toEqual([
+      { text: "One.", destination: harness.destination },
       { text: "Two.", destination: otherThread },
     ]);
   });
