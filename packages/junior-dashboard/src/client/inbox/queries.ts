@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -491,6 +491,23 @@ type QuestionPlaces = {
   queryKey: QueryKey;
 }[];
 
+/** A question as the action that closes it at `closedAt` shows it. */
+function closedQuestion(
+  previous: ConversationQuestion,
+  action: InboxItemAction,
+  closedAt: string,
+): ConversationQuestion {
+  const answer =
+    action.body.action === "submit"
+      ? { ...action.body.answer, requestId: action.id }
+      : undefined;
+  return {
+    ...previous,
+    closedAt,
+    ...(answer ? { answer, answeredAt: closedAt } : undefined),
+  };
+}
+
 /**
  * Close the question that an action closes in its Conversation's question
  * reads at once, so its transcript card shows the answer. Return the
@@ -511,21 +528,13 @@ async function closeAskedQuestion(
   // A read in flight would open the question again.
   await queryClient.cancelQueries(reads);
   const closedAt = new Date().toISOString();
-  const answer =
-    action.body.action === "submit"
-      ? { ...action.body.answer, requestId: action.id }
-      : undefined;
   const places: QuestionPlaces = [];
   for (const [queryKey, report] of queryClient.getQueriesData<QuestionsCache>(
     reads,
   )) {
     const previous = report?.questions.find(({ id }) => id === question.id);
     if (!report || !previous || previous.closedAt) continue;
-    const closed = {
-      ...previous,
-      closedAt,
-      ...(answer ? { answer, answeredAt: closedAt } : undefined),
-    };
+    const closed = closedQuestion(previous, action, closedAt);
     places.push({ closedAt, previous, queryKey });
     // Without its token, the next read gets the server's state in full.
     queryClient.setQueryData<QuestionsCache>(
@@ -650,6 +659,52 @@ export function useClosingInboxItemIds(): ReadonlySet<string> {
   });
   const key = ids.filter(Boolean).sort().join("\n");
   return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
+}
+
+const closingQuestionsSchema = z.array(
+  z.object({ action: inboxItemActionVariablesSchema, closedAt: z.string() }),
+);
+
+/**
+ * Return a `select` for one Conversation's questions read that shows each
+ * question that a viewer's action in flight closes as closed. A read that
+ * lands during the action still has the question open, and would open its
+ * card again.
+ */
+export function useClosingQuestions(conversationId: string | undefined) {
+  const actions = useMutationState({
+    filters: { mutationKey: INBOX_ITEM_ACTION_KEY, status: "pending" },
+    select: (mutation) => {
+      const action = actionOf(mutation);
+      return action &&
+        closesItem(action.body) &&
+        action.question?.conversationId === conversationId
+        ? {
+            action,
+            closedAt: new Date(mutation.state.submittedAt).toISOString(),
+          }
+        : undefined;
+    },
+  });
+  const key = JSON.stringify(actions.filter(Boolean));
+  return useCallback(
+    <T extends ConversationQuestionsReport>(report: T): T => {
+      const closing = closingQuestionsSchema.parse(JSON.parse(key));
+      if (closing.length === 0) return report;
+      return {
+        ...report,
+        questions: report.questions.map((question) => {
+          const pending = closing.find(
+            ({ action }) => action.question?.id === question.id,
+          );
+          return pending && !question.closedAt
+            ? closedQuestion(question, pending.action, pending.closedAt)
+            : question;
+        }),
+      };
+    },
+    [key],
+  );
 }
 
 /**
