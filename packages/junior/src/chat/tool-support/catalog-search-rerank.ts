@@ -86,7 +86,7 @@ export function renderRerankPrompt(
  * keeps the word match.
  */
 export async function rerankSearchCandidates(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: SearchToolsRerank & {
     query: string;
     candidates: RerankCandidate[];

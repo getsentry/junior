@@ -1,13 +1,5 @@
 import { http, HttpResponse } from "msw";
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
 import { mswServer } from "../../msw/server";
@@ -16,7 +8,9 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-const testApp = useAppContext();
+const testApp = useAppContext({
+  options: { aiGateway: { apiKey: "gateway-key" } },
+});
 
 const LANGUAGE_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/language-model";
 
@@ -91,10 +85,6 @@ const neverAnswers = () => new Promise<Response>(() => {});
 
 describe("createWebSearchTool", () => {
   const defaultModelId = "openai/gpt-5.4";
-
-  beforeEach(() => {
-    vi.stubEnv("AI_GATEWAY_API_KEY", "gateway-key");
-  });
 
   afterEach(async () => {
     vi.useRealTimers();
