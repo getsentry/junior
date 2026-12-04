@@ -36,7 +36,7 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { compat__stoppedMessages } from "@/turn-steps/compat__stopped-input";
+import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 /**
@@ -284,7 +284,7 @@ async function stopCoreTurns(
     status: "requested",
     runId: turnIds[0] ?? randomUUID(),
     // A claimed input is in the transcript already, as main's drained one is.
-    pendingMessages: compat__stoppedMessages(conversationId, unclaimed),
+    pendingMessages: compat__personInputMessages(conversationId, unclaimed),
   };
 }
 

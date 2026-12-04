@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { eq, max } from "drizzle-orm";
 import { acceptedConversationMessageSchema } from "@/api/schema";
+import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
 import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
 import { juniorConversationEvents } from "@/db/schema/conversation-events";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
@@ -250,6 +251,21 @@ describe.each(ENGINES)(
           messagesOf(conversationPath(first.conversationId)),
           { idempotencyKey: "steer", message: "WEB-STEER" },
         );
+        const pending = await fixture.webRequest(
+          `${conversationPath(first.conversationId)}/pending-messages`,
+          { method: "GET" },
+        );
+        const { messages } = conversationPendingMessagesReportSchema.parse(
+          await pending.json(),
+        );
+        // Until the Turn reads it, the steer is pending under the same id.
+        expect(
+          messages.map((message) => [
+            message.messageId,
+            message.delivery,
+            "text" in message ? message.text : undefined,
+          ]),
+        ).toEqual([[steer.messageId, "interrupt", "WEB-STEER"]]);
         release();
         await fixture.drain();
 

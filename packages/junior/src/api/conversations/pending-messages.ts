@@ -7,11 +7,9 @@ import type { JuniorSqlExecutor } from "@/db/db";
 import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
 import { parseContent } from "@/chat/slack/message/content";
 import { lookupSlackUser } from "@/chat/slack/user";
-import {
-  getConversation,
-  type InboundMessage,
-} from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/chat/task-execution/store";
 import { throwApiError } from "../http";
+import { compat__pendingInboundMessages } from "./compat__pending-input";
 import { resolveMentions } from "../mentions";
 import { type ActorIdentity } from "../schema/conversation";
 import {
@@ -261,8 +259,10 @@ export async function readConversationPendingMessages(
       ? await findViewerWebAuthorization(app, conversationId, options.viewer)
       : undefined;
 
-  const work = await getConversation({ state: app.state, conversationId });
-  const pendingMessages = work?.execution.pendingMessages ?? [];
+  const pendingMessages = await compat__pendingInboundMessages(
+    app,
+    conversationId,
+  );
   const projectedMessages = await mapBounded(pendingMessages, (message) =>
     projectPendingMessage(app, message, canExposePayload),
   );

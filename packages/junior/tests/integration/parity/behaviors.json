@@ -5040,7 +5040,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "pendingMessages comes from main's mailbox, so on core it is likely empty. Inference."
+    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
   },
   {
     "id": "intake:mcp-send-message",
@@ -5064,7 +5064,8 @@
         "name": "reports another person's Conversation as not found",
         "path": "engine-neutral"
       }
-    ]
+    ],
+    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
   },
   {
     "id": "intake:plugin-dispatch-input",
