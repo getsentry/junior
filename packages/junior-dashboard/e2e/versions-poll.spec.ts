@@ -6,12 +6,13 @@ import { mockConversationDetail, mockObjectLinks } from "./mock-reports";
 
 const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
 
+// Every test moves the page clock past the 5s poll.
+test.use({ controlTimers: true });
+
 test("refreshes idle reads only when their version moves", async ({
   page,
   dashboard,
 }) => {
-  // Real poll intervals.
-  test.setTimeout(60_000);
   const detailPath = `/api/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`;
   const versions = {
     conversation: "1:1",
@@ -25,7 +26,6 @@ test("refreshes idle reads only when their version moves", async ({
   let feedReads = 0;
   let slackReply = false;
   await page.route("**/api/versions*", async (route) => {
-    versionReads += 1;
     const { conversation, conversationIds: _, ...tokens } = versions;
     versions.conversationIds = requestedConversationIds(route);
     await route.fulfill({
@@ -36,7 +36,14 @@ test("refreshes idle reads only when their version moves", async ({
         ),
       },
     });
+    versionReads += 1;
   });
+  // Move the clock one poll and wait for the check it starts.
+  const tick = async () => {
+    const count = versionReads;
+    await page.clock.runFor(5_000);
+    await expect.poll(() => versionReads).toBeGreaterThan(count);
+  };
   const feedStatuses: number[] = [];
   await page.route(
     (url) => url.pathname === "/api/conversations",
@@ -83,13 +90,14 @@ test("refreshes idle reads only when their version moves", async ({
   await page.goto(
     `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
   );
-  await expect.poll(() => versionReads).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => versionReads).toBeGreaterThanOrEqual(1);
+  await tick();
   const settled = { detailReads, feedReads, versionReads };
 
   // Unchanged tokens refresh nothing.
-  await expect
-    .poll(() => versionReads, { timeout: 15_000 })
-    .toBeGreaterThanOrEqual(settled.versionReads + 2);
+  await tick();
+  await tick();
+  expect(versionReads).toBeGreaterThanOrEqual(settled.versionReads + 2);
   expect({ detailReads, feedReads }).toEqual({
     detailReads: settled.detailReads,
     feedReads: settled.feedReads,
@@ -98,16 +106,14 @@ test("refreshes idle reads only when their version moves", async ({
   // Each moved token refreshes its own read.
   slackReply = true;
   versions.conversation = "1:2";
+  await tick();
   await expect(
     page.getByText("A reply from Slack", { exact: true }),
-  ).toBeVisible({
-    timeout: 15_000,
-  });
+  ).toBeVisible();
   expect(feedReads).toBe(settled.feedReads);
   versions.conversations = "feed-2";
-  await expect
-    .poll(() => feedReads, { timeout: 15_000 })
-    .toBeGreaterThan(settled.feedReads);
+  await tick();
+  await expect.poll(() => feedReads).toBeGreaterThan(settled.feedReads);
   // The mock feed did not change, so the page comes back with no body and
   // the list keeps its rows.
   await expect.poll(() => feedStatuses.at(-1)).toBe(304);
@@ -117,13 +123,13 @@ test("refreshes idle reads only when their version moves", async ({
   // The Inbox item reads did not change either.
   const inboxItemReads = inboxItemStatuses.length;
   versions.inboxItems = "review-2";
+  await tick();
   await expect
-    .poll(() => inboxItemStatuses.slice(inboxItemReads), { timeout: 15_000 })
+    .poll(() => inboxItemStatuses.slice(inboxItemReads))
     .toContain(304);
 });
 
 test.describe("checks less often while the reader is away", () => {
-  test.use({ controlTimers: true });
   test("checks less often while the reader is away", async ({
     page,
     dashboard,
@@ -172,7 +178,6 @@ test.describe("checks less often while the reader is away", () => {
 });
 
 test.describe("refreshes each Conversation on screen from its token", () => {
-  test.use({ controlTimers: true });
   test("an Inbox card shows its pull request merged when the token moves", async ({
     page,
     dashboard,

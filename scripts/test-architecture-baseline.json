@@ -235,7 +235,6 @@
     "packages/junior-dashboard/e2e/inbox/conversations.spec.ts": 1,
     "packages/junior-dashboard/e2e/inbox/inbox-optimistic.spec.ts": 1,
     "packages/junior-dashboard/e2e/inbox/inbox-rows.spec.ts": 1,
-    "packages/junior-dashboard/e2e/inbox/inbox.spec.ts": 2,
-    "packages/junior-dashboard/e2e/versions-poll.spec.ts": 4
+    "packages/junior-dashboard/e2e/inbox/inbox.spec.ts": 2
   }
 }
