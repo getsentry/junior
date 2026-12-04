@@ -115,7 +115,7 @@ export async function turnWakeConsumer(
         modelSettings,
         // The step's tools come first, and they, the prompt layout and the
         // model settings read the Slack facts that this saves.
-        tools: async (turn, inputs) => {
+        tools: async (turn, inputs, wake) => {
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
@@ -126,7 +126,7 @@ export async function turnWakeConsumer(
             turn,
             inputs,
           );
-          const built = await tools(turn, inputs);
+          const built = await tools(turn, inputs, wake);
           const status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
             inputs,
