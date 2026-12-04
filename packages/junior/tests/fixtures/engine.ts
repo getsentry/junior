@@ -139,11 +139,19 @@ export async function createEngineFixture({
   // A worker dies at a `lostWorker` model request: its delivery ends with
   // `done`, as a killed process's message, and its run never comes back.
   const workers = new AsyncLocalStorage<{ lose(): void }>();
+  const deadRuns: Promise<unknown>[] = [];
   const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
-      workers.run({ lose: () => resolve(done) }, () => {
-        void run().then(resolve, reject);
-      });
+      const running: Promise<T> = workers.run(
+        {
+          lose: () => {
+            deadRuns.push(running);
+            resolve(done);
+          },
+        },
+        run,
+      );
+      running.then(resolve, reject);
     });
   const model = await installGateway({
     loseWorker: () => {
@@ -246,6 +254,10 @@ export async function createEngineFixture({
   // No reply of this test may reach a later one.
   onTestFinished(async () => {
     model.releaseHeld();
+    // A dead worker's run ends before the queue server closes, so the queue
+    // SDK's lease extension of its core push stops with it.
+    model.failLostRequests();
+    for (const run of deadRuns.splice(0)) track(run);
     workQueue.close();
     await settle();
     // Closing waits for running pushes, and their work may still post.
