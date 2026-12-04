@@ -12904,8 +12904,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. The consecutive-rejection count starts at 0 at each core step, because each step builds a new review and gate.ts keeps the count in memory; it can start from the Turn's history after getsentry/junior#4539"
+    "note": "core counts from the Turn's recorded guardian_action_reviewed decisions at each step (src/turn-steps/tool-review.ts:readRejectionCounts). Main counts across one run, so a run that resumes after a pause or a time limit starts at 0; core keeps counting across a Turn's waits."
   },
   {
     "id": "tools-guardian:disabled-tool-stays-listed",

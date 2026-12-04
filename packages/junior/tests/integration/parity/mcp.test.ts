@@ -181,6 +181,9 @@ const callRerun = call("callMcpTool", {
   arguments: { pipeline: "filestore" },
 });
 const RERUN_ASK = "Rerun filestore.";
+// Main's rejection text once the attempts reach the limit (`deny-limit`).
+const REVIEW_LIMIT =
+  "Action review rejected three consecutive tool execution attempts.";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -367,6 +370,59 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
           payload: expect.objectContaining({ decision: "deny" }),
         }),
       ]);
+    });
+  });
+
+  describe("tools-guardian:deny-limit", () => {
+    it("counts rejections across the Turn's steps, and the third says not to retry", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["deny", "deny", "deny"]);
+      // Each rejected attempt is its own model step.
+      fixture.model.reply(searchCi, callRerun, callRerun, callRerun, DONE);
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(
+        [2, 3, 4].map((index) =>
+          toolResults(prompts[index]!).includes(REVIEW_LIMIT),
+        ),
+      ).toEqual([false, false, true]);
+      expect(reruns).toEqual([]);
+      // Reaching the limit does not stop the Turn.
+      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
+    });
+
+    it("starts the count again after an allowed attempt in an earlier step", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["deny", "allow", "deny", "deny"]);
+      fixture.model.reply(
+        searchCi,
+        callRerun,
+        callRerun,
+        callRerun,
+        callRerun,
+        DONE,
+      );
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(
+        [2, 3, 4, 5].map((index) =>
+          toolResults(prompts[index]!).includes(REVIEW_LIMIT),
+        ),
+      ).toEqual([false, false, false, false]);
     });
   });
 

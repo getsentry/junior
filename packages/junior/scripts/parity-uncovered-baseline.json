@@ -205,7 +205,6 @@
   "tools-guardian:credential-bound-to-actor",
   "tools-guardian:dangling-calls-after-turn-end",
   "tools-guardian:deny-blocks-and-explains",
-  "tools-guardian:deny-limit",
   "tools-guardian:disabled-tool-stays-listed",
   "tools-guardian:dollar-invoke-loads-skill",
   "tools-guardian:env-placeholder",
