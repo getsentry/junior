@@ -563,7 +563,8 @@ export function createDashboardApp(
         authenticatedRoutes,
       });
     }
-    const browserSession = await auth.getSession(c.req.raw);
+    const sessionCookies = new Headers();
+    const browserSession = await auth.getSession(c.req.raw, sessionCookies);
     const token = dashboardPersonalBearerToken(c.req.raw);
     const tokenEmail =
       !appRoute &&
@@ -593,6 +594,9 @@ export function createDashboardApp(
       c.set("viewer", await resolveSessionViewer(sanitizedSession));
     }
     await next();
+    for (const cookie of sessionCookies.getSetCookie()) {
+      c.header("set-cookie", cookie, { append: true });
+    }
     return undefined;
   };
 

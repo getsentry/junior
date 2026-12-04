@@ -457,10 +457,22 @@ describe("dashboard routes", () => {
   });
 
   it("allows verified users from an allowed Google hosted domain", async () => {
-    const app = dashboard(appContext, {
+    const sessionAuth = auth({
       user: {
         email: "person@sentry.io",
         emailVerified: true,
+      },
+    });
+    const app = createDashboardApp({
+      app: appContext,
+      agentName: "Junior",
+      allowedDomains: ["sentry.io"],
+      auth: {
+        ...sessionAuth,
+        async getSession(request, responseHeaders) {
+          responseHeaders?.append("set-cookie", "session=rolled; Path=/");
+          return await sessionAuth.getSession(request);
+        },
       },
     });
 
@@ -470,6 +482,8 @@ describe("dashboard routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
+    // The response carries the cookie that rolls the session.
+    expect(response.headers.getSetCookie()).toEqual(["session=rolled; Path=/"]);
     const body = (await response.json()) as { providers: string[] };
     expect(body.providers).toEqual(expect.any(Array));
   });

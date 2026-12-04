@@ -8,7 +8,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { createAuthMiddleware } from "better-auth/api";
-import { getSessionCookie } from "better-auth/cookies";
+import { getCookieCache, getSessionCookie } from "better-auth/cookies";
 import { betterAuth } from "better-auth/minimal";
 import type { GoogleProfile } from "better-auth/social-providers";
 import { decodeJwt } from "jose";
@@ -24,7 +24,11 @@ import { isAllowedDomain } from "@/chat/identities/trust";
 import { parseEnvList } from "@/config/env-list";
 
 const DEFAULT_AUTH_PATH = "/api/auth";
-const DEFAULT_SESSION_MAX_AGE_SECONDS = 60 * 60 * 8;
+// A session ends 7 days after sign-in, or after a day without use. Each
+// request rolls the idle window, at most once an hour.
+const DEFAULT_SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+const SESSION_IDLE_SECONDS = 60 * 60 * 24;
+const SESSION_REFRESH_INTERVAL_SECONDS = 60 * 60;
 
 /** Set one attribute on the request span that runs this sign-in step. */
 function setRequestSpanAttribute(key: string, value: number | string): void {
@@ -68,7 +72,14 @@ export interface SignInSession {
 /** Browser sign-in routes and session reads. */
 export interface SignInAuth {
   handler(request: Request): Promise<Response>;
-  getSession(request: Request): Promise<SignInSession | null>;
+  /**
+   * Read the session. Pass the response headers to receive the Set-Cookie
+   * that rolls its idle window.
+   */
+  getSession(
+    request: Request,
+    responseHeaders?: Headers,
+  ): Promise<SignInSession | null>;
   signInWithGoogle(
     request: Request,
     callbackURL: string,
@@ -86,6 +97,7 @@ export interface SignInAuthConfig {
   googleClientId?: string;
   googleClientSecret?: string;
   secret?: string;
+  /** Session lifetime after sign-in. Use does not extend it. */
   sessionMaxAgeSeconds?: number | undefined;
   trustedOrigins: string[];
 }
@@ -152,16 +164,24 @@ function required(value: string | undefined, name: string): string {
   return value.trim();
 }
 
+function resolveSecret(
+  app: Pick<AppContext, "config">,
+  config: SignInAuthConfig,
+): string {
+  return required(
+    config.secret ?? app.config.signIn.secret,
+    "JUNIOR_SECRET or BETTER_AUTH_SECRET",
+  );
+}
+
 function createBetterAuth(
   app: Pick<AppContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
 ) {
-  const secret = required(
-    config.secret ?? app.config.signIn.secret,
-    "JUNIOR_SECRET or BETTER_AUTH_SECRET",
-  );
+  const secret = resolveSecret(app, config);
   const sessionMaxAgeSeconds =
     config.sessionMaxAgeSeconds ?? DEFAULT_SESSION_MAX_AGE_SECONDS;
+  const idleSeconds = Math.min(SESSION_IDLE_SECONDS, sessionMaxAgeSeconds);
   // `hd` limits the Google account chooser: to the one allowed domain, or to
   // Workspace accounts when more than one domain is allowed. It is only a
   // hint, so `getUserInfo` checks the `hd` claim.
@@ -229,14 +249,22 @@ function createBetterAuth(
       storeAccountCookie: false,
       updateAccountOnSignIn: false,
     },
+    // Without a database, the session lives in the encrypted cookie cache.
+    // A cache refresh keeps the session's `expiresAt`, so `expiresIn` caps
+    // the lifetime and the cache `maxAge` is the idle timeout.
     session: {
       expiresIn: sessionMaxAgeSeconds,
       disableSessionRefresh: true,
       cookieCache: {
         enabled: true,
         strategy: "jwe",
-        maxAge: sessionMaxAgeSeconds,
-        refreshCache: false,
+        maxAge: idleSeconds,
+        refreshCache: {
+          updateAge: Math.max(
+            idleSeconds - SESSION_REFRESH_INTERVAL_SECONDS,
+            0,
+          ),
+        },
       },
     },
     hooks: {
@@ -298,10 +326,25 @@ export function createSignInAuth(
     handler(request) {
       return getAuth().handler(request);
     },
-    async getSession(request) {
-      const session = await getAuth().api.getSession({
-        headers: request.headers,
+    async getSession(request, responseHeaders) {
+      const auth = getAuth();
+      // Without a valid cookie cache, the session ended. Better Auth would
+      // then read its per-instance memory store, which can revive an idle
+      // session.
+      const { authCookies } = await auth.$context;
+      const cached = await getCookieCache(request, {
+        secret: resolveSecret(app, config),
+        strategy: "jwe",
+        isSecure: authCookies.sessionData.attributes.secure ?? false,
       });
+      if (!cached) return null;
+      const { headers, response: session } = await auth.api.getSession({
+        headers: request.headers,
+        returnHeaders: true,
+      });
+      for (const cookie of headers.getSetCookie()) {
+        responseHeaders?.append("set-cookie", cookie);
+      }
       if (!session) return null;
       const { email, emailVerified, name } = session.user;
       return { user: { email, emailVerified, name } };

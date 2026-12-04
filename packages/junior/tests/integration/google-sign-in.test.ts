@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
+import { parseCookies, parseSetCookieHeader } from "better-auth/cookies";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
 import { mswServer } from "../msw/server";
@@ -90,6 +91,31 @@ async function signIn(
     session: new Request(`${BASE_URL}/`, {
       headers: { cookie: cookieHeader(response) },
     }),
+  };
+}
+
+/**
+ * Read the session like a browser: send its cookies, then keep the cookies
+ * that the response sets.
+ */
+async function useSession(
+  auth: ReturnType<typeof createAuth>,
+  request: Request,
+) {
+  const responseHeaders = new Headers();
+  const session = await auth.getSession(request, responseHeaders);
+  const jar = parseCookies(request.headers.get("cookie") ?? "");
+  const setCookies = responseHeaders.getSetCookie();
+  for (const header of setCookies) {
+    for (const [name, { value }] of parseSetCookieHeader(header)) {
+      jar.set(name, value);
+    }
+  }
+  const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  return {
+    refreshed: setCookies.length > 0,
+    request: new Request(request.url, { headers: { cookie } }),
+    session,
   };
 }
 
@@ -185,5 +211,40 @@ describe("Google sign-in", () => {
       code: "ID_TOKEN_NOT_SUPPORTED",
     });
     expect(direct.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("keeps a session in use for 7 days and ends an idle one after a day", async () => {
+    const MINUTE_MS = 60 * 1000;
+    const HOUR_MS = 60 * MINUTE_MS;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const signedInAtMs = Date.UTC(2026, 0, 5, 9);
+    vi.setSystemTime(signedInAtMs);
+    const auth = createAuth(["example.org"]);
+    useGoogleAccount({ email: "person@example.org", hd: "example.org" });
+    const signedIn = (await signIn(auth)).session;
+
+    // A request rolls the session at most once an hour.
+    vi.setSystemTime(signedInAtMs + HOUR_MS / 2);
+    let used = await useSession(auth, signedIn);
+    expect(used.session).not.toBeNull();
+    expect(used.refreshed).toBe(false);
+
+    // Daily use keeps the session until 7 days after sign-in.
+    for (let day = 1; day < 7; day += 1) {
+      vi.setSystemTime(signedInAtMs + day * 23 * HOUR_MS);
+      used = await useSession(auth, used.request);
+      expect(used.session).not.toBeNull();
+      expect(used.refreshed).toBe(true);
+    }
+
+    // The cookie from sign-in went a day without use, so its session ended,
+    // also on the instance that keeps that session in memory.
+    expect((await useSession(auth, signedIn)).session).toBeNull();
+
+    vi.setSystemTime(signedInAtMs + 7 * 24 * HOUR_MS + MINUTE_MS);
+    expect((await useSession(auth, used.request)).session).toBeNull();
   });
 });
