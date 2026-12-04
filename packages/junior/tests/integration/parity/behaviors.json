@@ -14901,7 +14901,7 @@
     "entryPoints": ["setConfiguration", "slackPublicSearch", "addReaction"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: web Conversation Turn calls setConfiguration; assert disabled text and no write."
+    "note": "Covered on both engines in tool-results.test.ts for setConfiguration in a web Conversation. The slackPublicSearch and addReaction parts are not exercised."
   },
   {
     "id": "tools-guardian:set-configuration-in-slack",
@@ -15016,7 +15016,7 @@
     ],
     "entryPoints": ["any tool call"],
     "mainCases": [],
-    "note": "shared normalizeToolResult on both engines; core also JSON-round-trips details (storedDetails). Proving case: same bash call on both engines yields equal content and details."
+    "note": "Covered on both engines in tool-results.test.ts: the JSON text of a structured result, and the error for one that breaks its output schema. Stored details are not compared."
   },
   {
     "id": "tools-guardian:system-actor-no-person-lines",
@@ -15175,7 +15175,7 @@
         "path": "main-only"
       }
     ],
-    "note": "core has the same contract; no core case"
+    "note": "Covered on both engines in tool-results.test.ts."
   },
   {
     "id": "tools-guardian:tools-send-none",
@@ -15424,7 +15424,7 @@
     "entryPoints": ["webFetch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core wraps main's createWebFetchTool (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query'."
+    "note": "Covered on both engines in tool-results.test.ts: a private IPv4 address and a file URL. Redirect limits are not exercised."
   },
   {
     "id": "tools-guardian:web-search",
