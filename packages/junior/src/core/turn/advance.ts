@@ -105,6 +105,12 @@ export type CompactionRequest = {
   /** The tool declarations that the request sends. */
   tools: Tool[];
   model: ModelSettings;
+  /**
+   * The provider-measured input of this step's last request, whose final
+   * reply was stale. It counted `history` and the step's fragments, but not
+   * the inputs that came after it. Null when no reply was dropped.
+   */
+  staleReplyInputTokens: number | null;
 };
 
 /** A step's model request, as `assemblePrompt` builds it. */
@@ -490,6 +496,7 @@ async function runClaimedStep(
                   newMessages: request.newMessages,
                   tools: stepTools.definitions.map(toToolDeclaration),
                   model: request.model,
+                  staleReplyInputTokens: claim.staleReplyInputTokens,
                 },
                 signal,
               )

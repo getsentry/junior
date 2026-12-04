@@ -6943,7 +6943,7 @@
     "area": "compaction",
     "behavior": "Between model calls, when history is over the threshold, it is replaced keeping the authored instruction verbatim and any pending steering, which leaves Pi's queue so the steered message reaches the model once; a wrong summary still lets the request continue.",
     "sources": [
-      "packages/junior/src/chat/agent/index.ts:finishModelStep (1176-1186)",
+      "packages/junior/src/chat/agent/index.ts:finishModelStep (1176-1196)",
       "packages/junior/src/chat/services/context-compaction.ts (mode active)"
     ],
     "entryPoints": ["long tool loop", "steered message during a large Turn"],
@@ -6970,7 +6970,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. The parity test has no steering."
+    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. When steering makes a final reply stale, main compacts at Pi's turn-end listener from that reply's measured usage (src/chat/agent/index.ts:1191-1196). Core keeps the dropped request's measured input on the Turn (core/turn/state.ts requeueStep) and the step's compaction check uses it."
   },
   {
     "id": "model-prompt:actor-block",

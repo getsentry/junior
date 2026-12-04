@@ -36,6 +36,7 @@ import {
   summarizedRuntimeContextMessage,
   userMessage,
   type ActiveContextCompactionArgs,
+  estimateSourceTokens,
 } from "@/chat/services/context-compaction";
 import {
   type CommittedHistory,
@@ -178,21 +179,11 @@ async function swapPreparedCompaction(
   args: ActiveContextCompactionArgs,
   write: CompactionWrite,
 ): Promise<CompactContextResult> {
-  const pendingMessages = args.pendingMessages ?? [];
-  const sourceMessages = [
-    ...args.piMessages,
-    ...pendingMessages.map((entry) => entry.message),
-    ...(args.appendedLater ?? []),
-  ];
   const triggerTokens = getAgentContextCompactionTriggerTokens(
     args.modelId,
     args.contextWindowTokens,
   );
-  const estimatedTokens = estimateHistoryTokens(
-    sourceMessages,
-    args.modelId,
-    args.requestOverheadTokens,
-  );
+  const estimatedTokens = estimateSourceTokens(args);
   if (estimatedTokens <= triggerTokens) {
     return { compacted: false, reason: "below_threshold" };
   }

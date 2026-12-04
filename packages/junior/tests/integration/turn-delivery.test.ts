@@ -636,8 +636,10 @@ describe("Turn delivery", () => {
 
     await harness.runUntilIdle();
 
+    // The commit clears the dropped request's measure, as History changed.
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
+      staleReplyInputTokens: null,
     });
     expect(harness.sends()).toEqual([
       { text: "Three, and none failed.", destination },

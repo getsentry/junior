@@ -74,6 +74,9 @@ export const juniorTurns = pgTable(
       .notNull(),
     // Token counts only. The cost is in `discarded_cost_micro_usd`.
     discardedTokens: jsonb("discarded_tokens").$type<UsageTokens>(),
+    // The provider-measured input of the step's last request, when steering
+    // made its final reply stale. The next commit clears it.
+    staleReplyInputTokens: integer("stale_reply_input_tokens"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
     updatedAt: timestamptz("updated_at").defaultNow().notNull(),
     // Set by the first claim. A Turn that ends while queued never starts.

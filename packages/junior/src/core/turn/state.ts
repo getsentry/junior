@@ -157,6 +157,12 @@ export type ClaimedTurn = TurnLease & {
    * lost its worker and did not release the Turn.
    */
   tookOverExpiredLease: boolean;
+  /**
+   * The provider-measured input of this step's last request, whose final
+   * reply was stale. That request held the History that this step reads.
+   * Null when no reply was dropped.
+   */
+  staleReplyInputTokens: number | null;
 };
 
 // Writers take the Conversation lock before the Turn row, in that order, so
@@ -478,6 +484,7 @@ export async function claimTurn(
         conversationId: juniorTurns.conversationId,
         stepSeq: juniorTurns.stepSeq,
         attempts: juniorTurns.attempts,
+        staleReplyInputTokens: juniorTurns.staleReplyInputTokens,
         resumedFrom: sql<
           string[]
         >`coalesce(${juniorTurns.resumedWaitReasons}, '[]'::jsonb)`,
@@ -592,6 +599,7 @@ export async function commitStep(
     // can run while the clear lands.
     ...("wait" in step ? { clearedWaitReasons: null } : undefined),
     resumedWaitReasons: null,
+    staleReplyInputTokens: null,
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>
@@ -719,6 +727,15 @@ async function commitOutcome(
     : "continue";
 }
 
+// The request's size as the provider counted it. Output is not part of it.
+function measuredInputTokens(
+  reply: AssistantMessage | undefined,
+): number | null {
+  if (!reply) return null;
+  const { input, cacheRead, cacheWrite } = reply.usage;
+  return input + cacheRead + cacheWrite || null;
+}
+
 function finalReplyOf(step: CommittableStep): AssistantMessage | undefined {
   if (!("messages" in step)) return undefined;
   const [message] = step.messages;
@@ -728,7 +745,8 @@ function finalReplyOf(step: CommittableStep): AssistantMessage | undefined {
 /**
  * Queues the Turn for the same step again, with nothing committed, after a
  * stale final reply. The attempt does not count: the step did not fail. The
- * dropped reply's usage adds to the Turn's discarded usage.
+ * dropped reply's usage adds to the Turn's discarded usage, and its measured
+ * input stays for the step's compaction check.
  */
 async function requeueStep(
   { executor }: Pick<EngineContext, "executor">,
@@ -744,6 +762,7 @@ async function requeueStep(
         turn,
         extractGenAiUsageSummary(finalReplyOf(step)),
       )),
+      staleReplyInputTokens: measuredInputTokens(finalReplyOf(step)),
       state: "queued",
       attempts: 0,
       leaseOwner: null,
