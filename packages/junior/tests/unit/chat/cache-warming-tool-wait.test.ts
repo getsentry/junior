@@ -204,6 +204,10 @@ describe("tool wait cache warming", () => {
     await warmer.record(request(), message("toolUse"));
 
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    // The warmup reads the Conversation before it reaches the model.
+    while (warmups.length === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     expect(warmups).toHaveLength(1);
     warmer.stop();
     warmupAnswered.resolve();
