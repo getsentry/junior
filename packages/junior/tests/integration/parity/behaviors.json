@@ -1503,7 +1503,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. No parity test yet for the Actor half: the engine fixture's web viewer runs as U0TEST, so the person's Actor and the parent's cannot be told apart."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines, with a fixture plugin that resolves the Turn's Identity, that the parent's Turn for its task's result acts for the person who gave it, and the one for a person's Thread Turn for no person."
   },
   {
     "id": "agent-teams:result-runs-as-child-actor",
