@@ -154,9 +154,11 @@ export async function automationDeliveryTarget(
       ? await slackChannelTarget(app, channelId)
       : { ref: `Slack channel ${value}`, audience: "world" };
   }
-  return context.destination
-    ? await slackChannelTarget(app, context.destination.channelId)
-    : { ref: "this Conversation", audience: "internal" };
+  if (!context.destination) {
+    return { ref: "this Conversation", audience: "internal" };
+  }
+  const target = await slackChannelTarget(app, context.destination.channelId);
+  return { ...target, ref: `this Conversation's ${target.ref}` };
 }
 
 /**

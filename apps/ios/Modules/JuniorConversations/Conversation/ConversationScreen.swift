@@ -8,8 +8,7 @@ import SwiftUI
 public struct ConversationScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
-  @Environment(\.splitColumn) private var column
-  @Environment(\.verticalBarEdge) private var verticalBarEdge
+  @Environment(\.showsSystemBack) private var showsSystemBack
   @State private var model: ConversationModel
   @State private var showDetails = false
   @State private var shareURL: URL?
@@ -27,13 +26,7 @@ public struct ConversationScreen: View {
       transcript
       ConversationComposer(model: model)
     }
-    // With vertical bars, the system Back replaces the header's. Its item
-    // shows in the vertical bar, but the empty bar still takes the top inset,
-    // so the header goes up into it.
-    .ignoresSafeArea(.container, edges: showsSystemBack ? .top : [])
     .background(Tokens.bg)
-    .toolbar(showsSystemBack ? .visible : .hidden, for: .navigationBar)
-    .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
       details
         .background(Tokens.bgElevated)
@@ -76,8 +69,6 @@ public struct ConversationScreen: View {
     }
   }
 
-  private var showsSystemBack: Bool { verticalBarEdge != nil && column != .detailRoot }
-
   /// Room for the details panel beside a transcript at least 400pt wide;
   /// narrower screens get the sheet.
   private var detailsBeside: Bool { width >= 720 }
@@ -89,10 +80,7 @@ public struct ConversationScreen: View {
   }
 
   private var header: some View {
-    AppHeader(
-      title: model.conversation?.title ?? "Conversation", leading: .back, displayTitle: true,
-      titleAlignment: .leading
-    ) {
+    AppHeader(title: model.conversation?.title ?? "Conversation", leading: .back) {
       menu
     } below: {
       LocationTag(conversation: model.conversation)

@@ -2,7 +2,7 @@
 // automated input, and Events wait out a batching window. A stop or the
 // automated-Turn limit holds Events, as main's `enqueueAutomatedInput`
 // does, and keeps them as Conversation notes for the next Turn. A stop also
-// drops a person's input sent by it.
+// drops a person's input or a parent message sent by it.
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -35,6 +35,8 @@ const isEvent = (input: WaitingInput) => input.source.kind === "event";
 const isPerson = (input: WaitingInput) => isPersonInput(input.source.kind);
 const isParentMessage = (input: WaitingInput) =>
   input.source.kind === "parent_message";
+const isWork = (input: WaitingInput) =>
+  isPerson(input) || isParentMessage(input);
 
 /** What the rules decide, and when an input ends the stop or the limit. */
 type Decided = {
@@ -91,11 +93,13 @@ export function decidePlacement({
     return { inputIds, reason };
   };
   if (stoppedAtMs !== undefined) {
+    // New work ends the stop, as main's `endStopForParentMessage` and its
+    // person resume do. A replayed parent message is no new input.
     const resumers = inputs.filter(
-      (input) => isPerson(input) && input.sentAt.getTime() > stoppedAtMs,
+      (input) => isWork(input) && input.sentAt.getTime() > stoppedAtMs,
     );
     for (const input of inputs) {
-      if (isPerson(input) && !resumers.includes(input)) {
+      if (isWork(input) && !resumers.includes(input)) {
         decisions.set(input.inputId, { kind: "drop" });
       } else if (!isEvent(input)) {
         place(input);

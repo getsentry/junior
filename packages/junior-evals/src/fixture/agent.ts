@@ -10,23 +10,21 @@
  * knows when the agent is idle.
  */
 import { randomUUID } from "node:crypto";
-import { Hono } from "hono";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
-import type { AppContext } from "@/app/context";
-import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
 import { forkConversationResponseSchema } from "@/api/schema";
 import { createConversationId } from "@/chat/conversations/web-input";
-import { findUserByEmail, resolveViewerUser } from "@/chat/plugins/viewer";
+import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
 import { runEvalWork } from "../eval-work";
 import { completeAuthorization, forgetAuthorizations } from "./auth";
 import { installBlobMock } from "./blob";
+import { coreQueueApiUrl, startEvalCoreQueue } from "./core-queue";
 import { installGatewayObserver } from "./gateway";
 import {
   createSpace,
+  createViewerApi,
   jsonRequest,
   postWebMessage,
   readConversationSpace,
@@ -55,11 +53,8 @@ import {
   type LoadedConversation,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import {
-  createInProcessWorkQueue,
-  type InProcessWorkQueue,
-} from "@junior-tests/fixtures/in-process-work-queue";
-import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
+import { createInProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
+import { createPluginTaskDedupe } from "@junior-tests/fixtures/plugin-task-queue";
 import {
   BEFORE_FIRST_EVENT,
   combinedRun,
@@ -73,7 +68,6 @@ import {
   slackCallReplies,
   slackThreadEffects,
   toHarnessRun,
-  VIEWER_HEADER,
   type FixtureUsage,
   type Reply,
 } from "./results";
@@ -161,30 +155,10 @@ export interface FixtureAgent {
 }
 
 /** Create the Junior app for one test and the calls that drive it. */
-/**
- * The API that the dashboard mounts after sign-in, on one deployment's
- * context. Each request signs in as the person in `x-fixture-viewer`, or as
- * the web person by default.
- */
-function createViewerApi(
-  app: AppContext,
-  queue: InProcessWorkQueue,
-): Hono<JuniorApiEnv> {
-  const api = new Hono<JuniorApiEnv>();
-  api.use("*", async (request, next) => {
-    const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
-    const viewer = await resolveViewerUser(app, email);
-    if (!viewer) throw new Error(`No dashboard user for ${email}`);
-    request.set("viewer", viewer);
-    await next();
-  });
-  api.route("/", createJuniorApi({ app, conversationWorkQueue: queue }));
-  return api;
-}
-
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
+  engine: NonNullable<JuniorAppOptions["turnEngine"]>,
 ): Promise<FixtureAgent> {
   const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
@@ -200,13 +174,23 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
+  const queueApiUrl = await coreQueueApiUrl(engine);
+  // The real sender drops a second send of one plugin task, and a core Turn's
+  // end tasks can be sent twice.
+  const firstPluginTaskSend = createPluginTaskDedupe();
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
+      turnEngine: engine,
+      queue: { ...appOptions.queue, apiUrl: queueApiUrl },
       conversationWorkQueue: (consume) => queue.connect(consume),
       // Plugin tasks run in process. A call is idle only after they finish.
       pluginTaskQueue: (consume) => ({
-        send: async (message) => track(consume(message)),
+        send: async (message, sendOptions) => {
+          if (firstPluginTaskSend(message, sendOptions)) {
+            track(consume(message));
+          }
+        },
       }),
       // Background compaction jobs also run in process.
       backgroundCompactionQueue: (consume) => ({
@@ -223,10 +207,14 @@ export async function createFixtureAgent(
   // The context of the current deployment. Each deployment owns its own.
   let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
-  const turnQueue = await startCoreTurnQueue(appContext, {
+  const coreQueue = await startEvalCoreQueue(appContext, {
     fetch: async (request) => await app.request(request),
     track,
   });
+  // The Conversations that got Turn work, in order: main sends each to its
+  // work queue, and core sends each a wake.
+  const workConversationIds = () =>
+    coreQueue?.wokenConversationIds() ?? queue.sentConversationIds();
 
   let closed = false;
   const close = async (): Promise<void> => {
@@ -237,7 +225,7 @@ export async function createFixtureAgent(
     }
     if (!closed) {
       closed = true;
-      await turnQueue?.close();
+      await coreQueue?.close();
       await blob.close();
       // Each Slack person is also a dashboard person with their email. A web
       // Actor id is the User id.
@@ -268,10 +256,7 @@ export async function createFixtureAgent(
   const replyMessages = new WeakMap<HistoryReply, string>();
   const knownConversationIds = new Set<string>();
   const calls: ReportCall[] = [];
-  // Agent model cost per Conversation, from the reporting API.
-  const agentCostUsd = new Map<string, number>();
   const currentUsage = (): FixtureUsage => ({
-    agentCostUsd: [...agentCostUsd.values()].reduce((a, b) => a + b, 0),
     gatewayRequests: gateway.requestCounts(),
   });
   const startedAtMs = Date.now();
@@ -284,15 +269,30 @@ export async function createFixtureAgent(
       // a busy Conversation again after 15 seconds. The budget starts when
       // the last delivery is due to start.
       const deadline =
-        Math.max(startedAtMs, queue.latestStartAtMs(), waitingDueAtMs ?? 0) +
-        IDLE_TIMEOUT_MS;
+        Math.max(
+          startedAtMs,
+          queue.latestStartAtMs(),
+          waitingDueAtMs ?? 0,
+          coreQueue?.dueAtMs() ?? 0,
+        ) + IDLE_TIMEOUT_MS;
       const running = [...queue.running(), ...background];
       if (running.length === 0) {
         // Let work that a finished delivery started reach the queue.
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (queue.running().length > 0 || background.size > 0) continue;
-        const dueAtMs = queue.waitingDueAtMs();
+        if (coreQueue?.hasRetries()) {
+          // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
+          await coreQueue.retryNow();
+          continue;
+        }
+        // Core's queue server pushes a delayed send on its own timer, just
+        // after it is due.
+        const coreDueAtMs = (coreQueue?.dueAtMs() ?? 0) + 50;
+        const dueAtMs =
+          coreDueAtMs > Date.now()
+            ? Math.min(queue.waitingDueAtMs() ?? coreDueAtMs, coreDueAtMs)
+            : queue.waitingDueAtMs();
         if (dueAtMs === undefined) break;
         // A delivery that asked for more time starts once its due time
         // passes, as on Vercel.
@@ -453,7 +453,9 @@ export async function createFixtureAgent(
       await waitForIdle();
     }
     const inThread = started || inAssistantThread;
-    const ts = inThread ? slack.nextTs() : record.threadTs;
+    const ts = inThread
+      ? slack.nextTs(input.kind === "mention" ? input.afterMs : undefined)
+      : record.threadTs;
     const mention = isAppMention(input, record.channelType);
     const text = mention ? `<@${SLACK_BOT_USER_ID}> ${input.text}` : input.text;
     const files = input.files?.length
@@ -616,7 +618,8 @@ export async function createFixtureAgent(
         }
       };
       gateway.setProgressHook(failCallOnError(report));
-      queue.setRequeueHook(async (conversationId) => {
+      // Main requeues a paused turn, and core yields its wake.
+      const reportPause = async (conversationId: string) => {
         if (
           typeof target === "function" ||
           conversationId !== target.conversationId
@@ -638,7 +641,9 @@ export async function createFixtureAgent(
         if (turns.some((turn) => turn.status === "started")) {
           await report({ type: "paused" });
         }
-      });
+      };
+      queue.setRequeueHook(reportPause);
+      coreQueue?.setYieldHook(failCallOnError(reportPause));
       slack.setReplyHook(
         failCallOnError(async (post) => {
           await onProgress({ type: "reply", text: post.text }, progressActions);
@@ -672,6 +677,7 @@ export async function createFixtureAgent(
     } finally {
       gateway.setProgressHook(undefined);
       queue.setRequeueHook(undefined);
+      coreQueue?.setYieldHook(undefined);
       slack.setReplyHook(undefined);
     }
     const record = typeof target === "function" ? target() : target;
@@ -716,13 +722,6 @@ export async function createFixtureAgent(
       api,
       record.conversationId,
       record.viewerEmail,
-    );
-    agentCostUsd.set(
-      record.conversationId,
-      (detail.modelUsage ?? []).reduce(
-        (sum, entry) => sum + (entry.usage.cost?.total ?? 0),
-        0,
-      ),
     );
     const usage = currentUsage();
     const callRun = toHarnessRun({
@@ -805,12 +804,16 @@ export async function createFixtureAgent(
       record,
       async () => {
         // Inputs in one call arrive before the worker runs, as one batch.
-        if (inputs.length > 1) queue.hold();
+        if (inputs.length > 1) {
+          queue.hold();
+          coreQueue?.hold();
+        }
         try {
           // oxlint-disable-next-line no-await-in-loop -- Inputs of one call arrive in order.
           for (const next of inputs) await sendInput(record, next);
         } finally {
           queue.release();
+          coreQueue?.release();
         }
       },
       options,
@@ -916,11 +919,11 @@ export async function createFixtureAgent(
     input: AutomationInput,
     options: CallOptions,
   ): Promise<Conversation> => {
-    const sentIndex = queue.sentConversationIds().length;
+    const sentIndex = workConversationIds().length;
     return await call(
       () => {
         const startedIds = [
-          ...new Set(queue.sentConversationIds().slice(sentIndex)),
+          ...new Set(workConversationIds().slice(sentIndex)),
         ].filter((id) => !knownConversationIds.has(id));
         if (startedIds.length !== 1) {
           throw new Error(
