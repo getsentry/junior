@@ -48,6 +48,43 @@ async function listTools(app: Hono, token: string): Promise<Response> {
   });
 }
 
+/** A JSON schema node of a listed tool input. */
+type SchemaNode = {
+  anyOf?: SchemaNode[];
+  const?: unknown;
+  description?: string;
+  items?: SchemaNode;
+  oneOf?: SchemaNode[];
+  properties?: Record<string, SchemaNode>;
+};
+
+/** Find the input fields that a client sees with no description. */
+function undescribedFields(node: SchemaNode, path: string): string[] {
+  const branches = [...(node.anyOf ?? []), ...(node.oneOf ?? [])];
+  const fields = Object.entries(node.properties ?? {}).flatMap(
+    ([key, field]) => {
+      const fieldPath = `${path}.${key}`;
+      // A discriminator names itself, and a nullable field holds its
+      // description in the non-null branch.
+      const described =
+        field.const !== undefined ||
+        field.description !== undefined ||
+        [...(field.anyOf ?? []), ...(field.oneOf ?? [])].some(
+          (branch) => branch.description !== undefined,
+        );
+      return [
+        ...(described ? [] : [fieldPath]),
+        ...undescribedFields(field, fieldPath),
+      ];
+    },
+  );
+  return [
+    ...fields,
+    ...branches.flatMap((branch) => undescribedFields(branch, path)),
+    ...(node.items ? undescribedFields(node.items, `${path}[]`) : []),
+  ];
+}
+
 function refresh(app: Hono, refreshToken: string): Promise<Response> {
   return requestMcpTokens(app, {
     client_id: MCP_CLIENT_ID,
@@ -522,6 +559,28 @@ describe("remote MCP HTTP", () => {
         .sort(),
     ).toEqual(["getInboxItem", "searchInboxItems"]);
     expect(refreshed.status).toBe(200);
+  });
+
+  it("describes every input field of every tool", async () => {
+    const { app } = await createTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    // An empty scope asks for every scope, so every tool is listed.
+    const tokens = (await (
+      await exchangeMcpCode(
+        app,
+        await approveMcpClient(app, MCP_TEST_VIEWER, ""),
+      )
+    ).json()) as McpTokenBody;
+    const { tools } = await withMcpClient(app, tokens.access_token, (client) =>
+      client.listTools(),
+    );
+
+    expect(
+      tools.flatMap((tool) =>
+        undescribedFields(tool.inputSchema as SchemaNode, tool.name),
+      ),
+    ).toEqual([]);
   });
 
   it("does not mount when dashboard sign-in is not required", async () => {
