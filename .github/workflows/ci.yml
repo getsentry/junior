@@ -297,6 +297,17 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       # The example build tests load every plugin that the example app uses.
       - run: pnpm --filter "@sentry/junior-example^..." run build
+      # Vitest starts the longest files first when it has their last
+      # durations, so the integration workers finish closer together.
+      - name: Keep integration test durations
+        if: matrix.suite == 'integration'
+        # The file holds only test file durations, and this job publishes
+        # nothing.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: packages/junior/node_modules/.vite/vitest
+          key: vitest-integration-results-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-integration-results-
       # The coverage upload reads only coverage-final.json, so CI skips the
       # lcov HTML report.
       - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage --coverage.reporter=json
