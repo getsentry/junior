@@ -62,16 +62,13 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "Code", exact: true }),
     ).toBeVisible();
     await screenshot(page, "person-profile");
-  });
 
-  test("a profile's window is in its URL", async ({ page, dashboard }) => {
-    const profile = `${dashboard.baseURL}/people/${encodeURIComponent("avery@sentry.io")}`;
-    await page.goto(`${profile}?range=7d#usage`);
-    const week = page.getByRole("button", { name: "7d", exact: true });
-    await expect(week).toHaveAttribute("aria-pressed", "true");
-
-    await page.getByRole("button", { name: "90d", exact: true }).click();
+    // The window is in the URL, so a link or a reload opens the same one.
+    const quarter = page.getByRole("button", { name: "90d", exact: true });
+    await quarter.click();
     await expect(page).toHaveURL(/[?&]range=90d(?:&|#|$)/);
+    await page.reload();
+    await expect(quarter).toHaveAttribute("aria-pressed", "true");
     // The default window, 30d, keeps the URL short.
     await page.getByRole("button", { name: "30d", exact: true }).click();
     await expect(page).not.toHaveURL(/range=/);

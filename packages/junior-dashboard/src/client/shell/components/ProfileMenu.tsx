@@ -173,7 +173,7 @@ function formatSpend(total: number, compact?: boolean): string {
 
 /**
  * The spend meter under the name in the pane footer: one line, with each
- * amount before its window, such as "$119.72 7d / $1.1K 30d". Amounts of
+ * amount before its window, such as "$119.72 7d/$1.1K 30d". Amounts of
  * $1,000 and up are shortened; the tooltip keeps the exact amounts.
  */
 function PaneSpendMeter({ spend }: { spend?: PersonalSpendReport }) {
@@ -203,11 +203,14 @@ function PaneSpendMeter({ spend }: { spend?: PersonalSpendReport }) {
   );
 }
 
+/** Format one spend total in full, or a dash while it loads. */
+function exactSpend(value?: number): string {
+  return value === undefined ? "—" : formatCostSummary({ total: value });
+}
+
 /** Name the 7-day and 30-day spend totals for assistive tech. */
 function personalSpendLabel(spend?: PersonalSpendReport): string {
-  const total = (value?: number) =>
-    value === undefined ? "—" : formatCostSummary({ total: value });
-  return `Personal model spend: 7 days ${total(spend?.sevenDaysUsd)}, 30 days ${total(spend?.thirtyDaysUsd)}`;
+  return `Personal model spend: 7 days ${exactSpend(spend?.sevenDaysUsd)}, 30 days ${exactSpend(spend?.thirtyDaysUsd)}`;
 }
 
 /**
@@ -304,20 +307,21 @@ export function ProfileMenu({
   // Each total opens the viewer's usage on their profile, for its window.
   const spendCard = (
     <div className="mx-1 mb-1 grid grid-cols-2 overflow-hidden rounded-lg border border-dashboard-border-subtle bg-dashboard-fill-faint">
-      {SPEND_WINDOWS.map((window, index) => (
+      {SPEND_WINDOWS.map((spendWindow, index) => (
         <DropdownMenuLinkItem
+          aria-label={`Model spend, ${spendWindow.label.toLowerCase()}: ${exactSpend(spend?.[spendWindow.key])}`}
           className={cn(
-            "grid items-start gap-0.5 rounded-none px-3 py-2 font-sans tabular-nums hover:bg-dashboard-fill-hover focus:bg-dashboard-fill-hover",
+            "grid items-start gap-0.5 rounded-none px-3 py-2 font-sans tabular-nums focus:bg-dashboard-fill-hover",
             index > 0 && "border-l border-dashboard-border-subtle",
           )}
-          key={window.key}
-          render={<Link to={profileUsagePath(email, window.days)} />}
+          key={spendWindow.key}
+          render={<Link to={profileUsagePath(email, spendWindow.days)} />}
         >
           <span className="text-xs text-dashboard-text-muted">
-            {window.label}
+            {spendWindow.label}
           </span>
           <span className="text-sm font-semibold text-dashboard-text">
-            <SpendAmount value={spend?.[window.key]} />
+            <SpendAmount value={spend?.[spendWindow.key]} />
           </span>
         </DropdownMenuLinkItem>
       ))}

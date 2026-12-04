@@ -583,10 +583,14 @@ test.describe("new UI", () => {
     await expect(popover.getByText("dev@example.com")).toBeVisible();
     // Each spend total opens the viewer's usage for its window.
     await expect(
-      popover.getByRole("menuitem", { name: "Last 7 days $0.46" }),
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 7 days: $0.46",
+      }),
     ).toHaveAttribute("href", "/people/dev%40example.com?range=7d#usage");
     await expect(
-      popover.getByRole("menuitem", { name: "Last 30 days $0.46" }),
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 30 days: $0.46",
+      }),
     ).toHaveAttribute("href", "/people/dev%40example.com?range=30d#usage");
     await expect(
       popover.getByRole("menuitem", { name: "My profile" }),

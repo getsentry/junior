@@ -303,11 +303,11 @@ test.describe("new UI", () => {
     // Arrow keys pass the spend totals and reach the theme choices.
     await page.keyboard.press("ArrowDown");
     await expect(
-      page.getByRole("menuitem", { name: /^Last 7 days/ }),
+      page.getByRole("menuitem", { name: /^Model spend, last 7 days/ }),
     ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(
-      page.getByRole("menuitem", { name: /^Last 30 days/ }),
+      page.getByRole("menuitem", { name: /^Model spend, last 30 days/ }),
     ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(
