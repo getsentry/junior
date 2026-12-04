@@ -66,8 +66,9 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
-    // A bare URL in a sentence is a plain link with the title, and no status.
-    // The sidebar lists the same pull request by its title too.
+    // A bare URL in a sentence is a link with the title, led by the pull
+    // request's state icon. The sidebar lists the same pull request by its
+    // title too.
     const link = page
       .getByRole("paragraph")
       .filter({ hasText: "Opened the update pull request" })
@@ -114,7 +115,8 @@ test.describe("new UI", () => {
       .toBeGreaterThan(0);
 
     await waitForResolvedLinks(page);
-    // A labeled link keeps its text and previews the card on hover.
+    // A labeled link keeps its text, after the state icon, and previews the
+    // card on hover.
     await page.getByRole("link", { name: "relay fix" }).hover();
     await expect(
       page.getByRole("region", { name: /getsentry\/relay#44/ }),
