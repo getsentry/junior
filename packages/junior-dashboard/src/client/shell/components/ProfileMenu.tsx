@@ -167,48 +167,33 @@ function formatSpend(total: number, compact?: boolean): string {
 }
 
 /**
- * The spend meter under the name in the pane footer. Windows with the height
- * show 7d and 30d on two rows with the full amounts; shorter ones fit one
- * compact row. The tooltip keeps the exact amounts in both.
+ * The spend meter under the name in the pane footer: one line, with each
+ * amount before its window, such as "$119.72 7d / $1.1K 30d". Amounts of
+ * $1,000 and up are shortened; the tooltip keeps the exact amounts.
  */
 function PaneSpendMeter({ spend }: { spend?: PersonalSpendReport }) {
-  const labelClass = "font-medium tracking-[0.08em] text-dashboard-text-muted";
   const amountClass = "font-semibold text-dashboard-text";
   return (
     <span
-      className="min-w-0 font-sans text-xs tabular-nums"
+      className={cn(
+        fadeOverflowClass,
+        "font-sans text-xs tabular-nums text-dashboard-text-muted",
+      )}
       data-spend-meter
+      ref={fadeWhenOverflowing}
       title={personalSpendLabel(spend)}
     >
-      <span
-        className="hidden grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 pane-tall:grid"
-        data-spend-meter-mode="rows"
-      >
-        <span className={labelClass}>7d</span>
-        <span className={amountClass}>
-          <SpendAmount value={spend?.sevenDaysUsd} />
-        </span>
-        <span className={labelClass}>30d</span>
-        <span className={amountClass}>
-          <SpendAmount value={spend?.thirtyDaysUsd} />
-        </span>
+      <span className={amountClass}>
+        <SpendAmount compact value={spend?.sevenDaysUsd} />
+      </span>{" "}
+      7d
+      <span aria-hidden="true" className="px-1.5 text-dashboard-text-faint">
+        /
       </span>
-      <span
-        className="flex min-w-0 items-baseline gap-1 overflow-hidden whitespace-nowrap pane-tall:hidden"
-        data-spend-meter-mode="compact"
-      >
-        <span className={labelClass}>7d</span>
-        <span className={amountClass}>
-          <SpendAmount compact value={spend?.sevenDaysUsd} />
-        </span>
-        <span aria-hidden="true" className="text-dashboard-text-faint">
-          ·
-        </span>
-        <span className={labelClass}>30d</span>
-        <span className={amountClass}>
-          <SpendAmount compact value={spend?.thirtyDaysUsd} />
-        </span>
-      </span>
+      <span className={amountClass}>
+        <SpendAmount compact value={spend?.thirtyDaysUsd} />
+      </span>{" "}
+      30d
     </span>
   );
 }
