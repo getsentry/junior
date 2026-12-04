@@ -89,8 +89,8 @@ jobs:
             ios:
               - apps/ios/**
               - .github/workflows/ios.yml
-            # The iOS UI tests and screenshots take about 25 minutes, so they
-            # skip when only the iOS workflow changes.
+            # The iOS UI tests take about 25 minutes, so they skip when only
+            # the iOS workflow changes.
             ios_app:
               - apps/ios/**
             # Only lint reads these. Listing them keeps a change to them from
