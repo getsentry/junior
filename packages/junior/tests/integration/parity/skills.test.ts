@@ -2,6 +2,13 @@
 // loadSkill returns, and the skill copies in the Conversation's Sandbox.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import {
+  calls,
+  delegate,
+  resultsIn,
+  SPARE_STEPS,
+  startAgent,
+} from "../../fixtures/agent-teams";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -90,6 +97,49 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
       expect(results).toEqual([
         { content: unknownSkill("other-manual"), isError: true },
       ]);
+    });
+  });
+
+  describe("model-prompt:available-skills-model-invocable-only", () => {
+    it("lists each model-invocable skill with its description and SKILL.md location", async () => {
+      const { prompts } = await runTurns(engine, [
+        { text: "Check the deploy.", steps: [] },
+      ]);
+      const listed = /<available-skills>[\s\S]*?<\/available-skills>/.exec(
+        prompts[0]!.system,
+      )?.[0];
+
+      expect(listed).toContain(
+        [
+          "  <skill>",
+          "    <name>deploy-check</name>",
+          "    <description>Check a deploy.</description>",
+          "    <location>/vercel/sandbox/skills/deploy-check/SKILL.md</location>",
+          "  </skill>",
+        ].join("\n"),
+      );
+      expect(listed).not.toMatch(/secret-ops|other-manual/);
+    });
+  });
+
+  describe("tools-guardian:only-person-text-invokes", () => {
+    it("does not unlock a manual-only skill that a parent agent's task names with $", async () => {
+      const { fixture, run } = await delegate(
+        { engine, skills: SKILLS },
+        calls(startAgent({ task: "TASK-SKILL: Run $other-manual now." })),
+      );
+      fixture.model.replyIn(
+        "TASK-SKILL",
+        loadSkill("other-manual"),
+        "CHILD-DONE",
+        ...SPARE_STEPS,
+      );
+
+      const prompts = await run();
+
+      expect(resultsIn(prompts, "TASK-SKILL")).toContain(
+        unknownSkill("other-manual"),
+      );
     });
   });
 

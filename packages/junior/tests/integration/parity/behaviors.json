@@ -7110,7 +7110,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core builds <available-skills> with main's buildCapabilitySections (src/turn-steps/capability-sections.ts). Core case: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once' (a manual-only skill is not listed)."
+    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill with its name, description and sandbox SKILL.md location, and no manual-only skill. A Turn with an only tool list stays main-only."
   },
   {
     "id": "model-prompt:background-job-stale-history",
@@ -13918,7 +13918,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core reads $name only from instruction inputs with no runtimeInput and a non-system actor (src/turn-steps/skills.ts:invocationText). Core case: tests/integration/turn-skills.test.ts 'does not unlock a manual-only skill from text that no person typed'."
+    "note": "Covered on both engines in skills.test.ts: a parent agent's task that names a manual-only skill with $ does not let the child load it. Event text, agent results and plugin dispatches stay main-only."
   },
   {
     "id": "tools-guardian:operation-key-dedupe",
