@@ -11,7 +11,8 @@ never the dashboard's `/api/*` routes.
 | Path                    | What it holds                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `Packages/JuniorKit`    | Logic with no UI: the MCP client and OAuth, tool result models, Markdown, display rules, and the demo.        |
-| `Junior`                | The SwiftUI app. `Theme/` mirrors the dashboard tokens; each feature has its own folder.                       |
+| `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
+| `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorConversations`, `JuniorAutomations`, and `JuniorSettings` each hold one area. |
 | `JuniorUITests`         | UI journeys against the mock MCP server.                                                                       |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
@@ -72,16 +73,16 @@ Logs use the subsystem `io.sentry.junior`. Message text shows only in a debugger
 Stream with `log stream --level debug --predicate 'subsystem == "io.sentry.junior"'`,
 use Console.app with the iPhone connected, or use Settings › Copy logs.
 
-## Launch arguments
+## Launch settings
 
-| Argument          | Effect                                                        |
-| ----------------- | ------------------------------------------------------------- |
-| `-JuniorServer`   | Dashboard origin. The default is the last server signed in to, else `https://junior-prod.sentry.dev`. |
-| `-JuniorOpen`     | A dashboard path to open, such as `/inbox?item=qa-rollout`.  |
-| `-JuniorTheme`    | `dark`, `light`, or `system`.                                 |
-| `-JuniorFixedNow` | An ISO time used as "now", for screenshots of the mock data.  |
-| `-JuniorAccessToken` | Debug builds: start signed in with this token (the mock takes `mock-access-token`). |
-| `-JuniorSignOut`  | Debug builds: start signed out.                               |
+`LaunchEnvironment` (`Modules/JuniorState`) names and describes each
+environment variable that the app reads, such as `JUNIOR_SERVER` and
+`JUNIOR_OPEN`. `LaunchArgument` does the same for each flag, such as
+`-JuniorSignOut`; a flag is on when it is passed. The Junior scheme lists each
+one, turned off. In debug builds, Settings › Debug menu changes the ones that
+work while the app runs, and saves them. A setting passed at launch wins over a
+saved value. The UI tests read `UITestEnvironment`, which the JuniorUITests
+scheme lists.
 
 ## Sign-in
 
@@ -97,10 +98,10 @@ runs an older Junior rejects the app's client ID.
 ## Design sources
 
 - Colors and type come from `packages/junior-dashboard/src/tailwind.css`
-  (`Theme/Tokens.swift`, `Theme/Typography.swift`). Inter and Outfit are
+  (`Modules/JuniorComponents/Theme/Tokens.swift` and `Typography.swift`). Inter and Outfit are
   bundled under the SIL Open Font License.
 - Icons are the dashboard's own Lucide icons, Octicons, and Slack and GitHub
-  marks. Regenerate `Theme/IconPaths.swift` with
+  marks. Regenerate `Modules/JuniorComponents/Theme/IconPaths.swift` with
   `node apps/ios/scripts/generate-icons.mjs` after you add an icon name.
 
 ## Not in the public API

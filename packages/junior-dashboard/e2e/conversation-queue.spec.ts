@@ -2,7 +2,7 @@ import { MAX_INPUT_ATTACHMENTS, webMessageId } from "@sentry/junior/api/schema";
 import type { ConversationPendingMessage } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "./test";
-import { withRequestedMailbox } from "./harness";
+import { openConversationInApp, withRequestedMailbox } from "./harness";
 import { screenshot } from "./screenshot";
 import { mockChartPng } from "../src/mock-reporting/chart-png";
 import { mockConversationDetail } from "./mock-reports";
@@ -77,9 +77,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
     });
   });
 
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
+  await openConversationInApp(page, dashboard.baseURL, conversationId);
   const composer = page.getByLabel("Continue this conversation");
   const pending = page.getByLabel("Pending messages");
   const stop = page.getByRole("button", { name: "Stop", exact: true });
@@ -191,9 +189,7 @@ test("edits a queued message back into the composer", async ({
     });
   });
 
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
+  await openConversationInApp(page, dashboard.baseURL, conversationId);
   const composer = page.getByLabel("Continue this conversation");
   const pending = page.getByLabel("Pending messages");
   await pending.getByRole("button", { name: "2 queued messages" }).click();
@@ -339,9 +335,7 @@ test("moves queued text to the composer before the cancel lands", async ({
     });
   });
 
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
+  await openConversationInApp(page, dashboard.baseURL, conversationId);
   const composer = page.getByLabel("Continue this conversation");
   const pending = page.getByLabel("Pending messages");
   const edit = pending.getByRole("button", { name: "Edit queued message" });

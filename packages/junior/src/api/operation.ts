@@ -21,14 +21,21 @@ export interface ApiOperationServices {
   queue: ConversationWorkQueue;
 }
 
+/** A result that both surfaces return: a JSON object. */
+type ApiOperationOutput = z.ZodType<
+  Record<string, unknown>,
+  Record<string, unknown>
+>;
+
 /**
  * One operation that a viewer can run. `input` holds the route params and
  * the request body as one object. Its field descriptions are the MCP tool
- * docs. `run` reports a client error with `throwApiError`.
+ * docs. `output` is an object, or a union of objects that MCP lists with no
+ * output schema. `run` reports a client error with `throwApiError`.
  */
 export interface ApiOperation<
   TInput extends z.ZodObject = z.ZodObject,
-  TOutput extends z.ZodObject = z.ZodObject,
+  TOutput extends ApiOperationOutput = ApiOperationOutput,
 > {
   name: string;
   title: string;
@@ -50,7 +57,7 @@ export interface ApiOperation<
 /** Define an operation and keep its input and output types. */
 export function defineApiOperation<
   TInput extends z.ZodObject,
-  TOutput extends z.ZodObject,
+  TOutput extends ApiOperationOutput,
 >(operation: ApiOperation<TInput, TOutput>): ApiOperation<TInput, TOutput> {
   return operation;
 }
@@ -73,7 +80,7 @@ async function readJsonBody(
  */
 export function apiOperationHandler<
   TInput extends z.ZodObject,
-  TOutput extends z.ZodObject,
+  TOutput extends ApiOperationOutput,
 >(operation: ApiOperation<TInput, TOutput>, services: ApiOperationServices) {
   return async (context: Context<AuthenticatedApiEnv>): Promise<Response> => {
     const body = await readJsonBody(context);

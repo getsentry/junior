@@ -4,7 +4,7 @@ import {
   CONVERSATION_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import { openAsk } from "./askSheet";
-import { withRequestedMailbox } from "./harness";
+import { openConversationInApp, withRequestedMailbox } from "./harness";
 import { mockConversationDetail } from "./mock-reports";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
@@ -163,7 +163,7 @@ test.describe("with a slow server", () => {
         });
       },
     );
-    await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+    await openConversationInApp(page, dashboard.baseURL, ONE_QUESTION_ID);
     const card = page.getByRole("region", {
       name: "Asked Approve the payments-v42 rollout",
     });

@@ -49,7 +49,7 @@ export const HANDLERS = [
   },
   {
     surface: "ios",
-    file: "apps/ios/Packages/JuniorKit/Sources/JuniorKit/Markdown/MarkdownBlocks.swift",
+    file: "apps/ios/Packages/JuniorKit/Sources/JuniorKit/Markdown/MarkdownBlock.swift",
     block: "public indirect enum MarkdownBlock",
     name: /^ {2}case (\w+)/gm,
   },
