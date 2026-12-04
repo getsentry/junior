@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
   createEngineFixture,
@@ -152,6 +153,30 @@ describe.each(ENGINES)(
         expect(
           messageTexts(fixture.model.agentPrompts().at(-1)!).join("\n"),
         ).toContain("TIMER-HELD");
+      });
+    });
+
+    describe("turn-lifecycle:stop-holds-automated-input", () => {
+      it("saves a timer that fires while stopped as a skipped message", async () => {
+        const fixture = await startRunningTurn(engine);
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        const conversationId = fixture.conversationId(THREAD_TS);
+        await fixture.timerFires({ conversationId, intent: "TIMER-HELD" });
+        await fixture.drain();
+
+        const skipped = (await fixture.events(conversationId)).flatMap(
+          (event) => {
+            const meta = z
+              .object({ skippedReason: z.string(), eventType: z.string() })
+              .safeParse(event.payload["meta"]);
+            return event.type === "message" && meta.success ? [meta.data] : [];
+          },
+        );
+        expect(skipped).toEqual([
+          { skippedReason: "stopped conversation", eventType: "timer.fired" },
+        ]);
+        expect(fixture.model.agentRequests()).toBe(1);
       });
     });
 

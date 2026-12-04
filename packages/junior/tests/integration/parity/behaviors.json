@@ -17396,7 +17396,7 @@
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop keeps waiting (the stop's `keepWaiting` in src/chat/conversations/session-stop.ts) and is held at the next placement. Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
+    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation' and eventType timer.fired. Watch Events, agent messages and child results while stopped, and an Event already waiting at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
