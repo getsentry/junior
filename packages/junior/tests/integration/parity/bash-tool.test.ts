@@ -1,6 +1,6 @@
 // The bash tool on each engine: main's executor in the fixture's Sandbox,
 // its timeout, the cap on a long result, and host-answered jr-rpc commands.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
 import {
@@ -111,6 +111,41 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
         stderr:
           "jr-rpc runs only as a standalone bash command. Run the jr-rpc command by itself, without cd, &&, pipes, or other commands.\n",
       });
+    });
+  });
+
+  describe("tools-guardian:bash-cancel", () => {
+    it("ends a running command when the Turn is stopped", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        bash({
+          command:
+            "echo up > /vercel/sandbox/started; sleep 2; echo done > /vercel/sandbox/finished",
+        }),
+        "Done.",
+      );
+      await fixture.mention({ text: "Run it.", ts: "1712345.000100" });
+      await vi.waitFor(
+        async () => {
+          expect(
+            String(await fixture.sandbox.readFile("/vercel/sandbox/started")),
+          ).toBe("up\n");
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+
+      await fixture.stopButton({
+        eventTs: "1712345.000200",
+        threadTs: "1712345.000100",
+      });
+      await fixture.drain();
+      // Past the command's own end, so a command that still ran wrote.
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+
+      expect(
+        await fixture.sandbox.readFile("/vercel/sandbox/finished"),
+      ).toBeUndefined();
+      expect(fixture.slackPosts("1712345.000100")).not.toContain("Done.");
     });
   });
 });

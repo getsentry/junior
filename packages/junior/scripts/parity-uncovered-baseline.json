@@ -98,7 +98,6 @@
   "tools-guardian:ask-blocks-and-asks-once",
   "tools-guardian:auto-select-skill",
   "tools-guardian:automation-follows-instruction",
-  "tools-guardian:bash-cancel",
   "tools-guardian:brief-is-instruction",
   "tools-guardian:codemode-deadline-and-abort",
   "tools-guardian:codemode-parallel-and-batch-review",

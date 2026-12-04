@@ -12153,7 +12153,7 @@
         "line": 376,
         "name": "stops a tool that respects the signal when the Turn is cancelled",
         "path": "switchable",
-        "note": "core-only test: drives core's Turn step directly; does not run on main"
+        "note": "Covered on both engines in bash-tool.test.ts: a bash command that writes a marker, sleeps 2 s and writes again is running when the stop button ends the Turn; 3 s later its second write has not happened, and the model's next reply is never posted."
       }
     ]
   },
