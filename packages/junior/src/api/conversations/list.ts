@@ -101,6 +101,19 @@ import {
 
 const CONVERSATION_FEED_LIMIT = 50;
 
+/**
+ * Match the feed rows that join the first page from outside it: their
+ * roll-up asks for a person, and they had activity in the last week.
+ */
+function recentNeedsPerson(db: JuniorDatabase): SQL | undefined {
+  return and(
+    rollUpNeedsPerson(db, juniorConversations.conversationId),
+    // A row idle for a week no longer joins the first page, which bounds
+    // this read to recent activity.
+    sql<boolean>`${juniorConversations.lastActivityAt} > now() - interval '7 days'`,
+  );
+}
+
 async function conversationRows(
   db: JuniorDatabase,
   {
@@ -158,14 +171,7 @@ async function conversationRows(
     conversationIds
       ? inArray(juniorConversations.conversationId, conversationIds)
       : undefined,
-    needsPerson
-      ? and(
-          rollUpNeedsPerson(db, juniorConversations.conversationId),
-          // A row idle for a week no longer joins the first page, which
-          // bounds this read to recent activity.
-          sql<boolean>`${juniorConversations.lastActivityAt} > now() - interval '7 days'`,
-        )
-      : undefined,
+    needsPerson ? recentNeedsPerson(db) : undefined,
     pinnedForUserId
       ? pinnedForUserId.pinned
         ? conversationPinnedForUser(pinnedForUserId.userId)
@@ -458,6 +464,20 @@ export function conversationFeedVersionQuery(
     )
     .limit(CONVERSATION_FEED_LIMIT)
     .as("feed_page");
+  // The rows that join the first page from outside it. A child's status
+  // moves no root's activity, so the page above can miss them.
+  const needsPerson = db
+    .select({
+      ids: sql<string>`string_agg(${conversationId}, ',' order by ${conversationId})`,
+    })
+    .from(juniorConversations)
+    .where(
+      and(
+        listedConversation(),
+        conversationFeedMembershipFilter("active", { kind: "viewer", userId }),
+        recentNeedsPerson(db),
+      ),
+    );
   const byRow = (...values: SQLWrapper[]) =>
     sql`string_agg(concat_ws('@', ${page.conversationId}, ${sql.join(values, sql`, `)}), ',' order by ${page.conversationId})`;
   // The feed-row inputs of the token, by name. Order holds the page's ids in
@@ -472,6 +492,7 @@ export function conversationFeedVersionQuery(
     messages: byRow(page.assistantSeq, page.userSeq),
     threads: byRow(page.threads),
     annotations: byRow(page.annotations),
+    needsPerson: sql`(${needsPerson})`,
   };
   return db
     .select({
