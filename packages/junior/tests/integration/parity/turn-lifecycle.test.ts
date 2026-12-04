@@ -456,6 +456,41 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:unstarted-turn-no-rows", () => {
+      it("writes no row for a Slack mention that a stop drops unread", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step);
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+        await fixture.mention({
+          text: "and the logs",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.threadMessage({
+          text: "stop",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(
+          events.flatMap((event) =>
+            event.type === "message"
+              ? [String(event.payload["text"])]
+              : event.type === "turn_completed"
+                ? [`turn_completed: ${String(event.payload["outcome"])}`]
+                : [],
+          ),
+        ).toEqual(["check the deploy", "stop", "turn_completed: cancelled"]);
+      });
+    });
+
     describe("turn-lifecycle:stop-no-work", () => {
       it("starts no Turn for a `stop` with nothing running", async () => {
         const fixture = await createEngineFixture({ engine });
