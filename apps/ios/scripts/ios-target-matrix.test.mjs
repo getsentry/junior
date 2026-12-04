@@ -76,7 +76,7 @@ test("the app links the built libraries in place of the module targets", () => {
     targets: {
       App: {
         settings: {
-          base: { SWIFT_INCLUDE_PATHS: "$(inherited) $(SRCROOT)/Modules" },
+          base: { JUNIOR_PREBUILT_MODULES: "$(SRCROOT)/Modules" },
         },
         "dependencies:REPLACE": [
           { package: "Kit" },

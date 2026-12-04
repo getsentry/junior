@@ -6,3 +6,7 @@ INFOPLIST_FILE = Junior/Info.plist
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 // iPhone and iPad.
 TARGETED_DEVICE_FAMILY = 1,2
+// The folder of prebuilt modules that CI links the app to, which the spec
+// from scripts/ios-target-matrix.mjs sets (Modules/README.md). Unset in a
+// build from project.yml.
+SWIFT_INCLUDE_PATHS = $(inherited) $(JUNIOR_PREBUILT_MODULES)

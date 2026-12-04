@@ -75,8 +75,9 @@ export function modulesMatrix(spec) {
 /**
  * An XcodeGen spec that includes `project.yml` and links each application to
  * the static libraries in `modulesDir` (a path in the repository) in place of
- * their targets, so its build compiles no module again. The `.swiftmodule` of
- * each module in `modulesDir` is on the app's import path.
+ * their targets, so its build compiles no module again. It sets
+ * `JUNIOR_PREBUILT_MODULES`, which puts the `.swiftmodule` of each module in
+ * `modulesDir` on the app's import path (Config/Junior.xcconfig).
  */
 export function prebuiltAppSpec(spec, modulesDir) {
   const modules = path.relative(IOS_DIR, modulesDir);
@@ -87,7 +88,7 @@ export function prebuiltAppSpec(spec, modulesDir) {
         name,
         {
           settings: {
-            base: { SWIFT_INCLUDE_PATHS: `$(inherited) $(SRCROOT)/${modules}` },
+            base: { JUNIOR_PREBUILT_MODULES: `$(SRCROOT)/${modules}` },
           },
           "dependencies:REPLACE": resolveTarget(spec, name).dependencies.map(
             (dependency) =>
