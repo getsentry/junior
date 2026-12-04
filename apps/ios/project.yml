@@ -70,6 +70,9 @@ targetTemplates:
     sources:
       - path: Modules/${target_name}
         excludes: [Generated]
+    configFiles:
+      Debug: Config/Module.xcconfig
+      Release: Config/Module.xcconfig
     # CI builds each module on its own with this scheme.
     scheme: {}
 targets:
