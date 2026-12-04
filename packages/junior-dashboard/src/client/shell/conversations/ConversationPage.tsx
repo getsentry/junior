@@ -265,7 +265,7 @@ export function ConversationPage(props: {
     () => readConversationLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
-  const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.latest);
+  const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.snapshot);
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
   // the rest of the visit. It can come before the unread page loads.
   const [showLatest, setShowLatest] = useState(false);
