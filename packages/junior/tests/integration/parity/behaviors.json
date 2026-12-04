@@ -7675,7 +7675,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core reads the failed-Turn note with main's loadTurnConversationNotes, from the compat turn_failed row that packages/junior/src/delivery/compat__turn-ended.ts writes. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
+    "note": "Covered on both engines in model-prompt-notes.test.ts: the next Turn's conversation notes say the previous Turn failed, with its event id, and the Turn after gets no new note."
   },
   {
     "id": "model-prompt:gated-answer-past-limit",
@@ -16187,7 +16187,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Only src/chat/agent/prompt.ts:587 calls loadTurnConversationNotes; nothing in src/turn-steps, src/core or src/delivery imports it, so core prompts likely get no notes. Overlaps model-prompt."
+    "note": "Covered on both engines in model-prompt-notes.test.ts (same case as model-prompt:failed-turn-note)."
   },
   {
     "id": "turn-lifecycle:final-attempt-fails-turn",
