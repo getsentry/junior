@@ -55,11 +55,11 @@ export type PlacementRules = {
 };
 
 /**
- * The rule for which Turn takes an input. The group key, set by the host,
- * says who may share a Turn. An input joins a waiting Turn of its group and
- * wakes it; other inputs ignore waiting Turns. An interrupt joins a started
- * Turn of its group or supersedes the started Turn of another. Any input joins
- * the last Turn in line of its group until it starts, else needs a new Turn.
+ * The rule for which Turn takes an input; the host's group key says who may
+ * share one. An input joins its group's Turn that waits at a tool call, and
+ * ignores other waiting Turns. An interrupt joins its group's started Turn or
+ * supersedes another's. Any input joins its group's last Turn in line until
+ * it starts, else needs a new Turn.
  */
 function assignTurn(
   input: { groupKey: string; delivery: MailboxDelivery },
@@ -67,7 +67,7 @@ function assignTurn(
 ): { join: Turn } | { create: { priority: number }; supersede?: Turn } {
   const sameGroup = (turn: OpenTurn) => turn.groupKey === input.groupKey;
   const waiting = openTurns.find(
-    (turn) => turn.state === "waiting" && sameGroup(turn),
+    (turn) => turn.waitKind === "tool_call" && sameGroup(turn),
   );
   if (waiting) {
     return { join: waiting };
@@ -174,6 +174,7 @@ export function planPlacement({
       state: "queued",
       groupKey: input.groupKey,
       started: false,
+      waitKind: null,
     };
     steps.push({
       inputId: input.inputId,

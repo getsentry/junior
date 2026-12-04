@@ -51,7 +51,6 @@ const LUCIDE = [
   "calendar-clock",
   "check",
   "chevron-down",
-  "chevron-left",
   "chevron-right",
   "circle",
   "circle-alert",

@@ -8,6 +8,8 @@ import type {
   ToolCall,
 } from "@earendil-works/pi-ai";
 import type { SpanAttributes } from "@/core/telemetry";
+import type { TurnFailure } from "@/core/turn/state";
+import type { TurnWait } from "@/core/turn/step";
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -77,6 +79,12 @@ export type StepTools = {
     reply: AssistantMessage,
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
+  /**
+   * Before the step's model request: a wait that the Turn needs first, such
+   * as a sign-in that the step's tools need, or undefined. On a wait, the
+   * step reads no input and saves nothing.
+   */
+  waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
   close(): void | Promise<void>;
 };
 
@@ -106,12 +114,15 @@ export type ToolExecutionHooks = {
   /**
    * After each call, skipped ones included. `returned` says the tool ran and
    * returned `result`, rather than threw, timed out or was skipped.
+   * `timedOut` says the step's deadline cut the running call off, so core's
+   * `result` holds no text.
    */
   afterCall?(
     call: ToolCall,
     result: ToolResult,
     signal: AbortSignal,
     returned: boolean,
+    timedOut: boolean,
   ): Promise<ToolCallEnd>;
 };
 
@@ -152,4 +163,10 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
    * One result that waits is enough. Core only compares `reason`.
    */
   waits?: { reason: string; untilMs: number };
+  /**
+   * The Turn fails after this batch, with its results committed, and stores
+   * `failure`, with `reason` as its end reason. It wins over `waits`, and
+   * the later calls of a sequential batch do not run.
+   */
+  failsTurn?: { reason: string; failure: TurnFailure };
 };

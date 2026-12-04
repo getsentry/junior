@@ -13,6 +13,8 @@ import type { ConversationEventStore } from "@/chat/conversations/history";
 import { listChildMessages } from "@/chat/child-agents/child-message";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { mapBounded } from "@/chat/fan-out";
+import type { EngineContext } from "@/core/engine-context";
+import { compat__inputMessageSenders } from "@/turn-steps/compat__message-senders";
 import {
   readMessageCardRefs,
   removedCardSchema,
@@ -24,6 +26,7 @@ import {
 /** What card selection reads. */
 type CardSources = {
   events: Pick<ConversationEventStore, "loadByIdempotencyKey" | "query">;
+  executor: EngineContext["executor"];
   state: StateAdapter;
 };
 
@@ -91,18 +94,21 @@ async function selectTurnCards(
  * A child cannot reply to people, so its parent's reply delivers its cards.
  */
 async function selectChildResultCards(
-  { events, state }: CardSources,
+  { events, executor, state }: CardSources,
   conversationId: string,
   inputMessageIds: readonly string[],
   selection: CardSelection,
 ): Promise<void> {
   if (inputMessageIds.length === 0) return;
-  const execution = (await getConversationWorkState({ state, conversationId }))
-    ?.execution;
-  const messages = listChildMessages(
-    inputMessageIds,
-    execution?.messageSenders ?? {},
-  );
+  // A core Turn's inputs keep their senders in their inbox rows.
+  const [work, coreSenders] = await Promise.all([
+    getConversationWorkState({ state, conversationId }),
+    compat__inputMessageSenders({ executor }, inputMessageIds),
+  ]);
+  const messages = listChildMessages(inputMessageIds, {
+    ...work?.execution.messageSenders,
+    ...coreSenders,
+  });
   messages.reverse();
   // The child records its terminal Turn event before it reports the result.
   const terminals = await mapBounded(messages, ({ sender }) =>
@@ -208,7 +214,7 @@ export async function loadPendingMessageCards(
   beforeSeq?: number,
 ): Promise<MessageCard[]> {
   const refs = await selectMessageCardRefs(
-    { events: app.stores.events, state: app.state },
+    { events: app.stores.events, executor: app.sql, state: app.state },
     conversationId,
     beforeSeq,
   );

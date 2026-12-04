@@ -33,6 +33,10 @@ import {
   readDeliveryRetryMessages,
   type DeliveryStream,
 } from "@/delivery/retry";
+import {
+  recordReplyFailed,
+  replyFailedNoticeText,
+} from "@/delivery/reply-failed";
 import { deliverToWatch } from "@/delivery/watch";
 import {
   juniorConversationEvents,
@@ -66,6 +70,21 @@ export type Delivery = {
     providerConversationId?: string;
   }>;
 };
+
+/**
+ * A send that the Destination refused for good. `notify` says whether the
+ * Turn's Destination gets a failure notice. Any other error that is not
+ * retryable notifies.
+ */
+export class DeliveryRejectedError extends Error {
+  readonly notify: boolean;
+
+  constructor(message: string, options: { cause?: unknown; notify: boolean }) {
+    super(message, { cause: options.cause });
+    this.name = "DeliveryRejectedError";
+    this.notify = options.notify;
+  }
+}
 
 /**
  * A send that failed but can work on a later try. The sender sets
@@ -374,7 +393,9 @@ async function sendNextRow(
         eq(juniorConversationEvents.seq, row.eventSeq),
       ),
     );
-  const noticeText = event ? compat__failureNoticeText(event) : undefined;
+  const noticeText = event
+    ? (compat__failureNoticeText(event) ?? replyFailedNoticeText(app, event))
+    : undefined;
   const text =
     noticeText ??
     (event ? (replyText(event) ?? runAnswerReplyText(event)) : undefined);
@@ -429,7 +450,7 @@ async function sendNextRow(
         idempotencyKey: retryKey(row.id, attempts),
       };
     }
-    logException(error, "turn.delivery.failed", {
+    const eventId = logException(error, "turn.delivery.failed", {
       "gen_ai.conversation.id": conversationId,
     });
     await db
@@ -442,6 +463,22 @@ async function sendNextRow(
         updatedAt: new Date(),
       })
       .where(eq(juniorTurnOutbox.id, row.id));
+    if (noticeText === undefined) {
+      await recordReplyFailed(
+        { executor, state },
+        {
+          conversationId,
+          turnId: row.turnId,
+          rowId: row.id,
+          failure: {
+            replyEventSeq: row.eventSeq,
+            notify:
+              error instanceof DeliveryRejectedError ? error.notify : true,
+            eventId,
+          },
+        },
+      );
+    }
     await writeSettled(Date.now());
     return { kind: "settled", turnId: row.turnId };
   }

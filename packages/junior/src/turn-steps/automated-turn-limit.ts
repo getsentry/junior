@@ -1,16 +1,17 @@
 // The automated-Turn limit of core Turns, as main's
-// (`chat/conversations/automated-turn-limit.ts`). Each Turn's end counts
-// before the loop places the next input, so placement sees the hold. The
-// notice follows the Turn's replies (`automated-turn-limit-notice.ts`).
+// (`chat/conversations/automated-turn-limit.ts`). Each Turn's end counts in
+// the commit that ends it, under the Conversation lock, so every later
+// placement, in any worker, sees the hold. The notice follows the Turn's
+// replies (`automated-turn-limit-notice.ts`).
 import { eq, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { setAutomatedTurnLimit } from "@/chat/conversations/stop-state";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
 import type { EngineContext } from "@/core/engine-context";
-import type { TurnEndReport } from "@/core/turn/end-report";
 import { findWaitingInputs } from "@/core/turn/inbox";
 import type { WaitingInput } from "@/core/turn/place";
+import { findTurn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema";
 import { findTurnRequesterSource } from "./requester";
 import { endedWithModelRun } from "./returned-run";
@@ -28,31 +29,27 @@ export function endsAutomatedTurnLimit(input: Pick<WaitingInput, "source">) {
 /**
  * Counts a Turn's end toward the limit, as main counts each model run that
  * returns, and holds the Conversation's automated input when the Turn
- * reaches it, unless new work already waits.
+ * reaches it, unless new work already waits. Call it in the commit that
+ * ends the Turn.
  */
 export async function countTowardAutomatedTurnLimit(
   app: Pick<AppContext, "config" | "sql" | "state">,
   ctx: Pick<EngineContext, "executor">,
-  report: TurnEndReport,
+  turn: { conversationId: string; turnId: string },
 ): Promise<void> {
-  if (
-    !endedWithModelRun({
-      state: report.outcome,
-      failureCode: report.failureCode,
-      failureReason: report.failureReason,
-    })
-  ) {
+  const ended = await findTurn(ctx, turn.turnId);
+  if (!ended || !endedWithModelRun(ended)) {
     return;
   }
   const update = await recordFinishedTurnForAutomatedLimit(app, {
-    conversationId: report.conversationId,
+    conversationId: turn.conversationId,
     maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
-    source: await findTurnRequesterSource(ctx, report),
+    source: await findTurnRequesterSource(ctx, turn),
   });
   if (!update?.reached) {
     return;
   }
-  const { inputs } = await findWaitingInputs(ctx, report.conversationId);
+  const { inputs } = await findWaitingInputs(ctx, turn.conversationId);
   if (inputs.some(endsAutomatedTurnLimit)) {
     return;
   }
@@ -60,11 +57,11 @@ export async function countTowardAutomatedTurnLimit(
   // Turn set it.
   await setAutomatedTurnLimit(
     app,
-    report.conversationId,
+    turn.conversationId,
     sql`(${ctx.executor
       .db()
       .select({ endedAt: juniorTurns.endedAt })
       .from(juniorTurns)
-      .where(eq(juniorTurns.id, report.turnId))})`,
+      .where(eq(juniorTurns.id, turn.turnId))})`,
   );
 }
