@@ -6,6 +6,7 @@ import UIKit
 /// the Junior this app is signed in to.
 struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
+  @Environment(\.splitColumn) private var column
   @State private var archiving = false
   @State private var archiveResult: String?
   @State private var logsResult: String?
@@ -13,7 +14,8 @@ struct SettingsScreen: View {
   var body: some View {
     @Bindable var app = app
     VStack(spacing: 0) {
-      AppHeader(title: app.agentName)
+      // Beside the list, the list's header has the menu.
+      if column != .detailRoot { AppHeader(title: app.agentName) }
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
           PageTitle(title: "Settings")
@@ -62,7 +64,6 @@ struct SettingsScreen: View {
       }
     }
     .background(Tokens.bg)
-    .toolbar(.hidden, for: .navigationBar)
   }
 
   private func archiveDone() {

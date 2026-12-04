@@ -201,6 +201,8 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     row.tap()
     XCTAssertTrue(app.buttons["answer-on-web"].waitForExistence(timeout: 10))
+    app.buttons["Back"].tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
   }
 
   func testDrawerLogsOut() {
@@ -219,5 +221,7 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     row.tap()
     XCTAssertTrue(app.staticTexts["Recent runs"].waitForExistence(timeout: 10))
+    app.buttons["Back"].tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
   }
 }

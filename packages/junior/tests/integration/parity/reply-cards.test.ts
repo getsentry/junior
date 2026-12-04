@@ -1,12 +1,15 @@
 // The object cards that a Turn's tools return, on each engine: a plugin
 // tool's and an MCP hook's cards post with the next Slack reply as Work
-// Objects, and the stored reply Message keeps their references.
+// Objects, and the stored reply Message keeps their references. A child
+// agent's cards post with the reply of the parent Turn that its result starts.
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { SPARE_STEPS, startAgent } from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
   type ConversationEvent,
@@ -151,6 +154,42 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       expect(
         replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
       ).toEqual([[ticketRef], undefined]);
+    });
+  });
+
+  describe("agent-teams:result-cards-with-parent-reply", () => {
+    it("posts a blocked child's card with the reply of the Turn its result starts", async () => {
+      // Guardian reviews the root's startAgent and the child's tool call.
+      mockGuardianModel(["allow", "allow"]);
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ticketsPlugin],
+      });
+      fixture.model.reply(
+        call("startAgent", startAgent({ task: "TASK-CARD." }).arguments),
+        "Started.",
+        DONE,
+        ...SPARE_STEPS,
+      );
+      // A child's visible final text takes its Turn's cards on both
+      // engines, so this child ends with reportBlocked.
+      fixture.model.replyIn(
+        "TASK-CARD",
+        call("tickets_file", {}),
+        call("reportBlocked", { missing: "A person must close TICKET-1." }),
+        ...SPARE_STEPS,
+      );
+      await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
+      await fixture.drain();
+      // A result waits out the Event window.
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", CARD_POST]);
+      expect(lastPostEntities()).toEqual([ticketEntity]);
+      expect(
+        replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
+      ).toEqual([undefined, [ticketRef]]);
     });
   });
 

@@ -17,6 +17,7 @@ import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import type { EngineTracer, Span } from "@/core/telemetry";
 import type { CaptureFailure } from "@/core/turn/failure";
+import type { TurnFailure } from "@/core/turn/state";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   StepTools,
@@ -44,7 +45,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
    * Builds the model request. The step calls it only for a model request: a
    * tool batch must follow its tool calls directly, so it adds no messages.
    */
-  request: () => Promise<R>;
+  request: () => Promise<R | { wait: TurnWait }>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
@@ -119,10 +120,11 @@ export class StepDeadlineError extends Error {}
 export type TurnWait = { reasons: string[]; untilMs: number };
 
 /**
- * What the step adds to the history, and what the Turn does next. `continue`:
- * run another step. `completed` ends the Turn. `waiting`: a tool batch asked
- * the Turn to wait. `failed`: the request failed, or its reply, `reply`, is
- * cut off or empty. `compacted`: a History replacement instead of the request.
+ * What the step adds to the history, and what the Turn does next. `continue`
+ * runs another step; `completed` ends the Turn. `waiting`: the tools ask it
+ * to wait, after a batch or before the request (`waiting_before_request`).
+ * `failed_after_batch`: a batch failed it. `failed`: the request failed, or
+ * its `reply` is cut off or empty. `compacted`: a History replacement.
  */
 export type StepResult =
   | { outcome: "compacted"; replacement: HistoryReplacement }
@@ -131,7 +133,14 @@ export type StepResult =
       messages: Array<AssistantMessage | ToolResultMessage>;
     }
   | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
-  | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure };
+  | { outcome: "waiting_before_request"; wait: TurnWait }
+  | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure }
+  | {
+      outcome: "failed_after_batch";
+      messages: ToolResultMessage[];
+      reason: string;
+      failure: TurnFailure;
+    };
 
 /**
  * Runs one step of a Turn: the pending tool calls if there are any, else one
@@ -146,6 +155,12 @@ export async function runStep<T, R extends StepRequest<T>>(
     return { result: await runToolCalls(pending, input), newMessages: [] };
   }
   const request = await input.request();
+  if ("wait" in request) {
+    return {
+      result: { outcome: "waiting_before_request", wait: request.wait },
+      newMessages: [],
+    };
+  }
   if (request.messages.at(-1)?.role === "assistant") {
     throw new Error("The history ends with a reply, so the Turn has no step");
   }
@@ -329,19 +344,39 @@ async function runToolCalls(
 }
 
 // Runs each call after the one before it has ended. A lost lease stops the
-// rest, and a call after the deadline does not start.
+// rest. After a result that waits or fails the Turn, or once the deadline
+// passed, the rest do not run, as Pi stops a batch that its run aborted.
 async function runInOrder(
   checks: CheckedToolCall[],
   hooks: ToolExecutionHooks,
   input: ToolBatchInput,
 ): Promise<ToolCallOutcome[]> {
   const outcomes: ToolCallOutcome[] = [];
+  let skip: ToolCallStatus | undefined;
   for (const check of checks) {
     throwIfLeaseLost(input.signal);
+    const next = skip ? noResult(check, skip) : check;
     // oxlint-disable-next-line no-await-in-loop -- Each call starts after the one before it ended.
-    outcomes.push(await runToolCall(check, hooks, input));
+    const outcome = await runToolCall(next, hooks, input);
+    outcomes.push(outcome);
+    skip ??= outcome.result.failsTurn
+      ? "skipped_after_failure"
+      : outcome.result.waits
+        ? "skipped_after_wait"
+        : input.signal.reason instanceof StepDeadlineError
+          ? "skipped_after_deadline"
+          : undefined;
   }
   return outcomes;
+}
+
+// Pi's text for a call that has no result, which main's model gets for a
+// call after the one that aborted its run.
+function noResult(
+  { call }: CheckedToolCall,
+  status: ToolCallStatus,
+): CheckedToolCall {
+  return { call, run: errorRun(status, "No result provided") };
 }
 
 /** Runs the calls that passed the before hooks, and gives the step's result. */
@@ -366,6 +401,11 @@ async function finishToolCalls(
   const messages = results.map(({ result, call }) =>
     toResultMessage(call, result),
   );
+  const failsTurn = results.find(({ result }) => result.failsTurn)?.result
+    .failsTurn;
+  if (failsTurn) {
+    return { outcome: "failed_after_batch", messages, ...failsTurn };
+  }
   const waits = results.flatMap(({ result }) =>
     result.waits ? [result.waits] : [],
   );
@@ -459,6 +499,12 @@ function notStartedRun(call: ToolCall): ToolCallRun {
   );
 }
 
+/**
+ * How a call ended. `skipped_after_wait`, `skipped_after_failure` and
+ * `skipped_after_deadline`: an earlier call of its sequential batch gave a
+ * result that waits or fails the Turn, or the deadline passed during it, so
+ * it did not run.
+ */
 type ToolCallStatus =
   | "completed"
   | "failed"
@@ -470,7 +516,10 @@ type ToolCallStatus =
   | "dangling_skipped"
   | "replaced"
   | "timed_out"
-  | "not_started";
+  | "not_started"
+  | "skipped_after_wait"
+  | "skipped_after_failure"
+  | "skipped_after_deadline";
 
 /** `thrown` is what the tool threw, when its result stands for a throw. */
 type ToolCallRun = {
@@ -534,7 +583,14 @@ function runToolCall(
       }
       const returned =
         !("thrown" in run) && (status === "completed" || status === "failed");
-      const end = await afterCall(call, result, input.signal, returned);
+      const timedOut = status === "timed_out";
+      const end = await afterCall(
+        call,
+        result,
+        input.signal,
+        returned,
+        timedOut,
+      );
       if (end.spanAttributes) {
         span.setAttributes(end.spanAttributes);
       }
@@ -624,8 +680,9 @@ function checkToolCall(
 }
 
 /**
- * Runs a call, or gives a timeout result when the step reaches its deadline
- * first. The step does not wait for a tool that ignores the abort.
+ * Runs a call, or gives a `timed_out` result with no text when the step
+ * reaches its deadline first; the host's `afterCall` words it. The step does
+ * not wait for a tool that ignores the abort.
  */
 async function executeBeforeDeadline(
   check: ReadyToolCall,
@@ -634,19 +691,13 @@ async function executeBeforeDeadline(
   if (input.signal.aborted) {
     return notStartedRun(check.call);
   }
-  const startedAtMs = Date.now();
   const run = await Promise.race([
     executeToolCall(check, input),
     untilDeadline(input.signal),
   ]);
-  if (run !== DEADLINE) {
-    return run;
-  }
-  const seconds = Math.round((Date.now() - startedAtMs) / 1000);
-  return errorRun(
-    "timed_out",
-    `Tool call "${check.call.name}" timed out after ${seconds} s at the invocation limit; run long work in the background and check it in a later step.`,
-  );
+  return run === DEADLINE
+    ? { status: "timed_out", result: { content: [], isError: true } }
+    : run;
 }
 
 async function executeToolCall(

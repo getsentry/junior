@@ -44,7 +44,7 @@ export async function compat__writeHeldInputs(
   await createSqlConversationEventStore(executor, state).append(
     conversationId,
     rows.map((row) => {
-      const messageId = compat__personMessageId(row.inputId);
+      const messageId = compat__personMessageId(row);
       const { text } = turnInputPayloadSchema.parse(row.payload);
       const source = inputSource(row.source);
       return {

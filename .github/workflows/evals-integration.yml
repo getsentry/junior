@@ -40,6 +40,7 @@ jobs:
               - 'packages/junior-evals/package.json'
               - 'packages/junior-evals/roach.json'
               - 'packages/junior-evals/scripts/network-jail.sh'
+              - 'packages/junior-evals/scripts/eval-tunnel.mjs'
               - 'packages/junior-evals/global-setup.ts'
               - 'packages/junior-evals/postgres-global-setup.ts'
               - 'packages/junior-evals/vitest.evals.integration.config.ts'
@@ -101,15 +102,27 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   integration:
-    name: integration / shard ${{ matrix.shard }}/2
+    # Main keeps its check names. Core runs the same cases next to it and is
+    # not required until core reaches parity.
+    name: ${{ matrix.engine == 'core' && 'core / ' || '' }}integration / shard ${{ matrix.shard }}/${{ matrix.shards }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.engine == 'core' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        # Core runs every case in one job, so a run leases one more tunnel,
+        # not one per shard.
+        include:
+          - { engine: main, script: "evals:integration", shard: 1, shards: 2 }
+          - { engine: main, script: "evals:integration", shard: 2, shards: 2 }
+          - {
+              engine: core,
+              script: "evals:integration:core",
+              shard: 1,
+              shards: 1,
+            }
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -159,6 +172,19 @@ jobs:
           chmod +x "$RUNNER_TEMP/cloudflared"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/cloudflared" version
+      - name: Lease eval tunnel
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
+          CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+        with:
+          script: |
+            const { acquireEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
+            await acquireEvalTunnel({ core });
       # The evals build a sandbox snapshot only when this file does not have it.
       - name: Keep sandbox snapshot ids
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -167,17 +193,42 @@ jobs:
           key: eval-sandbox-snapshots-${{ github.run_id }}
           restore-keys: eval-sandbox-snapshots-
       - name: Run integration evals
+        # A core failure is a parity gap, not a failure of the PR.
+        continue-on-error: ${{ matrix.engine == 'core' }}
         env:
+          # The script sets JUNIOR_TURN_ENGINE for its engine.
+          EVAL_SCRIPT: ${{ matrix.script }}
+          EVAL_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           VITEST_EVALS_OUTPUT_FILE: integration-results-${{ matrix.shard }}.json
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:integration --shard=${{ matrix.shard }}/2
+        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals "$EVAL_SCRIPT" --shard="$EVAL_SHARD"
+      - name: Require core integration eval results
+        # A core run whose setup failed has no cases, which is a failure.
+        if: matrix.engine == 'core'
+        env:
+          RESULT_FILE: packages/junior-evals/integration-results-${{ matrix.shard }}.json
+        run: jq -e '.numTotalTests > 0' "$RESULT_FILE"
+      - name: Release eval tunnel
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
+          CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+        with:
+          script: |
+            const { releaseEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
+            await releaseEvalTunnel({ core });
       - name: Upload integration eval results
         if: always() && !cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: integration-evals-${{ matrix.shard }}
+          name: ${{ matrix.engine == 'core' && 'core-' || '' }}integration-evals-${{ matrix.shard }}
           path: packages/junior-evals/integration-results-${{ matrix.shard }}.json
           if-no-files-found: warn
           retention-days: 7

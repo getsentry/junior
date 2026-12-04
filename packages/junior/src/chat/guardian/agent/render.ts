@@ -1,7 +1,7 @@
 /**
  * What the agent Guardian reads about one action: the ordered messages of
- * the work, the exact action with the facts of its call, and the installed
- * plugins' destination facts.
+ * the work, the Run's earlier tool calls, the exact action with the facts
+ * of its call, and the installed plugins' destination facts.
  *
  * Code only renders facts here. No tool result body appears anywhere.
  */
@@ -13,6 +13,8 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { Action, Message, ReviewRequest } from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
+import type { ToolActionEvidence } from "@/chat/guardian/proposal";
+import { truncateMiddle } from "@/chat/guardian/proposal-tool";
 
 /** Largest action, as JSON, that the agent Guardian reviews. */
 const MAX_ACTION_CHARS = 64_000;
@@ -42,6 +44,40 @@ export function renderMessages(messages: readonly Message[]): string {
       ? lines.map(escapeTagText)
       : ["No message reaches this run."],
   );
+}
+
+const MAX_RUN_CALL_INPUT_CHARS = 1_000;
+const MAX_RUN_CALLS_CHARS = 16_000;
+
+/**
+ * Render the Run's earlier tool calls, name and input only, oldest first,
+ * so Guardian can judge a payload that an earlier call wrote
+ * (`sees-calls-not-claims`, `same-outcome`). It keeps the newest calls that
+ * fit the budget. Results and agent text never appear.
+ */
+export function renderRunCalls(
+  evidence: ToolActionEvidence | undefined,
+): string | undefined {
+  const all = (evidence?.entries ?? []).flatMap((entry) => {
+    const match = /^tool (.+) call$/.exec(entry.role);
+    return match ? [{ tool: match[1]!, input: entry.text }] : [];
+  });
+  const lines: string[] = [];
+  let chars = 0;
+  for (const call of [...all].reverse()) {
+    const line = tagJson({
+      tool: call.tool,
+      input: truncateMiddle(call.input, MAX_RUN_CALL_INPUT_CHARS),
+    });
+    chars += line.length;
+    if (chars > MAX_RUN_CALLS_CHARS) break;
+    lines.unshift(line);
+  }
+  if (lines.length === 0) return undefined;
+  if (lines.length < all.length || (evidence?.omittedEntries ?? 0) > 0) {
+    lines.unshift("[Earlier calls are not shown.]");
+  }
+  return renderTag("earlier-calls", {}, lines.map(escapeTagText));
 }
 
 /**

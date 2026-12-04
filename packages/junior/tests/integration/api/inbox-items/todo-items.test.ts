@@ -6,7 +6,7 @@ import { inviteToConversation } from "@/api/conversations/subscription";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { getInboxItem } from "@/chat/inbox-items/store";
-import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
+import { listWaitingConversations } from "@/chat/inbox-items/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSpace } from "@/chat/spaces/store";
 import { setTodoStatusByUser } from "@/chat/todos/store";
@@ -133,7 +133,7 @@ describe("To-dos for a person in the Inbox", () => {
       }),
     );
     expect(
-      (await waitingConversationIdsQuery(appContext.sql.db(), ana.id)).map(
+      (await listWaitingConversations(appContext.sql.db(), ana.id)).map(
         (row) => row.conversationId,
       ),
     ).toContain(ROOT);
