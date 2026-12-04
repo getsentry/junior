@@ -10,6 +10,7 @@ import {
   type Message,
   type ToolCall,
   type ToolResultMessage,
+  type UserMessage,
 } from "@earendil-works/pi-ai";
 import type { EngineLogger } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
@@ -49,6 +50,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
+  afterReply: StepTools["afterReply"];
   client: ModelClient;
   /** The Conversation id, which keeps its model requests in one session. */
   session: string;
@@ -145,20 +147,31 @@ export type StepResult =
 /**
  * Runs one step of a Turn: the pending tool calls if there are any, else one
  * model request. Only a model request calls `request`, and the step returns
- * its new messages. A tool batch returns none.
+ * its new messages. A tool batch returns none. `afterReply` holds the host
+ * messages that go after the step's messages.
  */
 export async function runStep<T, R extends StepRequest<T>>(
   input: StepInput<T, R>,
-): Promise<{ result: StepResult; newMessages: T[] }> {
+): Promise<{
+  result: StepResult;
+  newMessages: T[];
+  afterReply: UserMessage[];
+}> {
   const pending = collectPendingToolCalls(input.history);
   if (pending.calls.length > 0) {
-    return { result: await runToolCalls(pending, input), newMessages: [] };
+    const result = await runToolCalls(pending, input);
+    return {
+      result,
+      newMessages: [],
+      afterReply: await afterBatch(result, input),
+    };
   }
   const request = await input.request();
   if ("wait" in request) {
     return {
       result: { outcome: "waiting_before_request", wait: request.wait },
       newMessages: [],
+      afterReply: [],
     };
   }
   if (request.messages.at(-1)?.role === "assistant") {
@@ -168,16 +181,68 @@ export async function runStep<T, R extends StepRequest<T>>(
     const replacement = await input.compact(request, input.signal);
     input.signal.throwIfAborted();
     if (replacement) {
-      return { result: { outcome: "compacted", replacement }, newMessages: [] };
+      return {
+        result: { outcome: "compacted", replacement },
+        newMessages: [],
+        afterReply: [],
+      };
     }
   }
   if (input.save && request.newMessages.length > 0) {
     await input.save(request.newMessages);
   }
+  const result = await requestModel(request, input);
   return {
-    result: await requestModel(request, input),
+    result,
     newMessages: request.newMessages,
+    afterReply: await afterTextReply(result, request.messages, input),
   };
+}
+
+// A reply with tool calls gets its host messages after its tool batch, as
+// only tool results may follow it.
+async function afterTextReply(
+  result: StepResult,
+  messages: Message[],
+  { afterReply, signal }: Pick<StepInput<unknown>, "afterReply" | "signal">,
+): Promise<UserMessage[]> {
+  if (result.outcome !== "continue" && result.outcome !== "completed") {
+    return [];
+  }
+  const [reply] = result.messages;
+  if (reply?.role !== "assistant" || hasToolCall(reply)) {
+    return [];
+  }
+  const after = await afterReply([...messages, reply], signal);
+  signal.throwIfAborted();
+  return after;
+}
+
+// As main skips its update after a batch that the deadline aborted
+// (`chat/agent/index.ts:1131`), a batch past the deadline gets no hook. The
+// results must commit, so the step does not wait for the hook past it.
+async function afterBatch(
+  result: StepResult,
+  input: ToolBatchInput,
+): Promise<UserMessage[]> {
+  if (
+    input.signal.aborted ||
+    (result.outcome !== "continue" &&
+      result.outcome !== "completed" &&
+      result.outcome !== "waiting")
+  ) {
+    return [];
+  }
+  const after = await beforeDeadline(
+    input.afterReply([...input.history, ...result.messages], input.signal),
+    input.signal,
+    input.log,
+  );
+  return after ?? [];
+}
+
+function hasToolCall(message: AssistantMessage): boolean {
+  return message.content.some((block) => block.type === "toolCall");
 }
 
 async function requestModel(
@@ -211,7 +276,7 @@ async function requestModel(
   if (failure) {
     return { outcome: "failed", reply, failure };
   }
-  if (reply.content.some((block) => block.type === "toolCall")) {
+  if (hasToolCall(reply)) {
     return { outcome: "continue", messages: [reply] };
   }
   if (reply.stopReason === "stop") {
@@ -581,16 +646,14 @@ function runToolCall(
       if (!afterCall) {
         return { call, result };
       }
-      const returned =
-        !("thrown" in run) && (status === "completed" || status === "failed");
-      const timedOut = status === "timed_out";
-      const end = await afterCall(
+      const end = await afterCall({
         call,
         result,
-        input.signal,
-        returned,
-        timedOut,
-      );
+        signal: input.signal,
+        returned:
+          !("thrown" in run) && (status === "completed" || status === "failed"),
+        timedOut: status === "timed_out",
+      });
       if (end.spanAttributes) {
         span.setAttributes(end.spanAttributes);
       }

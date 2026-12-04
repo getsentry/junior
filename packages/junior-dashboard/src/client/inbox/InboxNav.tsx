@@ -12,11 +12,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../components/ui/tooltip";
 import { useConversationActionToasts } from "../conversations/conversationActionToasts";
 import { conversationPath } from "../conversations/conversationRoutes";
 import {
@@ -155,31 +150,24 @@ function UnpinButton(props: {
   title: string;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            aria-label={`Unpin ${props.title}`}
-            className="group/pin absolute top-1/2 left-2 z-10 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-dashboard-text-muted transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-dashboard-focus disabled:cursor-not-allowed pointer-coarse:pointer-events-none"
-            disabled={props.disabled}
-            onClick={props.onUnpin}
-            type="button"
-          >
-            <Pin
-              aria-hidden="true"
-              className="group-hover/pin:hidden group-focus-visible/pin:hidden"
-              size={16}
-            />
-            <PinOff
-              aria-hidden="true"
-              className="hidden group-hover/pin:block group-focus-visible/pin:block"
-              size={16}
-            />
-          </button>
-        }
+    <button
+      aria-label={`Unpin ${props.title}`}
+      className="group/pin absolute top-1/2 left-2 z-10 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-dashboard-text-muted transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-dashboard-focus disabled:cursor-not-allowed pointer-coarse:pointer-events-none"
+      disabled={props.disabled}
+      onClick={props.onUnpin}
+      type="button"
+    >
+      <Pin
+        aria-hidden="true"
+        className="group-hover/pin:hidden group-focus-visible/pin:hidden"
+        size={16}
       />
-      <TooltipContent size="compact">Unpin</TooltipContent>
-    </Tooltip>
+      <PinOff
+        aria-hidden="true"
+        className="hidden group-hover/pin:block group-focus-visible/pin:block"
+        size={16}
+      />
+    </button>
   );
 }
 

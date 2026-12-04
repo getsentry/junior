@@ -437,7 +437,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No parity test: the engine fixture has no Lead."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested."
   },
   {
     "id": "agent-teams:lead-child-update-starts-turn",
@@ -479,7 +479,7 @@
     "mainCases": [],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:lead-runtime-turn-final-text-posts"],
-    "note": "Proving case: child result Turn on a Lead ends with final text; assert it reaches the Space. Core has one prompt and no turnBehavior (src/turn-steps/prompt.ts:52-53). [delivery:lead-runtime-turn-final-text-posts] Documented Gap; a parity test should pin current behavior. lead-conversation.test.ts:450 starts the Lead Turn but asserts no post."
+    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap."
   },
   {
     "id": "agent-teams:lead-one-per-space",
@@ -519,7 +519,7 @@
     "entryPoints": ["Lead Turn"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No parity test: the engine fixture has no Lead. tool-registry.test.ts:392 builds a watch Turn but asserts disabled only for the person Turn. Proving case: assert watch.disabled contains moveConversationToSpace and setConfiguration."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration and moveConversationToSpace as disabled."
   },
   {
     "id": "agent-teams:lead-steering-evals",
@@ -583,7 +583,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Space roll-up reads status from SQL (handoff product-features); stop cascade as in stop-root-cascades."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request."
   },
   {
     "id": "agent-teams:lead-tool-list",
@@ -608,7 +608,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "No parity test: the engine fixture has no Lead. On core a Lead Turn gets the sandbox bash/file tools, which design/lead.md forbids, and none of its steering tools. [tools-guardian:lead-steering-tools-only] core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn lists the same steering tools and no sandbox tool."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -2307,7 +2307,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So #4622's note is stale. No parity test yet: the engine fixture's web viewer and Slack person both run as U0TEST, so a test cannot send parent messages from two Actors."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that two members' messages to a Lead's busy child run as two child Turns. Different credentials of one Actor are not tested."
   },
   {
     "id": "agent-teams:spawn-stopped-parent-refused",
@@ -2716,7 +2716,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core Turns get listAgents (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet: the fixture's web roots are private to one viewer."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that a Slack root and its child find another public root in the channel with listAgents. Private channels are not tested."
   },
   {
     "id": "agent-teams:top-level-message-access",

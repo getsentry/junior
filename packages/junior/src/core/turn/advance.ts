@@ -542,6 +542,7 @@ async function runClaimedStep(
               tools: stepTools.definitions,
               hooks: stepTools.hooks,
               onTextStop: stepTools.onTextStop,
+              afterReply: stepTools.afterReply,
               client,
               session: claim.conversationId,
               // A later claim of the same step means an earlier attempt did not
@@ -606,7 +607,7 @@ async function runClaimedStep(
     }
     return "lease_lost";
   }
-  const { result, newMessages } = step.value;
+  const { result, newMessages, afterReply } = step.value;
   switch (result.outcome) {
     case "compacted": {
       const committed = await commitCompaction(
@@ -625,7 +626,13 @@ async function runClaimedStep(
     case "completed":
     case "waiting":
     case "waiting_before_request": {
-      const committed = await commitStep(ctx, claim, result, newMessages);
+      const committed = await commitStep(
+        ctx,
+        claim,
+        result,
+        newMessages,
+        afterReply,
+      );
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
         return claim;

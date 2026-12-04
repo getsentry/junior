@@ -279,7 +279,8 @@ async function swapPreparedCompaction(
  * Swap a ready prepared summary into an idle Conversation's history. The
  * caller decides the size and keeps Runs out until this returns, and
  * `beforeReplace` throws once it can't. `shouldReplace` decides from the
- * estimated size. A running summary is not awaited: the caller warms instead.
+ * estimated size, and `write` commits the replacement. A running summary is
+ * not awaited: the caller warms instead.
  */
 export async function swapPreparedCompactionOnIdle(args: {
   app: Pick<
@@ -292,6 +293,7 @@ export async function swapPreparedCompactionOnIdle(args: {
   contextWindowTokens: number;
   requestOverheadTokens: number;
   shouldReplace: (replacementTokens: number) => boolean;
+  write: CompactionWrite;
 }): Promise<CompactContextResult> {
   const latest = await loadLatestBackgroundCompaction(
     args.app,
@@ -344,7 +346,7 @@ export async function swapPreparedCompactionOnIdle(args: {
           args.contextWindowTokens,
         ),
       },
-      writeCompactionPlan,
+      args.write,
     );
   });
 }
