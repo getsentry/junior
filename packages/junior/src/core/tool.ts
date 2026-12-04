@@ -136,6 +136,11 @@ export type AfterCallInput = {
   returned: boolean;
   /** The step's deadline cut the running call off, so `result` has no text. */
   timedOut: boolean;
+  /**
+   * Core's checks refused the call before `beforeCall`: no tool has its
+   * name, or its arguments do not match the tool's schema.
+   */
+  rejected: boolean;
 };
 
 /** What `afterCall` gives for one call. */

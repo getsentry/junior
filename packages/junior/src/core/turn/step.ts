@@ -653,6 +653,7 @@ function runToolCall(
         returned:
           !("thrown" in run) && (status === "completed" || status === "failed"),
         timedOut: status === "timed_out",
+        rejected: status === "not_found" || status === "invalid_arguments",
       });
       if (end.spanAttributes) {
         span.setAttributes(end.spanAttributes);

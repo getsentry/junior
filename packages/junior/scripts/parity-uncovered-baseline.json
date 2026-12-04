@@ -164,7 +164,6 @@
   "tools-guardian:skill-added-by-deploy",
   "tools-guardian:system-actor-no-person-lines",
   "tools-guardian:text-is-context",
-  "tools-guardian:tool-call-events",
   "tools-guardian:tool-error-classification",
   "tools-guardian:transcribe-audio",
   "tools-guardian:turn-tool-limits",

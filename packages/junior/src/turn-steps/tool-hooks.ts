@@ -124,11 +124,12 @@ export function turnToolHooks(options: {
       }
       return before;
     },
-    async afterCall({ call, result, timedOut }) {
+    async afterCall({ call, result, timedOut, rejected }) {
       // Main writes each call's start before its checks run, so a call that
-      // `beforeBatch` replaced starts too, in message order. A call after a
-      // wait gets core's result instead and no start, as on main.
-      if (batchResults.get(call.id) === result) {
+      // `beforeBatch` replaced or core's checks refused starts too, in
+      // message order. A call after a wait gets core's result instead and no
+      // start, as on main.
+      if (batchResults.get(call.id) === result || rejected) {
         await options.recordStart(call);
       }
       const source = timedOut ? timedOutResult() : result;

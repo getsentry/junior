@@ -15144,7 +15144,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core writes history messages, not main's tool_started/tool_finished events (inferred; reader parity is the compat__ layer)"
+    "note": "Covered on both engines in tool-execution-started.test.ts: a call to a name outside the tool list, a valid call and a call whose arguments fail the schema each write tool_execution_started and then tool_result. Core wrote no start for the two refused calls; afterCall now gets rejected from core's checks and writes the start, as main writes one on pi's tool_execution_start (chat/agent/index.ts:1352). main's durationMs in the result message stays main-only."
   },
   {
     "id": "tools-guardian:tool-execution-started",
