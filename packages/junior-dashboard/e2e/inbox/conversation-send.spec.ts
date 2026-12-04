@@ -10,6 +10,7 @@ import type { Route } from "@playwright/test";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "../test";
 import {
+  openConversationInApp,
   routeConversationVersion,
   withRequestedMailbox,
   waitForOutlineRead,
@@ -568,9 +569,7 @@ test.describe("new UI", () => {
         characterData: true,
       });
     });
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-    );
+    await openConversationInApp(page, dashboard.baseURL, conversationId);
     const composer = page.getByLabel("Continue this conversation");
     const pending = page.getByLabel("Pending messages");
     const transcript = page.getByLabel("Conversation transcript");
