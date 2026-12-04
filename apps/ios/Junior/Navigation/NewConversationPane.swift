@@ -1,3 +1,4 @@
+import JuniorComponents
 import SwiftUI
 
 /// Conversations with none open: start one, as the dashboard's wide home

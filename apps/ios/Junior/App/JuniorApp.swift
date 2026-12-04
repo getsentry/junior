@@ -1,3 +1,4 @@
+import JuniorState
 import SwiftUI
 
 @main
@@ -22,8 +23,4 @@ struct JuniorApp: App {
         }
     }
   }
-}
-
-extension URL: @retroactive Identifiable {
-  public var id: String { absoluteString }
 }

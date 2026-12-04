@@ -1,3 +1,9 @@
+import JuniorAutomations
+import JuniorComponents
+import JuniorConversations
+import JuniorInbox
+import JuniorSettings
+import JuniorState
 import SwiftUI
 
 /// One window: the current place under one navigation stack, with the
