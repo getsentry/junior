@@ -296,9 +296,11 @@ async function discardedUsageUpdate(
   };
 }
 
-// Run order of a Conversation's open Turns: the running Turn first, then
-// queued Turns by priority, age and id. claimTurn's `next` rule matches it.
-const runOrder = [
+/**
+ * Run order of a Conversation's open Turns: the running Turn first, then
+ * queued Turns by priority, age and id. claimTurn's `next` rule matches it.
+ */
+export const runOrder = [
   sql`${juniorTurns.state} = 'running' desc`,
   asc(juniorTurns.priority),
   asc(juniorTurns.createdAt),
@@ -962,57 +964,5 @@ export async function releaseTurn(
         .returning({ state: juniorTurns.state });
       return rows[0]?.state;
     }),
-  );
-}
-
-/**
- * Finds every queued, running and waiting Turn of a Conversation, in run
- * order, for a stop to cancel.
- */
-export async function findStoppableTurnIds(
-  { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-): Promise<string[]> {
-  const open = await executor
-    .db()
-    .select({ id: juniorTurns.id })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, conversationId),
-        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
-      ),
-    )
-    .orderBy(...runOrder);
-  return open.map(({ id }) => id);
-}
-
-/**
- * Cancels the Turns that `findStoppableTurnIds` found, with no lease. Call
- * both under the Conversation lock, as `stopTurns` does. Moving each
- * `lease_epoch` keeps a running step from committing. `handedBack` names the
- * inputs that the stop returns to wait.
- */
-export async function cancelTurns(
-  { executor }: Pick<EngineContext, "executor">,
-  turnIds: readonly string[],
-  handedBack: readonly string[],
-): Promise<void> {
-  if (turnIds.length === 0) {
-    return;
-  }
-  await endTurns(
-    { executor },
-    inArray(juniorTurns.id, [...turnIds]),
-    { state: "cancelled" },
-    {
-      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      waitReasons: null,
-      waitUntil: null,
-      waitKind: null,
-    },
-    handedBack,
   );
 }

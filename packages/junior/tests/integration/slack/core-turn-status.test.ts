@@ -6,13 +6,12 @@ import {
 } from "@/chat/providers/slack/turn-status";
 import { findTurnInputs } from "@/core/turn/inbox";
 import {
-  cancelTurns,
-  findStoppableTurnIds,
   claimTurn,
   createTurn,
   endTurns,
   TURN_PRIORITY,
 } from "@/core/turn/state";
+import { cancelTurns, findStoppableTurnIds } from "@/core/turn/cancel";
 import { juniorTurns } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
