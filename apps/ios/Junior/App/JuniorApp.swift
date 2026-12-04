@@ -32,6 +32,7 @@ struct JuniorApp: App {
 struct RootView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(\.preferredVerticalBarEdge) private var preferredBarEdge
   @State private var window: WindowModel
   @State private var inbox = InboxModel()
 
@@ -49,6 +50,7 @@ struct RootView: View {
         // but too narrow for the list beside the open item.
         GeometryReader {
           shell(split: sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil))
+            .environment(\.verticalBarEdge, $0.shownVerticalBarEdge(preferred: preferredBarEdge))
         }
       }
     }
