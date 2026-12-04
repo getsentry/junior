@@ -195,7 +195,6 @@
   "turn-lifecycle:stop-holds-automated-input",
   "turn-lifecycle:stop-is-run-scoped",
   "turn-lifecycle:stop-paused-turn",
-  "turn-lifecycle:supersede-clears-connect-prompt",
   "turn-lifecycle:thinking-indicator",
   "turn-lifecycle:tool-cut-at-deadline",
   "turn-lifecycle:tree-stop",

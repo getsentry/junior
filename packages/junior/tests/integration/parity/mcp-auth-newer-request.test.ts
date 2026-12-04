@@ -142,34 +142,39 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:mcp-pending-provider-not-restored", () => {
-      it("answers a dashboard message that comes while a Turn waits for a sign-in", async () => {
-        const fixture = await createEngineFixture({
-          engine,
-          plugins: [budgetPlugin],
-        });
-        fixture.model.reply(searchBudget, ANSWER);
-        const id = await fixture.webMessage({ text: `/eval-auth ${ASK}` });
-        await fixture.drain();
-        await fixture.webMessage({ text: DROP, conversationId: id });
-        await fixture.drain();
+      describe("turn-lifecycle:supersede-clears-connect-prompt", () => {
+        it("answers a dashboard message that comes while a Turn waits for a sign-in", async () => {
+          const fixture = await createEngineFixture({
+            engine,
+            plugins: [budgetPlugin],
+          });
+          fixture.model.reply(searchBudget, ANSWER);
+          const id = await fixture.webMessage({ text: `/eval-auth ${ASK}` });
+          await fixture.drain();
+          const readAuthorization = async () =>
+            conversationPendingMessagesReportSchema.parse(
+              await (
+                await fixture.webRequest(
+                  `/api/conversations/${encodeURIComponent(id)}/pending-messages`,
+                  { method: "GET" },
+                )
+              ).json(),
+            ).authorization;
+          expect(await readAuthorization()).toBeTruthy();
+          await fixture.webMessage({ text: DROP, conversationId: id });
+          await fixture.drain();
 
-        expect(fixture.model.agentPrompts()).toHaveLength(2);
-        // Main ends the waiting Turn with no reply and answers in a new
-        // one; core answers in the Turn that waited.
-        expect(await countEvents(fixture, id, "turn_started")).toBe(
-          engine === "core" ? 1 : 2,
-        );
-        expect(await countEvents(fixture, id, "turn_completed")).toBe(
-          engine === "core" ? 1 : 2,
-        );
-        const pending = await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(id)}/pending-messages`,
-          { method: "GET" },
-        );
-        const { authorization } = conversationPendingMessagesReportSchema.parse(
-          await pending.json(),
-        );
-        expect(authorization).toBeFalsy();
+          expect(fixture.model.agentPrompts()).toHaveLength(2);
+          // Main ends the waiting Turn with no reply and answers in a new
+          // one; core answers in the Turn that waited.
+          expect(await countEvents(fixture, id, "turn_started")).toBe(
+            engine === "core" ? 1 : 2,
+          );
+          expect(await countEvents(fixture, id, "turn_completed")).toBe(
+            engine === "core" ? 1 : 2,
+          );
+          expect(await readAuthorization()).toBeFalsy();
+        });
       });
     });
   },

@@ -17525,7 +17525,7 @@
     ],
     "entryPoints": ["dashboard message"],
     "mainCases": [],
-    "note": "Case: auth-paused web Turn, then a new message; assert the connect banner is gone."
+    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt."
   },
   {
     "id": "turn-lifecycle:thinking-indicator",
