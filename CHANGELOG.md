@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.330.0
+
+Users can manage active conversations more easily, while grouped inputs, faster updates, and narrower inbox queries make daily work more responsive.
+
+### New Features ✨
+
+- (dashboard) Unpin from the pin of an In flight row by @MathurAditya724 with @sentry-junior in [#5191](https://github.com/getsentry/junior/pull/5191)
+
+### Bug Fixes 🐛
+
+- (core) Run an input as its own Turn when a Turn waits before its request by @thomasjiangcy with @sentry-junior in [#5174](https://github.com/getsentry/junior/pull/5174)
+- (github) Drop attribution and mention rules from the GitHub skills by @dcramer with @sentry-junior in [#5180](https://github.com/getsentry/junior/pull/5180)
+- (identities) Skip the User upsert when it changes nothing by @sentry-junior in [#5186](https://github.com/getsentry/junior/pull/5186)
+
+### Internal Changes 🔧
+
+- (inbox) Read each item's head from its own row by @BYK with @sentry-junior in [#5187](https://github.com/getsentry/junior/pull/5187)
+
 ## 0.329.0
 
 Users get more dependable collaboration and automation, while broader tests clarify behavior and preserve compatibility across core workflows.
