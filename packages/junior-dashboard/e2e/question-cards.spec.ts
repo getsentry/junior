@@ -199,21 +199,42 @@ test.describe("with a slow server", () => {
     await expect(card).toContainText("Answered");
   });
 
-  test("a failed answer brings the form back with the pick and the error", async ({
+  test("an answer shows thinking at once, and a failed one brings the form back with the pick and the error", async ({
     dashboard,
     page,
   }) => {
     await page.setViewportSize(desktop);
-    await page.route("**/api/inbox-items/*/actions", (route) =>
-      route.fulfill({ json: { error: "Inbox item is closed." }, status: 409 }),
-    );
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox-items/*/actions", async (route) => {
+      await held;
+      await route.fulfill({
+        json: { error: "Inbox item is closed." },
+        status: 409,
+      });
+    });
     await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
     const card = page.getByRole("region", {
       name: "Asked Approve the payments-v42 rollout",
     });
+    const thinking = page
+      .getByRole("status")
+      .filter({ hasText: "Junior is thinking" });
     await card.getByRole("button", { name: /Roll out/ }).click();
+    await expect(thinking).toHaveCount(0);
     await card.getByRole("button", { name: "Send", exact: true }).click();
+    // A Turn asked the question, so the answer starts a Turn.
+    await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
+    await expect(card).toContainText("Answered");
+    await expect(thinking).toBeVisible();
+
+    const failed = page.waitForResponse((response) =>
+      response.url().endsWith("/actions"),
+    );
+    release();
+    await failed;
     await expect(card).toContainText("Inbox item is closed.");
+    await expect(thinking).toHaveCount(0);
     await expect(
       card.getByRole("button", { name: /Roll out/ }),
     ).toHaveAttribute("aria-pressed", "true");
