@@ -12,6 +12,8 @@ const originalAttemptMarker = process.env["EVAL_EGRESS_ATTEMPT_MARKER"];
 const originalCloseMarker = process.env["EVAL_EGRESS_CLOSE_MARKER"];
 const originalDatabaseUrl = process.env["DATABASE_URL"];
 const originalJuniorSecret = process.env["JUNIOR_SECRET"];
+const originalEgressUrl = process.env["JUNIOR_EVAL_EGRESS_URL"];
+const originalEgressPort = process.env["JUNIOR_EVAL_EGRESS_PORT"];
 const testApp = useAppContext();
 
 afterEach(() => {
@@ -31,9 +33,50 @@ afterEach(() => {
   else process.env["DATABASE_URL"] = originalDatabaseUrl;
   if (originalJuniorSecret === undefined) delete process.env["JUNIOR_SECRET"];
   else process.env["JUNIOR_SECRET"] = originalJuniorSecret;
+  if (originalEgressUrl === undefined) {
+    delete process.env["JUNIOR_EVAL_EGRESS_URL"];
+  } else {
+    process.env["JUNIOR_EVAL_EGRESS_URL"] = originalEgressUrl;
+  }
+  if (originalEgressPort === undefined) {
+    delete process.env["JUNIOR_EVAL_EGRESS_PORT"];
+  } else {
+    process.env["JUNIOR_EVAL_EGRESS_PORT"] = originalEgressPort;
+  }
 });
 
 describe("eval egress", () => {
+  it("serves a leased CI tunnel on its port without a Quick Tunnel", async () => {
+    process.env["JUNIOR_EVAL_EGRESS_URL"] =
+      "https://junior-eval-slot-1.example.com";
+    process.env["JUNIOR_EVAL_EGRESS_PORT"] = "18787";
+    // The CI step owns the connector, so cloudflared must not run here.
+    process.env["PATH"] = "";
+    process.env["DATABASE_URL"] =
+      "postgres://junior:junior@127.0.0.1:54322/junior";
+    process.env["JUNIOR_SECRET"] = "junior-test-secret";
+    const verifiedUrls: string[] = [];
+    const egress = await startEvalEgress({
+      app: testApp(),
+      verifyPublicUrl: async (url) => {
+        verifiedUrls.push(url);
+      },
+    });
+    try {
+      expect(verifiedUrls).toEqual(["https://junior-eval-slot-1.example.com"]);
+      expect(egress.baseUrl).toBe("https://junior-eval-slot-1.example.com");
+      expect(new URL(egress.controlUrl).port).toBe("18787");
+      await expect(
+        fetch("http://127.0.0.1:18787/health").then((response) => response.ok),
+      ).resolves.toBe(true);
+      await expect(
+        fetch(egress.stateUrl).then((response) => response.status),
+      ).resolves.toBe(401);
+    } finally {
+      await egress.close();
+    }
+  });
+
   it("retries a failed Quick Tunnel allocation through teardown", async () => {
     let resetCount = 0;
     const resetTimes: number[] = [];

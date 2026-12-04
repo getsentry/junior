@@ -44,10 +44,16 @@ export type AgentHistory = {
   itemsAfterReplacement?: number;
 };
 
-/** Loads the current History version's agent history, as the model reads it. */
+/**
+ * Loads the current History version's agent history, as the model reads it.
+ * It leaves out the tool-free assistant messages whose seqs are in `omitted`,
+ * such as replies that their Destination refused. Other items stay, so no
+ * tool call loses its result.
+ */
 export async function loadAgentHistory(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
+  omitted: ReadonlySet<number>,
 ): Promise<AgentHistory> {
   const db = executor.db();
   // One statement: the current version and its events come from one snapshot.
@@ -74,19 +80,23 @@ export async function loadAgentHistory(
     if (isHistoryReplacement(data)) {
       itemsAfterReplacement = 0;
       for (const { item, sourceEventSeq } of data.replacementHistory) {
+        const message = piMessageFromHistoryItem(item);
+        if (isOmitted(omitted, message, sourceEventSeq ?? row.seq)) continue;
         entries.push({
-          message: piMessageFromHistoryItem(item),
+          message,
           item,
           seq: sourceEventSeq ?? row.seq,
         });
       }
       continue;
     }
+    const message = piMessageFromHistoryItem(data);
+    if (isOmitted(omitted, message, row.seq)) continue;
     if (itemsAfterReplacement !== undefined) {
       itemsAfterReplacement += 1;
     }
     entries.push({
-      message: piMessageFromHistoryItem(data),
+      message,
       item: data,
       seq: row.seq,
       ...(row.turnId ? { turnId: row.turnId } : undefined),
@@ -154,4 +164,16 @@ export async function loadTurnAgentHistoryEntries(
           },
         ];
   });
+}
+
+function isOmitted(
+  omitted: ReadonlySet<number>,
+  message: PiMessage,
+  seq: number,
+): boolean {
+  return (
+    omitted.has(seq) &&
+    message.role === "assistant" &&
+    !message.content.some((block) => block.type === "toolCall")
+  );
 }

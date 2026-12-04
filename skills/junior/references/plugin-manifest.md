@@ -160,8 +160,11 @@ mcp:
 
 ## MCP pre-registered OAuth client
 
-Use `mcp.oauth-client` when the MCP authorization server does not support
-dynamic client registration. Each user still authorizes with OAuth.
+Use `mcp.oauth-client` when the MCP authorization server supports neither
+dynamic client registration nor Client ID Metadata Documents. Junior uses its
+own metadata document, at `/api/oauth/client-metadata/mcp/<plugin-name>`, for
+a server without registration that supports one. Each user still authorizes
+with OAuth.
 
 ```yaml
 env-vars:
