@@ -12192,7 +12192,7 @@
     "entryPoints": ["any tool call"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core runs main's beforeToolExecute hooks in beforeBatch, before review, as main does (prepareCall in src/turn-steps/tool-hooks.ts and stepPluginHooks in src/turn-steps/tools.ts). A deny or redirect gives an error result, and the tool and its review do not run. Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\" (a hook denies systemTime)."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a beforeToolExecute deny gives main's policy text and a redirect gives its message, and the tool does not run. A non-object replacement and the Sentry exception are not checked."
   },
   {
     "id": "tools-guardian:before-tool-execute-replace-input",
@@ -12214,7 +12214,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core runs main's beforeToolExecute hooks before review, as main does, so Guardian reviews the replaced input and the tool runs with that input plus the hooks' env (stepPluginHooks in src/turn-steps/tools.ts, toolExecutionInput in src/chat/plugins/hooks/runner.ts). Hook env never reaches Guardian. Core-only cases: packages/junior/tests/integration/turn-plugin-tools.test.ts \"reviews the input that a hook replaced\" and \"runs plugin hooks around each call\"."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that the tool runs with the input that a beforeToolExecute hook replaced. Hook order across plugins and hook env are not checked here; core-only cases in tests/integration/turn-plugin-tools.test.ts cover the review side."
   },
   {
     "id": "tools-guardian:brief-is-instruction",
@@ -12957,7 +12957,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core keeps a disabled tool listed, and prepareCall in src/turn-steps/tools.ts fails a direct or executeTool call to it with main's disabledToolMessage before the plugin hooks and review. Core has no Code Mode yet. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\" (executeTool call)."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a disabled tool stays in the model tool list, and a direct, executeTool or script call to it fails with main's disabled message without running."
   },
   {
     "id": "tools-guardian:dollar-invoke-loads-skill",
@@ -14107,7 +14107,7 @@
     "entryPoints": ["createTools"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core builds plugin tools with main's getPluginTools, which applies the disabledTools hook and fails setup on an unknown name. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\" (a disabled plugin tool is refused with its reason)."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a tool that the disabledTools hook names is refused with its reason and does not run. An unknown name failing tool setup has no parity case."
   },
   {
     "id": "tools-guardian:plugin-oauth-pause-from-sandbox",
@@ -14168,7 +14168,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core builds main's plugin tools with getPluginTools (src/turn-steps/tools.ts): direct ones in the model list, deferred ones through searchTools and executeTool. It throws on a name that collides with a core tool, and gives none to a Turn with an `only` list. Core cases: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\"; packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\"."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that plugin tools are named <plugin>_<tool>, that a tool with no exposure is left out of the model list and found by searchTools with the plugin as its source, and that executeTool runs it. The 'only' tool list and a name collision have no parity case."
   },
   {
     "id": "tools-guardian:policy-any-credential",
