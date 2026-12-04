@@ -30,6 +30,7 @@ import { resolveDestinationVisibility } from "@/chat/conversations/destination-v
 import {
   deliversToLocation,
   isTopLevel,
+  steersOnlyOwnTurn,
   turnBehavior,
 } from "@/chat/conversations/kind-behavior";
 import type { ConversationStore } from "@/chat/conversations/store";
@@ -650,7 +651,10 @@ async function coreInput(
     source: facts.source,
     destination: facts.destination,
     destinationKey: facts.destinationKey,
-    delivery: message.delivery,
+    delivery:
+      message.delivery === "interrupt" && steersOnlyOwnTurn(message.source)
+        ? ("steer" as const)
+        : message.delivery,
     // Main's mailbox carries the Sentry headers; core's tracer reads `trace`.
     ...(message.traceContext
       ? {

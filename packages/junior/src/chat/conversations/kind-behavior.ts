@@ -479,6 +479,15 @@ export function isPersonInput(source: string | undefined): boolean {
 }
 
 /**
+ * Return whether an interrupt from this Source joins only its author's
+ * running Turn. As main's web steering drain, another person's web message
+ * waits for its own Turn, while a Slack mention ends the running Turn.
+ */
+export function steersOnlyOwnTurn(source: string): boolean {
+  return source === "web";
+}
+
+/**
  * Return the Actor that a child Turn's update carries to its parent, whose
  * Turn for it runs as that Actor. Only a Turn that agent work started (a
  * parent message, or an Event such as a child result) keeps its Actor. Any

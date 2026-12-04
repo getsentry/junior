@@ -94,7 +94,7 @@ export const juniorTurnInbox = pgTable(
     ),
     check(
       "junior_turn_inbox_delivery_check",
-      sql`${table.delivery} in ('interrupt', 'defer')`,
+      sql`${table.delivery} in ('interrupt', 'steer', 'defer')`,
     ),
     check(
       "junior_turn_inbox_destination_key_check",

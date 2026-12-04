@@ -15809,7 +15809,8 @@
         "name": "when the author sends dashboard messages during a turn, the running turn takes them and the transcript keeps each",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "Covered on both engines in dashboard-steering.test.ts."
   },
   {
     "id": "turn-lifecycle:dashboard-batch-same-owner",
@@ -15874,7 +15875,7 @@
     "entryPoints": ["POST /api/conversations/:id/messages"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core supersedes a started Turn for an interrupt with another group key (src/core/turn/schedule.ts:assignTurn), so the running Turn ends early. Case: two web participants; B sends during A's multi-step Turn; assert A's Turn completes with its reply, then B's Turn runs.",
+    "note": "Covered on both engines in dashboard-steering.test.ts. Core superseded the running Turn for another person's web interrupt; as decided, core now saves a web interrupt as the new steer delivery (src/core/turn/place.ts assignTurn), which joins only its group's running Turn and otherwise waits.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
   },
   {
@@ -17144,7 +17145,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Writes main's mailbox only; there is no core path to change a queued input's delivery."
+    "note": "Only MCP sendMessage queues a deferred web message, and the engine fixture has no MCP client. Core has no steer path: steerWebPendingMessages edits only main's mailbox (src/chat/task-execution/state.ts), so this is likely a gap."
   },
   {
     "id": "turn-lifecycle:steering-not-replayed",

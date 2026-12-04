@@ -10,9 +10,11 @@ import type { TurnSource } from "@/db/schema/turn-inbox";
 
 /**
  * How an input treats a Turn that is running when the input is placed:
- * `interrupt` joins it at its next step, `defer` waits for a Turn of its own.
+ * `interrupt` joins it at its next step, `steer` joins it only when it is a
+ * Turn of the input's group, `defer` waits for a Turn of its own. An
+ * `interrupt` for a Turn of another group supersedes it; a `steer` waits.
  */
-export type MailboxDelivery = "interrupt" | "defer";
+export type MailboxDelivery = "interrupt" | "steer" | "defer";
 
 /** An input that no Turn has taken yet, as placement reads it. */
 export type WaitingInput = {
@@ -74,12 +76,18 @@ function assignTurn(
   }
   const live = openTurns.filter((turn) => turn.state !== "waiting");
   const started = live.find((turn) => turn.started);
-  if (input.delivery === "interrupt" && started) {
+  if (input.delivery !== "defer" && started) {
     // A Turn that waited can be started and queue behind the running Turn.
     const own = live.find((turn) => turn.started && sameGroup(turn));
-    return own
-      ? { join: own }
-      : { create: { priority: TURN_PRIORITY.supersede }, supersede: started };
+    if (own) {
+      return { join: own };
+    }
+    if (input.delivery === "interrupt") {
+      return {
+        create: { priority: TURN_PRIORITY.supersede },
+        supersede: started,
+      };
+    }
   }
   const last = live.at(-1);
   if (last && !last.started && sameGroup(last)) {
@@ -124,10 +132,10 @@ export function isPlannedNewTurn(turn: PlannedTurn): boolean {
 
 /**
  * Plans a placement. Inputs come in sent order. The inputs to place go
- * interrupts first, then by rank, then in sent order, and each takes the
- * Turn that `assignTurn` picks. An input that needs a new Turn while a Turn
- * that does not wait is open, and does not supersede it, stops the walk: it
- * and every later input wait for the Turns ahead.
+ * interrupts and steers first, then by rank, then in sent order, and each
+ * takes the Turn that `assignTurn` picks. An input that needs a new Turn
+ * while a Turn that does not wait is open, and does not supersede it, stops
+ * the walk: it and every later input wait for the Turns ahead.
  */
 export function planPlacement({
   inputs,
@@ -149,8 +157,8 @@ export function planPlacement({
     .filter((entry) => entry.decision.kind === "place")
     .sort(
       (a, b) =>
-        Number(b.input.delivery === "interrupt") -
-          Number(a.input.delivery === "interrupt") ||
+        Number(b.input.delivery !== "defer") -
+          Number(a.input.delivery !== "defer") ||
         rankOf(a.decision) - rankOf(b.decision) ||
         a.sentOrder - b.sentOrder,
     );

@@ -30,7 +30,8 @@ export function compat__personInputMessages(
     const message: InboundMessage = {
       conversationId,
       createdAtMs: input.sentAt.getTime(),
-      delivery: input.delivery,
+      // Main has no `steer`: its web interrupt steers only its author's Turn.
+      delivery: input.delivery === "steer" ? "interrupt" : input.delivery,
       inboundMessageId: input.idempotencyKey,
       input: { authorIdentityId: input.actorIdentityId, text },
       // Ingress saves main's receive time; other inputs have only the row's.
