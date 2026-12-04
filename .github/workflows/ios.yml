@@ -41,6 +41,9 @@ env:
   # Each job keeps its compilation cache here (scripts/xcbuild.sh).
   CAS: ~/Library/Caches/ios-agent-build.noindex/cas
   DEVICE_PRODUCTS: apps/ios/.build.noindex/DerivedData/Build/Products/Release-iphoneos
+  # The spec that links the app to the modules that the `modules` jobs built
+  # (apps/ios/scripts/ios-target-matrix.mjs).
+  APP_SPEC: apps/ios/project.prebuilt.json
   # What every target compiles with. A change here rebuilds every target.
   # Config/Project.xcconfig includes Signing.xcconfig, and this file holds
   # the build commands.
@@ -88,17 +91,24 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Test the matrix script
-        run: node --test apps/ios/scripts/ios-target-matrix.test.mjs
+      - name: Test the matrix scripts
+        run: node --test apps/ios/scripts/ios-target-matrix.test.mjs apps/ios/scripts/xcode-version.test.mjs
       - id: matrix
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { writeModulesMatrix } = await import(`${process.env.GITHUB_WORKSPACE}/apps/ios/scripts/ios-target-matrix.mjs`);
-            await writeModulesMatrix({ core, exec });
+            await writeModulesMatrix({ core, exec, products: process.env.DEVICE_PRODUCTS, appSpecPath: process.env.APP_SPEC });
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-app-spec
+          path: ${{ env.APP_SPEC }}
+          if-no-files-found: error
+          retention-days: 1
 
   # Builds each static library on its own, all at the same time. `sources`
   # has the globs of its own sources and those of the modules it depends on.
+  # The build job links the app to each library and imports its module.
   modules:
     name: build ${{ matrix.target }}
     needs: targets
@@ -113,13 +123,20 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Look for a build of the same sources
+      - id: xcode
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { writeXcodeVersion } = await import(`${process.env.GITHUB_WORKSPACE}/apps/ios/scripts/xcode-version.mjs`);
+            await writeXcodeVersion({ core, exec });
+      - name: Restore a build of the same sources
         id: built
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: ${{ env.DEVICE_PRODUCTS }}/lib${{ matrix.target }}.a
-          key: ios-device-${{ matrix.target }}-${{ hashFiles(env.SHARED_INPUTS, matrix.sources) }}
-          lookup-only: true
+          path: |
+            ${{ env.DEVICE_PRODUCTS }}/lib${{ matrix.target }}.a
+            ${{ env.DEVICE_PRODUCTS }}/${{ matrix.target }}.swiftmodule
+          key: ios-module-${{ matrix.target }}-${{ steps.xcode.outputs.version }}-${{ hashFiles(env.SHARED_INPUTS, matrix.sources) }}
       # The app's cache holds every module's compiled work.
       - name: Restore the compilation cache
         if: steps.built.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
@@ -131,23 +148,35 @@ jobs:
       - name: Install the CI tools
         if: steps.built.outputs.cache-hit != 'true'
         run: brew bundle --file=apps/ios/Brewfile.ci
-      # The app's configuration, so the app's build reuses this compiled work.
+      # The app's configuration, because the app links this build.
       - name: Build Release for device
         if: steps.built.outputs.cache-hit != 'true'
         run: >-
           apps/ios/scripts/xcbuild.sh build -scheme "$TARGET" -configuration Release
           -sdk iphoneos -destination 'generic/platform=iOS' -quiet
           CODE_SIGNING_ALLOWED=NO
-      - name: Record the build
+      - name: Save the build
         if: steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: ${{ env.DEVICE_PRODUCTS }}/lib${{ matrix.target }}.a
+          path: |
+            ${{ env.DEVICE_PRODUCTS }}/lib${{ matrix.target }}.a
+            ${{ env.DEVICE_PRODUCTS }}/${{ matrix.target }}.swiftmodule
           key: ${{ steps.built.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-module-${{ matrix.target }}
+          path: |
+            ${{ env.DEVICE_PRODUCTS }}/lib${{ matrix.target }}.a
+            ${{ env.DEVICE_PRODUCTS }}/${{ matrix.target }}.swiftmodule
+          if-no-files-found: error
+          retention-days: 1
 
+  # Links the app to the modules that the `modules` jobs built, so it compiles
+  # only the app target and the packages.
   build:
     name: build
-    if: ${{ github.event_name != 'workflow_dispatch' && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
+    needs: modules
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -171,9 +200,24 @@ jobs:
       - name: Install the CI tools
         if: steps.built.outputs.cache-hit != 'true'
         run: brew bundle --file=apps/ios/Brewfile.ci
+      - name: Download the modules
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ios-module-*
+          path: ${{ env.DEVICE_PRODUCTS }}
+          merge-multiple: true
+      - name: Download the spec that links them
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-app-spec
+          path: apps/ios
       # The same configuration that the TestFlight lane signs and uploads.
       - name: Build Release for device
         if: steps.built.outputs.cache-hit != 'true'
+        env:
+          JUNIOR_IOS_SPEC: project.prebuilt.json
         run: >-
           apps/ios/scripts/xcbuild.sh build -scheme Junior -configuration Release
           -sdk iphoneos -destination 'generic/platform=iOS' -quiet
