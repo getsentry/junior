@@ -15856,7 +15856,7 @@
     "entryPoints": ["dashboard message"],
     "mainCases": [],
     "mergedIds": ["turn-lifecycle:batch-same-owner"],
-    "note": "Split by entry point from turn-lifecycle:batch-same-owner. No parity test drives this entry point yet."
+    "note": "Covered on both engines in dashboard-steering.test.ts: while the author's Turn runs, another participant posts two dashboard messages; after it ends, one Turn reads both and posts one reply."
   },
   {
     "id": "turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn",

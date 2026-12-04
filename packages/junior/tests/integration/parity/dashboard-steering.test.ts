@@ -182,5 +182,38 @@ describe.each(ENGINES)(
         );
       });
     });
+
+    describe("turn-lifecycle:dashboard-batch-same-owner", () => {
+      it("answers one participant's waiting messages in one Turn", async () => {
+        const { fixture, conversationId, messagesPath, release } =
+          await runningPublicConversation();
+        await joinAs(fixture, conversationId, BOB);
+        for (const [key, message] of [
+          ["bob-1", "WEB-BOB-1"],
+          ["bob-2", "WEB-BOB-2"],
+        ]) {
+          await post(
+            fixture,
+            messagesPath,
+            { idempotencyKey: key, message },
+            BOB,
+          );
+        }
+        release();
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(3);
+        expect(JSON.stringify(prompts[2])).toContain("WEB-BOB-1");
+        expect(JSON.stringify(prompts[2])).toContain("WEB-BOB-2");
+        const events = await transcript(fixture, conversationId);
+        expect(events.filter((event) => event === "turn_started")).toHaveLength(
+          2,
+        );
+        expect(
+          events.filter((event) => event.startsWith("assistant:")),
+        ).toEqual(["assistant: FIRST-DONE", "assistant: NEXT-DONE"]);
+      });
+    });
   },
 );
