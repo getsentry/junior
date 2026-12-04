@@ -63,4 +63,17 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await screenshot(page, "person-profile");
   });
+
+  test("a profile's window is in its URL", async ({ page, dashboard }) => {
+    const profile = `${dashboard.baseURL}/people/${encodeURIComponent("avery@sentry.io")}`;
+    await page.goto(`${profile}?range=7d#usage`);
+    const week = page.getByRole("button", { name: "7d", exact: true });
+    await expect(week).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByRole("button", { name: "90d", exact: true }).click();
+    await expect(page).toHaveURL(/[?&]range=90d(?:&|#|$)/);
+    // The default window, 30d, keeps the URL short.
+    await page.getByRole("button", { name: "30d", exact: true }).click();
+    await expect(page).not.toHaveURL(/range=/);
+  });
 });

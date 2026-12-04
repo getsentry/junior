@@ -11,7 +11,7 @@ import { Link } from "react-router";
 import type { PersonalSpendReport } from "@sentry/junior/api/schema";
 
 import { formatCostSummary } from "../../format";
-import { myProfilePage, NAV_PAGES } from "../../navPages";
+import { myProfilePage, NAV_PAGES, profileUsagePath } from "../../navPages";
 import { canSendFeedback } from "../../sentry";
 import { cn, dashboardInteractiveTextClass } from "../../styles";
 import { SIDEBAR_ROW_GRID_CLASS } from "../../components/layout/sidebarGrid";
@@ -91,6 +91,11 @@ function ProfileAvatar({
 }
 
 const SPEND_COUNT_UP_MS = 700;
+
+const SPEND_WINDOWS = [
+  { days: 7, key: "sevenDaysUsd", label: "Last 7 days" },
+  { days: 30, key: "thirtyDaysUsd", label: "Last 30 days" },
+] as const;
 
 /**
  * Show one spend total. When the total changes, count up from the last shown
@@ -293,24 +298,29 @@ export function ProfileMenu({
           ) : null}
         </div>
       </div>
-      <div
-        aria-label="Personal model spend"
-        className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs tabular-nums text-dashboard-text-muted"
-        role="group"
-      >
-        <span>
-          7d{" "}
-          <span className="font-semibold text-dashboard-text">
-            <SpendAmount value={spend?.sevenDaysUsd} />
+    </div>
+  );
+
+  // Each total opens the viewer's usage on their profile, for its window.
+  const spendCard = (
+    <div className="mx-1 mb-1 grid grid-cols-2 overflow-hidden rounded-lg border border-dashboard-border-subtle bg-dashboard-fill-faint">
+      {SPEND_WINDOWS.map((window, index) => (
+        <DropdownMenuLinkItem
+          className={cn(
+            "grid items-start gap-0.5 rounded-none px-3 py-2 font-sans tabular-nums hover:bg-dashboard-fill-hover focus:bg-dashboard-fill-hover",
+            index > 0 && "border-l border-dashboard-border-subtle",
+          )}
+          key={window.key}
+          render={<Link to={profileUsagePath(email, window.days)} />}
+        >
+          <span className="text-xs text-dashboard-text-muted">
+            {window.label}
           </span>
-        </span>
-        <span>
-          30d{" "}
-          <span className="font-semibold text-dashboard-text">
-            <SpendAmount value={spend?.thirtyDaysUsd} />
+          <span className="text-sm font-semibold text-dashboard-text">
+            <SpendAmount value={spend?.[window.key]} />
           </span>
-        </span>
-      </div>
+        </DropdownMenuLinkItem>
+      ))}
     </div>
   );
 
@@ -520,6 +530,7 @@ export function ProfileMenu({
         id="profile-popover"
       >
         {identityBlock}
+        {spendCard}
         <DropdownMenuSeparator />
         <div className="grid gap-1 px-2 py-1.5">
           <ThemeSwitcher menu />
