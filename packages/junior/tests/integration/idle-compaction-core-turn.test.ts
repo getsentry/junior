@@ -177,6 +177,35 @@ async function runWarmup(conversationId: string) {
   return { before, after, requests };
 }
 
+// Backends that wait on the advisory lock `withConversationEventLock` takes,
+// `pg_advisory_xact_lock(hashtext(name))`: one bigint key, low 32 bits in
+// `objid`.
+async function lockWaiters(lockName: string): Promise<number> {
+  const [row] = await baseApp().sql.query<{ waiters: number }>(
+    `SELECT count(*)::int AS waiters FROM pg_locks
+     WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+       AND objid::bigint = (hashtext($1)::bigint & 4294967295)`,
+    [lockName],
+  );
+  return row?.waiters ?? 0;
+}
+
+// Wait until one backend waits on `lockName`. Fails if `settled` turns true
+// first, or after 5 seconds. The warmup fakes `Date`, so this reads
+// `performance`.
+async function waitForLockWaiter(lockName: string, settled: () => boolean) {
+  const deadline = performance.now() + 5_000;
+  while ((await lockWaiters(lockName)) !== 1) {
+    if (settled()) {
+      throw new Error(`The placement finished without waiting on ${lockName}`);
+    }
+    if (performance.now() > deadline) {
+      throw new Error(`No backend waited on ${lockName} within 5 seconds`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 const historyText = async (conversationId: string) =>
   JSON.stringify(
     (await loadConversationProjection(testApp(), { conversationId })).messages,
@@ -301,16 +330,19 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
 
       const warming = runWarmup(conversationId);
       await reachedWrite;
-      const placing = harness.send({ text: "And the checksum?" });
-      const placedFirst = await Promise.race([
-        placing.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(resolve, 500, false)),
-      ]);
+      const lockName = `junior_conversation:${conversationId}`;
+      expect(await lockWaiters(lockName)).toBe(0);
+      let placed = false;
+      const placing = harness
+        .send({ text: "And the checksum?" })
+        .finally(() => {
+          placed = true;
+        });
+      await waitForLockWaiter(lockName, () => placed);
       resume();
       await warming;
       const { turnId } = await placing;
 
-      expect(placedFirst).toBe(false);
       expect(openAtWrite).toBe(0);
       expect(await historyText(conversationId)).toContain(SUMMARY);
       await expect(harness.turn(turnId)).resolves.toMatchObject({
