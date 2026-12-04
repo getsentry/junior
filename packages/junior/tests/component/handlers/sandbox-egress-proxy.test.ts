@@ -212,17 +212,12 @@ function proxy(
 
 describe("sandbox egress proxy composition", () => {
   beforeEach(async () => {
-    process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
-    process.env["JUNIOR_SECRET"] = "test-secret";
+    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
+    vi.stubEnv("JUNIOR_SECRET", "test-secret");
     activeCredentialToken = undefined;
   });
 
   afterEach(async () => {
-    delete process.env["JUNIOR_STATE_ADAPTER"];
-    delete process.env["JUNIOR_BASE_URL"];
-    delete process.env["JUNIOR_SECRET"];
-    delete process.env["SENTRY_BOT_EMAIL"];
     vi.restoreAllMocks();
   });
 
@@ -321,8 +316,7 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("resolves host env bindings for sandbox commands", async () => {
-    process.env["SENTRY_BOT_EMAIL"] =
-      "123+sentry[bot]@users.noreply.github.com";
+    vi.stubEnv("SENTRY_BOT_EMAIL", "123+sentry[bot]@users.noreply.github.com");
 
     await expect(resolveSandboxCommandEnvironment(testApp())).resolves.toEqual({
       SENTRY_AUTHOR_EMAIL: "123+sentry[bot]@users.noreply.github.com",
