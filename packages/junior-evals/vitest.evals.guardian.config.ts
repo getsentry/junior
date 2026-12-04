@@ -63,24 +63,29 @@ export default defineConfig({
   test: {
     environment: "node",
     fileParallelism: false,
-    // Cases only need AI Gateway access through Roach (`roach.json`).
-    globalSetup: ["@sentry/roach/vitest"],
+    // AI Gateway access goes through Roach (`roach.json`). Postgres holds the
+    // state that cases name.
+    globalSetup: [
+      "@sentry/roach/vitest",
+      path.resolve(__dirname, "postgres-global-setup.ts"),
+    ],
     include: ["evals/guardian/**/*.eval.ts"],
     maxWorkers: 1,
-    // `fetch-setup.ts` must run after the Roach setup file.
+    provide: { liveAiGateway: true },
+    // `fetch-setup.ts` must run after the Roach setup file, and the state
+    // setup after the tables are emptied.
     sequence: { setupFiles: "list" },
-    // Guardian cases must not depend on Slack egress, Postgres, Redis fixture
-    // resets, or MSW, so they skip those setup files.
     setupFiles: [
       path.resolve(__dirname, "src/stable-setup.ts"),
       path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
       path.resolve(__dirname, "src/model-spans.ts"),
-      path.resolve(__dirname, "src/guardian-slack-setup.ts"),
-      path.resolve(__dirname, "src/guardian-automation-setup.ts"),
       path.resolve(
         juniorPackageRoot,
         "tests/fixtures/integration-database-setup.ts",
       ),
+      path.resolve(juniorPackageRoot, "tests/msw/setup.ts"),
+      path.resolve(juniorPackageRoot, "tests/fixtures/postgres/setup.ts"),
+      path.resolve(__dirname, "src/guardian-state-setup.ts"),
       "@sentry/roach/vitest/setup",
       path.resolve(__dirname, "src/fetch-setup.ts"),
     ],
