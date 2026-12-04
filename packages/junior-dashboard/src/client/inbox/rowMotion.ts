@@ -284,3 +284,32 @@ export function showReturnedRow(
     });
   }
 }
+
+// Input that ends a hold: the reader now picks what the list shows.
+const READER_INPUT = ["keydown", "pointerdown", "touchstart", "wheel"] as const;
+
+/**
+ * Center a row in its list, and keep it centered until the reader acts or
+ * the row leaves. Rows can still grow after the scroll, as a later render
+ * fills them in. The list keeps its scroll offset when a row between the
+ * top of the screen and this one grows, so that row pushes this one down.
+ * Returns the function that stops holding the row.
+ */
+export function holdRowCentered(scroller: HTMLElement, row: Element) {
+  const observer = new ResizeObserver(() => {
+    if (row.isConnected) row.scrollIntoView({ block: "center" });
+    else release();
+  });
+  const release = () => {
+    observer.disconnect();
+    for (const type of READER_INPUT) {
+      window.removeEventListener(type, release, true);
+    }
+  };
+  row.scrollIntoView({ block: "center" });
+  for (const child of scroller.children) observer.observe(child);
+  for (const type of READER_INPUT) {
+    window.addEventListener(type, release, { capture: true, passive: true });
+  }
+  return release;
+}
