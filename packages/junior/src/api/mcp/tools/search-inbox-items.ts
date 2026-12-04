@@ -5,6 +5,7 @@ import {
   inboxItemReaderForUserInConversation,
 } from "@/chat/inbox-items/access";
 import { searchInboxItems } from "@/chat/inbox-items/store";
+import { readViewerInboxSnoozes } from "@/chat/inbox-snoozes/store";
 import { resolveInboxItemSubjects } from "@/api/inbox-items/resolve-subjects";
 import { mcpInboxItem, mcpInboxItemSchema } from "../inbox-item";
 import { mcpToolResult, type McpToolContext } from "../tool-context";
@@ -71,9 +72,17 @@ export function registerSearchInboxItemsTool(
         },
       );
       const page = items.slice(0, limit);
-      const cards = await resolveInboxItemSubjects(app, user, page);
+      const [cards, { snoozed }] = await Promise.all([
+        resolveInboxItemSubjects(app, user, page),
+        readViewerInboxSnoozes(app.sql.db(), {
+          inboxItemIds: page.map((item) => item.id),
+          userId: user.id,
+        }),
+      ]);
       return mcpToolResult({
-        items: page.map((item) => mcpInboxItem(app, item, user.id, cards)),
+        items: page.map((item) =>
+          mcpInboxItem(app, item, user.id, cards, snoozed),
+        ),
         truncated: items.length > limit,
       });
     },

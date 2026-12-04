@@ -6,8 +6,9 @@
  */
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
-import { canActOnInboxItem } from "@/chat/inbox-items/access";
+import { canActOnInboxItem, itemNeedsUser } from "@/chat/inbox-items/access";
 import type { InboxItem } from "@/chat/inbox-items/store";
+import type { ViewerInboxSnooze } from "@/chat/inbox-snoozes/store";
 import type { InboxSubjectView } from "@/api/inbox-items/resolve-subjects";
 import { subjectKey } from "@/chat/inbox-items/subject-links";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
@@ -28,6 +29,11 @@ export const mcpInboxItemSchema = z
       .array(z.string())
       .describe("Names or emails. Empty when anyone can act."),
     canAct: z.boolean().describe("True when you can answer or dismiss it."),
+    needsViewer: z
+      .boolean()
+      .describe(
+        "True when it waits on you: an open action item assigned to you that you did not snooze.",
+      ),
     conversationIds: z.array(z.string()),
     subject: z
       .object({
@@ -46,13 +52,15 @@ export const mcpInboxItemSchema = z
 /**
  * Map an Inbox item to its MCP view for one user. A subject shows only when
  * it is a web link. Its title comes from the user's card of the link
- * (`resolveInboxItemSubjects`).
+ * (`resolveInboxItemSubjects`). `needsViewer` follows the Inbox badge
+ * (`inboxItemNeedsUserNow`): a snoozed item does not count until it wakes.
  */
 export function mcpInboxItem(
   app: Pick<AppContext, "config">,
   item: InboxItem,
   userId: string,
   views: ReadonlyMap<string, InboxSubjectView>,
+  snoozed: ReadonlyMap<string, ViewerInboxSnooze>,
 ): z.output<typeof mcpInboxItemSchema> {
   const url = getDashboardInboxItemLink(app, item.id);
   const view = views.get(subjectKey(item.subject));
@@ -70,6 +78,7 @@ export function mcpInboxItem(
       ? []
       : item.assignees.map((person) => person.displayName ?? person.email),
     canAct: canActOnInboxItem(item, userId),
+    needsViewer: itemNeedsUser(item, userId) && !snoozed.has(item.id),
     conversationIds: item.conversationIds,
     ...(subjectUrl
       ? {
