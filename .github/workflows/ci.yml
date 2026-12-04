@@ -45,9 +45,14 @@ jobs:
       release: ${{ steps.filter.outputs.release }}
       workflows: ${{ steps.filter.outputs.workflows }}
     steps:
+      # The filter reads git only on pull requests, where it runs
+      # `git diff --name-only base...head`. That needs the commits and trees
+      # back to the merge base, but no file contents.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       # On a merge queue run, no filter runs, so every output is empty and
       # every path-gated job skips. Only `typecheck` opts back in.
@@ -281,11 +286,13 @@ jobs:
           VGW_HEALTH: /health
         ports:
           - 7072:7070
+        # versitygw is not up at the first check, and the job waits a full
+        # interval for the next one. 50 retries keep the 50s start budget.
         options: >-
           --health-cmd "wget -qO- http://localhost:7070/health"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -293,7 +300,9 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       # The example build tests load every plugin that the example app uses.
       - run: pnpm --filter "@sentry/junior-example^..." run build
-      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage
+      # The coverage upload reads only coverage-final.json, so CI skips the
+      # lcov HTML report.
+      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage --coverage.reporter=json
         env:
           SUITE: ${{ matrix.suite }}
           MAX_WORKERS: ${{ matrix.max_workers }}
