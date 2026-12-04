@@ -17989,7 +17989,8 @@
         "name": "resumes a killed child from its last save",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in worker-lost.test.ts: the model request's worker dies, the heartbeat takes the work over after the lease, and the thread gets one reply with one turn_completed."
   },
   {
     "id": "turn-lifecycle:worker-killed-twice-fails-once",
@@ -18024,7 +18025,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core fails the Turn after 4 tries of a step (src/turn-steps/consumer.ts:25) and posts no failure reply that I found in src/delivery (inference)."
+    "note": "Covered on both engines in worker-lost.test.ts: every worker dies, and the Turn fails once with one internal-error notice and no turn_completed. Main fails after one lost-worker resume (checkpoint.ts MAX_LOST_WORKER_RESUMES); core fails the Turn attempts_exhausted after its last attempt and posts main's notice (src/turn-steps/failure-notice.ts). The 'keeps its committed history' part is not asserted."
   },
   {
     "id": "turn-lifecycle:yielded-turn-resumes-first",

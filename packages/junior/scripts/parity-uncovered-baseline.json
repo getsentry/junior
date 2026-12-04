@@ -202,7 +202,5 @@
   "turn-lifecycle:unstarted-turn-no-rows",
   "turn-lifecycle:wake-coalescing",
   "turn-lifecycle:wake-with-no-work-clears-marker",
-  "turn-lifecycle:worker-killed-resumes-once",
-  "turn-lifecycle:worker-killed-twice-fails-once",
   "turn-lifecycle:yielded-turn-resumes-first"
 ]
