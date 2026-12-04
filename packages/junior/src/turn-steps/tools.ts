@@ -554,6 +554,9 @@ async function turnTools(
         parameters: executeTool.inputSchema,
         replay: "never",
         sequential: isSequentialTool(executeTool),
+        // Main's own parse of the envelope, so a bad one fails with main's
+        // wording.
+        prepareArguments: executeTool.prepareArguments.bind(executeTool),
         // `prepareCall` resolved the target, which runs as it does directly.
         execute: (args, context) =>
           runnable

@@ -12338,7 +12338,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core uses main's createSearchToolsTool and resolveCatalogToolCall over planToolExposure's catalog tools, which leave out modelOnly tools such as searchTools and executeTool (src/turn-steps/tools.ts). No core case yet."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools finds none of reply, noReply, reportBlocked, messageAgent, codemode or executeTool in the catalog."
   },
   {
     "id": "tools-guardian:chained-skill-loadable",
@@ -13067,7 +13067,7 @@
     "entryPoints": ["executeTool"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core checks executeTool arguments with main's prepareCatalogToolCall before hooks and review (src/turn-steps/tools.ts). No core case yet."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool arguments that miss the catalog tool's schema, or that are not an object, fail with main's tool input error. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments."
   },
   {
     "id": "tools-guardian:execute-tool-runs-catalog",
@@ -13096,7 +13096,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core lists main's executeTool. prepareCall in src/turn-steps/tools.ts resolves the target with main's resolveCatalogToolCall and prepareCatalogToolCall, then the target runs through the same plugin hooks, Guardian review (of the target's name and input) and auth gate as a direct call. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\"."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool runs searchInboxItems by its exact name and returns its result."
   },
   {
     "id": "tools-guardian:execute-tool-unknown-name",
@@ -13111,7 +13111,7 @@
     "entryPoints": ["executeTool"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core resolves executeTool with main's resolveCatalogToolCall, so an unknown name fails with main's close-match text before hooks and review. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\"."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool with a near-miss name returns main's error that names the close tool and the next call."
   },
   {
     "id": "tools-guardian:exposure-routing",
@@ -13790,7 +13790,7 @@
     "entryPoints": ["model tool call"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core's afterCall hook (src/turn-steps/tool-hooks.ts) replaces core's 'Tool <name> not found' with main's missingToolText. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\" (a direct call to a catalog tool names executeTool)."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that a direct call to a catalog tool gets main's error that says to call executeTool. A name that is neither a direct nor a catalog tool has no parity case."
   },
   {
     "id": "tools-guardian:no-mcp-tools-without-providers",
@@ -14734,7 +14734,7 @@
     "entryPoints": ["searchTools"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core lists main's createSearchToolsTool over the step's catalog tools (src/turn-steps/tools.ts). Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"refuses a disabled catalog tool and an unknown name, and searchTools lists a source\" (lists one plugin source). The unknown-source result and the description come from main's same tool."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools with only a source lists its tools by name and params, and that an unknown source returns no tools and the list of sources."
   },
   {
     "id": "tools-guardian:search-tools-ranked",
@@ -14775,7 +14775,7 @@
         "line": 7,
         "name": "when no GitHub tool lists issues, it returns none",
         "path": "engine-neutral",
-        "note": "tool-search-harness calls the ranker directly"
+        "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools returns the best match first with its input_schema and the rest with params only."
       }
     ],
     "coreFlag": "likely-core-gap",
