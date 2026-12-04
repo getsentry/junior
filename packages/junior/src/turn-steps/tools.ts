@@ -372,7 +372,10 @@ async function turnTools(
       }),
     },
   );
-  const plan = planStepTools(deps.app, turn, tools, activeMcpCatalogs);
+  const plan = planStepTools(deps.app, turn, tools, {
+    activeMcpCatalogs,
+    sandbox,
+  });
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
     plan.directTools[EXECUTE_TOOL_NAME]

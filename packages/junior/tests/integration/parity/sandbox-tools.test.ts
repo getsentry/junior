@@ -4,7 +4,7 @@ import {
   type AgentPrompt,
   type AgentStep,
 } from "../../fixtures/ai-gateway";
-import { coreGap, createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 // Sandbox tools on both engines. The fixture's Sandbox is a temp directory
 // on this host, so each tool really reads and writes files.
@@ -190,62 +190,58 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:agents-md-context", () => {
-    it(
-      "adds AGENTS.md after the sandbox call that makes it, once across Turns, and again when it changes or goes",
-      coreGap(engine),
-      async () => {
-        const fixture = await createEngineFixture({ engine });
-        const turn = async (text: string, ts: string) => {
-          await fixture.mention(
-            ts === THREAD_TS ? { text, ts } : { text, ts, threadTs: THREAD_TS },
-          );
-          await fixture.drain();
-          return fixture.model.agentPrompts().at(-1);
-        };
-        fixture.model.reply(
-          writeAgents("Use pnpm."),
-          "Set up.",
-          "Noted.",
-          writeAgents("Use yarn."),
-          "Changed.",
-          call("bash", { command: `rm -rf ${REPO}` }),
-          "Removed.",
-          "Done.",
+    it("adds AGENTS.md after the sandbox call that makes it, once across Turns, and again when it changes or goes", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const turn = async (text: string, ts: string) => {
+        await fixture.mention(
+          ts === THREAD_TS ? { text, ts } : { text, ts, threadTs: THREAD_TS },
         );
-        const original = `${AGENTS_HEADER}\n\n<INSTRUCTIONS>\nUse pnpm.\n</INSTRUCTIONS>`;
+        await fixture.drain();
+        return fixture.model.agentPrompts().at(-1);
+      };
+      fixture.model.reply(
+        writeAgents("Use pnpm."),
+        "Set up.",
+        "Noted.",
+        writeAgents("Use yarn."),
+        "Changed.",
+        call("bash", { command: `rm -rf ${REPO}` }),
+        "Removed.",
+        "Done.",
+      );
+      const original = `${AGENTS_HEADER}\n\n<INSTRUCTIONS>\nUse pnpm.\n</INSTRUCTIONS>`;
 
-        const setUp = await turn("Set up the repository.", THREAD_TS);
-        expect(agentsBlocks(setUp)).toEqual([original]);
-        expect(JSON.stringify(toolResults([setUp!]))).not.toContain(
-          AGENTS_HEADER,
-        );
+      const setUp = await turn("Set up the repository.", THREAD_TS);
+      expect(agentsBlocks(setUp)).toEqual([original]);
+      expect(JSON.stringify(toolResults([setUp!]))).not.toContain(
+        AGENTS_HEADER,
+      );
 
-        expect(agentsBlocks(await turn("Anything new?", NEXT_TS))).toEqual([
-          original,
-        ]);
+      expect(agentsBlocks(await turn("Anything new?", NEXT_TS))).toEqual([
+        original,
+      ]);
 
-        const changed = agentsBlocks(
-          await turn("Switch to yarn.", "1712345.000300"),
-        );
-        expect(changed).toHaveLength(2);
-        expect(changed[1]).toContain(
-          "These AGENTS.md instructions replace all previously provided AGENTS.md instructions.",
-        );
-        expect(changed[1]).toContain("Use yarn.");
+      const changed = agentsBlocks(
+        await turn("Switch to yarn.", "1712345.000300"),
+      );
+      expect(changed).toHaveLength(2);
+      expect(changed[1]).toContain(
+        "These AGENTS.md instructions replace all previously provided AGENTS.md instructions.",
+      );
+      expect(changed[1]).toContain("Use yarn.");
 
-        const removed = agentsBlocks(
-          await turn("Delete the repository.", "1712345.000400"),
-        );
-        expect(removed).toHaveLength(3);
-        expect(removed[2]).toContain(
-          "The previously provided AGENTS.md instructions no longer apply.",
-        );
+      const removed = agentsBlocks(
+        await turn("Delete the repository.", "1712345.000400"),
+      );
+      expect(removed).toHaveLength(3);
+      expect(removed[2]).toContain(
+        "The previously provided AGENTS.md instructions no longer apply.",
+      );
 
-        expect(
-          agentsBlocks(await turn("Anything left?", "1712345.000500")),
-        ).toHaveLength(3);
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("Done.");
-      },
-    );
+      expect(
+        agentsBlocks(await turn("Anything left?", "1712345.000500")),
+      ).toHaveLength(3);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("Done.");
+    });
   });
 });

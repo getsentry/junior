@@ -7006,9 +7006,7 @@
         "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "turn-steps has no AGENTS.md capture."
+    ]
   },
   {
     "id": "model-prompt:asker-timezone-block",
