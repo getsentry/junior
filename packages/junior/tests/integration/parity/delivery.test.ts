@@ -130,7 +130,6 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackMessages()).toEqual([
         { channel: TEST_CHANNEL_ID, text: "The deploy finished." },
       ]);
-      expect(tools.failures).toBe(0);
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
     });
 
@@ -321,6 +320,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(events.filter((event) => event.type === "turn_failed")).toEqual(
         [],
       );
+      expect(tools.failures).toBe(0);
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
     });
   });
