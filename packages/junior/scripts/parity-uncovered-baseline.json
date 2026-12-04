@@ -56,7 +56,6 @@
   "model-prompt:history-current-version",
   "model-prompt:idle-cache-warming",
   "model-prompt:image-context-fit",
-  "model-prompt:model-and-reasoning-default",
   "model-prompt:no-compaction-after-run-end",
   "model-prompt:omitted-image-notice",
   "model-prompt:output-contract-rules",

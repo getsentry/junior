@@ -7891,7 +7891,7 @@
         "path": "main-only"
       }
     ],
-    "note": "No case asserts the reasoning setting on the provider request for either engine."
+    "note": "Covered on both engines in model-prompt-session.test.ts: every request of a Turn goes to the default model (the fixture records only anthropic/claude-opus-5.5 requests) with effort high, and with AI_REASONING_LEVEL=medium with effort medium. A createApp modelId override is not driven."
   },
   {
     "id": "model-prompt:no-compaction-after-run-end",
