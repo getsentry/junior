@@ -12362,7 +12362,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core uses main's loadableSkills with the Conversation's loaded skills (src/turn-steps/skills.ts:findTurnSkills). No core case for a chained skill yet."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a manual-only skill that a loaded skill names as $name in SKILL.md is listed in loadable_skills and loads in the same Turn."
   },
   {
     "id": "tools-guardian:codemode-auth-pause",
@@ -12982,7 +12982,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core unlocks with main's parseSkillInvocations and loadableSkills (src/turn-steps/skills.ts:findTurnSkills). Intended difference: core reads a Turn's inputs at each step, so a $name in an input that arrives while the Turn runs unlocks its skill from the next step on. Core case: tests/integration/turn-skills.test.ts 'loads a manual-only skill only after a person invokes it, then for the rest of the Conversation'."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that $name in the person's message makes a manual-only skill loadable in that Turn. That the model calls loadSkill on its own is model behavior, left to evals; the older /name form is not checked."
   },
   {
     "id": "tools-guardian:egress-tool-routing-denial",
@@ -13532,7 +13532,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core wraps main's createLoadSkillTool (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/turn-skills.test.ts 'loads a skill that the request fits from the host, with no sandbox' and 'fails an unknown skill with an error that names the loadable skills'."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that loadSkill returns main's name, description, skill_dir, working_directory, location, path_resolution, instructions and loadable_skills."
   },
   {
     "id": "tools-guardian:loaded-manual-skill-persists",
@@ -13552,7 +13552,7 @@
         "line": 17,
         "name": "when an explicit skill runs twice in one thread, keep its replies ordered",
         "path": "switchable",
-        "note": "inferred: second Turn reuses the skill; read does not assert re-load without $name"
+        "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a manual-only skill loaded once stays loadable in a later Turn with no $name."
       }
     ],
     "coreFlag": "likely-core-gap",
@@ -13581,7 +13581,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core lists skills with main's buildCapabilitySections (src/turn-steps/capability-sections.ts). Core cases: tests/integration/turn-skills.test.ts 'fails an unknown skill with an error that names the loadable skills' and 'lists the model's skills in the system prompt, and sends a changed list once'. No eval for the openai.yaml path."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a disable-model-invocation skill is left out of <available-skills> and that loadSkill refuses it with main's unknown-skill error. The Codex openai.yaml policy is not checked."
   },
   {
     "id": "tools-guardian:mcp-allowed-tools-filter",
@@ -14094,7 +14094,7 @@
     "entryPoints": ["loadSkill"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core uses main's parseSkillInvocations (src/turn-steps/skills.ts:findTurnSkills). Core case: tests/integration/turn-skills.test.ts 'loads a manual-only skill only after a person invokes it, then for the rest of the Conversation' (plain words fail first). Proving case: eval with 'Use the verify-skill-alpha skill' asserts no loadSkill call for it."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that 'Use the <name> skill' without $ leaves a manual-only skill unloadable."
   },
   {
     "id": "tools-guardian:plugin-disabled-tools",
@@ -14646,7 +14646,7 @@
     "entryPoints": ["bash", "readFile"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core passes every discovered skill to main's createAgentSandbox (src/turn-steps/tools.ts:turnTools, skills: skills.available). No core case yet: core integration tests have no real sandbox. Proving case: read /vercel/sandbox/skills/<name>/SKILL.md via readFile on both engines."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that the Sandbox holds a copy of every discovered skill under /vercel/sandbox/skills/<name>, manual-only ones too."
   },
   {
     "id": "tools-guardian:sandbox-lazy-boot",
