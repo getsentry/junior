@@ -192,7 +192,6 @@
   "tools-guardian:sandbox-gets-skill-copies",
   "tools-guardian:sandbox-preparing-message",
   "tools-guardian:sandbox-shared-across-engines",
-  "tools-guardian:send-files-bad-input",
   "tools-guardian:send-files-idempotent",
   "tools-guardian:set-configuration-disabled-without-location",
   "tools-guardian:setup-scripts-no-credentials",

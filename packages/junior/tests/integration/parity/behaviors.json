@@ -13925,7 +13925,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Confirmed core gap: main keeps the per-Turn operation cache in memory (createToolState in src/chat/tool-support/create-tools.ts), and core builds tools for each step (src/turn-steps/tools.ts), so a repeated sendFiles in one Turn uploads twice on core and returns deduplicated on main. The fix needs durable per-Turn operation results; where to store them is an open decision."
   },
   {
     "id": "tools-guardian:ordinary-work-runs",
@@ -14812,7 +14812,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "The parity test in tests/integration/parity/file-tools.test.ts checks on both engines that sendFiles with a missing path fails with main's read error and an empty list fails as tool input, with no Slack file call."
   },
   {
     "id": "tools-guardian:send-files-idempotent",
@@ -14848,7 +14848,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Confirmed core gap: main keeps the per-Turn operation cache in memory (createToolState in src/chat/tool-support/create-tools.ts), and core builds tools for each step (src/turn-steps/tools.ts), so a repeated sendFiles in one Turn uploads twice on core and returns deduplicated on main. The fix needs durable per-Turn operation results; where to store them is an open decision."
   },
   {
     "id": "tools-guardian:sentry-write-policy",

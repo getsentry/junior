@@ -139,6 +139,38 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:send-files-bad-input", () => {
+    it("fails a missing path and an empty file list before any upload", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        WRITE_DOT,
+        call("sendFiles", { files: [{ path: "/vercel/sandbox/missing.png" }] }),
+        call("sendFiles", { files: [] }),
+        "Done.",
+      );
+
+      await fixture.mention({ text: "Send me the dot.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(toolResults(fixture.model.agentPrompts())).toEqual([
+        {
+          content: "failed to read file: /vercel/sandbox/missing.png",
+          isError: true,
+        },
+        {
+          content:
+            "Invalid tool arguments: files: Too small: expected array to have >=1 items",
+          isError: true,
+        },
+      ]);
+      expect(
+        getCapturedSlackApiCalls().filter(({ method }) =>
+          method.startsWith("files."),
+        ),
+      ).toEqual([]);
+    });
+  });
+
   describe("delivery:slack-send-files-detached", () => {
     it("keeps the files in a detached Conversation and posts nothing", async () => {
       const fixture = await createEngineFixture({ engine });
