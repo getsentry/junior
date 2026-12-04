@@ -24,11 +24,17 @@ const sentry = useSentryCapture();
 // Warmup requests that reached the model, oldest first.
 const warmups: TitleModelRequest[] = [];
 
-/** Answer warmups with a cache read of the whole prefix, after `waitFor`. */
-function answerWarmups(waitFor?: Promise<unknown>) {
+/**
+ * Answer warmups with a cache read of the whole prefix, after `waitFor`.
+ * `onRequest` sees each warmup when it reaches the model.
+ */
+function answerWarmups(waitFor?: Promise<unknown>, onRequest?: () => void) {
   mockTitleModel("", {
     cacheReadTokens: 60_000,
-    onRequest: (request) => warmups.push(request),
+    onRequest: (request) => {
+      warmups.push(request);
+      onRequest?.();
+    },
     ...(waitFor ? { waitFor } : undefined),
   });
 }
@@ -199,11 +205,15 @@ describe("tool wait cache warming", () => {
   it("stops when the run ends, also during a warmup", async () => {
     await seedToolWaits(8 * MINUTE);
     const warmupAnswered = deferred();
-    answerWarmups(warmupAnswered.promise);
+    const warmupSent = deferred();
+    answerWarmups(warmupAnswered.promise, () => warmupSent.resolve());
     const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    // The warmup reads its Conversation's privacy on the real event loop
+    // before its model request, so wait for the request.
+    await warmupSent.promise;
     expect(warmups).toHaveLength(1);
     warmer.stop();
     warmupAnswered.resolve();
