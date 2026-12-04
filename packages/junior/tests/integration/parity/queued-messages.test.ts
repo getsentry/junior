@@ -1,6 +1,7 @@
 // Parity cases for the dashboard actions on queued person messages, run
 // on both Turn engines.
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { acceptedConversationMessageSchema } from "@/api/schema";
 import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
 import {
@@ -64,6 +65,11 @@ async function pendingReport(
     viewerEmail,
   );
   return conversationPendingMessagesReportSchema.parse(await response.json());
+}
+
+async function conversationDetail(fixture: Fixture, path: string) {
+  const response = await fixture.webRequest(path, { method: "GET" });
+  return z.object({ status: z.string() }).parse(await response.json());
 }
 
 const cancelInit = (body: unknown): RequestInit => ({
@@ -233,6 +239,32 @@ describe.each(ENGINES)(
         expect(read).toContain("WEB-KEPT");
         expect(read).not.toContain("WEB-DROPPED");
         expect(fixture.model.agentPrompts()).toHaveLength(2);
+      });
+    });
+
+    describe("delivery:reader-status-failed-turn-needs-input", () => {
+      it("reads idle after a cancel drops the only queued message", async () => {
+        const fixture = await createEngineFixture({ engine });
+        let path = "";
+        let statusBefore = "";
+        await fixture.together(async () => {
+          const first = await post(fixture, "/api/conversations", {
+            idempotencyKey: "only",
+            message: "WEB-ONLY",
+            visibility: "private",
+          });
+          path = conversationPath(first.conversationId);
+          statusBefore = (await conversationDetail(fixture, path)).status;
+          await fixture.webRequest(
+            `${path}/pending-messages`,
+            cancelInit({ inboundMessageIds: [first.messageId] }),
+          );
+        });
+        await fixture.drain();
+
+        expect(statusBefore).toBe("working");
+        expect((await conversationDetail(fixture, path)).status).toBe("idle");
+        expect(fixture.model.agentPrompts()).toHaveLength(0);
       });
     });
 

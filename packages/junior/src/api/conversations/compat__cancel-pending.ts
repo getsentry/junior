@@ -2,15 +2,16 @@
 // branch once they read `junior_turns`. A participant's cancel drops queued
 // person messages: main's from its mailbox, core's as the inputs that no
 // attempt claimed, so the running Turn goes on without them.
-import { and, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import {
   cancelHumanFacingPendingMessages,
   type InboundMessage,
 } from "@/chat/task-execution/store";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
@@ -54,6 +55,9 @@ export async function compat__cancelPendingMessages(
   );
   // As main's cancel, clear the receipts of the Slack messages it dropped.
   await clearSlackReceipts(app, dropped);
+  if (dropped.length > 0) {
+    await settleDroppedWork(app, args.conversationId);
+  }
   return {
     cancelledInboundMessageIds: dropped.map((input) => input.idempotencyKey),
     cancelledMessages: compat__personInputMessages(
@@ -61,4 +65,41 @@ export async function compat__cancelPendingMessages(
       dropped,
     ),
   };
+}
+
+// As main's work that ended with no Turn end (chat/conversations/sql/
+// store.ts:957), a cancel that leaves no queued or running Turn and no
+// waiting input sets `idle` over the `working` that the input set.
+async function settleDroppedWork(
+  app: Pick<AppContext, "sql">,
+  conversationId: string,
+): Promise<void> {
+  const db = app.sql.db();
+  const [openTurn] = await db
+    .select({ id: juniorTurns.id })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.conversationId, conversationId),
+        inArray(juniorTurns.state, ["queued", "running"]),
+      ),
+    )
+    .limit(1);
+  if (openTurn) return;
+  const [waiting] = await db
+    .select({ id: juniorTurnInbox.id })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurnInbox.turnId),
+        isNull(juniorTurnInbox.droppedAt),
+      ),
+    )
+    .limit(1);
+  if (waiting) return;
+  await setConversationStatus(db, [conversationId], {
+    status: "idle",
+    replaces: "working",
+  });
 }
