@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { hasAssigneeRoles } from "./access";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
@@ -27,7 +28,6 @@ import {
 } from "./store";
 import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
 import { InboxItemOwnerMismatchError } from "./owner";
-import { hasAssigneeRoles } from "./plugin-dismiss";
 import {
   pluginSubjectKind,
   subjectKindActions,

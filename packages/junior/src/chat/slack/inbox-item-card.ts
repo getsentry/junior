@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import type { Button, KnownBlock, ModalView } from "@slack/types";
 import * as z from "zod";
 import {
-  getDashboardConversationLink,
   getDashboardInboxItemLink,
   getDashboardInboxItemSnoozeLink,
 } from "@/chat/dashboard-link";
@@ -28,7 +27,6 @@ import {
   subjectKindActionLabel,
   subjectKindActions,
 } from "@/chat/inbox-items/subjects";
-import { SLACK_MAX_MARKDOWN_CHARS } from "./limits";
 import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
 
 // Posted Slack cards and open forms keep the ids that they were sent with,
@@ -42,11 +40,6 @@ const KIND_ACTION_ID_PREFIX = `${ACTION_ID_PREFIX}action:`;
 const DISMISS_ACTION_ID = `${ACTION_ID_PREFIX}dismiss`;
 // A link: Slack sends its click too, with no value, and nothing reads it.
 const SNOOZE_ACTION_ID = `${ACTION_ID_PREFIX}snooze`;
-// Slack allows 12,000 characters in all markdown blocks of one message.
-const MAX_BODY_CHARS = 3_000;
-// The related links leave room for the body and the question.
-const MAX_RELATED_CHARS = 3_000;
-const RELATED_SEPARATOR = " · ";
 // Slack allows 3,000 characters in one context element.
 const MAX_CONTEXT_CHARS = 3_000;
 
@@ -87,44 +80,8 @@ function markdownLink(label: string, href: string): string {
 }
 
 /**
- * The item's related links as one line of plain links. They show on the
- * card but never decide it, so the title does not link to them. A link
- * that shows twice shows once.
- */
-function relatedText(
-  app: Pick<AppContext, "config">,
-  item: InboxItem,
-): string | undefined {
-  const links = new Map<string, string>();
-  let length = 0;
-  for (const entry of item.request?.related ?? []) {
-    const href = safeLinkUrl(
-      entry.url ??
-        (entry.conversationId
-          ? getDashboardConversationLink(app, entry.conversationId)
-          : undefined),
-    );
-    const key = href ?? entry.label;
-    if (links.has(key)) continue;
-    const link = href
-      ? markdownLink(entry.label, href)
-      : escapeSlackMrkdwnText(entry.label);
-    // The Inbox shows every link, so a link that would make the line too
-    // long for the card is left out.
-    if (length + link.length > MAX_RELATED_CHARS) continue;
-    length += link.length + RELATED_SEPARATOR.length;
-    links.set(key, link);
-  }
-  return links.size
-    ? `Related: ${[...links.values()].join(RELATED_SEPARATOR)}`
-    : undefined;
-}
-
-/**
- * The title, body, related links, and question of an item, in Slack markdown. The card is
- * one message that changes in place, so it cannot post the rest of a long
- * item as another message. When the whole item is over Slack's markdown
- * limit, the body gets shorter, and the Inbox shows all of it.
+ * The title and question of an item, in Slack markdown. The card leaves out
+ * the body and related links: the Inbox, one click away, shows them.
  */
 function itemText(
   app: Pick<AppContext, "config" | "plugins">,
@@ -132,27 +89,16 @@ function itemText(
   subjectUrl: string | undefined,
 ): string {
   const question = inboxItemQuestion(item.request);
-  const related = relatedText(app, item);
-  // The title and body of a question without a shared question come from
-  // its fields' own questions, which the card shows below.
+  // The title of a question without a shared question comes from its
+  // fields' own questions, which the card shows below.
   const fromFields = question !== undefined && !question.question;
-  const render = (bodyChars: number) =>
-    normalizeSlackReplyMarkdown(
-      app,
-      [
-        ...(fromFields ? [] : [titleText(item, subjectUrl)]),
-        // A plugin item asks its body as the question, so it shows once.
-        ...(fromFields || question?.question === item.body
-          ? []
-          : [truncate(item.body, bodyChars)]),
-        ...(related ? [related] : []),
-        ...(question ? [slackUserInputText(app, question)] : []),
-      ].join("\n\n"),
-    );
-  const bodyChars = Math.min(item.body.length, MAX_BODY_CHARS);
-  const text = render(bodyChars);
-  const overflow = text.length - SLACK_MAX_MARKDOWN_CHARS;
-  return overflow > 0 ? render(bodyChars - overflow) : text;
+  return normalizeSlackReplyMarkdown(
+    app,
+    [
+      ...(fromFields ? [] : [titleText(item, subjectUrl)]),
+      ...(question ? [slackUserInputText(app, question)] : []),
+    ].join("\n\n"),
+  );
 }
 
 /**

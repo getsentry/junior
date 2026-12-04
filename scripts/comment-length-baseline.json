@@ -964,7 +964,6 @@
     "packages/junior/src/chat/slack/conversation-context.ts": 2,
     "packages/junior/src/chat/slack/errors.ts": 3,
     "packages/junior/src/chat/slack/footer.ts": 1,
-    "packages/junior/src/chat/slack/inbox-item-card.ts": 1,
     "packages/junior/src/chat/slack/message/attachments.ts": 1,
     "packages/junior/src/chat/slack/mrkdwn.ts": 4,
     "packages/junior/src/chat/slack/oauth-authorization-message.ts": 1,

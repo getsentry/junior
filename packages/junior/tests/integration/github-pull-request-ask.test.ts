@@ -1,19 +1,15 @@
 import { migrateGitHubPlugin } from "../fixtures/github-objects";
 import type { AppContext } from "@/app/context";
-import { createHmac, generateKeyPairSync } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { readActorIdentity } from "@/chat/plugins/viewer";
 import {
   juniorConversations,
   juniorDestinations,
@@ -25,7 +21,6 @@ import {
 import type { InboxItemPayload } from "@/api/schema";
 import {
   prepareSlackParentConversation,
-  slackDestination,
   slackSpawnInput,
   slackParentConversationId,
 } from "../fixtures/child-agents";
@@ -35,9 +30,19 @@ import {
 } from "../fixtures/object-cards";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { blocksOf } from "../fixtures/slack/inbox-item-cards";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
-import { BOT, PULL_ID, pullRequest } from "../fixtures/github-pull-request";
+import {
+  API,
+  BOT,
+  openPullRequest,
+  PULL_ID,
+  PULL_URL,
+  pullRequest,
+  sendPullRequestWebhook,
+  useGitHubAppEnv,
+} from "../fixtures/github-pull-request";
 import { patchConfig } from "../fixtures/config";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
 import { createTestApp } from "../fixtures/test-app";
@@ -45,8 +50,6 @@ import { createTestApp } from "../fixtures/test-app";
 /** The database of the test's app. */
 const appDb = (app: AppContext) => app.sql.db();
 
-const API = "https://api.github.com/repos/getsentry/junior/pulls/1592";
-const PULL_URL = "https://github.com/getsentry/junior/pull/1592";
 const person = slackSpawnInput.actor;
 
 /** The pull request as a `PullRequestCards` query reads it. */
@@ -78,33 +81,8 @@ function cardNode(fields: Record<string, unknown>) {
 const DASHBOARD = { baseURL: "https://junior.example.com" };
 let app: Awaited<ReturnType<typeof createApp>>["app"];
 let appContext: AppContext;
-
-/** Send a signed GitHub webhook through the app route. */
-async function sendGitHubWebhook(
-  event: string,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  const body = JSON.stringify({
-    installation: { id: 456 },
-    repository: { full_name: "getsentry/junior", id: 2001 },
-    sender: { login: BOT },
-    ...payload,
-  });
-  const response = await app.fetch(
-    new Request("https://example.test/api/webhooks/github", {
-      method: "POST",
-      headers: {
-        "x-github-delivery": `delivery-${event}-${Date.now()}`,
-        "x-github-event": event,
-        "x-hub-signature-256": `sha256=${createHmac("sha256", "test-secret")
-          .update(body)
-          .digest("hex")}`,
-      },
-      body,
-    }),
-  );
-  expect(response.status).toBe(202);
-}
+const sendGitHubWebhook = (event: string, payload: Record<string, unknown>) =>
+  sendPullRequestWebhook(app, event, payload);
 
 /** The state of the pull request's ask. */
 async function askStatus(app: AppContext) {
@@ -115,66 +93,8 @@ async function askStatus(app: AppContext) {
   return ask?.status;
 }
 
-/** Open pull request #1592 from the person's Turn, as Junior does. */
-async function openPullRequest(context: AppContext): Promise<string> {
-  const opened: string[] = [];
-  await getPluginTools({
-    app: context,
-    actor: person,
-    conversationId: slackParentConversationId,
-    destination: slackDestination,
-    egress: {
-      fetch: async ({ request }) => {
-        if (request.method === "POST" && request.url.endsWith("/pulls")) {
-          opened.push(((await request.json()) as { body: string }).body);
-        }
-        return Response.json(
-          { html_url: PULL_URL, number: 1592 },
-          { status: 201 },
-        );
-      },
-    },
-    resolveActorIdentity: async () => await readActorIdentity(context, person),
-    source: { kind: "parent_message" },
-    turnTools: turnBehavior({
-      kind: "task",
-      hasParent: true,
-      personInput: false,
-    }).tools,
-    workspace: {} as never,
-  })["github_createPullRequest"]!.execute!(
-    {
-      base: "main",
-      body: "Fix the check.",
-      head: "fix/check",
-      repo: "getsentry/junior",
-      title: "fix: Check",
-    },
-    { toolCallId: "create-pull-request" },
-  );
-  return opened[0]!;
-}
-
 describe("the ask of a Junior pull request", () => {
-  beforeEach(async () => {
-    vi.stubEnv("GITHUB_APP_ID", "123");
-    vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
-    vi.stubEnv(
-      "GITHUB_APP_PRIVATE_KEY",
-      generateKeyPairSync("rsa", { modulusLength: 2048 })
-        .privateKey.export({ type: "pkcs8", format: "pem" })
-        .toString(),
-    );
-    vi.stubEnv(
-      "GITHUB_APP_BOT_EMAIL",
-      "264270552+sentry-junior[bot]@users.noreply.github.com",
-    );
-    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-  });
-
-  afterEach(async () => {
-    vi.unstubAllEnvs();
-  });
+  useGitHubAppEnv();
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {
     ({ app, context: appContext } = await createTestApp({
@@ -445,13 +365,17 @@ describe("the ask of a Junior pull request", () => {
       await sendReview("approved", "pat");
 
       // The item stores no link, and its Slack card title still links to
-      // the pull request, from the code change records.
+      // the pull request, from the code change records. The ask says the
+      // rest, so the card's text is that one line.
+      const card = [
+        ...slackApiOutbox.calls("chat.postMessage"),
+        ...slackApiOutbox.calls("chat.update"),
+      ].at(-1);
       expect(
-        JSON.stringify([
-          ...slackApiOutbox.calls("chat.postMessage"),
-          ...slackApiOutbox.calls("chat.update"),
-        ]),
-      ).toContain(`](${PULL_URL})**`);
+        blocksOf(card).find((block) => block.type === "markdown")?.text,
+      ).toBe(
+        `**[Ready to merge · getsentry/junior#1592 fix: Check](${PULL_URL})**`,
+      );
       // The subject names one item, so the merge ask is the same item.
       expect(
         await appDb(configured)
@@ -560,204 +484,6 @@ describe("the ask of a Junior pull request", () => {
       expect(JSON.stringify(again.items[0])).not.toContain('"approved"');
       expect(again.items[0]!.subject).not.toHaveProperty("dismissNote");
       expect(cardReads).toBe(1);
-    } finally {
-      await fixture.close();
-    }
-  });
-  it("removes the person who dismisses from the requested reviewers, and a GitHub refusal keeps them", async () => {
-    ({ app, context: appContext } = await createTestApp({
-      plugins: defineJuniorPlugins([githubPlugin()]),
-    }));
-    await seedLinkedPerson(appContext, {
-      email: "pat@example.com",
-      linked: { handle: "pat", provider: "github", subjectId: "2002" },
-      slackUserId: person.userId,
-    });
-    const { fixture } = await prepareSlackParentConversation(appContext);
-    // Pat requested the review from the Conversation.
-    const [pat] = await appDb(appContext)
-      .select({ id: juniorIdentities.id })
-      .from(juniorIdentities)
-      .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(appContext.sql, {
-      actorIdentityId: pat!.id,
-      atMs: Date.now(),
-      conversationId: slackParentConversationId,
-    });
-    const configured = patchConfig(appContext, { dashboard: DASHBOARD });
-    try {
-      await migrateGitHubPlugin(fixture.sql);
-      const github = {
-        approved: false,
-        gone: false,
-        refuse: true,
-        reviewers: ["pat"],
-      };
-      const removed: unknown[] = [];
-      mswServer.use(
-        http.get(API, () =>
-          github.gone
-            ? HttpResponse.json({ message: "Not Found" }, { status: 404 })
-            : HttpResponse.json({
-                auto_merge: null,
-                draft: false,
-                head: { sha: "head-1" },
-                html_url: PULL_URL,
-                mergeable_state: "clean",
-                merged: false,
-                requested_reviewers: github.reviewers.map((login) => ({
-                  login,
-                })),
-                state: "open",
-                title: "fix: Check",
-                user: { id: 264270552 },
-              }),
-        ),
-        http.delete(`${API}/requested_reviewers`, async ({ request }) => {
-          if (github.refuse) {
-            return HttpResponse.json(
-              { message: "Resource not accessible by integration" },
-              { status: 403 },
-            );
-          }
-          removed.push(await request.json());
-          github.reviewers = [];
-          return HttpResponse.json({ requested_reviewers: [] });
-        }),
-        http.get(`${API}/commits`, () => HttpResponse.json([])),
-        http.get(
-          "https://api.github.com/repos/getsentry/junior/collaborators/pat/permission",
-          () => HttpResponse.json({ permission: "write" }),
-        ),
-        http.post("https://api.github.com/graphql", () =>
-          HttpResponse.json({
-            data: {
-              repository: {
-                defaultBranchRef: { name: "main" },
-                pullRequest: {
-                  autoMergeRequest: null,
-                  baseRef: null,
-                  baseRefName: "main",
-                  commits: { nodes: [] },
-                  headRefOid: "head-1",
-                  isDraft: false,
-                  isInMergeQueue: false,
-                  queueRemovalOrForcePush: { nodes: [] },
-                  mergeStateStatus: "CLEAN",
-                  reviewRequests: {
-                    nodes: github.reviewers.map((login) => ({
-                      requestedReviewer: { __typename: "User", login },
-                    })),
-                  },
-                  reviews: {
-                    // Sam approves after Pat dismissed the review ask.
-                    nodes: github.approved
-                      ? [
-                          {
-                            author: { __typename: "User", login: "sam" },
-                            commit: { oid: "head-1" },
-                            state: "APPROVED",
-                            submittedAt: "2026-07-02T12:00:00Z",
-                          },
-                        ]
-                      : [],
-                    pageInfo: { hasPreviousPage: false, startCursor: null },
-                  },
-                  state: "OPEN",
-                  timelineItems: { nodes: [] },
-                  updatedAt: "2026-07-02T12:00:00Z",
-                  title: "fix: Check",
-                  url: PULL_URL,
-                },
-              },
-            },
-          }),
-        ),
-      );
-
-      const body = await openPullRequest(configured);
-      await sendGitHubWebhook("pull_request", {
-        action: "opened",
-        pull_request: pullRequest(body, false, "2026-07-01T12:00:00.000Z"),
-      });
-      await sendGitHubWebhook("pull_request", {
-        action: "review_requested",
-        pull_request: pullRequest(body, false, "2026-07-01T12:01:00.000Z"),
-        requested_reviewer: { login: "pat" },
-      });
-      const [review] = await appDb(configured)
-        .select({ id: juniorInboxItems.id })
-        .from(juniorInboxItems)
-        .where(eq(juniorInboxItems.subjectId, PULL_ID));
-
-      const viewer = await signedInViewer(configured, "pat@example.com");
-      const api = new Hono<JuniorApiEnv>();
-      api.use("*", async (context, next) => {
-        context.set("viewer", viewer);
-        await next();
-      });
-      api.route("/", createJuniorApi({ app: configured }));
-      const dismiss = async () =>
-        await api.request(
-          `http://localhost/api/inbox-items/${review!.id}/actions`,
-          {
-            body: JSON.stringify({ action: "dismiss" }),
-            headers: { "content-type": "application/json" },
-            method: "POST",
-          },
-        );
-      const status = async () =>
-        (
-          await appDb(configured)
-            .select({ status: juniorInboxItems.status })
-            .from(juniorInboxItems)
-            .where(eq(juniorInboxItems.id, review!.id))
-        )[0]?.status;
-
-      // GitHub refuses, so the dismiss fails and the item stays open.
-      expect((await dismiss()).status).toBe(409);
-      expect(await status()).toBe("open");
-
-      github.refuse = false;
-      expect((await dismiss()).status).toBe(200);
-      expect(removed).toEqual([{ reviewers: ["pat"] }]);
-      // Pat was the only person on it, so the item closes.
-      expect(await status()).toBe("dismissed");
-
-      // Pat dismissed only the review that GitHub asked of them. They still
-      // own the pull request, so the merge ask comes to them once it is
-      // approved, on a new item.
-      github.approved = true;
-      await sendGitHubWebhook("pull_request_review", {
-        action: "submitted",
-        pull_request: { number: 1592, user: { login: BOT } },
-        review: { state: "approved", user: { login: "sam" } },
-      });
-      const inbox = await api.request(
-        "http://localhost/api/inbox-items?for=viewer",
-      );
-      const { items } = (await inbox.json()) as {
-        items: Array<{ id: string; subject: { id: string } }>;
-      };
-      expect(items).toEqual([
-        expect.objectContaining({
-          subject: expect.objectContaining({ id: PULL_ID }),
-        }),
-      ]);
-      expect(items[0]!.id).not.toBe(review!.id);
-
-      // Once the pull request is gone from GitHub, nobody is left to
-      // remove, so a dismiss still takes Pat off the item.
-      github.gone = true;
-      const dismissGone = await api.request(
-        `http://localhost/api/inbox-items/${items[0]!.id}/actions`,
-        {
-          body: JSON.stringify({ action: "dismiss" }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        },
-      );
-      expect(dismissGone.status).toBe(200);
     } finally {
       await fixture.close();
     }
