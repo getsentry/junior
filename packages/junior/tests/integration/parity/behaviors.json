@@ -17294,7 +17294,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:thread-stop-ends-sign-in-wait"],
-    "note": "[agent-teams:thread-stop-ends-sign-in-wait] Sign-in waits are main-worker state (inferred)."
+    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts (also under tools-guardian:mcp-auth-stop-ignores-late-authorization) checks on both engines that a stop ends a Turn that waits for an MCP sign-in, so the later sign-in runs nothing. The case where a worker already resumed the Turn before the stop has no parity case."
   },
   {
     "id": "turn-lifecycle:stop-holds-automated-input",

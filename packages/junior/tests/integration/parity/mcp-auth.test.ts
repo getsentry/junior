@@ -322,33 +322,35 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
-    it("saves a sign-in that comes after a stop, and runs nothing", async () => {
-      const { fixture, links } = await budgetFixture(engine);
-      fixture.model.reply(searchBudget, searchBudget, DONE);
-      await fixture.mention({ text: ASK, ts: THREAD_TS });
-      await fixture.drain();
-      await fixture.stopButton({
-        eventTs: "1712345.000150",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
+    describe("turn-lifecycle:stop-ends-sign-in-wait", () => {
+      it("saves a sign-in that comes after a stop, and runs nothing", async () => {
+        const { fixture, links } = await budgetFixture(engine);
+        fixture.model.reply(searchBudget, searchBudget, DONE);
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.stopButton({
+          eventTs: "1712345.000150",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
 
-      const approval = await fetch(links()[0]!, { redirect: "manual" });
-      const page = await fixture.request(approval.headers.get("location")!);
-      await fixture.drain();
+        const approval = await fetch(links()[0]!, { redirect: "manual" });
+        const page = await fixture.request(approval.headers.get("location")!);
+        await fixture.drain();
 
-      expect(await page.text()).toContain("no longer waits");
-      expect(fixture.model.agentPrompts()).toHaveLength(1);
-      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
-      // The next request uses the saved grant, with no new link.
-      await fixture.mention({
-        text: "And the Q4 budget?",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
+        expect(await page.text()).toContain("no longer waits");
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+        expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+        // The next request uses the saved grant, with no new link.
+        await fixture.mention({
+          text: "And the Q4 budget?",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        expect(links()).toHaveLength(1);
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
       });
-      await fixture.drain();
-      expect(links()).toHaveLength(1);
-      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
 

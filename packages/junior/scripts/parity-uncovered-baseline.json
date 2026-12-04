@@ -275,7 +275,6 @@
   "turn-lifecycle:steer-queued",
   "turn-lifecycle:steering-not-replayed",
   "turn-lifecycle:stop-cutoff-drops-earlier-person-input",
-  "turn-lifecycle:stop-ends-sign-in-wait",
   "turn-lifecycle:stop-holds-automated-input",
   "turn-lifecycle:stop-is-run-scoped",
   "turn-lifecycle:stop-paused-turn",
