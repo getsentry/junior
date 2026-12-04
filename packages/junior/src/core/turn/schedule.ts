@@ -333,7 +333,11 @@ export async function endFailedTurn(
      * the context-limit `TurnFailedError`. Saved entries are not added again.
      */
     prompt: PromptMessage[];
-    /** The results of a tool batch that failed the Turn. */
+    /**
+     * The results of a tool batch that failed the Turn. `prompt` is the
+     * step's unsaved input and `messages` its tool results, so they never
+     * hold the same entry.
+     */
     messages: ToolResultMessage[];
   },
 ): Promise<boolean> {

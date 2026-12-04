@@ -1,5 +1,114 @@
 # Changelog
 
+## 0.330.0
+
+Users can manage active conversations more easily, while grouped inputs, faster updates, and narrower inbox queries make daily work more responsive.
+
+### New Features ✨
+
+- (dashboard) Unpin from the pin of an In flight row by @MathurAditya724 with @sentry-junior in [#5191](https://github.com/getsentry/junior/pull/5191)
+
+### Bug Fixes 🐛
+
+- (core) Run an input as its own Turn when a Turn waits before its request by @thomasjiangcy with @sentry-junior in [#5174](https://github.com/getsentry/junior/pull/5174)
+- (github) Drop attribution and mention rules from the GitHub skills by @dcramer with @sentry-junior in [#5180](https://github.com/getsentry/junior/pull/5180)
+- (identities) Skip the User upsert when it changes nothing by @sentry-junior in [#5186](https://github.com/getsentry/junior/pull/5186)
+
+### Internal Changes 🔧
+
+- (inbox) Read each item's head from its own row by @BYK with @sentry-junior in [#5187](https://github.com/getsentry/junior/pull/5187)
+
+## 0.329.0
+
+Users get more dependable collaboration and automation, while broader tests clarify behavior and preserve compatibility across core workflows.
+
+### New Features ✨
+
+Core improves Slack conversation handling, spend visibility, collaborative drawing, authorization pauses, and safer tool-action evaluation.
+
+#### Core
+
+- Decide Slack thread messages with no mention after the ack by @thomasjiangcy with @sentry-junior in [#5156](https://github.com/getsentry/junior/pull/5156)
+- Wait before the model request for a restored MCP provider's sign-in by @thomasjiangcy with @sentry-junior in [#5119](https://github.com/getsentry/junior/pull/5119)
+- Show reportProgress status on core Turns by @sentry-junior in [#5132](https://github.com/getsentry/junior/pull/5132)
+- End a wake's steps at the host's time limit by @thomasjiangcy with @sentry-junior in [#5106](https://github.com/getsentry/junior/pull/5106)
+
+#### Other
+
+- (dashboard) Break out overhead spend by Automations, Events, and other by @BYK with @sentry-junior in [#5175](https://github.com/getsentry/junior/pull/5175)
+- (excalidraw) Add Excalidraw+ MCP plugin package by @dcramer with @sentry-junior in [#5144](https://github.com/getsentry/junior/pull/5144)
+- (guardian) Align the agent Guardian with Claude Code auto mode by @dcramer with @sentry-junior in [#5040](https://github.com/getsentry/junior/pull/5040)
+
+### Bug Fixes 🐛
+
+Core preserves conversation context, scopes privacy, recovers retries, and reduces stale states across Slack, mobile, automation, and evaluation.
+
+#### Core
+
+- Keep a web message's API id in the transcript, and mark web replies' Source by @sentry-junior in [#5173](https://github.com/getsentry/junior/pull/5173)
+- Give a child agent no Slack facts in its runtime context, as main does by @sentry-junior in [#5166](https://github.com/getsentry/junior/pull/5166)
+- Tell a child's parent when its worker died on every try, in main's words by @sentry-junior in [#5164](https://github.com/getsentry/junior/pull/5164)
+- Keep a preempted result when a call's review cannot run by @thomasjiangcy with @sentry-junior in [#5135](https://github.com/getsentry/junior/pull/5135)
+- Answer an explicit default-repo request with no Turn by @thomasjiangcy with @sentry-junior in [#5133](https://github.com/getsentry/junior/pull/5133)
+- Count the automated-Turn limit in the commit that ends the Turn by @thomasjiangcy with @sentry-junior in [#5134](https://github.com/getsentry/junior/pull/5134)
+- Deliver a child's cards with the parent reply its result starts by @sentry-junior in [#5158](https://github.com/getsentry/junior/pull/5158)
+- Record a tool call's start on core Turns by @sentry-junior in [#5154](https://github.com/getsentry/junior/pull/5154)
+- Remove the processing reaction while a core Turn waits for a sign-in by @thomasjiangcy with @sentry-junior in [#5160](https://github.com/getsentry/junior/pull/5160)
+- Match main's thread context cursor and reply thinking level by @sentry-junior in [#5153](https://github.com/getsentry/junior/pull/5153)
+- Show the configuration in a core Turn's context by @sentry-junior in [#5125](https://github.com/getsentry/junior/pull/5125)
+- Post main's content-policy note for a refused model request by @thomasjiangcy with @sentry-junior in [#5131](https://github.com/getsentry/junior/pull/5131)
+- Save main's meta on a person's visible message by @thomasjiangcy with @sentry-junior in [#5126](https://github.com/getsentry/junior/pull/5126)
+- Fork a Conversation at a core Turn's reply by @sentry-junior in [#5122](https://github.com/getsentry/junior/pull/5122)
+- Load the skill that a skill-mode Automation names by @sentry-junior in [#5121](https://github.com/getsentry/junior/pull/5121)
+- Report and apply a child agent's stop on core by @thomasjiangcy with @sentry-junior in [#5120](https://github.com/getsentry/junior/pull/5120)
+- Give the MCP sign-in wait only to the call that needs it by @sentry-junior in [#5107](https://github.com/getsentry/junior/pull/5107)
+
+#### Telemetry
+
+- Record decision content on gen_ai.decide spans by @vgrozdanic and @dcramer with @sentry-junior in [#4482](https://github.com/getsentry/junior/pull/4482)
+- Derive model call privacy from the named Conversation by @dcramer and @jamieQ with @sentry-junior in [#5155](https://github.com/getsentry/junior/pull/5155)
+
+#### Other
+
+- (dashboard) Center the new conversation composer on phones by @MathurAditya724 with @sentry-junior in [#5138](https://github.com/getsentry/junior/pull/5138)
+- (dispatch) Start a dispatch Turn again when its worker died before the first checkpoint by @thomasjiangcy with @sentry-junior in [#5117](https://github.com/getsentry/junior/pull/5117)
+- (evals) Report model usage from spans and count wrong results as failures by @dcramer with @sentry-junior in [#5161](https://github.com/getsentry/junior/pull/5161)
+- (github) Allow before → after timings in pull request descriptions by @joshuarli with @sentry-junior in [#5152](https://github.com/getsentry/junior/pull/5152)
+- (inbox) Skip the closed note on a click on a closed Slack card by @dcramer with @sentry-junior in [#5136](https://github.com/getsentry/junior/pull/5136)
+- (ios) Hide the navigation bar outside the Conversation inspector by @armcknight with @sentry-junior and @claude in [#4805](https://github.com/getsentry/junior/pull/4805)
+- (oauth) Expire the web sign-in prompt with its link by @szokeasaurusrex with @sentry-junior in [#4915](https://github.com/getsentry/junior/pull/4915)
+- (slack) Complete the processing reaction when a core Turn waits before its request by @sentry-junior in [#5172](https://github.com/getsentry/junior/pull/5172)
+
+### Internal Changes 🔧
+
+Testing now covers more engine behavior, skill workflows, time advancement, and documented parity differences.
+
+#### Evals
+
+- Lease fixed Cloudflare Tunnel slots for eval jobs by @thomasjiangcy with @sentry-junior in [#5167](https://github.com/getsentry/junior/pull/5167)
+- Run the agent evals on the core Turn engine next to main by @thomasjiangcy with @sentry-junior in [#5090](https://github.com/getsentry/junior/pull/5090)
+- Send the later stop-case mention 1 ms after the stop by @thomasjiangcy with @sentry-junior in [#5128](https://github.com/getsentry/junior/pull/5128)
+
+#### Fixtures
+
+- Install skills and run skill-mode Automations in the engine fixture by @thomasjiangcy with @sentry-junior in [#5123](https://github.com/getsentry/junior/pull/5123)
+- Move core's Turn times with advanceTime in the engine fixture by @thomasjiangcy with @sentry-junior in [#5129](https://github.com/getsentry/junior/pull/5129)
+
+#### Parity
+
+- Prove the web message id in the transcript on core by @sentry-junior in [#5183](https://github.com/getsentry/junior/pull/5183)
+- Prove the Slack steering override and defer delivery rows by @sentry-junior in [#5169](https://github.com/getsentry/junior/pull/5169)
+- Prove dashboard intake rows on both engines by @sentry-junior in [#5171](https://github.com/getsentry/junior/pull/5171)
+- Prove Slack intake and delivery failure rows on both engines by @thomasjiangcy with @sentry-junior in [#5170](https://github.com/getsentry/junior/pull/5170)
+- Prove child agent stop and Thread rows on both engines by @sentry-junior in [#5165](https://github.com/getsentry/junior/pull/5165)
+- Prove child agent spawn rows on both engines by @sentry-junior in [#5162](https://github.com/getsentry/junior/pull/5162)
+- Cover the Slack thread context of a Turn on both engines by @sentry-junior in [#5159](https://github.com/getsentry/junior/pull/5159)
+- Record join-and-wake for a new message during a sign-in wait by @thomasjiangcy with @sentry-junior in [#5151](https://github.com/getsentry/junior/pull/5151)
+- Stop the child after its parent's To-do exists by @sentry-junior in [#5150](https://github.com/getsentry/junior/pull/5150)
+- Skip main's run of the helper-ends-first race by @thomasjiangcy with @sentry-junior in [#5130](https://github.com/getsentry/junior/pull/5130)
+- Prove a Slack stop's cutoff in the same millisecond by @thomasjiangcy with @sentry-junior in [#5127](https://github.com/getsentry/junior/pull/5127)
+- Prove Watch Event intake and the Slack 503 retry on both engines by @sentry-junior in [#5089](https://github.com/getsentry/junior/pull/5089)
+
 ## 0.328.0
 
 Apps gain explicit multi-context operation, richer workflows, clearer automation, stronger execution boundaries, broader controls, and documentation, while upgrades require API and host setup changes.

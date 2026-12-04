@@ -39,7 +39,13 @@ function placeAll(
 }
 
 function turn(turnId: string, groupKey: string, started: boolean): OpenTurn {
-  return { turnId, state: started ? "running" : "queued", groupKey, started };
+  return {
+    turnId,
+    state: started ? "running" : "queued",
+    groupKey,
+    started,
+    waitKind: null,
+  };
 }
 
 describe("planPlacement", () => {

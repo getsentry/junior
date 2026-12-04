@@ -22,13 +22,17 @@ test.describe("new UI", () => {
   /** Grow active people while each day's spend stays the same. */
   function personSpendDay(index: number) {
     const people = 3 + Math.floor(index / 6);
-    const unattributedCostUsd = 0.3 + (index % 3) * 0.1;
-    const personCostUsd = 1.5 - unattributedCostUsd;
+    const automationCostUsd = 0.2 + (index % 3) * 0.05;
+    const eventCostUsd = 0.1 + (index % 4) * 0.03;
+    const otherCostUsd = 0.05;
+    const personCostUsd = 1.5 - automationCostUsd - eventCostUsd - otherCostUsd;
     return {
+      automationCostUsd,
+      eventCostUsd,
       medianPersonCostUsd: (personCostUsd / people) * 0.8,
+      otherCostUsd,
       people,
       personCostUsd,
-      unattributedCostUsd,
     };
   }
 

@@ -52,7 +52,7 @@ import {
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
-import { findOpenTurn } from "@/core/turn/state";
+import { findOpenTurn, findOpenTurns } from "@/core/turn/state";
 import {
   assertRepliesSettled,
   retryWhileRepliesPending,
@@ -114,6 +114,23 @@ const passiveRouteTopic = signedTopic<PassiveRouteMessage>({
 
 function heldKey(conversationId: string): string {
   return `slack:passive-held:${conversationId}`;
+}
+
+/**
+ * True when a subscribed-thread message is a `!!` interrupt and a Turn runs,
+ * so it skips the decision and placement steers it, as main's steering
+ * drain takes it. Main decides a `!!` reply with no running Turn.
+ */
+export async function interruptsRunningTurn(
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  inbound: InboundMessage,
+): Promise<boolean> {
+  if (inbound.delivery !== "interrupt") return false;
+  const turns = await findOpenTurns(
+    createEngineContext(app),
+    inbound.conversationId,
+  );
+  return turns.some((turn) => turn.started && turn.state !== "waiting");
 }
 
 /**

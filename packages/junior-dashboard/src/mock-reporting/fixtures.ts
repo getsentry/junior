@@ -2886,31 +2886,43 @@ function mockPersonSpendDays(
   nowMs: number,
   summaries: ConversationSummaryReport[],
 ): ConversationStatsReport["personSpendDays"] {
+  type Overhead = "automationCostUsd" | "eventCostUsd" | "otherCostUsd";
   const byDate = new Map<
     string,
-    { people: Map<string, number>; unattributedCostUsd: number }
+    { people: Map<string, number> } & Record<Overhead, number>
   >();
   for (const summary of summaries) {
     const date = summary.lastSeenAt.slice(0, 10);
     const day = byDate.get(date) ?? {
+      automationCostUsd: 0,
+      eventCostUsd: 0,
+      otherCostUsd: 0,
       people: new Map<string, number>(),
-      unattributedCostUsd: 0,
     };
     byDate.set(date, day);
     const costUsd = summary.cumulativeUsage?.cost?.total ?? 0;
     const email = summary.actorIdentity?.email?.toLowerCase();
+    // Mock summaries keep no root Actor, so a child stands in for an Event.
+    const overhead: Overhead =
+      summary.kind === "automation"
+        ? "automationCostUsd"
+        : summary.parentConversationId
+          ? "eventCostUsd"
+          : "otherCostUsd";
     if (email) day.people.set(email, (day.people.get(email) ?? 0) + costUsd);
-    else day.unattributedCostUsd += costUsd;
+    else day[overhead] += costUsd;
   }
   return activityDates(nowMs, 90).map((date) => {
     const day = byDate.get(date);
     const costs = [...(day?.people.values() ?? [])].sort((a, b) => a - b);
     const middle = Math.floor(costs.length / 2);
     return {
+      automationCostUsd: day?.automationCostUsd ?? 0,
       date,
+      eventCostUsd: day?.eventCostUsd ?? 0,
+      otherCostUsd: day?.otherCostUsd ?? 0,
       people: costs.length,
       personCostUsd: costs.reduce((sum, cost) => sum + cost, 0),
-      unattributedCostUsd: day?.unattributedCostUsd ?? 0,
       ...(costs.length
         ? {
             medianPersonCostUsd:

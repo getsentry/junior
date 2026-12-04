@@ -140,12 +140,12 @@ describe("decidePlacement", () => {
     }
   });
 
-  it("drops a person's input sent by the stop, and keeps Events as notes while stopped", () => {
+  it("drops a person's input or parent message sent by the stop, and keeps Events as notes while stopped", () => {
     const decided = decidePlacement({
       inputs: [
         input("before", PERSON, T0),
+        input("parent", PARENT, T0),
         input("event", EVENT, T0 + 2),
-        input("parent", PARENT, T0 + 3),
       ],
       storedParent: PARENT_ID,
       stoppedAtMs: T0 + 1,
@@ -155,21 +155,23 @@ describe("decidePlacement", () => {
     expect(decided).toEqual({
       decisions: new Map([
         ["before", { kind: "drop" }],
+        ["parent", { kind: "drop" }],
         ["event", { kind: "drop" }],
-        ["parent", { kind: "place", rank: 1 }],
       ]),
       kept: { inputIds: ["event"], reason: "stop" },
     });
   });
 
-  it("ends the stop for a person's input sent after it, and keeps the Events that wait with it as notes", () => {
+  it("ends the stop for a person's input or parent message sent after it, and keeps the Events that wait with it as notes", () => {
     const decided = decidePlacement({
       inputs: [
         input("before", PERSON, T0),
         input("event", EVENT, T0 + 2),
         input("after", PERSON, T0 + 3),
+        input("parent", PARENT, T0 + 4),
         input("latest", PERSON, T0 + 4),
       ],
+      storedParent: PARENT_ID,
       stoppedAtMs: T0 + 1,
       nowMs: T0 + 5,
     });
@@ -179,6 +181,7 @@ describe("decidePlacement", () => {
         ["before", { kind: "drop" }],
         ["event", { kind: "drop" }],
         ["after", { kind: "place", rank: 0 }],
+        ["parent", { kind: "place", rank: 1 }],
         ["latest", { kind: "place", rank: 0 }],
       ]),
       kept: { inputIds: ["event"], reason: "stop" },
