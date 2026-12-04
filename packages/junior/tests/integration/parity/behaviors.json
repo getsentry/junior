@@ -10339,7 +10339,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "The parity tests in tests/integration/parity/inbox-asks.test.ts check on both engines that the agent closes an item with its reason and closed_by agent, that a repeat of that close changes nothing, and that an agent close after a person's close reports already_closed and keeps the person's close. The message to other linked Conversations has no parity case."
   },
   {
     "id": "product-features:inbox-answer-reaches-model-as-question-answer",
@@ -10933,7 +10933,7 @@
     "entryPoints": ["searchInboxItems tool"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Only the MCP/API search has tests (api/mcp/tools/search-inbox-items.test.ts, not a Turn). Prove with a Turn that searches, then updates by the found id."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that searchInboxItems in a later Turn returns the open item of the thread with the id that updateInboxItem then closes."
   },
   {
     "id": "product-features:inbox-slack-card-per-linked-thread",
@@ -11099,7 +11099,7 @@
         "line": 52,
         "name": "inbox item reply classifier cases (52-123)",
         "path": "engine-neutral",
-        "note": "Calls the classifier harness, no Turn."
+        "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a typed mention in the item's Slack thread that the decision model matches closes the item as 'Replied in thread' by that person. An acknowledgement, a reply from someone not allowed, a failed decision and a dashboard reply have no parity case."
       },
       {
         "kind": "eval",
@@ -11142,7 +11142,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a later Turn closes the open item by the id it found, and adds no item. A later Automation run that is shown its earlier runs' questions has no parity case."
   },
   {
     "id": "product-features:memory-auto-recall",

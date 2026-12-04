@@ -1,11 +1,12 @@
 // An askUserQuestion in a Slack thread, on both Turn engines: the Inbox item
-// and Slack card that it adds, and the card click that answers it and
-// continues the work.
+// and Slack card that it adds, the card click that answers it and continues
+// the work, and a later Turn that finds the item and closes it.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { messageTexts, type AgentStep } from "../../fixtures/ai-gateway";
-import { toolResults } from "../../fixtures/agent-teams";
+import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -40,8 +41,9 @@ const NO_REPLY: AgentStep = {
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 // The person asks in a new thread, and the Turn asks its question and ends.
-async function asked(fixture: Fixture) {
-  fixture.model.reply(ASK, NO_REPLY, "Shipping.");
+// `next` answers the thread's next Turn.
+async function asked(fixture: Fixture, ...next: Array<AgentStep | string>) {
+  fixture.model.reply(ASK, NO_REPLY, ...(next.length ? next : ["Shipping."]));
   await fixture.mention({ text: "Can we ship?", ts: "root" });
   await fixture.drain();
   const conversationId = fixture.conversationId("root");
@@ -161,6 +163,127 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
           expect(fixture.slackPosts("root")).toEqual([
             "Inbox item: Ship it?",
             "Shipping.",
+          ]);
+        });
+      });
+    });
+  });
+
+  describe("product-features:inbox-typed-reply-answers-question", () => {
+    it("closes the item that a typed reply in its thread answers", async () => {
+      const fixture = await createEngineFixture({ engine });
+      let itemId = "";
+      const { conversationId, items } = await asked(
+        fixture,
+        {
+          text: "",
+          toolCalls: [
+            executeTool("updateInboxItem", () => ({
+              id: itemId,
+              status: "done",
+              reason: "Shipped.",
+            })),
+          ],
+        },
+        "Shipping.",
+      );
+      itemId = items[0]!.id;
+
+      fixture.model.decide({ item_0: "answers" });
+      await fixture.mention({
+        text: "Ship it.",
+        ts: "typed",
+        threadTs: "root",
+      });
+      await fixture.drain();
+
+      const [item] = await testApp()
+        .sql.db()
+        .select()
+        .from(juniorInboxItems)
+        .where(eq(juniorInboxItems.ownerId, conversationId));
+      expect(item).toMatchObject({
+        status: "done",
+        closeReason: "Replied in thread",
+        closedByUserId: expect.any(String),
+      });
+      // The agent's later close keeps the person's close on record.
+      expect(
+        JSON.parse(String(toolResults(fixture.model.agentPrompts()[3])[0])),
+      ).toMatchObject({
+        already_closed: true,
+        item: { close_reason: "Replied in thread" },
+      });
+      expect(fixture.slackPosts("root")).toEqual([
+        "Inbox item: Ship it?",
+        "Shipping.",
+      ]);
+    });
+  });
+
+  describe("product-features:inbox-search-tool", () => {
+    describe("product-features:inbox-update-by-id", () => {
+      describe("product-features:inbox-agent-close-with-reason", () => {
+        it("finds the open item and closes it once with a reason", async () => {
+          const fixture = await createEngineFixture({ engine });
+          // The id in a searchInboxItems result; the item closed before
+          // for a repeat close.
+          const foundId = (prompt: Parameters<typeof toolResults>[0]) =>
+            z
+              .object({ items: z.array(z.object({ id: z.string() })) })
+              .safeParse(JSON.parse(String(toolResults(prompt)[0]))).data
+              ?.items[0]?.id;
+          const close = executeTool("updateInboxItem", (prompt) => ({
+            id: foundId(prompt) ?? closedId,
+            status: "done",
+            reason: "The pull request merged.",
+          }));
+          let closedId = "";
+          const { conversationId, items } = await asked(
+            fixture,
+            {
+              text: "",
+              toolCalls: [executeTool("searchInboxItems", () => ({}))],
+            },
+            { text: "", toolCalls: [close] },
+            { text: "", toolCalls: [close] },
+            "Closed it.",
+          );
+          closedId = items[0]!.id;
+
+          // The reply does not answer the question, so the item stays open.
+          fixture.model.decide({ item_0: "unrelated" });
+          await fixture.mention({
+            text: "It merged, close the question.",
+            ts: "merged",
+            threadTs: "root",
+          });
+          await fixture.drain();
+
+          const prompts = fixture.model.agentPrompts();
+          expect(foundId(prompts[3])).toBe(closedId);
+          const [item] = await testApp()
+            .sql.db()
+            .select()
+            .from(juniorInboxItems)
+            .where(eq(juniorInboxItems.ownerId, conversationId));
+          expect(item).toMatchObject({
+            status: "done",
+            closeReason: "The pull request merged.",
+            closedByUserId: null,
+          });
+          const closes = [prompts[4], prompts[5]].map((prompt) =>
+            JSON.parse(String(toolResults(prompt)[0])),
+          );
+          // A repeat of the agent's close changes nothing.
+          expect(closes).toEqual([
+            {
+              item: expect.objectContaining({
+                closed_by: "agent",
+                close_reason: "The pull request merged.",
+              }),
+            },
+            closes[0],
           ]);
         });
       });
