@@ -1,4 +1,5 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { messageTexts } from "../../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
@@ -304,6 +305,48 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("turn-lifecycle:new-input-supersedes-open-turn", () => {
+    // Main's next Turn reads the failed Turn's message from the thread, as
+    // not answered. Core's Turn failed before it saved a model request, so
+    // only the thread's Messages hold the input. Core also shows its stored
+    // failure notice, which main's Slack fallback post does not store.
+    describe("model-prompt:failed-turn-input-kept", () => {
+      it("answers a new message in its own Turn after a run that failed before the model, and shows it the failed message", async () => {
+        const tools = { broken: true };
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [brokenToolsPlugin(tools)],
+        });
+        fixture.model.reply("The deploy finished.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+        tools.broken = false;
+        await fixture.mention({
+          text: "and now?",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(1);
+        expect(
+          messageTexts(prompts[0]!).filter((text) =>
+            text.includes("is the deploy done?"),
+          ),
+        ).toEqual([
+          expect.stringContaining(
+            "is the deploy done? (assistant skipped: reply failed; explicit mention)",
+          ),
+        ]);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          expect.stringMatching(/^I ran into an internal error/),
+          "The deploy finished.",
+        ]);
+      });
+    });
+  });
+
   describe("delivery:failure-read-only-channel-silent", () => {
     it("posts no failure reply when the channel is read-only", async () => {
       const fixture = await createEngineFixture({ engine });
@@ -345,7 +388,7 @@ function lastCallIndex(method: SlackApiMethod): number {
 }
 
 // A plugin whose tools hook throws, so the run fails before the model.
-function brokenToolsPlugin() {
+function brokenToolsPlugin(state = { broken: true }) {
   return defineJuniorPlugin({
     manifest: {
       name: "broken",
@@ -354,7 +397,8 @@ function brokenToolsPlugin() {
     },
     hooks: {
       tools: () => {
-        throw new Error("broken tools hook");
+        if (state.broken) throw new Error("broken tools hook");
+        return {};
       },
     },
   });

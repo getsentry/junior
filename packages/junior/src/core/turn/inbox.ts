@@ -414,6 +414,29 @@ export async function findInputsReadBefore(
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
 }
 
+/**
+ * The inputs of a Conversation's failed Turns that no history event read:
+ * the Turn failed before it saved a model request with them.
+ */
+export async function findFailedUnreadInputs(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<Array<{ inputId: string; payload: unknown }>> {
+  return await executor
+    .db()
+    .select({ inputId: juniorTurnInbox.id, payload: juniorTurnInbox.payload })
+    .from(juniorTurnInbox)
+    .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurns.state, "failed"),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+      ),
+    );
+}
+
 /** The idempotency key of the history event that reads an input. */
 export function inputEventKey(inputId: string): string {
   return `${INPUT_EVENT_KEY_PREFIX}${inputId}`;

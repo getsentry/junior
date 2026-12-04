@@ -16536,7 +16536,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core Turns have no sign-in pause and no open cursor left by a failed run, so this is mostly moot there."
+    "note": "Covered on both engines. Failed run: delivery.test.ts, the next message runs in its own Turn and its thread context shows the failed message. Early (before-request) wait: mcp-auth.test.ts 'answers a Turn that comes while another waits on its restored provider', where on both engines the new input runs as its own Turn (Thomas: 'Separate for early waits', #5174). Stopped run: mcp-auth.test.ts turn-lifecycle:stop-ends-sign-in-wait. Intended difference for a tool-call sign-in wait: main ends the waiting Turn and starts a new one; core joins the input to the waiting Turn and wakes it (Thomas's join-and-wake decision for tool-call waits), pinned per engine in mcp-auth-newer-request.test.ts."
   },
   {
     "id": "turn-lifecycle:one-turn-at-a-time",
