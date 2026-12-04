@@ -4,6 +4,7 @@
 import {
   type AnyColumn,
   type SQL,
+  type SQLWrapper,
   and,
   asc,
   eq,
@@ -18,6 +19,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
+import type { JuniorDatabase } from "@/db/db";
 import type { WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
 import {
@@ -594,26 +596,28 @@ export function payloadWithoutTurnScoped(): SQL<Record<string, unknown>> {
 }
 
 /**
- * Removes the Turn-scoped payload field of the inputs of ended Turns, except
- * the inputs in `handedBack`, which return to wait.
+ * Removes the Turn-scoped payload field of the inputs of the ended Turns that
+ * `endedTurnIds` selects, except the inputs in `handedBack`, which return to
+ * wait. It is a CTE, so the clear runs in the statement that ends the Turns.
  */
-export async function clearTurnScopedPayloads(
-  { executor }: Pick<EngineContext, "executor">,
-  turnIds: readonly string[],
+export function clearTurnScopedPayloads(
+  db: JuniorDatabase,
+  endedTurnIds: SQLWrapper,
   handedBack: readonly string[],
-): Promise<void> {
-  if (turnIds.length === 0) return;
-  await executor
-    .db()
-    .update(juniorTurnInbox)
-    .set({ payload: payloadWithoutTurnScoped() })
-    .where(
-      and(
-        inArray(juniorTurnInbox.turnId, [...turnIds]),
-        notInArray(juniorTurnInbox.id, [...handedBack]),
-        sql`${juniorTurnInbox.payload} ? ${TURN_SCOPED_PAYLOAD_FIELD}::text`,
-      ),
-    );
+) {
+  return db.$with("turn_scoped_payload_clear").as(
+    db
+      .update(juniorTurnInbox)
+      .set({ payload: payloadWithoutTurnScoped() })
+      .where(
+        and(
+          inArray(juniorTurnInbox.turnId, endedTurnIds),
+          notInArray(juniorTurnInbox.id, [...handedBack]),
+          sql`${juniorTurnInbox.payload} ? ${TURN_SCOPED_PAYLOAD_FIELD}::text`,
+        ),
+      )
+      .returning({ id: juniorTurnInbox.id }),
+  );
 }
 
 /**

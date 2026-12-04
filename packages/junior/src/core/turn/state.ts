@@ -96,7 +96,7 @@ type TurnEndColumns = Omit<
  * Ends the Turns that `where` matches as `end`, with the other columns of the
  * same commit, and returns their ids. It is the only writer of `ended_at`.
  * `handedBack` names the inputs that the caller returns to wait, which keep
- * their Turn-scoped payload.
+ * their Turn-scoped payload. One statement ends the Turns and clears the rest.
  */
 export async function endTurns(
   { executor }: Pick<EngineContext, "executor">,
@@ -105,9 +105,9 @@ export async function endTurns(
   set: TurnEndColumns,
   handedBack: readonly string[],
 ): Promise<string[]> {
-  return await executor.transaction(async () => {
-    const rows = await executor
-      .db()
+  const db = executor.db();
+  const ended = db.$with("ended_turns").as(
+    db
       .update(juniorTurns)
       .set({
         ...set,
@@ -119,11 +119,18 @@ export async function endTurns(
         endedAt: sql`now()`,
       })
       .where(where)
-      .returning({ id: juniorTurns.id });
-    const ended = rows.map((row) => row.id);
-    await clearTurnScopedPayloads({ executor }, ended, handedBack);
-    return ended;
-  });
+      .returning({ id: juniorTurns.id }),
+  );
+  const cleared = clearTurnScopedPayloads(
+    db,
+    db.select({ id: ended.id }).from(ended),
+    handedBack,
+  );
+  const rows = await db
+    .with(ended, cleared)
+    .select({ id: ended.id })
+    .from(ended);
+  return rows.map((row) => row.id);
 }
 
 /**
