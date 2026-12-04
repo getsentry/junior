@@ -8751,7 +8751,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Delivered through the plugin userPrompt hook, which core does not run."
+    "note": "Covered on both engines in todos-tool.test.ts: a person's Done on their To-do item reaches the agent once, as the To-do delta in the next Turn's context, and not in the Turn after. Child-agent changes stay main-only."
   },
   {
     "id": "model-prompt:tool-wait-warming",
@@ -11698,7 +11698,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core now runs the userPrompt hook in the Turn context, and its historyMessages reads core's committed Turn context as type context. Core-only case: packages/junior/tests/integration/turn-context.test.ts (\"shows an open To-do review once\"). The delta path has no core case yet."
+    "note": "Covered on both engines in todos-tool.test.ts: the delta of another person's change, and the review of every open To-do after three inputs that did not show them. The 8,000-character message split stays main-only."
   },
   {
     "id": "product-features:todos-item-follows-agent-changes",

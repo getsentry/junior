@@ -1,7 +1,11 @@
 // todos_updateTodos and the Inbox item of a person's To-do, on each engine.
 import { describe, expect, it } from "vitest";
 import { inboxItemListSchema } from "@/api/schema/inbox-item";
-import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
+import {
+  messageTexts,
+  type AgentPrompt,
+  type AgentStep,
+} from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -84,6 +88,15 @@ async function scenario(engine: Engine) {
   };
 }
 
+/** The To-do lines of the Turn context in a request's latest input. */
+function contextTodoLines(prompt: AgentPrompt) {
+  return messageTexts(prompt)
+    .filter((text) => text.includes("<runtime-turn-context>"))
+    .at(-1)!
+    .split("\n")
+    .filter((line) => line.includes("TODO-") || line.includes("To-do version"));
+}
+
 const todo = (id: string, title: string, status: string, assignee: string) => ({
   id,
   title,
@@ -122,6 +135,91 @@ describe.each(ENGINES)("To-dos tool on %s", { timeout: 60_000 }, (engine) => {
       const { afterAdd } = await scenario(engine);
 
       expect(afterAdd).toEqual({ mine: [], theirs: [REVIEW_ITEM] });
+    });
+  });
+
+  describe("model-prompt:todo-changes-in-prompt", () => {
+    it("shows a person's To-do change once, in the agent's next Turn", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        updateTodos({
+          add: [{ title: "Review the PR", assignee: OTHER_WEB_VIEWER_EMAIL }],
+        }),
+        "Added.",
+        "Seen.",
+        "Again.",
+      );
+      await todoItems(fixture, OTHER_WEB_VIEWER_EMAIL);
+      const conversationId = await fixture.webMessage({ text: "track this" });
+      await fixture.drain();
+      const listed = await fixture.webRequest(
+        "/api/inbox-items",
+        { method: "GET" },
+        OTHER_WEB_VIEWER_EMAIL,
+      );
+      const [item] = inboxItemListSchema.parse(await listed.json()).items;
+      await fixture.webRequest(
+        `/api/inbox-items/${item!.id}/actions`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "done" }),
+        },
+        OTHER_WEB_VIEWER_EMAIL,
+      );
+      for (const text of ["what changed", "anything else"]) {
+        await fixture.webMessage({ text, conversationId });
+        await fixture.drain();
+      }
+
+      const deltas = fixture.model
+        .agentPrompts()
+        .slice(2)
+        .map((prompt) => contextTodoLines(prompt));
+      expect(deltas).toEqual([
+        [
+          expect.stringMatching(
+            /^To-do version \d+\. Others changed these To-dos since you last saw them\./,
+          ),
+          `- TODO-1 (done, assignee ${OTHER_WEB_VIEWER_EMAIL}, changed by ${OTHER_WEB_VIEWER_EMAIL}): Review the PR`,
+        ],
+        [],
+      ]);
+    });
+  });
+
+  describe("product-features:todos-delta-in-next-turn", () => {
+    it("shows the open To-dos again once history has not shown them for a while", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        updateTodos({ add: [{ title: "Ship the fix" }] }),
+        "Added.",
+        "One.",
+        "Two.",
+        "Three.",
+        "Four.",
+      );
+      const conversationId = await fixture.webMessage({ text: "track this" });
+      await fixture.drain();
+      for (const text of ["one", "two", "three", "four"]) {
+        await fixture.webMessage({ text, conversationId });
+        await fixture.drain();
+      }
+
+      expect(
+        fixture.model
+          .agentPrompts()
+          .slice(2)
+          .map((prompt) => contextTodoLines(prompt)),
+      ).toEqual([
+        [],
+        [],
+        [],
+        [
+          "To-do version 2. These To-dos are still open. Close each one whose work ended.",
+          "- TODO-1 (open, assignee self): Ship the fix",
+        ],
+      ]);
     });
   });
 
