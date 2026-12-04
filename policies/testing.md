@@ -91,6 +91,8 @@ Prefer high-fidelity behavior coverage when it is stable.
 
 ### UI and browser
 
+- The iOS app has its own UI tests and screenshots: see
+  `apps/ios/JuniorUITests/README.md`.
 - Most visual changes need no automated test. QA them manually and attach
   visual evidence.
 - Add UI coverage only for a behavior contract: navigation, interaction,
