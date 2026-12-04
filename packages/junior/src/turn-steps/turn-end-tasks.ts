@@ -17,6 +17,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurn } from "@/core/turn/state";
 import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { findReplyFailure } from "@/delivery/reply-failed";
 import {
   retryWhileRepliesPending,
   TurnRepliesPendingError,
@@ -67,17 +68,21 @@ async function runCoreTurnEndTasks(
   await runTurnEndTasks({
     app,
     behavior,
-    completed: turn.state === "completed",
+    // As main, a Turn whose reply Slack refused did not complete.
+    completed:
+      turn.state === "completed" && !(await findReplyFailure(ctx, turn)),
     conversationId: turn.conversationId,
     ...(send ? { send } : undefined),
     turnId: turn.turnId,
   });
 }
 
-// Main's title writer reads the stored messages, and writes a title only
-// once per Conversation.
-async function writeConversationTitle(
-  app: AppContext,
+/**
+ * Starts the Conversation's title from its stored Messages, as main does
+ * once it stores them, and waits for it. Main writes a title only once.
+ */
+export async function writeConversationTitle(
+  app: Parameters<typeof scheduleConversationTitle>[0],
   conversationId: string,
 ): Promise<void> {
   const conversation = coerceThreadConversationState(undefined);

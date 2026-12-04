@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findUnreadInputs } from "@/core/turn/inbox";
-import {
-  createTurn,
-  findDiscardedUsage,
-  TURN_PRIORITY,
-} from "@/core/turn/state";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
+import { createTurn, findTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { publishWake } from "@/core/turn/wake";
 import {
@@ -93,6 +90,24 @@ describe("advanceTurn after a failed model request", () => {
       personText("How many Turns?"),
     ]);
     expect(pendingWakes()).toBe(0);
+  });
+
+  it("keeps the provider's message, shortened, as a failed request's end reason", async () => {
+    // The host's failure notice reads the provider's words from it.
+    const words = "Your prompt was flagged under our usage policy. ";
+    const message = words.repeat(8).trim();
+    await setModelReplies([{ error: { status: 400, message } }]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+
+    const turn = await findTurn(harness.engineCtx, turnId);
+    expect(turn).toMatchObject({
+      state: "failed",
+      failureCode: "model_failed",
+    });
+    expect(turn?.endReason).toHaveLength(240);
+    expect(turn?.endReason).toBe(`${message.slice(0, 239)}…`);
   });
 
   it("fails the Turn when the reply hits the output token limit, and writes none of its text", async () => {

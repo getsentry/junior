@@ -61,7 +61,24 @@ describe("advanceTurn at the step deadline", () => {
     const reply = createAssistantMessage({ type: "text", text: "It is noon." });
     await engine.advance(stepWith(testApp(), [calls], [build, time]));
 
-    await engine.wake({ tools: [build, time] }, DEADLINE_LEASE_MS);
+    const timedOut: Record<string, boolean> = {};
+    await engine.wake(
+      {
+        tools: () =>
+          Promise.resolve({
+            definitions: [build, time],
+            waitBeforeRequest: () => Promise.resolve(undefined),
+            hooks: {
+              afterCall: (call, result, _signal, _returned, didTimeOut) => {
+                timedOut[call.name] = didTimeOut;
+                return Promise.resolve({ result });
+              },
+            },
+            close: () => {},
+          }),
+      },
+      DEADLINE_LEASE_MS,
+    );
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "queued",
@@ -69,18 +86,12 @@ describe("advanceTurn at the step deadline", () => {
       attempts: 0,
     });
     const toolResults = [
+      // Core words no timeout; the host's afterCall gets the flag for it.
       expect.objectContaining({
         role: "toolResult",
         toolCallId: "call-build",
         isError: true,
-        content: [
-          {
-            type: "text",
-            text: expect.stringMatching(
-              /^Tool call "build" timed out after \d+ s at the invocation limit; run long work in the background and check it in a later step\.$/,
-            ),
-          },
-        ],
+        content: [],
       }),
       expect.objectContaining({
         role: "toolResult",
@@ -94,6 +105,7 @@ describe("advanceTurn at the step deadline", () => {
       storedReply(calls),
       ...toolResults,
     ]);
+    expect(timedOut).toEqual({ build: true, time: false });
     // Too little time is left for the next step, so the wake yields.
     expect(engine.queue.pending(TURN_WAKE_TOPIC)).toEqual([
       expect.objectContaining({
