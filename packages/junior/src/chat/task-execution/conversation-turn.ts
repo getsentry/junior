@@ -866,6 +866,10 @@ export function createConversationTurnWorker(
               conversation,
               sandboxRef,
             });
+            await indexEndedTurnEvents(app, {
+              conversationId: context.conversationId,
+              turnId,
+            });
             await acknowledge();
             return { status: "paused" };
           }

@@ -1422,6 +1422,9 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             await persistThreadStateById(deps.app, conversationId, {
               conversation: preparedState.conversation,
             });
+            if (conversationId) {
+              await indexEndedTurnEvents(deps.app, { conversationId, turnId });
+            }
             runState = "released";
             return;
           }

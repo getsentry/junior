@@ -153,6 +153,26 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
     });
 
+    // Core indexes a Turn's events only when the Turn ends, not at its wait.
+    it(
+      "indexes the parked Turn's events for search",
+      coreGap(engine),
+      async () => {
+        const { fixture, links } = await budgetFixture(engine);
+        fixture.model.reply(searchBudget);
+
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(links()).toHaveLength(1);
+        const index = await fixture.searchIndex(
+          fixture.conversationId(THREAD_TS),
+        );
+        expect(index.events).toBeGreaterThan(0);
+        expect(index.lexemes).toBe(index.events);
+      },
+    );
+
     it("parks the Turn again when the provider rejects its grant during a call", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
       mockGuardianModel(["allow", "allow"]);

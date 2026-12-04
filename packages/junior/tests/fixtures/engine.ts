@@ -6,7 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
@@ -21,6 +21,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import type { RuntimeLimits } from "@/chat/config";
+import { SEARCHABLE_EVENT_TYPES } from "@/chat/conversations/event-search-text";
 import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import {
   createTimerWatch,
@@ -36,7 +37,11 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
-import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
+import {
+  juniorConversationEventLexemes,
+  juniorConversationEvents,
+  juniorTurnInbox,
+} from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
@@ -920,5 +925,29 @@ export async function createEngineFixture({
         .from(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, conversationId))
         .orderBy(asc(juniorConversationEvents.seq)),
+    /** A Conversation's searchable events, and how many of them are indexed. */
+    searchIndex: async (conversationId: string) => {
+      const db = deployed.context.sql.db();
+      const [events, lexemes] = await Promise.all([
+        db
+          .select({ seq: juniorConversationEvents.seq })
+          .from(juniorConversationEvents)
+          .where(
+            and(
+              eq(juniorConversationEvents.conversationId, conversationId),
+              inArray(juniorConversationEvents.type, [
+                ...SEARCHABLE_EVENT_TYPES,
+              ]),
+            ),
+          ),
+        db
+          .select({ seq: juniorConversationEventLexemes.seq })
+          .from(juniorConversationEventLexemes)
+          .where(
+            eq(juniorConversationEventLexemes.conversationId, conversationId),
+          ),
+      ]);
+      return { events: events.length, lexemes: lexemes.length };
+    },
   };
 }

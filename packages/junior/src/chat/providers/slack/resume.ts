@@ -922,6 +922,10 @@ async function resumeSlackTurnInContext(
             deferredAuthInfo.requestText,
           ),
         );
+        await indexEndedTurnEvents(args.app, {
+          conversationId: runArgs.conversationId,
+          turnId: runArgs.turnId,
+        });
       }
       return true;
     } catch (pauseError) {
