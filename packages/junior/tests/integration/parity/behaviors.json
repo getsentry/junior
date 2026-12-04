@@ -4469,7 +4469,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Still missing on core: outcome Destinations and reply attribution (getsentry/junior#4622 body, 'Not handled on core yet'). The dispatch skill reaches core as the input's `automationSkill`. The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
+    "note": "The parity tests in tests/integration/parity/automation-run.test.ts check on both engines the outcome Destinations (one post each, in order) and the reply attribution (the post's footer and fallback text). The dispatch skill reaches core as the input's automationSkill (tests/integration/turn-automation-run.test.ts). The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
   },
   {
     "id": "intake:automation-run-owns-its-thread",
@@ -10044,7 +10044,7 @@
       "delivery:automation-run-posts-only-reply",
       "delivery:dispatch-outcomes-each-destination"
     ],
-    "note": "getsentry/junior#4622 'Not mapped: ... dispatch skill, outcomes and attribution'; packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult reads main's turn record (getTurnRecord). Core delivers every reply to the Turn Destination (delivery/deliver.ts), with no outcome list. [delivery:automation-run-posts-only-reply] Overlaps product-features. #4622: `scheduler` Sources throw on core and dispatch outcomes are not mapped; core has no reply tool. [delivery:dispatch-outcomes-each-destination] #4622: dispatch outcomes not mapped; core sends final text to dispatch.destination only (turn-steps/ingress.ts:dispatchFacts)."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a run's reply posts once to each outcome Destination in the outcomes' order; the noReply and reportBlocked cases there check that a run without a reply posts nothing. Core keeps the outcomes as the input's answer Destinations and delivers their streams in that order (src/delivery/deliver.ts streamOrder)."
   },
   {
     "id": "product-features:auto-run-settlement-failures",

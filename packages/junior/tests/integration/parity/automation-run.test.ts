@@ -18,6 +18,8 @@ import { ticketRef, ticketsPlugin } from "../../fixtures/tickets-plugin";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
+const OTHER_CHANNEL_ID = "C0OTHER";
+
 // A Scheduled automation comes due and its run ends. The next heartbeat
 // records the settled dispatch on the run. Returns the Automation's id.
 async function runToEnd(fixture: Fixture): Promise<string> {
@@ -157,6 +159,36 @@ describe.each(ENGINES)(
               "Added the numbers.",
             ]);
           });
+        });
+      });
+    });
+
+    describe("product-features:auto-run-posts-only-its-outcome", () => {
+      describe("intake:automation-dispatch-carries-skill-outcomes-attribution", () => {
+        it("posts its reply once to each outcome Destination in order", async () => {
+          const fixture = await createEngineFixture({ engine });
+          fixture.model.reply({
+            text: "",
+            toolCalls: [
+              { name: "reply", arguments: { text: "The weekly digest." } },
+            ],
+          });
+
+          await fixture.scheduledRunDue("Post the weekly digest.", {
+            alsoTo: [OTHER_CHANNEL_ID],
+          });
+          await fixture.drain();
+
+          expect(fixture.slackMessages()).toEqual([
+            {
+              channel: TEST_CHANNEL_ID,
+              text: expect.stringMatching(/^The weekly digest\./),
+            },
+            {
+              channel: OTHER_CHANNEL_ID,
+              text: expect.stringMatching(/^The weekly digest\./),
+            },
+          ]);
         });
       });
     });

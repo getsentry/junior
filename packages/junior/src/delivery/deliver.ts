@@ -8,12 +8,16 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { mapBounded } from "@/chat/fan-out";
 import { logException } from "@/chat/logging";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { findTurnSource } from "@/core/turn/inbox";
 import { wakeForInput } from "@/core/turn/schedule";
 import { replyText } from "@/core/turn/replies";
-import { runAnswerReplyText } from "@/turn-steps/run-answer";
+import {
+  answerDestinations,
+  runAnswerReplyText,
+} from "@/turn-steps/run-answer";
 import {
   compat__bindReplyThread,
   compat__failureNoticeText,
@@ -140,9 +144,13 @@ export async function deliverConversation(
   delivery: Delivery,
   botName: string,
 ): Promise<void> {
-  const streams = await executor
+  const pending = await executor
     .db()
-    .selectDistinct({ destinationKey: juniorTurnOutbox.destinationKey })
+    .select({
+      destinationKey: juniorTurnOutbox.destinationKey,
+      eventSeq: juniorTurnOutbox.eventSeq,
+      turnId: juniorTurnOutbox.turnId,
+    })
     .from(juniorTurnOutbox)
     .where(
       and(
@@ -150,8 +158,8 @@ export async function deliverConversation(
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )
-    .orderBy(asc(juniorTurnOutbox.destinationKey));
-  for (const { destinationKey } of streams) {
+    .orderBy(asc(juniorTurnOutbox.eventSeq));
+  for (const destinationKey of await streamOrder({ executor }, pending)) {
     // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
     await deliverStream(
       app,
@@ -161,6 +169,45 @@ export async function deliverConversation(
       botName,
     );
   }
+}
+
+// Streams go in the order of their first pending reply. The copies of one
+// reply go in the order of its Turn's answer Destinations, as main posts an
+// Automation run's outcomes (src/chat/providers/slack/turn.ts
+// deliverAssistantMessage).
+async function streamOrder(
+  engineCtx: Pick<HostEngineContext, "executor">,
+  pending: { destinationKey: string; eventSeq: number; turnId: string }[],
+): Promise<string[]> {
+  const first = new Map<string, { eventSeq: number; turnId: string }>();
+  for (const row of pending) {
+    if (!first.has(row.destinationKey)) first.set(row.destinationKey, row);
+  }
+  const turnIds = [...new Set([...first.values()].map((row) => row.turnId))];
+  const orders = new Map(
+    await mapBounded(
+      turnIds,
+      async (turnId) =>
+        [
+          turnId,
+          (await answerDestinations(engineCtx, turnId))?.map(
+            (place) => place.key,
+          ) ?? [],
+        ] as const,
+    ),
+  );
+  const rank = (key: string, turnId: string) => {
+    const index = orders.get(turnId)?.indexOf(key) ?? -1;
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  return [...first]
+    .sort(
+      ([aKey, a], [bKey, b]) =>
+        a.eventSeq - b.eventSeq ||
+        rank(aKey, a.turnId) - rank(bKey, b.turnId) ||
+        aKey.localeCompare(bKey),
+    )
+    .map(([key]) => key);
 }
 
 /**
