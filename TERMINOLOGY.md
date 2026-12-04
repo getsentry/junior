@@ -213,7 +213,7 @@ Canonical words for Junior code and docs. One concept, one word.
   not deliver. A `noReply` note is not a Message.
 - **Transcript**: a reporting view of Messages and history. Not storage.
 - **Quick question**: a hidden, read-only fork that asks about text in one
-  Reply. Keep as fork makes it a normal fork.
+  Reply.
 - **Agent binding**: a parent-scoped name for one child Conversation.
 - **Parent message**: a task or message from a parent to a child. It waits
   in the child's mailbox as other input does, and runs as the Actor of the

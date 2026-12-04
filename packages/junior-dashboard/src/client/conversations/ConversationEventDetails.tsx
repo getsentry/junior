@@ -12,7 +12,6 @@ import { Skeleton } from "../components/ui/skeleton";
 import type { ConversationTranscript } from "../types";
 import { useEventTime } from "./eventTime";
 import { EventDetails } from "./EventDetails";
-import { ForkConversationButton } from "./ForkConversationButton";
 
 // Step buttons keep focus at the ends of the log, so style the ARIA state.
 // They sit in one bordered group, so they are a little smaller than `size-9`.
@@ -123,18 +122,6 @@ export function ConversationEventDetails(props: {
         {event && conversation ? (
           <>
             <div className="mb-4 xl:hidden">{timestamp}</div>
-            {conversation.canFork &&
-            event.data.type === "message" &&
-            event.data.role === "assistant" &&
-            !event.data.redacted ? (
-              <div className="mb-3 flex items-center gap-2 text-sm">
-                <ForkConversationButton
-                  conversationId={conversation.conversationId}
-                  messageId={event.data.messageId}
-                />
-                <span>Fork after this reply</span>
-              </div>
-            ) : null}
             <EventDetails event={event} />
           </>
         ) : (

@@ -1,5 +1,4 @@
 import { conversationTurnIsActive } from "./turnActivity";
-import { GitFork } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -11,7 +10,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
 
 import { getDashboardAgentName } from "../agentName";
 import { useDashboardCoreData } from "../api";
@@ -28,7 +26,6 @@ import {
 } from "@sentry/junior/api/schema";
 import { cn } from "../styles";
 import { ConversationComposer } from "./ConversationComposer";
-import { conversationPath } from "./conversationRoutes";
 import {
   conversationDetailQueryKey,
   conversationDetailQueryOptions,
@@ -39,7 +36,6 @@ import {
   selectionMarkdown,
 } from "./selectionQuote";
 import { TranscriptMessageShell } from "./TranscriptMessageShell";
-import { invalidateConversationFeeds } from "./conversationFeedCache";
 
 const HIGHLIGHT_NAME = "quick-question";
 const STARTER_PROMPTS = ["Explain this", "Is this right?", "What's the risk?"];
@@ -315,20 +311,6 @@ function useAskQuickQuestion() {
   });
 }
 
-/** Keep a Quick question as a fork that lists show. */
-function useKeepQuickQuestion() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (forkId: string) =>
-      post(
-        forkConversationResponseSchema,
-        `/api/conversations/${encodeURIComponent(forkId)}/quick-question/keep`,
-        {},
-      ),
-    onSuccess: () => invalidateConversationFeeds(queryClient),
-  });
-}
-
 /**
  * Own one Quick question thread for a Conversation page. The page keeps it,
  * so an answer that arrives while another panel shows is not lost. Closing
@@ -590,45 +572,11 @@ export function QuickQuestionPanel(props: {
             holdDraftUntilAccept
             submitLabel="Ask"
           />
-          <div className="flex min-w-0 items-center justify-between gap-2 pl-1 text-xs text-dashboard-text-muted">
-            <span className="min-w-0 truncate">
-              Closing discards this question.
-            </span>
-            <KeepAsForkButton
-              disabled={busy}
-              forkId={thread.forkId}
-              // A new thread needs a new keep request.
-              key={thread.id}
-            />
-          </div>
+          <p className="truncate pl-1 text-xs text-dashboard-text-muted">
+            Closing discards this question.
+          </p>
         </div>
       </div>
     </DetailsPanel>
-  );
-}
-
-/** Keep the hidden fork: it shows in lists and is no longer read-only. */
-function KeepAsForkButton(props: {
-  disabled: boolean;
-  forkId?: string | undefined;
-}) {
-  const navigate = useNavigate();
-  const keep = useKeepQuickQuestion();
-  const forkId = props.forkId;
-  return (
-    <Button
-      className="h-7 shrink-0 px-2 text-xs whitespace-nowrap"
-      disabled={!forkId || props.disabled || keep.isPending}
-      onClick={() =>
-        forkId &&
-        keep.mutate(forkId, {
-          onSuccess: () => void navigate(conversationPath(forkId)),
-        })
-      }
-      variant="ghost"
-    >
-      <GitFork aria-hidden="true" size={13} />
-      {keep.isError ? "Retry keep" : "Keep as fork"}
-    </Button>
   );
 }
