@@ -1,5 +1,7 @@
 import type { AppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { upsertIdentity } from "@/chat/identities/sql";
+import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
 import { readDashboardClientManifest } from "../src/public-assets";
@@ -9,34 +11,12 @@ import {
   resetDashboardEnv,
 } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 let appContext: AppContext;
 beforeEach(() => {
   appContext = createTestAppContext();
 });
-
-const { readUserSettings, readViewerAvatarUrl, resolveViewerUser } = vi.hoisted(
-  () => ({
-    readUserSettings: vi.fn(async (_userId: string) => ({
-      autoArchiveDefault: true,
-      autoArchiveGraceHours: 6,
-    })),
-    readViewerAvatarUrl: vi.fn(
-      async (): Promise<string | undefined> => undefined,
-    ),
-    resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
-      email,
-      id: `user:${email}`,
-      identities: [] as [],
-    })),
-  }),
-);
-vi.mock("@sentry/junior/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sentry/junior/api")>()),
-  readUserSettings,
-  readViewerAvatarUrl,
-  resolveViewerUser,
-}));
 
 function dashboard(context: AppContext, session: DashboardSession | null) {
   return createDashboardApp({
@@ -48,13 +28,12 @@ function dashboard(context: AppContext, session: DashboardSession | null) {
 }
 
 describe("dashboard shell routes", () => {
+  useDatabase();
   beforeEach(() => {
-    vi.clearAllMocks();
     resetDashboardEnv();
   });
 
   afterEach(() => {
-    vi.doUnmock("#junior/config");
     resetDashboardEnv();
   });
 
@@ -103,8 +82,15 @@ describe("dashboard shell routes", () => {
   });
 
   it("embeds the same core data that /api/me and /api/config return", async () => {
-    readViewerAvatarUrl.mockResolvedValueOnce("/api/people/me/avatar");
-    readViewerAvatarUrl.mockResolvedValueOnce("/api/people/me/avatar");
+    await upsertIdentity(appContext, appContext.sql, {
+      avatarUrl: "https://avatars.slack-edge.com/person_512.png",
+      email: "person@sentry.io",
+      emailVerified: true,
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: "U123",
+      providerTenantId: "T123",
+    });
     const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
@@ -113,14 +99,35 @@ describe("dashboard shell routes", () => {
       },
     });
 
+    const saved = await app.fetch(
+      new Request("http://localhost/api/me", {
+        body: JSON.stringify({ autoArchiveGraceHours: 12 }),
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+        },
+        method: "PATCH",
+      }),
+    );
+    expect(saved.status).toBe(200);
+
     const page = await app.fetch(new Request("http://localhost/conversations"));
-    const me = await app.fetch(new Request("http://localhost/api/me"));
+    const me = await (
+      await app.fetch(new Request("http://localhost/api/me"))
+    ).json();
     const config = await app.fetch(new Request("http://localhost/api/config"));
 
+    expect(me).toMatchObject({
+      autoArchiveGraceHours: 12,
+      user: {
+        avatarUrl: expect.stringMatching(/^\/api\/people\/avatars\//),
+        email: "person@sentry.io",
+      },
+    });
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect(embeddedBootstrap(await page.text())).toEqual({
       config: await config.json(),
-      me: await me.json(),
+      me,
     });
   });
 
@@ -144,13 +151,20 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders the shell without core data when the viewer read fails", async () => {
-    resolveViewerUser.mockRejectedValueOnce(new Error("database unavailable"));
-    const app = dashboard(appContext, {
-      user: {
-        email: "person@sentry.io",
-        emailVerified: true,
-      },
+    // A pool of this test's own, ended, so the viewer read fails.
+    const sql = createPostgresJuniorSqlExecutor({
+      connectionString: appContext.config.sql.databaseUrl,
     });
+    await sql.close();
+    const app = dashboard(
+      { ...appContext, sql },
+      {
+        user: {
+          email: "person@sentry.io",
+          emailVerified: true,
+        },
+      },
+    );
 
     const response = await app.fetch(new Request("http://localhost/"));
 

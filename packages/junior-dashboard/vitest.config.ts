@@ -62,7 +62,19 @@ export default defineConfig({
   test: {
     exclude: [...configDefaults.exclude, "e2e/**"],
     include: ["tests/**/*.{test,spec}.{ts,tsx}", "visual/**/*.test.ts"],
+    // Junior's Postgres harness, so route tests read and write real state.
+    // A test that sends SQL calls `useDatabase()`.
+    globalSetup: [
+      path.resolve(
+        import.meta.dirname,
+        "../junior/tests/fixtures/postgres/global-setup.ts",
+      ),
+    ],
     setupFiles: [
+      path.resolve(
+        import.meta.dirname,
+        "../junior/tests/fixtures/postgres/setup.ts",
+      ),
       path.resolve(import.meta.dirname, "../junior/tests/fixtures/logging.ts"),
     ],
     coverage: {
