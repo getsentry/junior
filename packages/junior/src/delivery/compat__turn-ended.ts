@@ -17,6 +17,8 @@ import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { startLocationThread } from "@/chat/conversations/sql/location";
 import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+import { readTurnAnswer } from "@/chat/turn-answer";
+import { loadTurnAgentHistory } from "@/core/history/read";
 import { mapBounded } from "@/chat/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type { EngineContext } from "@/core/engine-context";
@@ -341,6 +343,13 @@ export async function compat__writeTurnEnded(
   const replied =
     replies.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
+  // As main, a Turn that ends on `reportBlocked` ends as blocked
+  // (chat/task-execution/conversation-turn.ts:833).
+  const answer =
+    turn.state === "completed"
+      ? readTurnAnswer(await loadTurnAgentHistory({ executor }, turn.turnId))
+      : undefined;
+  const blocked = answer !== undefined && "blocked" in answer;
   await executor.transaction(async () =>
     createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
@@ -356,6 +365,7 @@ export async function compat__writeTurnEnded(
           turn,
           endedAt.getTime(),
           replied,
+          blocked,
           await findReplyFailure({ executor }, turn),
         ),
       ],
@@ -489,6 +499,7 @@ function compatEndEvent(
   turn: TurnRecord,
   endedAtMs: number,
   replied: boolean,
+  blocked: boolean,
   replyFailure: ReplyFailure | undefined,
 ): NewConversationEvent {
   const base = {
@@ -529,9 +540,11 @@ function compatEndEvent(
       outcome:
         turn.state === "cancelled"
           ? "cancelled"
-          : replied
-            ? "success"
-            : "no_reply",
+          : blocked
+            ? "blocked"
+            : replied
+              ? "success"
+              : "no_reply",
     },
   };
 }

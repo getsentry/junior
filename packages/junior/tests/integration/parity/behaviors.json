@@ -8304,7 +8304,7 @@
       "turn-lifecycle:model-failure-safe-reply",
       "delivery:failure-notice-model-failure"
     ],
-    "note": "Reply copy is delivery's; the eval expects main's exact text (\"<model> rejected this request as invalid...\"). Inference: core's failure copy may differ. [turn-lifecycle:model-failure-safe-reply] Core-side retry tests: tests/integration/turn-model-retry.test.ts:66,187 (core-only). [delivery:failure-notice-model-failure] Core records turn_failed with the Sentry event id (delivery/compat__turn-ended.ts:compatEndEvent) but writes and posts no failure reply; turn-delivery.test.ts:309 asserts only the turn_failed row."
+    "note": "Covered on both engines in turn-rows.test.ts: a non-retryable model failure posts the failure reply with a Sentry event reference and no provider text, and the next message gets a normal answer. Retries running out stay covered by core-only turn-model-retry.test.ts."
   },
   {
     "id": "model-prompt:provider-retry-backoff",
@@ -17807,7 +17807,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core compat never writes outcome 'blocked' (compatEndEvent), so a reportBlocked Turn reads as no_reply on core."
+    "note": "Covered on both engines in turn-rows.test.ts: a reply ends as success, noReply as no_reply, a model failure as turn_failed model_execution_failed, and a child's reportBlocked as blocked; dashboard-stop.test.ts covers cancelled. Core wrote no_reply for a blocked Turn; compat__turn-ended.ts now reads the Turn's answer, as main's conversation-turn.ts:833 does."
   },
   {
     "id": "turn-lifecycle:turn-ends-once",
