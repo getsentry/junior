@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -365,6 +365,14 @@ async function takeOutClosedItem(
     queryClient.cancelQueries(lists),
     queryClient.cancelQueries(counts),
   ]);
+  return takeItemOutOfOpenLists(queryClient, id);
+}
+
+function takeItemOutOfOpenLists(
+  queryClient: QueryClient,
+  id: string,
+): ItemPlaces | undefined {
+  const lists = { queryKey: [...INBOX_ITEMS_QUERY_KEY, "list"] };
   let item: InboxItemPayload | undefined;
   const places: ItemPlaces["places"] = [];
   for (const [queryKey, list] of queryClient.getQueriesData<InboxItemListCache>(
@@ -397,6 +405,41 @@ async function takeOutClosedItem(
   if (!item) return undefined;
   changeCounts(queryClient, item, -1);
   return { item, places };
+}
+
+/**
+ * Read an item again by itself when the state of its subject's live card
+ * changes, such as a pull request that merged, and take it out of the open
+ * lists if it closed. The server closes the item in the webhook that
+ * changes the card, and this read is faster than the list read that the
+ * versions poll starts, so the row does not wait on a stale ask.
+ */
+export function useItemFollowsSubjectState(
+  id: string | undefined,
+  state: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  const seen = useRef({ id, state });
+  useEffect(() => {
+    const previous = seen.current;
+    seen.current = { id, state };
+    if (
+      !id ||
+      previous.id !== id ||
+      previous.state === undefined ||
+      state === undefined ||
+      previous.state === state
+    ) {
+      return;
+    }
+    void queryClient
+      .fetchQuery({ ...inboxItemQuery(id), staleTime: 0 })
+      .then((item) => {
+        if (item.status !== "open") takeItemOutOfOpenLists(queryClient, id);
+      })
+      // The list read that the moved token starts shows the change too.
+      .catch(() => undefined);
+  }, [id, state, queryClient]);
 }
 
 /**
