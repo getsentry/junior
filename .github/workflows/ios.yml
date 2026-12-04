@@ -64,7 +64,7 @@ env:
 jobs:
   kit:
     name: JuniorKit tests
-    if: ${{ github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref) }}
+    if: ${{ github.event_name != 'workflow_dispatch' && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -80,7 +80,7 @@ jobs:
   # those of the modules it depends on.
   modules:
     name: build ${{ matrix.target }}
-    if: ${{ github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref) }}
+    if: ${{ github.event_name != 'workflow_dispatch' && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
@@ -250,7 +250,7 @@ jobs:
         run: >-
           apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
           -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
-      # The screenshot jobs run at the same time, so only this job saves.
+      # The screenshot jobs run only on a manual run, and only restore.
       - name: Save the simulator compilation cache
         if: steps.simulator-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -328,8 +328,6 @@ jobs:
           JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
       - name: Restore the simulator compilation cache
-        id: simulator-cache
-        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
