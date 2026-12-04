@@ -38,12 +38,8 @@ import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { guardedCosineDistance } from "@/db/embeddings";
 import { embedConversationQuery } from "./embedding";
 import { lexemesSql, searchedEventTextSql, seqIn } from "./event-lexemes";
-import {
-  callsToolSql,
-  eventExcerpt,
-  excerptTerms,
-  SEARCHABLE_EVENT_TYPES,
-} from "./event-search-text";
+import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-pending";
+import { callsToolSql, eventExcerpt, excerptTerms } from "./event-search-text";
 import type { ConversationEvent, KnownConversationEventType } from "./history";
 import { eventFromRow } from "./sql/history";
 

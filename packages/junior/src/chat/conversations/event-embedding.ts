@@ -1,22 +1,17 @@
 /**
- * Event embeddings: a derived index for search by meaning over the history of
- * one Conversation. After each Turn that ends, the event search task or the
- * Turn itself stores lexemes (`event-lexemes.ts`) and embeds the newest
- * searchable events that have no vector of the configured model.
- *
- * Each run embeds a bounded slice, newest first, and older history gets
- * vectors last. The heartbeat backfill (`event-search-backfill.ts`) embeds
- * the rest in recently active Conversations. Keyword search needs no
- * vectors, so it covers every event at once. Retries are safe: a stored
- * vector is skipped, and a write replaces only its own row.
+ * Event search index: lexemes and vectors of each Conversation's searchable
+ * events. Each event write marks its Conversation, and this registration's
+ * heartbeat queues one run for each mark. A run that hits a limit leaves the
+ * mark for a later run. Runs skip stored vectors, so retries are safe.
  */
 import type {
   PluginEmbedder,
   PluginRegistration,
-  PluginTaskContext,
+  PluginStartedTaskDefinition,
 } from "@sentry/junior-plugin-api";
 import { refreshEmbeddings } from "@/db/embeddings";
 import { and, desc, eq, lt, notExists, sql } from "drizzle-orm";
+import * as z from "zod";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEventEmbeddings,
@@ -24,10 +19,14 @@ import {
   juniorConversationEvents,
 } from "@/db/schema";
 import type { AppContext } from "@/app/context-types";
-import { logException, logInfo, withSpan } from "@/chat/logging";
+import { mapBounded } from "@/chat/fan-out";
+import { logInfo, withSpan } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
+import {
+  claimEventSearchPending,
+  endEventSearchClaim,
+} from "@/conversation-events/search-pending";
 import { createConversationEmbedder } from "./embedding";
-import { eventEmbeddingModelId } from "./event-embedding-config";
 import {
   DEFAULT_MAX_LEXEME_EVENTS,
   seqIn,
@@ -39,18 +38,16 @@ import { eventSearchTextSql } from "./event-search-text";
 const MAX_EMBEDDED_CHARS = 8_000;
 const MAX_EVENTS_PER_RUN = 256;
 const EMBEDDING_BATCH_SIZE = 32;
-/** How long the event search index of one Conversation stays locked. */
-export const EVENT_INDEX_LOCK_TTL_MS = 10 * 60 * 1_000;
-// Longer than the 10 s budget of a heartbeat backfill run.
-const EVENT_INDEX_LOCK_WAIT_MS = 30_000;
-// A Turn indexes inline when it ends, inside the function's time limit, so
-// it starts another run of `MAX_EVENTS_PER_RUN` only within this budget.
+// How long the event search index of one Conversation stays locked.
+const EVENT_INDEX_LOCK_TTL_MS = 10 * 60 * 1_000;
+// A run starts another embedding pass of `MAX_EVENTS_PER_RUN` only within
+// this budget, well inside the function's time limit.
 const EVENT_INDEX_EMBED_BUDGET_MS = 30_000;
 
 /**
- * Lock of the event search index of one Conversation. The task and the
- * heartbeat backfill take it, so they do not embed the same events twice.
- * The `junior:event-search:` prefix keeps the key the same in plugin state.
+ * Lock of the event search index of one Conversation, so two runs do not
+ * embed the same events twice. The `junior:event-search:` prefix keeps the
+ * key the same in plugin state.
  */
 export function eventIndexLockKey(conversationId: string): string {
   return `junior:event-search:index:${conversationId}`;
@@ -161,11 +158,10 @@ async function embedMissingConversationEvents(
   args: {
     conversationId: string;
     modelId: string;
-    turnId: string;
   },
 ): Promise<{ capped: boolean; vectors: number }> {
   const embedder = createConversationEmbedder(app, {
-    cost: { conversationId: args.conversationId, turnId: args.turnId },
+    cost: { conversationId: args.conversationId },
     modelId: args.modelId,
     operation: "conversation_embedding",
   });
@@ -186,9 +182,9 @@ async function embedMissingConversationEvents(
 
 /**
  * Store the missing lexemes of one Conversation's events, and their vectors
- * when `embeddingModelId` is set, under the Conversation's index lock. A Turn
- * that ends calls it, through the event search task or directly. When the
- * lock stays busy, the heartbeat backfill indexes the events later.
+ * when `embeddingModelId` is set, under the Conversation's index lock.
+ * Return `more` when a limit stopped it, so events may remain. Throw when
+ * another run holds the lock, so the queue runs this one again later.
  */
 export async function indexConversationEvents(
   app: Pick<AppContext, "sql" | "state" | "stores">,
@@ -196,23 +192,18 @@ export async function indexConversationEvents(
     conversationId: string;
     /** The model that embeds the events. Unset stores only lexemes. */
     embeddingModelId: string | undefined;
-    turnId: string;
   },
-): Promise<void> {
-  const { conversationId, turnId } = args;
-  await withSpan(
+): Promise<{ more: boolean }> {
+  const { conversationId } = args;
+  return await withSpan(
     "event_search.index",
     "event_search.index",
     { conversationId },
     async (setSpanAttributes) => {
-      const waitStartedAtMs = Date.now();
       const attempt = await withLock(
         app.state,
         eventIndexLockKey(conversationId),
         async () => {
-          setSpanAttributes({
-            "app.event_search.index.lock.wait_ms": Date.now() - waitStartedAtMs,
-          });
           // Lexemes first: an event gets a vector after its lexemes show
           // that it has text.
           const lexemes = await storeConversationEventLexemes(
@@ -223,95 +214,99 @@ export async function indexConversationEvents(
             ? await embedMissingConversationEvents(app, {
                 conversationId,
                 modelId: args.embeddingModelId,
-                turnId,
               })
             : { capped: false, vectors: 0 };
+          const more = lexemes >= DEFAULT_MAX_LEXEME_EVENTS || embedded.capped;
           setSpanAttributes({
             "app.event_search.index.lexeme.count": lexemes,
             "app.event_search.index.vector.count": embedded.vectors,
-            "app.event_search.index.capped":
-              lexemes >= DEFAULT_MAX_LEXEME_EVENTS || embedded.capped,
+            "app.event_search.index.capped": more,
           });
           logInfo("event_search.index.completed", {
             conversationId,
             embedded: embedded.vectors,
             lexemes,
           });
+          return { more };
         },
-        // The heartbeat backfill holds the lock for at most its run budget.
-        // Waiting indexes this Turn's events now instead of in a later pass.
-        { ttlMs: EVENT_INDEX_LOCK_TTL_MS, waitMs: EVENT_INDEX_LOCK_WAIT_MS },
+        { ttlMs: EVENT_INDEX_LOCK_TTL_MS },
       );
       setSpanAttributes({
         "app.event_search.index.lock.acquired": attempt.acquired,
       });
       if (!attempt.acquired) {
-        setSpanAttributes({
-          "app.event_search.index.lock.wait_ms": Date.now() - waitStartedAtMs,
-        });
-        logInfo("event_search.index.busy", { conversationId });
+        // The run that holds the lock may have read before the newest
+        // events committed, so this run must still happen.
+        throw new Error(
+          `The event search index of Conversation ${conversationId} is busy`,
+        );
       }
+      return attempt.value;
     },
   );
-}
-
-/**
- * Index the events of a Turn that ended without the event search task: a
- * failed or stopped Turn, or a completed Turn of a kind without session
- * tasks. A failure is logged, so indexing never changes the Turn's outcome.
- */
-export async function indexEndedTurnEvents(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  args: {
-    conversationId: string;
-    turnId: string;
-  },
-): Promise<void> {
-  const { conversationId, turnId } = args;
-  try {
-    await indexConversationEvents(app, {
-      conversationId,
-      embeddingModelId: eventEmbeddingModelId(app),
-      turnId,
-    });
-  } catch (error) {
-    logException(error, "event_search.index.failed", {
-      conversationId,
-      turnId,
-    });
-  }
 }
 
 /** The registration name of this core feature. */
 export const EVENT_SEARCH_REGISTRATION_NAME = "event-search";
 
+const INDEX_EVENTS_TASK = "indexEvents";
+// Each claim sends one queue message. The rest wait for the next heartbeat.
+const MAX_CLAIMS_PER_HEARTBEAT = 500;
+const CLAIM_SEND_CONCURRENCY = 5;
+
+const indexEventsPayloadSchema = z
+  .object({ conversationId: z.string().min(1) })
+  .strict();
+
 /**
- * Core task registration that indexes the events of a completed Turn:
- * lexemes, and vectors when `embeddingModelId` is set.
+ * Core registration that indexes Conversation events: lexemes, and vectors
+ * when `embeddingModelId` is set. Its heartbeat queues one run for each
+ * Conversation that an event write marked.
  */
-export function eventSearchTaskRegistration(
+export function eventSearchRegistration(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   options: {
     embeddingModelId: string | undefined;
   },
 ): PluginRegistration {
+  const indexEvents: PluginStartedTaskDefinition<
+    typeof indexEventsPayloadSchema
+  > = {
+    payload: indexEventsPayloadSchema,
+    async run(context) {
+      const { conversationId } = context.payload;
+      const { more } = await indexConversationEvents(app, {
+        conversationId,
+        embeddingModelId: options.embeddingModelId,
+      });
+      await endEventSearchClaim(app.sql.db(), conversationId, more);
+    },
+  };
   return {
     manifest: {
       name: EVENT_SEARCH_REGISTRATION_NAME,
       displayName: "Event search",
       description: "Lexemes and embeddings for Conversation history search",
     },
-    tasks: {
-      indexEvents: {
-        async run(context: PluginTaskContext) {
-          const run = await context.run.load();
-          await indexConversationEvents(app, {
-            conversationId: run.conversationId,
-            embeddingModelId: options.embeddingModelId,
-            turnId: run.runId,
-          });
-        },
+    hooks: {
+      async heartbeat(context) {
+        const claimed = await claimEventSearchPending(
+          app.sql.db(),
+          MAX_CLAIMS_PER_HEARTBEAT,
+        );
+        await mapBounded(
+          claimed,
+          async (conversationId) => {
+            await context.tasks.start({
+              key: `${conversationId}:${context.nowMs}`,
+              name: INDEX_EVENTS_TASK,
+              payload: { conversationId },
+            });
+          },
+          CLAIM_SEND_CONCURRENCY,
+        );
       },
     },
+    tasks: { [INDEX_EVENTS_TASK]: indexEvents },
   };
 }

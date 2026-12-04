@@ -40,7 +40,6 @@ import {
   createTurnLifecycle,
   type TurnAnswerText,
 } from "@/chat/conversations/turn-lifecycle";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { withHeldInput } from "@/chat/conversations/held-input";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
@@ -465,10 +464,6 @@ export function createConversationTurnWorker(
               }
               throw error;
             }
-            await indexEndedTurnEvents(app, {
-              conversationId: context.conversationId,
-              turnId,
-            });
             return { status: "completed" };
           };
 

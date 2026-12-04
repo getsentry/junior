@@ -1,10 +1,9 @@
 /**
  * Stored full-text lexemes of searchable events, so keyword search reads
  * them instead of parsing every event on each query. The event search task
- * stores them after each completed Turn, newest events first, and the
- * heartbeat backfill stores the rest in recently active Conversations.
- * Keyword search computes the lexemes of an event with no stored row, so old
- * history and apps without the task stay searchable.
+ * stores them after events are written, newest events first. Keyword search
+ * computes the lexemes of an event with no stored row, so old history stays
+ * searchable.
  */
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
@@ -12,10 +11,8 @@ import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
-import {
-  eventSearchTextSql,
-  SEARCHABLE_EVENT_TYPES,
-} from "./event-search-text";
+import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-pending";
+import { eventSearchTextSql } from "./event-search-text";
 
 // Characters of one event that keyword search and excerpts read. The
 // tsvector of this much text stays far below the 1 MB Postgres limit.

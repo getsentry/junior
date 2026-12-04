@@ -2,8 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import { backfillCacheWarmingGaps } from "@/chat/cache-warming/backfill";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
-import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
-import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { runInboxSnoozeTimers } from "@/chat/inbox-snoozes/triggers";
@@ -280,23 +278,5 @@ export async function runHeartbeat(args: {
   } catch (error) {
     // The claim expires, and a later heartbeat tries again.
     logException(error, "conversation_embeddings.backfill.failed");
-  }
-  try {
-    await runEventSearchBackfill(args.app, {
-      ...(isEventEmbeddingsEnabled(args.app)
-        ? {
-            embedder: createConversationEmbedder(args.app, {
-              // The cost stays on the span, like the embedding backfill above.
-              cost: { owner: "none" },
-              modelId: args.app.config.bot.embeddingModelId,
-              operation: "conversation_embedding",
-            }),
-          }
-        : undefined),
-      nowMs: args.nowMs,
-    });
-  } catch (error) {
-    // The claim expires, and a later heartbeat tries again.
-    logException(error, "event_search.backfill.failed");
   }
 }

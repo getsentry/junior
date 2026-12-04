@@ -6,7 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
@@ -36,7 +36,12 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
-import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
+import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-pending";
+import {
+  juniorConversationEventLexemes,
+  juniorConversationEvents,
+  juniorTurnInbox,
+} from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
@@ -920,5 +925,33 @@ export async function createEngineFixture({
         .from(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, conversationId))
         .orderBy(asc(juniorConversationEvents.seq)),
+    /** Types of a Conversation's searchable events that have no lexemes. */
+    unindexedEvents: async (conversationId: string): Promise<string[]> => {
+      const events = juniorConversationEvents;
+      const lexemes = juniorConversationEventLexemes;
+      const db = deployed.context.sql.db();
+      const rows = await db
+        .select({ type: events.type })
+        .from(events)
+        .where(
+          and(
+            eq(events.conversationId, conversationId),
+            inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
+            notExists(
+              db
+                .select({ seq: lexemes.seq })
+                .from(lexemes)
+                .where(
+                  and(
+                    eq(lexemes.conversationId, events.conversationId),
+                    eq(lexemes.seq, events.seq),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(asc(events.seq));
+      return rows.map((row) => row.type);
+    },
   };
 }
