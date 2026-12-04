@@ -42,7 +42,7 @@ export function createPluginConversationChanges(
             })),
           ),
       );
-      await mapBounded(closedItemIds, args.show);
+      await mapBounded(closedItemIds, (itemId) => args.show(itemId));
     },
   };
 }

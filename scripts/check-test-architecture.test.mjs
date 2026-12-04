@@ -426,7 +426,7 @@ test("rejects a handler whose gateway URL is a constant, except an exempt one in
   );
 });
 
-test("rejects a process.env assignment in integration tests and fixtures", () => {
+test("rejects a process.env assignment in tests and fixtures", () => {
   const contents = "process.env = { ...ORIGINAL_ENV };";
   assert.deepEqual(
     checkAgentTestArchitecture(
@@ -434,13 +434,20 @@ test("rejects a process.env assignment in integration tests and fixtures", () =>
         integrationTest(contents),
         integrationTest(contents, "packages/junior/tests/fixtures/env.ts"),
         integrationTest(contents, "packages/junior/tests/unit/env.test.ts"),
+        integrationTest(
+          contents,
+          "packages/junior/tests/component/env.test.ts",
+        ),
+        integrationTest(contents, "packages/junior-github/tests/env.test.ts"),
         integrationTest('if (process.env === env) vi.stubEnv("A", "1");'),
       ],
       {},
     ),
     [
-      `${TEST_PATH}: integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)`,
-      "packages/junior/tests/fixtures/env.ts: integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
+      `${TEST_PATH}: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)`,
+      "packages/junior/tests/fixtures/env.ts: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
+      "packages/junior/tests/unit/env.test.ts: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
+      "packages/junior/tests/component/env.test.ts: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
     ],
   );
 });

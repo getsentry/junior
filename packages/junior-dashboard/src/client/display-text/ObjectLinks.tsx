@@ -109,27 +109,35 @@ function labelRepeatsTitle(card: OwnedObjectAnnotation): boolean {
 }
 
 /**
- * Lead a link in running text with the state icon of a pull request or an
- * open or closed issue. Other links stay plain text. A card without a
+ * Lead a link label in running text with the state icon of a pull request or
+ * an open or closed issue. Other labels stay plain text. A card without a
  * state, such as a saved one, shows no icon: gray would read as a draft.
  */
-export function ObjectStateIcon(props: { card: OwnedObjectAnnotation }) {
+export function ObjectStateLabel(props: {
+  card: OwnedObjectAnnotation;
+  children: ReactNode;
+}) {
   const { card } = props;
   const showsState =
     card.status !== undefined &&
     (card.objectType === "code_change" ||
       (card.objectType === "task" &&
         objectPresentation(card).tone !== "neutral"));
-  if (!showsState) return null;
+  if (!showsState) return props.children;
+  // A browser may break a line right after an icon. The nowrap parent of the
+  // icon and the label's first letter stops that. The label still wraps.
   return (
-    <ObjectIcon
-      className="mr-1"
-      decorative
-      facts={card.facts}
-      objectType={card.objectType}
-      size={14}
-      status={card.status}
-    />
+    <span className="whitespace-nowrap">
+      <ObjectIcon
+        // One em keeps the icon to the size of the text around it.
+        className="mr-[0.25em] size-[1em]"
+        decorative
+        facts={card.facts}
+        objectType={card.objectType}
+        status={card.status}
+      />
+      <span className="whitespace-normal">{props.children}</span>
+    </span>
   );
 }
 
@@ -193,8 +201,9 @@ export function ObjectTitleLink(props: {
       href={props.href}
       reserveHeight={props.reserveHeight}
     >
-      <ObjectStateIcon card={props.card} />
-      {objectLinkText(props.card)}
+      <ObjectStateLabel card={props.card}>
+        {objectLinkText(props.card)}
+      </ObjectStateLabel>
     </ObjectLinkPreview>
   );
 }

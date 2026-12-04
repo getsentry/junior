@@ -1,8 +1,6 @@
 name: Junior
 options:
   bundleIdPrefix: io.sentry.junior
-  deploymentTarget:
-    iOS: "18.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
 
@@ -10,9 +8,10 @@ options:
   postGenCommand: |
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
 
+# Build settings live in Config/*.xcconfig, not in this file.
 configFiles:
-  Debug: Signing.xcconfig
-  Release: Signing.xcconfig
+  Debug: Config/Project.xcconfig
+  Release: Config/Project.xcconfig
 fileGroups:
   - ../../.agents
   - ../../.github
@@ -38,6 +37,8 @@ fileGroups:
   # Files in apps/ios need to come after the ../../ entries. When they're first, XcodeGen 2.48 leaves them out of the project if they have the same name as other files in parent/sibling directories that were already added.
 
   - project.yml
+  - Config
+  - Signing.xcconfig
   - Makefile
   - Brewfile
   - Brewfile.ci
@@ -50,17 +51,6 @@ fileGroups:
   - fastlane/Matchfile
   - scripts
   - README.md
-settings:
-  base:
-    SWIFT_VERSION: "6.0"
-    SWIFT_STRICT_CONCURRENCY: complete
-    # For local builds only. A beta takes the latest server release tag
-    # (fastlane/Fastfile), so releases do not change this file.
-    MARKETING_VERSION: "0.325.0"
-    CURRENT_PROJECT_VERSION: "1"
-    # Ad-hoc "Sign to Run Locally" for the simulator, so the Keychain works.
-    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
-    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
 packages:
   JuniorKit:
     path: Packages/JuniorKit
@@ -81,14 +71,9 @@ targets:
       - package: JuniorKit
       - package: Sentry
         product: Sentry
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID)
-        PRODUCT_NAME: Junior
-        # iPhone and iPad.
-        TARGETED_DEVICE_FAMILY: "1,2"
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_FILE: Junior/Info.plist
+    configFiles:
+      Debug: Config/Junior.xcconfig
+      Release: Config/Junior.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -96,11 +81,9 @@ targets:
       - path: JuniorUITests
     dependencies:
       - target: Junior
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID).uitests
-        TEST_TARGET_NAME: Junior
-        GENERATE_INFOPLIST_FILE: "YES"
+    configFiles:
+      Debug: Config/JuniorUITests.xcconfig
+      Release: Config/JuniorUITests.xcconfig
 schemes:
   Junior:
     build:

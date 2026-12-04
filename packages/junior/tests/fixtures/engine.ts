@@ -6,7 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi, type TestOptions } from "vitest";
@@ -20,6 +20,7 @@ import {
 import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { spaceSchema } from "@/api/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
 import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import {
@@ -36,10 +37,9 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
-import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-pending";
 import {
-  juniorConversationEventLexemes,
   juniorConversationEvents,
+  juniorConversations,
   juniorTurnInbox,
 } from "@/db/schema";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
@@ -49,6 +49,7 @@ import {
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { watchCoreQueueDelays } from "./core-queue-delays";
+import { readUnindexedEventTypes } from "./event-search";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
@@ -79,6 +80,8 @@ export const ENGINES: Engine[] = ["main", "core"];
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
 const WEB_VIEWER_EMAIL = "alice@example.com";
+/** A second web viewer, so a test can have two Actors. */
+export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
 
@@ -144,11 +147,19 @@ export async function createEngineFixture({
   // A worker dies at a `lostWorker` model request: its delivery ends with
   // `done`, as a killed process's message, and its run never comes back.
   const workers = new AsyncLocalStorage<{ lose(): void }>();
+  const deadRuns: Promise<unknown>[] = [];
   const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
-      workers.run({ lose: () => resolve(done) }, () => {
-        void run().then(resolve, reject);
-      });
+      const running: Promise<T> = workers.run(
+        {
+          lose: () => {
+            deadRuns.push(running);
+            resolve(done);
+          },
+        },
+        run,
+      );
+      running.then(resolve, reject);
     });
   const model = await installGateway({
     loseWorker: () => {
@@ -251,6 +262,10 @@ export async function createEngineFixture({
   // No reply of this test may reach a later one.
   onTestFinished(async () => {
     model.releaseHeld();
+    // A dead worker's run ends before the queue server closes, so the queue
+    // SDK's lease extension of its core push stops with it.
+    model.failLostRequests();
+    for (const run of deadRuns.splice(0)) track(run);
     workQueue.close();
     await settle();
     // Closing waits for running pushes, and their work may still post.
@@ -472,14 +487,25 @@ export async function createEngineFixture({
     }
     return response;
   };
-  const webRequest = async (path: string, init: RequestInit) =>
-    await dashboardRequest(WEB_VIEWER_EMAIL, path, init);
-  const postJson = async (path: string, body: unknown) =>
-    await webRequest(path, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+  const webRequest = async (
+    path: string,
+    init: RequestInit,
+    viewerEmail = WEB_VIEWER_EMAIL,
+  ) => await dashboardRequest(viewerEmail, path, init);
+  const postJson = async (
+    path: string,
+    body: unknown,
+    viewerEmail = WEB_VIEWER_EMAIL,
+  ) =>
+    await webRequest(
+      path,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      viewerEmail,
+    );
   let adminSignedIn = false;
   const adminRequest = async (url: string | URL, init?: RequestInit) => {
     if (!adminSignedIn) {
@@ -603,6 +629,8 @@ export async function createEngineFixture({
     webMessage: async (args: {
       text: string;
       conversationId?: string;
+      /** The viewer who sends it; `WEB_VIEWER_EMAIL` when unset. */
+      viewerEmail?: string;
       files?: Array<{
         filename: string;
         contentType: string;
@@ -615,20 +643,24 @@ export async function createEngineFixture({
         const bytes = Buffer.from(file.body);
         const upload = attachmentUploadSchema.parse(
           await (
-            await postJson("/api/conversations/attachment-uploads", {
-              bytes: bytes.byteLength,
-              contentType: file.contentType,
-              conversationId: args.conversationId,
-              filename: file.filename,
-              idempotencyKey,
-            })
+            await postJson(
+              "/api/conversations/attachment-uploads",
+              {
+                bytes: bytes.byteLength,
+                contentType: file.contentType,
+                conversationId: args.conversationId,
+                filename: file.filename,
+                idempotencyKey,
+              },
+              args.viewerEmail,
+            )
           ).json(),
         );
-        await webRequest(upload.target.url, {
-          method: "PUT",
-          headers: upload.target.headers,
-          body: bytes,
-        });
+        await webRequest(
+          upload.target.url,
+          { method: "PUT", headers: upload.target.headers, body: bytes },
+          args.viewerEmail,
+        );
         uploadIds.push(upload.uploadId);
       }
       const body = {
@@ -640,13 +672,32 @@ export async function createEngineFixture({
         ? await postJson(
             `/api/conversations/${encodeURIComponent(args.conversationId)}/messages`,
             body,
+            args.viewerEmail,
           )
-        : await postJson("/api/conversations", body);
+        : await postJson("/api/conversations", body, args.viewerEmail);
       return acceptedConversationMessageSchema.parse(await response.json())
         .conversationId;
     },
+    /**
+     * The web viewer creates a Space, so they are its member, and its root
+     * becomes a Lead. Nothing in the product creates a Lead yet, so the row
+     * changes as an operator's would.
+     */
+    createLead: async (args: { name: string }) => {
+      const space = spaceSchema.parse(
+        await (await postJson("/api/spaces", { name: args.name })).json(),
+      );
+      await deployed.context.sql
+        .db()
+        .update(juniorConversations)
+        .set({ kind: "lead" })
+        .where(
+          eq(juniorConversations.conversationId, space.rootConversationId),
+        );
+      return { spaceId: space.id, leadId: space.rootConversationId };
+    },
     /** The web viewer joins a public root Conversation, as Join does. */
-    webJoin: async (conversationId: string) => {
+    webJoin: async (conversationId: string, viewerEmail?: string) => {
       await webRequest(
         `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
         {
@@ -654,6 +705,7 @@ export async function createEngineFixture({
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ subscribed: true }),
         },
+        viewerEmail,
       );
     },
     /** Slack sends any other event, such as `reaction_added`. */
@@ -926,32 +978,7 @@ export async function createEngineFixture({
         .where(eq(juniorConversationEvents.conversationId, conversationId))
         .orderBy(asc(juniorConversationEvents.seq)),
     /** Types of a Conversation's searchable events that have no lexemes. */
-    unindexedEvents: async (conversationId: string): Promise<string[]> => {
-      const events = juniorConversationEvents;
-      const lexemes = juniorConversationEventLexemes;
-      const db = deployed.context.sql.db();
-      const rows = await db
-        .select({ type: events.type })
-        .from(events)
-        .where(
-          and(
-            eq(events.conversationId, conversationId),
-            inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
-            notExists(
-              db
-                .select({ seq: lexemes.seq })
-                .from(lexemes)
-                .where(
-                  and(
-                    eq(lexemes.conversationId, events.conversationId),
-                    eq(lexemes.seq, events.seq),
-                  ),
-                ),
-            ),
-          ),
-        )
-        .orderBy(asc(events.seq));
-      return rows.map((row) => row.type);
-    },
+    unindexedEvents: (conversationId: string) =>
+      readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
   };
 }

@@ -399,6 +399,7 @@ export function staticTools(
     Promise.resolve({
       definitions: tools,
       waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
       close: () => {},
     });
 }

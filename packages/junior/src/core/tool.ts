@@ -3,9 +3,11 @@ import type {
   ImageContent,
   JsonObject,
   JsonValue,
+  Message,
   TextContent,
   Tool,
   ToolCall,
+  UserMessage,
 } from "@earendil-works/pi-ai";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { TurnFailure } from "@/core/turn/state";
@@ -85,6 +87,13 @@ export type StepTools = {
    * step reads no input and saves nothing.
    */
   waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
+  /**
+   * After each model reply: a text reply, or the tool batch of a reply with
+   * tool calls. Gets the messages so far, and gives host messages that the
+   * step commits after them. A tool batch that the deadline cut off commits
+   * without it, as on main.
+   */
+  afterReply(messages: Message[], signal: AbortSignal): Promise<UserMessage[]>;
   close(): void | Promise<void>;
 };
 
@@ -111,19 +120,22 @@ export type ToolExecutionHooks = {
     call: ToolCall,
     signal: AbortSignal,
   ): Promise<BeforeCallResult | undefined>;
-  /**
-   * After each call, skipped ones included. `returned` says the tool ran and
-   * returned `result`, rather than threw, timed out or was skipped.
-   * `timedOut` says the step's deadline cut the running call off, so core's
-   * `result` holds no text.
-   */
-  afterCall?(
-    call: ToolCall,
-    result: ToolResult,
-    signal: AbortSignal,
-    returned: boolean,
-    timedOut: boolean,
-  ): Promise<ToolCallEnd>;
+  /** After each call, skipped ones included. */
+  afterCall?(input: AfterCallInput): Promise<ToolCallEnd>;
+};
+
+/**
+ * One call's end, as `afterCall` gets it. Every field is required, so a
+ * wrapper that builds a new input cannot drop one.
+ */
+export type AfterCallInput = {
+  call: ToolCall;
+  result: ToolResult;
+  signal: AbortSignal;
+  /** The tool ran and returned `result`; it did not throw, time out or skip. */
+  returned: boolean;
+  /** The step's deadline cut the running call off, so `result` has no text. */
+  timedOut: boolean;
 };
 
 /** What `afterCall` gives for one call. */

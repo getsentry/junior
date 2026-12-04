@@ -188,6 +188,7 @@ export async function forkConversation(
         nowMs,
         // A Quick question is the asker's own side thread.
         rootVisibility: "private",
+        rootKind: "quick_question",
       });
       await executor
         .db()
@@ -195,6 +196,8 @@ export async function forkConversation(
         .set({
           forkedFromConversationId: source.conversationId,
           title: source.title ? `Fork: ${source.title}` : "Forked conversation",
+          // TODO: Stop this write after no deployed reader filters on
+          // `quick_question_at`, then drop the column.
           quickQuestionAt: new Date(nowMs),
           detailVersion: nextDetailVersion,
         })
