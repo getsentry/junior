@@ -10462,7 +10462,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core dedupes on the inbound message id as idempotencyKey (turn-steps/ingress.ts), but the web path key is the close key; no core case."
+    "note": "Covered on both engines in inbox-asks.test.ts: the same person's retried dashboard answer succeeds and adds no second answer Message and no second Turn. The Slack card click's firstCloseOnly path stays covered by intake:slack-card-answer."
   },
   {
     "id": "product-features:inbox-ask-creates-open-action-item",

@@ -412,6 +412,40 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
     });
   });
 
+  describe("product-features:inbox-answer-retry-sends-once", () => {
+    it("takes a retried dashboard answer with no second message or Turn", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const { conversationId, items } = await asked(fixture, "Shipping.");
+      const answer = () =>
+        fixture.dashboardRequest(
+          "testuser@example.com",
+          `/api/inbox-items/${items[0]!.id}/actions`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              action: "submit",
+              answer: { values: { q1: ["Ship"] } },
+            }),
+          },
+        );
+
+      const first = await answer();
+      await fixture.drain();
+      const retry = await answer();
+      await fixture.drain();
+
+      expect([first.status, retry.status]).toEqual([200, 200]);
+      const answers = (await fixture.events(conversationId)).filter(
+        (event) =>
+          event.type === "message" &&
+          JSON.stringify(event.payload["meta"] ?? {}).includes("submitted"),
+      );
+      expect(answers).toHaveLength(1);
+      expect(fixture.model.agentPrompts()).toHaveLength(3);
+    });
+  });
+
   describe("intake:inbox-answer-dashboard", () => {
     it("closes the item on a dashboard answer and gives it to the Slack thread's next Turn", async () => {
       const fixture = await createEngineFixture({ engine });

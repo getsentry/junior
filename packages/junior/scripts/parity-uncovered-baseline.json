@@ -92,7 +92,6 @@
   "product-features:auto-schedule-timezone",
   "product-features:auto-skill-run",
   "product-features:inbox-agent-change-refusals",
-  "product-features:inbox-answer-retry-sends-once",
   "product-features:inbox-ask-ends-turn-without-guessing",
   "product-features:inbox-ask-replay-adds-no-second-item",
   "product-features:inbox-no-item-for-non-blocking-scope-choice",
