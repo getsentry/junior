@@ -58,7 +58,6 @@
   "model-prompt:omitted-image-notice",
   "model-prompt:output-contract-rules",
   "model-prompt:over-input-limit-request-still-sent",
-  "model-prompt:prompt-not-duplicated-on-redelivery",
   "model-prompt:reference-files-block",
   "model-prompt:refusal-fallback-model",
   "model-prompt:soul-world-defaults",

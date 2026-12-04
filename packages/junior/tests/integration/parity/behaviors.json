@@ -8255,7 +8255,8 @@
         "name": "replays checkpointed structured context after input acknowledgement fails",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in worker-lost.test.ts: when the worker dies in the first model request and a new worker resumes the Turn, the resumed request holds the person's message once. A lost input commit and a queue redelivery of the input are not driven."
   },
   {
     "id": "model-prompt:provider-error-terminal",

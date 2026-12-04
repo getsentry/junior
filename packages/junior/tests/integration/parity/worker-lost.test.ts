@@ -2,7 +2,7 @@
 // from its last save, and a Turn whose workers keep dying fails once with
 // one failure notice.
 import { describe, expect, it } from "vitest";
-import { LOST_WORKER } from "../../fixtures/ai-gateway";
+import { LOST_WORKER, messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
@@ -39,6 +39,26 @@ describe.each(ENGINES)("A lost worker on %s", { timeout: 60_000 }, (engine) => {
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
         expect(await turnEvents(fixture, "turn_completed")).toHaveLength(1);
         expect(await turnEvents(fixture, "turn_failed")).toEqual([]);
+      });
+    });
+
+    describe("model-prompt:prompt-not-duplicated-on-redelivery", () => {
+      it("gives the resumed request the person's message once", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(LOST_WORKER, "The deploy finished.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+        await outliveWorkers(fixture, 1);
+
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(2);
+        for (const prompt of prompts) {
+          expect(
+            messageTexts(prompt).filter((text) =>
+              text.includes("is the deploy done?"),
+            ),
+          ).toHaveLength(1);
+        }
       });
     });
   });
