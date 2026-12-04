@@ -6981,7 +6981,7 @@
     "entryPoints": ["first Turn by a person (Slack or web)"],
     "mainCases": [],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': \"Slack actor profile fields\" not mapped (turn-steps/ingress.ts:slackFacts createSlackActor(..., null)). Core now renders <actor> in the bootstrap <context>, but with user_id only. Proving case: first Turn prompt contains <actor> with the profile name."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the Slack profile's full_name, user_name and user_id, and a dashboard person's name and id. Core now maps the Slack profile fields. System actors are not exercised."
   },
   {
     "id": "model-prompt:agents-md-context",
@@ -7039,7 +7039,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core renders <asker-timezone> with main's loadAskerTimezone (packages/junior/src/turn-steps/turn-context.ts); a core-only case sees it in the request, but no case proves the lookup order on core. No parity test yet."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the Slack profile timezone, and no block for a dashboard person with no timezone. The linked-profile and saved-timezone fallbacks are not exercised."
   },
   {
     "id": "model-prompt:attachment-prompt-parts",
@@ -7994,7 +7994,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput now wraps Slack, web and local input in renderCurrentInstruction with main's author attributes (instructionActorFor; slack_ts from the Source's messageTs). Other Sources stay as ingress rendered them. It reads the Source that core returns on each unread input. Core-only case: packages/junior/tests/integration/turn-context.test.ts. Tag-fencing tests still call main's prompt builders directly."
+    "note": "Covered on both engines in model-prompt-context.test.ts: escaped Slack text that tries to close the tag, with author and slack_ts, and a dashboard message with its author."
   },
   {
     "id": "model-prompt:platform-prompt-choice",
@@ -8022,7 +8022,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core picks the layout from the Location only (packages/junior/src/turn-steps/prompt.ts:turnPromptLayout), so a conversation-mode Turn with a Slack Location but no Delivery (main: local) gets the Slack prompt on core, and child Turns are not forced local. Main's rule has only a unit test (tests/unit/agent/prompt-platform.test.ts)."
+    "note": "Covered on both engines in model-prompt-context.test.ts for conversation-mode Turns: Slack prompt for a mention, local prompt for a dashboard message. The Slack-Location-without-Delivery and child-agent rules are not exercised."
   },
   {
     "id": "model-prompt:plugin-system-prompt-contributions",
@@ -8698,7 +8698,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:stable-tool-list-per-conversation"],
-    "note": "Core builds one layout per platform once (turn-steps/prompt.ts:buildTurnPromptLayouts), so the system prompt is likely stable on core too; no case checks the byte prefix across core Turns. [tools-guardian:stable-tool-list-per-conversation] core builds a fixed 5-tool list; cache-prefix stability of the full list is untested on core"
+    "note": "Covered on both engines in model-prompt-context.test.ts: the same system prompt and tools in two Turns, and the first Turn's messages as an unchanged prefix (cache marks left out)."
   },
   {
     "id": "model-prompt:todo-changes-in-prompt",
@@ -8771,7 +8771,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core now adds main's block before the inputs of each step that reads new inputs (packages/junior/src/turn-steps/turn-context.ts, rendered by buildTurnContextPrompt), with plugin-context, conversation-notes, user-customization, asker-timezone, and bootstrap context/runtime. Core still leaves out disabled-tools, configuration and channel-details. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (disabled-tools, asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here."
   },
   {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
