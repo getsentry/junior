@@ -599,7 +599,6 @@ export async function commitStep(
     // can run while the clear lands.
     ...("wait" in step ? { clearedWaitReasons: null } : undefined),
     resumedWaitReasons: null,
-    staleReplyInputTokens: null,
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>

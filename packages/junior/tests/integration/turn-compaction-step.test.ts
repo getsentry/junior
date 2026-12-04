@@ -226,6 +226,37 @@ describe("a compacted core step", () => {
     ]);
   });
 
+  it("drops a stale reply's measure once the rerun saves its prompt", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    const answering = stepWith(testApp(), [reply]);
+    await engine.advance({
+      ...answering,
+      client: {
+        complete: async (request, signal) => {
+          await engine.addTestInput("Also name the owner.");
+          return answering.client.complete(request, signal);
+        },
+      },
+    });
+    expect((await engine.readTurn()).staleReplyInputTokens).toBeGreaterThan(0);
+    // The rerun's saved inputs are History that the measure did not count,
+    // and a later claim no longer gets them as new messages.
+    const atRequest: Array<number | null> = [];
+    const rerun = stepWith(testApp(), [reply]);
+
+    await engine.advance({
+      ...rerun,
+      client: {
+        complete: async (request, signal) => {
+          atRequest.push((await engine.readTurn()).staleReplyInputTokens);
+          return rerun.client.complete(request, signal);
+        },
+      },
+    });
+
+    expect(atRequest).toEqual([null]);
+  });
+
   it("gives no stale reply's measure to the check after another replacement commits first", async () => {
     await engine.addTestInput("Summarize the deploy.");
     const seen: CompactionRequest[] = [];

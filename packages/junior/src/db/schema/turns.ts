@@ -75,7 +75,7 @@ export const juniorTurns = pgTable(
     // Token counts only. The cost is in `discarded_cost_micro_usd`.
     discardedTokens: jsonb("discarded_tokens").$type<UsageTokens>(),
     // The provider-measured input of the step's last request, when steering
-    // made its final reply stale. A step or compaction commit clears it.
+    // made its final reply stale. A prompt save or a compaction clears it.
     staleReplyInputTokens: integer("stale_reply_input_tokens"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
     updatedAt: timestamptz("updated_at").defaultNow().notNull(),
