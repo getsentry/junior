@@ -75,9 +75,6 @@ test("the app links the built libraries in place of the module targets", () => {
     include: ["project.yml"],
     targets: {
       App: {
-        settings: {
-          base: { JUNIOR_PREBUILT_MODULES: "$(SRCROOT)/Modules" },
-        },
         "dependencies:REPLACE": [
           { package: "Kit" },
           { framework: "Modules/libArea.a", embed: false },

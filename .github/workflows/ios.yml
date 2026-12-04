@@ -53,6 +53,7 @@ env:
   # The spec that links the app to the modules that the `modules` jobs built
   # (apps/ios/scripts/ios-target-matrix.mjs), and the folder it links them
   # from. Not the build products folder: an archive puts those elsewhere.
+  # apps/ios/Config/Junior.xcconfig puts this folder on the import path.
   APP_SPEC: apps/ios/project.prebuilt.json
   MODULES_DIR: apps/ios/.build.noindex/Modules
   # What every target compiles with. A change here rebuilds every target.
