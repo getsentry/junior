@@ -705,24 +705,38 @@ export function createDashboardApp(
       return undefined;
     }
   };
-  const renderPage = async (c: Context<{ Variables: Variables }>) => {
-    const detailPath =
-      c.req.method === "GET"
-        ? conversationOpenReadPath(basePath, new URL(c.req.url).pathname)
+  const renderPage = async (
+    c: Context<{ Variables: Variables }>,
+    detailPath?: string,
+  ) => {
+    const conversationDetail =
+      detailPath && c.req.method === "GET"
+        ? readConversationOpenDetail(c, detailPath)
         : undefined;
-    const conversationDetail = detailPath
-      ? readConversationOpenDetail(c, detailPath)
-      : undefined;
     return renderDashboard(basePath, agentName, {
       bootstrap: await readPageBootstrap(c.get("authSession")),
       conversationDetail,
       sentry: getBrowserSentryConfig(),
     });
   };
+  // The client router's `/conversations/:conversationId` route, ahead of the
+  // nested `/conversations/*` page route. `new` is the composer.
+  app.get(
+    `${basePath === "/" ? "" : basePath}/conversations/:conversationId`,
+    (c) => {
+      const conversationId = c.req.param("conversationId");
+      return renderPage(
+        c,
+        conversationId === "new"
+          ? undefined
+          : conversationOpenReadPath(conversationId),
+      );
+    },
+  );
   for (const { nested, path } of dashboardPagePaths(basePath)) {
-    app.get(path, renderPage);
+    app.get(path, (c) => renderPage(c));
     if (nested) {
-      app.get(`${path}/*`, renderPage);
+      app.get(`${path}/*`, (c) => renderPage(c));
     }
   }
   for (const route of options.pluginRoutes ?? []) {

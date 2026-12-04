@@ -127,7 +127,11 @@ describe("HTTP route names on request spans", () => {
     ],
     ["/api/plugins/notes/memories", "/api/plugins/notes/*", undefined],
     // The page reads its Conversation detail through the API routes.
-    ["/conversations/internal%3Aquestion-qa", "/conversations/*", undefined],
+    [
+      "/conversations/internal%3Aquestion-qa",
+      "/conversations/:conversationId",
+      undefined,
+    ],
     [
       "/api/internal/sandbox-egress/v1.token.sig/graphql",
       "/api/internal/sandbox-egress/<token>",
