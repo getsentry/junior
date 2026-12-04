@@ -165,8 +165,14 @@ describe("plugin tasks that a route starts", () => {
   function recordRetryDelays(): number[] {
     const delays: number[] = [];
     mswServer.events.on("request:start", async ({ request }) => {
-      // The SDK changes the lease of the failed message to the delay.
-      if (request.method !== "PATCH" || !request.url.includes("/lease/")) {
+      // The SDK changes the lease of the failed message to the delay. Other
+      // files in this worker can leave consumers that renew their leases, so
+      // count only requests to this file's queue server.
+      if (
+        request.method !== "PATCH" ||
+        !request.url.includes("/lease/") ||
+        new URL(request.url).port !== String(port)
+      ) {
         return;
       }
       const body = z
