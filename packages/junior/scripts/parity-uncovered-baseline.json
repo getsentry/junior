@@ -32,7 +32,6 @@
   "delivery:slack-reply-invalid-destination",
   "delivery:slack-reply-ordered-per-conversation",
   "delivery:slack-reply-retry-exhausted",
-  "delivery:slack-send-files-detached",
   "delivery:subscribed-event-auth-failure-reply",
   "intake:acp-session-and-prompt",
   "intake:cli-core-engine-prompt",

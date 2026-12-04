@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
+import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
+import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 
 // Main's image and file tools on both engines. Each case writes a real PNG
 // into the fixture's Sandbox, a temp directory on this host.
+
+const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000100";
 const DOT = "/vercel/sandbox/dot.png";
@@ -130,6 +135,39 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
             contentType: "image/png",
           },
         ],
+      ]);
+    });
+  });
+
+  describe("delivery:slack-send-files-detached", () => {
+    it("keeps the files in a detached Conversation and posts nothing", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("I'll send the dot later.");
+      await fixture.mention({ text: "Send me the dot later.", ts: THREAD_TS });
+      await fixture.drain();
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await pauseConversationDelivery(testApp(), conversationId);
+
+      fixture.model.reply(
+        WRITE_DOT,
+        call("sendFiles", { files: [{ path: DOT }] }),
+        "Done.",
+      );
+      await fixture.timerFires({ conversationId, intent: "Send the dot." });
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const [result] = toolResults(fixture.model.agentPrompts().slice(1));
+      expect(JSON.parse(String(result?.content))).toEqual({
+        attachment_refs: [{ id: expect.any(String), filename: "dot.png" }],
+      });
+      expect(
+        getCapturedSlackApiCalls().filter((captured) =>
+          captured.method.startsWith("files."),
+        ),
+      ).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "I'll send the dot later.",
       ]);
     });
   });

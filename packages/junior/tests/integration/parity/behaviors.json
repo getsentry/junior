@@ -4248,7 +4248,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts)."
+    "note": "The parity test in tests/integration/parity/file-tools.test.ts checks on both engines that sendFiles in a detached Conversation's Turn stores the file (attachment_refs), uploads nothing to Slack, and posts nothing to the thread. The refusal when nothing is stored has no parity case: the fixture always has attachment storage."
   },
   {
     "id": "delivery:slack-thread-claim-on-new-thread",
