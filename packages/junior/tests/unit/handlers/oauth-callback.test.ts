@@ -263,6 +263,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:test-state-123";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "github", // mismatch with sentry
     });
 
@@ -286,6 +287,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:test-state-456";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "sentry",
     });
 
@@ -313,6 +315,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:cold-start";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "sentry",
     });
 
@@ -345,6 +348,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:test-state-789";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "sentry",
     });
     vi.stubEnv("SENTRY_CLIENT_ID", undefined);
@@ -370,6 +374,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:exchange-test";
     await putStoredState(stateKey, {
       userId: "U456",
+      actor: { platform: "slack", teamId: "T123", userId: "U456" },
       provider: "sentry",
       channelId: "C123",
       threadTs: "123.456",
@@ -420,6 +425,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:example-exchange";
     await putStoredState(stateKey, {
       userId: "U999",
+      actor: { platform: "slack", teamId: "T123", userId: "U999" },
       provider: "example",
     });
 
@@ -472,6 +478,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:github-exchange";
     await putStoredState(stateKey, {
       userId: "U777",
+      actor: { platform: "slack", teamId: "T123", userId: "U777" },
       provider: "github",
     });
 
@@ -571,6 +578,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:missing-scope";
     await putStoredState(stateKey, {
       userId: "U456",
+      actor: { platform: "slack", teamId: "T123", userId: "U456" },
       provider: "sentry",
       channelId: "C123",
       threadTs: "123.456",
@@ -605,6 +613,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:fail-exchange";
     await putStoredState(stateKey, {
       userId: "U789",
+      actor: { platform: "slack", teamId: "T123", userId: "U789" },
       provider: "sentry",
     });
 
@@ -631,6 +640,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:invalid-token-json";
     await putStoredState(stateKey, {
       userId: "U789",
+      actor: { platform: "slack", teamId: "T123", userId: "U789" },
       provider: "sentry",
     });
 
@@ -658,6 +668,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:deny-test";
     await putStoredState(stateKey, {
       userId: "U999",
+      actor: { platform: "slack", teamId: "T123", userId: "U999" },
       provider: "sentry",
     });
 
@@ -737,6 +748,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:pending-test";
     await putStoredState(stateKey, {
       userId: "U111",
+      actor: { platform: "slack", teamId: "T123", userId: "U111" },
       provider: "sentry",
       channelId: "C123",
       source: createSlackSource({
