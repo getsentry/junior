@@ -9830,7 +9830,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "A reportBlocked answer blocks on core since getsentry/junior#4953: product-features:auto-run-reportblocked-blocks proves it. Not proven on core: the missing-authorization block, the creator DM sent only once, and the Inbox alert."
+    "note": "Covered on both engines in automation-run.test.ts: a run's reportBlocked blocks the Automation, DMs only its creator once (also after another heartbeat), adds one open Automation alert to their Inbox, and posts nothing to the Destination. The missing-authorization block stays main-only."
   },
   {
     "id": "product-features:auto-run-reply-completes",

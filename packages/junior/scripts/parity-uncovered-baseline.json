@@ -87,7 +87,6 @@
   "product-features:auto-heartbeat-claims-due-runs",
   "product-features:auto-manage-access",
   "product-features:auto-move-destination",
-  "product-features:auto-run-blocked-pauses-and-tells-creator",
   "product-features:auto-run-settlement-failures",
   "product-features:auto-schedule-timezone",
   "product-features:auto-skill-run",

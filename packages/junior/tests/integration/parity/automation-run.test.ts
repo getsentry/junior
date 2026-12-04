@@ -352,6 +352,47 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("product-features:auto-run-blocked-pauses-and-tells-creator", () => {
+      it("adds one Automation alert to the creator's Inbox and posts nothing to the Destination", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("Hi.");
+        await fixture.mention({ text: "Hello.", ts: "hello" });
+        await fixture.drain();
+        const reason = "A GitHub account is not connected.";
+        fixture.model.reply({
+          text: "",
+          toolCalls: [
+            { name: "reportBlocked", arguments: { missing: reason } },
+          ],
+        });
+
+        const automationId = await runToEnd(fixture);
+        await fixture.heartbeat();
+        await fixture.drain();
+
+        expect(await fixture.automationStatus(automationId)).toBe("blocked");
+        // One DM to the creator, also after another heartbeat, and nothing
+        // in the Automation's channel.
+        expect(fixture.slackMessages().slice(1)).toEqual([
+          {
+            channel: expect.stringMatching(/^D/),
+            text: expect.stringContaining(reason),
+          },
+        ]);
+        expect(
+          await testApp().sql.db().select().from(juniorInboxItems),
+        ).toEqual([
+          expect.objectContaining({
+            kind: "action",
+            status: "open",
+            ownerKind: "automation",
+            subjectKind: "automation",
+            body: `Blocked: ${reason} Fix the problem, then resume it.`,
+          }),
+        ]);
+      });
+    });
+
     describe("product-features:inbox-automation-run-asks-creator", () => {
       it("asks the creator and completes the run, with the item on the run's Conversation", async () => {
         const fixture = await createEngineFixture({ engine });
