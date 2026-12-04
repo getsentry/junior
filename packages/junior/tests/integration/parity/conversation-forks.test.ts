@@ -1,5 +1,5 @@
-// A person forks a Conversation at one of Junior's delivered replies, and
-// the fork goes on from that reply, on each engine.
+// A person asks a Quick question about one of Junior's delivered replies,
+// and its hidden fork goes on from that reply, on each engine.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
@@ -7,7 +7,7 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// The web viewer forks a Conversation at its reply with this text.
+// The web viewer asks a Quick question about the reply with this text.
 async function fork(fixture: Fixture, conversationId: string, text: string) {
   const reply = (await fixture.events(conversationId)).find(
     ({ type, payload }) =>
@@ -23,6 +23,7 @@ async function fork(fixture: Fixture, conversationId: string, text: string) {
       body: JSON.stringify({
         idempotencyKey: randomUUID(),
         messageId: reply!.payload["messageId"],
+        quickQuestion: { quote: text },
       }),
     },
   );

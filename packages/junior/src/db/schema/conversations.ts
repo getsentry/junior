@@ -109,8 +109,8 @@ export const juniorConversations = pgTable(
       (): AnyPgColumn => juniorConversations.conversationId,
       { onDelete: "set null" },
     ),
-    // Set while a fork is a Quick question that nobody kept. Lists and search
-    // hide it. Keep as fork clears it.
+    // Set on a Quick question. Lists and search hide it. Older forks that
+    // people made or kept have no value.
     quickQuestionAt: timestamptz("quick_question_at"),
     // Roots reference themselves; descendants reference the root whose actor
     // and destination own their privacy boundary. A Space's root is the root
@@ -200,6 +200,11 @@ export const juniorConversations = pgTable(
     index("junior_conversations_working_idx")
       .on(table.conversationId)
       .where(sql`${table.status} = 'working'`),
+    // The feed's Needs you rows: the roots whose roll-up asks for a person
+    // (`rollUpNeedsPerson`).
+    index("junior_conversations_needs_person_idx")
+      .on(table.rootConversationId)
+      .where(sql`${table.status} in ('needs_input', 'failed')`),
     index("junior_conversations_destination_activity_idx").on(
       table.destinationId,
       table.lastActivityAt.desc(),

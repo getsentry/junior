@@ -49,7 +49,7 @@
       }
     ],
     "mergedIds": ["product-features:todos-child-archive-closes-done"],
-    "note": "The archive read is SQL only (store.ts:451-474); likely engine-neutral, but the test drains the child with main's harness. [product-features:todos-child-archive-closes-done] Archive close is a read of stored archivedAt (engine-neutral), but the tests drain the child with main's harness. design/todos.md Gap 1 looks stale against this code and test.",
+    "note": "The parity test archives a done child from the dashboard on both engines: the parent's open To-do of it closes as done, changed by the child, and a To-do assigned after the archive stays open. [product-features:todos-child-archive-closes-done] design/todos.md Gap 1 looks stale against this.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main, which matches the design/todos.md Rule: archiving a child closes its open To-dos as done, and its result does not (getsentry/junior#4418). The first design/todos.md Gap is stale."
   },
   {
@@ -204,9 +204,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["product-features:todos-child-closes-only-its-own"],
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "The parity test checks on both engines that a child sets its parent's To-do to done (changedBy the child) and that a rename fails with \"Set only its status, to done or dropped.\""
   },
   {
     "id": "agent-teams:child-no-memory-capture",
@@ -262,8 +261,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. (no watchTimer/watchEvents on core)."
+    "note": "Core children get watchTimer. The parity test checks on both engines that a child's timer wakes the child with its intent and starts no Turn in the parent. Child Watches other than a Timer stay main-only."
   },
   {
     "id": "agent-teams:child-stop-drops-todos",
@@ -631,8 +629,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core children get listAgents through executeTool (src/turn-steps/tool-context.ts:agentToolsFor). The parity test checks that the parent entry lists its open To-do with assignee self on both engines."
   },
   {
     "id": "agent-teams:listagents-search",
@@ -675,7 +672,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Search ranking itself is engine-independent SQL; handoff candidate for product-features."
+    "note": "Core Turns get listAgents (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet for a query. Search ranking itself is engine-independent SQL; handoff candidate for product-features."
   },
   {
     "id": "agent-teams:listagents-team",
@@ -877,7 +874,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core Turns get messageAgent (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet."
   },
   {
     "id": "agent-teams:message-text-limit",
@@ -988,8 +985,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. (no listWatches/stopWatchingResources on core)."
+    "note": "Core gets listWatches and stopWatchingResources through executeTool. The parity test checks on both engines that the parent lists a child's Watch tagged child_agent and stops it by id. The note on the child, a null id, and a child's refused stop stay main-only."
   },
   {
     "id": "agent-teams:person-and-parent-input-separate",
@@ -2698,8 +2694,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. (no updateTodos on core: skills/plugins tools are not listed)."
+    "note": "Core Turns get todos_updateTodos as a direct plugin tool. The parity test assigns a To-do to a child by name, and an unknown assignee fails with the same error that lists the valid forms, on both engines."
   },
   {
     "id": "agent-teams:top-level-find-targets",
@@ -3319,9 +3314,9 @@
     "id": "delivery:reader-fork-delivered-reply",
     "domain": "delivery",
     "area": "turn-readers",
-    "behavior": "Forking at a delivered reply copies history through that reply and the end rows of its Turns, keeps old history versions, rejects unfinished cutoffs, and the fork does not know later Turns.",
+    "behavior": "A Quick question at a delivered reply forks history through that reply and the end rows of its Turns, keeps old history versions, rejects unfinished cutoffs, and the fork does not know later Turns.",
     "sources": ["packages/junior/src/chat/conversations/fork.ts"],
-    "entryPoints": ["dashboard fork", "Quick question"],
+    "entryPoints": ["Quick question"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -3334,14 +3329,14 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/forks.eval.ts",
         "line": 7,
-        "name": "when a loaded reply is forked, the fork does not know later turns",
+        "name": "when a Quick question asks about a loaded reply, it does not know later turns",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/forks.eval.ts",
-        "line": 65,
-        "name": "when a private Slack thread is forked, the fork continues from its reply",
+        "line": 41,
+        "name": "when a Quick question asks about a private Slack thread reply, it continues from that reply",
         "path": "switchable"
       }
     ]
@@ -10659,9 +10654,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:child-cannot-ask"],
-    "note": "Child-side disabled reason itself has no test. packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools [agent-teams:child-cannot-ask] src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "The parity test checks on both engines that a child's Turn lists askUserQuestion, searchInboxItems and updateInboxItem as disabled with the reason that names reportBlocked. [agent-teams:child-cannot-ask] The parent's question to the person is not tested."
   },
   {
     "id": "product-features:inbox-dashboard-reply-notice",
@@ -11832,7 +11826,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "The parity test checks on both engines that updateTodos refuses an unknown assignee and an id changed twice in one call, with no change. The open-list limit and a Turn with no Conversation stay main-only."
   },
   {
     "id": "product-features:todos-update-tool-keeps-assignees",
