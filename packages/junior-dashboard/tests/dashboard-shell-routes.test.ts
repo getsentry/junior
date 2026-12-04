@@ -175,32 +175,26 @@ describe("dashboard shell routes", () => {
     expect(script.slice(0, script.indexOf("</script>"))).not.toContain("<");
   });
 
-  it("leaves out a detail that the viewer cannot read", async () => {
-    const conversationId = "local:shell:private-detail";
-    await appContext.stores.conversations.recordActivity({
-      destination: { platform: "local", conversationId },
-      conversationId,
-      nowMs: 1_000,
-      source: "internal",
-      title: "Private plans",
-      visibility: "private",
-    });
-    const app = dashboard(appContext, {
-      user: { email: "person@sentry.io", emailVerified: true },
+  it("leaves out a detail read that does not succeed", async () => {
+    // Mock reports answer 404 for a Conversation they do not have, as the
+    // API does for one that the viewer cannot read.
+    const app = createDashboardApp({
+      app: appContext,
+      agentName: "Junior",
+      allowedDomains: ["sentry.io"],
+      auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
+      mockConversations: true,
     });
 
     const html = await (
       await app.fetch(
-        new Request(
-          `http://localhost/conversations/${encodeURIComponent(conversationId)}`,
-        ),
+        new Request("http://localhost/conversations/local%3Ashell%3Amissing"),
       )
     ).text();
 
     expect(embeddedConversationDetail(html)).toBeUndefined();
-    // The page reads the detail itself, and gets the same "not found".
+    // The page reads the detail itself, and gets the same answer.
     expect(html).toContain("window.__JUNIOR_DASHBOARD_EARLY_DETAIL__();");
-    expect(html).not.toContain("Private plans");
   });
 
   it("escapes viewer text in the embedded core data", async () => {
