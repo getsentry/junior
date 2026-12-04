@@ -7,7 +7,7 @@ import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { useAppContext } from "../../fixtures/app-context";
-import { messageTexts } from "../../fixtures/ai-gateway";
+import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -419,6 +419,35 @@ describe.each(ENGINES)(
             conversation_ids: [conversationId],
           },
         });
+      });
+    });
+
+    describe("product-features:auto-delete-dismisses-run-items", () => {
+      it("dismisses the open item of a running run when its Automation is deleted", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("Hi.");
+        await fixture.mention({ text: "Hello.", ts: "hello" });
+        await fixture.drain();
+        const running = heldReply(NO_REPLY);
+        fixture.model.reply(ASK_POST, running.step);
+
+        const automationId = await fixture.scheduledRunDue("Post the digest.");
+        await running.requested;
+        await fixture.dashboardRequest(
+          "testuser@example.com",
+          `/api/automations/${automationId}`,
+          { method: "DELETE" },
+        );
+        const items = await testApp().sql.db().select().from(juniorInboxItems);
+        running.release();
+        await fixture.drain();
+
+        expect(items).toEqual([
+          expect.objectContaining({
+            status: "dismissed",
+            closeReason: "Automation deleted",
+          }),
+        ]);
       });
     });
 

@@ -9447,7 +9447,8 @@
         "name": "dismisses an item that a running run added when its Automation is deleted",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in automation-run.test.ts: a Scheduled automation run asks the creator, and while the run still runs the creator deletes the Automation from the dashboard; the run's open item is dismissed with closeReason 'Automation deleted'. The deleteAutomation tool path shares chat/automations/edit.ts deleteAutomation and is not driven."
   },
   {
     "id": "product-features:auto-event-fanout-dedupe",

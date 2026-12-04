@@ -74,7 +74,6 @@
   "product-features:auto-create-event-automation",
   "product-features:auto-create-scheduled-without-confirmation",
   "product-features:auto-credential-mode",
-  "product-features:auto-delete-dismisses-run-items",
   "product-features:auto-event-fanout-dedupe",
   "product-features:auto-event-run-limit-blocks",
   "product-features:auto-event-trigger-unavailable",
