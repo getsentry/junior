@@ -24,9 +24,11 @@ import {
   commitStep,
   failTurn,
   findOpenTurn,
+  holdsLease,
   releaseTurn,
 } from "@/core/turn/state";
 import {
+  juniorConversationEvents,
   juniorConversations,
   juniorIdentities,
   juniorTurnInbox,
@@ -614,6 +616,51 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { turnId: next, idempotencyKey: "event-1" },
       { turnId: next, idempotencyKey: "event-2" },
     ]);
+  });
+
+  it("leaves a Turn alone when a worker whose lease was taken fails it", async () => {
+    const placed = await place("event-1");
+    const stale = (await claimTurn(
+      { ...engineCtx, leaseMs: 0 },
+      placed.turnId,
+    ))!;
+    const taken = (await claimTurn(
+      { ...engineCtx, owner: "worker-b" },
+      placed.turnId,
+    ))!;
+    await place("event-2");
+    const readEvents = () =>
+      fixture.sql
+        .db()
+        .select({ seq: juniorConversationEvents.seq })
+        .from(juniorConversationEvents)
+        .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID));
+    const before = await readEvents();
+    const inputs = await readInputs();
+
+    await expect(
+      endFailedTurn(
+        engineCtx,
+        stale,
+        "overloaded",
+        { failureCode: "model_failed" },
+        {
+          prompt: [
+            {
+              source: "fragment",
+              fragment: "stale",
+              message: { role: "user", content: "Stale.", timestamp: 0 },
+            },
+          ],
+          messages: [],
+        },
+      ),
+    ).resolves.toBe(false);
+
+    await expect(readEvents()).resolves.toEqual(before);
+    await expect(readInputs()).resolves.toEqual(inputs);
+    await expect(readTurns()).resolves.toMatchObject([{ state: "running" }]);
+    await expect(holdsLease(engineCtx, taken)).resolves.toBe(true);
   });
 
   it("returns a failed Turn's unclaimed inputs to wait beside another group's waiting input", async () => {
