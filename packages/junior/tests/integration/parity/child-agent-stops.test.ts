@@ -7,8 +7,10 @@ import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
+  THREAD_TS,
   calls,
   listAgents,
+  messageAgent,
   promptWith,
   rootResults,
   startAgent,
@@ -192,6 +194,62 @@ describe.each(ENGINES)(
             status: "dropped",
           }),
         ]);
+      });
+    });
+
+    describe("agent-teams:message-ends-child-stop", () => {
+      it("ends an idle child's stop when its parent sends it new work", async () => {
+        const fixture = await createEngineFixture({ engine });
+        // The root's thread routes first: its requests hold the child's texts.
+        fixture.model.replyIn(
+          "FOLLOW-UP",
+          calls(messageAgent("idle", "MORE-IDLE")),
+          "Sent.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn("TIMER-CHECK", "Timer done.", ...SPARE_STEPS);
+        fixture.model.replyIn("MORE-IDLE", "More done.", ...SPARE_STEPS);
+        fixture.model.replyIn("TASK-IDLE", "IDLE-REPLY", ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-IDLE.", name: "idle" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        // A Slack root, so the person's timer Watch can reach the child.
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        const childId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id;
+        await fixture.dashboardRequest(
+          SLACK_PERSON_EMAIL,
+          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          { method: "POST" },
+        );
+        // The parent's message comes after the stop.
+        installTestClock().set(Date.now() + 1000);
+        await fixture.mention({
+          text: "FOLLOW-UP",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        // A stopped child would save the Event and start no Turn.
+        await fixture.timerFires({
+          conversationId: childId,
+          intent: "TIMER-CHECK",
+        });
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(promptWith(prompts, "MORE-IDLE")).toBeDefined();
+        expect(promptWith(prompts, "TIMER-CHECK")).toBeDefined();
       });
     });
 
