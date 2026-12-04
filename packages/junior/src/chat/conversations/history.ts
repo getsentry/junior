@@ -11,6 +11,7 @@ import * as z from "zod";
 import type { ConversationStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
+  historyBaseDataSchema,
   historyReplacementDataSchema,
   type HistoryReplacement,
 } from "@/core/history/items";
@@ -422,6 +423,7 @@ const appendableConversationEventDataSchema = z.union([
 export const conversationEventDataSchema = z.union([
   appendableConversationEventDataSchema,
   historyReplacementDataSchema,
+  historyBaseDataSchema,
   legacyTurnRoutedEventDataSchema,
   unownedMcpProviderConnectedEventDataSchema,
 ]);
@@ -464,6 +466,7 @@ export const KNOWN_CONVERSATION_EVENT_TYPES = [
   "compaction",
   "compaction_requested",
   "compaction_prepared",
+  "history_base",
 ] as const;
 
 /** One known durable conversation event type name. */
@@ -645,14 +648,20 @@ export interface ConversationEventStore {
   ): Promise<ConversationEvent | undefined>;
   /** Current model-history version, or zero when no event exists. */
   loadCurrentHistoryVersion(conversationId: string): Promise<number>;
-  /** Events of the current history version in `seq` order. */
+  /**
+   * Events of the current history version in `seq` order, with the source
+   * rows of a History base in it.
+   */
   loadCurrentHistory(conversationId: string): Promise<ConversationEvent[]>;
   /** Events after `afterSeq` across history versions in `seq` order. */
   loadEventsAfter(
     conversationId: string,
     afterSeq: number,
   ): Promise<ConversationEvent[]>;
-  /** Events in the history version containing `seq`, when it exists. */
+  /**
+   * Events in the history version containing `seq`, when it exists, with the
+   * source rows of a History base in it.
+   */
   loadHistoryContaining(
     conversationId: string,
     seq: number,

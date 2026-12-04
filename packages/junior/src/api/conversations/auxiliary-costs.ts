@@ -15,7 +15,7 @@ import {
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents } from "@/db/schema";
 import type { ConversationAuxiliaryCosts } from "../schema/conversation";
-import { notCopiedByFork } from "@/chat/conversations/fork";
+import { legacyNotCopiedByFork } from "@/chat/conversations/fork";
 
 // Core event types with a top-level `costUsd`. `turn_routed` rows come from
 // the retired Turn router. They still carry the router cost of old Turns.
@@ -147,7 +147,7 @@ async function sumOperationCosts(
         ]),
         sql`${cost} >= 0`,
         // A fork copies these events, but their cost belongs to the source.
-        notCopiedByFork(),
+        legacyNotCopiedByFork(),
       ),
     )
     .groupBy(juniorConversationEvents.conversationId, namespace, name);

@@ -7,7 +7,10 @@ import {
   MAX_CONVERSATION_EVENT_SEQ,
   type ConversationEvent,
 } from "@/chat/conversations/history";
+import { eventFromRow } from "@/chat/conversations/sql/history";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
+import { loadHistoryBaseRow } from "@/core/history/base";
+import { isAgentHistoryType } from "@/core/history/rows";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -104,7 +107,19 @@ export function createReadConversationEventTool(context: ToolRuntimeContext) {
         afterSeq: input.seq - 1,
         limit: 1,
       });
-      const event = page.events[0];
+      // A fork reads its inherited history as its own, so a cleared tool
+      // result that names a seq of its source reads back in the fork too.
+      // Below its History base, a fork stores no agent history of its own.
+      const own = page.events[0];
+      const inherited =
+        own?.seq === input.seq && isAgentHistoryType(own.data.type)
+          ? undefined
+          : await loadHistoryBaseRow(
+              context.app.sql,
+              conversationId,
+              input.seq,
+            );
+      const event = inherited ? eventFromRow(inherited) : own;
       if (event?.seq !== input.seq) {
         throw new ToolInputError(
           `Conversation event not found: seq ${input.seq} in ${conversationId}. Use searchConversationEvents to find a seq.`,

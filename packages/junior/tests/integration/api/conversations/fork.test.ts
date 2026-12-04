@@ -13,12 +13,12 @@ import { openConversationProjection } from "@/chat/conversations/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import {
-  juniorAttachments,
-  juniorConversations,
-  juniorMessageAttachments,
-} from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { purgeConversationTree } from "@/chat/conversations/sql/purge";
+import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { HistoryBaseMissingError } from "@/core/history/base";
+import { juniorConversations } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -208,32 +208,10 @@ describe("Quick question forks", () => {
     );
     const forkId = results[0]!.conversationId;
     expect(results[1]!.conversationId).toBe(forkId);
-    // The fork gets its own url Attachments for the links of the messages
-    // it copies, at the same seqs, for the feed.
-    const links = (conversationId: string) =>
-      testApp()
-        .sql.db()
-        .select({
-          position: juniorMessageAttachments.position,
-          seq: juniorMessageAttachments.seq,
-          url: juniorAttachments.url,
-        })
-        .from(juniorMessageAttachments)
-        .innerJoin(
-          juniorAttachments,
-          and(
-            eq(juniorAttachments.id, juniorMessageAttachments.attachmentId),
-            eq(
-              juniorAttachments.conversationId,
-              juniorMessageAttachments.conversationId,
-            ),
-          ),
-        )
-        .where(eq(juniorMessageAttachments.conversationId, conversationId));
-    expect(await links(forkId)).toEqual(await links(source));
-    expect(await links(forkId)).toMatchObject([
-      { url: "https://example.com/blue" },
-    ]);
+    // The fork stores a History base and its note, not the source rows.
+    expect(
+      (await events.loadHistory(forkId)).map((event) => event.data.type),
+    ).toEqual(["history_base", "user_message"]);
     const projection = await openConversationProjection(testApp(), {
       conversationId: forkId,
     });
@@ -241,6 +219,23 @@ describe("Quick question forks", () => {
       original.messages,
     );
     expect(projection.messages).toHaveLength(original.messages.length + 1);
+    // The fork reads an inherited event by its seq, as a cleared tool result
+    // names it.
+    const replyEvent = await events.loadByIdempotencyKey(
+      source,
+      `message:${reply}:agent`,
+    );
+    await expect(
+      createReadConversationEventTool({
+        app: testApp(),
+        conversationId: forkId,
+      } as ToolRuntimeContext).execute!({ seq: replyEvent!.seq }, {}),
+    ).resolves.toMatchObject({
+      conversation_id: forkId,
+      seq: replyEvent!.seq,
+      type: "assistant_message",
+      text: expect.stringContaining("First answer"),
+    });
     const [row] = await testApp()
       .sql.db()
       .select()
@@ -265,17 +260,10 @@ describe("Quick question forks", () => {
       forkedFromTitle: "Blue option plan",
     });
     expect(detail.modelUsage).toBeUndefined();
-    const sourceDetail = await readDetail(source);
-    // The fork shows a copy of the source transcript and event log.
-    expect(visibleEvents(detail)).toEqual(visibleEvents(sourceDetail));
-    expect(visibleEvents(detail)).toEqual([
-      "user: Remember the blue option.",
-      "turn",
-      "assistant: First answer: https://example.com/blue",
-      "turn",
-    ]);
+    // The transcript and event log show only the fork's own rows.
+    expect(visibleEvents(detail)).toEqual([]);
 
-    // A fork of the fork writes its own note after all copied model calls.
+    // A fork of the fork reads both bases and writes its own note.
     const forkReply = await storeAnsweredTurn(forkId, {
       question: "Try the green option instead.",
       answer: "Independent answer.",
@@ -297,8 +285,20 @@ describe("Quick question forks", () => {
     expect(
       (await readDetail(nested.conversationId)).modelUsage,
     ).toBeUndefined();
+    const forkProjection = await openConversationProjection(testApp(), {
+      conversationId: forkId,
+    });
+    const nestedProjection = await openConversationProjection(testApp(), {
+      conversationId: nested.conversationId,
+    });
+    expect(
+      nestedProjection.messages.slice(0, forkProjection.messages.length),
+    ).toEqual(forkProjection.messages);
+    expect(nestedProjection.messages).toHaveLength(
+      forkProjection.messages.length + 1,
+    );
 
-    // A fork after the compaction also copies the transcript before it.
+    // A fork after the compaction reads the compacted history.
     const laterReply = await storeAnsweredTurn(source, {
       question: "Now compare the red option.",
       answer: "Second answer.",
@@ -307,16 +307,27 @@ describe("Quick question forks", () => {
     const later = forkConversationResponseSchema.parse(
       await (await app.request(url, forkRequest(laterReply, "fork-3"))).json(),
     );
-    expect(visibleEvents(await readDetail(later.conversationId))).toEqual([
-      "user: Remember the blue option.",
-      "turn",
-      "assistant: First answer: https://example.com/blue",
-      "turn",
-      "user: Now compare the red option.",
-      "turn",
-      "assistant: Second answer.",
-      "turn",
-    ]);
+    const current = await openConversationProjection(testApp(), {
+      conversationId: source,
+    });
+    const laterProjection = await openConversationProjection(testApp(), {
+      conversationId: later.conversationId,
+    });
+    expect(laterProjection.messages.slice(0, current.messages.length)).toEqual(
+      current.messages,
+    );
+    expect(JSON.stringify(laterProjection.messages)).toContain(
+      "Later knowledge",
+    );
+
+    // Without its source history, a fork does not run with part of it.
+    await purgeConversationTree(testApp(), {
+      rootConversationId: source,
+      nowMs: Date.now(),
+    });
+    await expect(
+      openConversationProjection(testApp(), { conversationId: forkId }),
+    ).rejects.toBeInstanceOf(HistoryBaseMissingError);
   });
 
   it("keeps private forks private and rejects inaccessible or unfinished cutoffs without creating roots", async () => {

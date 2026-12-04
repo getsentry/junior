@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
-import { isInheritedForkHistory } from "@/chat/child-agents/fork-history";
+import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
 import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { readMessageCardRefs } from "@/chat/conversations/cards";
@@ -646,7 +646,7 @@ export function projectConversationReportEventPage(args: {
   const projected: ConversationReportEvent[] = [];
   let model: ConversationReportEvent["model"];
   for (const event of args.modelContextEvents ?? []) {
-    if (isInheritedForkHistory(event, args.firstEvent)) continue;
+    if (legacyIsInheritedForkHistory(event, args.firstEvent)) continue;
     model = conversationEventModel(event.data, model);
     if (
       event.data.type === "turn_completed" ||
@@ -656,7 +656,7 @@ export function projectConversationReportEventPage(args: {
   }
 
   for (const event of args.events) {
-    if (isInheritedForkHistory(event, args.firstEvent)) continue;
+    if (legacyIsInheritedForkHistory(event, args.firstEvent)) continue;
     model = conversationEventModel(event.data, model);
     const eventModel = model;
     const modelCall = conversationEventModelCall(event.data);
