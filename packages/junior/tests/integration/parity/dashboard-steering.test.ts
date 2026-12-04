@@ -112,17 +112,27 @@ describe.each(ENGINES)(
         release();
         await fixture.drain();
 
-        expect(fixture.model.agentPrompts()).toHaveLength(3);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(3);
+        // The first Turn never reads Bob's message, and his Turn sees its
+        // answer.
+        expect(JSON.stringify(prompts.slice(0, 2))).not.toContain("WEB-BOB");
+        expect(JSON.stringify(prompts[2])).toContain("FIRST-DONE");
+        const events = await transcript(fixture, conversationId);
+        // Core delivers a Turn's reply after the commit that ends it, so
+        // Bob's message can come before that reply in the transcript.
+        expect(events.filter((event) => event !== "user: WEB-BOB")).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "assistant: FIRST-DONE",
           "turn_completed",
-          "user: WEB-BOB",
           "turn_started",
           "assistant: NEXT-DONE",
           "turn_completed",
         ]);
+        expect(events.indexOf("user: WEB-BOB")).toBeGreaterThan(
+          events.indexOf("turn_started"),
+        );
       });
     });
   },
