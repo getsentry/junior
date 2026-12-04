@@ -438,7 +438,6 @@ export async function appendAndEnqueueInboundMessage(
       conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
       ...(args.slackReceipt ? { slackReceipt: true } : undefined),
-      state: args.state,
     });
   }
   const nowMs = args.nowMs ?? now();
@@ -480,7 +479,6 @@ export async function appendAndEnqueueExclusiveInboundMessage(
   if (app.config.turnEngine === "core") {
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
-      state: args.state,
     });
   }
   const nowMs = args.nowMs ?? now();

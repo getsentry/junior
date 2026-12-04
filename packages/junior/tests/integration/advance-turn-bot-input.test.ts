@@ -72,7 +72,6 @@ describe("advanceTurn with a Slack bot's input", () => {
 
     await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
       conversationStore: testApp().stores.conversations,
-      state: testApp().state,
     });
     await harness.runUntilIdle();
 

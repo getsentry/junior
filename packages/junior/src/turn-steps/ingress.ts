@@ -14,7 +14,7 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
-import { Message, type StateAdapter } from "chat";
+import { Message } from "chat";
 import { createSlackActor, type SlackActor, type WebActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
@@ -103,8 +103,6 @@ type InputFacts = {
   storedAttachments?: TurnInputPayload["storedAttachments"];
   slackReceipt?: true | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
-  /** The Slack thread that a Slack message's Turn joins. */
-  slackThreadId?: string | undefined;
   /** Splits the group of the Actor Identity and Source kind further. */
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
@@ -119,8 +117,6 @@ type InputFacts = {
 /** What ingress needs from the host to append a mailbox message. */
 export type CoreIngressDeps = {
   conversationStore: ConversationStore;
-  /** Joins a Slack input's thread. */
-  state: StateAdapter | undefined;
   /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
   /** Set when a thread message with no mention got the processing reaction. */
@@ -187,9 +183,6 @@ async function slackFacts(
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
     destination: threadDestination,
     destinationKey: exactDestinationKey(threadDestination),
-    slackThreadId: threadTs
-      ? `slack:${destination.channelId}:${threadTs}`
-      : undefined,
     slackChannel: {
       ...(channelFacts.name ? { name: channelFacts.name } : undefined),
       ...(visibility ? { visibility } : undefined),
@@ -706,12 +699,6 @@ export async function appendCoreInboundMessage(
         await coreInput(app, message, facts),
         showsWorkingWhenAccepted(message.source),
       )));
-  // As main's Slack Turn does, join the thread, so a reply with no mention,
-  // such as `stop`, reaches Junior. A redelivery joins again.
-  if (facts.slackThreadId) {
-    if (!deps.state) throw new Error("Slack input needs the state adapter");
-    await deps.state.subscribe(facts.slackThreadId);
-  }
   // A redelivery titles too, in case the first delivery failed before it.
   return {
     status: duplicate ? "duplicate" : "appended",
@@ -759,7 +746,6 @@ export async function appendCoreInboundMessages(
   if (!last) return;
   const engine = createEngineContext(app);
   const inputs: Awaited<ReturnType<typeof coreInput>>[] = [];
-  const threadIds = new Set<string>();
   for (const message of messages) {
     // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
     const facts = await inputFacts(app, message, {
@@ -769,7 +755,6 @@ export async function appendCoreInboundMessages(
     });
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
     inputs.push(await coreInput(app, message, facts));
-    if (facts.slackThreadId) threadIds.add(facts.slackThreadId);
   }
   await engine.executor.transaction(async () => {
     for (const input of inputs) {
@@ -781,11 +766,6 @@ export async function appendCoreInboundMessages(
     conversationId: last.conversationId,
     idempotencyKey: last.inboundMessageId,
   });
-  for (const threadId of threadIds) {
-    if (!deps.state) throw new Error("Slack input needs the state adapter");
-    // oxlint-disable-next-line no-await-in-loop -- One thread in practice.
-    await deps.state.subscribe(threadId);
-  }
 }
 
 /**

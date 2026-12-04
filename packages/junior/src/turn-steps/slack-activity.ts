@@ -3,9 +3,11 @@
 // settings read, and its Slack Actor, which gives a new root its root Actor.
 // Main's Slack Turn saves them when it starts. Core intake takes no
 // Conversation lock, so the step saves them.
+import type { StateAdapter } from "chat";
 import { desc, eq } from "drizzle-orm";
 import { toStoredSlackActor } from "@/chat/actor";
 import { createSlackDestination } from "@/chat/destination";
+import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -63,4 +65,26 @@ export async function recordSlackActivity(
     source: "slack",
     visibility: slackChannel.visibility,
   });
+}
+
+/**
+ * Joins the Slack thread of each input that the step reads, so a reply with
+ * no mention, such as `stop`, reaches Junior. Main's Slack Turn joins its
+ * thread when it starts (chat/providers/slack/runtime.ts:766), not at intake.
+ */
+export async function joinSlackThreads(
+  state: StateAdapter,
+  inputs: readonly Pick<UnreadInput, "source">[],
+): Promise<void> {
+  const threadIds = new Set<string>();
+  for (const input of inputs) {
+    const source = inputSource(input.source);
+    if (source.kind === "slack" && source.threadTs) {
+      threadIds.add(`slack:${source.channelId}:${source.threadTs}`);
+    }
+  }
+  for (const threadId of threadIds) {
+    // oxlint-disable-next-line no-await-in-loop -- One thread in practice.
+    await state.subscribe(threadId);
+  }
 }

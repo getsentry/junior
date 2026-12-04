@@ -44,6 +44,7 @@ import { finishRun } from "../../fixtures/thread-input";
 import { patchConfig } from "../../fixtures/config";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useAppContext } from "../../fixtures/app-context";
+import { joinSlackThreads } from "@/turn-steps/slack-activity";
 
 const testApp = useAppContext();
 // The test's app, with the config that the test set on it.
@@ -401,8 +402,15 @@ describe("Slack webhook Turn engine switch", () => {
     useCoreEngine();
     const { queue, state } = await sendSlack(mention);
     await place();
-    const [turn] = (await coreRows(conversationId)).turns;
+    const {
+      turns: [turn],
+      inputs,
+    } = await coreRows(conversationId);
+    // Intake does not join the thread. The Turn's step joins it, as main's
+    // Turn does when it starts.
+    await expect(state.isSubscribed(conversationId)).resolves.toBe(false);
     await claimTurn(createEngineContext(app()), turn!.id);
+    await joinSlackThreads(state, inputs);
 
     // As on main, Junior is now in the thread, so a reply with no mention
     // reaches it.

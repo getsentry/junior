@@ -458,7 +458,6 @@ async function acceptBatch(
         conversationStore: app.stores.conversations,
         slackBotUserId: adapter.botUserId,
         slackReceipt: true,
-        state: app.state,
       },
     );
   } catch (error) {

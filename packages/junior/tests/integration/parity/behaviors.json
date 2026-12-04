@@ -17424,6 +17424,20 @@
     "note": "Covered on both engines in turn-lifecycle.test.ts: after the stop button ends a running Turn, the next mention in the thread runs a new Turn that completes and posts its reply, so the stop applies only to the stopped run. A stale stop marker row is not written directly."
   },
   {
+    "id": "turn-lifecycle:stop-before-thread-joined",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A bare `stop` sent in a new Slack thread before its first Turn starts is not routed, so the first mention still runs. Junior joins the thread when the Turn starts.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/runtime.ts:766 (thread.subscribe when main's Turn starts)",
+      "packages/junior/src/chat/ingress/slack-webhook.ts:234 (a thread message with no mention routes only in a joined thread)",
+      "packages/junior/src/turn-steps/slack-activity.ts:joinSlackThreads"
+    ],
+    "entryPoints": ["Slack thread message"],
+    "mainCases": [],
+    "note": "Covered on both engines in turn-lifecycle.test.ts: a first mention and a bare `stop` sent together run the mention, post its reply, and post no stop ack. Core used to join the thread at intake (src/turn-steps/ingress.ts), so it saw the `stop` and dropped the mention. It now joins when a step reads the input, as main's Turn does. This is a real difference, not fixture timing: it also showed with the two messages sent one after the other, with no hold."
+  },
+  {
     "id": "turn-lifecycle:stop-no-work",
     "domain": "turn-lifecycle",
     "area": "stop",
@@ -17914,7 +17928,7 @@
     ],
     "entryPoints": ["stop"],
     "mainCases": [],
-    "note": "Covered on both engines in dashboard-stop.test.ts: a web first message and a stop sent together, so no Turn runs, end with the user message, turn_started and a cancelled turn_completed, and no model call. Main's worker still runs the input as a Turn that the stop cancels (src/chat/task-execution/turn-cancel.ts:30 completeCancelledConversationTurn). Core's stop drops the input (src/core/turn/schedule.ts:stopTurns), so stopCoreTurns writes main's rows for each unclaimed web input it drops while no stopped Turn has started (src/chat/conversations/session-stop.ts, src/turn-steps/compat__stopped-turn.ts). Behind a running Turn, main drops the stopped messages unrun (src/chat/task-execution/state.ts:2173), and so does core (turn-lifecycle:dashboard-stop-returns-queued-text). Main also writes a conversation_title event and the skip as a message_updated; core puts skippedReason 'turn cancelled' on the message itself. Slack drops match main: a Slack mention that joined the running Turn and that a stop drops unread gets no row on either engine (turn-lifecycle.test.ts), because main cancels it as a pending message and its Turn never reads it. A Slack mention and a stop sent together before any Turn runs still differ: main runs the mention as if the stop found no work, and core's stop drops the waiting input with no rows. It is not yet known whether this is fixture timing or a real difference, so no case covers it. Parent-check drops match: main acks the input with no rows (src/chat/task-execution/run-conversation.ts:53), and core's placement drops it with no rows (src/turn-steps/placement-rules.ts:79).",
+    "note": "Covered on both engines in dashboard-stop.test.ts: a web first message and a stop sent together, so no Turn runs, end with the user message, turn_started and a cancelled turn_completed, and no model call. Main's worker still runs the input as a Turn that the stop cancels (src/chat/task-execution/turn-cancel.ts:30 completeCancelledConversationTurn). Core's stop drops the input (src/core/turn/schedule.ts:stopTurns), so stopCoreTurns writes main's rows for each unclaimed web input it drops while no stopped Turn has started (src/chat/conversations/session-stop.ts, src/turn-steps/compat__stopped-turn.ts). Behind a running Turn, main drops the stopped messages unrun (src/chat/task-execution/state.ts:2173), and so does core (turn-lifecycle:dashboard-stop-returns-queued-text). Main also writes a conversation_title event and the skip as a message_updated; core puts skippedReason 'turn cancelled' on the message itself. Slack drops match main: a Slack mention that joined the running Turn and that a stop drops unread gets no row on either engine (turn-lifecycle.test.ts), because main cancels it as a pending message and its Turn never reads it. A Slack mention and a bare `stop` sent together before any Turn runs now match: the `stop` is not routed, because neither engine has joined the thread yet (turn-lifecycle:stop-before-thread-joined). Parent-check drops match: main acks the input with no rows (src/chat/task-execution/run-conversation.ts:53), and core's placement drops it with no rows (src/turn-steps/placement-rules.ts:79).",
     "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Write start and cancelled rows when a stop drops a web first message, like main.\""
   },
   {

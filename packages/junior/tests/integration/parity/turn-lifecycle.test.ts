@@ -491,6 +491,33 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:stop-before-thread-joined", () => {
+      it("runs a first mention whose bare `stop` comes before its Turn starts", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("ready");
+        // Junior joins the thread when the Turn starts, so it does not see a
+        // bare `stop` sent before that.
+        await fixture.together(async () => {
+          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+          await fixture.threadMessage({
+            text: "stop",
+            ts: LATER_TS,
+            threadTs: THREAD_TS,
+          });
+        });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(turnOutcomes(events)).toEqual(["success"]);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["ready"]);
+        expect(
+          events.flatMap((event) =>
+            event.type === "message" ? [String(event.payload["text"])] : [],
+          ),
+        ).toEqual(["check the deploy", "ready"]);
+      });
+    });
+
     describe("turn-lifecycle:stop-no-work", () => {
       it("starts no Turn for a `stop` with nothing running", async () => {
         const fixture = await createEngineFixture({ engine });
