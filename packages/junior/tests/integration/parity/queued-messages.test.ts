@@ -5,6 +5,7 @@ import { acceptedConversationMessageSchema } from "@/api/schema";
 import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
 import {
   cancelConversationPendingMessagesResponseSchema,
+  conversationDetailWithMailboxReportSchema,
   conversationPendingMessagesReportSchema,
 } from "@/api/schema/conversation-pending-messages";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
@@ -50,10 +51,16 @@ async function runningConversation(engine: Engine) {
   };
 }
 
-async function pendingReport(fixture: Fixture, path: string) {
-  const response = await fixture.webRequest(`${path}/pending-messages`, {
-    method: "GET",
-  });
+async function pendingReport(
+  fixture: Fixture,
+  path: string,
+  viewerEmail?: string,
+) {
+  const response = await fixture.webRequest(
+    `${path}/pending-messages`,
+    { method: "GET" },
+    viewerEmail,
+  );
   return conversationPendingMessagesReportSchema.parse(await response.json());
 }
 
@@ -67,6 +74,51 @@ describe.each(ENGINES)(
   "queued messages on %s",
   { timeout: 60_000 },
   (engine) => {
+    describe("turn-lifecycle:pending-messages-list", () => {
+      it("lists unread messages, redacted for a non-participant", async () => {
+        const { fixture, path, release } = await runningConversation(engine);
+        const queued = await post(fixture, `${path}/messages`, {
+          idempotencyKey: "queued",
+          message: "WEB-QUEUED",
+        });
+        const own = await pendingReport(fixture, path);
+        const stranger = await pendingReport(
+          fixture,
+          path,
+          "mallory@example.com",
+        );
+        const detail = conversationDetailWithMailboxReportSchema.parse(
+          await (
+            await fixture.webRequest(`${path}?mailbox=true`, { method: "GET" })
+          ).json(),
+        );
+        release();
+        await fixture.drain();
+        const after = await pendingReport(fixture, path);
+
+        const shared = {
+          createdAt: expect.any(String),
+          delivery: "interrupt",
+          inboundMessageId: queued.messageId,
+          messageId: queued.messageId,
+          receivedAt: expect.any(String),
+          role: "user",
+          source: "web",
+        };
+        expect(own.messages).toEqual([
+          {
+            ...shared,
+            actorIdentity: { email: "alice@example.com" },
+            actorIdentityId: expect.any(String),
+            text: "WEB-QUEUED",
+          },
+        ]);
+        expect(stranger.messages).toEqual([{ ...shared, redacted: true }]);
+        expect(detail.mailbox.messages).toEqual(own.messages);
+        expect(after.messages).toEqual([]);
+      });
+    });
+
     describe("turn-lifecycle:cancel-queued", () => {
       it("drops the messages queued up to the snapshot and runs on", async () => {
         const { fixture, path, conversationId, release } =
