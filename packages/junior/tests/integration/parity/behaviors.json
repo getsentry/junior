@@ -12397,7 +12397,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "The parity test in tests/integration/parity/codemode.test.ts checks on both engines that a script drain of 11 calls fails all 11 with main's 'Too many tool calls at once (11)' error, and none runs."
   },
   {
     "id": "tools-guardian:codemode-deadline-and-abort",
@@ -12445,7 +12445,7 @@
     "entryPoints": ["codemode"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: script calls tools.notATool(); assert 'Script failed (missing_tool)' and a hint."
+    "note": "The parity test in tests/integration/parity/codemode.test.ts checks on both engines that a call to an undeclared tools.<name> fails with main's message that names the close script tool. The error code is not checked."
   },
   {
     "id": "tools-guardian:codemode-model-only-refused",
