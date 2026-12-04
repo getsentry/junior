@@ -422,7 +422,9 @@ async function takeOutClosedItem(
     queryClient.cancelQueries(lists),
     queryClient.cancelQueries(counts),
   ]);
-  return takeItemOutOfOpenLists(queryClient, id);
+  const taken = takeItemOutOfOpenLists(queryClient, id);
+  if (taken) changeCounts(queryClient, taken.item, -1);
+  return taken;
 }
 
 function takeItemOutOfOpenLists(
@@ -459,9 +461,7 @@ function takeItemOutOfOpenLists(
       ),
     });
   }
-  if (!item) return undefined;
-  changeCounts(queryClient, item, -1);
-  return { item, places };
+  return item ? { item, places } : undefined;
 }
 
 /**
@@ -492,7 +492,12 @@ export function useItemFollowsSubjectState(
     void queryClient
       .fetchQuery({ ...inboxItemQuery(id), staleTime: 0 })
       .then((item) => {
-        if (item.status !== "open") takeItemOutOfOpenLists(queryClient, id);
+        if (item.status !== "open" && takeItemOutOfOpenLists(queryClient, id))
+          // A count read can already have the close, so it reads again
+          // instead of taking one off.
+          void queryClient.invalidateQueries({
+            queryKey: [...INBOX_ITEMS_QUERY_KEY, "count"],
+          });
       })
       // The list read that the moved token starts shows the change too.
       .catch(() => undefined);
