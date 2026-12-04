@@ -4,6 +4,7 @@ import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
+import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { runInboxSnoozeTimers } from "@/chat/inbox-snoozes/triggers";
@@ -298,5 +299,11 @@ export async function runHeartbeat(args: {
   } catch (error) {
     // The claim expires, and a later heartbeat tries again.
     logException(error, "event_search.backfill.failed");
+  }
+  try {
+    await runLegacyUnlinkedOAuthTokenExpiry(args.app);
+  } catch (error) {
+    // The cursor stays, and a later heartbeat continues.
+    logException(error, "identities.legacy_unlinked_oauth_tokens.failed");
   }
 }
