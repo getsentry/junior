@@ -35,7 +35,6 @@
   "intake:mcp-create-conversation",
   "intake:mcp-send-message",
   "intake:plugin-dispatch-input",
-  "intake:plugin-identity-dispatch",
   "intake:slack-card-click-in-shared-channel",
   "intake:slack-continue-here",
   "intake:timer-creator-credentials",

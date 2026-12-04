@@ -5145,7 +5145,8 @@
         "name": "rejects plugin credential subjects that include runtime bindings",
         "path": "engine-neutral"
       }
-    ]
+    ],
+    "note": "Covered on both engines in identity-dispatch.test.ts: a plugin's dispatchForIdentity for a linked current Slack member starts one public local:web Conversation whose Turn reads the input and replies once, and a redelivery with the same idempotency key returns already_exists and runs nothing. Dropping other Identities happens before the engine switch (engine-neutral main cases in tests/integration/identity-dispatch.test.ts)."
   },
   {
     "id": "intake:quiet-event-note",
