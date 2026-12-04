@@ -195,7 +195,11 @@ export function createPluginAuthOrchestration(
     if (pendingPause) {
       throw pendingPause;
     }
-    if (!input.actorId || !app.catalog.getOAuthConfig(provider)) {
+    if (
+      !input.actorId ||
+      !input.actor ||
+      !app.catalog.getOAuthConfig(provider)
+    ) {
       throw new Error(`Cannot start plugin authorization for ${provider}`);
     }
     if (input.interactiveAuthEnabled === false) {
@@ -225,7 +229,7 @@ export function createPluginAuthOrchestration(
     if (!reusingPendingLink) {
       const oauthResult = await startOAuthFlow(app, provider, {
         actorId: input.actorId,
-        ...(input.actor ? { actor: input.actor } : undefined),
+        actor: input.actor,
         channelId: input.channelId,
         destination: input.destination,
         source: input.source,

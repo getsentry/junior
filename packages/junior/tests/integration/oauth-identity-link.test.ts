@@ -5,6 +5,10 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
+import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { createUserTokenStore } from "@/chat/capabilities/factory";
+import { runLegacyOAuthAccountLinkBackfill } from "@/chat/identities/legacy-oauth-account-links";
+import { findLinkedSlackUser } from "@/chat/identities/sql";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationEvents,
@@ -19,6 +23,7 @@ import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
+import { seedLinkedPerson } from "../fixtures/slack-user";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("oauth identity link", () => {
@@ -204,5 +209,68 @@ describe("oauth identity link", () => {
       .select({ provider: juniorIdentities.provider })
       .from(juniorIdentities);
     expect(providers).not.toContainEqual({ provider: "google" });
+  });
+  it("links accounts of connections saved before the callback linked them", async () => {
+    const configured = await createEvalOAuthAccountApp({ id: "unused" });
+    const slackPersonId = await seedLinkedPerson(configured, {
+      email: "slack.person@example.com",
+      slackUserId: "U0OLD",
+    });
+    const webPerson = await resolveViewerUser(
+      configured,
+      "web.person@example.com",
+    );
+    const holderId = await seedLinkedPerson(configured, {
+      email: "holder@example.com",
+      linked: { provider: "eval-oauth", subjectId: "shared-account" },
+      slackUserId: "U0HOLDER",
+    });
+    await seedLinkedPerson(configured, {
+      email: "shared@example.com",
+      slackUserId: "U0SHARED",
+    });
+    const tokens = createUserTokenStore(configured);
+    const saved = { accessToken: "access", refreshToken: "refresh" };
+    await tokens.set("U0OLD", "eval-oauth", {
+      ...saved,
+      account: { id: "slack-account", handle: "slack-handle" },
+    });
+    await tokens.set(legacyWebActorUserId(webPerson!.email), "eval-oauth", {
+      ...saved,
+      account: { id: "web-account" },
+    });
+    await tokens.set("U0SHARED", "eval-oauth", {
+      ...saved,
+      account: { id: "shared-account" },
+    });
+
+    await runLegacyOAuthAccountLinkBackfill(configured);
+
+    await expect(
+      findLinkedSlackUser(configured.sql, {
+        provider: "eval-oauth",
+        providerSubjectId: "slack-account",
+        slackTeamId: "T123",
+      }),
+    ).resolves.toMatchObject({
+      slackUserId: "U0OLD",
+      user: { id: slackPersonId },
+    });
+    const linked = await configured.sql
+      .db()
+      .select({
+        subjectId: juniorIdentities.providerSubjectId,
+        userId: juniorIdentities.userId,
+      })
+      .from(juniorIdentities)
+      .where(eq(juniorIdentities.provider, "eval-oauth"));
+    expect(linked).toEqual(
+      expect.arrayContaining([
+        { subjectId: "web-account", userId: webPerson!.id },
+        // Another person already holds this account, so it stays theirs.
+        { subjectId: "shared-account", userId: holderId },
+      ]),
+    );
+    expect(linked).toHaveLength(3);
   });
 });
