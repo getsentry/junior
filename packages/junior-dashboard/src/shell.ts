@@ -8,6 +8,7 @@ import {
 } from "./assets";
 import { conversationOpenScript } from "./conversation-open";
 import { dashboardRainbowProgressClass } from "./dashboardLoader";
+import { inboxOpenScript } from "./inbox-open";
 import {
   DASHBOARD_ASSETS_PATH,
   readDashboardClientManifest,
@@ -229,6 +230,7 @@ export function renderDashboard(
   <link rel="apple-touch-icon" href="${DASHBOARD_INSTALL_ICON_PATH}" />
   ${renderSentryHead(sentry)}
   <script>${conversationOpenScript(basePath)}</script>
+  <script>${inboxOpenScript(basePath)}</script>
   ${stylesheetLink()}
   ${clientPreloads}
   <title>${escapeHtml(agentName)}</title>
