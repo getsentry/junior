@@ -12,6 +12,7 @@ import {
 } from "@/chat/task-execution/store";
 import {
   claimEventSearchPending,
+  endEventSearchClaim,
   SEARCHABLE_EVENT_TYPES,
 } from "@/conversation-events/search-pending";
 import {
@@ -195,7 +196,7 @@ describe("event search index", () => {
     await expect(mark(testApp(), CONVERSATION_ID)).resolves.toBeUndefined();
   });
 
-  it("marks with no new row version, and a claim skips a mark that a write holds", async () => {
+  it("marks with no new row version, and each run ends only its own claim", async () => {
     await recordConversation(testApp());
     await appendMessages(testApp(), 1);
     const first = await mark(testApp(), CONVERSATION_ID);
@@ -222,13 +223,22 @@ describe("event search index", () => {
       commit();
       await write;
     }
-    await expect(
-      claimEventSearchPending(testApp().sql.db(), 10),
-    ).resolves.toEqual([CONVERSATION_ID]);
+    const [older] = await claimEventSearchPending(testApp().sql.db(), 10);
+    expect(older?.conversationId).toBe(CONVERSATION_ID);
 
-    // A write after the claim marks the Conversation again, so the run
-    // that the claim queued does not end the mark.
+    // A write after the claim marks the Conversation again, and the next
+    // heartbeat claims it for a newer run. The older run's end leaves the
+    // newer claim, so the newer run can still ask for more.
     await appendMessages(testApp(), 1, 3);
+    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
+      claimed: false,
+    });
+    const [newer] = await claimEventSearchPending(testApp().sql.db(), 10);
+    await endEventSearchClaim(testApp().sql.db(), older!, false);
+    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
+      claimed: true,
+    });
+    await endEventSearchClaim(testApp().sql.db(), newer!, true);
     await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
       claimed: false,
     });

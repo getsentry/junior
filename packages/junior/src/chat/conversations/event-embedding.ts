@@ -255,7 +255,7 @@ const MAX_CLAIMS_PER_HEARTBEAT = 500;
 const CLAIM_SEND_CONCURRENCY = 5;
 
 const indexEventsPayloadSchema = z
-  .object({ conversationId: z.string().min(1) })
+  .object({ conversationId: z.string().min(1), claim: z.string().min(1) })
   .strict();
 
 /**
@@ -274,12 +274,11 @@ export function eventSearchRegistration(
   > = {
     payload: indexEventsPayloadSchema,
     async run(context) {
-      const { conversationId } = context.payload;
       const { more } = await indexConversationEvents(app, {
-        conversationId,
+        conversationId: context.payload.conversationId,
         embeddingModelId: options.embeddingModelId,
       });
-      await endEventSearchClaim(app.sql.db(), conversationId, more);
+      await endEventSearchClaim(app.sql.db(), context.payload, more);
     },
   };
   return {
@@ -296,11 +295,11 @@ export function eventSearchRegistration(
         );
         await mapBounded(
           claimed,
-          async (conversationId) => {
+          async (claim) => {
             await context.tasks.start({
-              key: `${conversationId}:${context.nowMs}`,
+              key: `${claim.conversationId}:${context.nowMs}`,
               name: INDEX_EVENTS_TASK,
-              payload: { conversationId },
+              payload: { ...claim },
             });
           },
           CLAIM_SEND_CONCURRENCY,

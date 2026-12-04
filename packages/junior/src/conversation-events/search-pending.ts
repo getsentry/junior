@@ -45,6 +45,12 @@ export async function markEventSearchPending(
     });
 }
 
+/** One claimed mark. `claim` names the claim, so only its own run ends it. */
+export interface EventSearchClaim {
+  conversationId: string;
+  claim: string;
+}
+
 /**
  * Claim up to `limit` marked Conversations and return them. A claim skips
  * rows that a write holds, and claims again a row whose run never ended.
@@ -52,7 +58,7 @@ export async function markEventSearchPending(
 export async function claimEventSearchPending(
   db: JuniorDatabase,
   limit: number,
-): Promise<string[]> {
+): Promise<EventSearchClaim[]> {
   const pending = juniorEventSearchPending;
   const claimable = db
     .select({ conversationId: pending.conversationId })
@@ -68,31 +74,34 @@ export async function claimEventSearchPending(
     )
     .limit(limit)
     .for("update", { skipLocked: true });
-  const claimed = await db
+  return await db
     .update(pending)
     .set({ claimedAt: sql`now()` })
     .where(inArray(pending.conversationId, claimable))
-    .returning({ conversationId: pending.conversationId });
-  return claimed.map((row) => row.conversationId);
+    .returning({
+      conversationId: pending.conversationId,
+      // Text keeps the microseconds that a JS Date drops.
+      claim: sql<string>`${pending.claimedAt}::text`,
+    });
 }
 
 /**
- * End the claim of a run. With `more`, the next claim queues another run.
- * A row that a write marked again since the claim stays for its own run.
+ * End one claim. With `more`, the next claim queues another run. A row that
+ * a write marked again, or that a newer claim holds, stays for its own run.
  */
 export async function endEventSearchClaim(
   db: JuniorDatabase,
-  conversationId: string,
+  { conversationId, claim }: EventSearchClaim,
   more: boolean,
 ): Promise<void> {
   const pending = juniorEventSearchPending;
-  const claimed = and(
+  const own = and(
     eq(pending.conversationId, conversationId),
-    isNotNull(pending.claimedAt),
+    eq(pending.claimedAt, sql`${claim}::timestamptz`),
   );
   if (more) {
-    await db.update(pending).set({ claimedAt: null }).where(claimed);
+    await db.update(pending).set({ claimedAt: null }).where(own);
   } else {
-    await db.delete(pending).where(claimed);
+    await db.delete(pending).where(own);
   }
 }
