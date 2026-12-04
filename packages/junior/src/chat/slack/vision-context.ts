@@ -252,7 +252,10 @@ function visionCost(conversationId: string | undefined): ConversationModelCost {
 }
 
 async function summarizeImageWithVision(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   args: {
     completeText: typeof completeText;
     visionModelId: string | undefined;
@@ -661,7 +664,10 @@ async function resolveUserAttachmentsWithDeps(
 }
 
 async function summarizeConversationImage(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   args: {
     imageData: Buffer;
     mimeType: string;
@@ -720,7 +726,10 @@ async function summarizeConversationImage(
 }
 
 async function hydrateConversationVisionContextWithDeps(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   conversation: ThreadConversationState,
   context: {
     conversationId?: string;

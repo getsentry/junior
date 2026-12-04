@@ -101,6 +101,10 @@ export const githubPullRequestFieldsSchema = z.object({
   checks: z.union([githubCheckCountsSchema, z.literal("pending")]).optional(),
   deletions: count.optional(),
   draft: z.boolean().optional(),
+  // Whether the pull request waits in a merge queue. A webhook payload does
+  // not have it, so only a card read and the `enqueued` and `dequeued`
+  // webhooks set it, and other webhook merges keep it.
+  in_merge_queue: z.boolean().optional(),
   head: z.object({ ref: z.string(), sha: z.string().optional() }).optional(),
   mergeable: z
     .union([z.boolean(), z.literal("pending")])

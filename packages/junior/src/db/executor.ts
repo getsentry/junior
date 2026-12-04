@@ -1,3 +1,4 @@
+import { Client } from "@neondatabase/serverless";
 import type { JuniorSqlExecutor } from "./db";
 import { createNeonJuniorSqlExecutor } from "./neon";
 import { createPostgresJuniorSqlExecutor } from "./postgres";
@@ -23,6 +24,7 @@ export function createJuniorSqlExecutor(args: {
   }
   return createNeonJuniorSqlExecutor({
     connectionString: args.connectionString,
+    Client,
     onInfo: args.onInfo,
     statementTimeoutMs,
   });

@@ -17,8 +17,8 @@ export function createInboxItemShow(
   >,
   getSlackAdapter?: () => SlackAdapter,
 ): ShowInboxItem {
-  return async (itemId) => {
-    await syncInboxItemSlackCards(app, { getSlackAdapter, itemId });
-    await syncInboxItemPush(app, itemId);
+  return async (itemId, item) => {
+    await syncInboxItemSlackCards(app, { getSlackAdapter, item, itemId });
+    await syncInboxItemPush(app, itemId, { item });
   };
 }

@@ -68,7 +68,7 @@ export const webSearchToolDefinition = zodToolDefinition({
 });
 
 export function createWebSearchTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   modelId: string,
   cost: ConversationModelCost,
   override?: WebSearchToolDeps,

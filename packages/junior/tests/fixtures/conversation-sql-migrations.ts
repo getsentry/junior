@@ -23,6 +23,8 @@ export const RETIRED_INBOX_ITEM_COLUMNS: readonly string[] = [
   "provider",
   "provider_tenant_id",
   "visibility",
+  // `20261204062139_inbox_item_body_search_index`
+  "title",
 ];
 
 /** Apply a contiguous slice of packaged core migrations. */

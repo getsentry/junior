@@ -20,9 +20,9 @@ type MockSend = {
   text: string;
 };
 
+/** A Quick question: a hidden fork of a source Conversation at one reply. */
 type MockFork = {
   messageId: string;
-  quickQuestion: boolean;
   sourceConversationId: string;
 };
 
@@ -39,13 +39,11 @@ type MockCreatedConversation = {
 
 const createdConversations = new Map<string, MockCreatedConversation>();
 const sendsByConversationId = new Map<string, MockSend[]>();
-const keptQuickQuestionIds = new Set<string>();
 
 /** Clear mock sends so tests sharing a worker do not leak them. */
 export function resetMockSends(): void {
   createdConversations.clear();
   sendsByConversationId.clear();
-  keptQuickQuestionIds.clear();
 }
 
 function iso(ms: number): string {
@@ -120,12 +118,11 @@ export function mockLeadSpaceId(conversationId: string): string | undefined {
   return createdConversations.get(conversationId)?.lead?.spaceId;
 }
 
-/** Fork one mock Conversation at a reply. A retry with the same key finds it. */
+/** Start a mock Quick question at a reply. A retry with the same key finds it. */
 export function forkMockConversation(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
   messageId: string;
-  quickQuestion: boolean;
   sourceConversationId: string;
 }): string {
   const conversationId = mockConversationId(
@@ -140,7 +137,6 @@ export function forkMockConversation(args: {
       createdAtMs: Date.now(),
       fork: {
         messageId: args.messageId,
-        quickQuestion: args.quickQuestion,
         sourceConversationId: args.sourceConversationId,
       },
     });
@@ -164,26 +160,10 @@ export function recordMockSend(
   return "accepted";
 }
 
-/** List a mock Quick question as an ordinary fork. */
-export function keepMockQuickQuestion(conversationId: string): boolean {
-  if (!createdConversations.get(conversationId)?.fork?.quickQuestion) {
-    return false;
-  }
-  keptQuickQuestionIds.add(conversationId);
-  return true;
-}
-
-/**
- * Return whether lists hide this Conversation: a Lead or an unkept Quick
- * question.
- */
+/** Return whether lists hide this Conversation: a Lead or a Quick question. */
 export function isUnlistedMockConversation(conversationId: string): boolean {
   const created = createdConversations.get(conversationId);
-  if (created?.lead) return true;
-  return (
-    Boolean(created?.fork?.quickQuestion) &&
-    !keptQuickQuestionIds.has(conversationId)
-  );
+  return Boolean(created?.lead || created?.fork);
 }
 
 function sendEvents(
@@ -343,19 +323,5 @@ export function withMockSends<T extends ConversationDetailReport>(
       conversations.set(created.conversationId, withSends(conversation, nowMs));
     }
   }
-  const forksBySource = new Map<string, string[]>();
-  for (const created of createdConversations.values()) {
-    if (!created.fork || isUnlistedMockConversation(created.conversationId)) {
-      continue;
-    }
-    const { sourceConversationId } = created.fork;
-    forksBySource.set(sourceConversationId, [
-      ...(forksBySource.get(sourceConversationId) ?? []),
-      created.conversationId,
-    ]);
-  }
-  return [...conversations.values()].map((conversation) => {
-    const forks = forksBySource.get(conversation.conversationId);
-    return forks ? { ...conversation, forks } : conversation;
-  });
+  return [...conversations.values()];
 }

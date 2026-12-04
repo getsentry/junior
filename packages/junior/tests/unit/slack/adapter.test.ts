@@ -1,25 +1,22 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const { createSlackAdapterMock } = vi.hoisted(() => ({
-  createSlackAdapterMock: vi.fn(),
-}));
-
-vi.mock("@chat-adapter/slack", () => ({
-  createSlackAdapter: createSlackAdapterMock,
-}));
-
+import { SlackAdapter } from "@chat-adapter/slack";
+import { describe, expect, it } from "vitest";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 
 describe("createJuniorSlackAdapter", () => {
-  beforeEach(() => {
-    createSlackAdapterMock.mockReset();
-  });
+  it("returns the upstream adapter without patching private internals", () => {
+    const adapter = createJuniorSlackAdapter({
+      botToken: "xoxb-test",
+      signingSecret: "test-signing-secret",
+    });
 
-  it("delegates to the upstream adapter without patching private internals", () => {
-    const adapter = { id: "adapter" };
-    createSlackAdapterMock.mockReturnValue(adapter);
-
-    expect(createJuniorSlackAdapter()).toBe(adapter);
-    expect(createSlackAdapterMock).toHaveBeenCalledOnce();
+    expect(Object.getPrototypeOf(adapter)).toBe(SlackAdapter.prototype);
+    expect(Object.getOwnPropertyNames(adapter)).toEqual(
+      Object.getOwnPropertyNames(
+        new SlackAdapter({
+          botToken: "xoxb-test",
+          signingSecret: "test-signing-secret",
+        }),
+      ),
+    );
   });
 });
