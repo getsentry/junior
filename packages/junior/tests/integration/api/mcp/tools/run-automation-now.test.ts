@@ -3,14 +3,11 @@ import { readScheduledAutomation } from "@/chat/scheduled-automations/tasks";
 import {
   connectMcpTools,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpAutomation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("runAutomationNow MCP tool", () => {
   it("queues a run only with the automations:write scope", async () => {
