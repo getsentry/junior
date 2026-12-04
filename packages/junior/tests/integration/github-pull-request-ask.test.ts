@@ -63,6 +63,7 @@ function cardNode(fields: Record<string, unknown>) {
     headRefName: "fix/check",
     headRefOid: "head-1",
     isDraft: false,
+    isInMergeQueue: false,
     mergeable: "MERGEABLE",
     merged: false,
     number: 1592,

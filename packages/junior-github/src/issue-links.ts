@@ -160,9 +160,13 @@ function pullRequestCard(
     objectType: "code_change",
     status: pull.merged
       ? "merged"
-      : pull.state === "open" && pull.draft
-        ? "draft"
-        : pull.state,
+      : pull.state !== "open"
+        ? pull.state
+        : pull.draft
+          ? "draft"
+          : pull.in_merge_queue
+            ? "queued"
+            : "open",
   });
 }
 
