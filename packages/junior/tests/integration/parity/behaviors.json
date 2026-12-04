@@ -8210,7 +8210,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): every core Turn gets the `conversation` mode."
+    "note": "Covered on both engines in model-prompt-modes.test.ts: a root gets the conversation mode, and a Thread the thread mode with one system prompt for its agent and person Turns. Task, Automation and Lead modes are not exercised here."
   },
   {
     "id": "model-prompt:prompt-not-duplicated-on-redelivery",
@@ -8504,7 +8504,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput wraps only person input (Slack, web, local) in <current-instruction>; a runtimeInput, such as an answer's <question-answer>, and Event and other automated input pass through as ingress rendered them. Inference: producer-rendered tags (task text) survive, but per-input kinds and child-agent parent messages (getsentry/junior#4622 body, 'Not handled on core yet': still go to main's mailbox) are not handled."
+    "note": "Covered on both engines in model-prompt-modes.test.ts for a parent-agent-task part. Other runtime input kinds, data tags and the Inbox dismiss are not exercised here."
   },
   {
     "id": "model-prompt:session-affinity",
@@ -8834,7 +8834,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no Turn context."
+    "note": "Covered on both engines in model-prompt-modes.test.ts for a Thread: an agent's and a person's Turn, and no <turn-input> in a root. The automation mode is not exercised."
   },
   {
     "id": "model-prompt:turn-limit-stop",
