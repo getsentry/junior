@@ -14,7 +14,11 @@ import { UserInputForm } from "../components/UserInputForm";
 import { Button } from "../components/ui/button";
 import { DisplayText } from "../display-text/DisplayText";
 import { DashboardApiError } from "../http";
-import { useFailedInboxItemAnswer, useInboxItemAction } from "./queries";
+import { inboxItemActionArgs, useInboxItemAction } from "./queries";
+import {
+  useClosingInboxItem,
+  useFailedInboxItemAction,
+} from "./viewerItemActions";
 import { InboxItemRelated } from "./InboxItemRelated";
 import { answerRows } from "./inboxItemFormat";
 import { useReportUnsentAnswer } from "./UnsentAnswers";
@@ -126,18 +130,23 @@ export function InboxItemActions(props: {
   /** The take button's label, or false to leave it out. */
   take?: string | false;
 }) {
-  const { item } = props;
   const action = useInboxItemAction();
-  const draft = useFailedInboxItemAnswer(item.id);
-  const [error, setError] = useState<string>();
+  // The card shows closed as the viewer's action starts. A caller with
+  // `onAction` shows its own pending state.
+  const closing = useClosingInboxItem(props.item);
+  const item = props.onAction ? props.item : closing;
+  // A closing action takes the card away at once, and a failed one brings
+  // it back, so the failure comes from the action, not from state here.
+  const failed = useFailedInboxItemAction(item.id);
   const [unsent, setUnsent] = useState(false);
   // `onAction` sends without `action`, so it keeps its own pending state.
   const [sending, setSending] = useState(false);
   useReportUnsentAnswer(item, unsent);
   // An item can close elsewhere, such as in Slack, with answers unsent here.
+  // A failed action here brings its draft back, so only the server counts.
   useEffect(() => {
-    if (item.status !== "open") clearAnswerDraft(item.id);
-  }, [item.id, item.status]);
+    if (props.item.status !== "open") clearAnswerDraft(props.item.id);
+  }, [props.item.id, props.item.status]);
 
   if (item.status !== "open") return <ClosedSummary item={item} />;
   if (!item.canAct && !item.canAnswer) {
@@ -168,13 +177,7 @@ export function InboxItemActions(props: {
         setSending(false);
       }
     }
-    setError(undefined);
-    try {
-      await action.mutateAsync({ body, id: item.id });
-    } catch (failure) {
-      setError(actionError(failure));
-      throw failure;
-    }
+    await action.mutateAsync(inboxItemActionArgs(item, body));
   }
 
   // A To-do for the viewer closes with Mark done, its main action. A plugin
@@ -278,7 +281,7 @@ export function InboxItemActions(props: {
           ) : null}
           <InboxItemRelated item={item} />
           <UserInputForm
-            draft={draft}
+            draft={failed?.answer}
             mentions={item.mentions}
             onUnsentChange={setUnsent}
             onSubmit={(answer) =>
@@ -310,7 +313,9 @@ export function InboxItemActions(props: {
           </div>
         </div>
       ) : null}
-      {error ? <InlineError>{error}</InlineError> : null}
+      {failed && !props.onAction ? (
+        <InlineError>{actionError(failed.error)}</InlineError>
+      ) : null}
     </div>
   );
 }

@@ -717,6 +717,8 @@ export function useConversationData(
      * matches `fetchedDetail` and the read position that came with it.
      */
     latest: detail.data,
+    /** The deferred snapshot that `data` comes from, with its mailbox. */
+    snapshot: detailData,
     error: detail.error,
     historyError,
     historyVersion: conversationHistoryVersion(historyPages ?? []),
