@@ -9,6 +9,9 @@ loadJuniorTestEnvFiles({
   packageRoots: [import.meta.dirname],
   workspaceRoot,
 });
+// Each app gets its own empty state, as in Junior's tests. Shared state would
+// keep cached Users that an emptied database no longer has.
+process.env["JUNIOR_STATE_ADAPTER"] = "memory";
 
 export default defineConfig({
   resolve: {
