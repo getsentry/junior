@@ -50,7 +50,6 @@
   "intake:mcp-send-message",
   "intake:plugin-dispatch-input",
   "intake:plugin-identity-dispatch",
-  "intake:slack-allowed-bot-mention",
   "intake:slack-card-answer",
   "intake:slack-card-click-in-shared-channel",
   "intake:slack-continue-here",

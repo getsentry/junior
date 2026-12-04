@@ -470,6 +470,49 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
+  describe("intake:slack-allowed-bot-mention", () => {
+    it("runs an allowed bot's mention and drops another bot's", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        allowedBotUserIds: ["UBOT"],
+        allowedDomains: ["example.com"],
+      });
+      fixture.model.reply(REPLY);
+      // Bot profiles have no email.
+      mswServer.use(
+        http.post("https://slack.com/api/users.info", async ({ request }) => {
+          const user = new URLSearchParams(await request.text()).get("user")!;
+          return HttpResponse.json(
+            usersInfoOk({ userId: user, email: "", isBot: true }),
+          );
+        }),
+      );
+      const botMention = (user: string, ts: string) =>
+        fixture.slackEvent({
+          type: "app_mention",
+          user,
+          bot_id: `B${user}`,
+          text: `<@${TEST_BOT_USER_ID}> check the deploy`,
+          channel: TEST_CHANNEL_ID,
+          ts: fixture.slackTs(ts),
+          event_ts: fixture.slackTs(ts),
+        });
+      const otherTs = "1712345.000900";
+
+      await botMention("UOTHERBOT", otherTs);
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(0);
+      expect(fixture.slackPosts(otherTs)).toEqual([]);
+
+      await botMention("UBOT", THREAD_TS);
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+    });
+  });
+
   describe("intake:slack-native-stop-button", () => {
     it("stops the running Turn and clears the Slack status", async () => {
       const fixture = await startRunningTurn(engine);

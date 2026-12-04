@@ -111,6 +111,7 @@ export interface ConversationEvent {
  * `skills` and `limits`. The app and its queues close when the test ends.
  */
 export async function createEngineFixture({
+  allowedBotUserIds,
   allowedDomains,
   dashboardUrl,
   engine,
@@ -119,6 +120,8 @@ export async function createEngineFixture({
   plugins,
   skills,
 }: {
+  /** Other Slack apps' bot users whose messages get a Turn. */
+  allowedBotUserIds?: string[];
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
   /**
@@ -199,6 +202,7 @@ export async function createEngineFixture({
         }
       : undefined),
     turnEngine: engine,
+    slack: { allowedBotUserIds },
     experimental,
     // Core's Turn queue is a local queue server on this port.
     queue: {
