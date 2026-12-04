@@ -468,6 +468,7 @@ describe("Quick question forks", () => {
     expect(
       await testApp().stores.conversations.get({ conversationId }),
     ).toMatchObject({
+      kind: "quick_question",
       visibility: "private",
     });
 
