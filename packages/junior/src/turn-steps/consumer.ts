@@ -2,6 +2,7 @@
 // with the host's prompt layouts and model settings, and the model client,
 // bot settings and tools that the host passes in.
 import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
+import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
@@ -151,6 +152,8 @@ export async function turnWakeConsumer(
             },
           });
         },
+        historyOmissions: (turn) =>
+          findRefusedReplySeqs(engineCtx, turn.conversationId),
         maxAttempts: MAX_ATTEMPTS,
         // Main's run gives each execution slice this time.
         timeLimitMs: bot.turnTimeoutMs,

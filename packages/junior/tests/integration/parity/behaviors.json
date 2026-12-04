@@ -3054,8 +3054,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Proved by the parity test: on core a non-retryable Slack rejection marks the outbox row failed and settles the Turn (src/delivery/deliver.ts:432-446), so the Turn ends turn_completed with no failure notice. Main ends it turn_failed and posts the failure reply."
+    "note": "Proved by the parity tests on both engines: the Turn ends turn_failed with delivery_failed and posts the failure notice, and the next prompt leaves out the refused reply. Core records a reply_failed event, which the compat writer maps to main's end event and which later prompts honor (src/delivery/reply-failed.ts)."
   },
   {
     "id": "delivery:failure-notice-final-attempt-only",
@@ -3132,7 +3131,8 @@
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [],
-    "note": "The parity test checks on both engines that a reply rejected with restricted_action_read_only_channel stores no reply and posts no failure reply. The warning log is not checked."
+    "note": "The parity test checks on both engines that a reply rejected with restricted_action_read_only_channel stores no reply and posts no failure reply. The warning log is not checked. Intended difference: main writes no end event for the Turn. Core ends it turn_failed with delivery_failed, and its reply_failed event has notify: false, so no notice posts (src/delivery/slack.ts DeliveryRejectedError).",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): \"turn_failed, no notice\"."
   },
   {
     "id": "delivery:github-comment-reply-shown-once",
@@ -16784,8 +16784,8 @@
         "path": "main-only"
       }
     ],
-    "note": "Proved by the parity test, with passive-routing on: main marks the author's `!!` reply as interrupt input (src/chat/task-execution/slack-work.ts:553-563) and the running Turn takes it at its next step. Core holds every subscribed message for the decision after the Turn (src/chat/ingress/slack-webhook.ts:339-341), `!!` too, and the decision skips it, so no Turn sees it. Another person's `!!` stays with the eval.",
-    "coreFlag": "known-core-gap"
+    "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and decides the `!!` reply with the passive decision. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision, so where main's decision would skip it, main answers neither message and core answers both.",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): \"Keep core's\" for another person's `!!` reply that main's decision skips."
   },
   {
     "id": "turn-lifecycle:slack-batch-same-owner",
