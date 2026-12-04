@@ -44,8 +44,8 @@ const childAsks = [1, 2, 3].map((n) => ({
 const other = { ...audit, createdAt: "2026-08-07T12:00:00.000Z" };
 
 const stackOf = (page: Page) =>
-  // A stack's key has its section, as `todo:`, before the Conversation.
-  page.locator(`li[data-inbox-stack][data-dock-key$=":${conversationId}"]`);
+  // A stack's key ends with its Conversation, after its section, as `todo:`.
+  page.locator(`li[data-inbox-stack$="${conversationId}"]`);
 const rowOf = (page: Page, item: { id: string }) =>
   page.locator(`li[data-inbox-row="todo:${item.id}"]`);
 const dismissIn = (row: ReturnType<typeof rowOf>) =>

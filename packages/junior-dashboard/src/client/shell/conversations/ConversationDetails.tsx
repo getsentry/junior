@@ -104,6 +104,7 @@ export function ConversationDetails(props: {
   const mobile = useMobileLayout();
   const [task, setTask] = useState<ConversationDrawerTarget>();
   const [view, setView] = useState<DetailsView>("details");
+  const [needsYouOpenId, setNeedsYouOpenId] = useState<string>();
   const [viewConversationId, setViewConversationId] = useState(
     props.conversationId,
   );
@@ -111,6 +112,7 @@ export function ConversationDetails(props: {
     setViewConversationId(props.conversationId);
     setView("details");
     setTask(undefined);
+    setNeedsYouOpenId(undefined);
   }
   const needsYou = useConversationNeedsYou(props.conversationId);
   // Only an open ask that a child added marks it as waiting on the viewer.
@@ -175,6 +177,8 @@ export function ConversationDetails(props: {
             all
             conversationId={props.conversationId}
             highlight={props.highlightReview}
+            openId={needsYouOpenId}
+            setOpenId={setNeedsYouOpenId}
           />
         ) : shown === "agents" ? (
           <ConversationAgents
@@ -246,6 +250,8 @@ export function ConversationDetails(props: {
               conversationId={props.conversationId}
               highlight={props.highlightReview}
               onShowAll={() => setView("needs-you")}
+              openId={needsYouOpenId}
+              setOpenId={setNeedsYouOpenId}
             />
             <ConversationAgents
               askingChildIds={askingChildIds}

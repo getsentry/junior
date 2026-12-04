@@ -712,12 +712,13 @@ describe("dashboard mock sends", () => {
       status: "duplicate",
     });
 
-    // A fork at the reply copies the end of its Turn too.
+    // A Quick question at the reply copies the end of its Turn too.
     const fork = await post(
       `/conversations/${encodeURIComponent(accepted.conversationId)}/forks`,
       {
         idempotencyKey: "fork-1",
         messageId: `mock-reply:${accepted.messageId}`,
+        quickQuestion: { quote: "Mock reply" },
       },
     );
     const { conversationId: forkId } = (await fork.json()) as {
@@ -745,7 +746,7 @@ describe("dashboard mock sends", () => {
     ]);
   });
 
-  it("keeps a Quick question unlisted until the reader keeps it", async () => {
+  it("keeps a Quick question unlisted", async () => {
     const fork = await post(
       `/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/forks`,
       {
@@ -774,16 +775,6 @@ describe("dashboard mock sends", () => {
     expect(
       (await readDetail(DASHBOARD_QA_CONVERSATION_ID)).forks,
     ).toBeUndefined();
-
-    const kept = await post(
-      `/conversations/${encodeURIComponent(conversationId)}/quick-question/keep`,
-      {},
-    );
-    expect(kept.status).toBe(200);
-    expect(await readFeedIds()).toContain(conversationId);
-    expect((await readDetail(DASHBOARD_QA_CONVERSATION_ID)).forks).toEqual([
-      conversationId,
-    ]);
   });
 });
 

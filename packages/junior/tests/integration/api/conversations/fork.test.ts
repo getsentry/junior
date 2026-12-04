@@ -136,7 +136,11 @@ function forkRequest(messageId: string, idempotencyKey = "fork-1") {
   return {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ messageId, idempotencyKey }),
+    body: JSON.stringify({
+      messageId,
+      idempotencyKey,
+      quickQuestion: { quote: "the option" },
+    }),
   };
 }
 
@@ -150,7 +154,7 @@ function visibleEvents(detail: { events: Array<{ data: unknown }> }) {
   });
 }
 
-describe("conversation forks", () => {
+describe("Quick question forks", () => {
   it("forks a delivered reply once and preserves its old history version", async () => {
     const source = "local:web:fork-source";
     const reply = await storeAnsweredTurn(source, {
@@ -262,7 +266,6 @@ describe("conversation forks", () => {
     });
     expect(detail.modelUsage).toBeUndefined();
     const sourceDetail = await readDetail(source);
-    expect(sourceDetail.forks).toEqual([forkId]);
     // The fork shows a copy of the source transcript and event log.
     expect(visibleEvents(detail)).toEqual(visibleEvents(sourceDetail));
     expect(visibleEvents(detail)).toEqual([
@@ -350,6 +353,16 @@ describe("conversation forks", () => {
     expect((await stranger.request(url, forkRequest("reply"))).status).toBe(
       403,
     );
+    // People cannot fork a Conversation without a Quick question.
+    expect(
+      (
+        await owner.request(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ messageId: "reply", idempotencyKey: "plain" }),
+        })
+      ).status,
+    ).toBe(400);
     expect((await owner.request(url, forkRequest("missing"))).status).toBe(409);
     expect(
       (
@@ -420,7 +433,7 @@ describe("conversation forks", () => {
     ).toBe(409);
   });
 
-  it("starts a hidden read-only Quick question and keeps it as a fork", async () => {
+  it("starts a hidden read-only Quick question", async () => {
     const source = "local:web:quick-question-source";
     const reply = await storeAnsweredTurn(source, {
       question: "Which option?",
@@ -428,7 +441,6 @@ describe("conversation forks", () => {
       turn: "first",
       visibility: "public",
     });
-    const owner = await authenticatedApi(OWNER_EMAIL);
     // A reader of a public Conversation asks in a fork of their own.
     const reader = await authenticatedApi("reader@example.com");
     // The feed change token covers the same rows as the feed.
@@ -456,6 +468,7 @@ describe("conversation forks", () => {
     expect(
       await testApp().stores.conversations.get({ conversationId }),
     ).toMatchObject({
+      kind: "quick_question",
       visibility: "private",
     });
 
@@ -486,22 +499,5 @@ describe("conversation forks", () => {
     expect(await listed(reader)).not.toContain(conversationId);
     expect(await feedToken()).toBe(emptyFeedToken);
     expect(await sourceForks()).toEqual([]);
-
-    const keep = (api: Hono<JuniorApiEnv>) =>
-      api.request(
-        `/api/conversations/${encodeURIComponent(conversationId)}/quick-question/keep`,
-        { method: "POST" },
-      );
-    expect((await keep(owner)).status).toBe(404);
-    expect((await keep(reader)).status).toBe(200);
-    expect((await keep(reader)).status).toBe(200);
-    expect(await listed(reader)).toContain(conversationId);
-    expect(await feedToken()).not.toBe(emptyFeedToken);
-    expect(await sourceForks()).toEqual([conversationId]);
-    expect(
-      (await testApp().stores.events.loadHistory(conversationId)).filter(
-        (event) => event.idempotencyKey === "fork:quick-question-kept",
-      ),
-    ).toHaveLength(1);
   });
 });

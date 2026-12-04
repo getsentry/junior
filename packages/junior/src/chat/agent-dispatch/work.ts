@@ -348,7 +348,10 @@ async function readDispatchTurnResult(
       resultMessageTs,
     };
   }
-  if (!session) {
+  // The Turn starts with a `running` summary that it does not wait for. A
+  // worker that dies before its first checkpoint leaves only that summary,
+  // and resume needs a checkpoint, so the Turn has not started.
+  if (!session || (!storedSession && session.state === "running")) {
     return { outcome: "not_started" };
   }
   switch (session.state) {

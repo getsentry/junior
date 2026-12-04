@@ -155,17 +155,20 @@ describe("completeText", () => {
 
     const { completeText, GEN_AI_PROVIDER_NAME } =
       await import("@/chat/pi/client");
+    const { runWithConversationPrivacy } =
+      await import("@/chat/conversation-privacy");
 
-    const result = await completeText({
-      stream,
-      modelId: "openai/gpt-4o-mini",
-      system: "Be concise.",
-      messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
-      thinkingLevel: "low",
-      cacheRetention: "none",
-      messageAttributeMode: "content",
-      sessionId: "slack:C123:1700000000.000",
-    });
+    const result = await runWithConversationPrivacy("public", () =>
+      completeText({
+        stream,
+        modelId: "openai/gpt-4o-mini",
+        system: "Be concise.",
+        messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
+        thinkingLevel: "low",
+        cacheRetention: "none",
+        sessionId: "slack:C123:1700000000.000",
+      }),
+    );
 
     expect(result.text).toBe("hello world");
     expect(sentry.spans).toHaveLength(1);
@@ -577,6 +580,33 @@ describe("completeText", () => {
 
     expect(result).toEqual({ costUsd: 0.0000074, scores: [0.2, 0.9] });
     expect(spanAttributes()["app.cost.total_usd"]).toBe(0.0000074);
+  });
+
+  it("records decision content only in public Conversations", async () => {
+    answerGateway("decision-model", () =>
+      HttpResponse.json({
+        answers: { reply: { type: "boolean", probability: 0.9 } },
+        usage: {},
+      }),
+    );
+    const { completeDecision } = await import("@/chat/pi/client");
+    const { runWithConversationPrivacy } =
+      await import("@/chat/conversation-privacy");
+    const call = () =>
+      completeDecision({
+        modelId: "typesafe-ai/jev",
+        state: "thread text",
+        questions: {
+          reply: { type: "boolean", instructions: "Should Junior reply?" },
+        },
+      });
+    await call();
+    await runWithConversationPrivacy("public", call);
+
+    expect(spanAttributes(0)["app.conversation.privacy"]).toBe("private");
+    expect(JSON.stringify(spanAttributes(0))).not.toContain("thread text");
+    expect(spanAttributes(1)["app.conversation.privacy"]).toBe("public");
+    expect(spanAttributes(1)["gen_ai.input.messages"]).toContain("thread text");
   });
 });
 

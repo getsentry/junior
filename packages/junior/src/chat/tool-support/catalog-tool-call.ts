@@ -49,6 +49,23 @@ export const executeToolInputSchema = z
   )
   .strict();
 
+const catalogCallSchema = z.object({
+  tool_name: z.string(),
+  arguments: z.record(z.string(), z.unknown()).default({}),
+});
+
+/** The tool that a call runs: an `executeTool` call runs its catalog tool. */
+export function toolInvocation(
+  name: string,
+  args: Record<string, unknown>,
+): { toolName: string; params: Record<string, unknown> } {
+  const catalog =
+    name === EXECUTE_TOOL_NAME ? catalogCallSchema.safeParse(args) : undefined;
+  return catalog?.success
+    ? { toolName: catalog.data.tool_name, params: catalog.data.arguments }
+    : { toolName: name, params: args };
+}
+
 export interface CatalogToolCall {
   arguments: Record<string, unknown>;
   definition: AnyToolDefinition;

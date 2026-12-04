@@ -10,6 +10,7 @@ import {
   getDispatchIdForConversation,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
+import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -24,6 +25,7 @@ import { patchConfig } from "../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
+import { installTestSkills } from "../fixtures/skill-dirs";
 import {
   createTurnHarness,
   hostTurnTools,
@@ -132,6 +134,16 @@ async function replyMessages(conversationId: string) {
   ).loadCurrentHistory(conversationId);
   return history.flatMap(({ data }) =>
     data.type === "message" && data.role === "assistant" ? [data] : [],
+  );
+}
+
+async function toolResults(conversationId: string) {
+  const history = await createSqlConversationEventStore(
+    testApp().sql,
+    testApp().state,
+  ).loadCurrentHistory(conversationId);
+  return history.flatMap(({ data }) =>
+    data.type === "tool_result" ? [data] : [],
   );
 }
 
@@ -412,6 +424,52 @@ describe("an Automation run's dispatch outcome on core", () => {
       status: "failed",
       errorMessage: "Agent turn failed",
     });
+  });
+
+  it("loads the manual-only skill that its Automation names", async () => {
+    const skills = await installTestSkills(testApp(), [
+      {
+        name: "weather-lookup",
+        description: "Look up the weather.",
+        body: "Report the weather.",
+        disableModelInvocation: true,
+      },
+    ]);
+    onTestFinished(skills.remove);
+    const run = await createTurnHarness(skills.app, {
+      tools: hostTurnTools(skills.app),
+    });
+    onTestFinished(() => run.close());
+    const app = patchConfig(skills.app, { turnEngine: "core" });
+    await setModelReplies([
+      call("loadSkill", { skill_name: "weather-lookup" }),
+      call("reply", { text: "Sunny in Vienna." }),
+    ]);
+    const { record } = await createOrGetDispatch(app, {
+      nowMs: Date.now(),
+      options: {
+        destination: agentDispatchTestDestination,
+        destinationVisibility: "private",
+        idempotencyKey: randomUUID(),
+        input: "Run the $weather-lookup skill.",
+        skill: "weather-lookup",
+        source: { kind: "scheduled_automation" },
+      },
+      plugin: "scheduler",
+    });
+
+    await enqueueAgentDispatch(run.withAppQueue(app), record, {
+      queue: createConversationWorkQueueTestAdapter(),
+    });
+    await run.runUntilIdle();
+
+    const conversationId = getDispatchConversationId(record);
+    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+      status: "completed",
+    });
+    expect(await toolResults(conversationId)).toContainEqual(
+      expect.objectContaining({ toolCallId: "call-loadSkill", isError: false }),
+    );
   });
 
   it("completes a plugin dispatch with its sent reply as the result message", async () => {

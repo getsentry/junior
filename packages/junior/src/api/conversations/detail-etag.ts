@@ -1,14 +1,6 @@
 import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
-import {
-  and,
-  asc,
-  eq,
-  isNull,
-  sql,
-  type SQL,
-  type SQLWrapper,
-} from "drizzle-orm";
+import { and, asc, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -16,6 +8,7 @@ import {
   conversationSubtreeColumns,
   type ConversationSubtreeMembers,
 } from "@/chat/conversations/sql/subtree";
+import { notQuickQuestion } from "@/chat/conversations/sql/listed";
 import { slackAttachmentsVersionQuery } from "@/chat/slack/attachments";
 import {
   juniorConversationParticipants,
@@ -151,7 +144,7 @@ function viewerStateVersion(
     .where(
       and(
         eq(versionFork.forkedFromConversationId, conversationId),
-        isNull(versionFork.quickQuestionAt),
+        notQuickQuestion(versionFork),
       ),
     );
   // A missing part keeps its place, so two different states cannot hash
@@ -244,7 +237,7 @@ async function readDetailStateRow(
     .where(
       and(
         eq(fork.forkedFromConversationId, conversationId),
-        isNull(fork.quickQuestionAt),
+        notQuickQuestion(fork),
       ),
     )
     .orderBy(asc(fork.createdAt))
