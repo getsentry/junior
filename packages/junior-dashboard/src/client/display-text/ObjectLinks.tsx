@@ -2,6 +2,7 @@ import type {
   ConversationDetailReport,
   OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
+import { objectPresentation } from "@sentry/junior-plugin-api";
 import {
   createContext,
   useContext,
@@ -11,6 +12,7 @@ import {
 } from "react";
 
 import { HoverPreview } from "../components/ui/hover-preview";
+import { ObjectIcon } from "../components/ObjectIcon";
 import { ObjectCard } from "../conversations/ObjectCard";
 import {
   ObjectPreviewsContext,
@@ -106,6 +108,31 @@ function labelRepeatsTitle(card: OwnedObjectAnnotation): boolean {
   return card.title.startsWith(label);
 }
 
+/**
+ * Lead a link in running text with the state icon of a pull request or an
+ * open or closed issue. Other links stay plain text. A card without a
+ * state, such as a saved one, shows no icon: gray would read as a draft.
+ */
+export function ObjectStateIcon(props: { card: OwnedObjectAnnotation }) {
+  const { card } = props;
+  const showsState =
+    card.status !== undefined &&
+    (card.objectType === "code_change" ||
+      (card.objectType === "task" &&
+        objectPresentation(card).tone !== "neutral"));
+  if (!showsState) return null;
+  return (
+    <ObjectIcon
+      className="mr-1"
+      decorative
+      facts={card.facts}
+      objectType={card.objectType}
+      size={14}
+      status={card.status}
+    />
+  );
+}
+
 /** Return the thumbnail of a video or image page, the only part it shows alone. */
 export function mediaThumbnail(
   card: OwnedObjectAnnotation,
@@ -166,6 +193,7 @@ export function ObjectTitleLink(props: {
       href={props.href}
       reserveHeight={props.reserveHeight}
     >
+      <ObjectStateIcon card={props.card} />
       {objectLinkText(props.card)}
     </ObjectLinkPreview>
   );

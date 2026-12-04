@@ -114,7 +114,6 @@ import {
 import {
   createMockConversation,
   forkMockConversation,
-  keepMockQuickQuestion,
   recordMockSend,
 } from "./sends";
 import {
@@ -388,17 +387,9 @@ export function createMockReportingApi(): Hono<{
         actorIdentity: viewerIdentity(viewer),
         idempotencyKey: body.data.idempotencyKey,
         messageId: body.data.messageId,
-        quickQuestion: Boolean(body.data.quickQuestion),
         sourceConversationId: params.data.conversationId,
       }),
     });
-  });
-  app.post("/conversations/:conversationId/quick-question/keep", (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) return errorResponse("Invalid route parameters.", 400);
-    return keepMockQuickQuestion(params.data.conversationId)
-      ? jsonResponse(forkConversationResponseSchema, params.data)
-      : errorResponse("Conversation not found.", 404);
   });
   app.get("/conversations/stats", () =>
     jsonResponse(conversationStatsReportSchema, readMockConversationStats()),

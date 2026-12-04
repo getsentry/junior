@@ -15,7 +15,6 @@ import type {
   ConversationPendingMessagesReport,
 } from "@sentry/junior/api/schema";
 import {
-  acceptedConversationMessageSchema,
   CONVERSATION_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
   webMessageId,
@@ -24,7 +23,6 @@ import {
   conversationDetailWithMailboxReportSchema,
   conversationEventPageSchema,
   conversationUnchangedDetailWithMailboxSchema,
-  forkConversationResponseSchema,
   steerConversationPendingMessagesResponseSchema,
   stopConversationTurnResponseSchema,
 } from "@sentry/junior/api/schema";
@@ -243,51 +241,6 @@ export function useCreateConversation() {
         exact: true,
         queryKey: conversationDetailQueryKey(accepted.conversationId),
       });
-    },
-  });
-}
-
-/**
- * Fork a conversation at one assistant reply and send the first message to
- * the fork. A retry with the same key returns the same fork and message.
- */
-export function useForkConversation(sourceConversationId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (args: {
-      idempotencyKey: string;
-      message: string;
-      messageId: string;
-    }) => {
-      const fork = await post(
-        forkConversationResponseSchema,
-        `/api/conversations/${encodeURIComponent(sourceConversationId)}/forks`,
-        { messageId: args.messageId, idempotencyKey: args.idempotencyKey },
-      );
-      return post(
-        acceptedConversationMessageSchema,
-        `/api/conversations/${encodeURIComponent(fork.conversationId)}/messages`,
-        { idempotencyKey: args.idempotencyKey, message: args.message },
-      );
-    },
-    onSuccess: (accepted, args) => {
-      queryClient.setQueryData<ConversationOutboxMessage[]>(
-        conversationOutboxQueryKey(accepted.conversationId),
-        (current) =>
-          upsertConversationOutboxMessage(current, {
-            ...conversationOutboxMessageForSubmit({
-              idempotencyKey: args.idempotencyKey,
-              message: args.message,
-              actorIdentity: outboxActorIdentity(queryClient),
-              // A new fork has no Turn or queue yet.
-              inline: true,
-              messageId: accepted.messageId,
-            }),
-            acceptedAtMs: Date.now(),
-            status: "accepted",
-          }),
-      );
-      void invalidateConversationFeeds(queryClient);
     },
   });
 }
