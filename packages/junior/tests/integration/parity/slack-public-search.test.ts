@@ -308,6 +308,42 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
   });
 
+  it("keeps the ciphertext of an input that a failed Turn hands back", async () => {
+    const fixture = await createEngineFixture({ engine: "core" });
+    queueSearchResult();
+    const failing = heldReply({
+      text: "",
+      error: { status: 400, message: "Bad request" },
+    });
+    fixture.model.reply(failing, searchSlack, "Done.");
+    await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
+    await failing.requested;
+    // The mention joins the running Turn after its attempt began, so the
+    // failed Turn hands it back to wait for the next Turn.
+    await fixture.mention({
+      text: "Find project gizmo.",
+      ts: NEXT_TS,
+      threadTs: THREAD_TS,
+      actionToken: ACTION_TOKEN,
+    });
+    failing.release();
+    await fixture.drain();
+
+    const conversationId = fixture.conversationId(THREAD_TS);
+    const events = await fixture.events(conversationId);
+    expect(events.filter((event) => event.type === "turn_failed")).toHaveLength(
+      1,
+    );
+    const calls = getCapturedSlackApiCalls("assistant.search.context");
+    expect(calls.map(({ params }) => params["action_token"])).toEqual([
+      ACTION_TOKEN,
+    ]);
+    const [result] = toolResults(fixture.model.agentPrompts().at(-1)!);
+    expect(String(result?.["content"])).toContain("Project Gizmo shipped.");
+    const inputs = await fixture.turnInputs(conversationId);
+    expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
+  });
+
   it("drops the ciphertext of an input that placement drops in a stop's millisecond", async () => {
     const fixture = await createEngineFixture({ engine: "core" });
     for (const [index, label] of [THREAD_TS, LATER_TS, NEXT_TS].entries()) {
