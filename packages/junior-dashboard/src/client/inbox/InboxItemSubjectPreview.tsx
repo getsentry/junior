@@ -240,11 +240,11 @@ function MergeConflict(props: { subject: Subject }) {
 }
 
 /**
- * Return the live facts of the code change that an item is about, from the
+ * Return the live card of the code change that an item is about, from the
  * nearest `MessageObjectsProvider`. Undefined until the card resolves, and
  * for a subject that is not a code change.
  */
-export function useCodeChangeFacts(subject: Subject | undefined) {
+export function useCodeChangeCard(subject: Subject | undefined) {
   const href =
     subject?.objectType === "code_change" && subject.url
       ? inboxItemSubjectHref(subject.url)
@@ -253,7 +253,13 @@ export function useCodeChangeFacts(subject: Subject | undefined) {
   useEffect(() => {
     if (href) request();
   }, [href, request]);
-  return card?.facts?.type === "code_change" ? card.facts : undefined;
+  return card?.facts?.type === "code_change" ? card : undefined;
+}
+
+/** Return the live facts of the code change that an item is about. */
+export function useCodeChangeFacts(subject: Subject | undefined) {
+  const facts = useCodeChangeCard(subject)?.facts;
+  return facts?.type === "code_change" ? facts : undefined;
 }
 
 // The object annotation for the subject's URL or key. A saved link with no

@@ -477,6 +477,98 @@ test.describe("new UI", () => {
     ).toBeVisible();
   });
 
+  test("a Dismiss in a Needs you dialog closes it before the server answers", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1600 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox-items/*/actions", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA456:1770028800.000900")}`,
+    );
+    const needsYou = page
+      .getByRole("complementary", { exact: true, name: "Conversation details" })
+      .getByRole("region", { name: "Needs you" });
+    const card = needsYou.getByRole("button", {
+      name: /Pause canary rollouts/,
+    });
+    await card.click();
+    const dialog = page.getByRole("dialog");
+    const dismissed = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/actions") && request.method() === "POST",
+    );
+    await dialog.getByRole("button", { exact: true, name: "Dismiss" }).click();
+    await dismissed;
+    await expect(dialog).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+
+    const answer = page.waitForResponse((response) =>
+      response.url().endsWith("/actions"),
+    );
+    release();
+    expect((await answer).ok()).toBe(true);
+    await expect(card).toHaveCount(0);
+  });
+
+  test("a failed action on the last item in Needs you opens it again with the error", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1600 });
+    let fail = false;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox-items/*/actions", async (route) => {
+      if (!fail) return route.fallback();
+      await held;
+      await route.fulfill({
+        json: { error: "The rollout is locked." },
+        status: 409,
+      });
+    });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA456:1770028800.000900")}`,
+    );
+    const details = page.getByRole("complementary", {
+      exact: true,
+      name: "Conversation details",
+    });
+    await details
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button", { exact: true, name: "All 5" })
+      .click();
+    const cards = details
+      .getByRole("region", { name: "Needs you" })
+      .getByRole("button");
+    const dialog = page.getByRole("dialog");
+    for (let left = 5; left > 1; left -= 1) {
+      await expect(cards).toHaveCount(left);
+      await cards.first().click();
+      await dialog
+        .getByRole("button", { exact: true, name: "Dismiss" })
+        .click();
+      await expect(dialog).toHaveCount(0);
+    }
+    await expect(cards).toHaveCount(1);
+    fail = true;
+    await cards.first().click();
+    await dialog.getByRole("button", { exact: true, name: "Dismiss" }).click();
+    // The list is empty while the Dismiss runs, so details show again.
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      details.getByRole("button", { name: "Back to details" }),
+    ).toHaveCount(0);
+
+    release();
+    await expect(dialog.getByText("The rollout is locked.")).toBeVisible();
+  });
+
   test("on a phone, an Inbox item in the details opens in its own sheet", async ({
     dashboard,
     page,
