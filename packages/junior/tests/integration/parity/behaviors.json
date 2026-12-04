@@ -4283,7 +4283,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Eval path is switchable but scheduler Sources throw on core (#4622: `scheduler` has no mapping)."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread. The case of a reply into a thread that another Conversation owns has no parity case."
   },
   {
     "id": "delivery:subscribed-event-auth-failure-reply",
@@ -4498,7 +4498,8 @@
         "name": "when a person replies to a delivered reminder, answer in its thread as a normal chat reply",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread."
   },
   {
     "id": "intake:child-parent-message",
@@ -9913,7 +9914,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Core maps dispatch input via turn-steps/ingress.ts:dispatchFacts. getsentry/junior#4622 'Not mapped: ... dispatch skill, outcomes and attribution'; packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult reads main's turn record (getTurnRecord)"
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread."
   },
   {
     "id": "product-features:auto-run-now",

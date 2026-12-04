@@ -1,6 +1,7 @@
 // What an Automation run's answer does to the run, on both Turn engines:
 // a `reply` or a `noReply` completes it, a `reportBlocked` blocks it, its
-// post names the Automation, and it cannot change Automations.
+// post names the Automation, its post's thread continues the run, and it
+// cannot change Automations.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
@@ -9,7 +10,10 @@ import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
-import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
+import {
+  TEST_CHANNEL_ID,
+  TEST_MESSAGE_TS,
+} from "../../fixtures/slack/factories/ids";
 import { ticketRef, ticketsPlugin } from "../../fixtures/tickets-plugin";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
@@ -107,6 +111,51 @@ describe.each(ENGINES)(
                 ]),
               },
             ]),
+          });
+        });
+      });
+    });
+
+    describe("product-features:auto-run-dispatch-starts-run-conversation", () => {
+      describe("delivery:slack-thread-claim-on-new-thread", () => {
+        describe("intake:automation-run-owns-its-thread", () => {
+          it("takes a reply in the run's new thread into the run's Conversation", async () => {
+            const fixture = await createEngineFixture({ engine });
+            fixture.model.reply(
+              {
+                text: "",
+                toolCalls: [
+                  { name: "reply", arguments: { text: "The weekly digest." } },
+                ],
+              },
+              "Added the numbers.",
+            );
+            const automationId = await runToEnd(fixture);
+            const [runConversationId] =
+              await fixture.automationRunConversations(automationId);
+
+            // The run's post starts a thread; the Slack mock gives it this ts.
+            fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
+            await fixture.mention({
+              text: "Can you add the numbers?",
+              ts: "question",
+              threadTs: "digest",
+            });
+            await fixture.drain();
+
+            expect(fixture.slackPosts("digest")).toEqual([
+              expect.stringMatching(/^Added the numbers\./),
+            ]);
+            const texts = (await fixture.events(runConversationId!)).flatMap(
+              (event) =>
+                event.type === "message" ? [String(event.payload["text"])] : [],
+            );
+            expect(texts).toEqual([
+              expect.anything(),
+              "The weekly digest.",
+              expect.stringContaining("Can you add the numbers?"),
+              "Added the numbers.",
+            ]);
           });
         });
       });
