@@ -129,8 +129,12 @@ async function refreshPullRequest(
   let conflicted = false;
   let changed = false;
   if (reviewChanged) await markGitHubReviewCleared(args.cache, key);
+  const fields =
+    action === "enqueued" || action === "dequeued"
+      ? { ...payload, in_merge_queue: action === "enqueued" }
+      : payload;
   await args.cache.update<GitHubPullRequestFields | null>(key, (current) => {
-    const merged = mergeGitHubPullRequest(current, payload);
+    const merged = mergeGitHubPullRequest(current, fields);
     patch = merged?.patch ?? false;
     // A push or a new base hides the merge state of the old pair, so a
     // conflict that the entry knew, such as from a card read, is marked too.
