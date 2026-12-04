@@ -160,7 +160,7 @@ schemes:
           value: https://junior-prod.sentry.dev
           isEnabled: false
         - variable: JUNIOR_FIXED_NOW
-          value: 2026-08-07T12:00:00Z
+          value: "2026-08-07T12:00:00Z"
           isEnabled: false
         - variable: JUNIOR_OPEN
           value: /inbox
