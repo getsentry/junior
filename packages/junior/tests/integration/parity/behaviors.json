@@ -13164,7 +13164,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core routes the step's tools with main's planToolExposure (src/turn-steps/tools.ts, via planTools): direct tools in the model list, catalog tools through searchTools and executeTool. Core has no Code Mode yet. Core cases: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\"; packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call, and names executeTool for a catalog tool\"."
+    "note": "Covered on both engines in tool-exposure.test.ts: a catalog tool called directly gets main's 'catalog tool, not in your tool list' error that names executeTool, a direct tool runs, and arguments that fail the schema get main's error. Code Mode-only and hidden exposures stay main-only."
   },
   {
     "id": "tools-guardian:facts-from-junior",
@@ -14589,7 +14589,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Covered on both engines in tool-exposure.test.ts: a Slack channel Turn and a web Turn each list viewImage and sendFiles as direct tools and no imageGenerate, createPreview, addReaction or canvas create. Runs with other capabilities stay main-only."
   },
   {
     "id": "tools-guardian:same-outcome",
