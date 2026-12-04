@@ -17400,7 +17400,7 @@
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation' and eventType timer.fired. Watch Events, agent messages and child results while stopped, and an Event already waiting at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has."
+    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation', eventType timer.fired, and main's eventWatchId and trustedSummary (main: src/chat/conversations/session-stop.ts:saveHeldInput, eventBatchMessageMeta; core: src/turn-steps/compat__held-input.ts takes the Event meta that ingress stores). Watch Events, agent messages and child results while stopped, and an Event already waiting at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",

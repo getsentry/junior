@@ -108,6 +108,7 @@ type InputFacts = {
   parentMessage?: TurnInputPayload["parentMessage"];
   agentUpdate?: TurnInputPayload["agentUpdate"];
   compat__messageMeta?: TurnInputPayload["compat__messageMeta"];
+  compat__heldMessageMeta?: TurnInputPayload["compat__heldMessageMeta"];
   compat__messageId?: TurnInputPayload["compat__messageId"];
   source: Source;
   text: string;
@@ -411,7 +412,7 @@ async function eventFacts(
   const [
     { readEventTaskFacts, timerWatchCredentialSubject },
     { childInputActor },
-    { compat__eventMessageMeta },
+    { compat__eventMessageMeta, compat__heldEventMessageMeta },
   ] = await Promise.all([
     import("@/chat/events/notification"),
     import("@/chat/child-agents/sender-actors"),
@@ -444,6 +445,7 @@ async function eventFacts(
     source: createEventSource(metadata.event),
     text: message.input.text,
     compat__messageMeta: compat__eventMessageMeta(message),
+    compat__heldMessageMeta: compat__heldEventMessageMeta(message),
     ...(creator && task ? { watch: { creator, task } } : undefined),
   };
 }
@@ -632,6 +634,9 @@ async function coreInput(
       ...(facts.compat__messageMeta
         ? { compat__messageMeta: facts.compat__messageMeta }
         : undefined),
+      ...(facts.compat__heldMessageMeta
+        ? { compat__heldMessageMeta: facts.compat__heldMessageMeta }
+        : undefined),
       ...(facts.compat__messageId
         ? { compat__messageId: facts.compat__messageId }
         : undefined),
@@ -815,10 +820,13 @@ async function agentInputFacts(
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Agent input has invalid metadata");
   }
-  const { destination, answerDestinations } = await eventDestinations(
-    app.stores.conversations,
-    message.conversationId,
-  );
+  const [
+    { destination, answerDestinations },
+    { compat__heldEventMessageMeta },
+  ] = await Promise.all([
+    eventDestinations(app.stores.conversations, message.conversationId),
+    import("./compat__event-message"),
+  ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
     ...(childActor
@@ -832,6 +840,7 @@ async function agentInputFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
+    compat__heldMessageMeta: compat__heldEventMessageMeta(message),
   };
 }
 

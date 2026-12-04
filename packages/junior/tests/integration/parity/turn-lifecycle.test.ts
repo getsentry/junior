@@ -169,13 +169,23 @@ describe.each(ENGINES)(
         const skipped = (await fixture.events(conversationId)).flatMap(
           (event) => {
             const meta = z
-              .object({ skippedReason: z.string(), eventType: z.string() })
+              .object({
+                skippedReason: z.string(),
+                eventType: z.string(),
+                eventWatchId: z.string(),
+                trustedSummary: z.string(),
+              })
               .safeParse(event.payload["meta"]);
             return event.type === "message" && meta.success ? [meta.data] : [];
           },
         );
         expect(skipped).toEqual([
-          { skippedReason: "stopped conversation", eventType: "timer.fired" },
+          {
+            skippedReason: "stopped conversation",
+            eventType: "timer.fired",
+            eventWatchId: expect.any(String),
+            trustedSummary: "Timer elapsed.",
+          },
         ]);
         expect(fixture.model.agentRequests()).toBe(1);
       });
