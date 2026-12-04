@@ -1,33 +1,6 @@
 import JuniorKit
 import Observation
-import Security
 import SwiftUI
-
-/// Theme the app shows: the saved choice, or the system appearance.
-enum ThemeChoice: String, CaseIterable {
-  case system, light, dark
-
-  var colorScheme: ColorScheme? {
-    switch self {
-    case .system: nil
-    case .light: .light
-    case .dark: .dark
-    }
-  }
-}
-
-/// The three primary places, as the dashboard's primary nav names them.
-enum Place: Hashable {
-  case conversations, inbox, automations
-}
-
-/// A pushed screen. Paths mirror the dashboard routes they render.
-enum Route: Hashable {
-  case conversation(String)
-  case inboxItem(String)
-  case automation(String)
-  case settings
-}
 
 /// App-wide state, shared by every window: the server and its sign-in, the
 /// Inbox count, and the refresh tick that tells screens to reload. The app uses only
@@ -209,63 +182,5 @@ final class AppModel {
   func didWrite() {
     conversationsVersion += 1
     inboxItemsVersion += 1
-  }
-}
-
-/// The sign-in, kept in the Keychain for this device only.
-struct KeychainCredentialStore: CredentialStore {
-  private var query: [String: Any] {
-    [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "io.sentry.junior",
-      kSecAttrAccount as String: "mcp-credentials",
-    ]
-  }
-
-  func load() -> OAuthCredentials? {
-    var request = query
-    request[kSecReturnData as String] = true
-    request[kSecMatchLimit as String] = kSecMatchLimitOne
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess, let data = item as? Data else {
-      return nil
-    }
-    return try? JSONDecoder().decode(OAuthCredentials.self, from: data)
-  }
-
-  func save(_ credentials: OAuthCredentials?) {
-    SecItemDelete(query as CFDictionary)
-    guard let credentials, let data = try? JSONEncoder().encode(credentials) else { return }
-    var item = query
-    item[kSecValueData as String] = data
-    item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    SecItemAdd(item as CFDictionary, nil)
-  }
-}
-
-/// Launch arguments for development and screenshots:
-/// `-JuniorServer <url> -JuniorFixedNow <iso> -JuniorOpen <path> -JuniorTheme <dark|light>`,
-/// and in debug builds `-JuniorAccessToken <token>` to start signed in,
-/// `-JuniorSignOut YES` to start signed out, or `-JuniorSignInWithoutSheet YES`
-/// to sign in without the browser sheet.
-struct LaunchOptions {
-  var server: URL?
-  var fixedNow: Date?
-  var open: String?
-  var theme: ThemeChoice?
-  var accessToken: String?
-  var signOut = false
-  var signInWithoutSheet = false
-
-  static var current: LaunchOptions {
-    let defaults = UserDefaults.standard
-    return LaunchOptions(
-      server: defaults.string(forKey: "JuniorServer").flatMap(URL.init(string:)),
-      fixedNow: defaults.string(forKey: "JuniorFixedNow").flatMap(Date.junior),
-      open: defaults.string(forKey: "JuniorOpen"),
-      theme: defaults.string(forKey: "JuniorTheme").flatMap(ThemeChoice.init(rawValue:)),
-      accessToken: defaults.string(forKey: "JuniorAccessToken"),
-      signOut: defaults.bool(forKey: "JuniorSignOut"),
-      signInWithoutSheet: defaults.bool(forKey: "JuniorSignInWithoutSheet"))
   }
 }

@@ -1,59 +1,6 @@
 import JuniorKit
 import SwiftUI
 
-/// Shared Inbox data (`searchInboxItems`): open Inbox items, 50 at most.
-@MainActor
-@Observable
-final class InboxModel {
-  var items: [InboxItem] = []
-  /// More items match than the list holds.
-  var truncated = false
-  var loading = false
-  var error: JuniorAPIError?
-  var query = ""
-
-  private var startedLoads = 0
-  private var appliedLoad = 0
-
-  var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-
-  /// Load the list; out-of-order responses (an older search) are dropped.
-  func load(_ app: AppModel) async {
-    startedLoads += 1
-    let ticket = startedLoads
-    loading = items.isEmpty
-    defer { loading = false }
-    var arguments: [String: JSONValue] = ["limit": 50]
-    let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
-    if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
-    do {
-      let list = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
-      guard ticket > appliedLoad else { return }
-      appliedLoad = ticket
-      items = list.items
-      truncated = list.truncated
-      error = nil
-    } catch let error as JuniorAPIError {
-      self.error = error
-    } catch {}
-  }
-
-  /// "Needs you" (the items that the badge counts) and "FYI", newest first.
-  var groups: [(id: String, title: String, items: [InboxItem])] {
-    let newest = items.sorted { ($0.createdAt.date ?? .distantPast) > ($1.createdAt.date ?? .distantPast) }
-    let needsYou = newest.filter(\.needsViewer)
-    let fyi = newest.filter { !$0.needsViewer }
-    return [("needs-you", "Needs you", needsYou), ("fyi", "FYI", fyi)].filter { !$0.items.isEmpty }
-  }
-
-  /// The next item after this one, in Inbox order.
-  func next(after id: String) -> InboxItem? {
-    let ordered = groups.flatMap(\.items)
-    guard let index = ordered.firstIndex(where: { $0.id == id }) else { return ordered.first }
-    return ordered.dropFirst(index + 1).first
-  }
-}
-
 /// Route `/inbox`: open Inbox items grouped as Needs you and FYI.
 struct InboxScreen: View {
   @Environment(AppModel.self) private var app
@@ -136,54 +83,5 @@ struct InboxScreen: View {
           .padding(.vertical, 8)
       }
     }
-  }
-}
-
-private struct InboxRow: View {
-  @Environment(AppModel.self) private var app
-  @Environment(WindowModel.self) private var window
-  let item: InboxItem
-
-  var body: some View {
-    Button {
-      window.path = [.inboxItem(item.id)]
-    } label: {
-      HStack(alignment: .top, spacing: 8) {
-        Dot(color: item.kind == "notice" ? Tokens.textFaint : Tokens.accent, size: 8)
-          .frame(width: 14)
-          .padding(.top, 6)
-        VStack(alignment: .leading, spacing: 4) {
-          Text(item.title)
-            .type(.sm, .medium)
-            .foregroundStyle(Tokens.text)
-            .lineLimit(1)
-          Text(subtitle)
-            .type(.xs)
-            .foregroundStyle(Tokens.textMuted)
-            .lineLimit(1)
-        }
-        Spacer(minLength: 0)
-      }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 8)
-      .background(selected ? Tokens.fillHover : .clear)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(PressableStyle())
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(selected ? .isSelected : [])
-    .accessibilityIdentifier("inbox-row")
-  }
-
-  /// Open beside the list.
-  private var selected: Bool { window.path.first == .inboxItem(item.id) }
-
-  private var subtitle: String {
-    // The dashboard names an action without a question by its source, such
-    // as "To do for you". MCP does not send the source, so the row names none.
-    var parts: [String] = item.kind == "notice" ? ["Notice"] : item.question == nil ? [] : ["Question"]
-    if let subject = item.subject?.title { parts.append(subject) }
-    if let date = item.createdAt.date { parts.append(app.clock.relative(date)) }
-    return parts.joined(separator: " · ")
   }
 }

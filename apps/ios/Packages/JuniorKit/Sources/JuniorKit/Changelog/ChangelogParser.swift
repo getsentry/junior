@@ -1,3 +1,5 @@
+import Foundation
+
 // The section parser and the What's New rule are ported from armcknight/pippin
 // (ChangelogParser.swift and ChangelogPresenter.swift in
 // Sources/PippinCore/Components),
@@ -22,33 +24,6 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-
-import Foundation
-
-/// The iOS entries of one `## version` section of the root `CHANGELOG.md`,
-/// which Craft writes at each server release.
-public struct ChangelogRelease: Equatable, Sendable {
-  /// The header text, such as `0.313.0`.
-  public let version: String
-  public let groups: [ChangelogGroup]
-
-  public init(version: String, groups: [ChangelogGroup]) {
-    self.version = version
-    self.groups = groups
-  }
-}
-
-/// The iOS entries under one `### category` header, such as `New Features ✨`.
-public struct ChangelogGroup: Equatable, Sendable {
-  public let title: String
-  /// Markdown, one line for each entry.
-  public let entries: [String]
-
-  public init(title: String, entries: [String]) {
-    self.title = title
-    self.entries = entries
-  }
-}
 
 public enum ChangelogParser {
   /// Parse Craft's changelog into its releases, newest first, as the file
@@ -142,19 +117,6 @@ public enum ChangelogParser {
     return releases.filter { $0.version == upcoming }
       + self.releases(since: release(lastSeenVersion), upTo: release(currentVersion), from: releases)
   }
-}
-
-/// `MAJOR.MINOR.PATCH`, ordered by number.
-public struct SemanticVersion: Comparable, Sendable {
-  let parts: [Int]
-
-  public init?(_ text: String) {
-    let parts = text.split(separator: ".").map { Int($0) }
-    guard parts.count == 3, !parts.contains(nil) else { return nil }
-    self.parts = parts.compactMap { $0 }
-  }
-
-  public static func < (lhs: Self, rhs: Self) -> Bool { lhs.parts.lexicographicallyPrecedes(rhs.parts) }
 }
 
 extension String {

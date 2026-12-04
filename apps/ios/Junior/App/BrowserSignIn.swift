@@ -58,33 +58,3 @@ final class BrowserSignIn: NSObject, ASWebAuthenticationPresentationContextProvi
     }
   }
 }
-
-#if DEBUG
-  /// Ends a request at its first redirect, so the response is the redirect.
-  private final class StopAtRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-      _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-      newRequest request: URLRequest
-    ) async -> URLRequest? {
-      nil
-    }
-  }
-#endif
-
-/// Resumes a continuation at most once, for callbacks that race.
-private final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
-  private let lock = NSLock()
-  private var continuation: CheckedContinuation<Value, Error>?
-
-  init(_ continuation: CheckedContinuation<Value, Error>) { self.continuation = continuation }
-
-  func resume(returning value: Value) { take()?.resume(returning: value) }
-  func resume(throwing error: Error) { take()?.resume(throwing: error) }
-
-  private func take() -> CheckedContinuation<Value, Error>? {
-    lock.withLock {
-      defer { continuation = nil }
-      return continuation
-    }
-  }
-}
