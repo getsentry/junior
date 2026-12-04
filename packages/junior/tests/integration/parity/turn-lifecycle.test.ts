@@ -218,6 +218,38 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:person-input-skips-event-delay", () => {
+      it("runs a person's message at once while a timer waits out its delay", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(REPLY, "PERSON-DONE", "TIMER-DONE");
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
+        const conversationId = fixture.conversationId(THREAD_TS);
+        await fixture.timerFires({ conversationId, intent: "TIMER-WAITS" });
+        await fixture.mention({
+          text: "PERSON-NOW",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        // The person's Turn ran without waiting for the timer's delay.
+        expect(fixture.model.agentPrompts()).toHaveLength(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "PERSON-DONE"]);
+
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(3);
+        expect(messageTexts(prompts[2]!).at(-1)).toContain("TIMER-WAITS");
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          REPLY,
+          "PERSON-DONE",
+          "TIMER-DONE",
+        ]);
+      });
+    });
+
     describe("model-prompt:stopped-turn-input-kept", () => {
       it("gives the next Turn the input of a Turn stopped during its model call", async () => {
         const fixture = await startRunningTurn(engine);

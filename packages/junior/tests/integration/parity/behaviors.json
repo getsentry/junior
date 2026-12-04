@@ -16740,7 +16740,7 @@
     ],
     "coreFlag": "known-core-gap",
     "mergedIds": ["intake:person-input-skips-event-delay"],
-    "note": "#4622: 'A person's input sent during an event's start delay waits behind the delayed event Turn.' Case: send an Event, then a mention within 30 s; assert the mention's Turn starts before the delay ends. [intake:person-input-skips-event-delay] getsentry/junior#4622 body, 'Not handled on core yet': 'A person's input sent during an event's start delay waits behind the delayed event Turn.'"
+    "note": "Covered on both engines in turn-lifecycle.test.ts: a person's thread mention sent while a timer waits out its Event delay runs and replies at once; the timer's Turn runs only after the delay. The known-gap flag predates this check; core matches main here."
   },
   {
     "id": "turn-lifecycle:queue-message-signature",
