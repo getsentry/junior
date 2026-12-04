@@ -66,6 +66,9 @@ targetTemplates:
     platform: iOS
     sources:
       - path: Modules/${target_name}
+    configFiles:
+      Debug: Config/Module.xcconfig
+      Release: Config/Module.xcconfig
     # CI builds each module on its own with this scheme.
     scheme: {}
 targets:
