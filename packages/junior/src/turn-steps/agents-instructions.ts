@@ -4,7 +4,6 @@
 import type { AppContext } from "@/app/context-types";
 import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-instructions-events";
 import { logException } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
 import {
   AGENTS_REMOVAL_NOTICE,
   AGENTS_REPLACEMENT_NOTICE,
