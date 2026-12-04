@@ -91,15 +91,14 @@ Prefer high-fidelity behavior coverage when it is stable.
 
 ### UI and browser
 
-- The iOS app has its own UI tests and screenshots: see
-  `apps/ios/JuniorUITests/README.md`.
 - Most visual changes need no automated test. QA them manually and attach
   visual evidence.
 - Add UI coverage only for a behavior contract: navigation, interaction,
   accessibility state, request or response shape, auth gating, or a realistic
   failure path.
-- Browser E2E covers critical journeys only, one representative path each.
-  It is not a catalog of states.
+- Browser and mobile E2E cover critical journeys only, one representative
+  path each. They are not a catalog of states. The iOS app's UI tests live in
+  `apps/ios/JuniorUITests/README.md`.
 - Assert the outcome the journey names. Do not fail on unrelated console or
   page errors.
 - Do not assert CSS classes, DOM tag counts, markup, pixel geometry, size, or
