@@ -89,6 +89,25 @@ describe.each(ENGINES)(
         );
       });
 
+      it("is disabled with main's reason when the mention has no token", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(searchSlack, "Done.");
+
+        await fixture.mention({ text: "Find project gizmo.", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(getCapturedSlackApiCalls("assistant.search.context")).toEqual(
+          [],
+        );
+        const [result] = toolResults(fixture.model.agentPrompts()[1]!);
+        expect(result).toMatchObject({ is_error: true });
+        expect(String(result?.["content"])).toContain(
+          "Slack gives a search token only for a new message or mention.",
+        );
+      });
+    });
+
+    describe("tools-guardian:slack-public-search-steering-token", () => {
       it("takes the token of the run's first message on main and of the newest input on core", async () => {
         const fixture = await createEngineFixture({ engine });
         queueSearchResult();
@@ -118,23 +137,6 @@ describe.each(ENGINES)(
         expect(calls.map(({ params }) => params["action_token"])).toEqual([
           engine === "core" ? NEXT_ACTION_TOKEN : ACTION_TOKEN,
         ]);
-      });
-
-      it("is disabled with main's reason when the mention has no token", async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(searchSlack, "Done.");
-
-        await fixture.mention({ text: "Find project gizmo.", ts: THREAD_TS });
-        await fixture.drain();
-
-        expect(getCapturedSlackApiCalls("assistant.search.context")).toEqual(
-          [],
-        );
-        const [result] = toolResults(fixture.model.agentPrompts()[1]!);
-        expect(result).toMatchObject({ is_error: true });
-        expect(String(result?.["content"])).toContain(
-          "Slack gives a search token only for a new message or mention.",
-        );
       });
     });
   },

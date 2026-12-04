@@ -14921,7 +14921,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/slack-public-search.test.ts",
-        "line": 92,
+        "line": 111,
         "name": "takes the token of the run's first message on main and of the newest input on core",
         "path": "switchable"
       }
