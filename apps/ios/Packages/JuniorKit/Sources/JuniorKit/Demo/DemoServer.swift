@@ -411,39 +411,7 @@ public actor DemoServer {
   private func timestamp(_ date: Date) -> JSONValue { .string(demoTimestamp(date)) }
 }
 
-struct DemoToolError: Error {
-  let message: String
-  init(_ message: String) { self.message = message }
-}
-
 typealias JSONObject = [String: JSONValue]
-
-/// One Conversation of the demo: the fields that `getConversation` returns,
-/// whether the viewer's feed lists it, and when its canned reply comes.
-struct DemoConversation {
-  var summary: JSONObject
-  var messages: [JSONObject]
-  var pending: [JSONValue]
-  var authorization: JSONValue?
-  var listed: Bool
-  var replyAt: Date?
-
-  var id: String { summary["conversationId"]?.string ?? "" }
-  var lastSeq: Int { messages.last.map(messageSeq) ?? -1 }
-  var lastSeenAt: Date { parsedDate(summary["lastSeenAt"]) }
-
-  /// Titles and summaries, as the real search reads them.
-  var searchText: String {
-    [summary["title"]?.string, summary["summary"]?.string].compactMap { $0 }.joined(separator: "\n").lowercased()
-  }
-
-  /// The `getConversation` fields without the cursor and messages.
-  var state: JSONObject {
-    var state: JSONObject = ["conversation": .object(summary), "pendingMessages": .array(pending)]
-    state["authorization"] = authorization
-    return state
-  }
-}
 
 func messageSeq(_ message: JSONObject) -> Int { Int(message["seq"]?.number ?? -1) }
 
