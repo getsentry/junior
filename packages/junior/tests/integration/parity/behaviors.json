@@ -9217,7 +9217,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "features/automations.md#needs-slack says a dashboard Conversation creates none; code lets a dashboard Turn create one for a named public channel when the person has a linked Slack account (tool-destination.ts:requireDestinationTeamId)."
+    "note": "Covered on both engines in automation-destination.test.ts: a Slack thread's Automation delivers to its channel with no thread, and a web Conversation gets main's no-Location error without a destination and the no-linked-Slack error with one. Delivery to a DM and to a named channel Junior is not in stay main-only."
   },
   {
     "id": "product-features:auto-create-event-automation",
@@ -10275,7 +10275,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Covered on both engines in automation-destination.test.ts: createAutomation saves one automation Annotation keyed by the Automation id, which the Conversation detail returns. The live card read stays main-only."
   },
   {
     "id": "product-features:auto-tools-need-person-turn",
