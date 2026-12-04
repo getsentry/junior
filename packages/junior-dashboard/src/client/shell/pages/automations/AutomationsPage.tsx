@@ -37,7 +37,11 @@ import {
   useAutomationAttentionData,
 } from "../../../inbox/inboxQueries";
 import { PageEnd } from "../../../inbox/PageEnd";
-import { useInboxItemAction, useInboxItemsData } from "../../../inbox/queries";
+import {
+  inboxItemActionArgs,
+  useInboxItemAction,
+  useInboxItemsData,
+} from "../../../inbox/queries";
 import { RowDismissButton } from "../../../inbox/RowDismissButton";
 import { RowSnoozeButton } from "../../../inbox/RowSnoozeDismiss";
 import { AutomationRow } from "./AutomationRow";
@@ -239,10 +243,9 @@ export function AutomationsPage(props: { enabled: boolean }) {
                   <AutomationGroups
                     automations={automations}
                     onDismiss={(alert) =>
-                      dismiss.mutate({
-                        body: { action: "dismiss" },
-                        id: alert.id,
-                      })
+                      dismiss.mutate(
+                        inboxItemActionArgs(alert, { action: "dismiss" }),
+                      )
                     }
                     onSnooze={(alert, untilMs) =>
                       void inbox.snoozes.snoozeItem(alert, untilMs)

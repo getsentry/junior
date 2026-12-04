@@ -12,7 +12,8 @@ import { AskKindIcon, askIcon } from "../../inbox/askKind";
 import { inboxItemKind } from "../../inbox/inboxModel";
 import { useDashboardCoreData } from "../../api";
 import { useConversationChildAgents } from "../../conversations/ConversationChildAgents";
-import { useClosingInboxItemIds, useInboxItemsData } from "../../inbox/queries";
+import { useInboxItemsData } from "../../inbox/queries";
+import { useClosedByViewerInboxItemIds } from "../../inbox/viewerItemActions";
 import { inboxItemTitleText } from "../../inbox/inboxItemFormat";
 
 /**
@@ -42,9 +43,9 @@ export function useConversationNeedsYou(conversationId: string) {
       (child) => child.conversationId,
     ),
   );
-  // The viewer's actions in flight already took their items out. A read
-  // that the server answered before an action lands has them still open.
-  const closing = useClosingInboxItemIds();
+  // The viewer's actions already took their items out. A read that the
+  // server answered before an action lands has them still open.
+  const closing = useClosedByViewerInboxItemIds();
   const ids = new Set(items.map((item) => item.id));
   const fromChildren = waiting.filter(
     (item) =>

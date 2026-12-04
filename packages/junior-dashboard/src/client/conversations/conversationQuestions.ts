@@ -14,7 +14,7 @@ import {
   inboxItemAskFromToolCall,
   type InboxItemAsk,
 } from "../inbox/inboxItemFormat";
-import { useClosingQuestions } from "../inbox/queries";
+import { useClosingQuestions } from "../inbox/viewerItemActions";
 import { revalidatedJsonQuery } from "../revalidation";
 import { conversationSideReadQueryKey } from "./conversationSideReads";
 import { conversationDetailQueryOptions } from "./queries";
