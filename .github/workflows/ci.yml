@@ -492,16 +492,17 @@ jobs:
           informational-patch: true
 
   dashboard-e2e:
-    name: test / dashboard e2e (${{ matrix.shard }}/2)
+    name: test / dashboard e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: blacksmith-4vcpu-ubuntu-2404
     needs: changes
     permissions:
       contents: read
-    # Two shards, so each job stays under the cap.
+    # The tests are CPU-bound, and four workers fill a 4 vCPU runner. To cut
+    # job time, add shards, not workers.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     # Keep a hard cap so install/test hangs fail fast.
     timeout-minutes: 15
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.full == 'true'
@@ -539,11 +540,12 @@ jobs:
       - name: Run dashboard e2e
         env:
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
-          # Playwright splits tests by count, in file order. The first
-          # shard's tests run longer, so give it fewer to balance run time.
-          # Playwright's own CI uses this variable.
-          PWTEST_SHARD_WEIGHTS: "46:54"
-        run: pnpm test:e2e:dashboard --shard="$PLAYWRIGHT_SHARD/2"
+          PLAYWRIGHT_SHARD_TOTAL: ${{ strategy.job-total }}
+          # Playwright splits tests by count, in file order. The early
+          # files' tests run longer, so give the first shards fewer to
+          # balance run time. Playwright's own CI uses this variable.
+          PWTEST_SHARD_WEIGHTS: "28:34:38"
+        run: pnpm test:e2e:dashboard --shard="$PLAYWRIGHT_SHARD/$PLAYWRIGHT_SHARD_TOTAL"
       - name: Upload dashboard screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
