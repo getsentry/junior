@@ -9718,7 +9718,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Covered on both engines in automation-tools.test.ts: pause, resume, reschedule and delete change the one Automation, and a bad trigger is refused. A valid trigger-type change and a completed one-off are not exercised."
   },
   {
     "id": "product-features:auto-move-destination",
@@ -9946,7 +9946,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No switchable eval asks to run now."
+    "note": "Covered on both engines in automation-tools.test.ts: a paused Automation is refused and an active one runs now with its schedule kept. Event and creator-credential Automations are not exercised."
   },
   {
     "id": "product-features:auto-run-posts-only-its-outcome",
@@ -10188,7 +10188,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Covered on both engines in automation-tools.test.ts: a structured weekly schedule, and the errors for a malformed date, an hourly frequency and weekly without weekdays. Relative one-offs and removed top-level fields are not exercised."
   },
   {
     "id": "product-features:auto-skill-run",
@@ -11907,7 +11908,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Covered on both engines in automation-tools.test.ts: a person's dashboard Turn saves their own customization. Child agents and unlinked people are not exercised."
   },
   {
     "id": "tools-guardian:active-skill-restored-on-resume",
