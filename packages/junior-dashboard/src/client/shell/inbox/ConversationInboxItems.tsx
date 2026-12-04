@@ -1,5 +1,5 @@
 import { ChevronRight, Inbox } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
 import { LoadMorePagination } from "../../components/Pagination";
@@ -88,9 +88,16 @@ export function ConversationInboxItems(props: {
   highlight: boolean;
   /** Open the full list. Details link to it with a count. */
   onShowAll?: () => void;
+  /**
+   * The item open in a dialog or sheet. The details hold it, so it stays
+   * open across the full list and the details, such as when a failed action
+   * brings back the last item of the full list.
+   */
+  openId: string | undefined;
+  setOpenId(id: string | undefined): void;
 }) {
   const { items, query } = useConversationNeedsYou(props.conversationId);
-  const [openId, setOpenId] = useState<string>();
+  const { openId, setOpenId } = props;
   const sectionRef = useRef<HTMLDivElement>(null);
   const mobile = useMobileLayout();
   const only = items.length === 1 ? items[0]?.id : undefined;
@@ -100,7 +107,7 @@ export function ConversationInboxItems(props: {
     if (!props.highlight || !shown) return;
     if (only) setOpenId(only);
     else sectionRef.current?.scrollIntoView({ block: "nearest" });
-  }, [props.highlight, shown, only]);
+  }, [props.highlight, shown, only, setOpenId]);
   if (!shown) return null;
   const open = items.find((item) => item.id === openId);
   const close = () => setOpenId(undefined);
