@@ -1,5 +1,7 @@
+import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { gitHubSubmitPullRequestReviewTool } from "../src/tools/submit-pull-request-review";
 import { createGitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
 import { createPluginHarness, signedRequest } from "./plugin-harness";
@@ -27,6 +29,7 @@ const pullRequest = {
 };
 
 const PULL_URL = "https://github.com/getsentry/sentry-javascript/pull/27158";
+const CONVERSATION_ID = "slack:C123:1712345.0001";
 
 /** Reaction groups, with each reactor's login. A `[bot]` login is a bot. */
 function reactions(groups: Record<string, string[]>) {
@@ -70,6 +73,7 @@ function serveReactions(): { reads: number } {
                       HEART: ["carol"],
                       THUMBS_UP: ["alice", "bob", "dependabot[bot]"],
                     }),
+                    databaseId: 1,
                     url: `${PULL_URL}#issuecomment-1`,
                   },
                   // Reactions on a person's comment are not about Junior.
@@ -89,11 +93,13 @@ function serveReactions(): { reads: number } {
                         {
                           author: { __typename: "Bot", login: "sentry-junior" },
                           reactionGroups: reactions({ THUMBS_DOWN: ["carol"] }),
+                          databaseId: 3,
                           url: `${PULL_URL}#discussion_r3`,
                         },
                       ],
                     },
                     reactionGroups: reactions({ THUMBS_UP: [] }),
+                    databaseId: 4,
                     url: `${PULL_URL}#pullrequestreview-4`,
                   },
                 ],
@@ -116,7 +122,7 @@ describe("reactions on Junior's pull request comments", () => {
     vi.unstubAllEnvs();
   });
 
-  it("sends each person's thumbs on Junior's comments as feedback once, when the pull request closes", async () => {
+  it("sends each person's thumbs on Junior's comments as feedback once, with the Conversation that posted it, when the pull request closes", async () => {
     const fixture = await createGitHubFixture();
     try {
       const harness = createPluginHarness(fixture);
@@ -136,6 +142,31 @@ describe("reactions on Junior's pull request comments", () => {
           }),
         );
 
+      // Junior posts its review from a Conversation, and GitHub sends the
+      // review webhook.
+      const review = bindPluginTool(gitHubSubmitPullRequestReviewTool, {
+        conversationId: CONVERSATION_ID,
+        egress: {
+          fetch: async () =>
+            Response.json({
+              html_url: `${PULL_URL}#pullrequestreview-4`,
+              id: 4,
+              state: "COMMENTED",
+            }),
+        },
+        log: { error() {}, feedback() {}, info() {}, warn() {} },
+        resolveWorkOwner: async () => undefined,
+        state: harness.state,
+      } as never);
+      await review.execute?.(
+        {
+          body: "Looks off.",
+          event: "COMMENT",
+          pull_request: 27158,
+          repo: "getsentry/sentry-javascript",
+        },
+        { toolCallId: "review-1" },
+      );
       await harness.deliver(
         signedRequest({
           body: {
@@ -186,6 +217,8 @@ describe("reactions on Junior's pull request comments", () => {
             ...tags,
             "app.github.comment.kind": "review",
             "app.reply.rating": "bad",
+            // The inline comment is part of the review that the tool posted.
+            "gen_ai.conversation.id": CONVERSATION_ID,
           },
           url: `${PULL_URL}#discussion_r3`,
         },

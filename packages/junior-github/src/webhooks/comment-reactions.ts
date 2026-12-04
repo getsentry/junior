@@ -7,7 +7,13 @@
  * reactions once. Reactions added after the close are not counted.
  */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
+import pLimit from "p-limit";
 import * as z from "zod";
+import {
+  type GitHubCommentKind,
+  type GitHubCommentRef,
+  readGitHubCommentConversation,
+} from "../comment-conversations.js";
 import { issueInstallationToken } from "../credential-support.js";
 import { PULL_REQUEST_COMMENT_REACTIONS } from "../graphql-documents.js";
 import { githubGraphqlRequest } from "./graphql-request.js";
@@ -16,6 +22,9 @@ import {
   splitRepository,
 } from "./installation-requests.js";
 import { isBotLogin } from "./ownership.js";
+
+// State reads of one close that run at once.
+const STATE_CALLS = 5;
 
 // Long enough for most pull requests to close.
 const COMMENTED_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -96,6 +105,7 @@ function nodesSchema<T extends z.ZodType>(node: T) {
 
 const commentSchema = z.object({
   author: z.object({ __typename: z.string(), login: z.string() }).nullable(),
+  databaseId: z.number().int().nullable().optional(),
   reactionGroups: z
     .array(
       z.object({
@@ -111,9 +121,6 @@ const commentSchema = z.object({
   url: z.string(),
 });
 type Comment = z.output<typeof commentSchema>;
-// `comment_kind` of the feedback tool: a conversation comment, an inline
-// review comment, or a review body.
-type CommentKind = "conversation" | "review" | "review_body";
 
 const reactionsSchema = z.object({
   data: z.object({
@@ -204,47 +211,78 @@ export async function recordGitHubBotCommentReactions(args: {
     // Drop the mark first, so a second close delivery sends nothing.
     await args.state.delete(commentedKey(target));
     const pullRequest = await loadCommentReactions(args.env, target);
-    const comments: { comment: Comment; kind: CommentKind }[] = [
+    // An inline comment without a saved Conversation is part of a review
+    // that has one, so it falls back to its review's.
+    const ref = (comment: Comment, kind: GitHubCommentKind) =>
+      comment.databaseId ? [{ id: comment.databaseId, kind }] : [];
+    const comments: {
+      comment: Comment;
+      kind: GitHubCommentKind;
+      refs: GitHubCommentRef[];
+    }[] = [
       ...pullRequest.comments.nodes.map((comment) => ({
         comment,
         kind: "conversation" as const,
+        refs: ref(comment, "conversation"),
       })),
       ...pullRequest.reviews.nodes.flatMap((review) => [
-        { comment: review, kind: "review_body" as const },
+        {
+          comment: review,
+          kind: "review_body" as const,
+          refs: ref(review, "review_body"),
+        },
         ...review.comments.nodes.map((comment) => ({
           comment,
           kind: "review" as const,
+          refs: [...ref(comment, "review"), ...ref(review, "review_body")],
         })),
       ]),
     ];
-    for (const { comment, kind } of comments) {
-      const author = comment.author;
+    const rated = comments.flatMap((entry) => {
+      const author = entry.comment.author;
       // GraphQL gives a bot's login without the `[bot]` that webhooks add.
       const login =
         author?.__typename === "Bot" ? `${author.login}[bot]` : author?.login;
-      if (!isBotLogin(login, args.botEmail)) continue;
-      for (const group of comment.reactionGroups ?? []) {
+      if (!isBotLogin(login, args.botEmail)) return [];
+      const ratings = (entry.comment.reactionGroups ?? []).flatMap((group) => {
         const rating = RATINGS[group.content];
-        if (!rating) continue;
-        for (const reactor of group.reactors.nodes) {
-          // Only a person's reaction is feedback.
-          if (reactor.__typename !== "User" || !reactor.login) continue;
-          args.log?.feedback({
-            message: rating.label,
-            name: reactor.login,
-            source: "github_reaction",
-            tags: {
-              "app.github.comment.kind": kind,
-              "app.reply.rating": rating.rating,
-              "vcs.change.id": String(target.number),
-              "vcs.change.state": closed.data.pull_request.merged
-                ? "merged"
-                : "closed",
-              "vcs.repository.name": target.repositoryFullName,
-            },
-            url: comment.url,
-          });
-        }
+        // Only a person's reaction is feedback.
+        return rating
+          ? group.reactors.nodes.flatMap((reactor) =>
+              reactor.__typename === "User" && reactor.login
+                ? [{ ...rating, login: reactor.login }]
+                : [],
+            )
+          : [];
+      });
+      return ratings.length > 0 ? [{ ...entry, ratings }] : [];
+    });
+    const conversationIds = await pLimit(STATE_CALLS).map(
+      rated,
+      async (entry) =>
+        await readGitHubCommentConversation(args.state, entry.refs),
+    );
+    for (const [index, { comment, kind, ratings }] of rated.entries()) {
+      const conversationId = conversationIds[index];
+      for (const rating of ratings) {
+        args.log?.feedback({
+          message: rating.label,
+          name: rating.login,
+          source: "github_reaction",
+          tags: {
+            "app.github.comment.kind": kind,
+            "app.reply.rating": rating.rating,
+            ...(conversationId
+              ? { "gen_ai.conversation.id": conversationId }
+              : undefined),
+            "vcs.change.id": String(target.number),
+            "vcs.change.state": closed.data.pull_request.merged
+              ? "merged"
+              : "closed",
+            "vcs.repository.name": target.repositoryFullName,
+          },
+          url: comment.url,
+        });
       }
     }
   } catch (error) {

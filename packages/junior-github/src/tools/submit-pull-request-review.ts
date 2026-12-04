@@ -9,6 +9,7 @@ import {
   appendGitHubRequesterAttribution,
   resolveGitHubRequester,
 } from "../tool-support/attribution.js";
+import { saveGitHubCommentConversation } from "../comment-conversations.js";
 import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import {
@@ -137,6 +138,10 @@ export const gitHubSubmitPullRequestReviewTool = definePluginTool({
     const providerResult = z
       .object({ id: z.number(), html_url: z.string(), state: z.string() })
       .parse(response.body);
+    await saveGitHubCommentConversation(ctx, {
+      id: providerResult.id,
+      kind: "review_body",
+    });
     return {
       target: "submitPullRequestReview",
       repo: repo.ref,

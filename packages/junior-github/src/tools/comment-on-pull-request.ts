@@ -8,6 +8,7 @@ import {
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { saveGitHubCommentConversation } from "../comment-conversations.js";
 import { gitHubDbSchema } from "../db/database.js";
 import { pullRequestCall } from "../tool-support/guardian-call.js";
 import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
@@ -99,7 +100,13 @@ async function threadRootId(
 
 type CommentContext = Pick<
   ToolRegistrationHookContext,
-  "actor" | "db" | "egress" | "log" | "resolveWorkOwner" | "state"
+  | "actor"
+  | "conversationId"
+  | "db"
+  | "egress"
+  | "log"
+  | "resolveWorkOwner"
+  | "state"
 >;
 
 /**
@@ -262,6 +269,10 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
     const comment = z
       .object({ id: z.number(), html_url: z.string() })
       .parse(response.body);
+    await saveGitHubCommentConversation(ctx, {
+      id: comment.id,
+      kind: input.in_reply_to === undefined ? "conversation" : "review",
+    });
     return {
       target: "commentOnPullRequest",
       repo: repo.ref,

@@ -538,6 +538,8 @@ export function createPluginHarness(
     heartbeat,
     inboxItems,
     runStartedTasks,
+    /** The plugin state, shared with tools that a test runs. */
+    state,
     watches,
   };
 }
