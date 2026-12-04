@@ -7539,7 +7539,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core reads notes with main's loadTurnConversationNotes (packages/junior/src/turn-steps/turn-context.ts), which finds the window through the compat turn_started rows, only on the Turn's first step. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
+    "note": "Covered on both engines in quiet-events.test.ts: a quiet Watch Event's note appears in the next Turn's <conversation-notes> and not in the Turn after. The cap of 20 notes stays main-only."
   },
   {
     "id": "model-prompt:cut-off-output-not-delivered",
