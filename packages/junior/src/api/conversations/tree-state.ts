@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import { desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationReportStatus } from "@/api/schema/conversation-status";
 import {
   conversationSubtree,
@@ -85,6 +86,34 @@ export async function readConversationRollUps(
   if (conversationIds.length === 0) return new Map();
   const rows = await treeRows(db, conversationIds, { treeState: rollUp });
   return new Map(rows.map((row) => [row.conversationId, row.treeState]));
+}
+
+/**
+ * Match the roots whose roll-up asks for a person, `needs_input` or
+ * `failed`, as the feed's status dot shows it. It reads stored statuses
+ * through `junior_conversations_needs_person_idx`, not the Inbox. Archived
+ * members do not count; the feed lists no archived root.
+ */
+export function rollUpNeedsPerson(
+  db: JuniorDatabase,
+  rootConversationId: AnyPgColumn,
+): SQL {
+  const member = alias(juniorConversations, "needs_person_member");
+  return inArray(
+    rootConversationId,
+    db
+      .select({
+        rootConversationId: sql<string>`coalesce(${member.rootConversationId}, ${member.conversationId})`,
+      })
+      .from(member)
+      .where(
+        and(
+          // A literal list, so the planner can match the partial index.
+          sql`${member.status} in ('needs_input', 'failed')`,
+          isNull(member.archivedAt),
+        ),
+      ),
+  );
 }
 
 /** Read the roll-up of each Conversation's tree, and whether it watches. */

@@ -2,14 +2,16 @@
 // reaction to a mention before the Turn engine takes it. When the Turn ends,
 // this consumer group settles it as main's Slack runtime does: the completed
 // reaction after the replies when the model run returned, and otherwise only
-// the processing reaction's removal.
+// the processing reaction's removal. While the Turn waits, it has none.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
+import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { logException } from "@/chat/logging";
 import {
   settleProcessingReaction,
   shouldKeepProcessingReactionForToolInvocation,
+  startProcessingReactionForMessage,
   type ProcessingReactionOutcome,
 } from "@/chat/providers/slack/processing-reaction";
 import {
@@ -19,13 +21,18 @@ import {
 } from "@/chat/pi/transcript";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
+import {
+  clearTurnStatus,
+  slackStatusTarget,
+} from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
-import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
+import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
+import type { StepTools } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
-import { findTurn, type TurnRecord } from "@/core/turn/state";
+import { findTurn, type ClaimedTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__hasFailureNotice } from "@/delivery/compat__turn-ended";
 import {
   retryWhileRepliesPending,
@@ -48,44 +55,59 @@ type SlackReceipt = {
 };
 
 /**
- * The queue consumer of the Turn-ended messages for Slack receipts. It
- * settles the processing reaction of each input of the Turn that has one,
- * once the Turn's replies are sent. A redelivery settles them again, which
- * Slack takes as a no-op.
+ * The queue consumer of the Turn-ended messages for Slack receipts. Once the
+ * Turn's replies are sent, it clears the Turn's status and settles the
+ * processing reaction of each input that has one. A redelivery does both
+ * again, which Slack takes as a no-op, and leaves a later Turn's status.
  */
 export function slackReceiptTurnEndedConsumer(
   app: ReceiptApp,
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ turnId }) => {
-      const receipts = (await findTurnInputs(engineCtx, turnId)).flatMap(
-        (input) => receiptOf(input) ?? [],
-      );
-      if (receipts.length === 0) {
-        return;
-      }
-      const turn = await findTurn(engineCtx, turnId);
-      if (!turn) {
-        return;
-      }
-      // As main, the reaction changes after the Turn's replies and notice.
-      if (turn.state === "completed") {
-        await settledTurnReplies(engineCtx, turnId);
-      } else if (getsFailureNotice(turn) && turn.failureEventId) {
-        if (!(await compat__hasFailureNotice(engineCtx, turn))) {
-          throw new TurnRepliesPendingError(turnId);
-        }
-        await settledTurnReplies(engineCtx, turnId);
-      }
-      // As main's `keep()`, however the Turn ended.
-      const kept = await keptReceiptKeys(app, engineCtx, turnId);
-      await settleSlackReceipts(
-        app,
-        receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
-        receiptOutcome(turn),
-      );
+    readTurnEndedMessages(engineCtx, async ({ conversationId, turnId }) => {
+      await settleTurnReceipts(app, engineCtx, turnId);
+      // As main's worker, the messages that the Turn held get their reply
+      // decision after its replies.
+      await routeHeldSlackMessages(app, engineCtx, conversationId);
     }),
+  );
+}
+
+async function settleTurnReceipts(
+  app: ReceiptApp,
+  engineCtx: EngineContext,
+  turnId: string,
+): Promise<void> {
+  const inputs = await findTurnInputs(engineCtx, turnId);
+  const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
+  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
+    return;
+  }
+  const turn = await findTurn(engineCtx, turnId);
+  if (!turn) {
+    return;
+  }
+  // As main, the reaction changes after the Turn's replies and notice.
+  if (turn.state === "completed") {
+    await settledTurnReplies(engineCtx, turnId);
+  } else if (getsFailureNotice(turn) && turn.failureEventId) {
+    if (!(await compat__hasFailureNotice(engineCtx, turn))) {
+      throw new TurnRepliesPendingError(turnId);
+    }
+    await settledTurnReplies(engineCtx, turnId);
+  }
+  // As main, the status clears after the replies, however the Turn ended.
+  await clearTurnStatus(app, engineCtx, turn, inputs);
+  if (receipts.length === 0) {
+    return;
+  }
+  // As main's `keep()`, however the Turn ended.
+  const kept = await keptReceiptKeys(app, engineCtx, turnId);
+  await settleSlackReceipts(
+    app,
+    receipts.filter((receipt) => !kept.has(receiptKey(receipt))),
+    receiptOutcome(turn),
   );
 }
 
@@ -115,6 +137,99 @@ async function settleSlackReceipts(
           channelId: receipt.channelId,
           timestamp,
           outcome,
+        }),
+    });
+  }
+}
+
+type WatchedTools = Pick<StepTools, "hooks" | "waitBeforeRequest">;
+
+/** The receipts of one step, which the step releases when it ends. */
+type StepReceipts = {
+  /** Notes a wait before the request, or a call result, that parks the Turn. */
+  watch<T extends WatchedTools>(tools: T): T;
+  release(): Promise<void>;
+};
+
+/**
+ * Shows the processing reaction as main does around a pause. A step that a
+ * cleared wait queued adds it again. A step whose call waits removes it, and
+ * one that waits before its request completes it, when the step ends. A
+ * failure logs.
+ */
+export async function showStepReceipts(
+  app: ReceiptApp,
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "turnId" | "resumedFrom">,
+  inputs: readonly Pick<TurnInputRecord, "payload" | "source">[],
+): Promise<StepReceipts> {
+  const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
+  // As main's `keep()`: the Turn's own reaction stays.
+  const unkept = async () => {
+    const kept = await keptReceiptKeys(app, engineCtx, turn.turnId);
+    return receipts.filter((receipt) => !kept.has(receiptKey(receipt)));
+  };
+  if (receipts.length > 0 && turn.resumedFrom.length > 0) {
+    try {
+      await addProcessingReactions(app, await unkept());
+    } catch (error) {
+      logException(error, "slack.processing.reaction_add.failed");
+    }
+  }
+  // Main settles a pause before its prompt as a run that returned.
+  let waited: ProcessingReactionOutcome | undefined;
+  return {
+    watch: (tools) => ({
+      ...tools,
+      waitBeforeRequest: async (signal) => {
+        const wait = await tools.waitBeforeRequest(signal);
+        if (wait) waited = "completed";
+        return wait;
+      },
+      hooks: {
+        ...tools.hooks,
+        afterCall: async (call, result, signal, returned, timedOut) => {
+          const end = tools.hooks?.afterCall
+            ? await tools.hooks.afterCall(
+                call,
+                result,
+                signal,
+                returned,
+                timedOut,
+              )
+            : { result };
+          if (end.result.waits) waited = "stopped";
+          return end;
+        },
+      },
+    }),
+    async release() {
+      if (!waited || receipts.length === 0) return;
+      try {
+        await settleSlackReceipts(app, await unkept(), waited);
+      } catch (error) {
+        logException(error, "slack.processing.reaction_remove.failed");
+      }
+    },
+  };
+}
+
+/** Adds the processing reaction to each receipt, in its own workspace. */
+async function addProcessingReactions(
+  app: ReceiptApp,
+  receipts: readonly SlackReceipt[],
+): Promise<void> {
+  for (const receipt of receipts) {
+    const timestamp = parseSlackMessageTs(receipt.messageTs);
+    if (!timestamp) continue;
+    // oxlint-disable-next-line no-await-in-loop -- A Turn has few receipts, and Slack rate limits reactions.
+    await runWithSlackInstallation(app, {
+      adapter: app.slackAdapter(),
+      installation: { teamId: receipt.teamId },
+      task: () =>
+        startProcessingReactionForMessage(app, {
+          channelId: receipt.channelId,
+          timestamp,
         }),
     });
   }
@@ -227,18 +342,4 @@ async function keptReceiptKeys(
     }
   }
   return kept;
-}
-
-const catalogCallSchema = z.object({
-  tool_name: z.string(),
-  arguments: z.record(z.string(), z.unknown()).default({}),
-});
-
-// The tool that a call runs: an `executeTool` call runs its catalog tool.
-function toolInvocation(name: string, args: Record<string, unknown>) {
-  const catalog =
-    name === EXECUTE_TOOL_NAME ? catalogCallSchema.safeParse(args) : undefined;
-  return catalog?.success
-    ? { toolName: catalog.data.tool_name, params: catalog.data.arguments }
-    : { toolName: name, params: args };
 }

@@ -259,9 +259,7 @@ test.describe("new UI", () => {
       await route.fallback();
     });
     await todo
-      .locator(
-        `li[data-inbox-stack][data-dock-key$=":${pinReview.rootConversationId}"]`,
-      )
+      .locator(`li[data-inbox-stack$="${pinReview.rootConversationId}"]`)
       .getByRole("button", { name: /^Snooze \d+ items in this stack$/ })
       .click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
