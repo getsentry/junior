@@ -1,10 +1,11 @@
 // What an Automation run's answer does to the run, on both Turn engines:
-// a `reply` or a `noReply` completes it, a `reportBlocked` blocks it, and
-// its post names the Automation.
+// a `reply` or a `noReply` completes it, a `reportBlocked` blocks it, its
+// post names the Automation, and it cannot change Automations.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
 import { messageTexts } from "../../fixtures/ai-gateway";
+import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
@@ -108,6 +109,34 @@ describe.each(ENGINES)(
             ]),
           });
         });
+      });
+    });
+
+    describe("product-features:auto-tools-need-person-turn", () => {
+      it("disables the Automation tools in a run and refuses a call", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              executeTool("searchAutomations", () => ({ query: "digest" })),
+            ],
+          },
+          {
+            text: "",
+            toolCalls: [{ name: "noReply", arguments: {} }],
+          },
+        );
+
+        await runToEnd(fixture);
+
+        const [first, second] = fixture.model.agentPrompts();
+        expect(messageTexts(first!).join("\n")).toContain(
+          "- `createAutomation`, `searchAutomations`, `updateAutomation`, `deleteAutomation`, `runAutomationNow`: It needs a Turn that a person started.",
+        );
+        expect(toolResults(second)).toEqual([
+          expect.stringContaining("It needs a Turn that a person started."),
+        ]);
       });
     });
 

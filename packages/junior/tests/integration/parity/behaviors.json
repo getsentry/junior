@@ -10270,7 +10270,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's model request lists the Automation tools as disabled with 'It needs a Turn that a person started.', and that a call to one in the run returns that refusal."
   },
   {
     "id": "product-features:inbox-agent-change-refusals",

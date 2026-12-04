@@ -126,7 +126,6 @@
   "product-features:auto-schedule-validation",
   "product-features:auto-skill-run",
   "product-features:auto-tool-saves-automation-annotation",
-  "product-features:auto-tools-need-person-turn",
   "product-features:inbox-agent-change-refusals",
   "product-features:inbox-agent-close-with-reason",
   "product-features:inbox-answer-reaches-model-as-question-answer",
