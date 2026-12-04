@@ -3,7 +3,7 @@
 // stop, a late approval only saves the grant. A restored provider that needs
 // a new sign-in parks the Turn before its prompt.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { delay, http } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
@@ -22,7 +22,9 @@ import {
   TEST_CHANNEL_ID,
   TEST_DM_CHANNEL_ID,
   TEST_USER_ID,
+  TEST_BOT_USER_ID,
 } from "../../fixtures/slack/factories/ids";
+import { usersInfoOk } from "../../fixtures/slack/factories/api";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
@@ -559,6 +561,88 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
           link: false,
         },
       ]);
+    });
+  });
+
+  describe("tools-guardian:auth-disabled-no-prompt", () => {
+    it("answers another app's bot with the sign-in refusal, and asks no one to connect", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [budgetPlugin],
+        allowedBotUserIds: ["UBOT"],
+        allowedDomains: ["example.com"],
+      });
+      fixture.model.reply(searchBudget, DONE);
+      // Bot profiles have no email.
+      mswServer.use(
+        http.post("https://slack.com/api/users.info", async ({ request }) => {
+          const user = new URLSearchParams(await request.text()).get("user")!;
+          return HttpResponse.json(
+            usersInfoOk({ userId: user, email: "", isBot: true }),
+          );
+        }),
+      );
+
+      await fixture.slackEvent({
+        type: "app_mention",
+        user: "UBOT",
+        bot_id: "BUBOT",
+        text: `<@${TEST_BOT_USER_ID}> ${ASK}`,
+        channel: TEST_CHANNEL_ID,
+        ts: fixture.slackTs(THREAD_TS),
+        event_ts: fixture.slackTs(THREAD_TS),
+      });
+      await fixture.drain();
+
+      expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
+      expect(toolResults(fixture.model.agentPrompts()[1]!).join("")).toContain(
+        "Authorization is required for eval-auth, but this turn cannot start an authorization flow.",
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE]);
+    });
+  });
+
+  describe("tools-guardian:mcp-auth-per-person", () => {
+    it("asks another person to sign in when they use a provider that the first person connected", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      const OTHER_USER_ID = "U0OTHER";
+      const OTHER_TS = "1712345.000900";
+      mswServer.use(
+        http.post("https://slack.com/api/users.info", async ({ request }) => {
+          const user = new URLSearchParams(await request.text()).get("user")!;
+          return HttpResponse.json(
+            user === OTHER_USER_ID
+              ? usersInfoOk({
+                  userId: user,
+                  userName: "other",
+                  realName: "Other Person",
+                  email: "other@example.com",
+                })
+              : usersInfoOk({ userId: user }),
+          );
+        }),
+      );
+      fixture.model.reply(searchBudget, searchBudget, DONE, searchBudget);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+
+      await fixture.slackEvent({
+        type: "app_mention",
+        user: OTHER_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> ${ASK}`,
+        channel: TEST_CHANNEL_ID,
+        ts: fixture.slackTs(OTHER_TS),
+        event_ts: fixture.slackTs(OTHER_TS),
+      });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(slackApiOutbox.authorizationLinks(OTHER_USER_ID)).toHaveLength(1);
+      expect(fixture.model.agentPrompts()).toHaveLength(4);
+      expect(fixture.slackPosts(OTHER_TS)).not.toContain(DONE);
     });
   });
 });
