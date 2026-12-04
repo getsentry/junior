@@ -158,7 +158,6 @@
   "tools-guardian:text-is-context",
   "tools-guardian:tool-error-classification",
   "tools-guardian:transcribe-audio",
-  "tools-guardian:turn-tool-limits",
   "tools-guardian:unlink-reprompts",
   "tools-guardian:unrequested-asks",
   "tools-guardian:web-fetch-content",

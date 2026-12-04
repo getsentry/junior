@@ -15293,7 +15293,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Covered on both engines in tool-list.test.ts: the <disabled-tools> block of a Slack person Turn, a child agent's Turn and a web Turn, with each reason. Customization, subscription and Space-move limits by sender stay main-only."
   },
   {
     "id": "tools-guardian:two-manual-skills",
