@@ -123,6 +123,30 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:two-manual-skills", () => {
+    it("lets the Turn load both manual-only skills that one message names", async () => {
+      const { results } = await runTurns(engine, [
+        {
+          text: "Run $secret-ops and then $other-manual.",
+          steps: [loadSkill("secret-ops"), loadSkill("other-manual")],
+        },
+      ]);
+
+      expect(results).toEqual([
+        {
+          content: expect.stringContaining(
+            '"instructions":"Do the secret thing."',
+          ),
+          isError: false,
+        },
+        {
+          content: expect.stringContaining('"instructions":"Other."'),
+          isError: false,
+        },
+      ]);
+    });
+  });
+
   describe("tools-guardian:load-skill-result", () => {
     it("returns the skill's name, description, sandbox paths and instructions", async () => {
       const { results } = await runTurns(engine, [

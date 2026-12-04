@@ -193,7 +193,6 @@
   "tools-guardian:tool-error-classification",
   "tools-guardian:transcribe-audio",
   "tools-guardian:turn-tool-limits",
-  "tools-guardian:two-manual-skills",
   "tools-guardian:unlink-reprompts",
   "tools-guardian:unrequested-asks",
   "tools-guardian:web-fetch-content",

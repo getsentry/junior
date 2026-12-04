@@ -15287,7 +15287,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core uses main's parseSkillInvocations, which finds every $name in the text (src/turn-steps/skills.ts:findTurnSkills). No core case for two skills yet."
+    "note": "Covered on both engines in skills.test.ts: both manual-only skills load in the one Turn. Whether the reply follows both is model behavior for evals."
   },
   {
     "id": "tools-guardian:unlink-reprompts",
