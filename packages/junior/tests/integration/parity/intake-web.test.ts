@@ -2,7 +2,12 @@
 // Conversation, a retry, a refused empty message, a message that a running
 // Turn takes, and the privacy of its Source.
 import { describe, expect, it } from "vitest";
+import { eq, max } from "drizzle-orm";
 import { acceptedConversationMessageSchema } from "@/api/schema";
+import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorInboxItems } from "@/db/schema/inbox-items";
+import { useAppContext } from "../../fixtures/app-context";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   PERSON_TEXT,
@@ -19,6 +24,30 @@ import {
 } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const testApp = useAppContext();
+
+const ASK_SHIP = {
+  text: "",
+  toolCalls: [
+    {
+      name: "askUserQuestion",
+      arguments: {
+        questions: [
+          {
+            question: "Ship it?",
+            header: "Ship",
+            options: [
+              { label: "Ship", description: "Ship now." },
+              { label: "Hold", description: "Wait a day." },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
 async function post(fixture: Fixture, path: string, body: unknown) {
   const response = await fixture.webRequest(path, {
@@ -282,6 +311,70 @@ describe.each(ENGINES)(
         expect(JSON.stringify(threadPrompt?.messages)).toContain(
           MEMORY_WRITE_REFUSAL,
         );
+      });
+    });
+
+    describe("intake:web-reply-answers-inbox-and-marks-read", () => {
+      // The viewer's Conversation, with one open question for them.
+      async function askedOnWeb() {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(ASK_SHIP, NO_REPLY, "Shipping.");
+        const conversationId = await fixture.webMessage({
+          text: "Can we ship?",
+        });
+        await fixture.drain();
+        return { fixture, conversationId };
+      }
+
+      async function answered(conversationId: string) {
+        const db = testApp().sql.db();
+        const [item] = await db
+          .select()
+          .from(juniorInboxItems)
+          .where(eq(juniorInboxItems.ownerId, conversationId));
+        const [read] = await db
+          .select()
+          .from(juniorConversationReadPositions)
+          .where(
+            eq(juniorConversationReadPositions.conversationId, conversationId),
+          );
+        return { status: item?.status, lastReadSeq: read?.lastReadSeq };
+      }
+
+      const lastSeq = async (conversationId: string) =>
+        (
+          await testApp()
+            .sql.db()
+            .select({ seq: max(juniorConversationEvents.seq) })
+            .from(juniorConversationEvents)
+            .where(eq(juniorConversationEvents.conversationId, conversationId))
+        )[0]?.seq ?? 0;
+
+      it("closes the question that a dashboard reply answers and reads to the end", async () => {
+        const { fixture, conversationId } = await askedOnWeb();
+
+        fixture.model.decide({ item_0: "answers" });
+        const before = await lastSeq(conversationId);
+        await fixture.webMessage({ text: "Ship it.", conversationId });
+        // The reply's Turn can add events before the read moves.
+        const { status, lastReadSeq } = await answered(conversationId);
+        expect(status).toBe("done");
+        expect(lastReadSeq).toBeGreaterThan(before);
+        await fixture.drain();
+      });
+
+      it("also closes it when the wake after the save fails", async () => {
+        const { fixture, conversationId } = await askedOnWeb();
+
+        fixture.model.decide({ item_0: "answers" });
+        fixture.failNextWake();
+        await expect(
+          fixture.webMessage({ text: "Ship it.", conversationId }),
+        ).rejects.toThrow(/500/);
+        expect(await answered(conversationId)).toEqual({
+          status: "done",
+          lastReadSeq: await lastSeq(conversationId),
+        });
       });
     });
   },

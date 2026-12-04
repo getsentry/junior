@@ -6776,7 +6776,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Only the failed-wake branch differs on core: it checks main's mailbox (create.ts catch: work.execution.inboundMessageIds), so on core a saved message whose wake failed answers nothing. No case covers that branch."
+    "note": "The parity tests in tests/integration/parity/intake-web.test.ts check on both engines that a dashboard reply closes the open question that the decision model matches and moves the viewer's read position past the reply, also when the queue wake after the save fails. Core found a saved message only in main's mailbox; packages/junior/src/api/conversations/compat__web-message-saved.ts now reads the core input on core."
   },
   {
     "id": "intake:web-source-privacy",
