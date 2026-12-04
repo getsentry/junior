@@ -3435,7 +3435,8 @@
       }
     ],
     "mergedIds": ["turn-lifecycle:status-needs-input-after-failure"],
-    "note": "Checked on both engines: failed after a failed Turn and done after a later Turn match. Confirmed core gap: right after a web message is accepted, before its Turn starts, main reads working (src/chat/conversations/sql/store.ts sets it for queued work) and core reads idle, because a core input that waits in junior_turn_inbox sets no status. A fix must not leave working stuck for an input that starts no Turn, so it is left open."
+    "note": "Covered on both engines in reader-turn-failure.test.ts: a web message reads working before its Turn starts, failed after the Turn fails, and done after a later Turn. Main sets working when the message queues work (src/chat/conversations/sql/store.ts:952). Core now writes working in the commit of a web input (src/turn-steps/ingress.ts appendAcceptedInput), so the Turn's start and end set the status after it. A web input that starts no Turn is dropped only by a stop, which sets stopped, and setConversationStatus keeps stopped (src/chat/conversations/sql/stored-status.ts), so working is not left behind. Slack input still sets working only at turn_started; main's Slack status before a Turn starts is not checked.",
+    "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Show `working` before a web message's Turn starts, like main.\""
   },
   {
     "id": "delivery:reader-thread-context-cursor",

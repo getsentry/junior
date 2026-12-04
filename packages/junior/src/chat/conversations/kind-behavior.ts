@@ -488,6 +488,15 @@ export function steersOnlyOwnTurn(source: string): boolean {
 }
 
 /**
+ * Return whether input from this Source shows the Conversation as `working`
+ * as soon as it is accepted, before its Turn starts, as main's queued work
+ * does (chat/conversations/sql/store.ts). Only a web message is checked.
+ */
+export function showsWorkingWhenAccepted(source: string): boolean {
+  return source === "web";
+}
+
+/**
  * Return whether a stop ends this Source's waiting input as a Turn that is
  * cancelled, as main's worker runs it (chat/task-execution/turn-cancel.ts).
  * Only a web message is checked.

@@ -64,5 +64,54 @@ describe.each(ENGINES)(
         ).toBe("failed");
       });
     });
+
+    describe("delivery:reader-status-failed-turn-needs-input", () => {
+      it("reads working while a web message waits, failed after its Turn fails, and done after a later Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply({
+          text: "",
+          error: { status: 400, message: "MODEL-REFUSED" },
+        });
+        fixture.model.reply("Hello.");
+        const status = async (conversationId: string) =>
+          detailSchema.parse(
+            await (
+              await fixture.dashboardRequest(
+                ALICE,
+                `/api/conversations/${conversationId}`,
+              )
+            ).json(),
+          ).status;
+        const post = async (path: string, body: Record<string, string>) =>
+          acceptedConversationMessageSchema.parse(
+            await (
+              await fixture.dashboardRequest(ALICE, path, {
+                ...POST_JSON,
+                body: JSON.stringify(body),
+              })
+            ).json(),
+          );
+        let conversationId = "";
+        await fixture.together(async () => {
+          ({ conversationId } = await post("/api/conversations", {
+            idempotencyKey: "web-1",
+            message: "Hi.",
+          }));
+          expect(await status(conversationId)).toBe("working");
+        });
+        await fixture.drain();
+        expect(await status(conversationId)).toBe("failed");
+
+        await post(
+          `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+          {
+            idempotencyKey: "web-2",
+            message: "Again.",
+          },
+        );
+        await fixture.drain();
+        expect(await status(conversationId)).toBe("done");
+      });
+    });
   },
 );

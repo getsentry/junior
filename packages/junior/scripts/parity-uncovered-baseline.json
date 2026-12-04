@@ -19,7 +19,6 @@
   "agent-teams:watch-quiet-update-note",
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:github-comment-reply-shown-once",
-  "delivery:reader-status-failed-turn-needs-input",
   "delivery:reply-each-tool-free-message-delivered-mid-turn",
   "delivery:reply-lost-end-message-swept",
   "delivery:slack-assistant-thread-title",

@@ -30,9 +30,11 @@ import { resolveDestinationVisibility } from "@/chat/conversations/destination-v
 import {
   deliversToLocation,
   isTopLevel,
+  showsWorkingWhenAccepted,
   steersOnlyOwnTurn,
   turnBehavior,
 } from "@/chat/conversations/kind-behavior";
+import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
@@ -699,8 +701,11 @@ export async function appendCoreInboundMessage(
   const duplicate =
     answer === "duplicate" ||
     (answer === "none" &&
-      (await appendInput(engine, await coreInput(app, message, facts)))
-        .duplicate);
+      (await appendAcceptedInput(
+        engine,
+        await coreInput(app, message, facts),
+        showsWorkingWhenAccepted(message.source),
+      )));
   // As main's Slack Turn does, join the thread, so a reply with no mention,
   // such as `stop`, reaches Junior. A redelivery joins again.
   if (facts.slackThreadId) {
@@ -712,6 +717,29 @@ export async function appendCoreInboundMessage(
     status: duplicate ? "duplicate" : "appended",
     answered: answer !== "none",
   };
+}
+
+// Writes the input, and `working` in its commit when `showsWorking`, so a
+// Turn that starts later sets the status after it. Returns whether the
+// input was a duplicate, which sets nothing.
+async function appendAcceptedInput(
+  engine: ReturnType<typeof createEngineContext>,
+  input: Awaited<ReturnType<typeof coreInput>>,
+  showsWorking: boolean,
+): Promise<boolean> {
+  const { duplicate } = await engine.executor.transaction(async () => {
+    const written = await writeInput(engine, input);
+    if (!written.duplicate && showsWorking) {
+      await setConversationStatus(
+        engine.executor.db(),
+        [input.conversationId],
+        { status: "working" },
+      );
+    }
+    return written;
+  });
+  await wakeForInput(engine, input);
+  return duplicate;
 }
 
 /**
