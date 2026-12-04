@@ -1,8 +1,10 @@
 // Saves a Slack Turn's channel facts on its Conversation: the Location,
 // Destination and visibility that the prompt layout, the tools and the model
-// settings read. Main's Slack Turn saves them when it starts. Core intake
-// takes no Conversation lock, so the step saves them.
+// settings read, and its Slack Actor, which gives a new root its root Actor.
+// Main's Slack Turn saves them when it starts. Core intake takes no
+// Conversation lock, so the step saves them.
 import { desc, eq } from "drizzle-orm";
+import { toStoredSlackActor } from "@/chat/actor";
 import { createSlackDestination } from "@/chat/destination";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
@@ -31,10 +33,14 @@ export async function recordSlackActivity(
     .orderBy(desc(juniorTurnInbox.sentAt), desc(juniorTurnInbox.createdAt));
   // Only Slack ingress writes `slackChannel`.
   const newest = rows
-    .map((row) => ({
-      ...row,
-      slackChannel: turnInputPayloadSchema.parse(row.payload).slackChannel,
-    }))
+    .map((row) => {
+      const payload = turnInputPayloadSchema.parse(row.payload);
+      return {
+        ...row,
+        actor: payload.actor,
+        slackChannel: payload.slackChannel,
+      };
+    })
     .find((row) => row.slackChannel);
   if (!newest?.slackChannel) return;
   const stored = inputSource(newest.source);
@@ -43,6 +49,12 @@ export async function recordSlackActivity(
   if (!destination) throw new Error("Slack input has no Slack Destination");
   const { slackChannel } = newest;
   await app.stores.conversations.recordActivity({
+    // As main's Turn record (chat/task-execution/turn-cursor.ts
+    // recordConversationActivityMetadata): only the first Actor becomes the
+    // root Actor.
+    ...(newest.actor.platform === "slack"
+      ? { actor: toStoredSlackActor(newest.actor) }
+      : undefined),
     activityAtMs: newest.sentAt.getTime(),
     channelName: slackChannel.name,
     conversationId: turn.conversationId,

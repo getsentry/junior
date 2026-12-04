@@ -6590,6 +6590,28 @@
     "note": "The parity test checks on both engines that the stored message's author has the viewer's email and user name, and that the prompt's actor block has the same user id. Lowercasing and the Slack-root Identity link stay main-only."
   },
   {
+    "id": "intake:slack-root-actor",
+    "domain": "intake",
+    "area": "slack",
+    "behavior": "The Slack Actor of a Conversation's first Turn becomes its root Actor, once: the dashboard shows that person as the starter, and a system Turn there does their work. A later message, also from the dashboard, does not change it.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/turn-cursor.ts:recordConversationActivityMetadata",
+      "packages/junior/src/chat/conversations/sql/actor-identity.ts:resolveConversationActorIdentityId",
+      "packages/junior/src/chat/conversations/work-owner.ts:resolveWorkOwner"
+    ],
+    "entryPoints": ["Slack app_mention", "GET /api/conversations/:id"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/api/conversations/messages.test.ts",
+        "line": 122,
+        "name": "does not link a Slack root Actor to a person who posts from the dashboard",
+        "path": "engine-neutral"
+      }
+    ],
+    "note": "Covered on both engines in slack-root-actor.test.ts: the detail's actorIdentity is the person who mentioned Junior, before and after a dashboard message. Core saved no root Actor for a Slack root; its Slack activity step now passes the Turn's Slack Actor, as main's Turn record does."
+  },
+  {
     "id": "intake:web-attachment-only-message",
     "domain": "intake",
     "area": "web-api",
