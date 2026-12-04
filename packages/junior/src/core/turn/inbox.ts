@@ -582,9 +582,34 @@ export async function findSourcedWaitingInputs(
 /**
  * The payload field that lives only while its input waits for a Turn or
  * belongs to an open one. The commit that ends the Turn or drops the input
- * removes it, so a host can keep a short-lived secret there.
+ * removes it, so a host can keep a short-lived secret there. An input that
+ * returns to wait after its Turn ends gets it back.
  */
 export const TURN_SCOPED_PAYLOAD_FIELD = "turnScoped";
+
+/**
+ * Reads the payloads that hold a Turn-scoped field, of the inputs of a
+ * Conversation's open Turns, by input id. Read them before a commit ends the
+ * Turns, to put them back on the inputs that return to wait.
+ */
+export async function findOpenTurnScopedPayloads(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<Map<string, Record<string, unknown>>> {
+  const rows = await executor
+    .db()
+    .select({ id: juniorTurnInbox.id, payload: juniorTurnInbox.payload })
+    .from(juniorTurnInbox)
+    .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurns.endedAt),
+        sql`${juniorTurnInbox.payload} ? ${TURN_SCOPED_PAYLOAD_FIELD}::text`,
+      ),
+    );
+  return new Map(rows.map((row) => [row.id, row.payload]));
+}
 
 /** An input's payload without its Turn-scoped field, for an update's set. */
 export function payloadWithoutTurnScoped(): SQL<Record<string, unknown>> {

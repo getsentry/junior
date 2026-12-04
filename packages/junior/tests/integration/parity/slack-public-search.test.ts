@@ -271,6 +271,37 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     expect(fixture.model.agentRequests()).toBe(1);
   });
 
+  it("keeps the ciphertext of an input that a stop returns to wait", async () => {
+    const fixture = await createEngineFixture({ engine: "core" });
+    fixture.pinSlackTs(THREAD_TS, "1780001234.001000");
+    fixture.pinSlackTs(LATER_TS, "1780001234.002000");
+    fixture.pinSlackTs(NEXT_TS, "1780001234.003000");
+    queueSearchResult();
+    const reply = heldReply("Checking.");
+    fixture.model.reply(reply, searchSlack, "Done.");
+    await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
+    await reply.requested;
+    // A mention sent after the stop joins the running Turn before the stop
+    // arrives, so the stop returns it to wait for the next Turn.
+    await fixture.mention({
+      text: "Find project gizmo.",
+      ts: NEXT_TS,
+      threadTs: THREAD_TS,
+      actionToken: ACTION_TOKEN,
+    });
+    await fixture.threadMessage({
+      text: "stop",
+      ts: LATER_TS,
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
+
+    const calls = getCapturedSlackApiCalls("assistant.search.context");
+    expect(calls.map(({ params }) => params["action_token"])).toEqual([
+      ACTION_TOKEN,
+    ]);
+  });
+
   it("drops the ciphertext of an input that placement drops in a stop's millisecond", async () => {
     const fixture = await createEngineFixture({ engine: "core" });
     for (const [index, label] of [THREAD_TS, LATER_TS, NEXT_TS].entries()) {
