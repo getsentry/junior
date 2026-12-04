@@ -123,8 +123,8 @@ export interface ActiveContextCompactionArgs {
   requestOverheadTokens?: number;
   /**
    * The provider-measured input of an earlier request that held
-   * `piMessages`, `appendedLater` and the request overhead, such as a core
-   * step's request whose reply steering made stale. Main has none.
+   * `piMessages` and the request overhead, such as a core step's request
+   * whose reply steering made stale. Main has none.
    */
   measuredInputTokens?: number | undefined;
   runtimeContextMessages?: PiMessage[];
@@ -610,15 +610,26 @@ function loadCompactionSource(
  * Estimates the history, pending and appended messages with the request
  * overhead. A measured input replaces the estimate of what it counted.
  */
-export function estimateSourceTokens(args: ActiveContextCompactionArgs) {
+export function estimateSourceTokens(
+  args: Pick<
+    ActiveContextCompactionArgs,
+    | "appendedLater"
+    | "measuredInputTokens"
+    | "modelId"
+    | "pendingMessages"
+    | "piMessages"
+    | "requestOverheadTokens"
+  >,
+) {
   const pending = (args.pendingMessages ?? []).map((entry) => entry.message);
+  const later = [...pending, ...(args.appendedLater ?? [])];
   if (args.measuredInputTokens !== undefined) {
     return (
-      args.measuredInputTokens + estimateMessagesTokens(pending, args.modelId)
+      args.measuredInputTokens + estimateMessagesTokens(later, args.modelId)
     );
   }
   return estimateHistoryTokens(
-    [...args.piMessages, ...pending, ...(args.appendedLater ?? [])],
+    [...args.piMessages, ...later],
     args.modelId,
     args.requestOverheadTokens,
   );

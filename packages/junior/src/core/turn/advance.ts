@@ -107,8 +107,8 @@ export type CompactionRequest = {
   model: ModelSettings;
   /**
    * The provider-measured input of this step's last request, whose final
-   * reply was stale. It counted `history` and the step's fragments, but not
-   * the inputs that came after it. Null when no reply was dropped.
+   * reply was stale. It counted `history` and the request overhead, but not
+   * `newMessages`. Null when no reply was dropped.
    */
   staleReplyInputTokens: number | null;
 };
