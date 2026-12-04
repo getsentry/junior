@@ -3,7 +3,13 @@
 // the tools of each step.
 import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { credentialSubjectSchema } from "@/chat/credentials/context";
+import { messageAttachmentSchema } from "@/chat/attachments/input";
+import { automationSkillNameSchema } from "@/chat/automations/task";
+import { agentTypeSchema } from "@/chat/child-agents/agent-types";
+import {
+  credentialContextSchema,
+  credentialSubjectSchema,
+} from "@/chat/credentials/context";
 import {
   eventTaskFactsSchema,
   watchCreatorSchema,
@@ -22,10 +28,35 @@ export const answerDestinationsSchema = z
   )
   .optional();
 
+/**
+ * A Slack file of an input: the fields of the chat SDK's attachment that main's
+ * Slack worker reads, with no bytes and no fetcher. The step downloads it.
+ */
+const slackFileSchema = z
+  .object({
+    type: z.enum(["image", "file", "video", "audio"]),
+    url: z.string().optional(),
+    name: z.string().optional(),
+    mimeType: z.string().optional(),
+    size: z.number().optional(),
+    width: z.number().optional(),
+    height: z.number().optional(),
+    fetchMetadata: z.record(z.string(), z.string()).optional(),
+  })
+  .strict();
+
+/** A Slack file of an input, as ingress saves it. */
+export type SlackFile = z.output<typeof slackFileSchema>;
+
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
   .object({
-    text: z.string().min(1),
+    // Empty only for a message with files and no text, as on main.
+    text: z.string(),
+    // The files of a Slack message, and the uploads of a web message, which
+    // the dashboard stored. The step resolves both, as main's worker does.
+    slackFiles: z.array(slackFileSchema).min(1).optional(),
+    storedAttachments: z.array(messageAttachmentSchema).min(1).optional(),
     actor: actorSchema,
     // When ingress received the message, as main's mailbox `receivedAtMs`.
     // The row's `sent_at` is when its sender sent it. Rows from before this
@@ -59,14 +90,54 @@ export const turnInputPayloadSchema = z
       .strict()
       .optional(),
     answerDestinations: answerDestinationsSchema,
+    // The skill that an Automation in skill mode names, which its run
+    // invokes, as main's dispatch `skill`.
+    automationSkill: automationSkillNameSchema.optional(),
+    // Set when Slack ingress added the processing reaction to this message,
+    // as main's does for a mention. The Turn's end settles it.
+    slackReceipt: z.literal(true).optional(),
     // A Watch Event's Watch: who set it and the Event's task facts, as main's
     // `readTurnWatch` reads them from the mailbox message.
     watch: z
       .object({ creator: watchCreatorSchema, task: eventTaskFactsSchema })
       .strict()
       .optional(),
+    // A parent agent's task or message: the `startAgent` or `messageAgent`
+    // call that sent it, the child's Agent type, a fork's mark, and the
+    // credentials of the parent's Turn, which the child's Turn acts with.
+    parentMessage: z
+      .object({
+        parentToolCallId: z.string().min(1),
+        agentType: agentTypeSchema.optional(),
+        fork: z.literal(true).optional(),
+        credentialContext: credentialContextSchema.optional(),
+      })
+      .strict()
+      .optional(),
+    // Compat: main's visible message meta for a person's input, which main's
+    // builders give at intake. Only `compat__inputs-read.ts` reads it.
+    compat__messageMeta: z.record(z.string(), z.unknown()).optional(),
+    // Compat: main's visible message id of a web input, which the API also
+    // returns. Other inputs get `compat__personMessageId`'s own id.
+    compat__messageId: z.string().min(1).optional(),
+    // A child agent's reply or message to this Conversation, and the child
+    // and its Turn that sent it. It is context, not an instruction of its
+    // Actor. `stopped` marks the update that reports the child's stop.
+    agentUpdate: z
+      .object({
+        senderConversationId: z.string().min(1),
+        senderTurnId: z.string().min(1),
+        stopped: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ text, slackFiles, storedAttachments }) =>
+      text !== "" || slackFiles || storedAttachments,
+    { message: "An input needs text or files" },
+  );
 
 /** The payload of an inbox row that the host writes and reads. */
 export type TurnInputPayload = z.output<typeof turnInputPayloadSchema>;

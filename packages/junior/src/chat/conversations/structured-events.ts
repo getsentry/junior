@@ -200,12 +200,34 @@ export const automatedTurnLimitNoticeEvent = defineConversationEvent({
   },
 });
 
+/** Content of delivery's record of a refused reply. */
+export const replyFailedContentSchema = z
+  .object({
+    replyEventSeq: z.number().int().nonnegative(),
+    notify: z.boolean(),
+    eventId: z.string().min(1).optional(),
+  })
+  .strict();
+
+/**
+ * Delivery's record that a Destination refused a Turn's reply for good.
+ * `notify` says whether the Turn's thread gets a failure notice.
+ */
+export const replyFailedEvent = defineConversationEvent({
+  name: "reply_failed",
+  version: 1,
+  schema: replyFailedContentSchema,
+  // The Turn's end shows the failure.
+  renderEvent: () => undefined,
+});
+
 const NATIVE_EVENT_DEFINITIONS: readonly PluginConversationEventDefinition[] = [
   authenticationLinkedEvent,
   authenticationUnlinkedEvent,
   agentsInstructionsUpdatedEvent,
   conversationNoteEvent,
   automatedTurnLimitNoticeEvent,
+  replyFailedEvent,
 ];
 
 /** Resolve a registered Junior-native conversation event definition. */

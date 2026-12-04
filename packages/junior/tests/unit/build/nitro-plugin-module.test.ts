@@ -13,6 +13,8 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
@@ -184,18 +186,22 @@ describe("juniorNitro plugin modules", () => {
         },
       ],
     });
-    // Its own consumer group of the same topic.
-    expect(
-      vercel.functionRules?.[JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE],
-    ).toEqual({
-      maxDuration: 300,
-      experimentalTriggers: [
-        {
-          type: "queue/v2beta",
-          topic: TURN_ENDED_TOPIC,
-        },
-      ],
-    });
+    // Their own consumer groups of the same topic.
+    for (const route of [
+      JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+      JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+      JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
+    ]) {
+      expect(vercel.functionRules?.[route]).toEqual({
+        maxDuration: 300,
+        experimentalTriggers: [
+          {
+            type: "queue/v2beta",
+            topic: TURN_ENDED_TOPIC,
+          },
+        ],
+      });
+    }
     expect(
       vercel.functionRules?.[JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE],
     ).toEqual({

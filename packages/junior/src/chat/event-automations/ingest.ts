@@ -110,8 +110,10 @@ export async function ingestEventAutomations(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackBotTeamIds"
     | "slackUsers"
     | "sql"

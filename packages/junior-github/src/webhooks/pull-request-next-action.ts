@@ -199,21 +199,9 @@ export function inLimbo(
 }
 
 /**
- * Name the requester's next action as the ask of the pull request's Inbox
- * item, such as `Ready to merge`, for everyone on the item. The Inbox shows
- * this ask, so no other code decides it again, such as from the card.
- */
-export function pullRequestAsk(
-  action: GitHubPullRequestAction | undefined,
-): string {
-  return action
-    ? PULL_REQUEST_ASKS.labels[action]
-    : PULL_REQUEST_ASKS.defaultLabel;
-}
-
-/**
- * The ask that each stored next action names. With no next action, only
- * reviewers are on the item, so it asks for a review.
+ * The ask that each stored next action names, which the Inbox shows for
+ * everyone on the pull request's item. With no next action, only reviewers
+ * are on the item, so it asks for a review.
  */
 export const PULL_REQUEST_ASKS = {
   defaultLabel: "Review requested",

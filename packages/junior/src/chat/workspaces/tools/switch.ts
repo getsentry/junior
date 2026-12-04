@@ -112,7 +112,13 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 export function createSwitchWorkspaceTool(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
   >,
   context: {
     conversationId: string;

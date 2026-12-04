@@ -137,6 +137,7 @@ describe("Turn sweep", () => {
       queue,
       queueSecret: harness.engineCtx.queueSecret,
       log: harness.engineCtx.log,
+      tracer: harness.engineCtx.tracer,
     };
     await sweepTurns(ctx);
     await sweepDeliveries(ctx);
@@ -189,9 +190,9 @@ describe("Turn sweep", () => {
 
   /**
    * Copies an input into a second one that waits with no Turn, as a lost
-   * wake leaves it, `minutes` old. `held` holds it with no end time.
+   * wake leaves it, `minutes` old.
    */
-  async function waitUnplaced(inputId: string, minutes: number, held = false) {
+  async function waitUnplaced(inputId: string, minutes: number) {
     const [answered] = await db()
       .select()
       .from(juniorTurnInbox)
@@ -206,7 +207,6 @@ describe("Turn sweep", () => {
         idempotencyKey: `slack-event:${randomUUID()}`,
         turnId: null,
         attemptedAt: null,
-        heldAt: held ? ago : null,
         sentAt: new Date(),
         createdAt: ago,
       });
@@ -244,16 +244,6 @@ describe("Turn sweep", () => {
       { text: "Three.", destination: harness.destination },
       { text: "Still three.", destination: harness.destination },
     ]);
-  });
-
-  it("sends nothing for a held input, which waits for a person's input", async () => {
-    await waitUnplaced(await answerOne(), 10, true);
-
-    await expect(sweep([])).resolves.toEqual({
-      wakes: 0,
-      ends: [],
-      retries: [],
-    });
   });
 
   it("sends nothing for an input that waits behind an open Turn", async () => {

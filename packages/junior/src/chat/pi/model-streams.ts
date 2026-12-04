@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
-import { streamSimple } from "@earendil-works/pi-ai/compat";
-import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
-import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
+import { streamSimple as streamSimpleAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import {
   type Api,
   getEnvApiKey,
   type Model,
-  streamSimpleAnthropic,
-} from "@/chat/pi/sdk";
+  streamSimple,
+} from "@earendil-works/pi-ai/compat";
+import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 
 /** A pi-ai `streamSimple` function that one app owns. */
 export type ModelStream = typeof streamSimple;

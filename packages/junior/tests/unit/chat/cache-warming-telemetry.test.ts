@@ -1,41 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { createToolWaitWarmer } from "@/chat/cache-warming/tool-wait";
 import { useAppContext } from "../../fixtures/app-context";
+import { useSentryCapture } from "../../fixtures/sentry";
 
 const testApp = useAppContext();
-
-const { spans } = vi.hoisted(() => ({
-  spans: [] as Array<{ name: string; attributes: Record<string, unknown> }>,
-}));
-
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  withSpan: vi.fn(
-    async (
-      name: string,
-      _op: string,
-      _context: unknown,
-      callback: (
-        setSpanAttributes: (attributes: Record<string, unknown>) => void,
-      ) => Promise<unknown>,
-      attributes: Record<string, unknown> = {},
-    ) => {
-      const span = { name, attributes: { ...attributes } };
-      spans.push(span);
-      return await callback((next) => Object.assign(span.attributes, next));
-    },
-  ),
-}));
-
-const { createToolWaitWarmer } = await import("@/chat/cache-warming/tool-wait");
+const sentry = useSentryCapture();
 
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 
 describe("cache warming telemetry", () => {
   afterEach(() => {
     vi.useRealTimers();
-    spans.length = 0;
   });
 
   it("records a skipped warmup and its reason on the warmup span", async () => {
@@ -77,9 +54,10 @@ describe("cache warming telemetry", () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     warmer.stop();
 
-    expect(spans).toEqual([
-      {
-        name: "cache_warming.warmup",
+    expect(
+      sentry.spans.filter((span) => span.name === "cache_warming.warmup"),
+    ).toEqual([
+      expect.objectContaining({
         attributes: expect.objectContaining({
           "app.cache_warming.cycle": 1,
           "app.cache_warming.outcome": "skipped",
@@ -87,7 +65,7 @@ describe("cache warming telemetry", () => {
           "app.cache_warming.skip_reason": "few_gaps",
           "app.cache_warming.trigger": "tool_wait",
         }),
-      },
+      }),
     ]);
   });
 });

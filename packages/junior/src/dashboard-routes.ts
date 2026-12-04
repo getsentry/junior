@@ -95,7 +95,8 @@ export async function createDashboardRouteRegistrations(args: {
   }
 
   const createDashboardApp =
-    args.createDashboardApp ?? (await loadDashboardAppFactory());
+    args.createDashboardApp ??
+    (await loadDashboardAppFactory(args.app.paths.cwd));
   return dashboardRouteRegistrations({
     allowedDomains: args.allowedDomains,
     app: args.app,
@@ -108,9 +109,11 @@ export async function createDashboardRouteRegistrations(args: {
   });
 }
 
-async function loadDashboardAppFactory(): Promise<CreateDashboardApp> {
+async function loadDashboardAppFactory(
+  cwd: string,
+): Promise<CreateDashboardApp> {
   try {
-    const appRequire = createRequire(`${process.cwd()}/package.json`);
+    const appRequire = createRequire(`${cwd}/package.json`);
     const mod: unknown = await import(
       pathToFileURL(appRequire.resolve(DASHBOARD_PACKAGE_NAME)).href
     );

@@ -96,7 +96,11 @@ export function useQuestionInViewRef(itemId: string, waiting: boolean) {
       if (!node || !store || !waiting) return;
       const root = scrollRootFor(node);
       const observer = new IntersectionObserver(
-        ([entry]) => {
+        (entries) => {
+          // One callback can hold several entries for the card, such as when
+          // the transcript scrolls to the latest message right after the card
+          // shows. Only the newest says where the card is now.
+          const entry = entries.at(-1);
           if (!entry) return;
           const paneHeight = entry.rootBounds?.height ?? Infinity;
           store.set(

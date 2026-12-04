@@ -60,7 +60,7 @@ export function viewerAutomationCollection(
       ),
     ),
   )!;
-  const publicDestination = sql<boolean>`coalesce(${destination.visibility} = 'public', false)`;
+  const publicDestination = sql<boolean>`${destination.visibility} = 'public'`;
   const sharedToViewer = and(
     ne(automation.status, "completed"),
     or(
@@ -68,7 +68,7 @@ export function viewerAutomationCollection(
       viewer.location
         ? and(
             eq(automation.teamId, viewer.location.teamId),
-            eq(automation.channelId, viewer.location.channelId),
+            eq(destination.providerDestinationId, viewer.location.channelId),
           )
         : undefined,
     ),
@@ -106,11 +106,11 @@ export function viewerAutomationCollection(
           "creator_label",
         ),
       destination:
-        sql<string>`${automation.teamId} || ':' || ${automation.channelId}`.as(
+        sql<string>`${automation.teamId} || ':' || ${destination.providerDestinationId}`.as(
           "destination",
         ),
       destinationLabel:
-        sql<string>`coalesce(nullif(${destination.displayName}, ''), ${automation.channelId})`.as(
+        sql<string>`coalesce(nullif(${destination.displayName}, ''), ${destination.providerDestinationId})`.as(
           "destination_label",
         ),
       isPublic: publicDestination.as("is_public"),
@@ -119,14 +119,7 @@ export function viewerAutomationCollection(
       task: sql<unknown>`${automation.record}->'task'`.as("task"),
     })
     .from(automation)
-    .leftJoin(
-      destination,
-      and(
-        eq(destination.provider, "slack"),
-        eq(destination.providerTenantId, automation.teamId),
-        eq(destination.providerDestinationId, automation.channelId),
-      ),
-    )
+    .innerJoin(destination, eq(destination.id, automation.destinationId))
     .leftJoin(lastRun, eq(lastRun.id, automation.lastRunId))
     .where(and(ne(automation.status, "deleted"), or(owned, sharedToViewer)))
     .as("accessible_automations");

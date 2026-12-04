@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createSlackSource } from "@sentry/junior-plugin-api";
+import {
+  createLocalSource,
+  createSlackSource,
+} from "@sentry/junior-plugin-api";
 import {
   createPluginAuthOrchestration,
   PluginAuthorizationPauseError,
@@ -7,27 +10,17 @@ import {
 } from "@/chat/services/plugin-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
+import { parseOAuthStatePayload } from "@/chat/oauth-flow";
+import {
+  getTurnRecord,
+  upsertTurnRecord,
+} from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useDatabase } from "../../fixtures/sql";
+import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 useDatabase();
-
-const {
-  formatProviderLabel,
-  startOAuthFlow,
-  unlinkProvider,
-  abandonTurnRecord,
-} = vi.hoisted(() => ({
-  formatProviderLabel: vi.fn((_app: unknown, provider: string) => provider),
-  startOAuthFlow: vi.fn(),
-  unlinkProvider: vi.fn(),
-  abandonTurnRecord: vi.fn(),
-}));
-
-vi.mock("@/chat/oauth-flow", () => ({
-  formatProviderLabel,
-  startOAuthFlow,
-}));
 
 // An OAuth provider plugin, as an app installs it from its manifest.
 function oauthPlugin(name: string, domain: string) {
@@ -48,13 +41,22 @@ function oauthPlugin(name: string, domain: string) {
   };
 }
 
-vi.mock("@/chat/credentials/unlink-provider", () => ({
-  unlinkProvider,
-}));
-
-vi.mock("@/chat/task-execution/turn-cursor", () => ({
-  abandonTurnRecord,
-}));
+// A credential plugin with a static token and no OAuth flow.
+function credentialPlugin(name: string, domain: string) {
+  return {
+    manifest: {
+      name,
+      displayName: name,
+      description: `${name} plugin`,
+      configKeys: [],
+      credentials: {
+        type: "oauth-bearer" as const,
+        domains: [domain],
+        authTokenEnv: `${name.toUpperCase()}_TOKEN`,
+      },
+    },
+  };
+}
 
 function tokenStore(): UserTokenStore {
   return {
@@ -79,6 +81,8 @@ const githubWriteSignal = {
   createdAtMs: Date.now(),
 };
 
+const CONVERSATION_ID = "local:cli:conversation-1";
+
 const slackSource = createSlackSource({
   teamId: "T123",
   channelId: "C123",
@@ -88,22 +92,43 @@ const slackSource = createSlackSource({
 });
 
 describe("createPluginAuthOrchestration", () => {
-  beforeEach(() => {
-    formatProviderLabel.mockClear();
-  });
   const testApp = useAppContext({
+    env: { JUNIOR_BASE_URL: "https://junior.example.com" },
     pluginConfig: {
       inlineManifests: [
         oauthPlugin("sentry", "sentry.io"),
         oauthPlugin("github", "api.github.com"),
+        credentialPlugin("linear", "api.linear.app"),
       ],
     },
   });
   beforeEach(() => {
-    startOAuthFlow.mockReset();
-    unlinkProvider.mockReset();
-    abandonTurnRecord.mockReset();
+    // `startOAuthFlow` reads the client id from `process.env`.
+    vi.stubEnv("SENTRY_CLIENT_ID", "sentry-client-id");
+    vi.stubEnv("GITHUB_CLIENT_ID", "github-client-id");
   });
+
+  /** Authorization links that Junior sent by direct message, oldest first. */
+  function directAuthorizationLinks(): URL[] {
+    return slackApiOutbox.messages().flatMap((call) => {
+      const blocks = (call.params["blocks"] ?? []) as Array<{
+        accessory?: { action_id?: string; url?: string };
+      }>;
+      const url = blocks.find(
+        (block) => block.accessory?.action_id === "oauth_connect",
+      )?.accessory?.url;
+      return url ? [new URL(url)] : [];
+    });
+  }
+
+  /** The OAuth state that a sent authorization link carries. */
+  async function sentOAuthState(link: URL) {
+    return parseOAuthStatePayload(
+      await testApp().state.get(
+        `oauth-state:${link.searchParams.get("state")}`,
+      ),
+    );
+  }
 
   async function expectPluginCredentialFailure(
     promise: Promise<unknown>,
@@ -120,11 +145,6 @@ describe("createPluginAuthOrchestration", () => {
   }
 
   it("starts oauth for sentry when auth_required signal is present", async () => {
-    startOAuthFlow.mockResolvedValue({
-      ok: true,
-      delivery: { channelId: "D123" },
-    });
-
     const tokens = tokenStore();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
@@ -141,25 +161,21 @@ describe("createPluginAuthOrchestration", () => {
       }),
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
-    expect(startOAuthFlow).toHaveBeenCalledWith(
-      expect.anything(),
-      "sentry",
-      expect.objectContaining({
-        actorId: "U123",
-        source: slackSource,
-      }),
+    const [link] = directAuthorizationLinks();
+    expect(`${link?.origin}${link?.pathname}`).toBe(
+      "https://sentry.io/oauth/authorize",
     );
-    expect(unlinkProvider).not.toHaveBeenCalled();
+    expect(await sentOAuthState(link!)).toMatchObject({
+      userId: "U123",
+      provider: "sentry",
+      source: slackSource,
+    });
+    expect(tokens.delete).not.toHaveBeenCalled();
   });
 
   it("starts oauth when exit code is 0 (pipe-masked failure)", async () => {
     // Regression: `sentry org list | head` exits 0 even though sentry exited 30.
     // Auth must still trigger based on the structured egress signal alone.
-    startOAuthFlow.mockResolvedValue({
-      ok: true,
-      delivery: { channelId: "D123" },
-    });
-
     const tokens = tokenStore();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
@@ -176,11 +192,7 @@ describe("createPluginAuthOrchestration", () => {
       }),
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
-    expect(startOAuthFlow).toHaveBeenCalledWith(
-      expect.anything(),
-      "sentry",
-      expect.anything(),
-    );
+    expect(directAuthorizationLinks()).toHaveLength(1);
   });
 
   it("returns AuthorizationFlowDisabledError when flow is disabled", async () => {
@@ -196,7 +208,7 @@ describe("createPluginAuthOrchestration", () => {
       orchestration.maybeHandleAuthSignal({ auth_required: sentryAuthSignal }),
     ).rejects.toBeInstanceOf(AuthorizationFlowDisabledError);
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
     expect(abortAgent).not.toHaveBeenCalled();
   });
 
@@ -210,18 +222,12 @@ describe("createPluginAuthOrchestration", () => {
       orchestration.maybeHandleAuthSignal({ auth_required: sentryAuthSignal }),
     ).rejects.toBeInstanceOf(AuthorizationFlowDisabledError);
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("starts oauth before throwing pause error without unlinking stored token", async () => {
-    const order: string[] = [];
     const tokens = tokenStore();
     const abortAgent = vi.fn();
-
-    startOAuthFlow.mockImplementation(async () => {
-      order.push("oauth");
-      return { ok: true, delivery: { channelId: "D123" } };
-    });
 
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
@@ -237,19 +243,20 @@ describe("createPluginAuthOrchestration", () => {
     // may be caused by scope/org mismatch rather than an invalid credential.
     // The new OAuth flow overwrites the token on completion; proactive deletion
     // destroys a working connection and causes the re-auth loop.
-    expect(order).toEqual(["oauth"]);
-    expect(unlinkProvider).not.toHaveBeenCalled();
+    expect(directAuthorizationLinks()).toHaveLength(1);
+    expect(tokens.delete).not.toHaveBeenCalled();
     expect(abortAgent).toHaveBeenCalledTimes(1);
   });
 
   it("fails before starting oauth when pending auth cannot be recorded", async () => {
     const abortAgent = vi.fn();
+    const tokens = tokenStore();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: "slack:C123:1700000000.000000",
+      conversationId: CONVERSATION_ID,
       sessionId: "run_new",
       actorId: "U123",
-      userTokenStore: tokenStore(),
+      userTokenStore: tokens,
     });
 
     await expect(
@@ -258,33 +265,29 @@ describe("createPluginAuthOrchestration", () => {
       'Missing pending auth recorder for plugin authorization pause "sentry"',
     );
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
-    expect(unlinkProvider).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
+    expect(tokens.delete).not.toHaveBeenCalled();
     expect(abortAgent).not.toHaveBeenCalled();
   });
 
   it("keeps the stored token when oauth start fails", async () => {
-    startOAuthFlow.mockResolvedValue({ ok: false, error: "Missing base URL" });
+    vi.stubEnv("SENTRY_CLIENT_ID", "");
+    const tokens = tokenStore();
 
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
-      userTokenStore: tokenStore(),
+      userTokenStore: tokens,
     });
 
     await expect(
       orchestration.maybeHandleAuthSignal({ auth_required: sentryAuthSignal }),
-    ).rejects.toThrow("Missing base URL");
+    ).rejects.toThrow("Missing SENTRY_CLIENT_ID environment variable");
 
-    expect(unlinkProvider).not.toHaveBeenCalled();
+    expect(tokens.delete).not.toHaveBeenCalled();
   });
 
   it("preserves the user request on the auth pause", async () => {
-    startOAuthFlow.mockResolvedValue({
-      ok: true,
-      delivery: { channelId: "D123" },
-    });
-
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
@@ -306,11 +309,6 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("starts oauth for GitHub write grant signal", async () => {
-    startOAuthFlow.mockResolvedValue({
-      ok: true,
-      delivery: { channelId: "D123" },
-    });
-
     const tokens = tokenStore();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
@@ -326,26 +324,32 @@ describe("createPluginAuthOrchestration", () => {
       }),
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
-    expect(startOAuthFlow).toHaveBeenCalledWith(
-      expect.anything(),
-      "github",
-      expect.objectContaining({
-        actorId: "U123",
-      }),
+    const [link] = directAuthorizationLinks();
+    expect(`${link?.origin}${link?.pathname}`).toBe(
+      "https://api.github.com/oauth/authorize",
     );
-    expect(unlinkProvider).not.toHaveBeenCalled();
+    expect(await sentOAuthState(link!)).toMatchObject({
+      userId: "U123",
+      provider: "github",
+    });
+    expect(tokens.delete).not.toHaveBeenCalled();
   });
 
   it("sends a fresh link when the pending auth belongs to a previous session", async () => {
-    startOAuthFlow.mockResolvedValue({
-      ok: true,
-      delivery: { channelId: "D123" },
+    await upsertTurnRecord(testApp(), {
+      conversationId: CONVERSATION_ID,
+      turnId: "run_old",
+      sliceId: 1,
+      source: createLocalSource(CONVERSATION_ID),
+      state: "paused",
+      resumeReason: "auth",
+      piMessages: [],
     });
     const recordPendingAuth = vi.fn();
 
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
-      conversationId: "slack:C123:1700000000.000000",
+      conversationId: CONVERSATION_ID,
       sessionId: "run_new",
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -363,13 +367,11 @@ describe("createPluginAuthOrchestration", () => {
       orchestration.maybeHandleAuthSignal({ auth_required: sentryAuthSignal }),
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
-    expect(startOAuthFlow).toHaveBeenCalledWith(
-      expect.anything(),
-      "sentry",
-      expect.objectContaining({
-        resumeSessionId: "run_new",
-      }),
-    );
+    const [link] = directAuthorizationLinks();
+    expect(await sentOAuthState(link!)).toMatchObject({
+      resumeConversationId: CONVERSATION_ID,
+      resumeSessionId: "run_new",
+    });
     expect(recordPendingAuth).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "plugin",
@@ -378,9 +380,10 @@ describe("createPluginAuthOrchestration", () => {
         sessionId: "run_new",
       }),
     );
-    expect(abandonTurnRecord).toHaveBeenCalledWith(testApp(), {
-      conversationId: "slack:C123:1700000000.000000",
-      turnId: "run_old",
+    expect(
+      await getTurnRecord(testApp(), CONVERSATION_ID, "run_old"),
+    ).toMatchObject({
+      state: "abandoned",
       errorMessage:
         "Abandoned by a newer auth-blocked request in the same conversation.",
     });
@@ -410,7 +413,7 @@ describe("createPluginAuthOrchestration", () => {
       },
     );
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("fails when the app has no OAuth config for the provider", async () => {
@@ -448,11 +451,11 @@ describe("createPluginAuthOrchestration", () => {
           "linear credentials are required. Please connect your linear account and try again.",
       },
     );
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("asks for a direct message when no private channel takes the link", async () => {
-    startOAuthFlow.mockResolvedValue({ ok: true });
+    queueSlackApiError("conversations.open", { error: "user_not_found" });
     const abortAgent = vi.fn();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
@@ -490,7 +493,7 @@ describe("createPluginAuthOrchestration", () => {
       { provider: "github", message: "Missing GITHUB_APP_ID" },
     );
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("preserves unavailable auth signal messages without starting oauth", async () => {
@@ -513,7 +516,7 @@ describe("createPluginAuthOrchestration", () => {
       { provider: "github", message: "Missing GITHUB_APP_ID" },
     );
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("preserves no-oauth auth signal messages when authorization flow is disabled", async () => {
@@ -534,7 +537,7 @@ describe("createPluginAuthOrchestration", () => {
       { provider: "github", message: "Missing GITHUB_APP_ID" },
     );
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("no-ops when no auth_required field is in the result", async () => {
@@ -552,7 +555,7 @@ describe("createPluginAuthOrchestration", () => {
       }),
     ).resolves.toBeUndefined();
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("no-ops when result is empty", async () => {
@@ -564,7 +567,7 @@ describe("createPluginAuthOrchestration", () => {
       orchestration.maybeHandleAuthSignal({ exit_code: 0 }),
     ).resolves.toBeUndefined();
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 
   it("no-ops when auth_required signal fails schema validation", async () => {
@@ -598,6 +601,6 @@ describe("createPluginAuthOrchestration", () => {
       ).resolves.toBeUndefined();
     }
 
-    expect(startOAuthFlow).not.toHaveBeenCalled();
+    expect(slackApiOutbox.calls()).toEqual([]);
   });
 });

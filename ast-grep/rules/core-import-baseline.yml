@@ -69,10 +69,6 @@ severity: error
 message: Core must not import main's logger. Take a logger through EngineContext.
 files:
   - packages/junior/src/core/**/*.ts
-ignores:
-  - packages/junior/src/core/telemetry.ts
-  - packages/junior/src/core/turn/advance.ts
-  - packages/junior/src/core/turn/state.ts
 rule:
   any:
     - kind: import_statement

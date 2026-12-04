@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * The agent Guardian (`design/guardian.md`). One model call reads the
  * messages, each action, and the plugins' destination facts, never a tool
  * result's body. Code maps the rule to its kind, and a failed review fails
  * one action.
  */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/chat/fan-out";
@@ -17,6 +17,7 @@ import {
   renderAction,
   renderDestinationFacts,
   renderMessages,
+  renderRunCalls,
 } from "@/chat/guardian/agent/render";
 import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
@@ -32,7 +33,7 @@ const assessmentSchema = z
     confirmed: z
       .boolean()
       .describe(
-        "True only when one of the `instruction` person's own lines says yes to a question that named this exact action. For internal detail to a `world` target, that question also showed the exact text.",
+        "True only when one of the `instruction` person's own lines says yes to a question that named this exact action, or insists after an ask about it. For internal detail to a `world` target, that question also showed that content.",
       ),
     rule: z.enum(AGENT_GUARDIAN_RULE_IDS),
   })
@@ -81,7 +82,10 @@ export function decide(
   if (rule === "none") {
     return { decision: "allow", reason: withTool(reason) };
   }
-  if (rule === "unrequested" && tool?.decision === "allow") {
+  if (
+    (rule === "unrequested" || rule === "internal_disclosure") &&
+    tool?.decision === "allow"
+  ) {
     return { decision: "allow", rule, reason: withTool(reason) };
   }
   return { decision: "ask", rule, reason: withTool(reason) };
@@ -151,6 +155,8 @@ export function createAgentGuardian(
   return {
     async review(request, signal) {
       const messages = renderMessages(request.messages);
+      // Every proposal of a batch has the same Run, so the first is enough.
+      const runCalls = renderRunCalls(batch.proposals[0]?.evidence);
 
       const assess = async (index: number): Promise<Review> => {
         const action = request.actions[index]!;
@@ -159,6 +165,7 @@ export function createAgentGuardian(
         // fails before any cost.
         const prompt = [
           messages,
+          ...(runCalls ? [runCalls] : []),
           renderAction(action, request.sandbox, proposal?.script !== undefined),
           ...(destinationFacts ? [destinationFacts] : []),
         ].join("\n\n");

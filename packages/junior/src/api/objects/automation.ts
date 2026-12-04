@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * The core link type of dashboard Automation links. An Automation card
  * reads the Automation live with the access rule of the Automations view,
  * so an Annotation of an Automation stores only its title and its link.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   eventTriggerText,
   type ObjectAnnotation,

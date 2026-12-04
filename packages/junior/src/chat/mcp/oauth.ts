@@ -2,6 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
+import type { CoreTurnLink } from "@/chat/oauth-flow";
 import { fetchWithBoundedOAuthErrorBodies } from "@/chat/oauth-response";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { getMcpAuthSession, type McpAuthSessionState } from "./auth-store";
@@ -11,6 +12,11 @@ import { resolvePluginHeaderEnvRefs } from "@/chat/plugins/auth/api-headers-brok
 
 export function getMcpOAuthCallbackPath(provider: string): string {
   return `/api/oauth/callback/mcp/${provider}`;
+}
+
+/** Path of Junior's Client ID Metadata Document for `provider`. */
+export function getMcpOAuthClientMetadataPath(provider: string): string {
+  return `/api/oauth/client-metadata/mcp/${provider}`;
 }
 
 function requirePluginWithMcp(
@@ -40,6 +46,7 @@ export async function createMcpOAuthClientProvider(
     toolChannelId?: string;
     configuration?: Record<string, unknown>;
     createAuthorizationState?: (() => Promise<string>) | undefined;
+    coreTurn?: CoreTurnLink | undefined;
   },
 ): Promise<StateBackedMcpOAuthClientProvider> {
   const plugin = requirePluginWithMcp(app, input.provider);
@@ -75,9 +82,11 @@ export async function createMcpOAuthClientProvider(
       ...(input.configuration
         ? { configuration: input.configuration }
         : undefined),
+      ...(input.coreTurn ? { coreTurn: input.coreTurn } : undefined),
     },
     undefined,
     plugin.manifest.mcp?.oauthClient,
+    `${baseUrl}${getMcpOAuthClientMetadataPath(input.provider)}`,
   );
 }
 
@@ -112,12 +121,25 @@ export async function finalizeMcpAuthorization(
   }
 
   const callbackUrl = `${baseUrl}${getMcpOAuthCallbackPath(provider)}`;
+  // A guard failure, such as a newer attempt, is Junior's own error, so the
+  // caller gets it as is instead of as a provider error.
+  let guardFailure: unknown;
+  const guardedMutation = runCredentialMutation
+    ? async <T>(mutation: () => Promise<T>): Promise<T> => {
+        try {
+          return await runCredentialMutation(mutation);
+        } catch (error) {
+          guardFailure = error;
+          throw error;
+        }
+      }
+    : undefined;
   const authProvider = new StateBackedMcpOAuthClientProvider(
     app,
     authSessionId,
     callbackUrl,
     undefined,
-    runCredentialMutation,
+    guardedMutation,
     mcp.oauthClient,
   );
   const headers = mcp.headers
@@ -136,12 +158,14 @@ export async function finalizeMcpAuthorization(
   try {
     await transport.finishAuth(authorizationCode);
   } catch (error) {
-    failure = toMcpProviderError(error, {
-      phase: "oauth_callback",
-      provider,
-      resourceHost: new URL(mcp.url).hostname,
-      status: providerStatus,
-    });
+    failure =
+      guardFailure ??
+      toMcpProviderError(error, {
+        phase: "oauth_callback",
+        provider,
+        resourceHost: new URL(mcp.url).hostname,
+        status: providerStatus,
+      });
   }
   try {
     await transport.close();

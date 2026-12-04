@@ -47,15 +47,17 @@ export interface CacheWarmingRecorder {
 export function createCacheWarmingRecorder(
   app: Pick<
     AppContext,
+    | "builtSystemPrompts"
     | "catalog"
     | "config"
+    | "gatewayProviderCopies"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,

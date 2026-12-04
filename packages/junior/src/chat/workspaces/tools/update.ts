@@ -60,7 +60,10 @@ export function updateWorkspaceToolDefinition(
 
 /** Build `updateWorkspace` for these repository providers. */
 export function createUpdateWorkspaceTool(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   providers: [string, ...string[]],
 ) {
   return zodTool({

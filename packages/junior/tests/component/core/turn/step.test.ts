@@ -10,6 +10,7 @@ import {
   fakeModelClient,
 } from "../../../fixtures/model-stream";
 import { engineLogger } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 const user: Message = { role: "user", content: "hi", timestamp: 0 };
 
@@ -44,6 +45,7 @@ function stepInput(
         newMessages: [],
       }),
     log: engineLogger,
+    tracer: engineTracer,
     tools: [],
     client: fakeModelClient([]),
     session: "conversation-1",
@@ -736,26 +738,30 @@ describe("runStep", () => {
             reached.push(`beforeCall ${call.name}`);
             return Promise.resolve(undefined);
           },
+          afterCall: (call, result, _signal, _returned, timedOut) => {
+            reached.push(`afterCall ${call.name} timedOut=${timedOut}`);
+            return Promise.resolve({ result });
+          },
         },
       }),
     );
 
-    expect(reached).toEqual(["beforeCall post", "run post"]);
+    expect(reached).toEqual([
+      "beforeCall post",
+      "run post",
+      "afterCall post timedOut=true",
+      "afterCall send timedOut=false",
+    ]);
     expect(result).toMatchObject({
       messages: [
-        // The deadline came during the call, so it timed out.
-        {
-          toolCallId: "call-post",
-          content: [{ text: expect.stringContaining("timed out") }],
-        },
+        // The deadline came during the call, so it timed out. Core gives no
+        // text; the host's afterCall words it.
+        { toolCallId: "call-post", isError: true, content: [] },
+        // Pi's text for a call after the one that aborted the run.
         {
           toolCallId: "call-send",
           isError: true,
-          content: [
-            {
-              text: 'Tool call "send" did not start before the invocation limit. Call it again in a later step.',
-            },
-          ],
+          content: [{ text: "No result provided" }],
         },
       ],
     });

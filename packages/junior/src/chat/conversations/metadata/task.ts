@@ -7,9 +7,12 @@ import {
   createConversationEmbedder,
   storeConversationEmbedding,
 } from "@/chat/conversations/embedding";
+import {
+  readCompletedTurn,
+  type CompletedTurn,
+} from "@/chat/conversations/completed-turn";
 import { hasConversationMetadata } from "@/chat/conversations/kind-behavior";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { completeObject } from "@/chat/core-model";
 import { logInfo } from "@/chat/logging";
@@ -19,11 +22,6 @@ import {
 } from "@/chat/pi/transcript";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
 import { withLock } from "@/chat/state/locks";
-import {
-  getTurnRecord,
-  type TurnRecord,
-} from "@/chat/task-execution/checkpoint";
-import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { generateConversationMetadata } from "./generate";
 import { conversationMetadataInputFromSql } from "./input";
 import { readConversationMetadata, writeConversationMetadata } from "./store";
@@ -51,18 +49,8 @@ const MAX_PASSES = 3;
 const CATCH_UP_TURN_LIMIT = 20;
 
 /** Return whether a user gave this Turn an instruction. */
-async function hasUserInstruction(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  conversationId: string,
-  record: TurnRecord,
-): Promise<boolean> {
-  return savedTurnMessages(
-    record,
-    await loadTurnStart(app, conversationId, record.turnId),
-  ).some(
+function hasUserInstruction(record: CompletedTurn): boolean {
+  return record.messages.some(
     ({ message, provenance }) =>
       provenance.authority === "instruction" &&
       stripRuntimeTurnContext([message]).some(
@@ -85,7 +73,7 @@ async function turnSkipReason(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   conversationId: string,
-  record: TurnRecord,
+  record: CompletedTurn,
 ): Promise<string | undefined> {
   // TODO(dcramer): Remove the routing Source fallback after every deployed
   // Turn cursor stores Source.
@@ -106,7 +94,7 @@ async function turnSkipReason(
   ) {
     return "unsupported_source";
   }
-  if (!(await hasUserInstruction(app, conversationId, record))) {
+  if (!hasUserInstruction(record)) {
     return "no_user_instruction";
   }
   return undefined;
@@ -142,8 +130,8 @@ async function readNewerTurnNeedingMetadata(
     .limit(CATCH_UP_TURN_LIMIT);
   /* oxlint-disable no-await-in-loop -- Newest first: stop at the first Turn that needs metadata. CATCH_UP_TURN_LIMIT caps the loop. */
   for (const row of rows) {
-    const record = await getTurnRecord(app, conversationId, row.turnId);
-    if (record?.state !== "completed") continue;
+    const record = await readCompletedTurn(app, conversationId, row.turnId);
+    if (!record) continue;
     if ((await turnSkipReason(app, conversationId, record)) === undefined) {
       return { terminalSeq: row.seq, turnId: row.turnId };
     }
@@ -275,8 +263,8 @@ export async function updateConversationMetadata(
   },
 ): Promise<void> {
   const { conversationId, turnId } = args;
-  const record = await getTurnRecord(app, conversationId, turnId);
-  if (record?.state !== "completed") {
+  const record = await readCompletedTurn(app, conversationId, turnId);
+  if (!record) {
     throw new Error(`Turn ${turnId} is not completed for its metadata`);
   }
   const skipReason = await turnSkipReason(app, conversationId, record);

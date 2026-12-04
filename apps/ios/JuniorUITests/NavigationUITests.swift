@@ -158,15 +158,16 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(message(app, containing: "Check the EU region too").waitForExistence(timeout: 10))
   }
 
-  /// The software keyboard's Return key reads "send" and sends.
-  func testKeyboardReturnSends() {
+  /// The software keyboard's Return key adds a line; only the send button sends.
+  func testKeyboardReturnAddsLine() {
     let app = launch()
     let field = openComposer(app)
     field.typeText("Check the EU region too")
-    let send = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'send'")).firstMatch
-    XCTAssertTrue(send.waitForExistence(timeout: 10))
-    send.tap()
-    XCTAssertTrue(message(app, containing: "Check the EU region too").waitForExistence(timeout: 10))
+    let returnKey = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch
+    XCTAssertTrue(returnKey.waitForExistence(timeout: 10))
+    returnKey.tap()
+    field.typeText("and US")
+    XCTAssertEqual(field.value as? String, "Check the EU region too\nand US")
   }
 
   /// Rename from the Conversation menu; the header shows the saved title.
@@ -200,6 +201,8 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     row.tap()
     XCTAssertTrue(app.buttons["answer-on-web"].waitForExistence(timeout: 10))
+    app.buttons["Back"].tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
   }
 
   func testDrawerLogsOut() {
@@ -218,5 +221,7 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     row.tap()
     XCTAssertTrue(app.staticTexts["Recent runs"].waitForExistence(timeout: 10))
+    app.buttons["Back"].tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
   }
 }

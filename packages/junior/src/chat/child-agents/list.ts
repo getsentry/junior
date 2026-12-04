@@ -9,11 +9,14 @@ import {
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { conversationLastTurnOutcomeSql } from "@/chat/conversations/sql/status";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import {
   conversationStatusColumn,
   type StoredConversationStatus,
 } from "@/chat/conversations/sql/stored-status";
 import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
+import { hasOpenWorkSql } from "@/core/turn/inbox";
+import { listPendingConversationSenders } from "@/delivery/conversation-pending";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import {
   listActiveMailboxTurns,
@@ -42,8 +45,8 @@ const CHILD_AGENT_LIST_LIMIT = 200;
  * activity first. The state comes from each child's Turns and mailbox, not
  * from model output. Each child agent stores its agent config, so older
  * children of a parent, such as ones that a removed feature created, are not
- * listed. A child is `running` while it is not stopped and a Turn or mailbox
- * input that answers its parent is open. `status` is its stored status.
+ * listed. A child is `running` while it is not stopped and a Turn or input
+ * that answers its parent is open. `status` is its stored status.
  * `lastResult` is how its newest finished Turn that was not stopped ended:
  * the status that `readTurnUpdate` gives it, or `failed`.
  */
@@ -57,6 +60,9 @@ export async function listChildAgents(
       agentName: juniorAgentBindings.name,
       archivedAt: juniorConversations.archivedAt,
       conversationId: juniorConversations.conversationId,
+      // A child's work is on one Turn engine, so it has open work when either
+      // engine has some.
+      coreWork: hasOpenWorkSql(juniorConversations.conversationId),
       executionUpdatedAt: juniorConversations.executionUpdatedAt,
       kind: juniorConversations.kind,
       lastTurnOutcome: conversationLastTurnOutcomeSql(juniorConversations),
@@ -105,11 +111,12 @@ export async function listChildAgents(
     const kind = childConversationKindSchema.parse(row.kind);
     const running =
       !row.stoppedAt &&
-      runsOnConversationLoop(
-        pendingInput(row.conversationId),
-        mailboxTurnSources.get(row.conversationId) ?? [],
-        dropFacts,
-      );
+      (row.coreWork ||
+        runsOnConversationLoop(
+          pendingInput(row.conversationId),
+          mailboxTurnSources.get(row.conversationId) ?? [],
+          dropFacts,
+        ));
     const outcome = row.lastTurnOutcome;
     const lastResult =
       outcome === "failed"
@@ -231,6 +238,38 @@ export async function listUnreportedSiblingAgents(
     await listAnsweredLoopChildren(app, running, parentMessages),
   );
   return running.filter((child) => !answered.has(child.childConversationId));
+}
+
+/**
+ * List the other child agents of one core parent that have not reported
+ * yet: they still run, or their update waits in the outbox. An update in the
+ * parent's inbox has reported, and a stopped child's waiting update drops in
+ * `starterUpdateInput`. Call it under the parent's child agent lock, so of
+ * two siblings that report at once only the first names the other.
+ */
+export async function listUnreportedCoreSiblingAgents(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  parentConversationId: string,
+  childConversationId: string,
+): Promise<ChildAgent[]> {
+  const [children, pending] = await Promise.all([
+    listChildAgents(app, parentConversationId),
+    listPendingConversationSenders(app, parentConversationId),
+  ]);
+  const unreported = await mapBounded(children, async (child) => {
+    if (child.childConversationId === childConversationId) {
+      return false;
+    }
+    if (child.running) {
+      return true;
+    }
+    return (
+      pending.has(child.childConversationId) &&
+      (await getConversationStoppedAtMs(app, child.childConversationId)) ===
+        undefined
+    );
+  });
+  return children.filter((_, index) => unreported[index]);
 }
 
 /** One child agent below a Conversation, at any depth. */

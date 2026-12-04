@@ -40,9 +40,11 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    provide: { liveAiGateway: false },
     globalSetup: [path.resolve(__dirname, "postgres-global-setup.ts")],
     include: ["tests/**/*.test.ts"],
     setupFiles: [
+      path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
       path.resolve(juniorPackageRoot, "tests/msw/setup.ts"),
       path.resolve(juniorPackageRoot, "tests/fixtures/postgres/setup.ts"),
       path.resolve(

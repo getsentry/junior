@@ -287,7 +287,6 @@ async function addUnlandedItem(args: {
       GITHUB_INBOX_SUBJECTS.mergeConflict,
       args.pullRequestId,
     ),
-    title: `Merge conflict · #${ref.number}`,
   });
 }
 

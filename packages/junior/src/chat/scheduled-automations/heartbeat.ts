@@ -290,8 +290,10 @@ export async function runScheduledAutomationHeartbeat(
     AppContext,
     | "catalog"
     | "config"
+    | "paths"
     | "plugins"
     | "queue"
+    | "skillDiscovery"
     | "slackUsers"
     | "sql"
     | "state"

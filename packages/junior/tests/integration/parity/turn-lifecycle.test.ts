@@ -1,16 +1,31 @@
 import { describe, expect, it } from "vitest";
+import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import {
+  TEST_BOT_USER_ID,
+  TEST_CHANNEL_ID,
+  TEST_USER_ID,
+} from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
+const LATER_TS = "1712345.000200";
+const LAST_TS = "1712345.000300";
 const REPLY = "Here is the deploy status.";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const stopAcks = (fixture: Fixture) =>
+  fixture.slackPosts(THREAD_TS).filter((text) => text === SLACK_STOP_ACK);
+
+const startedTurns = (events: ConversationEvent[]) =>
+  events.filter((event) => event.type === "turn_started");
 
 const turnOutcomes = (events: ConversationEvent[]) =>
   events
@@ -43,9 +58,9 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-        expect(turnOutcomes(await fixture.events(CONVERSATION_ID))).toEqual([
-          "cancelled",
-        ]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled"]);
       });
 
       it("ends the Turn with no reply on the stop button", async () => {
@@ -58,9 +73,31 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-        expect(turnOutcomes(await fixture.events(CONVERSATION_ID))).toEqual([
-          "cancelled",
-        ]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled"]);
+      });
+    });
+
+    describe("model-prompt:stopped-turn-input-kept", () => {
+      it("gives the next Turn the input of a Turn stopped during its model call", async () => {
+        const fixture = await startRunningTurn(engine);
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        fixture.model.reply("You asked about the deploy.");
+
+        await fixture.mention({
+          text: "what did I ask?",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const next = messageTexts(fixture.model.agentPrompts().at(-1)!).join(
+          "\n",
+        );
+        expect(next).toContain("check the deploy");
+        expect(next).toContain("what did I ask?");
       });
     });
 
@@ -79,9 +116,9 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const turns = (await fixture.events(CONVERSATION_ID)).filter(
-          (event) => event.type === "turn_started",
-        );
+        const turns = (
+          await fixture.events(fixture.conversationId(THREAD_TS))
+        ).filter((event) => event.type === "turn_started");
         expect(turns).toHaveLength(1);
         expect(turns[0]?.payload["inputMessageIds"]).toHaveLength(2);
         expect(fixture.model.agentRequests()).toBe(1);
@@ -91,6 +128,243 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "The deploy and the logs look fine.",
         ]);
+      });
+    });
+
+    describe("turn-lifecycle:duplicate-input-once", () => {
+      it("starts no second Turn for a redelivery that arrives while the Turn runs", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reply = heldReply(REPLY);
+        fixture.model.reply(reply);
+        const mention = await fixture.mention({
+          text: "check the deploy",
+          ts: THREAD_TS,
+        });
+        await reply.requested;
+
+        await fixture.retry(mention.event, mention.eventId);
+        reply.release();
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(startedTurns(events)).toHaveLength(1);
+        expect(fixture.model.agentRequests()).toBe(1);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
+
+      // A 503 asks Slack to retry, and the redelivery runs the mention once.
+      describe("intake:slack-message-persisted-before-ack", () => {
+        it("sends a new wake for a redelivery whose first wake was lost", async () => {
+          const fixture = await createEngineFixture({ engine });
+          fixture.model.reply(REPLY);
+          const mention = {
+            type: "app_mention",
+            user: TEST_USER_ID,
+            text: `<@${TEST_BOT_USER_ID}> check the deploy`,
+            channel: TEST_CHANNEL_ID,
+            ts: fixture.slackTs(THREAD_TS),
+            event_ts: fixture.slackTs(THREAD_TS),
+          };
+          // The input is saved, but its wake fails, so Slack is asked to retry.
+          fixture.failNextWake();
+          await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
+          await fixture.drain();
+          expect(fixture.model.agentRequests()).toBe(0);
+
+          await fixture.retry(mention, "EvLOSTWAKE");
+          await fixture.drain();
+
+          const events = await fixture.events(
+            fixture.conversationId(THREAD_TS),
+          );
+          expect(startedTurns(events)).toHaveLength(1);
+          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        });
+      });
+    });
+
+    // Intended difference: a Slack stop applies by sent time on core, in
+    // whole milliseconds, so core drops a mention in the stop's millisecond,
+    // as it drops one sent before the stop. Main runs it.
+    describe("turn-lifecycle:stop-sent-before-received-after", () => {
+      /** Stop a Turn, then mention Junior; `gap` is the Slack ts step. */
+      async function mentionAfterStop(gap: "1µs" | "1ms") {
+        const fixture = await createEngineFixture({ engine });
+        const steerTs = "1712345.000150";
+        const labels = [THREAD_TS, steerTs, LATER_TS, LAST_TS];
+        for (const [index, label] of labels.entries()) {
+          const micros = (index + 1) * (gap === "1ms" ? 1_000 : 1);
+          fixture.pinSlackTs(
+            label,
+            `1780001234.${String(micros).padStart(6, "0")}`,
+          );
+        }
+        const reply = heldReply(REPLY);
+        fixture.model.reply(reply);
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await reply.requested;
+        await fixture.mention({
+          text: "also list the affected regions",
+          ts: steerTs,
+          threadTs: THREAD_TS,
+        });
+        await fixture.threadMessage({
+          text: "stop",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        fixture.model.reply("ready");
+
+        await fixture.mention({
+          text: "Reply with only the word ready.",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        return {
+          turns: startedTurns(
+            await fixture.events(fixture.conversationId(THREAD_TS)),
+          ),
+          posts: fixture.slackPosts(THREAD_TS),
+        };
+      }
+
+      it("runs a mention 1 µs after a Slack stop on main, and drops it on core", async () => {
+        const { turns, posts } = await mentionAfterStop("1µs");
+
+        const runs = engine === "main";
+        expect(turns).toHaveLength(runs ? 2 : 1);
+        expect(posts.includes("ready")).toBe(runs);
+      });
+
+      it("runs a mention 1 ms after a Slack stop", async () => {
+        const { turns, posts } = await mentionAfterStop("1ms");
+
+        expect(turns).toHaveLength(2);
+        expect(posts).toContain("ready");
+      });
+    });
+
+    describe("turn-lifecycle:stop-no-work", () => {
+      it("starts no Turn for a `stop` with nothing running", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(REPLY);
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
+
+        await fixture.threadMessage({
+          text: "stop",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(startedTurns(events)).toHaveLength(1);
+        expect(fixture.model.agentRequests()).toBe(1);
+      });
+    });
+
+    describe("turn-lifecycle:stop-dedupe", () => {
+      it("stops once and acks once for a redelivered `stop`", async () => {
+        const fixture = await startRunningTurn(engine);
+        const eventId = await fixture.threadMessage({
+          text: "stop",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        expect(stopAcks(fixture)).toHaveLength(1);
+
+        await fixture.retry(
+          {
+            type: "message",
+            channel_type: "channel",
+            text: "stop",
+            user: TEST_USER_ID,
+            channel: TEST_CHANNEL_ID,
+            ts: fixture.slackTs(LATER_TS),
+            event_ts: fixture.slackTs(LATER_TS),
+            thread_ts: fixture.slackTs(THREAD_TS),
+          },
+          eventId,
+        );
+        await fixture.drain();
+
+        expect(stopAcks(fixture)).toHaveLength(1);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled"]);
+      });
+
+      it("acks once for a repeated press of the stop button", async () => {
+        const fixture = await startRunningTurn(engine);
+
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+
+        expect(stopAcks(fixture)).toHaveLength(1);
+      });
+    });
+
+    describe("turn-lifecycle:slack-stop-ack", () => {
+      it("replies once to the `stop` keyword and clears the status", async () => {
+        const fixture = await startRunningTurn(engine);
+
+        await fixture.threadMessage({
+          text: "stop",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(stopAcks(fixture)).toHaveLength(1);
+        expect(
+          slackApiOutbox
+            .calls("assistant.threads.setStatus")
+            .filter((call) => call.params["status"] === ""),
+        ).not.toEqual([]);
+      });
+
+      it("acks the stop button only when work stopped", async () => {
+        const fixture = await startRunningTurn(engine);
+
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        expect(stopAcks(fixture)).toHaveLength(1);
+
+        await fixture.stopButton({ eventTs: LAST_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        expect(stopAcks(fixture)).toHaveLength(1);
+      });
+    });
+
+    describe("turn-lifecycle:slack-unmentioned-defers", () => {
+      it("keeps a thread message with no mention out of the running Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step, REPLY, "Later.");
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+
+        await fixture.threadMessage({
+          text: "also look at the logs",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        step.release();
+        await fixture.drain();
+
+        // The running Turn's second model request has no trace of it.
+        const second = messageTexts(fixture.model.agentPrompts()[1]!).join();
+        expect(second).not.toContain("also look at the logs");
+        expect(fixture.slackPosts(THREAD_TS)[0]).toBe(REPLY);
       });
     });
   },

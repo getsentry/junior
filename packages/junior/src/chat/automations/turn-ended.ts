@@ -1,7 +1,6 @@
 // What follows an Automation run's Turn on the core Turn engine: its answer's
 // outbox rows, and its dispatch's outcome. It reads the Turn-ended messages
 // in its own consumer group, apart from the host's Turn-end steps.
-import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import {
   getDispatchIdForConversation,
@@ -19,10 +18,13 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findInputTurn } from "@/core/turn/inbox";
 import { findTurn } from "@/core/turn/state";
-import { juniorTurnOutbox } from "@/db/schema";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
+import {
+  retryWhileRepliesPending,
+  settledTurnReplies,
+} from "@/delivery/turn-replies";
 import {
   answerDestinations,
   findRunAnswerTurn,
@@ -30,19 +32,10 @@ import {
 } from "@/turn-steps/run-answer";
 
 type TurnRef = { conversationId: string; turnId: string };
-type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
-
-// A dispatch settles after its Turn's replies, as main's settles after the
-// reply that Slack accepted. Delivery retries a send within a few minutes.
-const REPLIES_PENDING_RETRY_SECONDS = 10;
-
-// The dispatch Turn still has a reply to send, so its outcome waits.
-class DispatchRepliesPendingError extends Error {
-  constructor(turnId: string) {
-    super(`Turn ${turnId} has replies to send`);
-    this.name = "DispatchRepliesPendingError";
-  }
-}
+type SettleApp = Pick<
+  AppContext,
+  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+>;
 
 /**
  * The queue consumer of the Turn-ended messages for Automation runs. It adds
@@ -56,31 +49,26 @@ export function automationTurnEndedConsumer(
   delivery: Delivery,
 ): QueueConsumer {
   const botName = app.config.bot.userName;
-  const consumer = readTurnEndedMessages(engineCtx, async (message) => {
-    const answersRun = Boolean(
-      await findRunAnswerTurn(engineCtx, message.turnId),
-    );
-    if (answersRun) {
-      await recordRunAnswer(app, engineCtx, message);
-      await deliverConversation(
-        app,
-        engineCtx,
-        message.conversationId,
-        delivery,
-        botName,
+  return retryWhileRepliesPending(
+    readTurnEndedMessages(engineCtx, async (message) => {
+      const answersRun = Boolean(
+        await findRunAnswerTurn(engineCtx, message.turnId),
       );
-      // Compat: main's end event comes after the run's answer.
-      await compat__writeTurnEnded(engineCtx, message, botName);
-    }
-    await settleDispatchTurn(app, engineCtx, message, answersRun);
-  });
-  return {
-    ...consumer,
-    retry: (error, metadata) =>
-      error instanceof DispatchRepliesPendingError
-        ? { afterSeconds: REPLIES_PENDING_RETRY_SECONDS }
-        : consumer.retry(error, metadata),
-  };
+      if (answersRun) {
+        await recordRunAnswer(app, engineCtx, message);
+        await deliverConversation(
+          app,
+          engineCtx,
+          message.conversationId,
+          delivery,
+          botName,
+        );
+        // Compat: main's end event comes after the run's answer.
+        await compat__writeTurnEnded(engineCtx, message, botName);
+      }
+      await settleDispatchTurn(app, engineCtx, message, answersRun);
+    }),
+  );
 }
 
 // The dispatch whose Turn this is. A later Turn of the dispatch Conversation,
@@ -159,20 +147,7 @@ async function findResultMessage(
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<string | undefined> {
-  const rows = await engineCtx.executor
-    .db()
-    .select({
-      destinationKey: juniorTurnOutbox.destinationKey,
-      eventSeq: juniorTurnOutbox.eventSeq,
-      providerMessageId: juniorTurnOutbox.providerMessageId,
-      state: juniorTurnOutbox.state,
-    })
-    .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.turnId, turnId))
-    .orderBy(asc(juniorTurnOutbox.eventSeq));
-  if (rows.some((row) => row.state === "pending")) {
-    throw new DispatchRepliesPendingError(turnId);
-  }
+  const rows = await settledTurnReplies(engineCtx, turnId);
   const order = (await answerDestinations(engineCtx, turnId))?.map(
     (place) => place.key,
   );

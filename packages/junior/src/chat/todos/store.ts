@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Durable To-dos of a Conversation. The list's own agent changes them with
  * `todos_updateTodos`; a person can change a status in the dashboard. A child
@@ -7,6 +6,7 @@ import type { AppContext } from "@/app/context-types";
  * change takes a new version from one global sequence, so the next Turn can
  * show the model only the changes that it has not seen.
  */
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
@@ -27,6 +27,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { syncTodoInboxItems } from "./inbox-items";
 import { renderTodosSnapshot } from "./prompt";
 import { todoRef } from "./tool-output";
+import { findUnreadAgentUpdates } from "@/turn-steps/child-stops";
 import {
   isOpenTodoStatus,
   OPEN_TODO_STATUSES,
@@ -454,9 +455,24 @@ type ChildWorkEnd = {
  * input out of the mailbox, so a read sees every result there.
  */
 async function readChildStops(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   conversationId: string,
 ): Promise<ChildWorkEnd[]> {
+  if (app.config.turnEngine === "core") {
+    // On core, the stopped result waits as an inbox row until a Turn reads it.
+    return (await findUnreadAgentUpdates(app, conversationId)).flatMap(
+      (update) =>
+        update.stopped
+          ? [
+              {
+                atMs: update.sentAtMs,
+                childConversationId: update.senderConversationId,
+                status: "dropped" as const,
+              },
+            ]
+          : [],
+    );
+  }
   const work = await getConversationWorkState({
     state: app.state,
     conversationId,

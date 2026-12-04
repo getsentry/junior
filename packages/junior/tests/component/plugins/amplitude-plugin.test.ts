@@ -1,27 +1,12 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const { listToolsMock } = vi.hoisted(() => ({
-  listToolsMock: vi.fn(),
-}));
-
-vi.mock("@/chat/mcp/client", () => ({
-  McpAuthorizationRequiredError: class extends Error {},
-  PluginMcpClient: class {
-    async listTools() {
-      return await listToolsMock();
-    }
-
-    async close() {}
-  },
-}));
+import { describe, expect, it } from "vitest";
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import { createFreshAppContext } from "../../fixtures/app-context";
+import { createTestAppContext } from "../../fixtures/app-context";
+import { serveMcpServer } from "../../fixtures/mcp-http-server";
 
-const originalCwd = process.cwd();
 const readOnlyTools = [
   "search",
   "get_from_url",
@@ -67,13 +52,6 @@ const readOnlyTools = [
   "get_agent_analytics_schema",
 ];
 
-afterEach(() => {
-  process.chdir(originalCwd);
-  vi.resetModules();
-  vi.doUnmock("@/chat/discovery");
-  listToolsMock.mockReset();
-});
-
 describe("Amplitude plugin package", () => {
   it("discovers the shipped manifest and exposes only allowlisted MCP tools", async () => {
     const tempRoot = await fs.mkdtemp(
@@ -100,15 +78,8 @@ describe("Amplitude plugin package", () => {
       }),
       "utf8",
     );
-    process.chdir(tempRoot);
-
-    vi.resetModules();
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [],
-    }));
-
-    const app = await createFreshAppContext({
+    const app = createTestAppContext({
+      paths: { cwd: tempRoot, pluginRoots: [] },
       pluginConfig: { packages: ["@sentry/junior-amplitude"] },
     });
     const providers = app.catalog.getProviders();
@@ -120,24 +91,16 @@ describe("Amplitude plugin package", () => {
     const allowedTools = providers[0]?.manifest.mcp?.allowedTools;
     expect(allowedTools).toEqual(readOnlyTools);
 
-    listToolsMock.mockResolvedValue([
-      ...readOnlyTools.map((name) => ({
-        name,
-        description: `Amplitude ${name}`,
-        inputSchema: { type: "object", properties: {} },
-      })),
-      {
-        name: "create_dashboard",
-        description: "Create a dashboard",
-        inputSchema: { type: "object", properties: {} },
-      },
-    ]);
+    serveMcpServer(
+      "https://mcp.amplitude.com/mcp",
+      [...readOnlyTools, "create_dashboard"].map((name) => ({ name })),
+    );
 
     const manager = new McpToolManager(app, providers);
     await manager.activateProvider("amplitude");
 
     expect(manager.getActiveToolCatalog().map((tool) => tool.rawName)).toEqual(
-      readOnlyTools,
+      [...readOnlyTools].sort(),
     );
   });
 });

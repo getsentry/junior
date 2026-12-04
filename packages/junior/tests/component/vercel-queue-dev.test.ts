@@ -2,10 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageMetadata, QueueClient } from "@vercel/queue";
 import { PLUGIN_TASK_QUEUE_TOPIC } from "@/chat/queue/topics";
 import {
-  createVercelPluginTaskCallback,
   pluginTaskId,
   createVercelPluginTaskSender,
-  signPluginTaskQueueMessage,
 } from "@/chat/plugins/task-queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
 import {
@@ -41,10 +39,6 @@ const mocks = vi.hoisted(() => {
     send,
     queueClient: { handleCallback, send },
     handleCallback,
-    processPluginTask: vi.fn(async (_message: unknown) => undefined),
-    processWorkspaceSnapshotJob: vi.fn(
-      async (_app: unknown, _message: unknown) => undefined,
-    ),
   };
 });
 
@@ -53,12 +47,6 @@ vi.mock("@vercel/queue", () => ({
   QueueClient: vi.fn(function QueueClientMock() {
     return mocks.queueClient;
   }),
-}));
-vi.mock("@/chat/plugins/task-runner", () => ({
-  processPluginTask: mocks.processPluginTask,
-}));
-vi.mock("@/chat/sandbox/snapshot/job-runner", () => ({
-  processWorkspaceSnapshotJob: mocks.processWorkspaceSnapshotJob,
 }));
 
 const originalJuniorSecret = process.env["JUNIOR_SECRET"];
@@ -145,7 +133,10 @@ describe("Workspace snapshot Vercel queue integration", () => {
     mocks.handleCallback.mockReturnValueOnce(routeHandler);
 
     const app = testApp();
-    expect(createVercelWorkspaceSnapshotJobCallback(app)).toBe(routeHandler);
+    const runJob = vi.fn(async () => undefined);
+    expect(createVercelWorkspaceSnapshotJobCallback(app, runJob)).toBe(
+      routeHandler,
+    );
     const { handler, retry } = lastPushCallback();
     const metadata = queueMetadata({
       consumerGroup: "workspace-snapshots",
@@ -158,7 +149,7 @@ describe("Workspace snapshot Vercel queue integration", () => {
     };
 
     await expect(handler(message, metadata)).resolves.toBeUndefined();
-    expect(mocks.processWorkspaceSnapshotJob).not.toHaveBeenCalled();
+    expect(runJob).not.toHaveBeenCalled();
 
     useConfig(testApp(), {
       secrets: { juniorSecret: "workspace-snapshot-secret" },
@@ -167,15 +158,12 @@ describe("Workspace snapshot Vercel queue integration", () => {
     const signedMessage = mocks.send.mock.lastCall?.[1];
     if (!signedMessage) throw new Error("Expected signed queue message");
     await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
-    expect(mocks.processWorkspaceSnapshotJob).toHaveBeenCalledWith(
-      app,
-      message,
-    );
+    expect(runJob).toHaveBeenCalledWith(message, metadata);
 
     await expect(
       handler({ ...signedMessage, profileHash: "tampered" }, metadata),
     ).resolves.toBeUndefined();
-    expect(mocks.processWorkspaceSnapshotJob).toHaveBeenCalledTimes(1);
+    expect(runJob).toHaveBeenCalledTimes(1);
 
     await sendNextWorkspaceSnapshotJob(app, message);
     expect(mocks.send).toHaveBeenLastCalledWith(
@@ -192,55 +180,6 @@ describe("Workspace snapshot Vercel queue integration", () => {
 });
 
 describe("plugin task Vercel queue integration", () => {
-  it("passes parsed plugin task payloads through the Vercel callback", async () => {
-    const routeHandler = vi.fn(async () => new Response());
-    mocks.handleCallback.mockReturnValueOnce(routeHandler);
-
-    const app = testApp();
-    expect(createVercelPluginTaskCallback({ app })).toBe(routeHandler);
-    const { handler, retry } = lastPushCallback();
-    const metadata = queueMetadata();
-
-    await expect(
-      handler({ malformed: true }, metadata),
-    ).resolves.toBeUndefined();
-    expect(mocks.processPluginTask).not.toHaveBeenCalled();
-
-    const message = {
-      name: "extractMemories",
-      params: {
-        conversationId: "local:test:plugin-callback",
-        sessionId: "turn-1",
-      },
-      plugin: "memory",
-    };
-    await expect(handler(message, metadata)).resolves.toBeUndefined();
-    expect(mocks.processPluginTask).not.toHaveBeenCalled();
-
-    useConfig(testApp(), {
-      secrets: { juniorSecret: "plugin-task-secret" },
-    });
-    const signedMessage = signPluginTaskQueueMessage(app, message);
-    await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
-    expect(mocks.processPluginTask).toHaveBeenCalledWith(message, {
-      app,
-      deliveryCount: 1,
-    });
-
-    await expect(
-      handler({ ...signedMessage, unexpected: true }, metadata),
-    ).resolves.toBeUndefined();
-    expect(mocks.processPluginTask).toHaveBeenCalledTimes(1);
-
-    mocks.processPluginTask.mockRejectedValueOnce(new Error("task failed"));
-    await expect(handler(signedMessage, metadata)).rejects.toThrow(
-      "task failed",
-    );
-    expect(
-      retry(new Error("still failing"), { ...metadata, deliveryCount: 5 }),
-    ).toEqual({ acknowledge: true });
-  });
-
   it("sends plugin task messages with the derived idempotency key", async () => {
     const configured = useConfig(testApp(), {
       secrets: { juniorSecret: "plugin-task-secret" },
@@ -329,7 +268,12 @@ describe("Turn wake Vercel queue integration", () => {
         app: configured,
         client: createGatewayModelClient(configured),
         bot: chatConfig.bot,
-        tools: () => Promise.resolve({ definitions: [], close: () => {} }),
+        tools: () =>
+          Promise.resolve({
+            definitions: [],
+            waitBeforeRequest: () => Promise.resolve(undefined),
+            close: () => {},
+          }),
       }),
     );
 

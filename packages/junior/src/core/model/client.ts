@@ -19,10 +19,10 @@ import {
   type RequestObservation,
 } from "@/core/model/failure";
 import { responseTiming } from "@/core/model/span";
-import {
-  withSpan,
-  type FailableSpan,
-  type SpanAttributes,
+import type {
+  EngineTracer,
+  FailableSpan,
+  SpanAttributes,
 } from "@/core/telemetry";
 
 /** Sends one model request and streams the reply. */
@@ -166,19 +166,21 @@ function observingFetch(
  * Builds the model client. `apiKey` runs before each request, because a
  * credential can rotate between requests. `send` sends the request, such as
  * pi-ai's `streamSimple`. `fetch` is the HTTP client that `send` uses.
- * `spans` gives the host's part of each request's span.
+ * `spans` gives the host's part of each request's span, and `tracer`
+ * records it.
  */
 export function modelClient(dependencies: {
   apiKey: () => Promise<string>;
   resolveModel: (id: string) => Model<Api>;
   send: SendModelRequest;
   spans: ModelSpans;
+  tracer: Pick<EngineTracer, "withSpan">;
   fetch?: typeof fetch;
 }): ModelClient {
   return {
     complete: (request, signal) => {
       const { model, session, context, maxOutputTokens } = request;
-      return withSpan(
+      return dependencies.tracer.withSpan(
         "gen_ai.chat",
         {
           ...dependencies.spans.request(request),
@@ -211,7 +213,11 @@ export function modelClient(dependencies: {
           for await (const event of stream) {
             timing.observe(event);
           }
-          const message = await stream.result();
+          // Pi's `thinkingLevel`: the level that this request asked for.
+          const message: AssistantMessage = {
+            ...(await stream.result()),
+            thinkingLevel: model.reasoning === "none" ? "off" : model.reasoning,
+          };
           // The caller's abort also errors the connection, so it is not a
           // failure of the model request.
           const failure =

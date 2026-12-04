@@ -11,15 +11,18 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
 import { gatewayModelSpans } from "@/turn-steps/model-spans";
+import { engineTracer } from "@/turn-steps/tracer";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
+  | { type: "object"; value: unknown }
   | {
       type: "tool_call";
       name: string;
       arguments: Record<string, unknown>;
       id?: string;
-    };
+    }
+  | { type: "decision"; answers: Record<string, unknown> };
 
 /**
  * What the emulator answers to a model request. The first rule that matches
@@ -27,7 +30,14 @@ type ModelReplyEvent =
  * of `emulate`'s README for every field.
  */
 export type ModelRule = {
-  match?: { model?: string; stream?: boolean; hasToolResult?: boolean };
+  match?: {
+    /** The kind of request, such as `decision`. Default `text`. */
+    task?: "text" | "decision";
+    model?: string;
+    stream?: boolean;
+    hasToolResult?: boolean;
+    textContains?: string;
+  };
   times?: number;
   reply?: ModelReplyEvent[];
   finish?: "stop" | "tool_calls" | "length" | "refusal" | "content_filter";
@@ -37,6 +47,7 @@ export type ModelRule = {
 
 /** One model request that the emulator answered. */
 export type ModelCall = {
+  model: string;
   stream: boolean;
   status: number;
   /** `none`, or the fault that a rule injected. */
@@ -66,6 +77,7 @@ export function emulatedModelClient(
 ): ModelClient {
   return modelClient({
     spans: gatewayModelSpans,
+    tracer: engineTracer,
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {
       const model = resolveGatewayModel(id);

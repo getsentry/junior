@@ -28,6 +28,7 @@ import {
   slackParentConversationId,
 } from "../fixtures/child-agents";
 import { createTestApp } from "../fixtures/test-app";
+import { automationDestinationId } from "@/chat/automations/destination-id";
 
 const person = slackSpawnInput.actor;
 const checksFailedSource = createEventSource({
@@ -260,6 +261,11 @@ describe("pull request attribution", () => {
         .insert(juniorAutomations)
         .values({
           channelId: "C1",
+          destinationId: await automationDestinationId(appContext.sql.db(), {
+            platform: "slack",
+            teamId: "T123",
+            channelId: "C1",
+          }),
           createdAtMs: 1_000,
           creatorIdentityId: creator.id,
           creatorSlackUserId: "U1",

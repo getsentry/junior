@@ -1,10 +1,10 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFreshAppContext } from "../../fixtures/app-context";
-
-const originalCwd = process.cwd();
+import { describe, expect, it } from "vitest";
+import { discoverSkills } from "@/chat/skills";
+import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
+import { createTestAppContext } from "../../fixtures/app-context";
 
 async function writeSkill(pluginDir: string, name: string) {
   const skillDir = path.join(pluginDir, "skills", name);
@@ -24,24 +24,11 @@ async function writeSkill(pluginDir: string, name: string) {
   return skillDir;
 }
 
-// Setup loads the app modules for its context, so reset them before the
-// `vi.doMock` calls of a test.
-beforeEach(() => {
-  vi.resetModules();
-});
-
-afterEach(() => {
-  process.chdir(originalCwd);
-  vi.doUnmock("@/chat/discovery");
-  vi.doUnmock("@/chat/plugins/package-discovery");
-});
-
 describe("loadSkill tool", () => {
   it("does not advertise MCP for non-MCP plugin skills", async () => {
     const tempRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "junior-load-skill-"),
     );
-    process.chdir(tempRoot);
 
     const pluginDir = path.join(tempRoot, "sentry-plugin");
     await fs.mkdir(pluginDir, { recursive: true });
@@ -56,25 +43,9 @@ describe("loadSkill tool", () => {
     );
     await writeSkill(pluginDir, "sentry");
 
-    vi.doMock("@/chat/discovery", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/chat/discovery")>()),
-      pluginRoots: () => [pluginDir],
-      skillRoots: () => [],
-    }));
-    vi.doMock("@/chat/plugins/package-discovery", () => ({
-      discoverInstalledPluginPackageContent: () => ({
-        packageNames: [],
-        packages: [],
-        manifestRoots: [],
-        skillRoots: [],
-        tracingIncludes: [],
-      }),
-    }));
-
-    const app = await createFreshAppContext();
-    const { discoverSkills } = await import("@/chat/skills");
-    const { createLoadSkillTool } =
-      await import("@/chat/tools/skill/load-skill");
+    const app = createTestAppContext({
+      paths: { cwd: tempRoot, skillRoots: [], pluginRoots: [pluginDir] },
+    });
 
     const skills = await discoverSkills(app);
     expect(skills).toEqual([

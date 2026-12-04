@@ -10,7 +10,7 @@ import { juniorTurns } from "@/db/schema";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { resetTestEnv } from "../fixtures/stub-env";
-import { messageTurnId } from "../fixtures/turn-engine";
+import { messageTurnId, MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 import type { TurnHarness } from "../fixtures/turn-harness";
 import {
   bashCallReply,
@@ -142,7 +142,11 @@ describe("a Turn-ended message whose send fails", () => {
     const turnId = await waitOnSignIn();
     failNextTurnEnded(turnId);
 
-    const stopped = await stopTurns(harness.engineCtx, harness.conversationId);
+    const stopped = await stopTurns(
+      harness.engineCtx,
+      harness.conversationId,
+      MOVE_EVERY_INPUT,
+    );
     expect(stopped.turnIds).toEqual([turnId]);
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "cancelled",

@@ -16,6 +16,7 @@
 // visibility timeouts. `tests/integration/turn-wake-queue.test.ts` covers
 // those on the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
+import { beforeEach, onTestFinished } from "vitest";
 import type {
   QueueConsumer,
   QueueProvider,
@@ -262,5 +263,25 @@ export function createInProcessQueue(): InProcessQueue {
     advanceTime: (seconds) => {
       nowSeconds += seconds;
     },
+  };
+}
+
+/**
+ * Give each test its own in-process queue. Call it at file or describe
+ * scope, and keep what it returns: the running test's queue.
+ */
+export function useInProcessQueue(): () => InProcessQueue {
+  let queue: InProcessQueue | undefined;
+  beforeEach(() => {
+    queue = createInProcessQueue();
+    onTestFinished(() => {
+      queue = undefined;
+    });
+  });
+  return () => {
+    if (!queue) {
+      throw new Error("The test queue exists only while a test runs");
+    }
+    return queue;
   };
 }

@@ -8,6 +8,7 @@ import {
   type AgentHistoryItem,
   HISTORY_REPLACEMENT_TYPES,
   isHistoryReplacement,
+  type MessageProvenance,
   piMessageFromHistoryItem,
 } from "./items";
 import { agentHistoryFromRow } from "./rows";
@@ -43,10 +44,16 @@ export type AgentHistory = {
   itemsAfterReplacement?: number;
 };
 
-/** Loads the current History version's agent history, as the model reads it. */
+/**
+ * Loads the current History version's agent history, as the model reads it.
+ * It leaves out the tool-free assistant messages whose seqs are in `omitted`,
+ * such as replies that their Destination refused. Other items stay, so no
+ * tool call loses its result.
+ */
 export async function loadAgentHistory(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
+  omitted: ReadonlySet<number>,
 ): Promise<AgentHistory> {
   const db = executor.db();
   // One statement: the current version and its events come from one snapshot.
@@ -73,19 +80,23 @@ export async function loadAgentHistory(
     if (isHistoryReplacement(data)) {
       itemsAfterReplacement = 0;
       for (const { item, sourceEventSeq } of data.replacementHistory) {
+        const message = piMessageFromHistoryItem(item);
+        if (isOmitted(omitted, message, sourceEventSeq ?? row.seq)) continue;
         entries.push({
-          message: piMessageFromHistoryItem(item),
+          message,
           item,
           seq: sourceEventSeq ?? row.seq,
         });
       }
       continue;
     }
+    const message = piMessageFromHistoryItem(data);
+    if (isOmitted(omitted, message, row.seq)) continue;
     if (itemsAfterReplacement !== undefined) {
       itemsAfterReplacement += 1;
     }
     entries.push({
-      message: piMessageFromHistoryItem(data),
+      message,
       item: data,
       seq: row.seq,
       ...(row.turnId ? { turnId: row.turnId } : undefined),
@@ -110,9 +121,24 @@ export async function loadAgentHistory(
  * its own after a History replacement.
  */
 export async function loadTurnAgentHistory(
-  { executor }: Pick<EngineContext, "executor">,
+  ctx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<PiMessage[]> {
+  return (await loadTurnAgentHistoryEntries(ctx, turnId)).map(
+    (entry) => entry.message,
+  );
+}
+
+/**
+ * Loads one Turn's agent history as `loadTurnAgentHistory`, with each seq
+ * and a user message's host provenance.
+ */
+export async function loadTurnAgentHistoryEntries(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<
+  { message: PiMessage; provenance?: MessageProvenance; seq: number }[]
+> {
   const rows = await executor
     .db()
     .select()
@@ -126,6 +152,28 @@ export async function loadTurnAgentHistory(
     .orderBy(asc(juniorConversationEvents.seq));
   return rows.flatMap((row) => {
     const data = agentHistoryFromRow(row);
-    return isHistoryReplacement(data) ? [] : [piMessageFromHistoryItem(data)];
+    return isHistoryReplacement(data)
+      ? []
+      : [
+          {
+            message: piMessageFromHistoryItem(data),
+            ...(data.type === "user_message"
+              ? { provenance: data.provenance }
+              : undefined),
+            seq: row.seq,
+          },
+        ];
   });
+}
+
+function isOmitted(
+  omitted: ReadonlySet<number>,
+  message: PiMessage,
+  seq: number,
+): boolean {
+  return (
+    omitted.has(seq) &&
+    message.role === "assistant" &&
+    !message.content.some((block) => block.type === "toolCall")
+  );
 }

@@ -29,6 +29,7 @@ import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemHeadline } from "./subject-heads";
 
 /** One change to an Inbox item that linked Conversations learn about. */
 export type InboxItemChange =
@@ -66,7 +67,7 @@ export function renderInboxItemMessage(
   item: InboxItem,
   change: InboxItemChange,
 ): string {
-  const label = `inbox item "${item.title}" (${item.id})`;
+  const label = `inbox item "${inboxItemHeadline(item)}" (${item.id})`;
   const request = inboxItemQuestion(item.request);
   const question = request
     ? [`Question: ${userInputQuestionText(request)}`]
@@ -187,7 +188,7 @@ async function recordInboxItemChange(
       conversationId: args.conversationId,
       createdAtMs: args.nowMs,
       key: messageId,
-      text: `${personName(change.user)} dismissed inbox item "${args.item.title}" (${args.item.id}). It is closed with no answer. Do not treat it as open.`,
+      text: `${personName(change.user)} dismissed inbox item "${inboxItemHeadline(args.item)}" (${args.item.id}). It is closed with no answer. Do not treat it as open.`,
     });
   }
   // The dashboard finds the person, and their photo, by this Identity.
@@ -284,7 +285,7 @@ async function sendOne(
       eventType: `inbox_item.${args.change.kind}`,
       identifier: args.item.id,
       namespace: "junior",
-      trustedSummary: `Inbox item "${args.item.title}" changed: ${args.change.kind}.`,
+      trustedSummary: `Inbox item "${inboxItemHeadline(args.item)}" changed: ${args.change.kind}.`,
     },
   };
   await appendAndEnqueueInboundMessage(app, {

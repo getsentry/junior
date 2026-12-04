@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Expiring conversation mailbox and execution index store.
  *
@@ -8,6 +7,7 @@ import type { AppContext } from "@/app/context-types";
  * `conversation:by-activity` supports legacy SQL import only; SQL owns durable
  * conversation metadata in configured runtime.
  */
+import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { randomUUID } from "node:crypto";
 import type { Lock, StateAdapter } from "chat";
@@ -242,6 +242,8 @@ export type StartConversationWorkResult =
 
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
+  /** Core ingress answered the message itself, and started no Turn. */
+  answered: boolean;
 }
 
 export interface AppendAndEnqueueInboundMessageResult extends AppendInboundMessageResult {
@@ -1321,7 +1323,7 @@ async function appendInboundMessageWithAdmission(args: {
       );
       if (existingMessage) {
         if (!existingPending) {
-          return { status: "duplicate" };
+          return { status: "duplicate", answered: false };
         }
         const nextStatus =
           current.execution.status === "idle"
@@ -1345,7 +1347,7 @@ async function appendInboundMessageWithAdmission(args: {
             nowMs,
           ),
         );
-        return { status: "duplicate" };
+        return { status: "duplicate", answered: false };
       }
       if (args.exclusive && hasRunnableWork(current)) {
         return { status: "active" };
@@ -1378,7 +1380,7 @@ async function appendInboundMessageWithAdmission(args: {
             nowMs,
           ),
         );
-        return { status: "duplicate" };
+        return { status: "duplicate", answered: false };
       }
       const message: InboundMessage = {
         ...args.message,
@@ -1423,7 +1425,7 @@ async function appendInboundMessageWithAdmission(args: {
           nowMs,
         ),
       );
-      return { status: "appended" };
+      return { status: "appended", answered: false };
     },
   );
 }
@@ -1498,7 +1500,7 @@ export async function claimInboundMessage(args: {
             args.message.inboundMessageId,
           )
         ) {
-          return { status: "duplicate" };
+          return { status: "duplicate", answered: false };
         }
         claimWritten = true;
         await writeConversation(

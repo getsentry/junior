@@ -21,10 +21,10 @@ import type {
 
 // Module overview: the one place that chooses a sandbox provider.
 //
-// Sandbox code calls `getSandboxProvider(app)` and uses only this contract.
+// Sandbox code reads `app.sandboxProvider` and uses only this contract.
 // Provider modules, such as `vercel/provider.ts` and `docker/provider.ts`,
-// implement it. `JUNIOR_SANDBOX_PROVIDER` selects one per deployment. Only this
-// module imports a provider module.
+// implement it. The composition root picks one from `JUNIOR_SANDBOX_PROVIDER`,
+// unless `createApp` gets its own. Only this module imports a provider module.
 
 /** Provider checks that sort its errors into the cases shared sandbox code handles. */
 export interface SandboxErrorChecks {
@@ -76,9 +76,15 @@ export interface SandboxProvider {
   selectSnapshotRuntime?(runtime: SnapshotRuntime): SnapshotRuntime;
 }
 
-/** Return the sandbox provider for this deployment. */
-export function getSandboxProvider(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+/** App services that a sandbox provider uses. */
+export type SandboxProviderServices = Pick<
+  AppContext,
+  "catalog" | "config" | "plugins" | "sql" | "state"
+>;
+
+/** Build the sandbox provider that `config.sandbox.provider` selects. */
+export function createSandboxProvider(
+  app: SandboxProviderServices,
 ): SandboxProvider {
   return app.config.sandbox.provider === "docker"
     ? createDockerSandboxProvider(app)
@@ -90,10 +96,10 @@ export function getSandboxProvider(
  * the work can retry from a saved point and reacquire the sandbox.
  */
 export function isRetryableSandboxFailure(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "sandboxProvider">,
   error: unknown,
 ): boolean {
-  const errors = getSandboxProvider(app).errors;
+  const errors = app.sandboxProvider.errors;
   return (
     findInErrorChain(
       error,

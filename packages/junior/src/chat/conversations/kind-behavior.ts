@@ -78,6 +78,12 @@ export type TurnBehavior = {
    * knows what it works on.
    */
   relatedConversations: boolean;
+  /**
+   * The runtime context states the Slack channel facts of the Turn's Slack
+   * Location. A child agent keeps its root's Location, but it does not run
+   * in that Slack thread, so it gets none.
+   */
+  slackFacts: boolean;
   tools: {
     agents: AgentTools;
     inbox: boolean;
@@ -122,6 +128,7 @@ const ROOT: TurnBehavior = {
   sessionTasks: true,
   conversationMetadata: true,
   relatedConversations: true,
+  slackFacts: true,
   tools: {
     agents: "children",
     inbox: true,
@@ -151,6 +158,7 @@ const PERSON_IN_THREAD: TurnBehavior = {
   sender: "person",
   sessionTasks: false,
   relatedConversations: false,
+  slackFacts: false,
   tools: { ...ROOT.tools, agents: "children_and_parent" },
 };
 
@@ -168,6 +176,7 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   // Only its parent reads a Task, so a Task has no summary.
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: false,
   tools: {
     agents: "children_and_parent",
     inbox: false,
@@ -212,6 +221,7 @@ const AUTOMATION_RUN: TurnBehavior = {
   sessionTasks: true,
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: true,
   tools: {
     ...ROOT.tools,
     settings: false,
@@ -478,6 +488,25 @@ export function parentResultActor(
   return source === "parent_message" || source === "event"
     ? actor
     : EVENT_SYSTEM_ACTOR;
+}
+
+/** The Conversation that sent a parent message, if the Source is one. */
+export function parentMessageSender(source: Source): string | undefined {
+  return source.kind === "parent_message"
+    ? source.parentConversationId
+    : undefined;
+}
+
+/**
+ * Return whether a parent message came from the stored parent. As main's
+ * sender check, only that parent gives its child work.
+ */
+export function isFromStoredParent(
+  source: Source,
+  storedParent: string | undefined,
+): boolean {
+  const sender = parentMessageSender(source);
+  return sender !== undefined && sender === storedParent;
 }
 
 /** Narrow a Source to one that a person sent input from. */

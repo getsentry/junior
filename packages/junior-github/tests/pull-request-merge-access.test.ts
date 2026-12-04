@@ -48,7 +48,7 @@ describe("merge ask access", () => {
       await webhook.handler(checkSuiteCompleted());
       expect(requests).toContain("request Requester");
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
 
       // Their approval ends the review, and no merge ask follows.
@@ -106,7 +106,7 @@ describe("merge ask access", () => {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       await route(fixture, calls).handler(checkSuiteCompleted());
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
 
       // The requester loses write access. A new route has an empty cache,
@@ -164,7 +164,7 @@ describe("merge ask above an open base", () => {
       const webhook = route(fixture, calls);
       await webhook.handler(checkSuiteCompleted());
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
 
       github.openPullRequestHeads = ["feat/base"];
@@ -229,7 +229,7 @@ describe("merge ask above an open base", () => {
         }),
       );
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
     } finally {
       await fixture.close();
@@ -261,7 +261,7 @@ describe("merge ask above an open base", () => {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       await route(fixture, calls).handler(checkSuiteCompleted());
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
     } finally {
       await fixture.close();
@@ -302,7 +302,7 @@ describe("merge ask in the merge queue", () => {
       const webhook = route(fixture, calls);
       await webhook.handler(checkSuiteCompleted());
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
 
       github.inMergeQueue = true;
@@ -327,7 +327,7 @@ describe("merge ask in the merge queue", () => {
       };
       await webhook.handler(pullRequestAction("dequeued"));
       expect(calls.slice(2)).toMatchObject([
-        { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
     } finally {
       await fixture.close();
@@ -377,7 +377,7 @@ describe("merge ask in the merge queue", () => {
         Object.assign(github, push);
         await webhook.handler(checkSuiteCompleted());
         expect(calls).toMatchObject([
-          { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+          { kind: "upsert", notice: { ask: "Ready to merge" } },
         ]);
       } finally {
         await fixture.close();

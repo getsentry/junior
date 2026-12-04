@@ -42,6 +42,7 @@ import {
 } from "../../fixtures/conversation-work";
 import { finishRun } from "../../fixtures/thread-input";
 import { patchConfig } from "../../fixtures/config";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -208,6 +209,24 @@ describe("Slack webhook Turn engine switch", () => {
             channelType: "channel",
             botUserId: "U0BOT",
           },
+          // Ingress added the processing reaction, and the Turn's end
+          // settles it.
+          slackReceipt: true,
+          // Main's visible message meta, which the dashboard reads.
+          compat__messageMeta: {
+            attachmentCount: 0,
+            author: {
+              fullName: "Test User",
+              isBot: false,
+              userId: "U123",
+              userName: "testuser",
+            },
+            explicitMention: true,
+            imagesHydrated: true,
+            slackFileIds: [],
+            slackTs: "1712345.0001",
+            source: "slack",
+          },
         },
         destination: {
           platform: "slack",
@@ -250,6 +269,35 @@ describe("Slack webhook Turn engine switch", () => {
       trust: { ...app().config.trust, allowedBotUserIds: ["UBOT"] },
     });
   };
+
+  it("keeps the receipt of a mention that core saved when its wake fails on the core Turn engine", async () => {
+    // No queue listens here, so the wake fails after the input is saved.
+    configured = patchConfig(app(), {
+      turnEngine: "core",
+      queue: { ...app().config.queue, apiUrl: "http://127.0.0.1:9/" },
+    });
+    const state = app().state;
+    await state.connect();
+    const slackAdapter = createSlackAdapterFixture();
+
+    const response = await handleSlackWebhookAndFlush({
+      request: slackWebhookRequest(mention),
+      services: {
+        app: app(),
+        getSlackAdapter: () => slackAdapter,
+        queue: createConversationWorkQueueTestAdapter(),
+        runtime: createNoopSlackWebhookRuntime(),
+        state,
+      },
+    });
+
+    expect(response.status).toBe(503);
+    await expect(coreRows(conversationId)).resolves.toMatchObject({
+      inputs: [{ turnId: null }],
+    });
+    expect(slackApiOutbox.reactionAdds()).toHaveLength(1);
+    expect(slackApiOutbox.reactionRemovals()).toEqual([]);
+  });
 
   it("binds an allowed bot's Identity to its mention in main's mailbox", async () => {
     allowBot();

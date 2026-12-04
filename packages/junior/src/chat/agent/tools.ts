@@ -867,6 +867,35 @@ export function bindTurnTools(
   };
 }
 
+/**
+ * Whether a Turn with these agent tools can start child agents. The rule
+ * reads only the Turn behavior and the deployment, so a child gets the same
+ * tools on every path. A child has depth 1 or more, so with maxAgentDepth 0
+ * it cannot spawn. With more, a child past the limit still sees startAgent,
+ * and the depth check in spawn.ts refuses it.
+ */
+export function canStartChildAgents(
+  agents: AgentTools,
+  maxAgentDepth: number,
+): boolean {
+  return agents === "children" || maxAgentDepth > 0;
+}
+
+/**
+ * Whether a Turn with these agent tools can use messageAgent. A child agent
+ * can always message its parent, even when it is too deep to start child
+ * agents of its own.
+ */
+export function canMessageAgents(
+  agents: AgentTools,
+  maxAgentDepth: number,
+): boolean {
+  return (
+    canStartChildAgents(agents, maxAgentDepth) ||
+    agents === "children_and_parent"
+  );
+}
+
 /** Bind the agent tools that the Turn lists. */
 export function bindAgentTools(
   run: AgentRun,
@@ -875,18 +904,12 @@ export function bindAgentTools(
 ): Pick<ToolRuntimeContext, "spawnAgent" | "messageAgent"> {
   const { bindSpawnAgent, bindMessageAgent } = run.environment ?? {};
   if (!bindSpawnAgent) return {};
-  // The rule reads only the Turn behavior and the deployment, so a child
-  // gets the same tools on every path. A child has depth 1 or more, so with
-  // maxAgentDepth 0 it cannot spawn. With more, a child past the limit still
-  // sees startAgent, and the depth check in spawn.ts refuses it.
-  const canSpawn = agents === "children" || maxAgentDepth > 0;
-  const spawnAgent = canSpawn ? bindSpawnAgent(run) : undefined;
-  // A child agent can always message its parent, even when it is too deep to
-  // start child agents of its own.
-  const messageAgent =
-    spawnAgent || agents === "children_and_parent"
-      ? bindMessageAgent?.(run, agents)
-      : undefined;
+  const spawnAgent = canStartChildAgents(agents, maxAgentDepth)
+    ? bindSpawnAgent(run)
+    : undefined;
+  const messageAgent = canMessageAgents(agents, maxAgentDepth)
+    ? bindMessageAgent?.(run, agents)
+    : undefined;
   return {
     ...(spawnAgent ? { spawnAgent } : undefined),
     ...(messageAgent ? { messageAgent } : undefined),

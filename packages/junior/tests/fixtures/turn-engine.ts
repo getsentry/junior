@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
+import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { TurnEndReport } from "@/core/turn/end-report";
@@ -46,6 +47,7 @@ import {
 } from "@/db/schema";
 import {
   buildJuniorSqlConversation,
+  createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "./sql";
@@ -60,8 +62,10 @@ import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
 import {
   engineLogger,
+  turnEndRecorder,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
 export const CONVERSATION_ID = "slack:C123:1718123456.000000";
 // The default function duration, so one wake has the time for several steps.
@@ -77,9 +81,16 @@ export const MODEL: ModelSettings = {
 export const PLACE_EVERY_INPUT: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
-      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
+  dropped: async () => {},
+};
+
+/** Stop rules that move every input sent after the stop and keep none. */
+export const MOVE_EVERY_INPUT = {
+  canMove: () => true,
+  keepWaiting: () => false,
 };
 
 /**
@@ -125,9 +136,17 @@ export type TurnEngine = {
   close: () => Promise<void>;
 };
 
-/** Starts the harness of one test. */
-export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
-  const fixture = await createJuniorSqlFixture();
+/**
+ * Starts the harness of one test. With `appDatabase`, it uses the app
+ * context's database, for host code that reads the app's stores.
+ */
+export async function startTurnEngine(
+  app: AppContext,
+  { appDatabase = false }: { appDatabase?: boolean } = {},
+): Promise<TurnEngine> {
+  const fixture = appDatabase
+    ? await appDatabaseFixture(app)
+    : await createJuniorSqlFixture();
   await fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
     id: "identity:actor",
@@ -158,8 +177,10 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,
+    tracer: engineTracer,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },
@@ -215,11 +236,14 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
       client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
+      historyOmissions: () => Promise.resolve(new Set()),
       tools:
         typeof step.tools === "function"
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),
@@ -263,6 +287,14 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
     stepFacts,
     close: () => fixture.close(),
   };
+}
+
+async function appDatabaseFixture(
+  app: AppContext,
+): Promise<LocalJuniorSqlFixture> {
+  const fixture = createConfiguredJuniorSqlFixture(app);
+  await migrateSchema(fixture.sql);
+  return fixture;
 }
 
 const carriedTurnIdSchema = z.looseObject({ turnId: z.string() });
@@ -363,7 +395,12 @@ export function promptForEveryTurn(
 export function staticTools(
   tools: ToolDefinition[],
 ): AdvanceTurnOptions["tools"] {
-  return () => Promise.resolve({ definitions: tools, close: () => {} });
+  return () =>
+    Promise.resolve({
+      definitions: tools,
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      close: () => {},
+    });
 }
 
 /** A step whose model gives the replies in order, with `tools`. */

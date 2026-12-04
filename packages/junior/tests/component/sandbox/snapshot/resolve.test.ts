@@ -1,18 +1,16 @@
 import type { AppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 const { sandboxCreateMock } = vi.hoisted(() => ({
   sandboxCreateMock: vi.fn(),
-}));
-const { withSpanMock } = vi.hoisted(() => ({
-  withSpanMock: vi.fn(
-    async (
-      _name: string,
-      _op: string,
-      _context: unknown,
-      callback: () => Promise<unknown>,
-    ) => callback(),
-  ),
 }));
 
 vi.mock("@vercel/sandbox", () => ({
@@ -22,22 +20,18 @@ vi.mock("@vercel/sandbox", () => ({
   },
 }));
 
-vi.mock("@/chat/sandbox/runtime-dependencies", () => ({
-  GLOBAL_RUNTIME_DEPENDENCIES: [],
-  GLOBAL_RUNTIME_POSTINSTALL: [],
-}));
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  withSpan: withSpanMock,
-}));
-
 const store = new Map<string, string>();
 const heldLocks = new Set<string>();
 let getError: Error | undefined;
 const acquiredLockTtls: number[] = [];
 
 import { resolve as resolveSnapshot } from "@/chat/sandbox/snapshot/resolve";
-import { installPluginRuntime } from "../../../fixtures/plugin-runtime";
+import { createTestAppContext } from "../../../fixtures/app-context";
+import {
+  installPluginRuntime,
+  pluginRuntime,
+} from "../../../fixtures/plugin-runtime";
+import { createLocalSandboxProvider } from "../../../fixtures/local-sandbox-provider";
 
 // Back the app state with maps that each case can read, seed, or fail.
 function spiedApp(app: AppContext): AppContext {
@@ -101,15 +95,6 @@ describe("snapshot resolution", () => {
     getError = undefined;
     acquiredLockTtls.length = 0;
     sandboxCreateMock.mockReset();
-    withSpanMock.mockReset();
-    withSpanMock.mockImplementation(
-      async (
-        _name: string,
-        _op: string,
-        _context: unknown,
-        callback: () => Promise<unknown>,
-      ) => await callback(),
-    );
     installPluginRuntime({});
     delete process.env["SANDBOX_SNAPSHOT_REBUILD_EPOCH"];
     delete process.env["SANDBOX_SNAPSHOT_FLOATING_MAX_AGE_MS"];
@@ -437,8 +422,16 @@ describe("snapshot resolution", () => {
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
   });
 
-  it("returns no_profile metadata when runtime dependency profile is empty", async () => {
-    const app = spiedApp(installPluginRuntime({ runtimeDependencies: [] }));
+  it("returns no_profile metadata when the provider installs nothing", async () => {
+    const provider = createLocalSandboxProvider();
+    onTestFinished(() => provider.close());
+    const createSession = vi.spyOn(provider, "createSession");
+    const app = spiedApp(
+      createTestAppContext({
+        ...pluginRuntime({ runtimeDependencies: [] }),
+        sandboxProvider: () => provider,
+      }),
+    );
 
     const snapshot = await resolveSnapshot(app, {
       runtime: "node22",
@@ -450,7 +443,7 @@ describe("snapshot resolution", () => {
       cacheHit: false,
       resolveOutcome: "no_profile",
     });
-    expect(sandboxCreateMock).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   it("builds and reuses one complete workspace snapshot", async () => {

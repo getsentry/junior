@@ -10,11 +10,12 @@ import {
 } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAppContext, type AppContext } from "@/app/context";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { gatewayProvidersSchema } from "@/api/schema";
 import { readChatConfig } from "@/chat/config";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
+import type { Api, Model, StreamOptions } from "@earendil-works/pi-ai/compat";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import { emulatedModelClient, setModelRules } from "../../fixtures/ai-emulator";
@@ -198,6 +199,7 @@ describe("gateway providers API", () => {
           config: baseApp.config,
           env: baseApp.env,
           paths: baseApp.paths,
+          sandboxProvider: createSandboxProvider,
         }),
       );
     // One model call of `app`: whether it failed, and the apps whose state

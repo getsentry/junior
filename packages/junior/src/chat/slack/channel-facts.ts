@@ -1,6 +1,6 @@
-import type { AppContext } from "@/app/context-types";
 // The channel facts of a Slack message: its type, name, topic and
 // description. Main's Slack Turn and core's Slack ingress both read them.
+import type { AppContext } from "@/app/context-types";
 import type { Message } from "chat";
 import { getConversationInfo } from "@/chat/slack/channel";
 import { SlackActionError } from "@/chat/slack/client";

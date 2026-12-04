@@ -1,10 +1,15 @@
-import type { AppContext } from "@/app/context-types";
 // The skills of a core Turn, from main's discovery and unlock rules. The
 // step's `loadSkill` tool and the prompt's `<available-skills>` section both
 // read discovery, so they list the same skills.
+import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills, loadableSkills } from "@/chat/agent/skills";
 import { loadConversationSkillNames } from "@/chat/conversations/projection";
-import { parseSkillInvocations, type SkillMetadata } from "@/chat/skills";
+import { missingAutomationSkillReason } from "@/chat/automations/skill";
+import {
+  findSkillByName,
+  parseSkillInvocations,
+  type SkillMetadata,
+} from "@/chat/skills";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { isInstructionInput, type TurnRequester } from "./requester";
 
@@ -32,11 +37,14 @@ function invocationText(inputs: TurnRequester["inputs"]): string {
 
 /**
  * Finds the skills of one step of a core Turn: a manual-only skill is
- * loadable when a person's input invokes it, or when `loadSkill` loaded it
- * earlier in the Conversation.
+ * loadable when a person's input invokes it, an Automation in skill mode
+ * names it, or `loadSkill` loaded it earlier in the Conversation.
  */
 export async function findTurnSkills(
-  app: Pick<AppContext, "catalog" | "config" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "paths" | "skillDiscovery" | "stores"
+  >,
   turn: Pick<ClaimedTurn, "conversationId">,
   { inputs }: Pick<TurnRequester, "inputs">,
 ): Promise<TurnSkills> {
@@ -44,10 +52,23 @@ export async function findTurnSkills(
     discoverRunSkills(app, {}),
     loadConversationSkillNames(app, turn.conversationId),
   ]);
+  // As on main, an Automation's run invokes the skill that it names, and
+  // its text is not parsed for one.
+  const automationSkills = inputs.flatMap(({ payload }) =>
+    payload.automationSkill ? [payload.automationSkill] : [],
+  );
+  const missing = automationSkills.find(
+    (name) => !findSkillByName(name, available),
+  );
+  if (missing) {
+    throw new Error(missingAutomationSkillReason(missing));
+  }
   return {
     available,
     loadable: loadableSkills(available, [
-      ...parseSkillInvocations(invocationText(inputs), available),
+      ...(automationSkills.length
+        ? automationSkills
+        : parseSkillInvocations(invocationText(inputs), available)),
       ...conversationSkillNames,
     ]),
   };

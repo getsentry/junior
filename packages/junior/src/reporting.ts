@@ -54,7 +54,7 @@ function readDescriptionText(home: string): string | undefined {
 
 /** Read discovered skills for runtime diagnostics and the Automation editor. */
 export async function readSkillReports(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
 ): Promise<SkillReport[]> {
   const { discoverSkills } = await import("@/chat/skills");
   const skills = await discoverSkills(app);
@@ -73,7 +73,7 @@ export async function readSkillReports(
  * what the skill tells Junior. Returns null when no skill has that name.
  */
 export async function readSkillDetailReport(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   name: string,
 ): Promise<SkillDetailReport | null> {
   const { discoverSkills, findSkillByName, parseSkillFile } =
@@ -110,19 +110,17 @@ export async function readPlugins(
 
 /** Read authenticated runtime discovery data. */
 export async function readRuntimeInfoReport(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
 ): Promise<RuntimeInfoReport> {
-  const [{ homeDir }, plugins, skills] = await Promise.all([
-    import("@/chat/discovery"),
+  const [plugins, skills] = await Promise.all([
     readPlugins(app),
     readSkillReports(app),
   ]);
-  const home = homeDir();
 
   return runtimeInfoReportSchema.parse({
-    cwd: process.cwd(),
-    homeDir: home,
-    descriptionText: readDescriptionText(home),
+    cwd: app.paths.cwd,
+    homeDir: app.paths.home,
+    descriptionText: readDescriptionText(app.paths.home),
     providers: plugins.map((plugin) => plugin.name),
     skills,
     packagedContent: app.catalog.getPackageContent(),

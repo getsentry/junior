@@ -9,7 +9,6 @@ import {
   setModelReplies,
   systemPromptOf,
 } from "../fixtures/ai-emulator";
-import { resetSkillDiscoveryCache } from "@/chat/skills";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
 import {
@@ -220,8 +219,8 @@ describe("the skills of a core Turn", () => {
       description: "Triage an issue.",
       body: "Triage it.",
     });
-    // Discovery caches by skill root, and the root did not change.
-    resetSkillDiscoveryCache();
+    // A deploy starts a new instance, which has discovered no skills yet.
+    delete app.skillDiscovery.entry;
     const triage = await runLoadSkillTurn(
       "Triage this issue.",
       "triage",

@@ -15,6 +15,7 @@ import {
   createAgentDispatchConversationWorker,
 } from "@/chat/agent-dispatch/work";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
+import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import { useAppContext } from "../fixtures/app-context";
@@ -72,6 +73,29 @@ function createContext(
     ...overrides,
   };
   return { ack, context };
+}
+
+/** Save the running checkpoint that a live Turn leaves after its first step. */
+async function saveRunningCheckpoint(
+  dispatch: Awaited<ReturnType<typeof createDispatch>>,
+  sliceId: number,
+) {
+  await saveTurnCheckpoint(testApp(), {
+    actor: dispatch.actor,
+    conversationId: getDispatchConversationId(dispatch),
+    dispatchId: dispatch.id,
+    messages: [
+      {
+        role: "user",
+        content: dispatch.input,
+        timestamp: dispatch.createdAtMs,
+      },
+    ],
+    mode: "running",
+    sliceId,
+    source: dispatch.source,
+    turnId: getDispatchTurnId(dispatch.id),
+  });
 }
 
 describe("agent dispatch worker contract", () => {
@@ -158,18 +182,7 @@ describe("agent dispatch worker contract", () => {
   it("retries when the runtime leaves its turn running", async () => {
     const dispatch = await createDispatch("still-running");
     const runTurn = vi.fn(async () => {
-      await recordTurnSummary(testApp(), {
-        actor: dispatch.actor,
-        conversationId: getDispatchConversationId(dispatch),
-        destination: dispatch.destination,
-        destinationVisibility: dispatch.destinationVisibility,
-        dispatchId: dispatch.id,
-        turnId: getDispatchTurnId(dispatch.id),
-        sliceId: 1,
-        source: dispatch.source,
-        state: "running",
-        surface: "api",
-      });
+      await saveRunningCheckpoint(dispatch, 1);
       return undefined;
     });
     const worker = createAgentDispatchConversationWorker(testApp(), {
@@ -200,18 +213,22 @@ describe("agent dispatch worker contract", () => {
       } else {
         await markDispatchRunning(testApp(), dispatch.id);
       }
-      await recordTurnSummary(testApp(), {
-        actor: dispatch.actor,
-        conversationId,
-        destination: dispatch.destination,
-        destinationVisibility: dispatch.destinationVisibility,
-        dispatchId: dispatch.id,
-        turnId,
-        sliceId: 2,
-        source: dispatch.source,
-        state: sessionState === "awaiting_resume" ? "paused" : "running",
-        surface: "api",
-      });
+      if (sessionState === "awaiting_resume") {
+        await recordTurnSummary(testApp(), {
+          actor: dispatch.actor,
+          conversationId,
+          destination: dispatch.destination,
+          destinationVisibility: dispatch.destinationVisibility,
+          dispatchId: dispatch.id,
+          turnId,
+          sliceId: 2,
+          source: dispatch.source,
+          state: "paused",
+          surface: "api",
+        });
+      } else {
+        await saveRunningCheckpoint(dispatch, 2);
+      }
       const runTurn = vi.fn();
       const resumeTurn = vi.fn(async () => {
         await recordTurnSummary(testApp(), {
@@ -248,6 +265,38 @@ describe("agent dispatch worker contract", () => {
       });
     },
   );
+
+  it("starts a turn again when its worker died before the first checkpoint", async () => {
+    const dispatch = await createDispatch("lost-before-checkpoint");
+    await markDispatchRunning(testApp(), dispatch.id);
+    // The dead worker's `running` summary landed, but it saved no checkpoint.
+    await recordTurnSummary(testApp(), {
+      actor: dispatch.actor,
+      conversationId: getDispatchConversationId(dispatch),
+      destination: dispatch.destination,
+      destinationVisibility: dispatch.destinationVisibility,
+      dispatchId: dispatch.id,
+      turnId: getDispatchTurnId(dispatch.id),
+      sliceId: 1,
+      source: dispatch.source,
+      state: "running",
+      surface: "api",
+    });
+    const runTurn = vi.fn(async () => ({ outcome: "completed" as const }));
+    const resumeTurn = vi.fn();
+    const worker = createAgentDispatchConversationWorker(testApp(), {
+      resumeTurn,
+      runTurn,
+    });
+    const { context } = createContext(dispatch);
+
+    await expect(worker(context, dispatch.id)).resolves.toEqual({
+      status: "completed",
+    });
+
+    expect(resumeTurn).not.toHaveBeenCalled();
+    expect(runTurn).toHaveBeenCalledOnce();
+  });
 
   it("uses a delivery receipt without starting or resuming a turn", async () => {
     const dispatch = await createDispatch("delivery-receipt-fence");

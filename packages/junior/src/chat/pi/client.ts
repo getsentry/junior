@@ -4,7 +4,7 @@ import {
   type Message,
   type ThinkingLevel,
   type Tool,
-} from "@/chat/pi/sdk";
+} from "@earendil-works/pi-ai/compat";
 import {
   findGatewayModel,
   GATEWAY_PROVIDER,
@@ -144,7 +144,8 @@ export async function completeText(params: {
   messages: Message[];
   /** Tool definitions to send. They are part of the cached prompt prefix. */
   tools?: Tool[];
-  messageAttributeMode?: "content" | "metadata";
+  /** `metadata` drops content even in a public Conversation. */
+  messageAttributeMode?: "metadata";
   cacheRetention?: CacheRetention;
   thinkingLevel?: ThinkingLevel;
   maxTokens?: number;
@@ -163,10 +164,10 @@ export async function completeText(params: {
   const apiKey = credential.token;
   const authMode = credential.mode;
   const effectivePrivacy = getCurrentConversationPrivacy() ?? "private";
-  const messageAttributeMode =
-    params.messageAttributeMode ??
-    (effectivePrivacy === "public" ? "content" : "metadata");
-  const recordContent = messageAttributeMode === "content";
+  // Only a public Conversation records content. A caller can narrow this,
+  // never widen it.
+  const recordContent =
+    effectivePrivacy === "public" && params.messageAttributeMode !== "metadata";
   const baseAttributes = {
     "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
@@ -375,6 +376,7 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
   const credential = await resolveGatewayCredential();
   const provider = createGatewayProvider({ apiKey: credential.token });
   let result: GenerateObjectResult<unknown>;
+  let costUsd: number | undefined;
   try {
     result = await withSpan(
       `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
@@ -400,9 +402,11 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
           }
           throw error;
         });
-        setSpanAttributes(
-          objectCompletionAttributes(result.finishReason, result.usage),
-        );
+        costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
+        setSpanAttributes({
+          ...objectCompletionAttributes(result.finishReason, result.usage),
+          "app.cost.total_usd": costUsd,
+        });
         return result;
       },
       {
@@ -425,7 +429,6 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
     }
     throw createProviderError(error, { modelId: params.modelId });
   }
-  const costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
   return {
     object: result.object as z.infer<TSchema>,
     ...(costUsd !== undefined ? { costUsd } : undefined),
@@ -448,6 +451,8 @@ export async function completeDecision<
 }> {
   const credential = await resolveGatewayCredential();
   const provider = createGatewayProvider({ apiKey: credential.token });
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  const content = privacy === "public";
   try {
     const result = await withSpan(
       `${GEN_AI_OPERATION_DECIDE} ${params.modelId}`,
@@ -466,11 +471,21 @@ export async function completeDecision<
           params.modelId,
           result.usage.inputTokens,
         );
-        setSpanAttributes(
-          extractGenAiUsageAttributes(result.usage, {
+        setSpanAttributes({
+          ...extractGenAiUsageAttributes(result.usage, {
             cost: { input: costUsd, total: costUsd },
           }),
-        );
+          "gen_ai.output.messages": content
+            ? serializeGenAiAttribute([
+                {
+                  role: "assistant",
+                  parts: [
+                    { type: "text", content: JSON.stringify(result.answers) },
+                  ],
+                },
+              ])
+            : undefined,
+        });
         return { answers: result.answers, costUsd };
       },
       {
@@ -480,6 +495,20 @@ export async function completeDecision<
         "gen_ai.prompt.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
+        "app.conversation.privacy": privacy,
+        "gen_ai.input.messages": content
+          ? serializeGenAiAttribute([
+              {
+                role: "user",
+                parts: [{ type: "text", content: params.state }],
+              },
+            ])
+          : undefined,
+        "gen_ai.system_instructions": content
+          ? serializeGenAiAttribute([
+              { type: "text", content: JSON.stringify(params.questions) },
+            ])
+          : undefined,
       },
     );
     return {
