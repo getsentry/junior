@@ -1,9 +1,11 @@
 // Main's public Slack search runs with the action token of the mention that
 // started the Turn, on each engine, and is disabled without one. Junior
 // stores the token only as ciphertext.
+import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { mswServer } from "../../msw/server";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
@@ -13,6 +15,8 @@ const ACTION_TOKEN = "action-token-parity-1";
 const NEXT_ACTION_TOKEN = "action-token-parity-2";
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";
+const LATER_TS = "1712345.000150";
+const STOP_TS = "1712345.000300";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -226,5 +230,80 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
 
     const [ended] = await fixture.turnInputs(conversationId);
     expect(ended?.payload).not.toHaveProperty("turnScoped");
+  });
+
+  it("drops the ciphertext of an input that a stop drops before any Turn takes it", async () => {
+    const fixture = await createEngineFixture({ engine: "core" });
+    fixture.model.reply("Done.");
+    await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
+    await fixture.drain();
+    const conversationId = fixture.conversationId(THREAD_TS);
+    // The queue keeps the next input's wake, so the input waits with no
+    // Turn when the stop arrives.
+    mswServer.use(
+      http.post(/.*/, ({ request }) => {
+        const key = request.headers.get("vqs-idempotency-key") ?? "";
+        if (!key.startsWith(`wake:${conversationId}:`)) return undefined;
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+
+    await fixture.mention({
+      text: "Find project gizmo.",
+      ts: NEXT_TS,
+      threadTs: THREAD_TS,
+      actionToken: ACTION_TOKEN,
+    });
+    const waiting = (await fixture.turnInputs(conversationId))[1];
+    expect(waiting?.payload["turnScoped"]).toEqual({
+      slackActionToken: expect.stringMatching(/^jenc:v1:/),
+    });
+    await fixture.threadMessage({
+      text: "stop",
+      ts: STOP_TS,
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
+
+    const inputs = await fixture.turnInputs(conversationId);
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
+    expect(fixture.model.agentRequests()).toBe(1);
+  });
+
+  it("drops the ciphertext of an input that placement drops in a stop's millisecond", async () => {
+    const fixture = await createEngineFixture({ engine: "core" });
+    for (const [index, label] of [THREAD_TS, LATER_TS, NEXT_TS].entries()) {
+      fixture.pinSlackTs(label, `1780001234.00000${index + 1}`);
+    }
+    const reply = heldReply("Checking.");
+    fixture.model.reply(reply);
+    await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
+    await reply.requested;
+    await fixture.threadMessage({
+      text: "stop",
+      ts: LATER_TS,
+      threadTs: THREAD_TS,
+    });
+    await fixture.drain();
+
+    // Core applies the stop in whole milliseconds, so placement drops a
+    // mention sent 1 µs after it.
+    await fixture.mention({
+      text: "Find project gizmo.",
+      ts: NEXT_TS,
+      threadTs: THREAD_TS,
+      actionToken: ACTION_TOKEN,
+    });
+    await fixture.drain();
+
+    const conversationId = fixture.conversationId(THREAD_TS);
+    const inputs = await fixture.turnInputs(conversationId);
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
+    const started = (await fixture.events(conversationId)).filter(
+      (event) => event.type === "turn_started",
+    );
+    expect(started).toHaveLength(1);
   });
 });
