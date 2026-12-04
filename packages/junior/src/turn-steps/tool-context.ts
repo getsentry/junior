@@ -42,6 +42,7 @@ import {
   resolveTurnConfiguration,
   type TurnContextDeps,
 } from "./turn-context";
+import { openSlackActionToken } from "./slack-action-token";
 import { readTurnConversation } from "./turn-behavior";
 
 // On the core Turn engine, main's mailbox writes append core inputs and send
@@ -134,10 +135,34 @@ export async function buildTurnToolContext(
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
     ...resolveToolRuntimeRoute({
       actor,
-      run: { destination, source: requester.source },
+      run: {
+        destination,
+        source: requester.source,
+        slackActionToken: requesterSlackActionToken(deps, turn, requester),
+      },
     }),
   };
   return { context, behavior, destination };
+}
+
+// As main's Slack Turn, the requester's Slack message gives the search
+// token. Only a step of the Turn that holds the input opens it.
+function requesterSlackActionToken(
+  deps: TurnContextDeps,
+  turn: Pick<ClaimedTurn, "conversationId">,
+  requester: TurnRequester["requester"],
+) {
+  const sealed = requester.payload.slackActionToken;
+  return sealed
+    ? openSlackActionToken(
+        deps.app,
+        {
+          conversationId: turn.conversationId,
+          idempotencyKey: requester.idempotencyKey,
+        },
+        sealed,
+      )
+    : undefined;
 }
 
 // As main, a child's task or message goes to its inbox under the parent

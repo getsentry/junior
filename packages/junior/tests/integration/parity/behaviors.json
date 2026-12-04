@@ -14882,6 +14882,30 @@
     "note": "Proving case: web Conversation Turn calls setConfiguration; assert disabled text and no write."
   },
   {
+    "id": "tools-guardian:slack-public-search",
+    "domain": "tools-guardian",
+    "area": "tool-catalog",
+    "behavior": "slackPublicSearch runs assistant.search.context with the action_token of the Slack message that the Turn's run follows, and is disabled with 'Slack gives a search token only for a new message or mention.' when that message has none.",
+    "sources": [
+      "packages/junior/src/chat/slack/action-token.ts:readSlackActionToken",
+      "packages/junior/src/chat/providers/slack/turn.ts:344 slackActionToken",
+      "packages/junior/src/chat/tool-support/create-tools.ts STATIC_TOOL_BINDERS.slackPublicSearch",
+      "packages/junior/src/chat/slack/tools/public-search.ts:createSlackPublicSearchTool"
+    ],
+    "entryPoints": ["slackPublicSearch"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack-public-search.test.ts",
+        "line": 28,
+        "name": "searches public messages with the active action token and returns permalinks",
+        "path": "engine-neutral",
+        "note": "tool only: builds the tool with a token directly"
+      }
+    ],
+    "note": "core seals the token in the input's payload with the credential-encryption helper, bound to the input, and opens it only for the requester input of the Turn's own step (src/turn-steps/slack-action-token.ts)."
+  },
+  {
     "id": "tools-guardian:set-configuration-in-slack",
     "domain": "tools-guardian",
     "area": "tool-catalog",

@@ -3,6 +3,7 @@
 // the tools of each step.
 import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { automationSkillNameSchema } from "@/chat/automations/task";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
@@ -113,6 +114,12 @@ export const turnInputPayloadSchema = z
         credentialContext: credentialContextSchema.optional(),
       })
       .strict()
+      .optional(),
+    // A Slack message's `action_token`, encrypted and bound to this input
+    // (`slack-action-token.ts`). Never the token itself.
+    slackActionToken: z
+      .string()
+      .refine(isEncryptedSecret, "must be an encryption envelope")
       .optional(),
     // Compat: main's visible message meta for a person's input, which main's
     // builders give at intake. Only `compat__inputs-read.ts` reads it.

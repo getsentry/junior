@@ -55,6 +55,8 @@ export function inputProvenance(input: {
 /** An input of a Turn, with what a step needs to act for its Actor. */
 export type SourcedTurnInput = {
   actorIdentityId: string;
+  /** The input's key in its Conversation, which binds its sealed fields. */
+  idempotencyKey: string;
   payload: TurnInputPayload;
   source: Source;
 };
@@ -163,6 +165,7 @@ export async function findTurnRequester(
     .db()
     .select({
       actorIdentityId: juniorTurnInbox.actorIdentityId,
+      idempotencyKey: juniorTurnInbox.idempotencyKey,
       payload: juniorTurnInbox.payload,
       source: juniorTurnInbox.source,
     })

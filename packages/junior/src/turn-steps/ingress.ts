@@ -66,6 +66,7 @@ import type {
 } from "@/chat/task-execution/state";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
+import { sealSlackActionToken } from "./slack-action-token";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
@@ -98,6 +99,7 @@ type InputFacts = {
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
   slackReceipt?: true | undefined;
+  slackActionToken?: TurnInputPayload["slackActionToken"];
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
@@ -176,6 +178,14 @@ async function slackFacts(
     ...(threadTs ? { threadTs } : undefined),
   };
   const actor = await slackActor(app, context, destination.teamId, authorId);
+  const slackActionToken = sealSlackActionToken(
+    app,
+    {
+      conversationId: message.conversationId,
+      idempotencyKey: message.inboundMessageId,
+    },
+    slackMessage,
+  );
   return {
     actor,
     actorIdentityId: message.input.authorIdentityId,
@@ -208,6 +218,7 @@ async function slackFacts(
     ...(slackMessage.attachments.length
       ? { slackFiles: slackMessage.attachments.map(slackFile) }
       : undefined),
+    ...(slackActionToken ? { slackActionToken } : undefined),
     compat__messageMeta: compat__slackMessageMeta(slackMessage, {
       actor,
       explicitMention: compat__isExplicitSlackMention(
@@ -604,6 +615,9 @@ async function coreInput(
         : undefined),
       ...(facts.slackReceipt ? { slackReceipt: true } : undefined),
       ...(facts.slackFiles ? { slackFiles: facts.slackFiles } : undefined),
+      ...(facts.slackActionToken
+        ? { slackActionToken: facts.slackActionToken }
+        : undefined),
       ...(facts.storedAttachments
         ? { storedAttachments: facts.storedAttachments }
         : undefined),
