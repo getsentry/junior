@@ -83,6 +83,15 @@ type ResolvedAddress = {
 
 type ResolvedAddresses = [ResolvedAddress, ...ResolvedAddress[]];
 
+/** Resolve every address of a hostname, like `dns.lookup` with `all`. */
+export type HostnameLookup = (
+  hostname: string,
+) => Promise<Array<{ address: string; family: number }>>;
+
+/** Resolve hostnames with the system resolver. */
+export const systemHostnameLookup: HostnameLookup = (hostname) =>
+  dns.lookup(hostname, { all: true, verbatim: true });
+
 function normalizeHostname(hostname: string): string {
   const lowered = hostname.toLowerCase();
   if (lowered.startsWith("[") && lowered.endsWith("]")) {
@@ -93,8 +102,9 @@ function normalizeHostname(hostname: string): string {
 
 async function resolvePublicHostname(
   hostname: string,
+  lookup: HostnameLookup,
 ): Promise<ResolvedAddresses> {
-  const records = await dns.lookup(hostname, { all: true, verbatim: true });
+  const records = await lookup(hostname);
   const deduped = new Map<string, ResolvedAddress>();
   for (const record of records) {
     const family = record.family === 6 ? 6 : 4;
@@ -123,12 +133,13 @@ async function resolvePublicHostname(
 
 async function resolvePinnedAddresses(
   url: URL,
+  lookup: HostnameLookup,
 ): Promise<ResolvedAddresses | undefined> {
   const hostname = normalizeHostname(url.hostname);
   if (net.isIP(hostname) !== 0) {
     return undefined;
   }
-  return resolvePublicHostname(hostname);
+  return resolvePublicHostname(hostname, lookup);
 }
 
 function createPinnedLookup(resolved: ResolvedAddresses) {
@@ -253,7 +264,11 @@ async function fetchWithPinnedLookup(
   });
 }
 
-export async function assertPublicUrl(rawUrl: string): Promise<URL> {
+/** Parse `rawUrl`, and reject it unless it is http(s) to public addresses. */
+export async function assertPublicUrl(
+  rawUrl: string,
+  lookup: HostnameLookup,
+): Promise<URL> {
   const parsed = new URL(rawUrl);
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -285,7 +300,7 @@ export async function assertPublicUrl(rawUrl: string): Promise<URL> {
   }
 
   if (hostIpType === 0) {
-    await resolvePublicHostname(hostname);
+    await resolvePublicHostname(hostname, lookup);
   }
 
   return parsed;
@@ -316,13 +331,15 @@ export async function withTimeout<T>(
   }
 }
 
+/** Fetch `url` pinned to its checked addresses, and follow public redirects. */
 export async function fetchTextWithRedirects(
   url: URL,
   redirectsLeft: number,
+  lookup: HostnameLookup,
 ): Promise<Response> {
   const abortController = new AbortController();
   const timer = setTimeout(() => abortController.abort(), FETCH_TIMEOUT_MS);
-  const resolved = await resolvePinnedAddresses(url);
+  const resolved = await resolvePinnedAddresses(url, lookup);
   const response = await fetchWithPinnedLookup(
     url,
     resolved,
@@ -345,8 +362,8 @@ export async function fetchTextWithRedirects(
   }
 
   const nextUrl = new URL(location, url);
-  const safeUrl = await assertPublicUrl(nextUrl.toString());
-  return fetchTextWithRedirects(safeUrl, redirectsLeft - 1);
+  const safeUrl = await assertPublicUrl(nextUrl.toString(), lookup);
+  return fetchTextWithRedirects(safeUrl, redirectsLeft - 1, lookup);
 }
 
 /**
