@@ -180,7 +180,6 @@
   "turn-lifecycle:tree-stop",
   "turn-lifecycle:unhandled-input-dead-letter",
   "turn-lifecycle:unknown-author-own-turn",
-  "turn-lifecycle:unstarted-turn-no-rows",
   "turn-lifecycle:wake-coalescing",
   "turn-lifecycle:wake-with-no-work-clears-marker",
   "turn-lifecycle:yielded-turn-resumes-first"

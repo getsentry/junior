@@ -17907,14 +17907,15 @@
     "id": "turn-lifecycle:unstarted-turn-no-rows",
     "domain": "turn-lifecycle",
     "area": "turn-rows",
-    "behavior": "Input that a stop or a parent check drops before any Turn starts leaves no Turn rows.",
+    "behavior": "A web input that a stop drops before any Turn starts gets turn_started and a cancelled turn_completed, as main's worker runs it as a cancelled Turn.",
     "sources": [
       "packages/junior/src/chat/task-execution/run-conversation.ts:runConversation ('A stop or parent check dropped every input')",
       "packages/junior/src/delivery/compat__turn-ended.ts:compat__writeTurnEnded ('A Turn that never ran has no turn_started, so it gets no end either')"
     ],
     "entryPoints": ["stop"],
     "mainCases": [],
-    "note": "A web first message that a stop drops before any Turn runs gets turn_started and a cancelled turn_completed on main, and no Turn rows on core (checked with fixture.together). Which one is right needs a decision; the row says no rows."
+    "note": "Covered on both engines in dashboard-stop.test.ts: a web first message and a stop sent together, so no Turn runs, end with the user message, turn_started and a cancelled turn_completed, and no model call. Main's worker still runs the input as a Turn that the stop cancels (src/chat/task-execution/turn-cancel.ts:30 completeCancelledConversationTurn). Core's stop drops the input (src/core/turn/schedule.ts:stopTurns), so stopCoreTurns writes main's rows for each unclaimed web input it drops (src/chat/conversations/session-stop.ts, src/turn-steps/compat__stopped-turn.ts). Main also writes a conversation_title event and the skip as a message_updated; core puts skippedReason 'turn cancelled' on the message itself. Slack and parent-check drops are not checked.",
+    "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Write start and cancelled rows when a stop drops a web first message, like main.\""
   },
   {
     "id": "turn-lifecycle:wake-coalescing",

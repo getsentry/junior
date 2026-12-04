@@ -37,6 +37,7 @@ import {
 } from "@/chat/conversations/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
+import { compat__writeStoppedTurn } from "@/turn-steps/compat__stopped-turn";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 /**
@@ -262,6 +263,13 @@ async function stopCoreTurns(
   // Turn reads it, so no Turn settles its receipt.
   const unclaimed = dropped.filter((input) => input.attemptedAt === null);
   await clearSlackReceipts(app, unclaimed);
+  // Compat: main runs a web input that waits at the stop as a Turn that
+  // ends cancelled, which main's readers show.
+  await compat__writeStoppedTurn(
+    { executor: app.sql, state: app.state },
+    conversationId,
+    unclaimed,
+  );
   const stoppedWork = turnIds.length > 0 || dropped.length > 0;
   // The stop is committed, so a failed resume must not let a retry apply
   // its cutoff again.

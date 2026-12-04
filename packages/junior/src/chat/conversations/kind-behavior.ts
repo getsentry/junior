@@ -488,6 +488,15 @@ export function steersOnlyOwnTurn(source: string): boolean {
 }
 
 /**
+ * Return whether a stop ends this Source's waiting input as a Turn that is
+ * cancelled, as main's worker runs it (chat/task-execution/turn-cancel.ts).
+ * Only a web message is checked.
+ */
+export function stopEndsWaitingInputAsTurn(source: string): boolean {
+  return source === "web";
+}
+
+/**
  * Return the Actor that a child Turn's update carries to its parent, whose
  * Turn for it runs as that Actor. Only a Turn that agent work started (a
  * parent message, or an Event such as a child result) keeps its Actor. Any

@@ -98,6 +98,31 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:unstarted-turn-no-rows", () => {
+      it("ends a first message that a stop drops before its Turn runs as cancelled", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("NEVER");
+        let conversationId = "";
+        await fixture.together(async () => {
+          const first = await post(fixture, "/api/conversations", {
+            idempotencyKey: "first",
+            message: "WEB-FIRST",
+            visibility: "private",
+          });
+          conversationId = first.conversationId;
+          await stop(fixture, conversationPath(conversationId));
+        });
+        await fixture.drain();
+
+        expect(fixture.model.agentPrompts()).toHaveLength(0);
+        expect(await transcript(fixture, conversationId)).toEqual([
+          "user: WEB-FIRST",
+          "turn_started",
+          "turn_completed: cancelled",
+        ]);
+      });
+    });
+
     describe("turn-lifecycle:status-stop-done", () => {
       it("reads stopped until new work ends the stop", async () => {
         const { fixture, path, release } = await runningConversation(engine);
