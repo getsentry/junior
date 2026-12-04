@@ -127,6 +127,14 @@ function waitingTodoRootId() {
 }
 
 const itemHead = eq(juniorInboxItemHeads.itemId, juniorInboxItems.id);
+const linkedItem = eq(juniorInboxItems.id, juniorInboxItemConversations.itemId);
+const linkedConversation = eq(
+  juniorConversations.conversationId,
+  juniorInboxItemConversations.conversationId,
+);
+const todoOwner = inboxItemOwnedByConversation(
+  juniorConversations.conversationId,
+);
 
 /** Open items that need the User now, with the root where each one waits. */
 function waitingItemsQuery(db: JuniorDatabase, userId: string) {
@@ -140,19 +148,10 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
   return db
     .select({ conversationId: waitingRootId, ...columns })
     .from(juniorInboxItemConversations)
-    .innerJoin(
-      juniorInboxItems,
-      eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
-    )
+    .innerJoin(juniorInboxItems, linkedItem)
     .leftJoin(juniorQuestions, itemQuestion)
     .leftJoin(juniorInboxItemHeads, itemHead)
-    .leftJoin(
-      juniorConversations,
-      eq(
-        juniorConversations.conversationId,
-        juniorInboxItemConversations.conversationId,
-      ),
-    )
+    .leftJoin(juniorConversations, linkedConversation)
     .where(inboxItemNeedsUserNow(userId))
     .union(
       db
@@ -160,10 +159,34 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
         .from(juniorInboxItems)
         .leftJoin(juniorQuestions, itemQuestion)
         .leftJoin(juniorInboxItemHeads, itemHead)
-        .leftJoin(
-          juniorConversations,
-          inboxItemOwnedByConversation(juniorConversations.conversationId),
-        )
+        .leftJoin(juniorConversations, todoOwner)
+        .where(
+          and(
+            inboxItemNeedsUserNow(userId),
+            eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
+          ),
+        ),
+    );
+}
+
+/**
+ * The roots where the open items that need the User now wait, as
+ * `waitingItemsQuery` finds them. It reads no item content. Postgres reads
+ * all of `junior_inbox_item_heads` for each item that joins it, so the
+ * waiting check must not join it.
+ */
+function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
+  return db
+    .select({ conversationId: waitingRootId })
+    .from(juniorInboxItemConversations)
+    .innerJoin(juniorInboxItems, linkedItem)
+    .leftJoin(juniorConversations, linkedConversation)
+    .where(inboxItemNeedsUserNow(userId))
+    .union(
+      db
+        .select({ conversationId: waitingTodoRootId() })
+        .from(juniorInboxItems)
+        .leftJoin(juniorConversations, todoOwner)
         .where(
           and(
             inboxItemNeedsUserNow(userId),
@@ -182,7 +205,7 @@ export async function isConversationWaitingOnUser(
   conversationId: string,
   userId: string,
 ): Promise<boolean> {
-  const items = waitingItemsQuery(db, userId).as("waiting_items");
+  const items = waitingRootIdsQuery(db, userId).as("waiting_items");
   const rows = await db
     .select({ conversationId: items.conversationId })
     .from(items)
