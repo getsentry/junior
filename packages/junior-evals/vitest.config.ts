@@ -13,6 +13,7 @@ function pluginSource(name: string): string {
 }
 
 loadJuniorTestEnvFiles({
+  env: process.env,
   workspaceRoot,
   packageRoots: [juniorPackageRoot, __dirname],
 });
