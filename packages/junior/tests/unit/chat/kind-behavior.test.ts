@@ -14,6 +14,7 @@ const rootTurn = {
   sessionTasks: true,
   conversationMetadata: true,
   relatedConversations: true,
+  slackFacts: true,
   tools: {
     agents: "children",
     inbox: true,
@@ -33,6 +34,8 @@ const personInThreadTurn = {
   sender: "person",
   sessionTasks: false,
   relatedConversations: false,
+  // A child runs outside its root's Slack thread.
+  slackFacts: false,
   tools: { ...rootTurn.tools, agents: "children_and_parent" },
 };
 
@@ -46,6 +49,7 @@ const agentInThreadTurn = {
   sessionTasks: false,
   conversationMetadata: true,
   relatedConversations: false,
+  slackFacts: false,
   tools: {
     agents: "children_and_parent",
     inbox: false,
@@ -78,6 +82,7 @@ const automationTurn = {
   sessionTasks: true,
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: true,
   tools: {
     ...rootTurn.tools,
     settings: false,

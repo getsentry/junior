@@ -394,6 +394,33 @@ export async function getInboxItem(
   return (await hydrate(db, rows))[0];
 }
 
+/**
+ * Return `item` when its row did not change since it was read, or else read
+ * it again. Every change of an item, its links and its assignees included,
+ * moves its `updatedAt`, so the check reads only that and the status.
+ */
+export async function readLatestInboxItem(
+  db: JuniorDatabase,
+  item: InboxItem,
+): Promise<InboxItem | undefined> {
+  const [row] = await db
+    .select({
+      status: juniorInboxItems.status,
+      updatedAt: juniorInboxItems.updatedAt,
+    })
+    .from(juniorInboxItems)
+    .where(eq(juniorInboxItems.id, item.id))
+    .limit(1);
+  if (!row) return undefined;
+  if (
+    row.status === item.status &&
+    row.updatedAt.getTime() === item.updatedAt.getTime()
+  ) {
+    return item;
+  }
+  return await getInboxItem(db, item.id);
+}
+
 /** Return whether one Inbox item is open. */
 export async function isInboxItemOpen(
   db: JuniorDatabase,

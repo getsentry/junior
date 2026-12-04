@@ -329,7 +329,12 @@ describe("Turn wake Vercel queue integration", () => {
         app: configured,
         client: createGatewayModelClient(configured),
         bot: configured.config.bot,
-        tools: () => Promise.resolve({ definitions: [], close: () => {} }),
+        tools: () =>
+          Promise.resolve({
+            definitions: [],
+            waitBeforeRequest: () => Promise.resolve(undefined),
+            close: () => {},
+          }),
       }),
     );
     await deliver("junior_test_turn_wake", "turn-wake", callback);

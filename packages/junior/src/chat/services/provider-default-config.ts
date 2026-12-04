@@ -6,6 +6,11 @@ const GITHUB_REPO_RE = new RegExp(
   "i",
 );
 
+/** Whether `text` is an explicit provider-default config request. */
+export function isProviderDefaultConfigRequest(text: string): boolean {
+  return GITHUB_REPO_RE.test(text);
+}
+
 /** Apply explicit provider-default config requests that do not need agent reasoning. */
 export async function maybeApplyProviderDefaultConfigRequest(args: {
   locationConfiguration?: LocationConfigurationService | undefined;

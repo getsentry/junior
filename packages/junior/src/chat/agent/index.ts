@@ -622,6 +622,8 @@ async function executeAgentRunInPrivacyContext(
       try {
         await recordToolExecutionStarted(app, {
           conversationId,
+          // Main writes each start with no key.
+          idempotencyKey: undefined,
           toolCallId: event.toolCallId,
           toolName: event.toolName,
         });

@@ -1,3 +1,4 @@
+import type { Actor } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
@@ -15,6 +16,10 @@ import {
   hasConversationStop,
 } from "@/chat/task-execution/store";
 import { juniorConversations } from "@/db/schema";
+import {
+  dropWaitingAgentUpdates,
+  findCutWorkActor,
+} from "@/turn-steps/child-stops";
 import { mapBounded } from "@/chat/fan-out";
 import { recordStoppedChildAgentEnded } from "./markers";
 import { dropWaitingParentMessages } from "./parent-message";
@@ -202,11 +207,17 @@ export async function stopChildAgentsBelow(
  * it read: the Turn's own ack removes nothing more.
  */
 async function dropUnreadLoopReplies(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
   state: StateAdapter,
 ): Promise<void> {
+  if (app.config.turnEngine === "core") {
+    await mapBounded(mailboxIds, (conversationId) =>
+      dropWaitingAgentUpdates(app, conversationId, stoppedIds),
+    );
+    return;
+  }
   const stopped = new Set(stoppedIds);
   await mapBounded(mailboxIds, async (conversationId) => {
     const messages =
@@ -332,23 +343,11 @@ export async function reportPersonStopToParent(
   if (!conversation) {
     return;
   }
-  const work = await getConversationWorkState({
-    conversationId,
-    state: options.state ?? app.state,
-  });
-  const runId = work?.execution.runId;
-  if (
-    runId &&
-    (await hasConversationStop({ conversationId, runId, state: options.state }))
-  ) {
-    return;
-  }
-  const [firstWaiting] = (work?.messages ?? []).flatMap((message) => {
-    const parentMessage = readParentMessage(message);
-    return parentMessage ? [parentMessage] : [];
-  });
-  const [turn] = runId ? await listActiveMailboxTurns(app, conversationId) : [];
-  if (!runId && !work?.messages.length) {
+  const starter =
+    app.config.turnEngine === "core"
+      ? await findCutWorkActor(app, conversationId)
+      : await findMailboxCutWorkActor(app, conversationId, options.state);
+  if (!starter) {
     return;
   }
   await publishAgentUpdate(
@@ -357,10 +356,7 @@ export async function reportPersonStopToParent(
     { type: "stopped", stoppedAtMs: options.stoppedAtMs },
     {
       queue: options.queue,
-      // A waiting parent message keeps the Actor of the agent that sent it.
-      starter: turn?.actor
-        ? parentResultActor(turn.actor, turn.source?.kind)
-        : (firstWaiting?.actor ?? EVENT_SYSTEM_ACTOR),
+      starter,
       state: options.state,
       update: async () => ({
         status: "stopped",
@@ -368,6 +364,36 @@ export async function reportPersonStopToParent(
       }),
     },
   );
+}
+
+/**
+ * The Actor of the work that a stop cuts on main's Turn engine: its running
+ * Turn's, else its first waiting parent message's, else the Event system
+ * Actor. Undefined when the mailbox has no run and no message, or an earlier
+ * stop already cut its run.
+ */
+async function findMailboxCutWorkActor(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  conversationId: string,
+  state: StateAdapter,
+): Promise<Actor | undefined> {
+  const work = await getConversationWorkState({ conversationId, state });
+  const runId = work?.execution.runId;
+  if (runId && (await hasConversationStop({ conversationId, runId, state }))) {
+    return undefined;
+  }
+  const [firstWaiting] = (work?.messages ?? []).flatMap((message) => {
+    const parentMessage = readParentMessage(message);
+    return parentMessage ? [parentMessage] : [];
+  });
+  const [turn] = runId ? await listActiveMailboxTurns(app, conversationId) : [];
+  if (!runId && !work?.messages.length) {
+    return undefined;
+  }
+  // A waiting parent message keeps the Actor of the agent that sent it.
+  return turn?.actor
+    ? parentResultActor(turn.actor, turn.source?.kind)
+    : (firstWaiting?.actor ?? EVENT_SYSTEM_ACTOR);
 }
 
 /**

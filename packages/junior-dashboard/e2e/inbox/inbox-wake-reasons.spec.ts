@@ -111,9 +111,7 @@ test.describe("new UI", () => {
     };
     await mockInboxItems(page, { open: [timed, sibling] });
     await page.goto(`${dashboard.baseURL}/inbox`);
-    const stack = page.locator(
-      `li[data-inbox-stack][data-dock-key$=":${conversationId}"]`,
-    );
+    const stack = page.locator(`li[data-inbox-stack$="${conversationId}"]`);
     await expect(stack).toContainText("Woke: snooze time reached");
 
     // A middle click opens the root in a new tab, so the stack stays in

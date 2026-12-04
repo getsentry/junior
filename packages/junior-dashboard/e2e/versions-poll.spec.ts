@@ -277,6 +277,110 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     expect(detailReads).toBe(settled + 1);
   });
 
+  test("an Inbox row leaves with its merged card, before the list read", async ({
+    page,
+    dashboard,
+  }) => {
+    // The release Conversation saved the card of this pull request.
+    const releaseId = "slack:CQA456:1770021600.000600";
+    const detailPath = `/api/conversations/${encodeURIComponent(releaseId)}`;
+    const item = {
+      ...prReview,
+      owner: { id: releaseId, kind: "conversation" },
+      id: "item-pr-merged",
+      rootConversationId: releaseId,
+    };
+    let token = "1:1";
+    let merged = false;
+    let checks = 0;
+    // The list read after the merge waits for this, as a slow server does.
+    let releaseList = () => {};
+    const listHeld = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    let heldListReads = 0;
+    let heldListDone = 0;
+    await mockInboxItems(page, { open: [item] });
+    await page.route("**/api/versions*", async (route) => {
+      const ids = requestedConversationIds(route);
+      // The merge webhook moves both tokens: the card's Conversation and,
+      // as it closes the item, the Inbox items.
+      await route.fulfill({
+        json: {
+          conversationDetails: Object.fromEntries(
+            ids.filter((id) => id === releaseId).map((id) => [id, token]),
+          ),
+          conversations: "mock",
+          inboxItems: merged ? "closed" : "mock",
+          spend: "mock",
+        },
+      });
+      checks += 1;
+    });
+    await page.route(
+      (url) => url.pathname === detailPath,
+      async (route) => {
+        await route.fulfill({
+          headers: { [CONVERSATION_VERSION_HEADER]: token },
+          json: withRequestedMailbox(
+            route,
+            await mockConversationDetail(route),
+          ),
+        });
+      },
+    );
+    await page.route(/\/api\/objects\?/, async (route) => {
+      const report = await mockObjectLinks(route);
+      await route.fulfill({
+        json: {
+          objects: report.objects.map((entry) =>
+            merged &&
+            entry.object &&
+            entry.url.endsWith("/getsentry/payments/pull/91")
+              ? { ...entry, object: { ...entry.object, status: "merged" } }
+              : entry,
+          ),
+        },
+      });
+    });
+    // After the merge, the item reads closed, and the list leaves it out
+    // only once the held read answers.
+    await page.route("**/api/inbox-items**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (!merged || path.endsWith("/count")) return route.fallback();
+      if (path.endsWith(`/inbox-items/${item.id}`)) {
+        return route.fulfill({ json: { ...item, status: "done" } });
+      }
+      if (!path.endsWith("/inbox-items")) return route.fallback();
+      heldListReads += 1;
+      await listHeld;
+      await route.fulfill({ json: { items: [] } });
+      heldListDone += 1;
+    });
+    await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
+    await rowHead(page, "Pin the release train").click();
+    const card = page.getByRole("region", {
+      name: "Pull request: Pin the release train to payments 4.2",
+    });
+    await expect(card.getByText("open", { exact: true })).toBeVisible();
+    const row = rowHead(page, "Pin the release train");
+    // The first check sets the baseline.
+    await page.clock.fastForward(5_000);
+    await expect.poll(() => checks).toBeGreaterThan(0);
+
+    merged = true;
+    token = "1:2";
+    await page.clock.fastForward(5_000);
+    await expect.poll(() => heldListReads).toBeGreaterThan(0);
+    // The row leaves while the list read is still held.
+    await expect(row).toHaveCount(0);
+    expect(heldListDone).toBe(0);
+
+    releaseList();
+    await expect.poll(() => heldListDone).toBe(heldListReads);
+    await expect(row).toHaveCount(0);
+  });
+
   test("a card whose Conversation read failed reads it again", async ({
     page,
     dashboard,

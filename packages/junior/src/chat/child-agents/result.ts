@@ -9,6 +9,7 @@ import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
+import { workerLostTurnUpdate } from "@/chat/conversations/turn-update";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
@@ -488,10 +489,7 @@ export function createEndStoppedChildWork(
           turn?.actor ?? EVENT_SYSTEM_ACTOR,
           turn?.source?.kind,
         ),
-        update: async () => ({
-          status: "failed",
-          text: `This ${conversation.kind} stopped because its worker failed repeatedly.`,
-        }),
+        update: async () => workerLostTurnUpdate(conversation.kind),
       },
     );
   };

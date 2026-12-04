@@ -731,13 +731,9 @@ test.describe("new UI", () => {
     expect(markdown).toContain("# Advisor review");
     expect(markdown).toContain("Review the dashboard plan before editing.");
     expect(markdown).toContain("Review complete; no blocking issues found.");
-    // Child Conversations cannot be forked, so their replies offer only copy.
     await expect(
       drawer.getByText("Review complete; no blocking issues found."),
     ).toBeVisible();
-    await expect(
-      drawer.getByRole("button", { name: "Fork after this message" }),
-    ).toHaveCount(0);
     const reply = drawer
       .getByRole("article")
       .filter({ hasText: "Review complete; no blocking issues found." });

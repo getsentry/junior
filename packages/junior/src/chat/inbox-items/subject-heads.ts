@@ -16,7 +16,6 @@ import {
   PgDialect,
   pgTable,
   text,
-  unionAll,
 } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlMigrationExecutor } from "@/db/db";
 import {
@@ -45,15 +44,13 @@ const items = juniorInboxItems;
 const changes = juniorCodeChanges;
 const repositories = juniorCodeRepositories;
 
-// The row of one view branch. Each branch selects these in this order.
-function headRow(ask: SQL, name: SQL) {
-  return {
-    itemId: items.id,
-    ask: sql<
-      string | null
-    >`case when ${items.status} = 'open' then ${ask} end`.as("ask"),
-    name: name.as("name"),
-  };
+// What one kind's headline shows, as SQL on its item's row. A kind with no
+// `ask` asks nothing.
+type KindHead = { ask?: SQL; kind: string; name: SQL };
+
+// A scalar subquery: one fact that a lookup reads for the item's row.
+function scalar(query: { getSQL(): SQL }): SQL {
+  return sql`(${query})`;
 }
 
 // A subject's title, or the fallback when it has none.
@@ -62,36 +59,47 @@ function titled(title: SQL | AnyPgColumn, fallback: SQL | string): SQL {
 }
 
 // The title of the Annotation that owns the item, as in `owner.ts`.
-function ownerAnnotation() {
+function ownerAnnotationTitle(): SQL {
   const annotations = juniorConversationAnnotations;
-  return subqueries
-    .select({ title: annotations.title })
-    .from(annotations)
-    .where(
-      and(
-        eq(annotations.subjectKind, items.subjectKind),
-        eq(annotations.subjectId, items.subjectId),
-        eq(annotations.kind, "object"),
-      ),
-    )
-    .orderBy(annotations.createdAt, annotations.conversationId)
-    .limit(1)
-    .as("o");
+  return scalar(
+    subqueries
+      .select({ title: annotations.title })
+      .from(annotations)
+      .where(
+        and(
+          eq(annotations.subjectKind, items.subjectKind),
+          eq(annotations.subjectId, items.subjectId),
+          eq(annotations.kind, "object"),
+        ),
+      )
+      .orderBy(annotations.createdAt, annotations.conversationId)
+      .limit(1),
+  );
 }
 
-// A branch that reads no rows, for a view with no kind to read.
-function emptyBranch() {
-  return subqueries
-    .select(headRow(sql`null::text`, sql`null::text`))
-    .from(items)
-    .where(sql`false`);
+// A code change is named like `getsentry/junior#57 Fix the thing`.
+function codeChangeName(plugin: string): SQL {
+  return scalar(
+    subqueries
+      .select({
+        name: sql`${repositories.name} || '#' || ${changes.number} || coalesce(' ' || nullif(${changes.title}, ''), '')`,
+      })
+      .from(changes)
+      .leftJoin(repositories, eq(repositories.id, changes.repositoryId))
+      .where(
+        and(
+          eq(changes.provider, plugin),
+          eq(changes.providerId, items.subjectId),
+        ),
+      ),
+  );
 }
 
 function askExpression(
   ask: PluginInboxSubjectAsk | undefined,
   stored: SQL | undefined,
-): SQL {
-  if (!ask) return sql`null::text`;
+): SQL | undefined {
+  if (!ask) return undefined;
   if ("label" in ask) return sql`${ask.label}::text`;
   const fallback =
     ask.defaultLabel === undefined ? sql`null` : sql`${ask.defaultLabel}`;
@@ -103,11 +111,11 @@ function askExpression(
     : sql`(case ${stored} ${sql.join(cases, sql` `)} else ${fallback} end)::text`;
 }
 
-// One SELECT for the items of one plugin kind.
-function kindBranch(
+// The headline of one plugin kind.
+function pluginKindHead(
   plugin: string,
   kind: NonNullable<PluginRegistration["inboxSubjects"]>[number],
-) {
+): KindHead {
   const stored =
     kind.ask && !("label" in kind.ask)
       ? alias(
@@ -118,81 +126,102 @@ function kindBranch(
           "a",
         )
       : undefined;
-  const owner =
-    kind.owner === "annotation" && !kind.codeChange
-      ? ownerAnnotation()
-      : undefined;
-  // A code change is named like `getsentry/junior#57 Fix the thing`, an
-  // Annotation's subject by its title, and any other subject by its kind.
+  const storedAsk =
+    stored &&
+    scalar(
+      subqueries
+        .select({ value: sql`${stored.value}::text` })
+        .from(stored)
+        .where(eq(stored.subjectId, items.subjectId)),
+    );
+  // An Annotation's subject is named by its title, and any other subject
+  // by its kind.
   const name = kind.codeChange
-    ? sql`${repositories.name} || '#' || ${changes.number} || coalesce(' ' || nullif(${changes.title}, ''), '')`
-    : owner
-      ? titled(owner.title, kind.label)
+    ? codeChangeName(plugin)
+    : kind.owner === "annotation"
+      ? titled(ownerAnnotationTitle(), kind.label)
       : sql`${kind.label}::text`;
-  let branch = subqueries
-    .select(
-      headRow(
-        askExpression(kind.ask, stored && sql`${stored.value}::text`),
-        name,
-      ),
-    )
-    .from(items)
-    .$dynamic();
-  if (kind.codeChange) {
-    branch = branch
-      .leftJoin(
-        changes,
-        and(
-          eq(changes.provider, plugin),
-          eq(changes.providerId, items.subjectId),
-        ),
-      )
-      .leftJoin(repositories, eq(repositories.id, changes.repositoryId));
-  }
-  if (owner) {
-    branch = branch.leftJoinLateral(owner, sql`true`);
-  }
-  if (stored) {
-    branch = branch.leftJoin(stored, eq(stored.subjectId, items.subjectId));
-  }
-  return branch.where(
-    eq(items.subjectKind, pluginSubjectKind(plugin, kind.kind)),
-  );
+  const ask = askExpression(kind.ask, storedAsk);
+  return {
+    kind: pluginSubjectKind(plugin, kind.kind),
+    name,
+    ...(ask ? { ask } : undefined),
+  };
 }
 
 // Core kinds named by their To-do, Automation, or Conversation. They sit
 // here because the view is one statement; a subject with no title shows
 // its kind. A question keeps its own text in `junior_questions`.
-function coreBranches() {
-  const todo = subqueries
-    .select(headRow(sql`null::text`, titled(juniorTodos.title, "To-do")))
-    .from(items)
-    .leftJoin(juniorTodos, subjectTodo(items, juniorTodos))
-    .where(eq(items.subjectKind, INBOX_SUBJECT_KINDS.todo));
-  const automation = subqueries
-    .select(
-      headRow(
-        sql`null::text`,
-        titled(
-          juniorAutomations.title,
-          sql`case ${juniorAutomations.kind} when 'event' then 'Event automation' else 'Scheduled automation' end`,
-        ),
+function coreKindHeads(): KindHead[] {
+  const todoTitle = scalar(
+    subqueries
+      .select({ title: juniorTodos.title })
+      .from(juniorTodos)
+      .where(subjectTodo(items, juniorTodos)),
+  );
+  const automation = (column: AnyPgColumn) =>
+    scalar(
+      subqueries
+        .select({ value: column })
+        .from(juniorAutomations)
+        .where(subjectAutomation(items, juniorAutomations)),
+    );
+  const replyTitle = scalar(
+    subqueries
+      .select({ title: juniorConversations.title })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, items.subjectId)),
+  );
+  return [
+    { kind: INBOX_SUBJECT_KINDS.todo, name: titled(todoTitle, "To-do") },
+    {
+      kind: INBOX_SUBJECT_KINDS.automation,
+      name: titled(
+        automation(juniorAutomations.title),
+        sql`case ${automation(juniorAutomations.kind)} when 'event' then 'Event automation' else 'Scheduled automation' end`,
       ),
-    )
+    },
+    { kind: INBOX_SUBJECT_KINDS.reply, name: titled(replyTitle, "Reply") },
+  ];
+}
+
+// `case subject_kind when <kind> then <fact> ... end` over the kinds that
+// have the fact.
+function byKind(
+  heads: readonly KindHead[],
+  fact: (head: KindHead) => SQL | undefined,
+): SQL {
+  const cases = heads.flatMap((head) => {
+    const value = fact(head);
+    return value ? [sql`when ${head.kind} then ${value}`] : [];
+  });
+  return cases.length === 0
+    ? sql`null::text`
+    : sql`(case ${items.subjectKind} ${sql.join(cases, sql` `)} end)::text`;
+}
+
+// One row for each item of a kind that has a headline. Each fact is a lookup
+// from the item's own row, so the view reads one table and a query that
+// joins it by item id reads only the items it joins. Postgres cannot push
+// that join into a union of joined branches, so it builds every item's head.
+function headsQuery(heads: readonly KindHead[]) {
+  return subqueries
+    .select({
+      itemId: items.id,
+      ask: sql`case when ${items.status} = 'open' then ${byKind(heads, (head) => head.ask)} end`.as(
+        "ask",
+      ),
+      name: byKind(heads, (head) => head.name).as("name"),
+    })
     .from(items)
-    .leftJoin(juniorAutomations, subjectAutomation(items, juniorAutomations))
-    .where(eq(items.subjectKind, INBOX_SUBJECT_KINDS.automation));
-  const reply = subqueries
-    .select(
-      headRow(sql`null::text`, titled(juniorConversations.title, "Reply")),
-    )
-    .from(items)
-    .leftJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, items.subjectId),
-    )
-    .where(eq(items.subjectKind, INBOX_SUBJECT_KINDS.reply));
-  return [todo, automation, reply] as const;
+    .where(
+      heads.length === 0
+        ? sql`false`
+        : inArray(
+            items.subjectKind,
+            heads.map((head) => head.kind),
+          ),
+    );
 }
 
 // A view's query cannot take bind parameters, so its values are inlined.
@@ -214,24 +243,25 @@ export async function emptyInboxItemHeads(
     `SELECT to_regclass('${VIEW}') IS NOT NULL AS exists`,
   );
   if (!view?.exists) return;
-  await executor.execute(replaceView(emptyBranch().getSQL()));
+  await executor.execute(replaceView(headsQuery([]).getSQL()));
 }
 
 /**
- * Rebuild the view: the core kinds, and one branch for each plugin kind.
+ * Rebuild the view: the core kinds, and each plugin kind.
  */
 export async function buildInboxItemHeads(
   executor: Pick<JuniorSqlMigrationExecutor, "execute">,
   plugins: readonly PluginRegistration[],
 ): Promise<void> {
-  const branches = plugins.flatMap((plugin) =>
-    (plugin.inboxSubjects ?? []).map((kind) =>
-      kindBranch(plugin.manifest.name, kind),
+  const heads = [
+    ...coreKindHeads(),
+    ...plugins.flatMap((plugin) =>
+      (plugin.inboxSubjects ?? []).map((kind) =>
+        pluginKindHead(plugin.manifest.name, kind),
+      ),
     ),
-  );
-  const [todo, automation, reply] = coreBranches();
-  const query = unionAll(todo, automation, reply, ...branches);
-  await executor.execute(replaceView(query.getSQL()));
+  ];
+  await executor.execute(replaceView(headsQuery(heads).getSQL()));
 }
 
 /** The columns of `junior_inbox_item_heads` that a headline reads. */

@@ -474,6 +474,34 @@ export async function hasUnreadInput(
   return rows.length > 0;
 }
 
+/**
+ * Finds a Conversation's inputs that `where` matches, that did not drop, and
+ * that no history event has read, oldest first: each one that waits, is
+ * held, or has a Turn that has not read it yet.
+ */
+export async function findUnreadInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<Array<Pick<UnreadInput, "payload" | "sentAt">>> {
+  return executor
+    .db()
+    .select({
+      payload: juniorTurnInbox.payload,
+      sentAt: juniorTurnInbox.sentAt,
+    })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+        where,
+      ),
+    )
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
 const unreadColumns = {
   inputId: juniorTurnInbox.id,
   actorIdentityId: juniorTurnInbox.actorIdentityId,
@@ -549,6 +577,31 @@ export async function findSourcedWaitingInputs(
       ),
     )
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
+/**
+ * Drops the unread inputs of Turns that ended while they waited. Only a Turn
+ * that waits before its request has any, and as main's paused Turn, nothing
+ * answers them. Call it under the Conversation lock.
+ */
+export async function dropUnreadInputs(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIds: string[],
+): Promise<void> {
+  if (turnIds.length === 0) {
+    return;
+  }
+  await executor
+    .db()
+    .update(juniorTurnInbox)
+    .set({ droppedAt: sql`now()` })
+    .where(
+      and(
+        inArray(juniorTurnInbox.turnId, turnIds),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+      ),
+    );
 }
 
 /**
