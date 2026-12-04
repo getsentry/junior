@@ -41,6 +41,26 @@ async function runBash(engine: Engine, ...steps: AgentStep[]) {
 const parsed = (text: string | undefined) =>
   bashResultSchema.parse(JSON.parse(text ?? ""));
 
+// Main abandons the stopped Turn's record, so its step and the cut-off call
+// are dropped (src/chat/task-execution/turn-cancel.ts:62). Core keeps the
+// call with an error result (src/core/turn/step.ts:705, danglingRun).
+const CUT_OFF_CALL_HISTORY: Record<
+  Engine,
+  { calls: string[]; results: Array<{ isError: boolean; content: string }> }
+> = {
+  main: { calls: [], results: [] },
+  core: {
+    calls: ["bash"],
+    results: [
+      {
+        isError: true,
+        content:
+          "The previous Turn ended before this call's result was saved. It may or may not have run. Check its effect before you call it again.",
+      },
+    ],
+  },
+};
+
 describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
   describe("tools-guardian:bash-runs-command", () => {
     it("runs a command in the given cwd and returns its output and exit code", async () => {
@@ -146,6 +166,56 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
         await fixture.sandbox.readFile("/vercel/sandbox/finished"),
       ).toBeUndefined();
       expect(fixture.slackPosts("1712345.000100")).not.toContain("Done.");
+    });
+  });
+
+  describe("tools-guardian:dangling-calls-after-turn-end", () => {
+    // Decided 2026-12-04: core keeps the cut-off call with an error result.
+    it("shows the next Turn a bash call that a stop cut off as core keeps it", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        bash({ command: "echo up > /vercel/sandbox/started; sleep 30" }),
+      );
+      await fixture.mention({ text: "Run it.", ts: "1712345.000100" });
+      await vi.waitFor(
+        async () => {
+          expect(
+            String(await fixture.sandbox.readFile("/vercel/sandbox/started")),
+          ).toBe("up\n");
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      await fixture.stopButton({
+        eventTs: "1712345.000200",
+        threadTs: "1712345.000100",
+      });
+      await fixture.drain();
+      fixture.model.reply("Next.");
+
+      await fixture.mention({
+        text: "Try again.",
+        ts: "1712345.000300",
+        threadTs: "1712345.000100",
+      });
+      await fixture.drain();
+
+      const parts = fixture.model
+        .agentPrompts()
+        .at(-1)!
+        .messages.flatMap((message) =>
+          typeof message.content === "string" ? [] : message.content,
+        );
+      expect({
+        calls: parts
+          .filter((part) => part["type"] === "tool_use")
+          .map((part) => part["name"]),
+        results: parts
+          .filter((part) => part["type"] === "tool_result")
+          .map((part) => ({
+            isError: part["is_error"],
+            content: String(part["content"]),
+          })),
+      }).toEqual(CUT_OFF_CALL_HISTORY[engine]);
     });
   });
 });

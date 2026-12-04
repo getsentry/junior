@@ -12865,7 +12865,9 @@
         "note": "core-only test"
       }
     ],
-    "note": "main's equivalent text not located; parity unverified"
+    "coreFlag": "intended-difference",
+    "note": "Intended difference. After a stop cuts off a running bash call, main's next Turn has no trace of the call: the stop abandons the Turn record that holds the stopped step (src/chat/task-execution/turn-cancel.ts:62, abandonTurnRecord at src/chat/task-execution/turn-cursor.ts:1286), and only the Conversation's earlier messages are saved (turn-cancel.ts:85). Core's next Turn keeps the bash call with an is_error result: 'The previous Turn ended before this call's result was saved. It may or may not have run. Check its effect before you call it again.' (src/core/turn/step.ts:705, danglingRun at step.ts:787). Parity test: tests/integration/parity/bash-tool.test.ts asserts each engine's side.",
+    "decision": "Decided 2026-12-04 (Thomas Jiang): \"Keep core's\"."
   },
   {
     "id": "tools-guardian:decision-recorded",

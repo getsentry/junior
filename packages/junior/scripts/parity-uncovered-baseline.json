@@ -106,7 +106,6 @@
   "tools-guardian:create-preview",
   "tools-guardian:create-tool-replay-returns-existing",
   "tools-guardian:credential-bound-to-actor",
-  "tools-guardian:dangling-calls-after-turn-end",
   "tools-guardian:deny-blocks-and-explains",
   "tools-guardian:env-placeholder",
   "tools-guardian:facts-from-junior",
