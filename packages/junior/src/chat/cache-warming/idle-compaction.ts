@@ -97,10 +97,11 @@ export async function compactOnIdle(
     const result = await compat__withIdleConversation(
       input.app,
       { state: input.app.state, conversationId: input.conversationId },
-      (fence) =>
+      (fence, write) =>
         swapPreparedCompactionOnIdle({
           app: input.app,
           beforeReplace: fence,
+          write,
           conversationId: input.conversationId,
           modelId: input.modelId,
           contextWindowTokens: input.app.config.bot.contextWindowTokens,

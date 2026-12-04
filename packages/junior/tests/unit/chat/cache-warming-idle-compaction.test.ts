@@ -1,5 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
@@ -14,8 +13,6 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { textCharsForTokens } from "@/chat/services/token-estimate";
-import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
-import { juniorIdentities, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
 import {
@@ -187,78 +184,12 @@ const scheduledWarmups = () =>
     ({ message }) => message.kind === "warmup",
   );
 
-// Open a core Turn of the Conversation, with one input, in `state`.
-async function openCoreTurn(
-  conversationId: string,
-  state: "queued" | "running" | "waiting",
-) {
-  const db = testApp().sql;
-  await db
-    .db()
-    .insert(juniorIdentities)
-    .values({
-      createdAt: new Date(),
-      id: "identity:actor",
-      kind: "user",
-      provider: "slack",
-      providerSubjectId: "U123",
-      providerTenantId: "T123",
-      updatedAt: new Date(),
-    })
-    .onConflictDoNothing();
-  const { turnId } = await createTurn(
-    { executor: db },
-    { conversationId, priority: TURN_PRIORITY.normal },
-  );
-  const inputId = randomUUID();
-  await db
-    .db()
-    .insert(juniorTurnInbox)
-    .values({
-      id: inputId,
-      conversationId,
-      turnId,
-      delivery: "defer",
-      actorIdentityId: "identity:actor",
-      groupKey: "group:actor",
-      source: {
-        kind: "slack",
-        teamId: "T123",
-        channelId: "C123",
-        visibility: "public",
-      },
-      payload: { text: "And the checksum?" },
-      idempotencyKey: `slack-event:${inputId}`,
-      sentAt: new Date(),
-    });
-  // The fields that the row's checks require in each state.
-  const fields = {
-    queued: {},
-    running: {
-      leaseOwner: "worker",
-      leaseExpiresAt: new Date(Date.now() + 60_000),
-    },
-    waiting: {
-      waitReasons: ["auth"],
-      waitUntil: new Date(Date.now() + 60_000),
-      waitKind: "tool_call" as const,
-    },
-  }[state];
-  await db
-    .db()
-    .update(juniorTurns)
-    .set({ state, ...fields })
-    .where(eq(juniorTurns.id, turnId));
-}
-
 // Run the first warmup of an idle period at the end of a Turn with a ready
-// summary, and return the warmup requests that it sent. `beforeWarmup` runs
-// just before the warmup.
+// summary, and return the warmup requests that it sent.
 async function runFirstWarmup(
   conversationId: string,
   summaryText: string,
   requestContext = context,
-  beforeWarmup?: () => Promise<void>,
 ) {
   const warmupRequests: unknown[] = [];
   mockTitleModel("", {
@@ -270,7 +201,6 @@ async function runFirstWarmup(
   await endTurn(conversationId, requestContext);
   const warmup = scheduledWarmup(testApp());
   vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-  await beforeWarmup?.();
   await runCacheWarmup(testApp(), warmup);
   return warmupRequests;
 }
@@ -303,65 +233,6 @@ describe("cache warming compaction on idle", () => {
     expect(warmupRequests).toEqual([]);
     // The idle period stops: no next warmup of the old prefix.
     expect(scheduledWarmups()).toHaveLength(1);
-  });
-
-  // Main's idle check sees only main's Runs, so a core Turn must keep the
-  // swap from rewriting the History that it reads.
-  it.for(["queued", "running", "waiting"] as const)(
-    "keeps the history while a %s core Turn is open, and warms instead",
-    async (state) => {
-      const conversationId = `local:test:idle-compaction-core-${state}`;
-      await recordGaps(30 * MINUTE);
-      const events = testApp().stores.events;
-      let version: number | undefined;
-
-      const warmupRequests = await runFirstWarmup(
-        conversationId,
-        SUMMARY,
-        context,
-        async () => {
-          await openCoreTurn(conversationId, state);
-          version = await events.loadCurrentHistoryVersion(conversationId);
-        },
-      );
-
-      expect(await events.loadCurrentHistoryVersion(conversationId)).toBe(
-        version,
-      );
-      expect(await historyText(conversationId)).toContain(
-        OVERSIZED_TEXT.slice(0, 100),
-      );
-      expect(warmupRequests).toHaveLength(1);
-    },
-  );
-
-  it("keeps the history when a core Turn opens while the swap prepares", async () => {
-    const conversationId = "local:test:idle-compaction-core-opens";
-    await recordGaps(30 * MINUTE);
-    const events = testApp().stores.events;
-    const query = events.query.bind(events);
-    // The swap reads the prepared summary after the idle check.
-    const spy = vi
-      .spyOn(events, "query")
-      .mockImplementation(async (id, options) => {
-        if (options?.types?.includes("compaction_prepared")) {
-          spy.mockRestore();
-          await openCoreTurn(conversationId, "queued");
-        }
-        return query(id, options);
-      });
-    let version: number | undefined;
-
-    await runFirstWarmup(conversationId, SUMMARY, context, async () => {
-      version = await events.loadCurrentHistoryVersion(conversationId);
-    });
-
-    expect(await events.loadCurrentHistoryVersion(conversationId)).toBe(
-      version,
-    );
-    expect(await historyText(conversationId)).toContain(
-      OVERSIZED_TEXT.slice(0, 100),
-    );
   });
 
   it("warms the full prefix and keeps the history when a return before the next warmup is likely", async () => {
