@@ -456,7 +456,7 @@ export const PULL_REQUEST_COMMENT_REACTIONS = githubGraphql(`
     repository(owner: $owner, name: $name) {
       pullRequest(number: $number) {
         comments(last: 100) { nodes { ...CommentReactions } }
-        reviews(last: 30) {
+        reviews(last: 100) {
           nodes {
             ...CommentReactions
             comments(first: 30) { nodes { ...CommentReactions } }
