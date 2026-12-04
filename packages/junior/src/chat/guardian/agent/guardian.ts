@@ -93,7 +93,7 @@ export function decide(
 
 /** Create the agent Guardian over one review model, for one batch. */
 export function createAgentGuardian(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   options: {
     completeObject: typeof completeObject;
     /** Install-configured plugin facts about where writes go. */

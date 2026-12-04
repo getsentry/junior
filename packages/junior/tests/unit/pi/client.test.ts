@@ -7,6 +7,8 @@ import { useSentryCapture } from "../../fixtures/sentry";
 import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
 import { mswServer } from "../../msw/server";
 
+const gatewayApiKey = "test-gateway-key";
+
 const completeSimple = vi.fn();
 
 // The app's model stream; `completeSimple` stands in for its result.
@@ -160,6 +162,7 @@ describe("completeText", () => {
 
     const result = await runWithConversationPrivacy("public", () =>
       completeText({
+        gatewayApiKey,
         stream,
         modelId: "openai/gpt-4o-mini",
         system: "Be concise.",
@@ -218,6 +221,7 @@ describe("completeText", () => {
     const { completeText } = await import("@/chat/pi/client");
 
     await completeText({
+      gatewayApiKey,
       stream,
       modelId: "openai/gpt-4o-mini",
       system: "private system",
@@ -261,6 +265,7 @@ describe("completeText", () => {
     // Modern Slack private channels also use C ids: without a confirmed
     // signal the capture stays metadata-only.
     await completeText({
+      gatewayApiKey,
       stream,
       modelId: "openai/gpt-4o-mini",
       messages: [
@@ -275,6 +280,7 @@ describe("completeText", () => {
     // The turn-scoped privacy context carries the source-confirmed signal.
     await runWithConversationPrivacy("public", () =>
       completeText({
+        gatewayApiKey,
         stream,
         modelId: "openai/gpt-4o-mini",
         messages: [
@@ -300,6 +306,7 @@ describe("completeText", () => {
 
     const { completeObject } = await import("@/chat/pi/client");
     const result = await completeObject({
+      gatewayApiKey,
       modelId: "openai/gpt-4o-mini",
       schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
@@ -331,6 +338,7 @@ describe("completeText", () => {
     const { completeObject } = await import("@/chat/pi/client");
     // A model outside the catalog has no pricing.
     const result = await completeObject({
+      gatewayApiKey,
       modelId: "plugin/custom",
       schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
@@ -348,6 +356,7 @@ describe("completeText", () => {
 
     await expect(
       completeObject({
+        gatewayApiKey,
         modelId: "openai/gpt-4o-mini",
         schema: z.object({ ok: z.boolean() }),
         prompt: "return json",
@@ -365,6 +374,7 @@ describe("completeText", () => {
 
     await expect(
       completeObject({
+        gatewayApiKey,
         modelId: "anthropic/claude-haiku-4.5",
         schema: z.object({ ok: z.boolean() }),
         prompt: "return json",
@@ -402,6 +412,7 @@ describe("completeText", () => {
 
     await expect(
       completeObject({
+        gatewayApiKey,
         modelId: "openai/gpt-6-luna",
         schema: z.object({ ok: z.boolean() }),
         prompt: "return json",
@@ -446,6 +457,7 @@ describe("completeText", () => {
 
     const { completeObject } = await import("@/chat/pi/client");
     await completeObject({
+      gatewayApiKey,
       modelId,
       schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
@@ -468,6 +480,7 @@ describe("completeText", () => {
 
     const { embedTexts } = await import("@/chat/pi/client");
     const result = await embedTexts({
+      gatewayApiKey,
       modelId: "openai/text-embedding-3-small",
       texts: ["one", "two"],
     });
@@ -497,11 +510,13 @@ describe("completeText", () => {
 
     const { embedTexts } = await import("@/chat/pi/client");
     await embedTexts({
+      gatewayApiKey,
       inputType: "query",
       modelId: "voyage/voyage-4-lite",
       texts: ["one"],
     });
     await embedTexts({
+      gatewayApiKey,
       inputType: "query",
       modelId: "openai/text-embedding-3-small",
       texts: ["one"],
@@ -523,6 +538,7 @@ describe("completeText", () => {
 
     const { embedTexts } = await import("@/chat/pi/client");
     const result = await embedTexts({
+      gatewayApiKey,
       modelId: "example/unpriced-embedding-model",
       texts: ["one"],
     });
@@ -549,6 +565,7 @@ describe("completeText", () => {
 
     await expect(
       embedTexts({
+        gatewayApiKey,
         modelId: "openai/text-embedding-3-small",
         texts: ["one", "two"],
       }),
@@ -573,6 +590,7 @@ describe("completeText", () => {
 
     const { rerankTexts } = await import("@/chat/pi/client");
     const result = await rerankTexts({
+      gatewayApiKey,
       documents: ["one", "two"],
       modelId: "voyage/rerank-2.5-lite",
       query: "which one",
@@ -594,6 +612,7 @@ describe("completeText", () => {
       await import("@/chat/conversation-privacy");
     const call = () =>
       completeDecision({
+        gatewayApiKey,
         modelId: "typesafe-ai/jev",
         state: "thread text",
         questions: {
@@ -637,6 +656,7 @@ describe("transcribeFromUrl", () => {
 
     const { transcribeFromUrl } = await import("@/chat/pi/transcription");
     const result = await transcribeFromUrl({
+      gatewayApiKey,
       modelId: "elevenlabs/scribe-v2",
       sourceUrl: SIGNED_URL,
     });
@@ -683,6 +703,7 @@ describe("transcribeFromUrl", () => {
 
     await expect(
       transcribeFromUrl({
+        gatewayApiKey,
         modelId: "elevenlabs/scribe-v2",
         sourceUrl: SIGNED_URL,
       }),

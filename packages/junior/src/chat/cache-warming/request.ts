@@ -253,7 +253,10 @@ async function countOutcome(
  * Conversation.
  */
 export async function sendWarmup(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   state: ConnectedState,
   params: {
     conversationId: string;

@@ -1204,7 +1204,7 @@ async function executeAgentRunInPrivacyContext(
     };
     agent = new Agent({
       // Resolve on every provider call so runtime OIDC tokens stay fresh.
-      getApiKey: getGatewayApiKey,
+      getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
       // One AI Gateway session per Conversation, not a prompt fingerprint.
       sessionId: conversationId,
       transformContext: createContextImageFitter(),
