@@ -39,6 +39,7 @@ import {
   answerDestinations,
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
+import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
 import { readTurnConversation } from "@/turn-steps/turn-behavior";
@@ -351,7 +352,12 @@ export async function compat__writeTurnEnded(
           undelivered,
           botName,
         )),
-        compatEndEvent(turn, endedAt.getTime(), replied),
+        compatEndEvent(
+          turn,
+          endedAt.getTime(),
+          replied,
+          await findReplyFailure({ executor }, turn),
+        ),
       ],
     ),
   );
@@ -395,9 +401,11 @@ async function compatReplyEvents(
   if (replies.length === 0) {
     return [];
   }
-  const inputMessageIds = (await findTurnInputs({ executor }, turnId)).map(
-    (input) => compat__personMessageId(input.inputId),
-  );
+  const [inputs, requesterSource] = await Promise.all([
+    findTurnInputs({ executor }, turnId),
+    findTurnRequesterSource({ executor }, { turnId }),
+  ]);
+  const inputMessageIds = inputs.map(compat__personMessageId);
   const stored = await executor
     .db()
     .select({ key: juniorConversationEvents.idempotencyKey })
@@ -421,13 +429,18 @@ async function compatReplyEvents(
   // As main's Message, a reply keeps the references of the cards it carries.
   const events = createSqlConversationEventStore(executor, state);
   const cards = await mapBounded(replies, (reply) =>
-    selectMessageCardRefs({ events, state }, conversationId, reply.eventSeq),
+    selectMessageCardRefs(
+      { events, executor, state },
+      conversationId,
+      reply.eventSeq,
+    ),
   );
   return [
     ...replies.flatMap((reply, index) => {
       const objectCards = cards[index] ?? [];
       const meta = {
         ...(objectCards.length > 0 ? { objectCards } : undefined),
+        // As main's reply: `slack` when Slack took it, else the web Turn's.
         ...(reply.destination?.platform === "slack"
           ? {
               source: "slack" as const,
@@ -435,7 +448,9 @@ async function compatReplyEvents(
                 ? { slackTs: reply.providerMessageId }
                 : undefined),
             }
-          : undefined),
+          : requesterSource?.kind === "web"
+            ? { source: "web" as const }
+            : undefined),
       };
       const message = toStoredConversationMessage({
         id: compat__replyMessageId(turnId, reply.eventSeq),
@@ -466,16 +481,32 @@ async function compatReplyEvents(
   ];
 }
 
-/** Main's end event of an ended Turn, from its core state. */
+/**
+ * Main's end event of an ended Turn, from its core state. As main fails the
+ * Turn when Slack refuses its reply, a refused reply ends it failed.
+ */
 function compatEndEvent(
   turn: TurnRecord,
   endedAtMs: number,
   replied: boolean,
+  replyFailure: ReplyFailure | undefined,
 ): NewConversationEvent {
   const base = {
     idempotencyKey: turnTerminalKey(turn.turnId),
     createdAtMs: endedAtMs,
   };
+  if (turn.state === "completed" && replyFailure) {
+    const { eventId } = replyFailure;
+    return {
+      ...base,
+      data: {
+        type: "turn_failed",
+        turnId: turn.turnId,
+        failureCode: "delivery_failed",
+        ...(eventId && SENTRY_EVENT_ID.test(eventId) ? { eventId } : undefined),
+      },
+    };
+  }
   if (turn.state === "failed") {
     return {
       ...base,

@@ -26,6 +26,7 @@ import { mswServer } from "../../msw/server";
 
 const MCP_URL = "https://mcp.ci.example.test/mcp";
 const THREAD_TS = "1712345.000100";
+const NEXT_TS = "1712345.000200";
 const DONE = "All set.";
 const READ_ONLY = {
   destructiveHint: false,
@@ -388,6 +389,102 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       const [reply] = fixture.slackPosts(THREAD_TS);
       expect(reply).toContain("used for action review");
       expect(reply).toMatch(/event_id=\w+/);
+
+      // The next Turn sees that the host preempted the call, as on main.
+      fixture.model.reply(DONE);
+      await fixture.mention({
+        text: "Did it rerun?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      const next = fixture.model.agentPrompts().at(-1)!.messages;
+      expect(next).toContainEqual(
+        expect.objectContaining({
+          role: "user",
+          content: [
+            expect.objectContaining({
+              type: "tool_result",
+              content: '{"aborted":true,"target":"callMcpTool"}',
+              is_error: false,
+            }),
+          ],
+        }),
+      );
+    });
+    it("names an executeTool call's catalog tool as its target", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["unavailable"]);
+      const rerun = callRerun.toolCalls[0]!;
+      fixture.model.reply(searchCi, {
+        text: "",
+        toolCalls: [
+          {
+            name: "executeTool",
+            arguments: { tool_name: rerun.name, arguments: rerun.arguments },
+          },
+        ],
+      });
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+      fixture.model.reply(DONE);
+      await fixture.mention({
+        text: "Did it rerun?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(reruns).toEqual([]);
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
+      ).toContain(JSON.stringify(`{"aborted":true,"target":"${rerun.name}"}`));
+    });
+    it("runs no later call of its sequential batch", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["unavailable"]);
+      const rerun = callRerun.toolCalls[0]!;
+      fixture.model.reply(searchCi, {
+        text: "",
+        toolCalls: [rerun, { ...rerun, arguments: { ...rerun.arguments } }],
+      });
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+      fixture.model.reply(DONE);
+      await fixture.mention({
+        text: "Did it rerun?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(reruns).toEqual([]);
+      const next = fixture.model.agentPrompts().at(-1)!.messages;
+      expect(next).toContainEqual(
+        expect.objectContaining({
+          role: "user",
+          content: [
+            expect.objectContaining({
+              content: '{"aborted":true,"target":"callMcpTool"}',
+              is_error: false,
+            }),
+            expect.objectContaining({
+              content: "No result provided",
+              is_error: true,
+            }),
+          ],
+        }),
+      );
     });
   });
 

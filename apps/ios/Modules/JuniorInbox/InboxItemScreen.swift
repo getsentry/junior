@@ -10,8 +10,7 @@ public struct InboxItemScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
   @Environment(InboxModel.self) private var inbox
-  @Environment(\.dismiss) private var dismiss
-  @Environment(\.splitColumn) private var column
+  @Environment(\.backInHeader) private var backInHeader
   public let itemId: String
 
   public init(itemId: String) {
@@ -23,7 +22,8 @@ public struct InboxItemScreen: View {
 
   public var body: some View {
     VStack(spacing: 0) {
-      AppHeader(title: app.agentName)
+      // It names where Back goes, so it shows only with the Back.
+      if backInHeader { AppHeader(title: "Inbox", leading: .back) }
       if let item {
         ScrollView {
           VStack(alignment: .leading, spacing: 20) {
@@ -70,7 +70,6 @@ public struct InboxItemScreen: View {
       }
     }
     .background(Tokens.bg)
-    .toolbar(.hidden, for: .navigationBar)
     .task(id: itemId) { await load() }
   }
 
@@ -97,21 +96,6 @@ public struct InboxItemScreen: View {
 
   private func itemHeader(_ item: InboxItem) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      // Beside the list, there is nothing to go back to.
-      if column != .detailRoot {
-        Button {
-          dismiss()
-        } label: {
-          HStack(spacing: 4) {
-            Icon("chevron-left", size: 14)
-            Text("Inbox")
-          }
-          .type(.xs)
-          .foregroundStyle(Tokens.textMuted)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Back to Inbox")
-      }
       Text(item.title)
         .type(.xl, .medium, family: .display)
         .tracking(-0.5)

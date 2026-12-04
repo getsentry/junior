@@ -14,12 +14,16 @@ import { findUpdateWatches } from "@/chat/conversations/watch-events";
 import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
-import { failedTurnUpdate } from "@/chat/conversations/turn-update";
+import {
+  failedTurnUpdate,
+  workerLostTurnUpdate,
+} from "@/chat/conversations/turn-update";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnInputs } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurnReplies, replyText } from "@/core/turn/replies";
+import { WORKER_LOST_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorConversationEvents } from "@/db/schema";
 import {
@@ -92,7 +96,7 @@ export async function recordAgentUpdate(
     return;
   }
   const { requester } = await findTurnRequester({ app, executor }, turn);
-  const update = await turnUpdate(engineCtx, turn);
+  const update = await turnUpdate(app, engineCtx, turn);
   const content: AgentUpdateContent = {
     ...update,
     stillWorks:
@@ -188,12 +192,26 @@ async function findTurnWatchIds(
   return watches.map(({ watch }) => watch.id);
 }
 
-// As main: a failed Turn reports its failure code. Any other Turn reports
-// its answer, else its last reply, which is the child's final text.
+// As main: a failed Turn reports its failure code, and one whose worker died
+// on its last try says so, as main's worker give-up does. Any other Turn
+// reports its answer, else its last reply, which is the child's final text.
 async function turnUpdate(
+  app: Pick<AppContext, "stores">,
   engineCtx: Pick<HostEngineContext, "executor">,
   turn: TurnRecord,
 ): Promise<Omit<AgentUpdateContent, "actor" | "stillWorks">> {
+  if (turn.failureReason === WORKER_LOST_FAILURE_REASON) {
+    const conversation = await app.stores.conversations.get({
+      conversationId: turn.conversationId,
+    });
+    if (!conversation) {
+      throw new Error(`No Conversation for Turn ${turn.turnId}`);
+    }
+    return {
+      status: "failed",
+      text: workerLostTurnUpdate(conversation.kind).text,
+    };
+  }
   if (turn.state === "failed") {
     return {
       status: "failed",

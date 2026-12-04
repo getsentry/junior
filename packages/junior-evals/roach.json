@@ -2,6 +2,8 @@
   "tenant": "getsentry/junior",
   "allow": [
     "https://ai-gateway.vercel.sh",
+    "https://o1.ingest.sentry.io",
+    "https://o1.ingest.us.sentry.io",
     "https://vercel.com",
     "https://api.vercel.com",
     "https://oidc.vercel.com",

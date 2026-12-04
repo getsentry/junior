@@ -236,6 +236,7 @@ export async function startTurnEngine(
       client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
+      historyOmissions: () => Promise.resolve(new Set()),
       tools:
         typeof step.tools === "function"
           ? step.tools
@@ -394,7 +395,12 @@ export function promptForEveryTurn(
 export function staticTools(
   tools: ToolDefinition[],
 ): AdvanceTurnOptions["tools"] {
-  return () => Promise.resolve({ definitions: tools, close: () => {} });
+  return () =>
+    Promise.resolve({
+      definitions: tools,
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      close: () => {},
+    });
 }
 
 /** A step whose model gives the replies in order, with `tools`. */

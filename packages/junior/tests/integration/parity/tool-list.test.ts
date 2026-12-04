@@ -1,5 +1,5 @@
 // The tools that a root Slack Turn lists on each engine. Core lists main's
-// tools from main's registry, less those that core cannot run yet.
+// tools from main's registry.
 import { describe, expect, it } from "vitest";
 import {
   createEngineFixture,
@@ -26,13 +26,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
   });
 });
 
-// What core does not run yet: the progress status.
-const NOT_ON_CORE = ["reportProgress"];
-const LISTED_NOT_ON_CORE: Record<Engine, string[]> = {
-  main: NOT_ON_CORE,
-  core: [],
-};
-
 describe.each(ENGINES)(
   "main's registry on %s",
   { timeout: 30_000 },
@@ -53,10 +46,8 @@ describe.each(ENGINES)(
           "viewImage",
           "loadAttachment",
           "sendFiles",
+          "reportProgress",
         ]),
-      );
-      expect(tools.filter((name) => NOT_ON_CORE.includes(name))).toEqual(
-        LISTED_NOT_ON_CORE[engine],
       );
     });
   },

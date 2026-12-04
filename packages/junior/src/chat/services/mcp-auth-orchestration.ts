@@ -274,6 +274,7 @@ export function createMcpAuthOrchestration(
         authorizationUrl: authSession.authorizationUrl,
         label: `Connect your ${providerLabel} account`,
         completionText: "Once you've authorized, I'll continue automatically.",
+        expiresInMs: MCP_AUTH_SESSION_TTL_MS,
       };
       const delivery = await deliverOAuthAuthorization(
         app,
