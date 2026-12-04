@@ -133,7 +133,6 @@
   "tools-guardian:same-outcome",
   "tools-guardian:sandbox-preparing-message",
   "tools-guardian:sandbox-shared-across-engines",
-  "tools-guardian:send-files-idempotent",
   "tools-guardian:setup-scripts-no-credentials",
   "tools-guardian:skill-added-by-deploy",
   "tools-guardian:system-actor-no-person-lines",

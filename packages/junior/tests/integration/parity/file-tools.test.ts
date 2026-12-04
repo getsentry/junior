@@ -84,6 +84,26 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:send-files-idempotent", () => {
+    it("uploads a file once when a later step of the Turn sends it again", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const send = call("sendFiles", { files: [{ path: DOT }] });
+      fixture.model.reply(WRITE_DOT, send, send, "Done.");
+
+      await fixture.mention({ text: "Send me the dot.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const [first, second] = toolResults(fixture.model.agentPrompts()).map(
+        (result) => JSON.parse(String(result.content)),
+      );
+      expect(second).toEqual({ deduplicated: true, ...first });
+      const uploads = getCapturedSlackApiCalls().filter(
+        (captured) => captured.method === "files.completeUploadExternal",
+      );
+      expect(uploads).toHaveLength(1);
+    });
+  });
+
   describe("tools-guardian:slack-send-files", () => {
     it("uploads a sandbox file into the thread and records its delivery", async () => {
       const fixture = await createEngineFixture({ engine });

@@ -140,7 +140,7 @@ export async function sendFiles(
       delivered,
       ...(options.toolCallId ? { toolCallId: options.toolCallId } : undefined),
     };
-    state.setOperationResult(operationKey, cached);
+    await state.setOperationResult(operationKey, cached);
   }
   if (attachments && cached.delivered.length > 0) {
     await recordAttachmentsDelivered(app, {

@@ -29,6 +29,7 @@ import {
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { createTools } from "@/chat/tool-support/create-tools";
+import { loadTurnToolState } from "@/turn-steps/operation-results";
 import {
   EXECUTE_TOOL_NAME,
   prepareCatalogToolCall,
@@ -275,25 +276,27 @@ async function turnTools(
   wake: StepWake,
   limits: TurnLimits,
 ): Promise<StepTools> {
-  const [sandboxRef, { requester, review, skills }] = await Promise.all([
-    getPersistedThreadState(deps.app, turn.conversationId).then(
-      getPersistedSandboxState,
-    ),
-    findTurnRequester(deps, turn).then(async (requester) => {
-      const [review, skills] = await Promise.all([
-        // Read at review time, after `sandbox` below exists.
-        createTurnToolReview(
-          deps,
-          turn,
-          wake,
-          requester,
-          () => sandbox.sandboxRef()?.workspaceId,
-        ),
-        findTurnSkills(deps.app, turn, requester),
-      ]);
-      return { requester, review, skills };
-    }),
-  ]);
+  const [sandboxRef, toolState, { requester, review, skills }] =
+    await Promise.all([
+      getPersistedThreadState(deps.app, turn.conversationId).then(
+        getPersistedSandboxState,
+      ),
+      loadTurnToolState(deps.app, turn.turnId),
+      findTurnRequester(deps, turn).then(async (requester) => {
+        const [review, skills] = await Promise.all([
+          // Read at review time, after `sandbox` below exists.
+          createTurnToolReview(
+            deps,
+            turn,
+            wake,
+            requester,
+            () => sandbox.sandboxRef()?.workspaceId,
+          ),
+          findTurnSkills(deps.app, turn, requester),
+        ]);
+        return { requester, review, skills };
+      }),
+    ]);
   const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () => instructionActors(requester.inputs.map(inputProvenance)),
@@ -374,6 +377,7 @@ async function turnTools(
       pluginSandbox: createPluginToolSandbox(sandbox, {
         handleAuthSignal: async (details) => throwSandboxAuthRequired(details),
       }),
+      toolState,
     },
   );
   const plan = planStepTools(deps.app, turn, tools, {

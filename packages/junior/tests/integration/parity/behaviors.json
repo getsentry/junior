@@ -13961,8 +13961,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Confirmed core gap: main keeps the per-Turn operation cache in memory (createToolState in src/chat/tool-support/create-tools.ts), and core builds tools for each step (src/turn-steps/tools.ts), so a repeated sendFiles in one Turn uploads twice on core and returns deduplicated on main. The fix needs durable per-Turn operation results; where to store them is an open decision."
+    "note": "Core now keeps the operation results of a Turn across its steps, as main keeps them for its run: each step loads them from junior_turn_operation_results (src/turn-steps/operation-results.ts), so slackCanvasCreate and slackListAddItems use the same store as sendFiles. Only sendFiles has a parity case (tools-guardian:send-files-idempotent); the Slack canvas and list repeats are not checked on core.",
+    "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Make a repeated `sendFiles` in one Turn upload once, like main, with per-Turn results stored durably.\""
   },
   {
     "id": "tools-guardian:ordinary-work-runs",
@@ -14884,8 +14884,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Confirmed core gap: main keeps the per-Turn operation cache in memory (createToolState in src/chat/tool-support/create-tools.ts), and core builds tools for each step (src/turn-steps/tools.ts), so a repeated sendFiles in one Turn uploads twice on core and returns deduplicated on main. The fix needs durable per-Turn operation results; where to store them is an open decision."
+    "note": "Covered on both engines in file-tools.test.ts: a sendFiles that a later step of the same Turn repeats returns the first result with deduplicated: true, and Slack gets one upload. Main keeps the operation results in memory for its whole run (createToolState, src/chat/tool-support/create-tools.ts:121). Core builds tools for each step (src/turn-steps/tools.ts), so each step loads the Turn's stored results from junior_turn_operation_results and stores each new one (src/turn-steps/operation-results.ts). A new result is readable in the step before its insert finishes. The changed-contents and same-contents cases stay main-only.",
+    "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Make a repeated `sendFiles` in one Turn upload once, like main, with per-Turn results stored durably.\""
   },
   {
     "id": "tools-guardian:sentry-write-policy",
