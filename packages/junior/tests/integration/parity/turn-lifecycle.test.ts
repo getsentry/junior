@@ -103,6 +103,31 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:other-source-steering-stays-pending", () => {
+      it("runs a dashboard message sent during a Slack Turn in its own Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reply = heldReply(REPLY);
+        fixture.model.reply(reply, "WEB-DONE");
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await reply.requested;
+        const conversationId = fixture.conversationId(THREAD_TS);
+        await fixture.webJoin(conversationId);
+        await fixture.webMessage({ text: "WEB-STEER", conversationId });
+        const pending = await fixture.events(conversationId);
+        reply.release();
+        await fixture.drain();
+
+        expect(startedTurns(pending)).toHaveLength(1);
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(2);
+        expect(messageTexts(prompts[0]!).join()).not.toContain("WEB-STEER");
+        expect(messageTexts(prompts[1]!).join()).toContain("WEB-STEER");
+        expect(startedTurns(await fixture.events(conversationId))).toHaveLength(
+          2,
+        );
+      });
+    });
+
     describe("model-prompt:stopped-turn-input-kept", () => {
       it("gives the next Turn the input of a Turn stopped during its model call", async () => {
         const fixture = await startRunningTurn(engine);

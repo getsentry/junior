@@ -16625,7 +16625,8 @@
         "name": "leaves events deferred during an active turn",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in turn-lifecycle.test.ts: a dashboard message sent while a Slack Turn runs does not join it; it waits and runs in its own Turn after. The Event half (Events never steer) is not driven here."
   },
   {
     "id": "turn-lifecycle:pending-messages-list",
