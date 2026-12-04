@@ -18,6 +18,7 @@ import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type {
   Conversation,
   ConversationStore,
+  TopLevelConversationKind,
 } from "@/chat/conversations/store";
 import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
 import { getActiveTraceContext } from "@/chat/logging";
@@ -66,6 +67,10 @@ export interface CreateConversationInput {
 /** Input for one web Message. */
 export interface AppendWebMessageInput {
   actor: WebActor;
+  /** Identity of `actor`, when the caller already resolved it. */
+  authorIdentityId?: string | undefined;
+  /** The Conversation as the caller just read it, so it is not read again. */
+  conversation?: Conversation | undefined;
   conversationId: string;
   /** `interrupt` joins the running Turn at its next step. Default `defer`. */
   delivery?: InboundMessageDelivery | undefined;
@@ -253,6 +258,8 @@ export async function recordWebConversationActivity(
     actor: WebActor;
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
+    /** The Conversation as the caller just read it, so it is not read again. */
+    existing?: Conversation | undefined;
     nowMs: number;
     /** Applied only when this call creates the Conversation root. */
     rootTitle?: string;
@@ -260,6 +267,8 @@ export async function recordWebConversationActivity(
     rootVisibility?: ConversationPrivacy;
     /** Applied only when this call creates the Conversation root. */
     rootSpaceId?: string;
+    /** Applied only when this call creates the Conversation root. */
+    rootKind?: TopLevelConversationKind;
     /**
      * Applied only when this call creates the Conversation: it starts as a
      * child of this Space root, in its Space, with its Location.
@@ -268,7 +277,8 @@ export async function recordWebConversationActivity(
   },
 ): Promise<Destination | undefined> {
   const store = args.conversationStore ?? app.stores.conversations;
-  let existing = await store.get({ conversationId: args.conversationId });
+  let existing =
+    args.existing ?? (await store.get({ conversationId: args.conversationId }));
   if (!existing && args.spaceRootConversationId) {
     await store.createChild({
       childConversationId: args.conversationId,
@@ -304,6 +314,7 @@ export async function recordWebConversationActivity(
     ...(source ? { sessionSource: source } : undefined),
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
+    ...(isNewRoot && args.rootKind ? { kind: args.rootKind } : undefined),
     ...(isNewRoot && args.rootSpaceId
       ? { spaceId: args.rootSpaceId }
       : undefined),
@@ -386,6 +397,7 @@ export async function appendAndEnqueueWebMessage(
     actor: input.actor,
     conversationId: input.conversationId,
     conversationStore: options.conversationStore,
+    existing: input.conversation,
     nowMs,
     ...(input.rootTitle && { rootTitle: input.rootTitle }),
     ...(input.rootVisibility && { rootVisibility: input.rootVisibility }),
@@ -410,11 +422,9 @@ export async function appendAndEnqueueWebMessage(
   const enqueue = options.exclusive
     ? appendAndEnqueueExclusiveInboundMessage
     : appendAndEnqueueInboundMessage;
-  const authorIdentityId = await resolveActorIdentityId(
-    app,
-    app.sql,
-    input.actor,
-  );
+  const authorIdentityId =
+    input.authorIdentityId ??
+    (await resolveActorIdentityId(app, app.sql, input.actor));
   const enqueueTo = (destination: Destination | undefined) =>
     enqueue(app, {
       message: buildWebInboundMessage({

@@ -2,6 +2,10 @@ import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import webPush from "web-push";
+import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { useConfig } from "../../../fixtures/config";
 import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
@@ -470,6 +474,58 @@ describe("inbox item actions API", () => {
       snoozed: 0,
       todos: 0,
     });
+  });
+
+  it("answers the item of a dashboard Conversation within its SQL budget", async () => {
+    const keys = webPush.generateVAPIDKeys();
+    const app = useConfig(testApp(), {
+      webPush: {
+        privateKey: keys.privateKey,
+        publicKey: keys.publicKey,
+        subject: "mailto:junior@example.com",
+      },
+    });
+    const fixture = await createConversationFixture(app);
+    const viewer = (await resolveViewerUser(app, fixture.actor.email))!;
+    const { conversationId } = await createAndEnqueueConversation(
+      app,
+      {
+        actor: { ...fixture.actor, userId: viewer.id },
+        idempotencyKey: "acme",
+        message: "Check the acme entry.",
+      },
+      { queue: fixture.queue },
+    );
+    const item = await insertInboxItem(app, app.sql.db(), {
+      assignedToEveryone: false,
+      assigneeUserIds: [viewer.id],
+      body: "The acme entry changed its license.",
+      conversationIds: [conversationId],
+      kind: "action",
+      nowMs: Date.now(),
+      owner: { id: conversationId, kind: "conversation" },
+      request: REQUEST,
+      subject: { id: "ask:acme", kind: "question" },
+      title: "Review acme entry",
+    });
+
+    await seedDashboardScale(app);
+    // One read of the item before the close and one after. The card and
+    // the push reuse the second while the message saves.
+    const submitted = await expectSqlBudget(
+      () =>
+        inboxItemsApi(app, fixture, viewer).act(item!.id, {
+          action: "submit",
+          answer: { values: { decision: ["Approve"] } },
+        }),
+      { statements: 40, serialRounds: 33 },
+    );
+    expect(submitted.status).toBe(200);
+    expect(
+      (await pendingMessages(app, conversationId)).map(
+        (message) => message.input.reviewItemChange,
+      ),
+    ).toContainEqual({ kind: "submitted", reviewItemId: item!.id });
   });
 
   it("names the root and the child that added an item the viewer can see", async () => {

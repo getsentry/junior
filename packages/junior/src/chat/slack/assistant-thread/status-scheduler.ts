@@ -16,6 +16,11 @@ export interface AssistantStatusSession {
   update: (status?: AssistantStatusSpec) => void;
   /** Stop refresh scheduling and clear the loading state. */
   clear: () => Promise<void>;
+  /**
+   * Stop refresh scheduling and wait for sent writes, but leave the loading
+   * state as it is, for a worker that ends while the work goes on.
+   */
+  release: () => Promise<void>;
 }
 
 /**
@@ -185,6 +190,15 @@ export function createAssistantStatusScheduler(args: {
       }
       currentKey = "";
       await postStatus("");
+    },
+    async release() {
+      active = false;
+      clearPending();
+      if (rotationTimer) {
+        clearTimer(rotationTimer);
+        rotationTimer = null;
+      }
+      await inflightStatusUpdate;
     },
     update(status?: AssistantStatusSpec) {
       if (!active) {
