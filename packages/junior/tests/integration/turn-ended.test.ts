@@ -411,9 +411,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       ]),
     );
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      await expect(engine.advance({ prompt })).rejects.toThrow(
-        'Loader "memory" failed',
-      );
+      await engine.advance({ prompt });
     }
 
     await engine.advance(stepWith(testApp(), []));

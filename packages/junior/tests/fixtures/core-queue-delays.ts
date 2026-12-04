@@ -23,6 +23,7 @@ export function watchCoreQueueDelays(
   options: { ignore?: (request: Request) => boolean } = {},
 ) {
   let dueAtMs = 0;
+  let failedPushes = 0;
   // The app sets a lease's end with PATCH and acks its message with DELETE.
   const retryLeases = new Set<string>();
   const note = ({ request }: { request: Request }) => {
@@ -83,8 +84,16 @@ export function watchCoreQueueDelays(
      */
     pushFailed: async (messageId: string) => {
       const lease = await receivedLeases.get(messageId);
-      if (lease) retryLeases.add(lease);
+      if (lease) {
+        retryLeases.add(lease);
+        failedPushes += 1;
+      }
     },
+    /**
+     * How many pushes failed, so the real queue would deliver their message
+     * again only after its visibility timeout.
+     */
+    failedPushes: () => failedPushes,
     /** Whether a message waits for its retry's lease to end. */
     hasRetries: () => retryLeases.size > 0,
     /**

@@ -542,6 +542,12 @@ export async function createEngineFixture({
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
     /**
+     * How many core wakes threw, so the real queue delivers them again only
+     * after their visibility timeout. A main delivery that throws fails
+     * `drain()` instead.
+     */
+    wakesRetriedByQueue: () => coreDelays?.failedPushes() ?? 0,
+    /**
      * The person opens an authorization link and approves, so the provider
      * sends them to the app's OAuth callback route.
      */

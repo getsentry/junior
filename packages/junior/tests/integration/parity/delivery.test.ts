@@ -302,6 +302,9 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         expect.stringMatching(/^I ran into an internal error.*Reference/s),
       ]);
+      // Each retry runs at once, as on main, so the notice does not wait
+      // for a visibility timeout per try.
+      expect(fixture.wakesRetriedByQueue()).toBe(0);
     });
   });
 

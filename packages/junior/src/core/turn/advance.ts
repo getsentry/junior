@@ -4,14 +4,14 @@
 // the deadline nears and the loop yields to a new wake. A write that loses its
 // lease changes nothing, so the loop stops and the new lease holder owns the
 // Turn. While a step runs, the invocation aborts it when its lease is lost or
-// at its deadline. When the invocation throws, it queues the Turn again for the
-// queue's retry of the wake. A model request that fails in a way that can work
-// later queues the Turn with `not_before` and a wake after a backoff. Both
-// count toward `maxAttempts`: the queue retries without a limit, so a claim
-// past it fails the Turn. Host code that throws `TurnFailedError` ends the Turn
-// as failed, with no retry. After a Turn ends, it sends the Turn-ended message
-// and goes on to the next Turn. A Turn that waits gets the wake that its stored
-// state calls for.
+// at its deadline. A step that throws queues the Turn again with a new wake.
+// A model request that fails in a way that can work later queues the Turn
+// with `not_before` and a wake after a backoff. Both count toward
+// `maxAttempts`: retries have no limit, so a claim past it fails the Turn.
+// Host code that throws `TurnFailedError` ends the Turn as failed, with no
+// retry. After a Turn ends, it sends the Turn-ended message and goes on to
+// the next Turn. A Turn that waits gets the wake that its stored state calls
+// for.
 import { toToolDeclaration, type Tool } from "@earendil-works/pi-ai";
 import {
   agentTurnCostUsd,
@@ -428,12 +428,22 @@ export async function runNextStep(
       }
     });
   } catch (error) {
-    // The queue retries the wake. With a live lease, the retry would claim
-    // nothing and the Turn would stay running.
+    // With a live lease, a retry would claim nothing and the Turn would stay
+    // running.
     try {
+      const released = await releaseTurn({ executor }, claim);
+      // The step reported the error. A new wake retries the queued Turn now,
+      // as main's worker does, and not when the visibility timeout of this
+      // wake ends.
+      if (released === "queued") {
+        await publishWake(ctx, conversationId, {
+          idempotencyKey: `retry:${claim.turnId}:${claim.leaseEpoch}`,
+        });
+        return "yielded";
+      }
       // A superseded Turn ends here. A failed send is sent again by the
       // retry of the wake.
-      if ((await releaseTurn({ executor }, claim)) === "cancelled") {
+      if (released === "cancelled") {
         await publishEndedTurns(
           { executor, queue, queueSecret, tracer, reportTurnEnded },
           conversationId,

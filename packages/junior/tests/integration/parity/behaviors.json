@@ -3114,8 +3114,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "A run that throws before the model posts one internal-error notice and ends agent_run_failed on both engines. Core gets there by the queue's redelivery of the thrown wake: each delivery is a new attempt, and the one past maxAttempts ends the Turn (core/turn/advance.ts attempts_exhausted, labeled agent_run_failed by compat__turnFailureLabels)."
+    "note": "A run that throws before the model posts one internal-error notice and ends agent_run_failed on both engines, with each retry at once. Main's worker releases its lease and sends a new wake when a run throws (src/chat/task-execution/worker.ts:871-890), and the final try posts the notice. Core's step releases its claim, so the Turn is queued, and sends a new wake keyed by the claim's lease epoch (src/core/turn/advance.ts runNextStep), so each try is a new claim and the one past maxAttempts ends the Turn (attempts_exhausted, labeled agent_run_failed by compat__turnFailureLabels). Before, core threw, and the queue delivered the wake again only after its visibility timeout of the lease plus 30 s (src/core/queue.ts), so the notice came about four leases late. The wake's visibility timeout still covers the lease while a step runs; only a failed release leaves the retry to the queue. Covered in delivery.test.ts, which checks that no core wake waits for a queue redelivery. Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Shorten core's retry so the failure notice arrives as fast as on main.\""
   },
   {
     "id": "delivery:failure-read-only-channel-silent",
