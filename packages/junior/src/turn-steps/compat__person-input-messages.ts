@@ -3,17 +3,18 @@
 // read as mailbox messages: the stop result, from which the dashboard puts
 // the viewer's own text back in the composer, and the pending messages. This
 // builds that shape from core inputs that no Turn has read.
+import { parseDestination } from "@/chat/destination";
 import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
+import { compat__personMessageId } from "./compat__message-id";
 import { turnInputPayloadSchema } from "./input-payload";
 
 /**
  * Compat: maps unread core person inputs, such as the ones that a stop
- * dropped, to main's mailbox messages. A web message gets main's web
- * metadata. A Slack message gets none, because core does not keep the Slack
- * event, so main's receipt cleanup skips it. Other inputs are not person
- * input and drop out.
+ * dropped, to main's mailbox messages, with the metadata fields that the
+ * pending messages read. Core keeps no Slack event, so main's receipt cleanup
+ * skips a Slack one. Other inputs drop out.
  */
 export function compat__personInputMessages(
   conversationId: string,
@@ -24,16 +25,19 @@ export function compat__personInputMessages(
     if (kind !== "web" && kind !== "slack") {
       return [];
     }
-    const { text, actor, receivedAtMs } = turnInputPayloadSchema.parse(
-      input.payload,
-    );
+    const { text, actor, receivedAtMs, storedAttachments } =
+      turnInputPayloadSchema.parse(input.payload);
     const message: InboundMessage = {
       conversationId,
       createdAtMs: input.sentAt.getTime(),
       // Main has no `steer`: its web interrupt steers only its author's Turn.
       delivery: input.delivery === "steer" ? "interrupt" : input.delivery,
       inboundMessageId: input.idempotencyKey,
-      input: { authorIdentityId: input.actorIdentityId, text },
+      input: {
+        authorIdentityId: input.actorIdentityId,
+        text,
+        ...(storedAttachments ? { attachments: storedAttachments } : undefined),
+      },
       // Ingress saves main's receive time; other inputs have only the row's.
       receivedAtMs: receivedAtMs ?? input.receivedAt.getTime(),
       source: kind,
@@ -52,6 +56,21 @@ export function compat__personInputMessages(
       if (actor.fullName) metadata.authorFullName = actor.fullName;
       if (actor.userName) metadata.authorUserName = actor.userName;
       message.input.metadata = metadata;
+    }
+    if (actor.platform === "slack") {
+      const destination = parseDestination(input.destination);
+      if (destination) message.destination = destination;
+      message.input.metadata = {
+        platform: "slack",
+        message: {
+          id: compat__personMessageId(input),
+          author: {
+            userId: actor.userId,
+            ...(actor.userName ? { userName: actor.userName } : undefined),
+            ...(actor.fullName ? { fullName: actor.fullName } : undefined),
+          },
+        },
+      };
     }
     return [message];
   });

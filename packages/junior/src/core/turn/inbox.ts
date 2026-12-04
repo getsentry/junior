@@ -490,6 +490,7 @@ const unreadColumns = {
 const sourcedUnreadColumns = {
   ...unreadColumns,
   delivery: juniorTurnInbox.delivery,
+  destination: juniorTurnInbox.destination,
   idempotencyKey: juniorTurnInbox.idempotencyKey,
   receivedAt: juniorTurnInbox.createdAt,
 };
@@ -537,7 +538,7 @@ export async function findUnreadInputs(
  * which input a stop dropped.
  */
 export type SourcedUnreadInput = UnreadInput &
-  Pick<TurnInput, "idempotencyKey"> & {
+  Pick<TurnInput, "destination" | "idempotencyKey"> & {
     delivery: MailboxDelivery;
     /** When the scheduler wrote the input. */
     receivedAt: Date;

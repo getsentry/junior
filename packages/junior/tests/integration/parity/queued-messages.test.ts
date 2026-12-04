@@ -15,6 +15,8 @@ import {
   type Engine,
 } from "../../fixtures/engine";
 
+const SLACK_THREAD_TS = "1712345.000300";
+
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 async function post(fixture: Fixture, path: string, body: unknown) {
@@ -116,6 +118,68 @@ describe.each(ENGINES)(
         expect(stranger.messages).toEqual([{ ...shared, redacted: true }]);
         expect(detail.mailbox.messages).toEqual(own.messages);
         expect(after.messages).toEqual([]);
+      });
+
+      it("lists a Slack thread message that waits", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step, "FIRST-DONE", "NEXT-DONE");
+        await fixture.mention({ text: "SLACK-FIRST", ts: SLACK_THREAD_TS });
+        await step.requested;
+        await fixture.mention({
+          text: "SLACK-QUEUED",
+          ts: "1712345.000400",
+          threadTs: SLACK_THREAD_TS,
+        });
+        const report = await pendingReport(
+          fixture,
+          conversationPath(fixture.conversationId(SLACK_THREAD_TS)),
+        );
+        step.release();
+        await fixture.drain();
+
+        // Main shows the raw Slack text, with the bot's mention. Core saves
+        // the text without it, as both transcripts show it.
+        const botMention = expect.objectContaining({ slackUserId: "U0BOT" });
+        const slackText =
+          engine === "main"
+            ? {
+                text: "<@U0BOT> SLACK-QUEUED",
+                mentions: [botMention],
+              }
+            : { text: "SLACK-QUEUED" };
+        expect(report.messages).toEqual([
+          {
+            actorIdentity: {
+              email: "testuser@example.com",
+              fullName: "Test User",
+              slackUserId: "U0TEST",
+              slackUserName: "testuser",
+            },
+            actorIdentityId: expect.any(String),
+            createdAt: expect.any(String),
+            delivery: "interrupt",
+            inboundMessageId: expect.any(String),
+            // The id of the message in this engine's transcript.
+            messageId: (
+              await fixture.events(fixture.conversationId(SLACK_THREAD_TS))
+            )
+              .filter(
+                (event) =>
+                  event.type === "message" &&
+                  event.payload["text"] === "SLACK-QUEUED",
+              )
+              .map((event) => event.payload["messageId"])
+              .at(0),
+            receivedAt: expect.any(String),
+            role: "user",
+            source: "slack",
+            ...slackText,
+          },
+        ]);
       });
     });
 
