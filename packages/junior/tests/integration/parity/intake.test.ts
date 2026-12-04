@@ -155,6 +155,49 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
+  describe("intake:slack-thread-routes-to-owner", () => {
+    it("gives a later mention in a claimed thread to the thread's Conversation", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY, "The canary is healthy.");
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      await fixture.mention({
+        text: "and the canary",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(personMessages(events)).toHaveLength(2);
+      expect(completedTurns(events)).toHaveLength(2);
+      expect(await fixture.events(fixture.conversationId(LATER_TS))).toEqual(
+        [],
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        REPLY,
+        "The canary is healthy.",
+      ]);
+    });
+  });
+
+  describe("intake:slack-actor-profile", () => {
+    it("runs a mention as its author, with the author's Slack profile", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(REPLY);
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(
+        messageTexts(fixture.model.agentPrompts()[0]!).join("\n"),
+      ).toContain(
+        `<actor>\n- full_name: Test User\n- user_name: testuser\n- user_id: ${TEST_USER_ID}\n</actor>`,
+      );
+    });
+  });
+
   describe("intake:slack-dm-starts-turn", () => {
     it("runs a direct message with no mention as a Turn", async () => {
       const fixture = await createEngineFixture({ engine });

@@ -72,11 +72,12 @@ const authorizationRequestedEventDataSchema = z
       z.literal("private_link_sent"),
       z.literal("private_link_reused"),
     ]),
-    // A core Turn's request names its Turn, the scope it asked for, and when
-    // its link expires.
+    // A core Turn's request names its Turn, the scope it asked for, when its
+    // link expires, and for MCP, the sign-in attempt that its link opens.
     turnId: z.string().min(1).optional(),
     scope: z.string().min(1).optional(),
     expiresAtMs: z.number().int().nonnegative().optional(),
+    authSessionId: z.string().min(1).optional(),
   })
   .strict();
 

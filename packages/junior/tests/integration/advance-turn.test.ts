@@ -12,6 +12,7 @@ import {
   type PromptLayout,
 } from "@/core/prompt/layout";
 import { findUnreadInputs } from "@/core/turn/inbox";
+import { findTurnReplies } from "@/core/turn/replies";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
@@ -675,6 +676,8 @@ describe("advanceTurn with a test step", () => {
       built.push(inputs.map((input) => input.inputId));
       return Promise.resolve({
         definitions: [sendTool(executed)],
+        waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: () => Promise.resolve([]),
         close: () => {
           closed += 1;
         },
@@ -694,6 +697,52 @@ describe("advanceTurn with a test step", () => {
       [first, second],
     ]);
     expect(closed).toBe(2);
+  });
+
+  it("commits the host messages after a tool batch and after a text reply, after them, and delivers neither", async () => {
+    await engine.addTestInput("How many Turns?");
+    const executed: string[] = [];
+    const seen: Array<string | undefined> = [];
+    const tools = () =>
+      Promise.resolve({
+        definitions: [sendTool(executed)],
+        waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: (messages: Array<{ role: string }>) => {
+          const last = messages.at(-1)?.role;
+          seen.push(last);
+          return Promise.resolve([
+            {
+              role: "user" as const,
+              content: [{ type: "text" as const, text: `After the ${last}.` }],
+              timestamp: Date.now(),
+            },
+          ]);
+        },
+        close: () => {},
+      });
+    const call = sendCallReply();
+    const reply = createAssistantMessage({ type: "text", text: "Three." });
+
+    await engine.advance({ ...stepWith(testApp(), [call]), tools });
+    await engine.advance({ ...stepWith(testApp(), []), tools });
+    await engine.advance({ ...stepWith(testApp(), [reply]), tools });
+
+    // A reply with tool calls gets its host messages after its batch.
+    expect(seen).toEqual(["toolResult", "assistant"]);
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+      storedReply(call),
+      expect.objectContaining({ role: "toolResult", isError: false }),
+      userText("After the toolResult."),
+      storedReply(reply),
+      userText("After the assistant."),
+    ]);
+    await expect(engine.readTurn()).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(
+      findTurnReplies(engine.engineCtx, CONVERSATION_ID, turnId),
+    ).resolves.toHaveLength(1);
   });
 
   it("adds no fragment or input messages in a tool step", async () => {
@@ -875,7 +924,7 @@ describe("advanceTurn with a test step", () => {
   );
 
   it("drops a final reply when an input arrives during the step, and runs the step again", async () => {
-    const firstInputId = await engine.addTestInput("How many Turns?");
+    await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });
     const step = stepWith(testApp(), [reply]);
     let lateInputId: string | undefined;
@@ -894,9 +943,11 @@ describe("advanceTurn with a test step", () => {
     // The redo is not a failed attempt, so it uses none.
     expect(turn).toMatchObject({ state: "queued", stepSeq: 0, attempts: 0 });
     expect(turn.endedAt).toBeNull();
-    await expect(engine.loadHistory()).resolves.toEqual([]);
+    // The step saved the first input before its model call.
+    await expect(engine.loadHistory()).resolves.toEqual([
+      userText("How many Turns?"),
+    ]);
     await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
-      expect.objectContaining({ inputId: firstInputId }),
       expect.objectContaining({ inputId: lateInputId }),
     ]);
     // The wake's loop runs the step again, so the step sends no wake.

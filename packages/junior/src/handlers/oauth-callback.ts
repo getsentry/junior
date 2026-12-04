@@ -498,6 +498,7 @@ export async function GET(
       );
     }
     resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
+      kind: "plugin",
       provider,
       userId: stored.userId,
     });

@@ -5,6 +5,7 @@ import { loadJuniorTestEnvFiles } from "../junior/tests/fixtures/env";
 const workspaceRoot = path.resolve(import.meta.dirname, "../..");
 
 loadJuniorTestEnvFiles({
+  env: process.env,
   packageRoots: [import.meta.dirname],
   workspaceRoot,
 });

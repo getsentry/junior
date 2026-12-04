@@ -42,6 +42,7 @@ import { GET as heartbeatGET } from "@/handlers/heartbeat";
 import { GET as retentionGET } from "@/handlers/retention";
 import { GET as autoArchiveGET } from "@/handlers/auto-archive";
 import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
+import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import {
@@ -756,9 +757,14 @@ async function mountApp({
       {
         botName: context.config.bot.userName,
         conversationWorkQueue,
+        engineCtx,
       },
     );
   });
+
+  app.get("/api/oauth/client-metadata/mcp/:provider", (c) =>
+    mcpOauthClientMetadataGET(context, c.req.param("provider")),
+  );
 
   app.get("/api/oauth/callback/:provider", (c) => {
     return oauthCallbackGET(
