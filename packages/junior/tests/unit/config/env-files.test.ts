@@ -1,36 +1,19 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createEnvFileLoader } from "@/env/files";
 import { loadJuniorTestEnvFiles } from "../../fixtures/env";
-
-const TEST_ENV_KEYS = [
-  "ENV_FILE_PRECEDENCE",
-  "ENV_FILE_EXISTING",
-  "ENV_FILE_DEFAULT",
-];
-const originalEnv = { ...process.env };
 
 function writeFile(filePath: string, content: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content);
 }
 
-function clearTestEnv(): void {
-  for (const key of TEST_ENV_KEYS) {
-    delete process.env[key];
-  }
-}
-
 describe("createEnvFileLoader", () => {
-  afterEach(() => {
-    clearTestEnv();
-    process.env = { ...originalEnv };
-  });
-
   it("lets later files override earlier values", () => {
-    const applyEnvFile = createEnvFileLoader();
+    const env: NodeJS.ProcessEnv = {};
+    const applyEnvFile = createEnvFileLoader(env);
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "junior-env-file-"));
     const baseEnv = path.join(tempRoot, ".env");
     const localEnv = path.join(tempRoot, ".env.local");
@@ -41,7 +24,7 @@ describe("createEnvFileLoader", () => {
     applyEnvFile(baseEnv);
     applyEnvFile(localEnv);
 
-    expect(process.env["ENV_FILE_PRECEDENCE"]).toBe("local");
+    expect(env["ENV_FILE_PRECEDENCE"]).toBe("local");
   });
 
   it("preserves an existing shell value", () => {
@@ -49,21 +32,16 @@ describe("createEnvFileLoader", () => {
     const envFile = path.join(tempRoot, ".env.local");
 
     writeFile(envFile, ["ENV_FILE_EXISTING=file", ""].join("\n"));
-    process.env["ENV_FILE_EXISTING"] = "shell";
-    const applyEnvFile = createEnvFileLoader();
+    const env: NodeJS.ProcessEnv = { ENV_FILE_EXISTING: "shell" };
+    const applyEnvFile = createEnvFileLoader(env);
 
     applyEnvFile(envFile);
 
-    expect(process.env["ENV_FILE_EXISTING"]).toBe("shell");
+    expect(env["ENV_FILE_EXISTING"]).toBe("shell");
   });
 });
 
 describe("loadJuniorTestEnvFiles", () => {
-  afterEach(() => {
-    clearTestEnv();
-    process.env = { ...originalEnv };
-  });
-
   it("loads example env files as defaults before local overrides", () => {
     const workspaceRoot = fs.mkdtempSync(
       path.join(os.tmpdir(), "junior-workspace-env-"),
@@ -79,9 +57,10 @@ describe("loadJuniorTestEnvFiles", () => {
       ["ENV_FILE_DEFAULT=local", ""].join("\n"),
     );
 
-    loadJuniorTestEnvFiles({ workspaceRoot, packageRoots: [] });
+    const env: NodeJS.ProcessEnv = {};
+    loadJuniorTestEnvFiles({ env, workspaceRoot, packageRoots: [] });
 
-    expect(process.env["ENV_FILE_DEFAULT"]).toBe("local");
+    expect(env["ENV_FILE_DEFAULT"]).toBe("local");
   });
 
   it("does not let later example files override existing defaults", () => {
@@ -100,8 +79,9 @@ describe("loadJuniorTestEnvFiles", () => {
       ["ENV_FILE_DEFAULT=", ""].join("\n"),
     );
 
-    loadJuniorTestEnvFiles({ workspaceRoot, packageRoots: [packageRoot] });
+    const env: NodeJS.ProcessEnv = {};
+    loadJuniorTestEnvFiles({ env, workspaceRoot, packageRoots: [packageRoot] });
 
-    expect(process.env["ENV_FILE_DEFAULT"]).toBe("example");
+    expect(env["ENV_FILE_DEFAULT"]).toBe("example");
   });
 });
