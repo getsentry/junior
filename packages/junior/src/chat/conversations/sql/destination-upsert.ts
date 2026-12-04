@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { sql } from "drizzle-orm";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
@@ -71,19 +72,50 @@ export function destinationUpsertFromDestination(args: {
   };
 }
 
+type DestinationRow = typeof juniorDestinations.$inferSelect;
+
+// Return whether the refresh would keep every column of the stored row but
+// `updated_at`, which nothing reads.
+function keepsStoredRow(
+  stored: DestinationRow,
+  destination: DestinationUpsert,
+): boolean {
+  return (
+    stored.provider === destination.provider &&
+    stored.providerTenantId === (destination.providerTenantId ?? "") &&
+    stored.providerDestinationId === destination.providerDestinationId &&
+    stored.kind === destination.kind &&
+    (destination.displayName === undefined ||
+      stored.displayName === destination.displayName) &&
+    (!destination.refreshVisibility ||
+      stored.visibility === destination.visibility) &&
+    (destination.metadata === undefined ||
+      (stored.metadata !== null &&
+        isDeepStrictEqual(stored.metadata, destination.metadata)))
+  );
+}
+
 /**
  * Insert or refresh a Destination row. Returns its id and the visibility that
  * a new root there takes, or null while the Destination's visibility is
  * unknown. A root keeps the first visibility that it gets, so a later change
- * here changes no root.
+ * here changes no root. A caller that read the row passes it as `stored`,
+ * so a refresh that changes nothing writes nothing.
  */
 export async function upsertDestination(
   db: JuniorDatabase,
   destination: DestinationUpsert | undefined,
   nowMs: number,
+  stored?: DestinationRow | null,
 ): Promise<{ id: string; visibility: ConversationPrivacy | null } | undefined> {
   if (!destination) {
     return undefined;
+  }
+  if (stored && keepsStoredRow(stored, destination)) {
+    return {
+      id: stored.id,
+      visibility: destinationVisibility(stored.visibility),
+    };
   }
   const visibilityUpdate = destination.refreshVisibility
     ? sql`excluded.visibility`

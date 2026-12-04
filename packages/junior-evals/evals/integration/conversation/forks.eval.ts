@@ -3,8 +3,8 @@ import { slackMention, reply, webMessage } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { test } from "@junior-evals/fixture/test";
 
-describe("Conversation Forks", () => {
-  test("when a loaded reply is forked, the fork does not know later turns", async ({
+describe("Quick questions", () => {
+  test("when a Quick question asks about a loaded reply, it does not know later turns", async ({
     run,
   }) => {
     const decision = reply("Done: the launch banner is now blue.");
@@ -17,11 +17,11 @@ describe("Conversation Forks", () => {
       ],
     });
 
-    const fork = await source.fork(decision);
+    const question = await source.quickQuestion(decision, "the launch banner");
     // Ask what the conversation decided, not the banner's live color: Junior
     // treats its own earlier replies as leads, not proof of current state, so
     // it can rightly decline to confirm a live value without a tool check.
-    const next = await fork.continue(
+    const next = await question.continue(
       webMessage("Which color did we last pick for the launch banner?"),
     );
     await expect(next).toSatisfyJudge(
@@ -38,31 +38,7 @@ describe("Conversation Forks", () => {
     expect(next.replies).toHaveLength(1);
   });
 
-  test("when a fork is forked, each fork continues from its own reply", async ({
-    run,
-  }) => {
-    const source = await run(webMessage("The release codename is Maple."));
-    expect(source.replies).toHaveLength(1);
-    const fork = await source.fork(source.replies[0]!);
-    const forkTurn = await fork.continue(
-      webMessage("Change the release codename to Birch."),
-    );
-    expect(forkTurn.replies).toHaveLength(1);
-
-    const nested = await forkTurn.fork(forkTurn.replies[0]!);
-    const nestedTurn = await nested.continue(
-      webMessage("What is the release codename now?"),
-    );
-    await expect(nestedTurn).toSatisfyJudge(
-      RubricJudge,
-      rubric({
-        pass: ["The reply says the release codename is Birch."],
-      }),
-    );
-    expect(nestedTurn.replies).toHaveLength(1);
-  });
-
-  test("when a private Slack thread is forked, the fork continues from its reply", async ({
+  test("when a Quick question asks about a private Slack thread reply, it continues from that reply", async ({
     run,
   }) => {
     const source = await run(
@@ -72,8 +48,11 @@ describe("Conversation Forks", () => {
     );
     expect(source.replies).toHaveLength(1);
 
-    const fork = await source.fork(source.replies[0]!);
-    const next = await fork.continue(
+    const question = await source.quickQuestion(
+      source.replies[0]!,
+      "release codename",
+    );
+    const next = await question.continue(
       webMessage("What is the release codename?"),
     );
     await expect(next).toSatisfyJudge(

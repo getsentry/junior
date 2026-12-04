@@ -9,10 +9,13 @@
 // Every part of it is safe to repeat: every path in `advanceConversation`
 // runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
-import { inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
+import { appendAgentHistory } from "@/core/history/write";
+import type { PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
@@ -31,6 +34,8 @@ import {
   findOpenTurn,
   findOpenTurns,
   findTurn,
+  promptHistoryEntries,
+  stepHistoryEntries,
   supersedeTurn,
   type TurnFailure,
   type TurnLease,
@@ -276,21 +281,65 @@ async function dropInputs(
 }
 
 /**
- * Ends a running Turn as failed and, in the same commit, returns its inputs
- * that arrived after its last claim to wait; it drops the rest. A crash
- * after the commit loses no input: the sweep finds the waiting input.
- * `discarded` is the usage of a failed model reply that the Turn drops.
- * False when the lease is lost, and then nothing changes.
+ * Drops a Conversation's waiting inputs that `where` matches, under its
+ * lock, so no placement takes them. An input that a Turn took stays.
+ */
+export async function dropWaitingInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<void> {
+  await executor.transaction(() =>
+    withConversationEventLock(executor, conversationId, async () => {
+      await executor
+        .db()
+        .update(juniorTurnInbox)
+        .set({ droppedAt: sql`now()` })
+        .where(
+          and(
+            eq(juniorTurnInbox.conversationId, conversationId),
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+            where,
+          ),
+        );
+    }),
+  );
+}
+
+/**
+ * Ends a running Turn as failed and, in one commit, appends `prompt` and the
+ * step's `messages` to history and returns inputs that came after its last
+ * claim to wait; it drops the rest. A crash after the commit loses no input.
+ * `discarded` is the usage of a dropped model reply. False, with no change,
+ * when the lease is lost.
  */
 export async function endFailedTurn(
   {
     executor,
     recordTurnEnd,
   }: Pick<EngineContext, "executor" | "recordTurnEnd">,
-  lease: TurnLease & { conversationId: string },
+  lease: TurnLease & { conversationId: string; stepSeq: number },
   endReason: string,
   failure: TurnFailure,
-  discarded?: AgentTurnUsage,
+  {
+    discarded,
+    prompt,
+    messages,
+  }: {
+    discarded?: AgentTurnUsage;
+    /**
+     * Non-empty only when the Turn fails after prompt assembly, such as on
+     * the context-limit `TurnFailedError`. Saved entries are not added again.
+     */
+    prompt: PromptMessage[];
+    /**
+     * The results of a tool batch that failed the Turn. `prompt` is the
+     * step's unsaved input and `messages` its tool results, so they never
+     * hold the same entry.
+     */
+    messages: ToolResultMessage[];
+  },
 ): Promise<boolean> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
@@ -298,6 +347,12 @@ export async function endFailedTurn(
         !(await failTurn({ executor }, lease, endReason, failure, discarded))
       ) {
         return false;
+      }
+      if (prompt.length > 0 || messages.length > 0) {
+        await appendAgentHistory(executor, lease.conversationId, lease.turnId, [
+          ...promptHistoryEntries(lease, prompt),
+          ...stepHistoryEntries(lease, messages),
+        ]);
       }
       const leftovers = (
         await findUnreadInputs({ executor }, lease.turnId)

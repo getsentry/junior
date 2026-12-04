@@ -25,6 +25,7 @@ const evalReportPath = path.resolve(
 );
 
 loadJuniorTestEnvFiles({
+  env: process.env,
   workspaceRoot,
   packageRoots: [juniorPackageRoot, evalsPackageRoot],
 });
@@ -73,6 +74,7 @@ export default defineConfig({
     setupFiles: [
       path.resolve(__dirname, "src/stable-setup.ts"),
       path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
+      path.resolve(__dirname, "src/model-spans.ts"),
       path.resolve(__dirname, "src/guardian-slack-setup.ts"),
       path.resolve(__dirname, "src/guardian-automation-setup.ts"),
       path.resolve(

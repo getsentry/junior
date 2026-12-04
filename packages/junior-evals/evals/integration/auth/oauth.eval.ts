@@ -4,6 +4,7 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
+import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { insertCredential } from "@junior-evals/fixture/insert";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import {
@@ -158,13 +159,19 @@ describe("OAuth Workflows", () => {
     );
     expect(turnStates(first)).toEqual(["started"]);
 
-    // A new request replaces the first one, so Junior asks again.
+    // Main: a new request replaces the first one, so a new Turn asks again.
+    // Core: the request joins the waiting Turn, which wakes and waits on the
+    // link it sent, with no new Turn (`tools-guardian:mcp-auth-newer-request`).
     const second = await first.continue(
       slackMention(
         "/eval-oauth Forget that question. Tell me only whether an eval identity is connected, and end the answer with the word pineapple.",
       ),
     );
-    expect(turnStates(second).at(-1)).toBe("started");
+    if (evalTurnEngine() === "core") {
+      expect(turnStates(second)).toEqual([]);
+    } else {
+      expect(turnStates(second).at(-1)).toBe("started");
+    }
 
     const resumed = await second.continue(
       completeAuth("eval-oauth", { link: "first" }),

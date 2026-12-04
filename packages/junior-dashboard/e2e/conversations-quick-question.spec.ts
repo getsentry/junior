@@ -1,11 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { screenshot } from "./screenshot";
-import { waitForOutlineRead, waitForReadPosition } from "./harness";
-import {
-  mockConversationDetail,
-  mockConversationOutline,
-} from "./mock-reports";
+import { waitForReadPosition } from "./harness";
+import { mockConversationDetail } from "./mock-reports";
 
 const conversationId = "slack:CQA123:1770003600.000200";
 
@@ -84,12 +81,6 @@ async function serveQuickQuestionFork(
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const url = new URL(route.request().url());
-      // The fork's page waits for its outline: answer it at the fork's URL.
-      if (url.pathname === `${fork}/outline`) {
-        return route.fulfill({
-          json: await mockConversationOutline(conversationId),
-        });
-      }
       // The source answers the fork's other reads.
       if (url.pathname !== fork) {
         return route.fallback({ url: url.toString().replace(fork, source) });
@@ -189,9 +180,6 @@ test("asks a quick question about selected reply text", async ({
   await expect(
     panel.getByRole("button", { name: "Explain this", exact: true }),
   ).toBeVisible();
-  await expect(
-    panel.getByRole("button", { name: "Keep as fork", exact: true }),
-  ).toBeDisabled();
   await screenshot(page, "conversation-quick-question");
 
   await panel
@@ -242,23 +230,6 @@ test("asks a quick question about selected reply text", async ({
     },
   ]);
   await screenshot(page, "conversation-quick-question-answered");
-
-  let kept = 0;
-  await page.route(
-    `**/api/conversations/${encodeURIComponent(forkId)}/quick-question/keep`,
-    async (route) => {
-      kept += 1;
-      await route.fulfill({ json: { conversationId: forkId } });
-    },
-  );
-  // The fork's page reads its outline.
-  const outlineRead = waitForOutlineRead(page, forkId);
-  await panel
-    .getByRole("button", { name: "Keep as fork", exact: true })
-    .click();
-  await expect(page).toHaveURL(/qq-fork/);
-  expect(kept).toBe(1);
-  await outlineRead;
 });
 
 test("closes a quick question and shows details again", async ({

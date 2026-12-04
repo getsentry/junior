@@ -87,8 +87,9 @@ export async function announceWait(
 
 /**
  * Ends each waiting Turn of the Conversation whose `wait_until` passed, as
- * `cancelled` with `wait_expired`, then sends its Turn-ended message. A
- * waiting Turn has read all of its inputs, so none returns to wait.
+ * `cancelled` with `wait_expired`, then sends its Turn-ended message. A Turn
+ * that waited before its request drops its unread inputs; none returns to
+ * wait.
  */
 export async function expireWaits(
   {

@@ -175,6 +175,8 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
 async function recordInboxItemChange(
   app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
+    /** The Identity of the person who made the change. */
+    authorIdentityId: string | undefined;
     change: RecordedChange;
     conversationId: string;
     item: InboxItem;
@@ -192,12 +194,7 @@ async function recordInboxItemChange(
     });
   }
   // The dashboard finds the person, and their photo, by this Identity.
-  const authorIdentityId = await resolveActorIdentityId(
-    app,
-    app.sql,
-    webActorFromUser(change.user),
-    args.nowMs,
-  );
+  const { authorIdentityId } = args;
   await app.stores.events.append(args.conversationId, [
     {
       idempotencyKey: `message:${messageId}`,
@@ -234,6 +231,8 @@ async function sendOne(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
+    /** The Identity of the person who made the change, read once. */
+    authorIdentityId: () => Promise<string | undefined>;
     change: InboxItemChange;
     conversationId: string;
     item: InboxItem;
@@ -245,6 +244,7 @@ async function sendOne(
   const recorded = recordedChange(args.item, args.change);
   if (recorded) {
     await recordInboxItemChange(app, {
+      authorIdentityId: await args.authorIdentityId(),
       change: recorded,
       conversationId: args.conversationId,
       item: args.item,
@@ -256,15 +256,18 @@ async function sendOne(
   const key = `inbox-item:${args.item.id}:closed`;
   const record = inboxItemChangeRecord(args.item, args.change);
   if ("user" in args.change) {
-    const conversation = await app.stores.conversations.get({
-      conversationId: args.conversationId,
-    });
+    const [conversation, authorIdentityId] = await Promise.all([
+      app.stores.conversations.get({ conversationId: args.conversationId }),
+      args.authorIdentityId(),
+    ]);
     if (conversation && acceptsWebMessages(conversation)) {
       // A person action comes from that person, like a reply in Slack.
       await appendAndEnqueueWebMessage(
         app,
         {
           actor: webActorFromUser(args.change.user),
+          authorIdentityId,
+          conversation,
           conversationId: args.conversationId,
           idempotencyKey: key,
           message: args.text,
@@ -334,10 +337,24 @@ export async function sendInboxItemMessages(
     await openConversationIds(app, args.item.conversationIds)
   ).filter((id) => id !== args.exceptConversationId);
   const text = renderInboxItemMessage(app, args.item, args.change);
+  const { change } = args;
+  // One person made the change, so every message has one author Identity.
+  let author: Promise<string | undefined> | undefined;
+  const authorIdentityId = async () =>
+    "user" in change
+      ? await (author ??= resolveActorIdentityId(
+          app,
+          app.sql,
+          webActorFromUser(change.user),
+          args.nowMs,
+        ))
+      : undefined;
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const results = await Promise.allSettled(
     conversationIds.map((conversationId) =>
-      limit(() => sendOne(app, { ...args, conversationId, text })),
+      limit(() =>
+        sendOne(app, { ...args, authorIdentityId, conversationId, text }),
+      ),
     ),
   );
   // Try every Conversation first, so one failure does not hide the change
