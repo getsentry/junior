@@ -7,8 +7,7 @@ import XCTest
 final class NavigationUITests: XCTestCase {
   enum Auth { case token, signedOut, kept }
 
-  /// `scripts/sim.sh` sets it from `JUNIOR_IOS_SERVER`.
-  private let server = ProcessInfo.processInfo.environment["JUNIOR_IOS_SERVER"] ?? "http://127.0.0.1:4317"
+  private let server = UITestEnvironment.server.value ?? "http://127.0.0.1:4317"
 
   // Undo writes (`scripts/mock-server.mjs`) before each journey, and after
   // it for the screenshots that CI takes next against the same server.
@@ -24,13 +23,13 @@ final class NavigationUITests: XCTestCase {
 
   private func launch(open path: String = "/", auth: Auth = .token) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = [
-      "-JuniorServer", server, "-JuniorFixedNow", "2026-08-07T12:00:00Z",
-      "-JuniorOpen", path, "-JuniorTheme", "dark",
+    app.launchEnvironment = [
+      LaunchEnvironment.server.rawValue: server, LaunchEnvironment.fixedNow.rawValue: "2026-08-07T12:00:00Z",
+      LaunchEnvironment.open.rawValue: path, LaunchEnvironment.theme.rawValue: "dark",
     ]
     switch auth {
-    case .token: app.launchArguments += ["-JuniorAccessToken", "mock-access-token"]
-    case .signedOut: app.launchArguments += ["-JuniorSignOut", "YES", "-JuniorSignInWithoutSheet", "YES"]
+    case .token: app.launchEnvironment[LaunchEnvironment.accessToken.rawValue] = "mock-access-token"
+    case .signedOut: app.launchArguments = [LaunchArgument.signOut.flag, LaunchArgument.signInWithoutSheet.flag]
     case .kept: break
     }
     app.launch()
@@ -68,12 +67,15 @@ final class NavigationUITests: XCTestCase {
   }
 
   /// Sign in suggests Sentry's Junior until the app has signed in to another
-  /// server. `-serverURL` stands in for the server that the app remembers.
+  /// server. `rememberedServer` stands in for the server that the app remembers.
   func testSignInSuggestsProduction() {
     let production = "https://junior-prod.sentry.dev"
     for (saved, shown) in [("", production), ("https://demo.junior.invalid", production), (server, server)] {
       let app = XCUIApplication()
-      app.launchArguments = ["-serverURL", saved, "-JuniorSignOut", "YES", "-JuniorTheme", "dark"]
+      app.launchEnvironment = [
+        LaunchEnvironment.rememberedServer.rawValue: saved, LaunchEnvironment.theme.rawValue: "dark",
+      ]
+      app.launchArguments = [LaunchArgument.signOut.flag]
       app.launch()
       let field = app.textFields["Dashboard URL"]
       XCTAssertTrue(field.waitForExistence(timeout: 10))

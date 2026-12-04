@@ -37,7 +37,120 @@ concurrency:
   group: ios-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Each job keeps its compilation cache here (scripts/xcbuild.sh).
+  CAS: ~/Library/Caches/ios-agent-build.noindex/cas
+  DEVICE_PRODUCTS: apps/ios/.build.noindex/DerivedData/Build/Products/Release-iphoneos
+  # What every target compiles with. A change here rebuilds every target.
+  # Config/Project.xcconfig includes Signing.xcconfig, and this file holds
+  # the build commands.
+  SHARED_INPUTS: |
+    .github/workflows/ios.yml
+    apps/ios/project.yml
+    apps/ios/Config/**
+    apps/ios/Signing.xcconfig
+    apps/ios/Packages/JuniorKit/Package.swift
+    apps/ios/Packages/JuniorKit/Sources/**
+    apps/ios/scripts/xcbuild.sh
+
+# Caches: a job that finds a cache for the exact hash of its target's inputs
+# skips the build, because those sources built before. Otherwise a pull
+# request restores the newest compilation cache, so only changed files
+# compile. Compilation cache keys start with the hash of SHARED_INPUTS, so a
+# job restores only a cache built with the same build settings: Xcode fails a
+# build that replays outputs compiled with other settings. A push to main
+# builds without one, so the cache that it saves holds only main's work and
+# does not grow from run to run.
 jobs:
+  kit:
+    name: JuniorKit tests
+    if: ${{ github.event_name != 'workflow_dispatch' && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Test JuniorKit
+        working-directory: apps/ios/Packages/JuniorKit
+        run: swift test
+
+  # Builds each static library on its own, all at the same time. A module
+  # imports only what it depends on, so `sources` lists its own folder and
+  # those of the modules it depends on.
+  modules:
+    name: build ${{ matrix.target }}
+    if: ${{ github.event_name != 'workflow_dispatch' && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: JuniorState
+            sources: apps/ios/Modules/JuniorState/**
+          - target: JuniorComponents
+            sources: |
+              apps/ios/Modules/JuniorState/**
+              apps/ios/Modules/JuniorComponents/**
+          - target: JuniorInbox
+            sources: |
+              apps/ios/Modules/JuniorState/**
+              apps/ios/Modules/JuniorComponents/**
+              apps/ios/Modules/JuniorInbox/**
+          - target: JuniorConversations
+            sources: |
+              apps/ios/Modules/JuniorState/**
+              apps/ios/Modules/JuniorComponents/**
+              apps/ios/Modules/JuniorConversations/**
+          - target: JuniorAutomations
+            sources: |
+              apps/ios/Modules/JuniorState/**
+              apps/ios/Modules/JuniorComponents/**
+              apps/ios/Modules/JuniorAutomations/**
+          - target: JuniorSettings
+            sources: |
+              apps/ios/Modules/JuniorState/**
+              apps/ios/Modules/JuniorComponents/**
+              apps/ios/Modules/JuniorSettings/**
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Look for a build of the same sources
+        id: built
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.DEVICE_PRODUCTS }}/lib${{ matrix.target }}.a
+          key: ios-device-${{ matrix.target }}-${{ hashFiles(env.SHARED_INPUTS, matrix.sources) }}
+          lookup-only: true
+      # The app's cache holds every module's compiled work.
+      - name: Restore the compilation cache
+        if: steps.built.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ github.sha }}
+          restore-keys: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-
+      - name: Install the CI tools
+        if: steps.built.outputs.cache-hit != 'true'
+        run: brew bundle --file=apps/ios/Brewfile.ci
+      # The app's configuration, so the app's build reuses this compiled work.
+      - name: Build Release for device
+        if: steps.built.outputs.cache-hit != 'true'
+        run: >-
+          apps/ios/scripts/xcbuild.sh build -scheme "$TARGET" -configuration Release
+          -sdk iphoneos -destination 'generic/platform=iOS' -quiet
+          CODE_SIGNING_ALLOWED=NO
+      - name: Record the build
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.DEVICE_PRODUCTS }}/lib${{ matrix.target }}.a
+          key: ${{ steps.built.outputs.cache-primary-key }}
+
   build:
     name: build
     if: ${{ github.event_name != 'workflow_dispatch' && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
@@ -47,17 +160,36 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Test JuniorKit
-        working-directory: apps/ios/Packages/JuniorKit
-        run: swift test
+      - name: Look for a build of the same sources
+        id: built
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'CHANGELOG.md') }}
+          lookup-only: true
+      - name: Restore the compilation cache
+        if: steps.built.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ${{ steps.built.outputs.cache-primary-key }}
+          restore-keys: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-
       - name: Install the CI tools
+        if: steps.built.outputs.cache-hit != 'true'
         run: brew bundle --file=apps/ios/Brewfile.ci
       # The same configuration that the TestFlight lane signs and uploads.
       - name: Build Release for device
+        if: steps.built.outputs.cache-hit != 'true'
         run: >-
           apps/ios/scripts/xcbuild.sh build -scheme Junior -configuration Release
           -sdk iphoneos -destination 'generic/platform=iOS' -quiet
           CODE_SIGNING_ALLOWED=NO
+      - name: Save the compilation cache
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ${{ steps.built.outputs.cache-primary-key }}
 
   # The UI and screenshot jobs start this bundle, so the macOS runners skip the
   # pnpm install and the dashboard build.
@@ -104,12 +236,27 @@ jobs:
         env:
           JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
+      - name: Restore the simulator compilation cache
+        id: simulator-cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.
       - name: Build for the simulator
         run: >-
           apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
           -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
+      # The screenshot jobs run only on a manual run, and only restore.
+      - name: Save the simulator compilation cache
+        if: steps.simulator-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
       - name: Boot a simulator
         run: |
           udid="$(apps/ios/scripts/sim.sh boot)"
@@ -180,6 +327,12 @@ jobs:
         env:
           JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
+      - name: Restore the simulator compilation cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.
       - name: Build for the simulator
