@@ -594,6 +594,7 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
+    afterReply: () => Promise.resolve([]),
     close: async () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();

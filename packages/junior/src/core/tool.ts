@@ -3,9 +3,11 @@ import type {
   ImageContent,
   JsonObject,
   JsonValue,
+  Message,
   TextContent,
   Tool,
   ToolCall,
+  UserMessage,
 } from "@earendil-works/pi-ai";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { TurnFailure } from "@/core/turn/state";
@@ -85,6 +87,13 @@ export type StepTools = {
    * step reads no input and saves nothing.
    */
   waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
+  /**
+   * After each model reply: a text reply, or the tool batch of a reply with
+   * tool calls. Gets the messages so far, and gives host messages that the
+   * step commits after them. After a tool batch's deadline, the step commits
+   * without waiting for it.
+   */
+  afterReply(messages: Message[], signal: AbortSignal): Promise<UserMessage[]>;
   close(): void | Promise<void>;
 };
 
