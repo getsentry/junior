@@ -578,12 +578,11 @@ type CommittableStep = Exclude<
 >;
 
 /**
- * Commits a step in one transaction: appends the prompt's new messages, with
- * the inputs the step read, then the step's messages and the host messages
- * after them (`afterReply`) to history, adds an
- * outbox row per new reply, and releases the lease. A Turn that continues
- * queues for a new claim. A `stale` final reply is not committed. Undefined,
- * with no write, when the lease is lost or the step is already committed.
+ * Commits a step in one transaction: appends the prompt's new messages and
+ * read inputs, the step's messages, then `afterReply`, adds an outbox row per
+ * new reply, and releases the lease. A continuing Turn queues again. A
+ * `stale` final reply is not committed. Undefined, with no write, when the
+ * lease is lost or the step is already committed.
  */
 export async function commitStep(
   {
