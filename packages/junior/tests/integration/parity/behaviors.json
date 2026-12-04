@@ -437,7 +437,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No parity test: the engine fixture has no Lead."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested."
   },
   {
     "id": "agent-teams:lead-child-update-starts-turn",
@@ -479,7 +479,7 @@
     "mainCases": [],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:lead-runtime-turn-final-text-posts"],
-    "note": "Proving case: child result Turn on a Lead ends with final text; assert it reaches the Space. Core has one prompt and no turnBehavior (src/turn-steps/prompt.ts:52-53). [delivery:lead-runtime-turn-final-text-posts] Documented Gap; a parity test should pin current behavior. lead-conversation.test.ts:450 starts the Lead Turn but asserts no post."
+    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap."
   },
   {
     "id": "agent-teams:lead-one-per-space",
@@ -519,7 +519,7 @@
     "entryPoints": ["Lead Turn"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No parity test: the engine fixture has no Lead. tool-registry.test.ts:392 builds a watch Turn but asserts disabled only for the person Turn. Proving case: assert watch.disabled contains moveConversationToSpace and setConfiguration."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration and moveConversationToSpace as disabled."
   },
   {
     "id": "agent-teams:lead-steering-evals",
@@ -583,7 +583,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Space roll-up reads status from SQL (handoff product-features); stop cascade as in stop-root-cascades."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request."
   },
   {
     "id": "agent-teams:lead-tool-list",
@@ -608,7 +608,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "No parity test: the engine fixture has no Lead. On core a Lead Turn gets the sandbox bash/file tools, which design/lead.md forbids, and none of its steering tools. [tools-guardian:lead-steering-tools-only] core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn lists the same steering tools and no sandbox tool."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -1503,7 +1503,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. No parity test yet for the Actor half: the engine fixture's web viewer runs as U0TEST, so the person's Actor and the parent's cannot be told apart."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines, with a fixture plugin that resolves the Turn's Identity, that the parent's Turn for its task's result acts for the person who gave it, and the one for a person's Thread Turn for no person."
   },
   {
     "id": "agent-teams:result-runs-as-child-actor",
@@ -2307,7 +2307,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So #4622's note is stale. No parity test yet: the engine fixture's web viewer and Slack person both run as U0TEST, so a test cannot send parent messages from two Actors."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that two members' messages to a Lead's busy child run as two child Turns. Different credentials of one Actor are not tested."
   },
   {
     "id": "agent-teams:spawn-stopped-parent-refused",
@@ -2716,7 +2716,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core Turns get listAgents (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet: the fixture's web roots are private to one viewer."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that a Slack root and its child find another public root in the channel with listAgents. Private channels are not tested."
   },
   {
     "id": "agent-teams:top-level-message-access",
@@ -6938,7 +6938,7 @@
     "area": "compaction",
     "behavior": "Between model calls, when history is over the threshold, it is replaced keeping the authored instruction verbatim and any pending steering, which leaves Pi's queue so the steered message reaches the model once; a wrong summary still lets the request continue.",
     "sources": [
-      "packages/junior/src/chat/agent/index.ts:finishModelStep (1176-1186)",
+      "packages/junior/src/chat/agent/index.ts:finishModelStep (1176-1196)",
       "packages/junior/src/chat/services/context-compaction.ts (mode active)"
     ],
     "entryPoints": ["long tool loop", "steered message during a large Turn"],
@@ -6965,7 +6965,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. The parity test has no steering."
+    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. When steering makes a final reply stale, main compacts at Pi's turn-end listener from that reply's measured usage (src/chat/agent/index.ts:1191-1196). Core keeps the dropped request's measured input on the Turn (core/turn/state.ts requeueStep) and the step's compaction check uses it."
   },
   {
     "id": "model-prompt:actor-block",
@@ -7006,9 +7006,7 @@
         "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "turn-steps has no AGENTS.md capture."
+    ]
   },
   {
     "id": "model-prompt:asker-timezone-block",
@@ -8342,7 +8340,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core releases the Turn with `not_before` and retries in a fresh invocation instead of sleeping in-process, so a retry gets its own time limit. The person gets the same reply.",
-    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side."
+    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side. Consequence: the retry runs in a new wake, so core's action review counts rejections from 0 there (tools-guardian:deny-limit-resume), where main keeps counting in the same gate; the case in parity/mcp.test.ts pins each engine's side."
   },
   {
     "id": "model-prompt:reference-files-block",
@@ -12904,8 +12902,29 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. The consecutive-rejection count starts at 0 at each core step, because each step builds a new review and gate.ts keeps the count in memory; it can start from the Turn's history after getsentry/junior#4539"
+    "note": "core counts the Turn's recorded guardian_action_reviewed decisions of the step's wake at each step (src/turn-steps/tool-review.ts:readRejectionCounts), as main counts across the steps of one run. tools-guardian:deny-limit-resume covers the reset."
+  },
+  {
+    "id": "tools-guardian:deny-limit-resume",
+    "domain": "tools-guardian",
+    "area": "guardian",
+    "behavior": "The count of consecutive rejected attempts starts again at 0 when a Turn resumes after a sign-in wait or continues after a time limit, so rejections before and after the resume do not add up to the limit.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts:763 wireAgentTools, one gate per run",
+      "packages/junior/src/chat/agent/tools.ts:582 createToolActionReview",
+      "packages/junior/src/chat/guardian/gate.ts:countAttempts"
+    ],
+    "entryPoints": ["reviewed tool", "sign-in resume", "time-limit slice"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp.test.ts",
+        "line": 458,
+        "name": "starts the count again after a sign-in wait",
+        "path": "switchable"
+      }
+    ],
+    "note": "core counts only the decisions after the Conversation's event cursor at the start of the step's wake (src/core/turn/advance.ts:advanceConversation, StepWake). A resume and a new slice are new wakes."
   },
   {
     "id": "tools-guardian:disabled-tool-stays-listed",

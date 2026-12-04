@@ -39,6 +39,7 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { readEventCursor } from "@/conversation-events/store";
 import {
   juniorConversations,
   juniorIdentities,
@@ -256,10 +257,15 @@ export async function startTurnEngine(
   }
 
   async function advance(step: Step, leaseMs = LEASE_MS) {
+    // One step is its own wake.
+    const { nextSeq } = await readEventCursor(fixture.sql, CONVERSATION_ID);
     await runNextStep(
       engineCtx,
       CONVERSATION_ID,
-      Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+      {
+        deadlineAtMs: Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+        startSeq: nextSeq,
+      },
       options(step),
     );
   }
@@ -399,6 +405,7 @@ export function staticTools(
     Promise.resolve({
       definitions: tools,
       waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
       close: () => {},
     });
 }

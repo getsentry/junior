@@ -163,7 +163,7 @@ function toolMetadata(
  * @runBuilt searchTools
  */
 export function createSearchToolsTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   allCatalogTools: Record<string, AnyToolDefinition>,
   rerank: SearchToolsRerank,
 ) {

@@ -180,7 +180,7 @@ export function guardianDecision(
 
 /** Create the structured Guardian reviewer used for permissioned tool actions. */
 export function createGuardianActionReviewer(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   options: {
     modelId: string;
     completeObject: CompleteObject;

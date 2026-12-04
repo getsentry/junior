@@ -178,8 +178,6 @@ export async function syncTodoInboxItems(
       conversationIds: [],
       kind: "action",
       subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
-      // The item's name comes from the To-do (`subject-heads.ts`).
-      title: "",
     };
     if (!item) {
       const inserted = await insertInboxItem(app, db, {

@@ -226,6 +226,102 @@ describe("a compacted core step", () => {
     ]);
   });
 
+  it("drops a stale reply's measure once the rerun saves its prompt", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    const answering = stepWith(testApp(), [reply]);
+    await engine.advance({
+      ...answering,
+      client: {
+        complete: async (request, signal) => {
+          await engine.addTestInput("Also name the owner.");
+          return answering.client.complete(request, signal);
+        },
+      },
+    });
+    expect((await engine.readTurn()).staleReplyInputTokens).toBeGreaterThan(0);
+    // The rerun's saved inputs are History that the measure did not count,
+    // and a later claim no longer gets them as new messages.
+    const atRequest: Array<number | null> = [];
+    const rerun = stepWith(testApp(), [reply]);
+
+    await engine.advance({
+      ...rerun,
+      client: {
+        complete: async (request, signal) => {
+          atRequest.push((await engine.readTurn()).staleReplyInputTokens);
+          return rerun.client.complete(request, signal);
+        },
+      },
+    });
+
+    expect(atRequest).toEqual([null]);
+  });
+
+  it("gives no stale reply's measure to the check after another replacement commits first", async () => {
+    await engine.addTestInput("Summarize the deploy.");
+    const seen: CompactionRequest[] = [];
+    const store = createSqlConversationEventStore(
+      engine.fixture.sql,
+      testApp().state,
+    );
+    // An input arrives during the final request, so the reply is stale.
+    const answering = stepWith(testApp(), [reply]);
+    await engine.advance({
+      ...answering,
+      client: {
+        complete: async (request, signal) => {
+          await engine.addTestInput("Also name the owner.");
+          return answering.client.complete(request, signal);
+        },
+      },
+    });
+    const { state, staleReplyInputTokens } = await engine.readTurn();
+    expect(state).toBe("queued");
+    expect(staleReplyInputTokens).toBeGreaterThan(0);
+
+    // Another replacement, and an item after it, commit while the step
+    // compacts.
+    await engine.advance({
+      ...stepWith(testApp(), []),
+      compactHistory: async (_turn, request) => {
+        seen.push(request);
+        await store.replaceHistory(CONVERSATION_ID, summary("Other summary."));
+        await store.append(CONVERSATION_ID, [
+          {
+            data: historyItemFromPiMessage(
+              {
+                role: "user",
+                content: [{ type: "text", text: "A later note." }],
+                timestamp: 0,
+              },
+              contextProvenance,
+            ),
+            idempotencyKey: "later-note",
+            createdAtMs: Date.now(),
+          },
+        ]);
+        return summary("Earlier work.");
+      },
+    });
+    expect(await engine.readTurn()).toMatchObject({
+      state: "queued",
+      stepSeq: 0,
+    });
+
+    // The measure counted the History before the other replacement.
+    await engine.wake({
+      ...stepWith(testApp(), [reply]),
+      compactHistory: (_turn, request) => {
+        seen.push(request);
+        return Promise.resolve(undefined);
+      },
+    });
+    expect(seen.map((request) => request.staleReplyInputTokens)).toEqual([
+      staleReplyInputTokens,
+      null,
+    ]);
+  });
+
   it("ends the Turn as failed when every replacement of the step conflicts", async () => {
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];

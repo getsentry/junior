@@ -90,16 +90,22 @@ export async function resolveConversationActorIdentityId(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   conversation: Conversation,
+  /** The row as the caller read it under its write lock. */
+  storedRow?: { actorIdentityId: string | null },
 ): Promise<string | undefined> {
   // The root Actor is set once. A later write merges other people's Actor
   // fields into `conversation.actor`, so saving it again could link the root
   // Actor's Identity to the User of whoever wrote last.
-  const [stored] = await executor
-    .db()
-    .select({ actorIdentityId: juniorConversations.actorIdentityId })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversation.conversationId))
-    .limit(1);
+  const [stored] = storedRow
+    ? [storedRow]
+    : await executor
+        .db()
+        .select({ actorIdentityId: juniorConversations.actorIdentityId })
+        .from(juniorConversations)
+        .where(
+          eq(juniorConversations.conversationId, conversation.conversationId),
+        )
+        .limit(1);
   if (stored?.actorIdentityId) {
     return stored.actorIdentityId;
   }

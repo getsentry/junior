@@ -1,16 +1,13 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("node:dns/promises", () => ({
-  default: {
-    lookup: async () => [{ address: "93.184.216.34", family: 4 }],
-  },
-}));
-
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { mswServer } from "../msw/server";
 
 const PNG_BYTES = Buffer.from("png-bytes");
+
+// Every hostname resolves to one public address. MSW answers the requests.
+const lookup = async () => [{ address: "93.184.216.34", family: 4 }];
 
 function servePng(url: string) {
   mswServer.use(
@@ -42,7 +39,7 @@ describe("web fetch tool", () => {
       ),
     );
 
-    const tool = createWebFetchTool({});
+    const tool = createWebFetchTool({}, { lookup });
     const result = await tool.execute!({ url: "https://example.com/old" }, {});
 
     expect(result).toMatchObject({
@@ -65,7 +62,7 @@ describe("web fetch tool", () => {
 
     const tool = createWebFetchTool(
       { writeGeneratedFiles },
-      { canSendFilesToActiveConversation: true },
+      { canSendFilesToActiveConversation: true, lookup },
     );
     const execute = tool.execute!;
     const result = await execute({ url: "https://example.com/logo.png" }, {});
@@ -103,7 +100,7 @@ describe("web fetch tool", () => {
       },
     ]);
 
-    const tool = createWebFetchTool({ writeGeneratedFiles });
+    const tool = createWebFetchTool({ writeGeneratedFiles }, { lookup });
     const execute = tool.execute!;
     const result = await execute({ url: "https://example.com/local.png" }, {});
 

@@ -6,4 +6,5 @@ export const conversationKindSchema = z.enum([
   "automation",
   "lead",
   "task",
+  "quick_question",
 ]);
