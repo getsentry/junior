@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
+import { juniorInboxItems } from "@/db/schema/inbox-items";
+import { useAppContext } from "../../fixtures/app-context";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -19,6 +21,30 @@ import { ticketRef, ticketsPlugin } from "../../fixtures/tickets-plugin";
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const OTHER_CHANNEL_ID = "C0OTHER";
+
+const testApp = useAppContext();
+
+const ASK_POST = {
+  text: "",
+  toolCalls: [
+    {
+      name: "askUserQuestion",
+      arguments: {
+        questions: [
+          {
+            question: "Post it?",
+            header: "Post",
+            options: [
+              { label: "Yes", description: "Post." },
+              { label: "No", description: "Skip." },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
 // A Scheduled automation comes due and its run ends. The next heartbeat
 // records the settled dispatch on the run. Returns the Automation's id.
@@ -323,6 +349,51 @@ describe.each(ENGINES)(
             text: expect.stringContaining(reason),
           },
         ]);
+      });
+    });
+
+    describe("product-features:inbox-automation-run-asks-creator", () => {
+      it("asks the creator and completes the run, with the item on the run's Conversation", async () => {
+        const fixture = await createEngineFixture({ engine });
+        // A mention gives the creator a User, so a default assignee has one.
+        fixture.model.reply("Hi.");
+        await fixture.mention({ text: "Hello.", ts: "hello" });
+        await fixture.drain();
+        fixture.model.reply(ASK_POST, NO_REPLY);
+
+        const automationId = await runToEnd(fixture);
+
+        const [conversationId] =
+          await fixture.automationRunConversations(automationId);
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          expect.objectContaining({ status: "completed" }),
+        ]);
+        expect(
+          JSON.parse(String(toolResults(fixture.model.agentPrompts()[2])[0])),
+        ).toMatchObject({
+          awaits_answer: true,
+          item: {
+            status: "open",
+            assignees: ["testuser@example.com"],
+            conversation_ids: [conversationId],
+          },
+        });
+      });
+    });
+
+    describe("product-features:inbox-ask-refused-without-any-assignee", () => {
+      it("refuses an ask in a run whose creator has no User", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(ASK_POST, NO_REPLY);
+
+        await runToEnd(fixture);
+
+        expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
+          "Only people answer questions, and this one would have none: this Turn has no person, and no default assignee has a User. Set `assignees` to the person who should answer, or reply in text.",
+        ]);
+        expect(
+          await testApp().sql.db().select().from(juniorInboxItems),
+        ).toEqual([]);
       });
     });
   },

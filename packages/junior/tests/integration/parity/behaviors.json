@@ -10588,7 +10588,7 @@
     "entryPoints": ["askUserQuestion tool in an Event/Automation Turn"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Would be proved by an Event Turn in a Conversation with no Participants calling askUserQuestion without assignees and asserting a tool error and zero items."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that askUserQuestion in a run whose creator has no User returns the set-assignees tool error and adds no item."
   },
   {
     "id": "product-features:inbox-ask-replay-adds-no-second-item",
@@ -10623,7 +10623,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a Scheduled automation run's askUserQuestion with no assignees assigns the creator, puts the open item on the run's Conversation, and the run completes on noReply. Whether the agent chooses to ask is the eval's job (asking.eval.ts)."
   },
   {
     "id": "product-features:inbox-child-agent-cannot-use-inbox",
