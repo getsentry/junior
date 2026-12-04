@@ -58,6 +58,12 @@ export interface PluginMetadata {
 }
 
 export interface PluginLogger {
+  /** Add `value` to a counter metric. Metrics are not sampled. */
+  count(
+    name: string,
+    value: number,
+    attributes?: Record<string, string | number | boolean>,
+  ): void;
   /** Report an error. `cause` is the caught error, which the report keeps. */
   error(
     message: string,

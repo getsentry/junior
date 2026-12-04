@@ -69,6 +69,7 @@ const TEST_NOW_MS = Date.parse("2026-06-19T12:00:00.000Z");
 const TEST_EMBEDDING_DIMENSIONS = 1536;
 
 const noopLogger: PluginLogger = {
+  count() {},
   error() {},
   info() {},
   warn() {},
@@ -4790,6 +4791,7 @@ INSERT INTO junior_memory_memories (
     const fixture = await createMemoryFixture();
     const warnings: string[] = [];
     const log: PluginLogger = {
+      count() {},
       error() {},
       info() {},
       warn(message) {

@@ -34,6 +34,7 @@ import {
   normalizeGitHubPullRequestOutcome,
 } from "./pull-request-outcome.js";
 import { normalizeGitHubPullRequestActivity } from "./pull-request-activity.js";
+import { recordGitHubBotCommentReactions } from "./comment-reactions.js";
 import {
   loadCheckSuiteFacts,
   needsCheckSuitePullRequestFacts,
@@ -179,7 +180,7 @@ export function createGitHubWebhookRoute(args: {
   findLinkedIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
-  log?: Pick<PluginLogger, "error" | "warn">;
+  log?: Pick<PluginLogger, "count" | "error" | "warn">;
   markFeedbackReviewing(input: FeedbackTarget): Promise<void>;
   privateKeyEnv: string;
   events: EventPublisher;
@@ -508,6 +509,15 @@ export function createGitHubWebhookRoute(args: {
         state: args.state,
         targets: pullRequestActionTargets(eventName, body),
         tasks: args.tasks,
+      });
+      await recordGitHubBotCommentReactions({
+        body,
+        botEmail,
+        deliveryId,
+        env,
+        eventName,
+        log: args.log,
+        state: args.state,
       });
       if (
         !pullRequestOutcome &&

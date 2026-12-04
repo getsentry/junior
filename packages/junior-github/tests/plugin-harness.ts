@@ -179,6 +179,12 @@ export function createPluginHarness(
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
+    /** Counter metrics that webhooks added. */
+    metrics: [] as Array<{
+      attributes?: Record<string, string | number | boolean>;
+      name: string;
+      value: number;
+    }>,
     /** Tasks that the plugin started and that have not run yet. */
     startedTasks: [] as PluginTaskStartInput[],
     /** Inbox items added. A change to an open item adds none. */
@@ -341,7 +347,17 @@ export function createPluginHarness(
       }),
       db: fixture.db(),
       events,
-      log: { error() {}, info() {}, warn() {} },
+      log: {
+        count: (name, value, attributes) =>
+          recorded.metrics.push({
+            name,
+            value,
+            ...(attributes ? { attributes } : undefined),
+          }),
+        error() {},
+        info() {},
+        warn() {},
+      },
       plugin: { name: "github" },
       inboxItems,
       state,
@@ -395,6 +411,7 @@ export function createPluginHarness(
       embedder: { embedTexts: unused, model: "unused", provider: "unused" },
       events,
       log: {
+        count() {},
         error: (message) => recorded.heartbeatLogs.push(["error", message]),
         info() {},
         warn: (message) => recorded.heartbeatLogs.push(["warn", message]),
@@ -436,6 +453,7 @@ export function createPluginHarness(
         inboxItems,
         lastDelivery: false,
         log: {
+          count() {},
           error: (message) => recorded.heartbeatLogs.push(["error", message]),
           info() {},
           warn: (message) => recorded.heartbeatLogs.push(["warn", message]),
@@ -478,7 +496,7 @@ export function createPluginHarness(
       codeChanges,
       db: fixture.db(),
       events,
-      log: { error() {}, info() {}, warn() {} },
+      log: { count() {}, error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
       inboxItems,
       state,
