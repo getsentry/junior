@@ -130,6 +130,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackMessages()).toEqual([
         { channel: TEST_CHANNEL_ID, text: "The deploy finished." },
       ]);
+      expect(tools.failures).toBe(0);
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
     });
 
@@ -305,6 +306,25 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:failure-notice-final-attempt-only", () => {
+    it("posts no failure notice for a run that fails and then succeeds on a retry", async () => {
+      const tools = { failures: 2 };
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin(tools)],
+      });
+      fixture.model.reply("The deploy finished.");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(events.filter((event) => event.type === "turn_failed")).toEqual(
+        [],
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
+
   describe("turn-lifecycle:new-input-supersedes-open-turn", () => {
     // Main's next Turn reads the failed Turn's message from the thread, as
     // not answered. Core's Turn failed before it saved a model request, so
@@ -312,7 +332,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     // failure notice, which main's Slack fallback post does not store.
     describe("model-prompt:failed-turn-input-kept", () => {
       it("answers a new message in its own Turn after a run that failed before the model, and shows it the failed message", async () => {
-        const tools = { broken: true };
+        const tools = { failures: Infinity };
         const fixture = await createEngineFixture({
           engine,
           plugins: [brokenToolsPlugin(tools)],
@@ -320,7 +340,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         fixture.model.reply("The deploy finished.");
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
-        tools.broken = false;
+        tools.failures = 0;
         await fixture.mention({
           text: "and now?",
           ts: "1712345.000200",
@@ -387,8 +407,9 @@ function lastCallIndex(method: SlackApiMethod): number {
   return -1;
 }
 
-// A plugin whose tools hook throws, so the run fails before the model.
-function brokenToolsPlugin(state = { broken: true }) {
+// A plugin whose tools hook throws `failures` times, so each of those runs
+// fails before the model.
+function brokenToolsPlugin(state = { failures: Infinity }) {
   return defineJuniorPlugin({
     manifest: {
       name: "broken",
@@ -397,7 +418,10 @@ function brokenToolsPlugin(state = { broken: true }) {
     },
     hooks: {
       tools: () => {
-        if (state.broken) throw new Error("broken tools hook");
+        if (state.failures > 0) {
+          state.failures -= 1;
+          throw new Error("broken tools hook");
+        }
         return {};
       },
     },

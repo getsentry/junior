@@ -3077,7 +3077,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Covered on both engines in delivery.test.ts: a run that throws on its first two attempts and then answers posts only its reply and ends with no turn_failed. Main posts the notice only on the final mailbox attempt (src/chat/providers/slack/runtime.ts postFallbackErrorReplyWithLogging); core posts it only when the Turn ends failed, after maxAttempts."
   },
   {
     "id": "delivery:failure-notice-runtime-failure",
