@@ -11726,7 +11726,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Covered on both engines in todos-tool.test.ts: when the agent drops the person's To-do, its Inbox item closes. Moves to another person and the push stay main-only."
   },
   {
     "id": "product-features:todos-load-failure-told",
@@ -11827,7 +11828,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Tests create the To-do through main's createUpdateTodosTool."
+    "note": "Covered on both engines in todos-tool.test.ts: the person's To-do adds one open private action item in their Inbox and none in the starter's. Private-Space membership and the wait on that person stay main-only."
   },
   {
     "id": "product-features:todos-tool-input-refusals",
@@ -11884,7 +11885,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core Turns now get todos_updateTodos as a direct plugin tool (src/turn-steps/tools.ts via getPluginTools + planToolExposure). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs main's direct To-do tool after review\" (one add). Assignees and persistence across Turns are not proven on core."
+    "note": "Covered on both engines in todos-tool.test.ts: a web Turn adds a To-do for itself and one for another person, and the next Turn updates each by id with its assignee kept. Child-agent assignees and compaction stay main-only."
   },
   {
     "id": "product-features:user-customization-dashboard",
