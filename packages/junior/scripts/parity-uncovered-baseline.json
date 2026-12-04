@@ -110,8 +110,6 @@
   "product-features:memory-passive-extraction",
   "product-features:memory-provider-result-wins",
   "product-features:space-configuration-in-turn",
-  "product-features:space-list-tool",
-  "product-features:space-move-conversation-tool",
   "product-features:todos-delta-in-next-turn",
   "product-features:todos-item-follows-agent-changes",
   "product-features:todos-load-failure-told",

@@ -11527,7 +11527,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Covered on both engines in space-tools.test.ts: a web Turn's listSpaces returns the public Space with member true for its creator (also with membership member) and false for another person, and leaves out a private Space outside it. The no-linked-User error stays main-only."
   },
   {
     "id": "product-features:space-move-conversation-tool",
@@ -11571,7 +11572,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Covered on both engines in space-tools.test.ts: a web Turn moves its Conversation into a public Space and out again, gets main's error for a private Space, and another person who is not in the Space gets 'Join the Space to add work to it.'. Moving child agents along and moves between Spaces stay main-only."
   },
   {
     "id": "product-features:space-move-drops-slack-location",
