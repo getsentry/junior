@@ -39,6 +39,10 @@ import {
   type UnreadInput,
 } from "@/core/turn/inbox";
 import {
+  promptHistoryEntries,
+  stepHistoryEntries,
+} from "@/core/turn/history-entries";
+import {
   cancelTurns,
   createTurn,
   failTurn,
@@ -46,8 +50,6 @@ import {
   findOpenTurn,
   findOpenTurns,
   findTurn,
-  promptHistoryEntries,
-  stepHistoryEntries,
   supersedeTurn,
   type TurnEnd,
   type TurnFailure,

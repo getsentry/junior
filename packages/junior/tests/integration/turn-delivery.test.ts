@@ -684,6 +684,50 @@ describe("Turn delivery", () => {
     expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
   });
 
+  it("starts the next Turn after the last try of the previous Turn's end work, and ends that Turn failed to deliver", async () => {
+    const { engineCtx, conversationId, destination, queue } = harness;
+    // The reply stays pending: another delivery holds its stream.
+    const release = await holdDeliveryLock(
+      engineCtx,
+      conversationId,
+      destination,
+    );
+    const { turnId } = await sendForReply("Three.");
+    await harness.runUntilIdle();
+    await setModelReplies([reply("None.")]);
+    const next = await harness.send({ text: "And how many failed?" });
+    await harness.runUntilIdle();
+    const nextTurnId = (await harness.inputTurn(next))!;
+    await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
+      state: "queued",
+    });
+
+    // Each try finds the reply pending and checks back 10 s later.
+    for (let tries = 1; tries < 60; tries += 1) {
+      if ((await harness.turn(turnId)).endHandledAt) break;
+      await harness.advanceTime(10);
+      await queue.runUntilIdle(TURN_ENDED_TOPIC);
+    }
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandleAttempts: 27,
+      endHandledAt: expect.any(Date),
+    });
+    // Compat: main's end of a Turn whose reply did not post.
+    await expect(compatReplyEvents(harness)).resolves.toEqual([
+      expect.objectContaining({
+        type: "turn_failed",
+        turnId,
+        failureCode: "delivery_failed",
+      }),
+    ]);
+    await harness.runUntilIdle();
+    await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await release();
+  });
+
   it("fails a reply after its fifth retryable failure, then posts the next Turn's reply", async () => {
     const { engineCtx, conversationId, destination } = harness;
     const release = await holdDeliveryLock(
@@ -717,14 +761,15 @@ describe("Turn delivery", () => {
       expect.objectContaining({ state: "sent", attempts: 0 }),
       expect.objectContaining({ state: "sent", attempts: 0 }),
     ]);
-    // The failure notice of "Three." is the stream's last row.
+    // The next Turn starts after the end work of "Three.", which sends its
+    // failure notice.
     expect(harness.sends()).toEqual([
       { text: "Three.", destination },
-      { text: "None.", destination },
       {
         text: expect.stringContaining("I ran into an internal error"),
         destination,
       },
+      { text: "None.", destination },
     ]);
   });
 });

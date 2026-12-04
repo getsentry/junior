@@ -165,21 +165,18 @@ describe.each(ENGINES)(
         // answer.
         expect(JSON.stringify(prompts.slice(0, 2))).not.toContain("WEB-BOB");
         expect(JSON.stringify(prompts[2])).toContain("FIRST-DONE");
-        const events = await transcript(fixture, conversationId);
-        // Core delivers a Turn's reply after the commit that ends it, so
-        // Bob's message can come before that reply in the transcript.
-        expect(events.filter((event) => event !== "user: WEB-BOB")).toEqual([
+        // Bob's Turn starts after the first Turn's reply and end, so his
+        // message comes after them.
+        expect(await transcript(fixture, conversationId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "assistant: FIRST-DONE",
           "turn_completed",
+          "user: WEB-BOB",
           "turn_started",
           "assistant: NEXT-DONE",
           "turn_completed",
         ]);
-        expect(events.indexOf("user: WEB-BOB")).toBeGreaterThan(
-          events.indexOf("turn_started"),
-        );
       });
     });
 

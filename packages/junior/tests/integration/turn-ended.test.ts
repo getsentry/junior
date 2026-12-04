@@ -14,6 +14,7 @@ import type { ToolDefinition } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
+import { markEndWorkDone } from "@/core/turn/state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   modelCalls,
@@ -260,8 +261,9 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     // One pass sends no wake: its loop places the input at the next pass.
     expect(engine.sentWakes()).toBe(0);
 
-    // The next pass places the late input in a new Turn, whose request has
-    // the failed Turn's input before its own.
+    // Once the failed Turn's end work is done, the next pass places the late
+    // input in a new Turn, whose request has the failed Turn's input first.
+    await markEndWorkDone(engine.engineCtx, turnId);
     // Injected fault: the model provider rejects the request.
     await engine.advance(stepWith(testApp(), [modelRejected()]));
 

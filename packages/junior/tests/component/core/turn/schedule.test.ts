@@ -24,6 +24,7 @@ import {
   commitStep,
   failTurn,
   findOpenTurn,
+  markEndWorkDone,
   releaseTurn,
 } from "@/core/turn/state";
 import {
@@ -455,6 +456,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(publishes).toEqual([{ open: undefined, waiting: ["event-2"] }]);
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
     const [, second] = await readInputs();
+    // The next Turn waits for the first Turn's Turn-ended work.
+    await expect(
+      claimTurn(engineCtx, second!.turnId!),
+    ).resolves.toBeUndefined();
+    await markEndWorkDone(engineCtx, first.turnId);
     await expect(claimTurn(engineCtx, second!.turnId!)).resolves.toMatchObject({
       turnId: second!.turnId,
     });
@@ -482,6 +488,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       state: "cancelled",
       endReason: "superseded",
     });
+    await markEndWorkDone(engineCtx, alice.turnId);
     await expect(claimTurn(engineCtx, bob.turnId!)).resolves.toMatchObject({
       turnId: bob.turnId,
     });
@@ -498,6 +505,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       endReason: "superseded",
     });
     expect(ended).toEqual([alice.turnId]);
+    await markEndWorkDone(engineCtx, alice.turnId);
     await expect(claimTurn(engineCtx, bob.turnId!)).resolves.toMatchObject({
       turnId: bob.turnId,
     });
@@ -533,6 +541,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const runningAlice = await claim(alice.turnId);
     const bob = await interruptFrom("identity:other", "event-2");
     await commitStep(engineCtx, runningAlice, CONTINUE, [], []);
+    await markEndWorkDone(engineCtx, alice.turnId);
     const runningBob = await claim(bob.turnId!);
 
     const aliceAgain = await interruptFrom("identity:actor", "event-3");
@@ -541,6 +550,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(
       commitStep(engineCtx, runningBob, CONTINUE, [], []),
     ).resolves.toBe("superseded");
+    await markEndWorkDone(engineCtx, bob.turnId!);
     await expect(
       claimTurn(engineCtx, aliceAgain.turnId!),
     ).resolves.toMatchObject({ turnId: aliceAgain.turnId });

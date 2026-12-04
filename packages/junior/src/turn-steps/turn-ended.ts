@@ -4,11 +4,18 @@ import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import type { QueueConsumer } from "@/chat/queue/provider";
-import { readTurnEndedMessages } from "@/core/turn/ended";
+import { readTurnEndedWork } from "@/core/turn/ended";
 import { findTurnInputs } from "@/core/turn/inbox";
-import { deliverConversation, type Delivery } from "@/delivery/deliver";
+import {
+  DELIVERY_SEND_WINDOW_MS,
+  deliverConversation,
+  type Delivery,
+} from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
-import { retryWhileRepliesPending } from "@/delivery/turn-replies";
+import {
+  REPLIES_PENDING_RETRY_SECONDS,
+  retryWhileRepliesPending,
+} from "@/delivery/turn-replies";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
@@ -67,12 +74,19 @@ async function turnReplyAttribution(
   return first && turnInputPayloadSchema.parse(first.payload).replyAttribution;
 }
 
+// Enough tries, while the replies are pending, to outlast Delivery's send
+// window, plus the first try and a check that lands just before a send
+// settles. The last try ends the Turn's replies as failed.
+const TURN_ENDED_MAX_ATTEMPTS =
+  Math.ceil(DELIVERY_SEND_WINDOW_MS / (REPLIES_PENDING_RETRY_SECONDS * 1000)) +
+  3;
+
 /**
  * The queue consumer of the messages that a Turn ended. It records the Turn's
  * metrics, sends its replies, its notices, and a child's update to its
- * parent, and closes its open sign-ins. Each step is safe to rerun, so the
- * limit notice can retry until the replies are sent. The app's bot authors
- * the replies.
+ * parent, and closes its open sign-ins. Each step is safe to rerun, so it
+ * retries until the replies are sent, and the Conversation's next Turn waits
+ * for it. The app's bot authors the replies.
  */
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
@@ -84,23 +98,45 @@ export function turnEndedConsumer(
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async (message) => {
-      await recordTurnMetrics(engineCtx, message);
-      await recordFailureNotice(app, engineCtx, message);
-      await deliverConversation(
-        app,
-        engineCtx,
-        message.conversationId,
-        delivery,
-        bot.userName,
-      );
-      await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
-      // Compat: main's end event comes after the replies it delivered. A run's
-      // answer consumer writes it once it records the answer's rows.
-      if (!(await findRunAnswerTurn(engineCtx, message.turnId))) {
-        await compat__writeTurnEnded(engineCtx, message, bot.userName);
-      }
-      await endOpenSignIns(engineCtx, message);
-    }),
+    readTurnEndedWork(
+      engineCtx,
+      async (message, _metadata, { finalAttempt }) => {
+        let failed: { error: unknown } | undefined;
+        try {
+          await recordTurnMetrics(engineCtx, message);
+          await recordFailureNotice(app, engineCtx, message);
+          await deliverConversation(
+            app,
+            engineCtx,
+            message.conversationId,
+            delivery,
+            bot.userName,
+          );
+          await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
+        } catch (error) {
+          // The last try still writes main's end, so the next Turn's input
+          // comes after it.
+          if (!finalAttempt) {
+            throw error;
+          }
+          failed = { error };
+        }
+        // Compat: main's end event comes after the replies it delivered. A
+        // run's answer consumer writes it once it records the answer's rows.
+        if (!(await findRunAnswerTurn(engineCtx, message.turnId))) {
+          await compat__writeTurnEnded(
+            engineCtx,
+            message,
+            bot.userName,
+            finalAttempt ? "fail" : "retry",
+          );
+        }
+        await endOpenSignIns(engineCtx, message);
+        if (failed) {
+          throw failed.error;
+        }
+      },
+      { maxAttempts: TURN_ENDED_MAX_ATTEMPTS },
+    ),
   );
 }

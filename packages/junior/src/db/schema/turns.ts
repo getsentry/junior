@@ -85,6 +85,12 @@ export const juniorTurns = pgTable(
     // When core sent the Turn-ended message. Null on an ended Turn until a
     // send succeeds, so a later wake or the sweep sends it again.
     endPublishedAt: timestamptz("end_published_at"),
+    // Deliveries of the Turn-ended message to the work that the next Turn
+    // waits for, so its last allowed try can tell that it is the last.
+    endHandleAttempts: integer("end_handle_attempts").default(0).notNull(),
+    // When that work finished, or gave up on its last try. Null until then.
+    // The Conversation's next Turn does not start before it is set.
+    endHandledAt: timestamptz("end_handled_at"),
     // A queued Turn is not claimed before this time, such as during a retry
     // backoff.
     notBefore: timestamptz("not_before"),
@@ -166,6 +172,13 @@ export const juniorTurns = pgTable(
       .on(table.conversationId, table.endedAt)
       .where(
         sql`${table.endedAt} is not null and ${table.endPublishedAt} is null`,
+      ),
+    // Ended Turns whose Turn-ended work has not finished: each claim's
+    // lookup and the sweep's. Few rows match at a time.
+    index("junior_turns_end_unhandled_idx")
+      .on(table.conversationId, table.endPublishedAt)
+      .where(
+        sql`${table.endedAt} is not null and ${table.endHandledAt} is null`,
       ),
   ],
 );

@@ -120,6 +120,13 @@ const MAX_DELIVERY_ATTEMPTS = 5;
 const RETRY_BASE_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 60_000;
 
+/**
+ * The longest time that Delivery keeps retrying one row before it fails it:
+ * every retry after the first try waits at most `RETRY_MAX_DELAY_MS`.
+ */
+export const DELIVERY_SEND_WINDOW_MS =
+  (MAX_DELIVERY_ATTEMPTS - 1) * RETRY_MAX_DELAY_MS;
+
 const tryLockResultSchema = z.object({
   rows: z.tuple([z.object({ locked: z.boolean() })]),
 });
@@ -292,6 +299,7 @@ async function deliverStream(
       { executor, state },
       { conversationId: stream.conversationId, turnId },
       botName,
+      "skip",
     );
   }
 }

@@ -42,6 +42,7 @@ import {
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
+import { TurnRepliesPendingError } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
 import { readTurnConversation } from "@/turn-steps/turn-behavior";
@@ -265,15 +266,16 @@ export function compat__failureNoticeText(
 }
 
 /**
- * Compat: writes the end event of an ended Turn once its replies are
- * settled. A Turn with no Destination gets its reply messages here, in the
- * same commit and before the end. A Turn with a pending reply gets its end
- * when delivery settles its last reply.
+ * Compat: writes the end event of an ended Turn. A Turn with no Destination
+ * gets its reply messages here, before the end. With a reply pending, `skip`
+ * leaves the end to delivery, `retry` throws, and `fail` ends it failed to
+ * deliver, as main does (chat/providers/slack/turn.ts:900-912).
  */
 export async function compat__writeTurnEnded(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
+  pendingReplies: "skip" | "retry" | "fail",
 ): Promise<void> {
   const turn = await findTurn({ executor }, message.turnId);
   const endedAt = turn?.endedAt;
@@ -292,8 +294,11 @@ export async function compat__writeTurnEnded(
       ),
     )
     .limit(1);
-  if (pending) {
+  if (pending && pendingReplies === "skip") {
     return;
+  }
+  if (pending && pendingReplies === "retry") {
+    throw new TurnRepliesPendingError(turn.turnId);
   }
   // As main, a gated Turn keeps only its `reply`, so its text stops are no
   // Messages (chat/automation-result.ts:finishedRunReply).
@@ -366,7 +371,7 @@ export async function compat__writeTurnEnded(
           endedAt.getTime(),
           replied,
           blocked,
-          await findReplyFailure({ executor }, turn),
+          pending ? {} : await findReplyFailure({ executor }, turn),
         ),
       ],
     ),
@@ -500,7 +505,7 @@ function compatEndEvent(
   endedAtMs: number,
   replied: boolean,
   blocked: boolean,
-  replyFailure: ReplyFailure | undefined,
+  replyFailure: Pick<ReplyFailure, "eventId"> | undefined,
 ): NewConversationEvent {
   const base = {
     idempotencyKey: turnTerminalKey(turn.turnId),

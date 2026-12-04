@@ -168,6 +168,17 @@ describe("Turn sweep", () => {
     return turnId;
   }
 
+  /**
+   * Records the Turn's end work finished with its reply still pending, as
+   * the work's last try does, so the Conversation's next Turn can start.
+   */
+  async function giveUpEndWork(turnId: string) {
+    await db()
+      .update(juniorTurns)
+      .set({ endHandledAt: sql`now()` })
+      .where(eq(juniorTurns.id, turnId));
+  }
+
   /** Leaves the Turn running under a live lease, with no message left for it. */
   async function claimWithoutMessage() {
     const { turnId } = await harness.send({ text: "How many Turns?" });
@@ -410,8 +421,45 @@ describe("Turn sweep", () => {
     await expect(sweep([turnId])).resolves.toEqual(nothing);
   });
 
+  it("sends a Turn-ended message again whose work never ran, so the next Turn starts", async () => {
+    const turnId = await replyWithoutDelivery("Three.");
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Still three." }),
+    ]);
+    const next = await harness.send({ text: "And now?" });
+    await harness.runUntilIdle();
+    const nextTurnId = (await harness.inputTurn(next))!;
+    // The next Turn waits for the first Turn's end work.
+    await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
+      state: "queued",
+    });
+    const nothing = { wakes: 0, ends: [], retries: [] };
+
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+    await db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turnId));
+    await expect(sweep([turnId])).resolves.toEqual({
+      ...nothing,
+      ends: [turnId],
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+      { text: "Still three.", destination: harness.destination },
+    ]);
+    // The resend moved the send time, so the next sweep sends nothing.
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+  });
+
   it("leaves replies that wait behind a reply still retried, and sends one message per stream", async () => {
     const firstId = await replyWithoutDelivery("One.");
+    await giveUpEndWork(firstId);
     const secondId = await replyWithoutDelivery("Two.");
     await ageReplies(10);
     // The first reply's send just failed and waits for its retry message.
@@ -450,7 +498,7 @@ describe("Turn sweep", () => {
       ...harness.destination,
       threadTs: "1700000000.000200",
     };
-    await replyWithoutDelivery("One.");
+    await giveUpEndWork(await replyWithoutDelivery("One."));
     const secondId = await replyWithoutDelivery("Two.", otherThread);
     await ageReplies(10);
     // The first stream's reply waits for a retry that is due only now.
