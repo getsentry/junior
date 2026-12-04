@@ -46,7 +46,11 @@ import type { StepResult } from "@/core/turn/step";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
-import type { TurnFailureCode, TurnState } from "@/db/schema/turns";
+import type {
+  TurnFailureCode,
+  TurnState,
+  TurnWaitKind,
+} from "@/db/schema/turns";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import type { UsageTokens } from "@/usage-schema";
 
@@ -307,6 +311,8 @@ export type OpenTurn = Turn & {
   groupKey: string;
   /** True once any step of the Turn has been claimed. */
   started: boolean;
+  /** Where a waiting Turn's step stopped, else null. */
+  waitKind: TurnWaitKind | null;
 };
 
 /**
@@ -326,6 +332,7 @@ export async function findOpenTurns(
       turnId: juniorTurns.id,
       state: juniorTurns.state,
       groupKey: juniorTurnInbox.groupKey,
+      waitKind: juniorTurns.waitKind,
       stepSeq: juniorTurns.stepSeq,
       attempts: juniorTurns.attempts,
     })
@@ -633,6 +640,10 @@ export async function commitStep(
                       // On the database clock, which `waitExpired` compares
                       // it to.
                       waitUntil: afterMs(wait.untilMs - Date.now()),
+                      waitKind:
+                        step.outcome === "waiting_before_request"
+                          ? "before_request"
+                          : "tool_call",
                     }
                   : {
                       ...nextStep,
@@ -921,6 +932,7 @@ export async function cancelTurns(
       leaseExpiresAt: null,
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
     },
   );
   return turnIds;
