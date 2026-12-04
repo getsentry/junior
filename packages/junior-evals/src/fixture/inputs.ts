@@ -324,7 +324,7 @@ export function slackAppMessage(text: string): AppMessage {
   return { kind: "app_message", text };
 }
 
-/** An earlier Junior reply for `history`. Pass it to `fork()` to fork there. */
+/** An earlier Junior reply for `history`. Pass it to `quickQuestion()`. */
 export function reply(
   text: string,
   options: { toolHistory?: HistoryReply["toolHistory"] } = {},

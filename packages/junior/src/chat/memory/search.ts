@@ -76,7 +76,7 @@ function cachedQueryEmbedder(
   embedder: PluginEmbedder;
   settled: () => Promise<void>;
 } {
-  const embedder = createPluginEmbedder(app.config.bot, "memory");
+  const embedder = createPluginEmbedder(app.config, "memory");
   const costWrites: Promise<void>[] = [];
   return {
     embedder: {

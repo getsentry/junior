@@ -68,10 +68,9 @@ export const INBOX_ROW_DETAIL_CLASS =
 
 /**
  * A stack of rows: a tray with a light tint and no border, under its
- * cards. It grows under the pointer as a card does, so it has the card's
- * scale transition (`inboxCardClass`); without it, the stack jumps.
+ * cards. Only its rows grow under the pointer.
  */
 export const INBOX_STACK_CLASS = cn(
   dashboardSurfaceRadiusClass,
-  "grid min-w-0 list-none gap-1.5 bg-dashboard-fill-soft p-1.5 [transition:transform_240ms_cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none",
+  "grid min-w-0 list-none gap-1.5 bg-dashboard-fill-soft p-1.5",
 );

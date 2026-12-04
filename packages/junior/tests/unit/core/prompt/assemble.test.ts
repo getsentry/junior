@@ -27,6 +27,7 @@ const CTX: PromptBuildContext = {
     attempts: 1,
     resumedFrom: [],
     tookOverExpiredLease: false,
+    staleReplyInputTokens: null,
   },
   history: [],
   inputs: [],

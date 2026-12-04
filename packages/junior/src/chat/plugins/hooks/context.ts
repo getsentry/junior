@@ -118,7 +118,7 @@ export function invocationPluginContext(
   turnId?: string,
 ): UserPromptContext {
   const base = basePluginContext(app, plugin);
-  const models = context.app.config.bot;
+  const modelConfig = context.app.config;
   const conversationId = context.conversationId;
   const onCost = context.conversationId
     ? createPluginModelCostRecorder(app, {
@@ -132,7 +132,9 @@ export function invocationPluginContext(
     ...base,
     conversationId: context.conversationId,
     locationId: context.locationId,
-    embedder: createPluginEmbedder(models, plugin.manifest.name, { onCost }),
+    embedder: createPluginEmbedder(modelConfig, plugin.manifest.name, {
+      onCost,
+    }),
     ...(conversationId
       ? {
           loadHistory: async () =>
@@ -152,10 +154,12 @@ export function invocationPluginContext(
           }),
         }
       : undefined),
-    model: createPluginModel(models, plugin.manifest.name, plugin.model, {
+    model: createPluginModel(modelConfig, plugin.manifest.name, plugin.model, {
       onCost,
     }),
-    reranker: createPluginReranker(models, plugin.manifest.name, { onCost }),
+    reranker: createPluginReranker(modelConfig, plugin.manifest.name, {
+      onCost,
+    }),
     setSpanAttributes: pluginSpanAttributeSetter(
       plugin.manifest.name,
       setSpanAttributes,

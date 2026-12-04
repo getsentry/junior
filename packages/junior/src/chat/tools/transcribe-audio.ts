@@ -116,7 +116,7 @@ function leadingLines(
  * @runBuilt transcribeAudio
  */
 export function createTranscribeAudioTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     db: JuniorSqlDatabase;

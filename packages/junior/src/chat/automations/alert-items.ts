@@ -314,8 +314,6 @@ function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
     ...(alert.steps
       ? { request: stepsRequest(alert.body, alert.steps) }
       : undefined),
-    // The item's name comes from the Automation (`subject-heads.ts`).
-    title: "",
   };
   // The Automation is the subject, so it has at most one open alert. A
   // newer alert changes that item.

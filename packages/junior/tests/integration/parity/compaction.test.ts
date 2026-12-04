@@ -14,7 +14,6 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   type Engine,
   ENGINES,
@@ -27,7 +26,7 @@ const LAST_ASK = "and with build 7422";
 const SUMMARY = "The person asked for the deploy checksum of build 7420.";
 const SUMMARY_ASK = "Write a summary of the conversation so far.";
 const ANSWER = "Build 7421 has the same checksum.";
-const LOG_LINE = "deploy log line\n";
+const LOG_LINE = "deploy log line\n\n";
 const TODO_TITLE = "Rotate the deploy key";
 
 /** The compaction limits of a context window, as main derives them. */
@@ -185,46 +184,42 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:agents-md-context", () => {
-    it(
-      "keeps one copy of AGENTS.md after a summary",
-      coreGap(engine),
-      async () => {
-        const { fixture, mention, compactions } = await startConversation(
-          engine,
-          LIMITS.contextWindow,
-        );
-        const repo = "/vercel/sandbox/repos/demo";
-        fixture.model.reply(
-          {
-            text: "",
-            toolCalls: [
-              {
-                name: "bash",
-                arguments: {
-                  command: `mkdir -p ${repo} && cd ${repo} && git init -q && printf 'Use pnpm.' > AGENTS.md`,
-                },
+    it("keeps one copy of AGENTS.md after a summary", async () => {
+      const { fixture, mention, compactions } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      const repo = "/vercel/sandbox/repos/demo";
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            {
+              name: "bash",
+              arguments: {
+                command: `mkdir -p ${repo} && cd ${repo} && git init -q && printf 'Use pnpm.' > AGENTS.md`,
               },
-            ],
-          },
-          { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
-          `<summary>${SUMMARY}</summary>`,
-          ANSWER,
-        );
-        await mention(FIRST_ASK, THREAD_TS);
-        await fixture.drain();
-        await mention(NEXT_ASK, "1712345.000200");
-        await fixture.drain();
+            },
+          ],
+        },
+        { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
+        `<summary>${SUMMARY}</summary>`,
+        ANSWER,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      await mention(NEXT_ASK, "1712345.000200");
+      await fixture.drain();
 
-        expect(await compactions()).toHaveLength(1);
-        const answer = fixture.model.agentPrompts().at(-1)!;
-        expect(
-          messageTexts(answer).filter((text) =>
-            text.startsWith(`# AGENTS.md instructions for ${repo}`),
-          ),
-        ).toHaveLength(1);
-        expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
-      },
-    );
+      expect(await compactions()).toHaveLength(1);
+      const answer = fixture.model.agentPrompts().at(-1)!;
+      expect(
+        messageTexts(answer).filter((text) =>
+          text.startsWith(`# AGENTS.md instructions for ${repo}`),
+        ),
+      ).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+    });
   });
 
   describe("model-prompt:context-budget-thresholds", () => {
@@ -314,6 +309,40 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(after).toContain(SUMMARY);
       expect(after).not.toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+      expect(await compactions()).toHaveLength(1);
+    });
+
+    // JSON escapes each backslash as two characters, so the provider counts
+    // more of the request than the size estimate does. Only a dropped
+    // reply's measured usage shows that the step is over the threshold.
+    it("summarizes after a reply that steering made stale, from that request's measured size", async () => {
+      const window = 200_000;
+      const { trigger, inputLimit } = limits(window);
+      const { fixture, mention, compactions } = await startConversation(
+        engine,
+        window,
+      );
+      const stale = heldReply("Noted.");
+      fixture.model.reply("ok", stale, `<summary>${SUMMARY}</summary>`, ANSWER);
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      const base = inputTokens(fixture.model.agentPrompts()[0]!);
+      // About 0.5 measured tokens per backslash.
+      const blob = "\\".repeat(2 * (between(trigger, inputLimit) - base));
+
+      await mention(`export:\n${blob}`, "1712345.000200");
+      await stale.requested;
+      await mention(NEXT_ASK, "1712345.000300");
+      stale.release();
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(inputTokens(prompts[1]!)).toBeGreaterThan(trigger);
+      expect(isSummaryRequest(prompts[2]!)).toBe(true);
+      const after = textsOf(prompts[3]!);
+      expect(after.split(NEXT_ASK)).toHaveLength(2);
+      expect(after).not.toContain(blob);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
       expect(await compactions()).toHaveLength(1);
     });
   });

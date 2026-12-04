@@ -479,6 +479,7 @@ describe("a waiting Turn", () => {
                 ? undefined
                 : { reasons: [REASON], untilMs: Date.now() + 60_000 },
             ),
+          afterReply: () => Promise.resolve([]),
           close: () => {},
         }),
     });

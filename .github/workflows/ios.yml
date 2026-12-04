@@ -40,9 +40,13 @@ env:
   CAS: ~/Library/Caches/ios-agent-build.noindex/cas
   DEVICE_PRODUCTS: apps/ios/.build.noindex/DerivedData/Build/Products/Release-iphoneos
   # What every target compiles with. A change here rebuilds every target.
+  # Config/Project.xcconfig includes Signing.xcconfig, and this file holds
+  # the build commands.
   SHARED_INPUTS: |
+    .github/workflows/ios.yml
     apps/ios/project.yml
     apps/ios/Config/**
+    apps/ios/Signing.xcconfig
     apps/ios/Packages/JuniorKit/Package.swift
     apps/ios/Packages/JuniorKit/Sources/**
     apps/ios/scripts/xcbuild.sh

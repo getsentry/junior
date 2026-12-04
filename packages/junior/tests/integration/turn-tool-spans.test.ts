@@ -137,6 +137,7 @@ const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
       review: await createTurnToolReview(
         { ...ctx, app },
         turn,
+        { startSeq: 0 },
         await findTurnRequester({ ...ctx, app }, turn),
         () => undefined,
       ),
@@ -163,6 +164,7 @@ const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
       workspace: { writeFiles: async () => {} },
     }),
     waitBeforeRequest: () => Promise.resolve(undefined),
+    afterReply: () => Promise.resolve([]),
     close: () => {},
   };
 };
