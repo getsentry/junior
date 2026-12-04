@@ -807,6 +807,9 @@ export async function commitCompaction(
         // host whose replacements keep conflicting runs out of attempts.
         stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
         attempts: current ? 0 : sql`${juniorTurns.attempts}`,
+        // Either outcome changes the History that a stale reply's request
+        // held, so its measure no longer counts the step's input.
+        staleReplyInputTokens: null,
         leaseOwner: null,
         leaseExpiresAt: null,
         updatedAt: sql`now()`,
