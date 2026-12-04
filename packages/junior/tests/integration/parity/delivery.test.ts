@@ -1,3 +1,4 @@
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
@@ -276,6 +277,33 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:failure-notice-runtime-failure", () => {
+    it("posts one failure notice and fails the Turn when the run throws before the model", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin()],
+      });
+      fixture.model.reply("The deploy finished.");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const failed = events.filter((event) => event.type === "turn_failed");
+      expect(failed).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            failureCode: "agent_run_failed",
+            eventId: expect.any(String),
+          }),
+        }),
+      ]);
+      expect(fixture.model.agentPrompts()).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringMatching(/^I ran into an internal error.*Reference/s),
+      ]);
+    });
+  });
+
   describe("delivery:failure-read-only-channel-silent", () => {
     it("posts no failure reply when the channel is read-only", async () => {
       const fixture = await createEngineFixture({ engine });
@@ -314,4 +342,20 @@ function lastCallIndex(method: SlackApiMethod): number {
     if (calls[index]?.method === method) return index;
   }
   return -1;
+}
+
+// A plugin whose tools hook throws, so the run fails before the model.
+function brokenToolsPlugin() {
+  return defineJuniorPlugin({
+    manifest: {
+      name: "broken",
+      displayName: "Broken",
+      description: "Fails to list its tools",
+    },
+    hooks: {
+      tools: () => {
+        throw new Error("broken tools hook");
+      },
+    },
+  });
 }

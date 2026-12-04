@@ -3,6 +3,7 @@
 // and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
+import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
@@ -61,6 +62,9 @@ import {
   TEST_USER_ID,
 } from "./slack/factories/ids";
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
+
+// The CloudEvent body of a push from core's local queue server.
+const pushSchema = z.object({ data: z.object({ messageId: z.string() }) });
 
 export type Engine = "main" | "core";
 
@@ -235,10 +239,17 @@ export async function createEngineFixture({
   let corePushGate: Promise<void> | undefined;
   const turnQueue = await startCoreTurnQueue(deployed.context, {
     // A dead worker's push gets no retry: the sweep finds its Turn.
+    // A push whose handler threw holds its message until the lease ends,
+    // and the real queue then redelivers it, so the drain brings it back.
     fetch: (request) =>
       runAsWorker(new Response(null, { status: 200 }), async () => {
         await corePushGate;
-        return await deployed.app.request(request);
+        const pushed = pushSchema.parse(await request.clone().json());
+        const response = await deployed.app.request(request);
+        if (response.status >= 500) {
+          await coreDelays?.pushFailed(pushed.data.messageId);
+        }
+        return response;
       }),
     track,
   });

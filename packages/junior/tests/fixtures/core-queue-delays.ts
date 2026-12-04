@@ -47,10 +47,44 @@ export function watchCoreQueueDelays(
     }
     dueAtMs = Math.max(dueAtMs, Date.now() + wakeDelaySeconds(request) * 1000);
   };
+  // The lease of each received message, by message id, so a push whose
+  // handler threw can bring its message back. Its lease holds the message
+  // until the visibility timeout ends, as the real queue's redelivery does.
+  const receivedLeases = new Map<string, Promise<string | undefined>>();
+  const noteReceive = ({
+    request,
+    response,
+  }: {
+    request: Request;
+    response: Response;
+  }) => {
+    if (!request.url.startsWith(turnQueue.url.origin)) return;
+    const received = new URL(request.url).pathname.match(/^(.*)\/id\/([^/]+)$/);
+    if (request.method !== "POST" || !received || !response.ok) return;
+    receivedLeases.set(
+      decodeURIComponent(received[2]!),
+      response
+        .clone()
+        .text()
+        .then((body) => {
+          const receipt = body.match(/Vqs-Receipt-Handle: (\S+)/)?.[1];
+          return receipt && `${received[1]}/lease/${receipt}`;
+        }),
+    );
+  };
   mswServer.events.on("request:start", note);
+  mswServer.events.on("response:bypass", noteReceive);
   return {
     /** When the last delayed send that the server holds is due. */
     dueAtMs: () => dueAtMs,
+    /**
+     * Treat the lease of a message whose push failed, because its handler
+     * threw, as a retry's lease.
+     */
+    pushFailed: async (messageId: string) => {
+      const lease = await receivedLeases.get(messageId);
+      if (lease) retryLeases.add(lease);
+    },
     /** Whether a message waits for its retry's lease to end. */
     hasRetries: () => retryLeases.size > 0,
     /**
@@ -74,6 +108,9 @@ export function watchCoreQueueDelays(
       }
     },
     /** Stop watching. */
-    stop: () => mswServer.events.removeListener("request:start", note),
+    stop: () => {
+      mswServer.events.removeListener("request:start", note);
+      mswServer.events.removeListener("response:bypass", noteReceive);
+    },
   };
 }

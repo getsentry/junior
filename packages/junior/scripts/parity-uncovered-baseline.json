@@ -20,7 +20,6 @@
   "agent-teams:watch-quiet-update-note",
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:failure-notice-final-attempt-only",
-  "delivery:failure-notice-runtime-failure",
   "delivery:github-comment-reply-shown-once",
   "delivery:reader-status-failed-turn-needs-input",
   "delivery:reply-each-tool-free-message-delivered-mid-turn",

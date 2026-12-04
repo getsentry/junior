@@ -3114,7 +3114,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core host failures end the Turn failed (core/turn/advance.ts endFailedTurn) with no visible reply."
+    "note": "A run that throws before the model posts one internal-error notice and ends agent_run_failed on both engines. Core gets there by the queue's redelivery of the thrown wake: each delivery is a new attempt, and the one past maxAttempts ends the Turn (core/turn/advance.ts attempts_exhausted, labeled agent_run_failed by compat__turnFailureLabels)."
   },
   {
     "id": "delivery:failure-read-only-channel-silent",
