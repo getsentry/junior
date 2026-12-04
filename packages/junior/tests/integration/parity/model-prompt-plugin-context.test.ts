@@ -94,12 +94,14 @@ describe.each(ENGINES)(
     });
 
     describe("model-prompt:plugin-user-prompt-failure-placeholder", () => {
-      it("gives a hook that throws the could-not-load text", async () => {
-        const { contexts } = await runTurns(engine);
+      describe("product-features:todos-load-failure-told", () => {
+        it("gives a hook that throws the could-not-load text", async () => {
+          const { contexts } = await runTurns(engine);
 
-        expect(contexts[0]![0]).toContain(
-          `<plugin-contribution plugin="broken" id="userPrompt:0">\n${UNAVAILABLE}\n`,
-        );
+          expect(contexts[0]![0]).toContain(
+            `<plugin-contribution plugin="broken" id="userPrompt:0">\n${UNAVAILABLE}\n`,
+          );
+        });
       });
     });
 

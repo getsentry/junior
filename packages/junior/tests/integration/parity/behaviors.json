@@ -11744,7 +11744,7 @@
     "entryPoints": ["plugin userPrompt hook failure"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core runs plugin hooks through getPluginUserPromptContributions, which renders the could-not-load text (packages/junior/src/turn-steps/turn-context.ts). Prove by failing listTodos for one Turn and asserting the prompt has the could-not-load text."
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: a plugin context hook that throws gives the agent 'The context of this plugin could not load for this Turn.' instead of no context. To-dos reach the Turn through the same plugin hook (src/chat/todos/registration.ts), so a To-do load failure takes this path; a failing To-do store is not driven."
   },
   {
     "id": "product-features:todos-only-for-work-outliving-turn",
