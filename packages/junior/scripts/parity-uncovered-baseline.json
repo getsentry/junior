@@ -8,7 +8,6 @@
   "agent-teams:listagents-search",
   "agent-teams:message-stopped-parent-noted",
   "agent-teams:person-and-parent-input-separate",
-  "agent-teams:result-person-thread-turn-system-actor",
   "agent-teams:result-starter-delivery-retries",
   "agent-teams:result-waiting-not-to-starter",
   "agent-teams:spawn-rollback-retry",
