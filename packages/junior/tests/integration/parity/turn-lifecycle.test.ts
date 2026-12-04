@@ -250,6 +250,35 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:event-burst-window", () => {
+      it("waits 5 s longer for each extra Event of a burst, then runs one Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(REPLY, "BURST-DONE");
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
+        const conversationId = fixture.conversationId(THREAD_TS);
+        for (const intent of ["BURST-1", "BURST-2", "BURST-3"]) {
+          await fixture.timerFires({ conversationId, intent });
+        }
+        await fixture.drain();
+        // Three Events wait 30 s plus 5 s for each of the two extra ones.
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000 + 1);
+        await fixture.drain();
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+
+        await fixture.advanceTime(10);
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(2);
+        const burst = messageTexts(prompts[1]!).join("\n");
+        for (const intent of ["BURST-1", "BURST-2", "BURST-3"]) {
+          expect(burst).toContain(intent);
+        }
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "BURST-DONE"]);
+      });
+    });
+
     describe("model-prompt:stopped-turn-input-kept", () => {
       it("gives the next Turn the input of a Turn stopped during its model call", async () => {
         const fixture = await startRunningTurn(engine);

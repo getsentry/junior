@@ -352,7 +352,7 @@ function parseWebMessages(
 /** Extra debounce time added per additional event already batched. */
 export const EVENT_WAIT_PER_EXTRA_MESSAGE_MS = 5_000;
 /** Upper bound on the debounce window regardless of batch size. */
-const EVENT_MAX_WAIT_MS = 60_000;
+export const EVENT_MAX_WAIT_MS = 60_000;
 
 /**
  * Return how long an event batch must wait before its Turn starts.
@@ -370,11 +370,16 @@ export function getEventBatchDelayMs(
   if (!first || !isEventMailboxMetadata(first.input.metadata)) {
     return 0;
   }
-  const waitMs = Math.min(
-    EVENT_MAX_WAIT_MS,
-    EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS * (messages.length - 1),
-  );
+  const waitMs = eventBatchWaitMs(messages.length);
   return Math.max(0, first.receivedAtMs + waitMs - nowMs);
+}
+
+/** How long after its first Event a batch of `count` Events waits. */
+export function eventBatchWaitMs(count: number): number {
+  return Math.min(
+    EVENT_MAX_WAIT_MS,
+    EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS * (count - 1),
+  );
 }
 
 /** Read an event batch as Turn input, or return [] when it is not only events. */

@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   fragment,
   loader,
@@ -321,15 +321,16 @@ describe("advanceTurn", () => {
     await expect(modelCalls()).resolves.toEqual([]);
 
     // Placement reads the window on the database clock, so the Events
-    // arrive a window earlier, and the queue delivers the hold's wake.
+    // arrive the longest window earlier, and the queue delivers the hold's
+    // wake.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurnInbox)
       .set({
-        createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
+        createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_MAX_WAIT_MS / 1000}::integer * interval '1 second'`,
       })
       .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
-    await harness.advanceTime(EVENT_WAIT_MS / 1000);
+    await harness.advanceTime(EVENT_MAX_WAIT_MS / 1000);
     await harness.runUntilIdle();
 
     const turnId = await harness.inputTurn(first);

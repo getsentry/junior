@@ -153,7 +153,6 @@
   "turn-lifecycle:author-steers-yielded-turn",
   "turn-lifecycle:deadline-during-accept",
   "turn-lifecycle:destination-mismatch-rejected",
-  "turn-lifecycle:event-burst-window",
   "turn-lifecycle:event-defer-no-retry-cost",
   "turn-lifecycle:expired-lease-recovery",
   "turn-lifecycle:failed-attempt-requeue",
