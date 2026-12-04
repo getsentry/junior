@@ -1,15 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sandboxCreateMock } = vi.hoisted(() => ({
-  sandboxCreateMock: vi.fn(),
-}));
-
-// The Vercel Sandbox API is the edge. Snapshot resolution runs for real.
-vi.mock("@vercel/sandbox", () => ({
-  FileSystem: class {},
-  Sandbox: { create: sandboxCreateMock },
-}));
-
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import {
   GLOBAL_RUNTIME_DEPENDENCIES,
@@ -23,7 +13,24 @@ import {
   defineJuniorPlugins,
   pluginCatalogConfigFromPluginSet,
 } from "@/plugins";
-import { createTestAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  type TestAppContextInput,
+} from "../../fixtures/app-context";
+import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
+
+const sandboxCreateMock = vi.fn();
+
+// The Vercel Sandbox SDK is the edge. Snapshot resolution runs for real.
+function sandboxApp(input: TestAppContextInput) {
+  return createTestAppContext({
+    ...input,
+    sandboxProvider: fakeVercelSandboxProvider({
+      create: sandboxCreateMock,
+      get: vi.fn(),
+    }),
+  });
+}
 
 function buildSandbox(snapshotId: string) {
   const session = {
@@ -57,7 +64,7 @@ describe("snapshot create cli", () => {
     sandboxCreateMock.mockResolvedValueOnce(buildSandbox("snap_built"));
     const logs: string[] = [];
 
-    await createSnapshot(createTestAppContext(), (line) => logs.push(line));
+    await createSnapshot(sandboxApp({}), (line) => logs.push(line));
 
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
     expect(sandboxCreateMock).toHaveBeenCalledWith(
@@ -102,7 +109,7 @@ describe("snapshot create cli", () => {
     const logs: string[] = [];
 
     await createSnapshot(
-      createTestAppContext({
+      sandboxApp({
         pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
       }),
       (line) => logs.push(line),
@@ -124,7 +131,7 @@ describe("snapshot create cli", () => {
   });
 
   it("logs cache hit metadata", async () => {
-    const app = createTestAppContext();
+    const app = sandboxApp({});
     const current = profile.create(app, SANDBOX_RUNTIME)!;
     await setCachedSnapshot(app, {
       profileHash: current.hash,
@@ -151,8 +158,8 @@ describe("snapshot create cli", () => {
   it("rethrows sandbox errors", async () => {
     sandboxCreateMock.mockRejectedValueOnce(new Error("OIDC missing"));
 
-    await expect(
-      createSnapshot(createTestAppContext(), () => {}),
-    ).rejects.toThrow("OIDC missing");
+    await expect(createSnapshot(sandboxApp({}), () => {})).rejects.toThrow(
+      "OIDC missing",
+    );
   });
 });

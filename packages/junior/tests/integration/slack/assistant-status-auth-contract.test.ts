@@ -183,4 +183,30 @@ describe("Slack contract: assistant status auth", () => {
       ]),
     );
   });
+  it("refreshes the status until release, then stops and leaves it", async () => {
+    const adapter = createAdapter();
+    const scheduler = createFakeScheduler();
+    const status = createSlackAdapterAssistantStatusSession({
+      channelId: DM_CHANNEL_ID,
+      threadTs: THREAD_TS,
+      getSlackAdapter: () => adapter,
+      loadingMessages: [INITIAL_LOADING_MESSAGE],
+      now: scheduler.now,
+      setTimer: scheduler.setTimer,
+      clearTimer: scheduler.clearTimer,
+      random: () => 0,
+    });
+
+    status.update();
+    scheduler.advance(30_000);
+    await status.release();
+    scheduler.advance(60_000);
+    await flushAsyncWork();
+
+    expect(
+      getCapturedSlackApiCalls("assistant.threads.setStatus").map(
+        (call) => call.params["status"],
+      ),
+    ).toEqual([SLACK_ASSISTANT_ACTIVE_STATUS, SLACK_ASSISTANT_ACTIVE_STATUS]);
+  });
 });

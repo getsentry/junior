@@ -108,6 +108,7 @@ import type {
 import type { PluginSandbox } from "@sentry/junior-plugin-api";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
+import { systemHostnameLookup } from "@/chat/tool-support/web/network";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
 import { workspaceProviderNames } from "@/chat/workspaces/tool-support";
@@ -255,6 +256,7 @@ const STATIC_TOOL_BINDERS = {
   webFetch: (run) =>
     createWebFetchTool(run.hooks, {
       canSendFilesToActiveConversation: run.canSendFilesToActiveConversation,
+      lookup: systemHostnameLookup,
     }),
   watchTimer: (run) => createWatchTimerTool(run.context),
   searchEventTypes: (run) => createSearchEventTypesTool(run.catalog),

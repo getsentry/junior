@@ -16,8 +16,8 @@ export const itemQuestion = and(
   eq(juniorQuestions.id, juniorInboxItems.subjectId),
 )!;
 
-/** SQL: the title of an item, from its question when it has one. */
-export const inboxItemTitle = sql<string>`coalesce(${juniorQuestions.title}, ${juniorInboxItems.title}, '')`;
+/** SQL: the title of a question item. Another kind is named by its subject. */
+export const inboxItemTitle = sql<string>`coalesce(${juniorQuestions.title}, '')`;
 
 /** SQL: the body of an item, from its question when it has one. */
 export const inboxItemBody = sql<string>`coalesce(${juniorQuestions.body}, ${juniorInboxItems.body}, '')`;

@@ -1,6 +1,6 @@
 // The tools of each step of a core Turn: main's tools from main's registry,
-// less those that core cannot run yet, and the catalog tools (`searchTools`,
-// `executeTool`). The Turn's requester gives the credentials,
+// and the catalog tools (`searchTools`, `executeTool`). The Turn's
+// requester gives the credentials,
 // and the sandbox starts on the first call that needs it. Plugin hooks run
 // around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
@@ -53,6 +53,7 @@ import type {
   ToolExecutionContext,
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
+import type { AdvanceTurnOptions, StepWake } from "@/core/turn/advance";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -69,9 +70,18 @@ import {
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { openTurnMcp } from "./mcp";
-import { openMcpSignIn, withMcpAuthGate } from "./mcp-sign-in";
+import {
+  mcpWaitBeforeRequest,
+  openMcpSignIn,
+  withMcpAuthGate,
+} from "./mcp-sign-in";
 import { buildTurnToolContext } from "./tool-context";
-import { turnToolHooks, type PreparedCall } from "./tool-hooks";
+import {
+  recordToolStart,
+  turnToolHooks,
+  type PreparedCall,
+} from "./tool-hooks";
+import { agentsInstructionsAfterReply } from "./agents-instructions";
 import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
@@ -246,16 +256,12 @@ const SANDBOX_TOOL_NAMES = new Set([
   "editFile",
 ]);
 
-// Main's tools that core Turns cannot run yet, so they are not listed:
-// `reportProgress`, whose status main's agent loop shows and core does not.
-const NOT_ON_CORE = new Set(["reportProgress"]);
-
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
   deps: TurnContextDeps,
   limits: TurnLimits,
-): (turn: ClaimedTurn) => Promise<StepTools> {
-  return (turn) => turnTools(deps, turn, limits);
+): AdvanceTurnOptions["tools"] {
+  return (turn, _inputs, wake) => turnTools(deps, turn, wake, limits);
 }
 
 /**
@@ -266,6 +272,7 @@ export function createTurnTools(
 async function turnTools(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
+  wake: StepWake,
   limits: TurnLimits,
 ): Promise<StepTools> {
   const [sandboxRef, { requester, review, skills }] = await Promise.all([
@@ -278,6 +285,7 @@ async function turnTools(
         createTurnToolReview(
           deps,
           turn,
+          wake,
           requester,
           () => sandbox.sandboxRef()?.workspaceId,
         ),
@@ -348,7 +356,7 @@ async function turnTools(
       });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
-  const registry = createTools(
+  const tools = createTools(
     skills.loadable,
     {
       // Main reads the loaded skill's metadata, which has its invocation
@@ -368,11 +376,10 @@ async function turnTools(
       }),
     },
   );
-  // Main's tools in main's order, less those that core cannot run yet.
-  const tools = Object.fromEntries(
-    Object.entries(registry).filter(([name]) => !NOT_ON_CORE.has(name)),
-  );
-  const plan = planStepTools(deps.app, turn, tools, activeMcpCatalogs);
+  const plan = planStepTools(deps.app, turn, tools, {
+    activeMcpCatalogs,
+    sandbox,
+  });
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
     plan.directTools[EXECUTE_TOOL_NAME]
@@ -527,6 +534,7 @@ async function turnTools(
       scriptTools: plan.scriptTools,
     },
     workspace: sandbox.workspace,
+    recordStart: (call) => recordToolStart(deps.app, turn, call),
   });
   return {
     definitions: [
@@ -583,15 +591,18 @@ async function turnTools(
     ],
     hooks: {
       ...hooks,
-      afterCall(call, result, signal, returned) {
-        const failed = failedScripts.get(call.id);
+      afterCall(input) {
+        const failed = failedScripts.get(input.call.id);
         if (failed) throw failed;
-        return hooks.afterCall!(call, result, signal, returned);
+        return hooks.afterCall!(input);
       },
     },
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
+    waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
+    afterReply: (messages) =>
+      agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),
     close: async () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();

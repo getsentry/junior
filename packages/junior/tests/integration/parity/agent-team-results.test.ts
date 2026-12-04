@@ -18,10 +18,14 @@ import {
 } from "../../fixtures/agent-teams";
 import {
   heldReply,
+  LOST_WORKER,
   messageTexts,
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
-import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES, mainRace } from "../../fixtures/engine";
+
+// Past main's work lease, and past core's lease and the sweep's stall time.
+const WORKER_LEASE_GONE_SECONDS = 601;
 
 /** The child that the root's first startAgent result names. */
 function startedChild(prompt: AgentPrompt): string {
@@ -93,6 +97,37 @@ describe.each(ENGINES)(
           prompts.filter((prompt) => promptWith([prompt], "</agent-result>")),
         ).toHaveLength(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", "Noted."]);
+      });
+    });
+
+    describe("agent-teams:result-worker-lost", () => {
+      it("tells the parent once that a child stopped when every try of its worker dies", async () => {
+        const { fixture, run } = await delegate(
+          engine,
+          calls(startAgent({ task: "TASK-LOST." })),
+        );
+        // Main gives up after its retries, and core after its last attempt.
+        fixture.model.replyIn("TASK-LOST", ...Array(8).fill(LOST_WORKER));
+
+        await run();
+        for (let tries = 0; tries < 7; tries++) {
+          // Injected fault: each try's worker died, and its lease ends.
+          await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
+          await fixture.heartbeat();
+          await fixture.drain();
+        }
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const results = fixture.model
+          .agentPrompts()
+          .filter((prompt) => promptWith([prompt], "</agent-result>"));
+        expect(results).toHaveLength(1);
+        const input = messageTexts(results[0]!).at(-1);
+        expect(input).toMatch(/ status="failed"/);
+        expect(input).toMatch(
+          /\nThis task stopped because its worker failed repeatedly\.\n<\/agent-result>$/,
+        );
       });
     });
 
@@ -185,12 +220,13 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // Nothing holds the lead, so its helper can end before it. The helper's
-      // result is then on its way, waiting in the outbox or the lead's inbox,
-      // and the lead's final text is still a message. Several runs cover more
-      // of the orders that the two Turns can end in.
+      // Nothing holds the lead, so its helper can end first, and the lead's
+      // final text is still a message. Each run covers another end order.
+      // Main can lose the helper's update between `conversation-turn.ts:789`
+      // and `turn-lifecycle.ts:215`.
       it.each([1, 2, 3])(
         "sends a child's final text as a message when its helper ends first (run %i)",
+        mainRace(engine),
         async () => {
           const { fixture, run } = await delegate(
             { engine, limits: { maxAgentDepth: 1 } },

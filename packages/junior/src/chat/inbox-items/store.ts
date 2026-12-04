@@ -166,8 +166,8 @@ export interface InboxItem {
   /** Provider tenant of the item's owner. */
   tenant?: ProviderTenant;
   /**
-   * The item's own text. A surface shows `inboxItemHeadline(item)`, which
-   * puts `ask` and `subjectName` first.
+   * A question item's title. A surface shows `inboxItemHeadline(item)`,
+   * which names another kind from its subject (`subject-heads.ts`).
    */
   title: string;
   /** What an open plugin item asks, from its kind's registered `ask`. */
@@ -189,7 +189,8 @@ export interface InboxItemContent {
   kind: InboxItemKind;
   request?: InboxItemRequest | InboxItemNoticeRequest;
   subject: InboxItemSubject;
-  title: string;
+  /** A question's title. Another kind is named by its subject. */
+  title?: string;
 }
 
 /**
@@ -307,7 +308,7 @@ async function hydrate(
       owner: { id: owner.id, kind: owner.kind },
       status: row.status,
       subject: { id: row.subjectId, kind: row.subjectKind },
-      title: content.title ?? "",
+      title: question?.title ?? "",
       ...heads.get(row.id),
       updatedAt: row.updatedAt,
       visibility: owner.visibility,
@@ -346,7 +347,6 @@ function contentColumns(content: InboxItemContent) {
     request: own ? (content.request ?? null) : null,
     subjectId: content.subject.id,
     subjectKind: content.subject.kind,
-    title: own ? content.title : null,
   };
 }
 
@@ -354,7 +354,7 @@ function questionColumns(content: InboxItemContent) {
   return {
     body: content.body,
     request: content.request ?? null,
-    title: content.title,
+    title: content.title ?? "",
   };
 }
 
@@ -392,6 +392,33 @@ export async function getInboxItem(
 ): Promise<InboxItem | undefined> {
   const rows = await selectItemRows(db).where(eq(juniorInboxItems.id, id));
   return (await hydrate(db, rows))[0];
+}
+
+/**
+ * Return `item` when its row did not change since it was read, or else read
+ * it again. Every change of an item, its links and its assignees included,
+ * moves its `updatedAt`, so the check reads only that and the status.
+ */
+export async function readLatestInboxItem(
+  db: JuniorDatabase,
+  item: InboxItem,
+): Promise<InboxItem | undefined> {
+  const [row] = await db
+    .select({
+      status: juniorInboxItems.status,
+      updatedAt: juniorInboxItems.updatedAt,
+    })
+    .from(juniorInboxItems)
+    .where(eq(juniorInboxItems.id, item.id))
+    .limit(1);
+  if (!row) return undefined;
+  if (
+    row.status === item.status &&
+    row.updatedAt.getTime() === item.updatedAt.getTime()
+  ) {
+    return item;
+  }
+  return await getInboxItem(db, item.id);
 }
 
 /** Return whether one Inbox item is open. */

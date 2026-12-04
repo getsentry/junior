@@ -117,17 +117,19 @@ export function nameRouteSpan(pattern: string): void {
 
 /**
  * Add a span from the start of the open pageload or navigation to the first
- * render of the Conversation transcript. The pageload or navigation span
+ * render of a page's main content with data. The pageload or navigation span
  * ends only after every request on the page is idle, side panels and polls
- * included, so its duration is not the time to see the transcript.
+ * included, so its duration is not the time to see that content.
  */
-export function recordTranscriptShown(): void {
+export function recordContentShown(
+  name: "Conversation transcript shown" | "Inbox list shown",
+): void {
   const span = activeRouteSpan();
   if (!span) return;
   const { attributes, start_timestamp } = spanToJSON(span);
   startInactiveSpan({
     attributes: { "app.dashboard.load": attributes["sentry.op"] as string },
-    name: "Conversation transcript shown",
+    name,
     op: "ui.render",
     parentSpan: span,
     startTime: start_timestamp,

@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import type { AppContext } from "@/app/context";
 import path from "node:path";
+import { Agent, fetch as directFetch } from "undici";
 import type { SandboxEgressHttpInterceptor } from "@/chat/sandbox/egress/proxy";
 import type { SandboxEgressProxyOptions } from "@/handlers/sandbox-egress-proxy";
 
@@ -68,10 +69,10 @@ function requestHeadersFromNode(
   return result;
 }
 
-function listen(server: Server): Promise<number> {
+function listen(server: Server, port = 0): Promise<number> {
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(port, "127.0.0.1", () => {
       server.off("error", reject);
       const address = server.address();
       if (!address || typeof address === "string") {
@@ -318,7 +319,7 @@ async function stopTunnel(tunnel: ChildProcess): Promise<void> {
   });
 }
 
-/** Wait until the public Quick Tunnel route reaches the real proxy handler. */
+/** Wait until the public tunnel route reaches the real proxy handler. */
 async function waitForPublicProxy(baseUrl: string): Promise<void> {
   // A connected tunnel can precede its DNS record. An early lookup can cache
   // NXDOMAIN for 30 minutes. Wait before the first lookup, not after it fails.
@@ -326,22 +327,33 @@ async function waitForPublicProxy(baseUrl: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 5_000));
   const deadline = Date.now() + PUBLIC_HEALTH_TIMEOUT_MS;
   let lastError: unknown;
-  /* oxlint-disable no-await-in-loop -- Poll until the proxy answers or the deadline passes. */
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(
-        new URL("/api/internal/sandbox-egress", baseUrl),
-        { signal: AbortSignal.timeout(3_000), redirect: "manual" },
-      );
-      await response.body?.cancel();
-      if (response.status === 401) return;
-      lastError = new Error(`HTTP ${response.status}`);
-    } catch (error) {
-      lastError = error;
+  // Roach proxies every host that `roach.json` does not list in `noProxy`,
+  // such as the leased tunnel host. Check the route without the proxy.
+  const direct = new Agent();
+  try {
+    /* oxlint-disable no-await-in-loop -- Poll until the proxy answers or the deadline passes. */
+    while (Date.now() < deadline) {
+      try {
+        const response = await directFetch(
+          new URL("/api/internal/sandbox-egress", baseUrl),
+          {
+            dispatcher: direct,
+            signal: AbortSignal.timeout(3_000),
+            redirect: "manual",
+          },
+        );
+        await response.body?.cancel();
+        if (response.status === 401) return;
+        lastError = new Error(`HTTP ${response.status}`);
+      } catch (error) {
+        lastError = error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    /* oxlint-enable no-await-in-loop */
+  } finally {
+    await direct.close();
   }
-  /* oxlint-enable no-await-in-loop */
   throw new Error(
     `Eval egress proxy was not publicly reachable at ${baseUrl}: ${
       lastError instanceof Error ? lastError.message : String(lastError)
@@ -373,7 +385,30 @@ export async function startEvalEgress(
   };
 
   try {
-    const port = await listen(server);
+    // In CI, `scripts/eval-tunnel.mjs` leases a tunnel to this port. Use its
+    // route, and use a Quick Tunnel when the route does not work.
+    const tunnelUrl = process.env["JUNIOR_EVAL_EGRESS_URL"];
+    const port = await listen(
+      server,
+      tunnelUrl ? Number(process.env["JUNIOR_EVAL_EGRESS_PORT"]) : 0,
+    );
+    if (tunnelUrl) {
+      try {
+        await (options.verifyPublicUrl ?? waitForPublicProxy)(tunnelUrl);
+        return {
+          baseUrl: tunnelUrl,
+          close,
+          controlToken,
+          controlUrl: new URL(RESET_PATH, `http://127.0.0.1:${port}`).href,
+          stateUrl: new URL(STATE_PATH, `http://127.0.0.1:${port}`).href,
+        };
+      } catch (error) {
+        console.warn(
+          `[evals] Leased tunnel ${tunnelUrl} failed; using a Quick Tunnel`,
+          error,
+        );
+      }
+    }
     configDir = await mkdtemp(path.join(tmpdir(), "junior-eval-egress-"));
     const configPath = path.join(configDir, "config.yml");
     await writeFile(configPath, "{}\n", "utf8");

@@ -325,6 +325,7 @@ describe("core Turn compaction", () => {
     const history = await loadAgentHistory(
       { executor: engine.fixture.sql },
       CONVERSATION_ID,
+      new Set(),
     );
     await testApp().stores.events.append(CONVERSATION_ID, [
       {
@@ -550,6 +551,8 @@ describe("core Turn background summary request", () => {
       ...withQueue(true),
       tools: toolsPerStep({
         definitions: [],
+        waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: () => Promise.resolve([]),
         close: () => {},
         onTextStop: () => Promise.resolve("continue"),
       }),
@@ -565,7 +568,12 @@ describe("core Turn background summary request", () => {
 
     await engine.wake({
       ...withQueue(true),
-      tools: toolsPerStep({ definitions: [sendTool([])], close: () => {} }),
+      tools: toolsPerStep({
+        definitions: [sendTool([])],
+        waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: () => Promise.resolve([]),
+        close: () => {},
+      }),
     });
 
     expect((await engine.readTurn()).state).toBe("failed");
@@ -611,7 +619,15 @@ describe("core Turn background summary request", () => {
       type: "toolCalls",
       calls: [{ name: "read", arguments: {}, id: "call-1" }],
     });
-    return { call, tools: { definitions: [readTool], close: () => {} } };
+    return {
+      call,
+      tools: {
+        definitions: [readTool],
+        waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: () => Promise.resolve([]),
+        close: () => {},
+      },
+    };
   }
 
   it("requests nothing for a failed Turn whose last reply came before a History replacement", async () => {

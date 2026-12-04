@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3655e3b2-ec66-45d0-ab12-f0013bb39410",
+  "prevIds": ["30987287-fb3d-4d0d-987e-26e5c2492f5f"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_turns", "wait_kind"],
+      "writes": [
+        "s|col|public.junior_turns.wait_kind",
+        "n|col|public.junior_turns.wait_kind",
+        "e|col|public.junior_turns.wait_kind"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_turns"],
+      "writes": [
+        "s|ck|public.junior_turns.junior_turns_wait_kind_check",
+        "n|ck|public.junior_turns.junior_turns_wait_kind_check",
+        "e|ck|public.junior_turns.junior_turns_wait_kind_check",
+        "n|con|public.junior_turns.junior_turns_wait_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turns",
+        "n|sch|public",
+        "n|col|public.junior_turns.state",
+        "n|col|public.junior_turns.wait_kind"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "wait_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "junior_turns_wait_kind_check",
+        "value": "(\"state\" = 'waiting') = (\"wait_kind\" is not null)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

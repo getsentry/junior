@@ -43,8 +43,8 @@ const PDF_FILE = slackFile({
 });
 
 describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
-  describe("a mention's files", () => {
-    it("gives a mention's stored file to the model with main's loadAttachment note", async () => {
+  describe("intake:slack-input-content", () => {
+    it("gives a mention's text and stored file to the model with main's loadAttachment note", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("Read it.");
       queueSlackPrivateFileDownload({ body: PDF_TEXT });
@@ -66,6 +66,7 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       const texts = messageTexts(fixture.model.agentPrompts()[0]!).join("\n");
+      expect(texts).toMatch(/<current-instruction [^>]*>\nsummarize this\n/);
       expect(texts).toContain("incident.pdf");
       expect(texts).toContain(
         "Use loadAttachment with this id to access the original file.",

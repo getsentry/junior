@@ -26,12 +26,12 @@ import { inboxCounts } from "./inboxCounts";
 import { useLinkedInboxItems } from "./inboxListState";
 import { useInboxSnoozes } from "./inboxSnoozes";
 import {
-  useClosingInboxItemIds,
   useLinkedConversationTitles,
   useInboxItemData,
   useInboxItemStates,
   useInboxItemsData,
 } from "./queries";
+import { useClosedByViewerInboxItemIds } from "./viewerItemActions";
 import { useInboxCountData, scrollPages } from "./inboxQueries";
 import {
   inboxBundles,
@@ -183,9 +183,9 @@ function useBuildInboxData(input: {
       }),
     [],
   );
-  // The viewer's actions in flight already took their items out. A read
-  // that the server answered before an action lands has them still open.
-  const closing = useClosingInboxItemIds();
+  // The viewer's actions already took their items out. A read that the
+  // server answered before an action lands has them still open.
+  const closing = useClosedByViewerInboxItemIds();
   // The server leaves snoozed items out of `loaded`, so a linked item joins
   // only once the snoozes show that none hides it.
   const linkedAwake =

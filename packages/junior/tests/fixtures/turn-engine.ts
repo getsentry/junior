@@ -39,6 +39,7 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { readEventCursor } from "@/conversation-events/store";
 import {
   juniorConversations,
   juniorIdentities,
@@ -236,11 +237,14 @@ export async function startTurnEngine(
       client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
+      historyOmissions: () => Promise.resolve(new Set()),
       tools:
         typeof step.tools === "function"
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),
@@ -253,10 +257,15 @@ export async function startTurnEngine(
   }
 
   async function advance(step: Step, leaseMs = LEASE_MS) {
+    // One step is its own wake.
+    const { nextSeq } = await readEventCursor(fixture.sql, CONVERSATION_ID);
     await runNextStep(
       engineCtx,
       CONVERSATION_ID,
-      Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+      {
+        deadlineAtMs: Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+        startSeq: nextSeq,
+      },
       options(step),
     );
   }
@@ -392,7 +401,13 @@ export function promptForEveryTurn(
 export function staticTools(
   tools: ToolDefinition[],
 ): AdvanceTurnOptions["tools"] {
-  return () => Promise.resolve({ definitions: tools, close: () => {} });
+  return () =>
+    Promise.resolve({
+      definitions: tools,
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
+      close: () => {},
+    });
 }
 
 /** A step whose model gives the replies in order, with `tools`. */

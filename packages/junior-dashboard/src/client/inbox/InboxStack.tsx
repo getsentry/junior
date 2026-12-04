@@ -77,9 +77,6 @@ export function InboxStack(props: {
   const stack = {
     "aria-label": props.title,
     className: INBOX_STACK_CLASS,
-    "data-dock-key": `stack:${props.stackKey}`,
-    // An open row keeps the dock still, as an open row does.
-    "data-expanded": openIndex >= 0 || undefined,
     "data-inbox-stack": props.stackKey,
   };
   const body = (

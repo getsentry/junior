@@ -289,8 +289,6 @@ export function createPluginInboxItems(
         subjectKindActions(subject.kind, app.plugins).length > 0
           ? "action"
           : "notice",
-      // The item's name comes from its subject (`subject-heads.ts`).
-      title: "",
       subject,
     };
     // A plugin may show the same item on each event. One with no change

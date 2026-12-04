@@ -78,6 +78,12 @@ export type TurnBehavior = {
    * knows what it works on.
    */
   relatedConversations: boolean;
+  /**
+   * The runtime context states the Slack channel facts of the Turn's Slack
+   * Location. A child agent keeps its root's Location, but it does not run
+   * in that Slack thread, so it gets none.
+   */
+  slackFacts: boolean;
   tools: {
     agents: AgentTools;
     inbox: boolean;
@@ -122,6 +128,7 @@ const ROOT: TurnBehavior = {
   sessionTasks: true,
   conversationMetadata: true,
   relatedConversations: true,
+  slackFacts: true,
   tools: {
     agents: "children",
     inbox: true,
@@ -151,6 +158,7 @@ const PERSON_IN_THREAD: TurnBehavior = {
   sender: "person",
   sessionTasks: false,
   relatedConversations: false,
+  slackFacts: false,
   tools: { ...ROOT.tools, agents: "children_and_parent" },
 };
 
@@ -168,6 +176,7 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   // Only its parent reads a Task, so a Task has no summary.
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: false,
   tools: {
     agents: "children_and_parent",
     inbox: false,
@@ -212,6 +221,7 @@ const AUTOMATION_RUN: TurnBehavior = {
   sessionTasks: true,
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: true,
   tools: {
     ...ROOT.tools,
     settings: false,
@@ -306,6 +316,9 @@ export function turnBehavior(args: {
       if (args.hasParent) {
         return args.personInput ? PERSON_IN_THREAD : AGENT_IN_THREAD;
       }
+      return args.personInput ? ROOT : ROOT_RUNTIME_TURN;
+    // The fork note of a Quick question tells the model that it is read-only.
+    case "quick_question":
       return args.personInput ? ROOT : ROOT_RUNTIME_TURN;
     case "automation":
       return args.personInput ? PERSON_IN_AUTOMATION : AUTOMATION_RUN;
@@ -423,8 +436,8 @@ export function isTopLevel(
 
 /**
  * Return whether a Conversation of this kind may have this parent edge. A
- * `thread` may have a parent, a Task must, and an Automation run or a Lead
- * never does.
+ * `thread` may have a parent, a Task must, and an Automation run, a Lead, or
+ * a Quick question never does.
  */
 export function kindAllowsParent(
   kind: ConversationKind,
@@ -437,6 +450,7 @@ export function kindAllowsParent(
       return hasParent;
     case "automation":
     case "lead":
+    case "quick_question":
       return !hasParent;
   }
 }
