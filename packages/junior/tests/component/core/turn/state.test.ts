@@ -192,7 +192,7 @@ describe("Turn state", () => {
     await expect(holdsLease(engineCtx, taken!)).resolves.toBe(true);
     await expect(holdsLease(engineCtx, stale)).resolves.toBe(false);
     await expect(
-      commitStep(engineCtx, stale, finishedStep(), []),
+      commitStep(engineCtx, stale, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(
       failTurn(engineCtx, stale, "late", {
@@ -295,7 +295,7 @@ describe("Turn state", () => {
     const messages = [toolCallReply(), toolResult()];
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "continue", messages }, []),
+      commitStep(engineCtx, claimed, { outcome: "continue", messages }, [], []),
     ).resolves.toBe("continue");
 
     await expect(readTurn()).resolves.toMatchObject({
@@ -329,6 +329,7 @@ describe("Turn state", () => {
       first,
       { outcome: "continue", messages: [toolCallReply(), toolResult()] },
       [],
+      [],
     );
 
     await expect(claim("worker-b")).resolves.toEqual({
@@ -347,7 +348,7 @@ describe("Turn state", () => {
     expect(running.startedAt).toEqual(startedAt);
 
     await expect(
-      commitStep(engineCtx, first, finishedStep(), []),
+      commitStep(engineCtx, first, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(readTurn()).resolves.toEqual(running);
   });
@@ -357,7 +358,13 @@ describe("Turn state", () => {
     const messages = [finalReply()];
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "completed", messages }, []),
+      commitStep(
+        engineCtx,
+        claimed,
+        { outcome: "completed", messages },
+        [],
+        [],
+      ),
     ).resolves.toBe("completed");
 
     const completed = await readTurn();
@@ -394,11 +401,17 @@ describe("Turn state", () => {
   it("rejects a second commit of the same step, and appends nothing", async () => {
     const claimed = (await claim())!;
     const messages = [toolCallReply(), toolResult()];
-    await commitStep(engineCtx, claimed, { outcome: "continue", messages }, []);
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages },
+      [],
+      [],
+    );
     const committed = await readTurn();
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "continue", messages }, []),
+      commitStep(engineCtx, claimed, { outcome: "continue", messages }, [], []),
     ).resolves.toBeUndefined();
 
     expect(committed.stepSeq).toBe(1);
@@ -424,13 +437,14 @@ describe("Turn state", () => {
         first,
         { outcome: "continue", messages: [toolCallReply(), toolResult()] },
         [input],
+        [],
       ),
     ).resolves.toBe("continue");
     const second = (await claim())!;
 
     // The input again, as a step that read it a second time would pass it.
     await expect(
-      commitStep(engineCtx, second, finishedStep(), [input]),
+      commitStep(engineCtx, second, finishedStep(), [input], []),
     ).resolves.toBe("completed");
 
     const events = await createSqlConversationEventStore(
@@ -465,7 +479,7 @@ describe("Turn state", () => {
     const cancelled = await readTurn();
 
     await expect(
-      commitStep(engineCtx, claimed, finishedStep(), []),
+      commitStep(engineCtx, claimed, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(readTurn()).resolves.toEqual(cancelled);
     await expect(loadHistory()).resolves.toEqual({ types: [], messages: [] });
