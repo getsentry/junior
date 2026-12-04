@@ -10,6 +10,7 @@ import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
 import * as z from "zod";
 import {
+  COMMENT_STATE_TTL_MS,
   type GitHubCommentKind,
   type GitHubCommentRef,
   readGitHubCommentConversation,
@@ -25,9 +26,6 @@ import { isBotLogin } from "./ownership.js";
 
 // State reads of one close that run at once.
 const STATE_CALLS = 5;
-
-// Long enough for most pull requests to close.
-const COMMENTED_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 // The dashboard's Reply rating for each reaction.
 const RATINGS: Record<string, { label: string; rating: string }> = {
@@ -105,7 +103,7 @@ function nodesSchema<T extends z.ZodType>(node: T) {
 
 const commentSchema = z.object({
   author: z.object({ __typename: z.string(), login: z.string() }).nullable(),
-  databaseId: z.number().int().nullable().optional(),
+  databaseId: z.number().int().nullable(),
   reactionGroups: z
     .array(
       z.object({
@@ -139,6 +137,10 @@ const reactionsSchema = z.object({
   }),
 });
 
+type PullRequestReactions = z.output<
+  typeof reactionsSchema
+>["data"]["repository"]["pullRequest"];
+
 function commentedKey(target: PullRequestTarget): string {
   return `pull-request-bot-commented:${target.repositoryFullName.toLowerCase()}#${target.number}`;
 }
@@ -159,7 +161,7 @@ function botCommentTarget(args: {
 async function loadCommentReactions(
   env: GitHubInstallationEnv,
   target: PullRequestTarget,
-) {
+): Promise<PullRequestReactions> {
   const { owner, name } = splitRepository(
     target.repositoryFullName,
     "pull request comment reactions",
@@ -181,6 +183,56 @@ async function loadCommentReactions(
 }
 
 /**
+ * List the Junior comments and reviews that people gave a thumbs-up or
+ * thumbs-down, with the keys of their saved Conversation. An inline comment
+ * falls back to its review's, which the review tool saved.
+ */
+function juniorCommentRatings(
+  pullRequest: PullRequestReactions,
+  botEmail: string | undefined,
+) {
+  const ref = (comment: Comment, kind: GitHubCommentKind): GitHubCommentRef[] =>
+    comment.databaseId === null ? [] : [{ id: comment.databaseId, kind }];
+  const comments = [
+    ...pullRequest.comments.nodes.map((comment) => ({
+      comment,
+      kind: "conversation" as const,
+      refs: ref(comment, "conversation"),
+    })),
+    ...pullRequest.reviews.nodes.flatMap((review) => [
+      {
+        comment: review,
+        kind: "review_body" as const,
+        refs: ref(review, "review_body"),
+      },
+      ...review.comments.nodes.map((comment) => ({
+        comment,
+        kind: "review" as const,
+        refs: [...ref(comment, "review"), ...ref(review, "review_body")],
+      })),
+    ]),
+  ];
+  return comments.flatMap((entry) => {
+    const author = entry.comment.author;
+    // GraphQL gives a bot's login without the `[bot]` that webhooks add.
+    const login =
+      author?.__typename === "Bot" ? `${author.login}[bot]` : author?.login;
+    if (!isBotLogin(login, botEmail)) return [];
+    // Only a person's reaction is feedback.
+    const ratings = (entry.comment.reactionGroups ?? []).flatMap((group) => {
+      const rating = RATINGS[group.content];
+      if (!rating) return [];
+      return group.reactors.nodes.flatMap((reactor) =>
+        reactor.__typename === "User" && reactor.login
+          ? [{ ...rating, login: reactor.login }]
+          : [],
+      );
+    });
+    return ratings.length > 0 ? [{ ...entry, ratings }] : [];
+  });
+}
+
+/**
  * Mark a pull request when Junior comments on it. When a marked pull request
  * closes, send each person's thumbs-up or thumbs-down on a Junior comment or
  * review as user feedback. Feedback is optional, so a failure only warns.
@@ -197,7 +249,7 @@ export async function recordGitHubBotCommentReactions(args: {
   try {
     const commented = botCommentTarget(args);
     if (commented) {
-      await args.state.set(commentedKey(commented), true, COMMENTED_TTL_MS);
+      await args.state.set(commentedKey(commented), true, COMMENT_STATE_TTL_MS);
       return;
     }
     if (args.eventName !== "pull_request") return;
@@ -211,52 +263,7 @@ export async function recordGitHubBotCommentReactions(args: {
     // Drop the mark first, so a second close delivery sends nothing.
     await args.state.delete(commentedKey(target));
     const pullRequest = await loadCommentReactions(args.env, target);
-    // An inline comment without a saved Conversation is part of a review
-    // that has one, so it falls back to its review's.
-    const ref = (comment: Comment, kind: GitHubCommentKind) =>
-      comment.databaseId ? [{ id: comment.databaseId, kind }] : [];
-    const comments: {
-      comment: Comment;
-      kind: GitHubCommentKind;
-      refs: GitHubCommentRef[];
-    }[] = [
-      ...pullRequest.comments.nodes.map((comment) => ({
-        comment,
-        kind: "conversation" as const,
-        refs: ref(comment, "conversation"),
-      })),
-      ...pullRequest.reviews.nodes.flatMap((review) => [
-        {
-          comment: review,
-          kind: "review_body" as const,
-          refs: ref(review, "review_body"),
-        },
-        ...review.comments.nodes.map((comment) => ({
-          comment,
-          kind: "review" as const,
-          refs: [...ref(comment, "review"), ...ref(review, "review_body")],
-        })),
-      ]),
-    ];
-    const rated = comments.flatMap((entry) => {
-      const author = entry.comment.author;
-      // GraphQL gives a bot's login without the `[bot]` that webhooks add.
-      const login =
-        author?.__typename === "Bot" ? `${author.login}[bot]` : author?.login;
-      if (!isBotLogin(login, args.botEmail)) return [];
-      const ratings = (entry.comment.reactionGroups ?? []).flatMap((group) => {
-        const rating = RATINGS[group.content];
-        // Only a person's reaction is feedback.
-        return rating
-          ? group.reactors.nodes.flatMap((reactor) =>
-              reactor.__typename === "User" && reactor.login
-                ? [{ ...rating, login: reactor.login }]
-                : [],
-            )
-          : [];
-      });
-      return ratings.length > 0 ? [{ ...entry, ratings }] : [];
-    });
+    const rated = juniorCommentRatings(pullRequest, args.botEmail);
     const conversationIds = await pLimit(STATE_CALLS).map(
       rated,
       async (entry) =>

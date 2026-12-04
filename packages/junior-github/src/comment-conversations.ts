@@ -5,8 +5,8 @@
  */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 
-// As long as the mark that a Junior comment puts on its pull request.
-const CONVERSATION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+/** How long state about a Junior comment lasts: until most PRs close. */
+export const COMMENT_STATE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 /**
  * `comment_kind` of the feedback tool: a conversation comment, an inline
@@ -41,7 +41,7 @@ export async function saveGitHubCommentConversation(
     await ctx.state.set(
       conversationKey(comment),
       ctx.conversationId,
-      CONVERSATION_TTL_MS,
+      COMMENT_STATE_TTL_MS,
     );
   } catch (error) {
     ctx.log.warn("GitHub comment Conversation save failed", {

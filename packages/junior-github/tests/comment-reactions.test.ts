@@ -80,6 +80,7 @@ function serveReactions(): { reads: number } {
                   {
                     author: { __typename: "User", login: "Reviewer" },
                     reactionGroups: reactions({ THUMBS_UP: ["alice"] }),
+                    databaseId: 2,
                     url: `${PULL_URL}#issuecomment-2`,
                   },
                 ],
@@ -98,7 +99,7 @@ function serveReactions(): { reads: number } {
                         },
                       ],
                     },
-                    reactionGroups: reactions({ THUMBS_UP: [] }),
+                    reactionGroups: [],
                     databaseId: 4,
                     url: `${PULL_URL}#pullrequestreview-4`,
                   },
@@ -113,6 +114,20 @@ function serveReactions(): { reads: number } {
   return served;
 }
 
+function closeRequest(deliveryId: string) {
+  return signedRequest({
+    body: {
+      action: "closed",
+      installation,
+      pull_request: pullRequest,
+      repository,
+      sender: { login: "Reviewer" },
+    },
+    deliveryId,
+    eventName: "pull_request",
+  });
+}
+
 describe("reactions on Junior's pull request comments", () => {
   beforeEach(() => {
     stubGitHubAppEnv();
@@ -122,26 +137,11 @@ describe("reactions on Junior's pull request comments", () => {
     vi.unstubAllEnvs();
   });
 
-  it("sends each person's thumbs on Junior's comments as feedback once, with the Conversation that posted it, when the pull request closes", async () => {
+  it("sends each person's thumbs on a Junior comment as feedback once, when the pull request closes", async () => {
     const fixture = await createGitHubFixture();
     try {
       const harness = createPluginHarness(fixture);
       const served = serveReactions();
-      const close = (deliveryId: string) =>
-        harness.deliver(
-          signedRequest({
-            body: {
-              action: "closed",
-              installation,
-              pull_request: pullRequest,
-              repository,
-              sender: { login: "Reviewer" },
-            },
-            deliveryId,
-            eventName: "pull_request",
-          }),
-        );
-
       // Junior posts its review from a Conversation, and GitHub sends the
       // review webhook.
       const review = bindPluginTool(gitHubSubmitPullRequestReviewTool, {
@@ -176,7 +176,7 @@ describe("reactions on Junior's pull request comments", () => {
             repository,
             review: {
               body: "Looks off.",
-              id: 1,
+              id: 4,
               state: "commented",
               user: junior,
             },
@@ -186,8 +186,8 @@ describe("reactions on Junior's pull request comments", () => {
           eventName: "pull_request_review",
         }),
       );
-      await close("close-1");
-      await close("close-2");
+      await harness.deliver(closeRequest("close-1"));
+      await harness.deliver(closeRequest("close-2"));
 
       expect(served.reads).toBe(1);
       const tags = {
@@ -217,7 +217,7 @@ describe("reactions on Junior's pull request comments", () => {
             ...tags,
             "app.github.comment.kind": "review",
             "app.reply.rating": "bad",
-            // The inline comment is part of the review that the tool posted.
+            // The inline comment is part of the review that Junior posted.
             "gen_ai.conversation.id": CONVERSATION_ID,
           },
           url: `${PULL_URL}#discussion_r3`,
@@ -247,19 +247,7 @@ describe("reactions on Junior's pull request comments", () => {
           eventName: "pull_request_review_comment",
         }),
       );
-      await harness.deliver(
-        signedRequest({
-          body: {
-            action: "closed",
-            installation,
-            pull_request: pullRequest,
-            repository,
-            sender: { login: "Reviewer" },
-          },
-          deliveryId: "close-1",
-          eventName: "pull_request",
-        }),
-      );
+      await harness.deliver(closeRequest("close-1"));
 
       expect(served.reads).toBe(1);
     } finally {
@@ -272,19 +260,7 @@ describe("reactions on Junior's pull request comments", () => {
     try {
       const harness = createPluginHarness(fixture);
       const served = serveReactions();
-      await harness.deliver(
-        signedRequest({
-          body: {
-            action: "closed",
-            installation,
-            pull_request: pullRequest,
-            repository,
-            sender: { login: "Reviewer" },
-          },
-          deliveryId: "close-1",
-          eventName: "pull_request",
-        }),
-      );
+      await harness.deliver(closeRequest("close-1"));
 
       expect(served.reads).toBe(0);
       expect(harness.feedback).toEqual([]);
