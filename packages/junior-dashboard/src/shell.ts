@@ -6,7 +6,11 @@ import {
   dashboardFaviconAsset,
   dashboardInstallIconAsset,
 } from "./assets";
-import { conversationOpenScript } from "./conversation-open";
+import {
+  conversationOpenDetailScript,
+  conversationOpenScript,
+  type ConversationOpenDetail,
+} from "./conversation-open";
 import { dashboardRainbowProgressClass } from "./dashboardLoader";
 import {
   DASHBOARD_ASSETS_PATH,
@@ -184,15 +188,44 @@ function renderSentryHead(sentry: BrowserSentryConfig | undefined): string {
     .join("\n  ");
 }
 
-/** Render the authenticated dashboard HTML shell. */
+// Send the shell at once and the tail when it is ready, so the browser loads
+// the client while the server still reads what the tail holds.
+function streamDocument(
+  shell: string,
+  tail: Promise<string>,
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(shell));
+      void tail.then((text) => {
+        // The browser can leave before the tail is ready.
+        if (cancelled) return;
+        controller.enqueue(encoder.encode(text));
+        controller.close();
+      });
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+}
+
+/**
+ * Render the authenticated dashboard HTML shell. With `conversationDetail`,
+ * the document streams, and its end hands that read to the client.
+ */
 export function renderDashboard(
   basePath: string,
   agentName: string,
   {
     bootstrap,
+    conversationDetail,
     sentry,
   }: {
     bootstrap?: DashboardBootstrap | undefined;
+    conversationDetail?: Promise<ConversationOpenDetail | undefined>;
     sentry?: BrowserSentryConfig | undefined;
   } = {},
 ): Response {
@@ -213,8 +246,7 @@ export function renderDashboard(
         `<link rel="preload" href="${DASHBOARD_ASSETS_PATH}/${file}" as="font" type="font/woff2" crossorigin />`,
     ),
   ].join("\n  ");
-  return new Response(
-    `<!DOCTYPE html>
+  const shell = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -228,7 +260,7 @@ export function renderDashboard(
   <link rel="icon" href="/favicon.ico" type="image/png" />
   <link rel="apple-touch-icon" href="${DASHBOARD_INSTALL_ICON_PATH}" />
   ${renderSentryHead(sentry)}
-  <script>${conversationOpenScript(basePath)}</script>
+  <script>${conversationOpenScript(basePath, Boolean(conversationDetail))}</script>
   ${stylesheetLink()}
   ${clientPreloads}
   <title>${escapeHtml(agentName)}</title>
@@ -293,9 +325,22 @@ export function renderDashboard(
       });
     })();
   </script>
-  <script type="module" src="${DASHBOARD_ASSETS_PATH}/${client.entry}"></script>
+  <script type="module" async src="${DASHBOARD_ASSETS_PATH}/${client.entry}"></script>`;
+  const end = `
 </body>
-</html>`,
+</html>`;
+  // The entry module is `async`, so it runs as soon as it loads. A deferred
+  // module would wait for the whole document, and so for the streamed detail.
+  return new Response(
+    conversationDetail
+      ? streamDocument(
+          shell,
+          conversationDetail.then(
+            (detail) =>
+              `\n  <script>${conversationOpenDetailScript(detail)}</script>${end}`,
+          ),
+        )
+      : shell + end,
     {
       headers: {
         "cache-control": "no-store",

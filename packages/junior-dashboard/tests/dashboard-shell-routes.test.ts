@@ -2,10 +2,12 @@ import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
+import { DASHBOARD_QA_CONVERSATION_ID } from "../src/mock-reporting/fixtures";
 import { readDashboardClientManifest } from "../src/public-assets";
 import {
   auth,
   embeddedBootstrap,
+  embeddedConversationDetail,
   resetDashboardEnv,
 } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
@@ -122,6 +124,83 @@ describe("dashboard shell routes", () => {
       config: await config.json(),
       me: await me.json(),
     });
+  });
+
+  it("ends a Conversation page with the response of its first detail read", async () => {
+    // Mock reports serve a fixed detail, so both reads return the same one.
+    const app = createDashboardApp({
+      app: appContext,
+      agentName: "Junior",
+      allowedDomains: ["sentry.io"],
+      auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
+      mockConversations: true,
+    });
+    const conversationId = encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID);
+    const path = `/api/conversations/${conversationId}?unreadPage=true&mailbox=true`;
+
+    const page = await app.fetch(
+      new Request(`http://localhost/conversations/${conversationId}`),
+    );
+    const html = await page.text();
+    const read = await app.fetch(new Request(`http://localhost${path}`));
+
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    const detail = embeddedConversationDetail(html);
+    expect(detail?.path).toBe(path);
+    expect(new Headers(detail?.headers)).toEqual(
+      new Headers(
+        [
+          "x-junior-detail-version",
+          "x-junior-conversation-version",
+          "x-junior-version",
+        ].flatMap((name): Array<[string, string]> => {
+          const value = read.headers.get(name);
+          return value === null ? [] : [[name, value]];
+        }),
+      ),
+    );
+    expect(read.headers.get("x-junior-detail-version")).toBeTruthy();
+    // `generatedAt` is the time of each read.
+    const { generatedAt: _embeddedAt, ...embedded } = JSON.parse(
+      detail!.body,
+    ) as Record<string, unknown>;
+    const { generatedAt: _readAt, ...direct } = (await read.json()) as Record<
+      string,
+      unknown
+    >;
+    expect(embedded).toEqual(direct);
+    // The fixture has markup, and with no `<` the script cannot end early.
+    expect(detail!.body).toContain("</");
+    const script = html.slice(html.lastIndexOf("<script>") + "<script>".length);
+    expect(script.slice(0, script.indexOf("</script>"))).not.toContain("<");
+  });
+
+  it("leaves out a detail that the viewer cannot read", async () => {
+    const conversationId = "local:shell:private-detail";
+    await appContext.stores.conversations.recordActivity({
+      destination: { platform: "local", conversationId },
+      conversationId,
+      nowMs: 1_000,
+      source: "internal",
+      title: "Private plans",
+      visibility: "private",
+    });
+    const app = dashboard(appContext, {
+      user: { email: "person@sentry.io", emailVerified: true },
+    });
+
+    const html = await (
+      await app.fetch(
+        new Request(
+          `http://localhost/conversations/${encodeURIComponent(conversationId)}`,
+        ),
+      )
+    ).text();
+
+    expect(embeddedConversationDetail(html)).toBeUndefined();
+    // The page reads the detail itself, and gets the same "not found".
+    expect(html).toContain("window.__JUNIOR_DASHBOARD_EARLY_DETAIL__();");
+    expect(html).not.toContain("Private plans");
   });
 
   it("escapes viewer text in the embedded core data", async () => {
