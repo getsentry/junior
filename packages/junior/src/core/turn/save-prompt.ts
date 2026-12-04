@@ -1,14 +1,13 @@
-import { eq } from "drizzle-orm";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";
 import { appendAgentHistory } from "@/core/history/write";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import {
+  clearStaleReplyMeasure,
   holdsLease,
   promptHistoryEntries,
   type TurnLease,
 } from "@/core/turn/state";
-import { juniorTurns } from "@/db/schema";
 
 /**
  * Saves a model request's new messages, with the inputs it read, to history
@@ -34,11 +33,7 @@ export async function savePrompt(
       );
       // The History now holds more than a stale reply's request measured.
       // The step's compaction check ran before this save.
-      await executor
-        .db()
-        .update(juniorTurns)
-        .set({ staleReplyInputTokens: null })
-        .where(eq(juniorTurns.id, turn.turnId));
+      await clearStaleReplyMeasure({ executor }, turn.turnId);
       return true;
     }),
   );

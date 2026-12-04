@@ -726,6 +726,18 @@ async function commitOutcome(
     : "continue";
 }
 
+/** Drops the measure of a stale reply's request, once History outgrows it. */
+export async function clearStaleReplyMeasure(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<void> {
+  await executor
+    .db()
+    .update(juniorTurns)
+    .set({ staleReplyInputTokens: null })
+    .where(eq(juniorTurns.id, turnId));
+}
+
 // The request's size as the provider counted it. Output is not part of it.
 function measuredInputTokens(
   reply: AssistantMessage | undefined,
