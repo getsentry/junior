@@ -294,6 +294,78 @@ describe("event automation management", () => {
     ]);
   });
 
+  it("changes one trigger field and keeps the rest", async () => {
+    const created = await createTask(
+      appContext,
+      "Address the requested changes.",
+    );
+    const update = createUpdateAutomationTool(
+      appContext,
+      automationToolContext(context(appContext)),
+      buildEventCatalog(appContext),
+    );
+    const saved = await getEventAutomation(
+      fixture.sql.db(),
+      created.automation.id,
+    );
+
+    await execute(update, {
+      automation_id: created.automation.id,
+      trigger: { type: "event", match: { pull_request: 1176 } },
+    });
+    expect(
+      await getEventAutomation(fixture.sql.db(), created.automation.id),
+    ).toMatchObject({
+      trigger: {
+        namespace: "github",
+        label: saved?.trigger.label,
+        events: saved?.trigger.events,
+        match: { repo: "getsentry/junior", pullRequest: 1176 },
+      },
+    });
+
+    await expect(
+      execute(update, {
+        automation_id: created.automation.id,
+        trigger: { type: "event", namespace: "slack" },
+      }),
+    ).rejects.toThrow(
+      "A trigger with a new namespace needs label and events too.",
+    );
+  });
+
+  it("searches by state and scope", async () => {
+    const created = await createTask(
+      appContext,
+      "Address the requested changes.",
+    );
+    const tools = automationToolContext(context(appContext));
+    await execute(
+      createUpdateAutomationTool(
+        appContext,
+        tools,
+        buildEventCatalog(appContext),
+      ),
+      { automation_id: created.automation.id, status: "paused" },
+    );
+    const search = createSearchAutomationsTool(
+      appContext,
+      tools,
+      buildEventCatalog(appContext),
+    );
+    const ids = async (input: Record<string, unknown>) =>
+      (
+        (await execute(search, input)) as {
+          automations: Array<{ id: string }>;
+        }
+      ).automations.map((automation) => automation.id);
+
+    expect(await ids({ state: "paused" })).toEqual([created.automation.id]);
+    expect(await ids({ state: "active" })).toEqual([]);
+    // A paused Automation never needs attention.
+    expect(await ids({ scope: "attention" })).toEqual([]);
+  });
+
   it("keeps creator credentials bound to creator-authorized execution", async () => {
     const created = await createTask(
       appContext,
