@@ -9,6 +9,7 @@ import type {
   ObjectSubject,
   PluginHttpCache,
   PluginInboxItemRecord,
+  PluginLogger,
   PluginReviewNotice,
   PluginStartedTaskContext,
   PluginState,
@@ -179,12 +180,8 @@ export function createPluginHarness(
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
-    /** Counter metrics that webhooks added. */
-    metrics: [] as Array<{
-      attributes?: Record<string, string | number | boolean>;
-      name: string;
-      value: number;
-    }>,
+    /** User feedback that webhooks sent. */
+    feedback: [] as Array<Parameters<PluginLogger["feedback"]>[0]>,
     /** Tasks that the plugin started and that have not run yet. */
     startedTasks: [] as PluginTaskStartInput[],
     /** Inbox items added. A change to an open item adds none. */
@@ -348,12 +345,7 @@ export function createPluginHarness(
       db: fixture.db(),
       events,
       log: {
-        count: (name, value, attributes) =>
-          recorded.metrics.push({
-            name,
-            value,
-            ...(attributes ? { attributes } : undefined),
-          }),
+        feedback: (input) => recorded.feedback.push(input),
         error() {},
         info() {},
         warn() {},
@@ -411,7 +403,7 @@ export function createPluginHarness(
       embedder: { embedTexts: unused, model: "unused", provider: "unused" },
       events,
       log: {
-        count() {},
+        feedback() {},
         error: (message) => recorded.heartbeatLogs.push(["error", message]),
         info() {},
         warn: (message) => recorded.heartbeatLogs.push(["warn", message]),
@@ -453,7 +445,7 @@ export function createPluginHarness(
         inboxItems,
         lastDelivery: false,
         log: {
-          count() {},
+          feedback() {},
           error: (message) => recorded.heartbeatLogs.push(["error", message]),
           info() {},
           warn: (message) => recorded.heartbeatLogs.push(["warn", message]),
@@ -496,7 +488,7 @@ export function createPluginHarness(
       codeChanges,
       db: fixture.db(),
       events,
-      log: { count() {}, error() {}, info() {}, warn() {} },
+      log: { feedback() {}, error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
       inboxItems,
       state,

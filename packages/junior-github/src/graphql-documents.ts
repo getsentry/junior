@@ -448,8 +448,8 @@ export const PULL_REQUEST_REVIEWS_BEFORE = githubGraphql(`
 
 /**
  * Read the conversation comments, reviews, and inline review comments of a
- * pull request, with their authors and reactors. The page sizes keep the
- * query under GitHub's node limit.
+ * pull request, with their authors, links, and reactors. The page sizes keep
+ * the query under GitHub's node limit.
  */
 export const PULL_REQUEST_COMMENT_REACTIONS = githubGraphql(`
   query PullRequestCommentReactions($owner: String!, $name: String!, $number: Int!) {
@@ -468,10 +468,11 @@ export const PULL_REQUEST_COMMENT_REACTIONS = githubGraphql(`
 
   fragment CommentReactions on Comment {
     author { __typename login }
+    ... on UniformResourceLocatable { url }
     ... on Reactable {
       reactionGroups {
         content
-        reactors(first: 10) { totalCount nodes { __typename } }
+        reactors(first: 10) { nodes { __typename ... on User { login } } }
       }
     }
   }

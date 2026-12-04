@@ -58,12 +58,17 @@ export interface PluginMetadata {
 }
 
 export interface PluginLogger {
-  /** Add `value` to a counter metric. Metrics are not sampled. */
-  count(
-    name: string,
-    value: number,
-    attributes?: Record<string, string | number | boolean>,
-  ): void;
+  /**
+   * Send Sentry user feedback, such as a person's rating of a Junior reply.
+   * `name` is who gave it, and `url` is what it is about.
+   */
+  feedback(input: {
+    message: string;
+    name?: string;
+    source: string;
+    tags?: Record<string, string>;
+    url?: string;
+  }): void;
   /** Report an error. `cause` is the caught error, which the report keeps. */
   error(
     message: string,

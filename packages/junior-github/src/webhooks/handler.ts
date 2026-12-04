@@ -180,7 +180,7 @@ export function createGitHubWebhookRoute(args: {
   findLinkedIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
-  log?: Pick<PluginLogger, "count" | "error" | "warn">;
+  log?: Pick<PluginLogger, "error" | "feedback" | "warn">;
   markFeedbackReviewing(input: FeedbackTarget): Promise<void>;
   privateKeyEnv: string;
   events: EventPublisher;

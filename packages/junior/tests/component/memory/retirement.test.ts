@@ -178,7 +178,7 @@ function taskContext(args: {
       },
     },
     id: "plugin-task-retire",
-    log: { count() {}, error() {}, info() {}, warn() {} },
+    log: { feedback() {}, error() {}, info() {}, warn() {} },
     model: args.model,
     name: "processSession",
     plugin: { name: "memory" },

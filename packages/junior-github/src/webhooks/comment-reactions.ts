@@ -1,6 +1,6 @@
 /**
- * Thumbs-up and thumbs-down reactions on Junior's pull request comments and
- * reviews, counted as a metric when the pull request closes.
+ * Each person's thumbs-up or thumbs-down on a Junior pull request comment or
+ * review, sent as user feedback, like a dashboard Reply rating.
  *
  * GitHub sends no webhook for a reaction. The webhook for a Junior comment
  * marks its pull request, and the close of a marked pull request reads the
@@ -20,9 +20,10 @@ import { isBotLogin } from "./ownership.js";
 // Long enough for most pull requests to close.
 const COMMENTED_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-const REACTION_CONTENTS: Record<string, string> = {
-  THUMBS_DOWN: "thumbs_down",
-  THUMBS_UP: "thumbs_up",
+// The dashboard's Reply rating for each reaction.
+const RATINGS: Record<string, { label: string; rating: string }> = {
+  THUMBS_DOWN: { label: "Bad reply", rating: "bad" },
+  THUMBS_UP: { label: "Good reply", rating: "good" },
 };
 
 interface PullRequestTarget {
@@ -88,12 +89,14 @@ const commentSchema = z.object({
       z.object({
         content: z.string(),
         reactors: z.object({
-          nodes: nodesSchema(z.object({ __typename: z.string() })),
-          totalCount: z.number().int().nonnegative(),
+          nodes: nodesSchema(
+            z.object({ __typename: z.string(), login: z.string().optional() }),
+          ),
         }),
       }),
     )
     .nullable(),
+  url: z.string(),
 });
 type Comment = z.output<typeof commentSchema>;
 // `comment_kind` of the feedback tool: a conversation comment, an inline
@@ -160,8 +163,8 @@ async function loadCommentReactions(
 
 /**
  * Mark a pull request when Junior comments on it. When a marked pull request
- * closes, count the people's thumbs-up and thumbs-down reactions on each
- * Junior comment and review. Telemetry is optional, so a failure only warns.
+ * closes, send each person's thumbs-up or thumbs-down on a Junior comment or
+ * review as user feedback. Feedback is optional, so a failure only warns.
  */
 export async function recordGitHubBotCommentReactions(args: {
   body: unknown;
@@ -169,7 +172,7 @@ export async function recordGitHubBotCommentReactions(args: {
   deliveryId: string;
   env: GitHubInstallationEnv;
   eventName: string;
-  log?: Pick<PluginLogger, "count" | "warn"> | undefined;
+  log?: Pick<PluginLogger, "feedback" | "warn"> | undefined;
   state: PluginState;
 }): Promise<void> {
   try {
@@ -186,7 +189,7 @@ export async function recordGitHubBotCommentReactions(args: {
       repositoryFullName: closed.data.repository.full_name,
     };
     if (!(await args.state.get(commentedKey(target)))) return;
-    // Drop the mark first, so a second close delivery counts nothing.
+    // Drop the mark first, so a second close delivery sends nothing.
     await args.state.delete(commentedKey(target));
     const pullRequest = await loadCommentReactions(args.env, target);
     const comments: { comment: Comment; kind: CommentKind }[] = [
@@ -209,22 +212,27 @@ export async function recordGitHubBotCommentReactions(args: {
         author?.__typename === "Bot" ? `${author.login}[bot]` : author?.login;
       if (!isBotLogin(login, args.botEmail)) continue;
       for (const group of comment.reactionGroups ?? []) {
-        const content = REACTION_CONTENTS[group.content];
-        if (!content) continue;
-        const bots = group.reactors.nodes.filter(
-          (reactor) => reactor.__typename === "Bot",
-        ).length;
-        const people = group.reactors.totalCount - bots;
-        if (people <= 0) continue;
-        args.log?.count("github.bot_comment.reaction", people, {
-          "app.github.comment.kind": kind,
-          "app.github.reaction.content": content,
-          "vcs.change.id": String(target.number),
-          "vcs.change.state": closed.data.pull_request.merged
-            ? "merged"
-            : "closed",
-          "vcs.repository.name": target.repositoryFullName,
-        });
+        const rating = RATINGS[group.content];
+        if (!rating) continue;
+        for (const reactor of group.reactors.nodes) {
+          // Only a person's reaction is feedback.
+          if (reactor.__typename !== "User" || !reactor.login) continue;
+          args.log?.feedback({
+            message: rating.label,
+            name: reactor.login,
+            source: "github_reaction",
+            tags: {
+              "app.github.comment.kind": kind,
+              "app.reply.rating": rating.rating,
+              "vcs.change.id": String(target.number),
+              "vcs.change.state": closed.data.pull_request.merged
+                ? "merged"
+                : "closed",
+              "vcs.repository.name": target.repositoryFullName,
+            },
+            url: comment.url,
+          });
+        }
       }
     }
   } catch (error) {

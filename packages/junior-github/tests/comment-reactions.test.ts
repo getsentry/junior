@@ -26,12 +26,18 @@ const pullRequest = {
   user: { login: "Reviewer" },
 };
 
+const PULL_URL = "https://github.com/getsentry/sentry-javascript/pull/27158";
+
+/** Reaction groups, with each reactor's login. A `[bot]` login is a bot. */
 function reactions(groups: Record<string, string[]>) {
-  return Object.entries(groups).map(([content, reactors]) => ({
+  return Object.entries(groups).map(([content, logins]) => ({
     content,
     reactors: {
-      nodes: reactors.map((__typename) => ({ __typename })),
-      totalCount: reactors.length,
+      nodes: logins.map((login) =>
+        login.endsWith("[bot]")
+          ? { __typename: "Bot" }
+          : { __typename: "User", login },
+      ),
     },
   }));
 }
@@ -61,14 +67,16 @@ function serveReactions(): { reads: number } {
                   {
                     author: { __typename: "Bot", login: "sentry-junior" },
                     reactionGroups: reactions({
-                      HEART: ["User"],
-                      THUMBS_UP: ["User", "User", "Bot"],
+                      HEART: ["carol"],
+                      THUMBS_UP: ["alice", "bob", "dependabot[bot]"],
                     }),
+                    url: `${PULL_URL}#issuecomment-1`,
                   },
-                  // A person's comment does not count.
+                  // Reactions on a person's comment are not about Junior.
                   {
                     author: { __typename: "User", login: "Reviewer" },
-                    reactionGroups: reactions({ THUMBS_UP: ["User"] }),
+                    reactionGroups: reactions({ THUMBS_UP: ["alice"] }),
+                    url: `${PULL_URL}#issuecomment-2`,
                   },
                 ],
               },
@@ -80,11 +88,13 @@ function serveReactions(): { reads: number } {
                       nodes: [
                         {
                           author: { __typename: "Bot", login: "sentry-junior" },
-                          reactionGroups: reactions({ THUMBS_DOWN: ["User"] }),
+                          reactionGroups: reactions({ THUMBS_DOWN: ["carol"] }),
+                          url: `${PULL_URL}#discussion_r3`,
                         },
                       ],
                     },
                     reactionGroups: reactions({ THUMBS_UP: [] }),
+                    url: `${PULL_URL}#pullrequestreview-4`,
                   },
                 ],
               },
@@ -106,7 +116,7 @@ describe("reactions on Junior's pull request comments", () => {
     vi.unstubAllEnvs();
   });
 
-  it("counts people's thumbs on Junior's comments once, when the pull request closes", async () => {
+  it("sends each person's thumbs on Junior's comments as feedback once, when the pull request closes", async () => {
     const fixture = await createGitHubFixture();
     try {
       const harness = createPluginHarness(fixture);
@@ -149,29 +159,35 @@ describe("reactions on Junior's pull request comments", () => {
       await close("close-2");
 
       expect(served.reads).toBe(1);
-      const change = {
+      const tags = {
         "vcs.change.id": "27158",
         "vcs.change.state": "merged",
         "vcs.repository.name": "getsentry/sentry-javascript",
       };
-      expect(harness.metrics).toEqual([
-        {
-          attributes: {
-            ...change,
-            "app.github.comment.kind": "conversation",
-            "app.github.reaction.content": "thumbs_up",
-          },
-          name: "github.bot_comment.reaction",
-          value: 2,
+      const good = (name: string) => ({
+        message: "Good reply",
+        name,
+        source: "github_reaction",
+        tags: {
+          ...tags,
+          "app.github.comment.kind": "conversation",
+          "app.reply.rating": "good",
         },
+        url: `${PULL_URL}#issuecomment-1`,
+      });
+      expect(harness.feedback).toEqual([
+        good("alice"),
+        good("bob"),
         {
-          attributes: {
-            ...change,
+          message: "Bad reply",
+          name: "carol",
+          source: "github_reaction",
+          tags: {
+            ...tags,
             "app.github.comment.kind": "review",
-            "app.github.reaction.content": "thumbs_down",
+            "app.reply.rating": "bad",
           },
-          name: "github.bot_comment.reaction",
-          value: 1,
+          url: `${PULL_URL}#discussion_r3`,
         },
       ]);
     } finally {
@@ -199,7 +215,7 @@ describe("reactions on Junior's pull request comments", () => {
       );
 
       expect(served.reads).toBe(0);
-      expect(harness.metrics).toEqual([]);
+      expect(harness.feedback).toEqual([]);
     } finally {
       await fixture.close();
     }

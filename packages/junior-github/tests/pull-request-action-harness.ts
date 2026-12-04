@@ -860,7 +860,7 @@ export function route(
     }),
     db: fixture.db(),
     log: {
-      count() {},
+      feedback() {},
       error(message, _metadata, cause) {
         errors.push(
           cause instanceof Error ? `${message}: ${cause.name}` : message,
