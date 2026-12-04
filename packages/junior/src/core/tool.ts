@@ -120,19 +120,22 @@ export type ToolExecutionHooks = {
     call: ToolCall,
     signal: AbortSignal,
   ): Promise<BeforeCallResult | undefined>;
-  /**
-   * After each call, skipped ones included. `returned` says the tool ran and
-   * returned `result`, rather than threw, timed out or was skipped.
-   * `timedOut` says the step's deadline cut the running call off, so core's
-   * `result` holds no text.
-   */
-  afterCall?(
-    call: ToolCall,
-    result: ToolResult,
-    signal: AbortSignal,
-    returned: boolean,
-    timedOut: boolean,
-  ): Promise<ToolCallEnd>;
+  /** After each call, skipped ones included. */
+  afterCall?(input: AfterCallInput): Promise<ToolCallEnd>;
+};
+
+/**
+ * One call's end, as `afterCall` gets it. Every field is required, so a
+ * wrapper that builds a new input cannot drop one.
+ */
+export type AfterCallInput = {
+  call: ToolCall;
+  result: ToolResult;
+  signal: AbortSignal;
+  /** The tool ran and returned `result`; it did not throw, time out or skip. */
+  returned: boolean;
+  /** The step's deadline cut the running call off, so `result` has no text. */
+  timedOut: boolean;
 };
 
 /** What `afterCall` gives for one call. */
