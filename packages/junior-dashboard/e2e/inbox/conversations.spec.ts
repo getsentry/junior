@@ -296,7 +296,7 @@ test.describe("new UI", () => {
         ).toBeVisible();
       },
       // One of them reads the viewer's Spaces for the pane.
-      { requests: 11, serialRounds: 1 },
+      { requests: 9, serialRounds: 1 },
     );
   });
 
