@@ -8064,7 +8064,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no plugin hooks run on core."
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: two plugins' contributions in <plugin-context>, first in the runtime context block."
   },
   {
     "id": "model-prompt:plugin-user-prompt-failure-placeholder",
@@ -8091,7 +8091,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts for a hook that throws. The shared budget overflow is not exercised."
   },
   {
     "id": "model-prompt:plugin-user-prompt-when-run",
@@ -8132,7 +8133,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: the hooks run once for each Turn's new prompt and not for the tool step. A resumed Turn with no saved prompt is not exercised."
   },
   {
     "id": "model-prompt:prepared-summary-swap",
