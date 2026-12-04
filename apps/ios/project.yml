@@ -174,6 +174,7 @@ schemes:
       commandLineArguments:
         "-JuniorSignOut": false
         "-JuniorSignInWithoutSheet": false
+        "-JuniorDisableAnimations": false
   JuniorUITests:
     build:
       targets:
