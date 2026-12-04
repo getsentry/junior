@@ -1,9 +1,17 @@
 // A signed-in viewer's dashboard messages, on each engine: a new
-// Conversation, a retry, a refused empty message, and a message that a
-// running Turn takes.
+// Conversation, a retry, a refused empty message, a message that a running
+// Turn takes, and the privacy of its Source.
 import { describe, expect, it } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
+import {
+  PERSON_TEXT,
+  SPARE_STEPS,
+  calls,
+  promptWith,
+  rootResults,
+  startAgent,
+} from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
   ENGINES,
@@ -44,6 +52,16 @@ async function startedTurns(fixture: Fixture, conversationId: string) {
     (event) => event.type === "turn_started",
   );
 }
+
+// As the Turn context escapes it.
+const MEMORY_WRITE_REFUSAL =
+  "Only a person&apos;s message in a public Conversation can write memory.";
+
+/** The last model request disables memory writes, as a private Source does. */
+const privateSource = (fixture: Fixture) =>
+  JSON.stringify(fixture.model.agentPrompts().at(-1)?.messages).includes(
+    MEMORY_WRITE_REFUSAL,
+  );
 
 /** A new private Conversation whose first Turn waits after one step. */
 async function runningConversation(engine: Engine) {
@@ -211,6 +229,59 @@ describe.each(ENGINES)(
             (message) => message.messageId,
           ),
         ).toEqual([first.messageId, steer.messageId]);
+      });
+    });
+
+    describe("intake:web-source-privacy", () => {
+      it("gives a root's message its Conversation's privacy", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("PUBLIC-DONE", "PRIVATE-DONE");
+        await post(fixture, "/api/conversations", {
+          idempotencyKey: "public",
+          message: "WEB-PUBLIC",
+          visibility: "public",
+        });
+        await fixture.drain();
+        expect(privateSource(fixture)).toBe(false);
+        await post(fixture, "/api/conversations", {
+          idempotencyKey: "private",
+          message: "WEB-PRIVATE",
+          visibility: "private",
+        });
+        await fixture.drain();
+
+        expect(privateSource(fixture)).toBe(true);
+      });
+
+      it("makes a message to a public root's Thread private", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.replyIn("IN-THREAD", "THREAD-DONE");
+        fixture.model.replyIn("TASK-THREAD", "TASK-DONE");
+        fixture.model.reply(
+          calls(
+            startAgent({ task: "TASK-THREAD.", title: "Dig", kind: "thread" }),
+          ),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.webMessage({ text: PERSON_TEXT });
+        await fixture.drain();
+        const threadId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id as string;
+        await fixture.webMessage({
+          text: "IN-THREAD",
+          conversationId: threadId,
+        });
+        await fixture.drain();
+
+        const threadPrompt = promptWith(
+          fixture.model.agentPrompts(),
+          "IN-THREAD",
+        );
+        expect(JSON.stringify(threadPrompt?.messages)).toContain(
+          MEMORY_WRITE_REFUSAL,
+        );
       });
     });
   },
