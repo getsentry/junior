@@ -3198,7 +3198,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts): no noReply, so a core Turn always replies when the model emits text."
+    "note": "The parity test in tests/integration/parity/delivery-reply-text.test.ts checks on both engines that a Slack Turn that ends with noReply posts nothing, stores no assistant Message, and ends no_reply."
   },
   {
     "id": "delivery:oauth-link-private-delivery",
