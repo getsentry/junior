@@ -10713,7 +10713,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). No case proves a dismiss note on core."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that the next Turn's runtime context has the dismiss as a <conversation-notes> line that says the item is closed with no answer. Whether the agent then treats it as closed is the eval's job (items.eval.ts)."
   },
   {
     "id": "product-features:inbox-dismiss-records-note-no-turn",
@@ -10756,7 +10756,7 @@
       }
     ],
     "mergedIds": ["intake:inbox-dismiss-and-take-record-only"],
-    "note": "The write is engine-neutral; 'no Turn' is asserted against main's mailbox. [intake:inbox-dismiss-and-take-record-only] Written straight to the event store, with no mailbox and no switch."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a Dismiss click on the Slack card dismisses the item, saves the person's handled Message with the dismiss change record, and starts no Turn."
   },
   {
     "id": "product-features:inbox-first-answer-closes-for-everyone",
@@ -10805,7 +10805,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:slack-inbox-item-card-detached"],
-    "note": "[delivery:slack-inbox-item-card-detached] core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts)."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask in a timer Event Turn of a detached Conversation adds the open item and posts no card to the thread. The card after the thread attaches again has no parity case."
   },
   {
     "id": "product-features:inbox-no-item-for-non-blocking-scope-choice",

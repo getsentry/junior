@@ -4,6 +4,8 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { messageTexts, type AgentStep } from "../../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
@@ -287,6 +289,73 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
           ]);
         });
       });
+    });
+  });
+
+  describe("product-features:inbox-dismiss-records-note-no-turn", () => {
+    describe("product-features:inbox-dismiss-note-reaches-next-turn", () => {
+      it("closes a dismissed item with no Turn, and tells the next Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const { conversationId } = await asked(fixture, "Anything else?");
+
+        await fixture.pressSlackButton({
+          actionId: "junior_review_item:dismiss",
+          threadTs: "root",
+        });
+        await fixture.drain();
+        const [item] = await testApp()
+          .sql.db()
+          .select()
+          .from(juniorInboxItems)
+          .where(eq(juniorInboxItems.ownerId, conversationId));
+        const promptsAfterDismiss = fixture.model.agentPrompts().length;
+        await fixture.mention({
+          text: "Status?",
+          ts: "status",
+          threadTs: "root",
+        });
+        await fixture.drain();
+
+        expect(item?.status).toBe("dismissed");
+        expect(promptsAfterDismiss).toBe(2);
+        const dismissal = (await fixture.events(conversationId)).find(
+          (event) =>
+            event.type === "message" &&
+            String(event.payload["text"]).includes("dismissed inbox item"),
+        );
+        expect(dismissal?.payload["meta"]).toMatchObject({
+          reviewItemChanges: [{ kind: "dismissed", reviewItemId: item?.id }],
+        });
+        expect(
+          messageTexts(fixture.model.agentPrompts().at(-1)!).join("\n"),
+        ).toContain(
+          `- Test User (testuser@example.com) dismissed inbox item &quot;Ship it?&quot; (${item?.id}). It is closed with no answer. Do not treat it as open.`,
+        );
+      });
+    });
+  });
+
+  describe("product-features:inbox-no-card-in-detached-thread", () => {
+    it("posts no card for an ask in a detached thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("I'll ask later.");
+      await fixture.mention({ text: "Ask me later.", ts: "root" });
+      await fixture.drain();
+      const conversationId = fixture.conversationId("root");
+      await pauseConversationDelivery(testApp(), conversationId);
+
+      fixture.model.reply(ASK, NO_REPLY);
+      await fixture.timerFires({ conversationId, intent: "Ask now." });
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const items = await testApp()
+        .sql.db()
+        .select()
+        .from(juniorInboxItems)
+        .where(eq(juniorInboxItems.ownerId, conversationId));
+      expect(items.map((item) => item.status)).toEqual(["open"]);
+      expect(fixture.slackPosts("root")).toEqual(["I'll ask later."]);
     });
   });
 });
