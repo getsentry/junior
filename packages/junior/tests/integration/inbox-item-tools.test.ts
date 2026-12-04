@@ -119,7 +119,7 @@ function automationRun(conversationId: string, turnId?: string): Context {
 async function legacyCopy(id: string) {
   const [row] = await testApp()
     .sql.db()
-    .select({ title: juniorInboxItems.title })
+    .select({ request: juniorInboxItems.request })
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.id, id));
   return row;
@@ -214,9 +214,9 @@ describe("inbox item tools", () => {
       assignees: ["ana@example.com"],
       visibility: "public",
     });
-    expect(await legacyCopy(added.item.id)).toMatchObject({
-      title: "Approve the acme entry again?",
-    });
+    expect(
+      JSON.stringify((await legacyCopy(added.item.id))?.request),
+    ).toContain("Approve the acme entry again?");
     // A later run changes the choices of the question by its id.
     const changed = await execute(second.update, {
       id: added.item.id,

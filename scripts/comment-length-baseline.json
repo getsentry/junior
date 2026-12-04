@@ -1115,7 +1115,7 @@
     "packages/junior/tests/integration/durable-queue.test.ts": 5,
     "packages/junior/tests/integration/heartbeat-timers.test.ts": 2,
     "packages/junior/tests/integration/identity-dispatch.test.ts": 1,
-    "packages/junior/tests/integration/inbox-item-subject-migration.test.ts": 2,
+    "packages/junior/tests/integration/inbox-item-subject-migration.test.ts": 1,
     "packages/junior/tests/integration/plugin-started-tasks.test.ts": 1,
     "packages/junior/tests/integration/pull-request-attribution.test.ts": 1,
     "packages/junior/tests/integration/sandbox-egress-proxy.test.ts": 6,
