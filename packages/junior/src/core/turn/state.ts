@@ -173,6 +173,12 @@ export type ClaimedTurn = TurnLease & {
    * lost its worker and did not release the Turn.
    */
   tookOverExpiredLease: boolean;
+  /**
+   * The provider-measured input of this step's last request, whose final
+   * reply was stale. That request held the History that this step reads.
+   * Null when no reply was dropped.
+   */
+  staleReplyInputTokens: number | null;
 };
 
 // Writers take the Conversation lock before the Turn row, in that order, so
@@ -495,6 +501,7 @@ export async function claimTurn(
         conversationId: juniorTurns.conversationId,
         stepSeq: juniorTurns.stepSeq,
         attempts: juniorTurns.attempts,
+        staleReplyInputTokens: juniorTurns.staleReplyInputTokens,
         resumedFrom: sql<
           string[]
         >`coalesce(${juniorTurns.resumedWaitReasons}, '[]'::jsonb)`,
@@ -751,6 +758,27 @@ async function commitOutcome(
     : "continue";
 }
 
+/** Drops the measure of a stale reply's request, once History outgrows it. */
+export async function clearStaleReplyMeasure(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<void> {
+  await executor
+    .db()
+    .update(juniorTurns)
+    .set({ staleReplyInputTokens: null })
+    .where(eq(juniorTurns.id, turnId));
+}
+
+// The request's size as the provider counted it. Output is not part of it.
+function measuredInputTokens(
+  reply: AssistantMessage | undefined,
+): number | null {
+  if (!reply) return null;
+  const { input, cacheRead, cacheWrite } = reply.usage;
+  return input + cacheRead + cacheWrite || null;
+}
+
 function finalReplyOf(step: CommittableStep): AssistantMessage | undefined {
   if (!("messages" in step)) return undefined;
   const [message] = step.messages;
@@ -760,7 +788,8 @@ function finalReplyOf(step: CommittableStep): AssistantMessage | undefined {
 /**
  * Queues the Turn for the same step again, with nothing committed, after a
  * stale final reply. The attempt does not count: the step did not fail. The
- * dropped reply's usage adds to the Turn's discarded usage.
+ * dropped reply's usage adds to the Turn's discarded usage, and its measured
+ * input stays for the step's compaction check.
  */
 async function requeueStep(
   { executor }: Pick<EngineContext, "executor">,
@@ -776,6 +805,7 @@ async function requeueStep(
         turn,
         extractGenAiUsageSummary(finalReplyOf(step)),
       )),
+      staleReplyInputTokens: measuredInputTokens(finalReplyOf(step)),
       state: "queued",
       attempts: 0,
       leaseOwner: null,
@@ -820,6 +850,9 @@ export async function commitCompaction(
         // host whose replacements keep conflicting runs out of attempts.
         stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
         attempts: current ? 0 : sql`${juniorTurns.attempts}`,
+        // Either outcome changes the History that a stale reply's request
+        // held, so its measure no longer counts the step's input.
+        staleReplyInputTokens: null,
         leaseOwner: null,
         leaseExpiresAt: null,
         updatedAt: sql`now()`,
