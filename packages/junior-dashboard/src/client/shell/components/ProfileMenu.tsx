@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { PersonalSpendReport } from "@sentry/junior/api/schema";
 
@@ -304,26 +304,31 @@ export function ProfileMenu({
     </div>
   );
 
-  // Each total opens the viewer's usage on their profile, for its window.
+  // Each total opens the viewer's usage on their profile, for its window. The
+  // card has the shape of the theme and density controls under it.
   const spendCard = (
-    <div className="mx-1 mb-1 grid grid-cols-2 overflow-hidden rounded-lg border border-dashboard-border-subtle bg-dashboard-fill-faint">
+    <div className="mx-2 mb-1.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch rounded-lg border border-dashboard-border p-0.5">
       {SPEND_WINDOWS.map((spendWindow, index) => (
-        <DropdownMenuLinkItem
-          aria-label={`Model spend, ${spendWindow.label.toLowerCase()}: ${exactSpend(spend?.[spendWindow.key])}`}
-          className={cn(
-            "grid items-start gap-0.5 rounded-none px-3 py-2 font-sans tabular-nums focus:bg-dashboard-fill-hover",
-            index > 0 && "border-l border-dashboard-border-subtle",
-          )}
-          key={spendWindow.key}
-          render={<Link to={profileUsagePath(email, spendWindow.days)} />}
-        >
-          <span className="text-xs text-dashboard-text-muted">
-            {spendWindow.label}
-          </span>
-          <span className="text-sm font-semibold text-dashboard-text">
-            <SpendAmount value={spend?.[spendWindow.key]} />
-          </span>
-        </DropdownMenuLinkItem>
+        <Fragment key={spendWindow.key}>
+          {index > 0 ? (
+            <span
+              aria-hidden="true"
+              className="my-1.5 w-px bg-dashboard-border"
+            />
+          ) : null}
+          <DropdownMenuLinkItem
+            aria-label={`Model spend, ${spendWindow.label.toLowerCase()}: ${exactSpend(spend?.[spendWindow.key])}`}
+            className="grid items-start gap-0.5 border border-transparent px-2 py-1.5 font-sans tabular-nums focus:border-dashboard-border-interactive focus:bg-dashboard-surface-active"
+            render={<Link to={profileUsagePath(email, spendWindow.days)} />}
+          >
+            <span className="text-xs text-dashboard-text-muted">
+              {spendWindow.label}
+            </span>
+            <span className="text-sm font-semibold text-dashboard-text">
+              <SpendAmount value={spend?.[spendWindow.key]} />
+            </span>
+          </DropdownMenuLinkItem>
+        </Fragment>
       ))}
     </div>
   );
