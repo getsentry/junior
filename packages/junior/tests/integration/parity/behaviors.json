@@ -2599,7 +2599,7 @@
         "path": "main-only"
       }
     ],
-    "note": "stopConversationTree runs on both engines (session-stop.ts:105-212), so the Watch update is published on core too (inferred). The cited case proves the Watch stays; I found no case asserting the stopped update to a Watch."
+    "note": "Covered on both engines in agent-update-watches.test.ts: a stop in the starter's thread stops the watched child, and the Watch on the child gets one agent-result with status=stopped ('This conversation was stopped.'). The Watch row itself and a retry of the stop are not checked."
   },
   {
     "id": "agent-teams:stored-parent-only",

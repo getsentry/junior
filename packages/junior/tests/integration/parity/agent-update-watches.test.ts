@@ -239,6 +239,26 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("agent-teams:stopped-keeps-watches", () => {
+      it("tells the child's Watch that a stop stopped it", async () => {
+        const { fixture, childId, settle } = await watchedChild(engine);
+
+        await fixture.threadMessage({
+          text: "stop",
+          ts: "1712345.000400",
+          threadTs: THREAD_TS,
+        });
+        const results = watchResults(await settle());
+
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatch(
+          new RegExp(
+            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="stopped"`,
+          ),
+        );
+      });
+    });
+
     describe("agent-teams:result-watch-event-turn-skip", () => {
       it("skips a Turn that only the child's own Watch Events started", async () => {
         const { fixture, childId, messageChild, settle } =

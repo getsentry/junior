@@ -13,7 +13,6 @@
   "agent-teams:spawn-rollback-retry",
   "agent-teams:stop-grandchild-rerun-gap",
   "agent-teams:stop-pending-child-never-runs",
-  "agent-teams:stopped-keeps-watches",
   "agent-teams:stored-parent-only",
   "agent-teams:wait-for-waiting-on",
   "agent-teams:wait-not-poll",
