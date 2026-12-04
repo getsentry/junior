@@ -314,7 +314,10 @@ describe("display text object links", () => {
       ([anchor, href, label]) => ({
         anchor,
         href,
-        label: label?.replace(/<svg.*<\/svg>/, ""),
+        label: label?.replace(
+          /<span class="whitespace-nowrap"><svg.*?<\/svg><span class="whitespace-normal">(.*)<\/span><\/span>/,
+          "$1",
+        ),
       }),
     );
   }
@@ -525,15 +528,17 @@ describe("display text object links", () => {
     ]) {
       const html = render(text);
       expect(cardCount(html, "Pull request: Retry checkout writes")).toBe(1);
-      expect(html).toContain(">Retry checkout writes (#7)</a>");
+      expect(anchors(html)).toContainEqual(
+        expect.objectContaining({ label: "Retry checkout writes (#7)" }),
+      );
     }
   });
 
   it("keeps the text of a labeled link", () => {
     const html = render(`See [the fix](${PR}).`);
-    expect(html).toMatch(
-      /<a [^>]*href="https:\/\/github.com\/acme\/app\/pull\/7"[^>]*>(<svg.*<\/svg>)?the fix/,
-    );
+    expect(anchors(html)).toEqual([
+      expect.objectContaining({ href: PR, label: "the fix" }),
+    ]);
     expect(html).not.toContain("acme/app#7");
     expect(html).not.toContain('aria-label="Pull request: ');
   });
