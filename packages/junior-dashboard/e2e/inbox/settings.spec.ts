@@ -300,7 +300,15 @@ test.describe("new UI", () => {
       page.getByRole("menuitemradio", { name: "System theme" }),
     ).toHaveAttribute("aria-checked", "true");
     await screenshot(page, "settings-theme-light", { view: "desktop" });
-    // Arrow keys reach the theme choices inside the menu.
+    // Arrow keys pass the spend totals and reach the theme choices.
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      page.getByRole("menuitem", { name: /^Last 7 days/ }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      page.getByRole("menuitem", { name: /^Last 30 days/ }),
+    ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(
       page.getByRole("menuitemradio", { name: "System theme" }),
