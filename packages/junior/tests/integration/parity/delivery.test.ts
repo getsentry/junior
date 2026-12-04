@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
   queueSlackApiError,
   queueSlackRateLimit,
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
   createEngineFixture,
@@ -18,6 +20,8 @@ import {
   TEST_DM_CHANNEL_ID,
   TEST_USER_ID,
 } from "../../fixtures/slack/factories/ids";
+
+const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000300";
 const MENTION_TS = "1712345.000400";
@@ -39,6 +43,35 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "I'll check the deploy in an hour.",
+        "The deploy finished.",
+      ]);
+    });
+  });
+
+  describe("delivery:detach-suppresses-event-replies", () => {
+    it("keeps a timer Event's reply in the transcript of a detached Conversation", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("I'll check the deploy in an hour.");
+      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
+      await fixture.drain();
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await pauseConversationDelivery(testApp(), conversationId);
+
+      fixture.model.reply("The deploy finished.");
+      await fixture.timerFires({ conversationId, intent: "Check the deploy." });
+      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "I'll check the deploy in an hour.",
+      ]);
+      const replies = (await fixture.events(conversationId)).flatMap((event) =>
+        event.type === "message" && event.payload["role"] === "assistant"
+          ? [event.payload["text"]]
+          : [],
+      );
+      expect(replies).toEqual([
         "I'll check the deploy in an hour.",
         "The deploy finished.",
       ]);

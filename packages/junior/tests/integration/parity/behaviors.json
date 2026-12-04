@@ -2954,7 +2954,7 @@
     "entryPoints": ["Watch event / child result on a detached root"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No test found. delivery/deliver.ts never reads the pause (inference: moot today because core event inputs have no Destination)."
+    "note": "The parity test in tests/integration/parity/delivery.test.ts checks on both engines that a timer Event's reply in a detached Conversation stays in the transcript and posts nothing to the Slack thread. Core skips the outbox rows of a detached Conversation (src/delivery/deliver.ts isConversationDeliveryPaused). A detach during a running Turn has no parity case."
   },
   {
     "id": "delivery:event-turn-reply-to-location",
