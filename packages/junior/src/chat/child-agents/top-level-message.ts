@@ -12,7 +12,6 @@ import {
 } from "@/api/conversations/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import {
   renderDataTag,
@@ -174,7 +173,7 @@ export async function enqueueTopLevelAgentMessage(
   await enqueueAutomatedInput(app, {
     message: await topLevelAgentMessageInput(app, args),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

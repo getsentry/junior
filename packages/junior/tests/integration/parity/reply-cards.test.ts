@@ -8,7 +8,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { SPARE_STEPS, startAgent } from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
@@ -182,7 +182,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
       await fixture.drain();
       // A result waits out the Event window.
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", CARD_POST]);

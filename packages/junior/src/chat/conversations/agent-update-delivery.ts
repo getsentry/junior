@@ -24,7 +24,6 @@ import { CORE_EVENT_NAMESPACE, eventGuidance } from "@/chat/events/catalog";
 import {
   addQuietEventNote,
   createEventInboundMessage,
-  EVENT_WAIT_MS,
   type EventNotification,
 } from "@/chat/events/notification";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -141,7 +140,7 @@ export async function deliverAgentUpdate(
               }),
             }),
             queue: args.queue,
-            queueDelayMs: EVENT_WAIT_MS,
+            queueDelayMs: app.config.bot.eventWaitMs,
             state: args.state ?? app.state,
           });
           if (result.status === "held") return false;
