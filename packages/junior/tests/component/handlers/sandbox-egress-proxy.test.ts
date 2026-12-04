@@ -2,9 +2,15 @@ import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
 
+// The base URL and secret that sign and route egress credential tokens.
+const EGRESS_OPTIONS = {
+  deployment: { configuredBaseUrl: "https://junior.example.com" },
+  secrets: { juniorSecret: "test-secret" },
+};
+
 // Each test's app has the sentry plugin, unless the test installs others.
 const testApp = useAppContext(() => ({
-  env: { JUNIOR_STATE_ADAPTER: "memory" },
+  options: EGRESS_OPTIONS,
   pluginConfig: { inlineManifests: [sentryPlugin()] },
 }));
 
@@ -105,7 +111,10 @@ function headerOnlyPlugin() {
 function installPlugins(
   ...plugins: InlinePluginManifestDefinition[]
 ): AppContext {
-  return createTestAppContext({ pluginConfig: { inlineManifests: plugins } });
+  return createTestAppContext({
+    options: EGRESS_OPTIONS,
+    pluginConfig: { inlineManifests: plugins },
+  });
 }
 
 function setSandboxEgressUserActor(userId = ACTOR_ID): void {
@@ -212,8 +221,6 @@ function proxy(
 
 describe("sandbox egress proxy composition", () => {
   beforeEach(async () => {
-    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    vi.stubEnv("JUNIOR_SECRET", "test-secret");
     activeCredentialToken = undefined;
   });
 
