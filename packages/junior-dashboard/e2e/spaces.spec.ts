@@ -1,5 +1,6 @@
 import { conversationMenuRow, viewAsParticipant } from "./conversationMenu";
 import { desktop, mobile, screenshot } from "./screenshot";
+import { openConversationInApp } from "./harness";
 import { findMockConversationDetail, mockSpaceList } from "./mock-reports";
 import { expect, test } from "./test";
 
@@ -138,9 +139,7 @@ test("the pane marks the Space of an open Conversation", async ({
   };
   // The page heading shows the detail, which names the Space.
   const open = async (conversationId: string, title: string) => {
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-    );
+    await openConversationInApp(page, dashboard.baseURL, conversationId);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   };
   // A phone shows no pane beside a Conversation, so only the desktop pane

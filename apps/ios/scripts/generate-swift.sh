@@ -1,10 +1,10 @@
 #!/bin/sh
 # Write the Swift enums of the scheme options in project.yml. yq turns the
-# Junior scheme's launch arguments and the JuniorUITests scheme's environment
-# variables, with the comment above each, into a Sourcery configuration
-# (scripts/sourcery-config.yq), and Sourcery renders Templates/<name>.stencil
-# with it. XcodeGen runs this after it generates the project
-# (options.postGenCommand), so the enums change when the schemes do.
+# Junior scheme's environment variables and launch flags, and the JuniorUITests
+# scheme's environment variables, with the comment above each, into a Sourcery
+# configuration (scripts/sourcery-config.yq), and Sourcery renders
+# Templates/<name>.stencil with it. XcodeGen runs this after it generates the
+# project (options.postGenCommand), so the enums change when the schemes do.
 set -eu
 
 ios_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,5 +19,6 @@ generate() {
   sourcery --config "$config_dir/$1.yml" --disableCache --quiet
 }
 
+generate LaunchEnvironment "$ios_dir/Modules/JuniorState/Generated"
 generate LaunchArgument "$ios_dir/Modules/JuniorState/Generated"
 generate UITestEnvironment "$ios_dir/JuniorUITests/Generated"

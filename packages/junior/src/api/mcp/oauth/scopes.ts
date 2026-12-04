@@ -1,8 +1,8 @@
 /**
  * Own the MCP OAuth scopes. Each scope unlocks a fixed set of tools. Only
- * `conversations:write` lets a client send a message, which starts agent
- * work as the user. It is a separate scope so a grant without it can never
- * start a Turn.
+ * the `:write` scopes start agent work: `conversations:write` sends a
+ * message as the user, and `automations:write` starts an Automation run.
+ * They are separate scopes so a grant without them can never start a Turn.
  *
  * A grant stores its scopes as one space-separated string (RFC 6749 section
  * 3.3), so grants from before the scope split still parse.
@@ -16,6 +16,8 @@ export const MCP_SCOPES = [
   "conversations:write",
   "inbox_items:read",
   "automations:read",
+  "automations:manage",
+  "automations:write",
 ] as const;
 
 export type McpScope = (typeof MCP_SCOPES)[number];
@@ -29,7 +31,12 @@ export const MCP_SCOPE_DESCRIPTIONS: Record<McpScope, string> = {
   "conversations:write":
     "Start conversations and send messages as you. Each message starts agent work",
   "inbox_items:read": "List and read your inbox items",
-  "automations:read": "List and read the automations that you can see",
+  "automations:read":
+    "List and read the automations that you can see, and their versions",
+  "automations:manage":
+    "Edit, pause, resume, and delete the automations that you can see, and restore their versions",
+  "automations:write":
+    "Run the automations that you can see now. Each run starts agent work",
 };
 
 /** The `scope` value that names every scope. */

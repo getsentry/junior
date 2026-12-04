@@ -81,16 +81,16 @@ Logs use the subsystem `io.sentry.junior`. Message text shows only in a debugger
 Stream with `log stream --level debug --predicate 'subsystem == "io.sentry.junior"'`,
 use Console.app with the iPhone connected, or use Settings › Copy logs.
 
-## Launch arguments
+## Launch settings
 
-The Junior scheme in `project.yml` lists each launch argument that the app
-reads, turned off, such as `-JuniorServer <url>`, with a comment that says what
-it does. The JuniorUITests scheme lists the UI tests' environment variables the
-same way. `xcodegen generate` writes the `LaunchArgument` and
+The Junior scheme in `project.yml` lists each environment variable that the app
+reads, such as `JUNIOR_SERVER`, and each flag, such as `-JuniorSignOut`, turned
+off, with a comment that says what it does. A flag is on when it is passed. The
+JuniorUITests scheme lists the UI tests' variables the same way. `xcodegen
+generate` writes the `LaunchEnvironment`, `LaunchArgument`, and
 `UITestEnvironment` enums from them (`scripts/generate-swift.sh`, with yq and
-Sourcery), so add an argument to the scheme, not to the code. In debug builds,
-Settings › Debug menu changes the ones that work while the app runs, and saves
-them. A launch argument wins over a saved value.
+Sourcery), so add a setting to the scheme, not to the code. The debug menu
+changes the ones that work while the app runs; a passed setting wins.
 
 ## Sign-in
 

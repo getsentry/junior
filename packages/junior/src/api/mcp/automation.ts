@@ -2,6 +2,7 @@
 import * as z from "zod";
 import type { AutomationListItem } from "@/api/schema/automation";
 import { automationTaskSchema } from "@/chat/automations/task";
+import { destinationFilterValue } from "@/chat/automations/creator";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
 
@@ -19,6 +20,9 @@ export const mcpAutomationSchema = z
       .describe("The schedule, or the events and filters that start a run."),
     nextRunAt: z.string().optional(),
     destination: z.string().describe("Slack channel that gets the results."),
+    destinationId: z
+      .string()
+      .describe("The destination filter value of searchAutomations."),
     createdBy: z.string(),
     ownedByYou: z.boolean(),
     lastRunAt: z.string().optional(),
@@ -60,6 +64,10 @@ export function mcpAutomation(
       ? { nextRunAt: automation.nextRunAt }
       : undefined),
     destination: automation.destination.label,
+    destinationId: destinationFilterValue({
+      platform: "slack",
+      ...automation.destination,
+    }),
     createdBy: automation.createdBy,
     ownedByYou: automation.ownedByViewer,
     ...(automation.lastRunAt ? { lastRunAt: automation.lastRunAt } : undefined),

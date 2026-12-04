@@ -80,7 +80,9 @@ targets:
   JuniorState:
     templates: [Module]
     sources:
-      # From the Junior scheme's launch arguments.
+      # From the Junior scheme's environment variables and launch flags.
+      - path: Modules/JuniorState/Generated/LaunchEnvironment.generated.swift
+        optional: true
       - path: Modules/JuniorState/Generated/LaunchArgument.generated.swift
         optional: true
     dependencies:
@@ -143,7 +145,11 @@ targets:
     sources:
       - path: JuniorUITests
         excludes: [Generated]
-      # The tests pass the app's launch arguments by these names.
+      # The tests set the app's launch settings by these names.
+      - path: Modules/JuniorState/LaunchEnvironment.swift
+      - path: Modules/JuniorState/LaunchArgument.swift
+      - path: Modules/JuniorState/Generated/LaunchEnvironment.generated.swift
+        optional: true
       - path: Modules/JuniorState/Generated/LaunchArgument.generated.swift
         optional: true
       - path: JuniorUITests/Generated/UITestEnvironment.generated.swift
@@ -160,28 +166,42 @@ schemes:
         Junior: all
     run:
       config: Debug
-      # The launch arguments that the app reads, off. Turn one on in the
+      # The variables and flags that the app reads, off. Turn one on in the
       # scheme editor, or change it in the debug menu. The comment above each
-      # one is its doc comment in the generated `LaunchArgument` enum, and the
-      # case name is the key without `-Junior`.
-      commandLineArguments:
+      # one is its doc comment in the generated `LaunchEnvironment` and
+      # `LaunchArgument` enums. A case name is the variable without `JUNIOR_`,
+      # or the flag without `-Junior`.
+      environmentVariables:
         # The MCP server to use for this launch, such as the mock server.
-        "-JuniorServer http://127.0.0.1:4317": false
+        - variable: JUNIOR_SERVER
+          value: http://127.0.0.1:4317
+          isEnabled: false
         # The server the app remembers after a sign-in. The app writes it.
-        "-serverURL https://junior-prod.sentry.dev": false
+        - variable: JUNIOR_REMEMBERED_SERVER
+          value: https://junior-prod.sentry.dev
+          isEnabled: false
         # A fixed time for the clock (ISO 8601), so relative times do not change.
-        "-JuniorFixedNow 2026-08-07T12:00:00Z": false
+        - variable: JUNIOR_FIXED_NOW
+          value: "2026-08-07T12:00:00Z"
+          isEnabled: false
         # A dashboard path to open at launch.
-        "-JuniorOpen /inbox": false
+        - variable: JUNIOR_OPEN
+          value: /inbox
+          isEnabled: false
         # `dark` or `light`, in place of the saved theme.
-        "-JuniorTheme dark": false
+        - variable: JUNIOR_THEME
+          value: dark
+          isEnabled: false
         # Debug builds: start signed in with this access token.
-        "-JuniorAccessToken mock-access-token": false
+        - variable: JUNIOR_ACCESS_TOKEN
+          value: mock-access-token
+          isEnabled: false
+      commandLineArguments:
         # Debug builds: delete the saved sign-in at launch.
-        "-JuniorSignOut YES": false
+        "-JuniorSignOut": false
         # Debug builds: sign in without the browser sheet. Only the mock
         # server approves without one.
-        "-JuniorSignInWithoutSheet YES": false
+        "-JuniorSignInWithoutSheet": false
   JuniorUITests:
     build:
       targets:
