@@ -114,12 +114,15 @@ export type ToolExecutionHooks = {
   /**
    * After each call, skipped ones included. `returned` says the tool ran and
    * returned `result`, rather than threw, timed out or was skipped.
+   * `timedOut` says the step's deadline cut the running call off, so core's
+   * `result` holds no text.
    */
   afterCall?(
     call: ToolCall,
     result: ToolResult,
     signal: AbortSignal,
     returned: boolean,
+    timedOut: boolean,
   ): Promise<ToolCallEnd>;
 };
 
