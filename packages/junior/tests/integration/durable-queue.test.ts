@@ -394,7 +394,7 @@ describe("durable queue contract", () => {
       // Its resume must find the reply and answer in the same thread.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0050" });
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 10_000)),
+        q.next(almostSpentStartedAtMs(q.app, 2_500)),
       ).resolves.toEqual({
         status: "yielded",
       });
@@ -422,7 +422,7 @@ describe("durable queue contract", () => {
       // The failure notice must reach the same thread with the footer.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0060" });
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 10_000)),
+        q.next(almostSpentStartedAtMs(q.app, 2_500)),
       ).resolves.toEqual({
         status: "yielded",
       });
