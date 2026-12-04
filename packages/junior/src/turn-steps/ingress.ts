@@ -3,6 +3,7 @@
 // mailbox message to a core input and schedules it. So each Source that
 // sends through the mailbox reaches core with no change of its own.
 import { answerProviderDefaultConfig } from "./provider-default-config";
+import { joinSlackThreads } from "./slack-activity";
 import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
@@ -691,6 +692,12 @@ export async function appendCoreInboundMessage(
     engine,
   });
   const answer = await answerProviderDefaultConfig(app, message, facts);
+  // No Turn starts to join the thread, so join it here, as main's Slack
+  // work does before it answers (chat/providers/slack/runtime.ts:766). A
+  // redelivery joins again.
+  if (answer !== "none") {
+    await joinSlackThreads(app.state, [{ source: facts.source }]);
+  }
   const duplicate =
     answer === "duplicate" ||
     (answer === "none" &&
