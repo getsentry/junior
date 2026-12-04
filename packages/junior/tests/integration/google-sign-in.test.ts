@@ -232,8 +232,17 @@ describe("Google sign-in", () => {
     expect(used.session).not.toBeNull();
     expect(used.refreshed).toBe(false);
 
+    // A visit after the first hour restarts the day without use, so a visit
+    // at 17:00 keeps the session for the next morning.
+    vi.setSystemTime(signedInAtMs + 8 * HOUR_MS);
+    used = await useSession(auth, used.request);
+    expect(used.refreshed).toBe(true);
+    vi.setSystemTime(signedInAtMs + 25 * HOUR_MS);
+    used = await useSession(auth, used.request);
+    expect(used.session).not.toBeNull();
+
     // Daily use keeps the session until 7 days after sign-in.
-    for (let day = 1; day < 7; day += 1) {
+    for (let day = 2; day < 7; day += 1) {
       vi.setSystemTime(signedInAtMs + day * 23 * HOUR_MS);
       used = await useSession(auth, used.request);
       expect(used.session).not.toBeNull();
