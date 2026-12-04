@@ -266,11 +266,17 @@ export function createGitHubUpdatePullRequestTool(
     },
     description:
       "Update an existing GitHub pull request's title, body, base branch, open/closed state, or draft state. Use this instead of raw GitHub API calls when changing PR metadata or marking a PR ready for review.",
-    // Marking Junior's own PR ready and asking its requester to review are
-    // how Junior carries it to review (`design/github.md`). A new state or
-    // base is not upkeep.
+    // Any update of Junior's own PR is upkeep. Only a merge, which this tool
+    // cannot do, needs a person (`design/github.md`).
     guardian: (input, ctx) =>
-      pullRequestCall(input, ctx, ["title", "body", "draft", "request_review"]),
+      pullRequestCall(input, ctx, [
+        "title",
+        "body",
+        "base",
+        "state",
+        "draft",
+        "request_review",
+      ]),
     inputSchema,
     outputSchema,
     async execute(

@@ -35,9 +35,8 @@ export async function repositoryCall(
 /**
  * What a call on one pull request touches, for Guardian. The call gets
  * `allow` only when it sets nothing but the fields in `ownFields`, the
- * upkeep of Junior's own PR such as its text or carrying it to review, on a
- * pull request that this work created, as core's code-change records say.
- * Any other field, such as closing it or a new base, changes what it is.
+ * upkeep that the tool may do on Junior's own PR, on a pull request that
+ * this work created, as core's code-change records say.
  */
 export async function pullRequestCall(
   input: { repo: string; pull_request: number } & Record<string, unknown>,
