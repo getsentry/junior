@@ -42,7 +42,6 @@
   "intake:automation-run-owns-its-thread",
   "intake:cli-core-engine-prompt",
   "intake:event-author-trust",
-  "intake:event-message-meta",
   "intake:github-activity-publishes-events",
   "intake:inbox-answer-dashboard",
   "intake:inbox-change-fanout",

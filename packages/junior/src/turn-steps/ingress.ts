@@ -409,9 +409,11 @@ async function eventFacts(
   const [
     { readEventTaskFacts, timerWatchCredentialSubject },
     { childInputActor },
+    { compat__eventMessageMeta },
   ] = await Promise.all([
     import("@/chat/events/notification"),
     import("@/chat/child-agents/sender-actors"),
+    import("./compat__event-message"),
   ]);
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const task = readEventTaskFacts(message)?.facts;
@@ -439,6 +441,7 @@ async function eventFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
+    compat__messageMeta: compat__eventMessageMeta(message),
     ...(creator && task ? { watch: { creator, task } } : undefined),
   };
 }

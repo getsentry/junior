@@ -1,5 +1,6 @@
 // Watch Events: a provider Event that matches an active Watch becomes
-// automated input in the watching Conversation, once per Event.
+// automated input in the watching Conversation, once per Event, with an
+// Event Message in its transcript.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
@@ -142,6 +143,35 @@ describe.each(ENGINES)("Watch Events on %s", { timeout: 60_000 }, (engine) => {
       await finish("deploy-77:prod");
       expect(fixture.model.agentRequests()).toBe(2);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([WATCHING, REPORT]);
+    });
+  });
+
+  describe("intake:event-message-meta", () => {
+    it("records the Event on the Event Turn's visible Message", async () => {
+      const { fixture, watch, finish } = await watchingDeploy(engine);
+      const { id: watchId } = await watch();
+      fixture.model.reply(REPORT);
+
+      await finish("deploy-77:finished");
+
+      const messages = (
+        await fixture.events(fixture.conversationId(THREAD_TS))
+      ).filter((event) => event.type === "message");
+      expect(messages[2]?.payload["meta"]).toEqual({
+        author: {
+          fullName: "System event",
+          isBot: true,
+          userId: "UJRNEVENT",
+          userName: "junior-event",
+        },
+        eventIdentifier: DEPLOY,
+        eventNamespace: "parity-watch-deploys",
+        eventType: "deploy.finished",
+        eventWatchId: watchId,
+        explicitMention: true,
+        replied: false,
+        trustedSummary: FINISHED,
+      });
     });
   });
 });

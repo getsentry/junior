@@ -4717,7 +4717,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core's compat message writes no meta, so Event rows and batched Event lists are likely missing in the dashboard. Inference. Handoff to product-features for rendering."
+    "note": "The parity test in tests/integration/parity/intake-watch-events.test.ts checks on both engines the visible Message of a Watch Event's Turn: the system event author and the Event's type, namespace, identifier, Watch id and trusted summary. Core writes main's meta with src/turn-steps/compat__event-message.ts. Main saves one Message per Event batch and lists its Events; core saves one per input, so a batch of several Events still differs."
   },
   {
     "id": "intake:github-activity-publishes-events",
