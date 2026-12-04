@@ -141,6 +141,8 @@ async function completeJudge(args: {
   // The judge is eval tooling, not a Junior app, so its calls get no
   // provider filter from app state.
   const { text } = await completeText({
+    // No app config here, so the judge reads the key from its own env.
+    gatewayApiKey: process.env["AI_GATEWAY_API_KEY"],
     stream: streamSimple,
     signal: args.signal,
     modelId: JUDGE_MODEL_ID,

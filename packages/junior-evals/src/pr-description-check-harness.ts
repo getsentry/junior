@@ -34,7 +34,7 @@ function pullRequestDescriptionCheckHarness(testApp: () => AppContext) {
     name: "pull-request-description-check",
     run: async ({ input }) => {
       const fixes = await pullRequestDescriptionFixes(
-        createPluginDecider(testApp().config.bot, "github"),
+        createPluginDecider(testApp().config, "github"),
         input.body,
       );
       const problems =
