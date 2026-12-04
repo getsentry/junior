@@ -11080,7 +11080,7 @@
         "line": 87,
         "name": "is up for grabs like an item for Everyone, so To do and its count match",
         "path": "engine-neutral",
-        "note": "Inbox list/count read item rows."
+        "note": "Covered on both engines in inbox-asks.test.ts: a person takes an Everyone ask from the dashboard, becomes its only assignee, the take is saved as a Message with a taken change, and no Turn starts (no model request)."
       }
     ],
     "note": "No-Turn assertion reads main's mailbox."

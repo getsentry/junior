@@ -98,7 +98,6 @@
   "product-features:inbox-no-item-for-non-blocking-scope-choice",
   "product-features:inbox-push-new-ask-once",
   "product-features:inbox-push-waits-for-slack",
-  "product-features:inbox-take-everyone-item",
   "product-features:memory-auto-recall",
   "product-features:memory-dedupe",
   "product-features:memory-explicit-write-public-only",

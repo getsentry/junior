@@ -15,23 +15,22 @@ import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 
 const testApp = useAppContext();
 
+const QUESTIONS = [
+  {
+    question: "Ship it?",
+    header: "Ship",
+    options: [
+      { label: "Ship (Recommended)", description: "Ship now." },
+      { label: "Hold", description: "Wait a day." },
+    ],
+  },
+];
 const ASK: AgentStep = {
   text: "",
   toolCalls: [
     {
       name: "askUserQuestion",
-      arguments: {
-        questions: [
-          {
-            question: "Ship it?",
-            header: "Ship",
-            options: [
-              { label: "Ship (Recommended)", description: "Ship now." },
-              { label: "Hold", description: "Wait a day." },
-            ],
-          },
-        ],
-      },
+      arguments: { questions: QUESTIONS },
     },
   ],
 };
@@ -331,6 +330,60 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
         ).toContain(
           `- Test User (testuser@example.com) dismissed inbox item &quot;Ship it?&quot; (${item?.id}). It is closed with no answer. Do not treat it as open.`,
         );
+      });
+    });
+  });
+
+  describe("product-features:inbox-take-everyone-item", () => {
+    it("makes the person who takes an Everyone item its only assignee, with no Turn", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            {
+              name: "askUserQuestion",
+              arguments: { questions: QUESTIONS, assignees: ["everyone"] },
+            },
+          ],
+        },
+        NO_REPLY,
+      );
+      await fixture.mention({ text: "Can we ship?", ts: "root" });
+      await fixture.drain();
+      const conversationId = fixture.conversationId("root");
+      const [asked] = await testApp()
+        .sql.db()
+        .select()
+        .from(juniorInboxItems)
+        .where(eq(juniorInboxItems.ownerId, conversationId));
+      const prompts = fixture.model.agentPrompts().length;
+
+      const taken = await fixture.dashboardRequest(
+        "testuser@example.com",
+        `/api/inbox-items/${asked!.id}/actions`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "take" }),
+        },
+      );
+      await fixture.drain();
+
+      expect(asked?.assignedToEveryone).toBe(true);
+      expect(await taken.json()).toMatchObject({
+        assignedToEveryone: false,
+        assignees: [{ email: "testuser@example.com" }],
+        status: "open",
+      });
+      expect(fixture.model.agentPrompts()).toHaveLength(prompts);
+      const take = (await fixture.events(conversationId)).find(
+        (event) =>
+          event.type === "message" &&
+          JSON.stringify(event.payload["meta"] ?? {}).includes("taken"),
+      );
+      expect(take?.payload["meta"]).toMatchObject({
+        reviewItemChanges: [{ kind: "taken", reviewItemId: asked?.id }],
       });
     });
   });
