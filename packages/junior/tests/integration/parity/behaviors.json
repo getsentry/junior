@@ -1225,8 +1225,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core binds main's startAgent, messageAgent and reportBlocked for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor). Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale."
   },
   {
     "id": "agent-teams:result-cancelled-no-update",
@@ -1254,7 +1253,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "On core a superseded Turn stops at its next commit; core never sends updates at all (No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal).), so absence of an update is trivially true there."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only."
   },
   {
     "id": "agent-teams:result-cards-with-parent-reply",
@@ -1364,8 +1363,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test fails the child's model request; a cut-off or aborted final text stays main-only."
   },
   {
     "id": "agent-teams:result-is-context",
@@ -1386,8 +1384,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the result is an agent-result input and the person's instruction stays the latest one."
   },
   {
     "id": "agent-teams:result-nested-propagation",
@@ -1412,8 +1409,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test covers Tasks; a Thread and a grandchild that failed with no answer stay main-only."
   },
   {
     "id": "agent-teams:result-noreply-note-to-watch",
@@ -1464,8 +1460,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks one result for each of two child Turns. Retries, worker races and a lost worker stay main-only."
   },
   {
     "id": "agent-teams:result-parallel-independent",
@@ -1490,8 +1485,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent, messageAgent and reportBlocked for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor). Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale."
   },
   {
     "id": "agent-teams:result-person-thread-turn-system-actor",
@@ -1513,7 +1507,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Note: thread-input.test.ts:158 asserts the parent gets a done agent-result (line 220-222); I did not see an assertion on the Actor of the parent's Turn, so the Actor half is likely uncovered."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. No parity test yet for the Actor half: the engine fixture's web viewer runs as U0TEST, so the person's Actor and the parent's cannot be told apart."
   },
   {
     "id": "agent-teams:result-runs-as-child-actor",
@@ -1563,8 +1557,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Also core's ingress maps an event message to {text, actor} without withSenderActors (inferred from src/turn-steps/ingress.ts)."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the parent's Turn runs as the child Turn's Actor. Spawn grants, an author id that does not match its Actor, and input that names no child stay main-only."
   },
   {
     "id": "agent-teams:result-starter-delivery-retries",
@@ -1656,7 +1649,7 @@
     "entryPoints": ["askUserQuestion tool", "plugin Inbox upsert"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: a person's Turn in a Thread with a parent Watch and another Watch calls askUserQuestion; assert the Watch gets status=waiting and the parent mailbox gets nothing."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. No parity test yet: a child agent cannot call askUserQuestion, so the case needs a person's Turn in a Thread with a Watch."
   },
   {
     "id": "agent-teams:result-waiting-on",
@@ -2417,8 +2410,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test gets a child's result after 31 days, past any Watch."
   },
   {
     "id": "agent-teams:stop-drops-unread-replies",
@@ -2674,8 +2666,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core's Turn end has no turnBehavior or metadata step (src/turn-steps/turn-ended.ts). Inferred."
+    "note": "Both engines store a summary for a Thread after its task, and none for a Task."
   },
   {
     "id": "agent-teams:todo-assign-child",
@@ -2912,8 +2903,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "#4622: child-agent parent messages still go to main's mailbox."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the child's final text is in its own events and in no Slack post."
   },
   {
     "id": "delivery:detach-api-and-notice",
@@ -4599,8 +4589,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "These are event inputs, so they go through the switch. On core their Destination is null, so a parent in a Slack thread does not post (see intake:watch-event-reply-destination), and actor is EVENT_SYSTEM_ACTOR, not the child's Actor. Inference from ingress.ts:eventFacts. Handoff to agent-teams."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that a child's message and its result each reach the parent. A top-level agent's message is agent-teams:top-level-message-delivery."
   },
   {
     "id": "intake:cli-core-engine-prompt",
