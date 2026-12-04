@@ -787,8 +787,10 @@ test.describe("new UI", () => {
         ).toBeVisible();
       },
       // The pull request on the checkout row reads its live state, and the
-      // pane reads the viewer's Spaces.
-      { requests: 10, serialRounds: 2 },
+      // pane reads the viewer's Spaces. The head script's list read ends
+      // before the client's first reads start, so they count as a round.
+      // One list read in the count means the client took its response.
+      { requests: 10, serialRounds: 3 },
     );
   });
 
