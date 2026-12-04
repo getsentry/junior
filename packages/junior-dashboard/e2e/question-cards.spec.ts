@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
+import {
+  CONVERSATION_DETAIL_VERSION_HEADER,
+  CONVERSATION_VERSION_HEADER,
+} from "@sentry/junior/api/schema";
 import { openAsk } from "./askSheet";
+import { withRequestedMailbox } from "./harness";
+import { mockConversationDetail } from "./mock-reports";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
@@ -129,6 +135,34 @@ test.describe("with a slow server", () => {
       await held;
       await route.fallback();
     });
+    // A change to the Conversation moves its token and its detail version.
+    const detailPath = `/api/conversations/${encodeURIComponent(ONE_QUESTION_ID)}`;
+    let token = "1:1";
+    await page.route("**/api/versions*", (route) =>
+      route.fulfill({
+        json: {
+          conversationDetails: { [ONE_QUESTION_ID]: token },
+          conversations: "mock",
+          inboxItems: "mock",
+          spend: "mock",
+        },
+      }),
+    );
+    await page.route(
+      (url) => url.pathname === detailPath,
+      async (route) => {
+        await route.fulfill({
+          headers: {
+            [CONVERSATION_DETAIL_VERSION_HEADER]: `detail-${token}`,
+            [CONVERSATION_VERSION_HEADER]: token,
+          },
+          json: withRequestedMailbox(
+            route,
+            await mockConversationDetail(route),
+          ),
+        });
+      },
+    );
     await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
     const card = page.getByRole("region", {
       name: "Asked Approve the payments-v42 rollout",
@@ -144,7 +178,17 @@ test.describe("with a slow server", () => {
     await expect(card).toContainText("Answered");
     await expect(card).toContainText("Roll out");
 
-    const detailPath = `/api/conversations/${encodeURIComponent(ONE_QUESTION_ID)}`;
+    // The Conversation changes while the answer is in flight. Its questions
+    // read again, and the server still has the question open.
+    token = "1:2";
+    const questionsRead = page.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith(`${detailPath}/questions`),
+    );
+    await page.clock.fastForward(5_000);
+    await questionsRead;
+    await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
+    await expect(card).toContainText("Answered");
+
     const detailRead = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === detailPath &&

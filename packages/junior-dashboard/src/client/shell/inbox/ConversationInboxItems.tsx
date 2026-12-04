@@ -12,7 +12,7 @@ import { AskKindIcon, askIcon } from "../../inbox/askKind";
 import { inboxItemKind } from "../../inbox/inboxModel";
 import { useDashboardCoreData } from "../../api";
 import { useConversationChildAgents } from "../../conversations/ConversationChildAgents";
-import { useInboxItemsData } from "../../inbox/queries";
+import { useClosingInboxItemIds, useInboxItemsData } from "../../inbox/queries";
 import { inboxItemTitleText } from "../../inbox/inboxItemFormat";
 
 /**
@@ -42,6 +42,9 @@ export function useConversationNeedsYou(conversationId: string) {
       (child) => child.conversationId,
     ),
   );
+  // The viewer's actions in flight already took their items out. A read
+  // that the server answered before an action lands has them still open.
+  const closing = useClosingInboxItemIds();
   const ids = new Set(items.map((item) => item.id));
   const fromChildren = waiting.filter(
     (item) =>
@@ -56,6 +59,7 @@ export function useConversationNeedsYou(conversationId: string) {
     items: [...items, ...fromChildren].filter(
       (item) =>
         item.status === "open" &&
+        !closing.has(item.id) &&
         !item.snoozedByViewer &&
         (item.canAct || item.canAnswer) &&
         inboxItemKind(item) !== "FYI",
