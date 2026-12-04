@@ -15,6 +15,7 @@ import {
   exists,
   inArray,
   isNull,
+  notExists,
   or,
   sql,
   type SQL,
@@ -41,12 +42,14 @@ import {
   cancelTurns,
   createTurn,
   failTurn,
+  endTurns,
   findOpenTurn,
   findOpenTurns,
   findTurn,
   promptHistoryEntries,
   stepHistoryEntries,
   supersedeTurn,
+  type TurnEnd,
   type TurnFailure,
   type TurnLease,
 } from "@/core/turn/state";
@@ -319,50 +322,113 @@ export async function dropWaitingInputsWhere(
 
 /**
  * Drops a Conversation's inputs that `where` matches and that no attempt
- * claimed, under its lock: each one that waits, or that joined a running
- * Turn after its claim. It takes them off their Turn, so that Turn goes on
- * without them, and returns them.
+ * claimed, under its lock: each one that waits, or that an open Turn took
+ * and has not claimed. It takes them off their Turn, so that Turn goes on
+ * without them, and cancels a Turn that never started and keeps no input.
+ * Returns the dropped inputs.
  */
 export async function dropUnclaimedInputsWhere(
-  { executor }: Pick<EngineContext, "executor">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
+  >,
   conversationId: string,
   where: SQL | undefined,
 ): Promise<SourcedUnreadInput[]> {
-  return executor.transaction(() =>
+  const { executor } = ctx;
+  const { inputs, emptied } = await executor.transaction(() =>
     withConversationEventLock(executor, conversationId, async () => {
-      const runningTurn = executor
+      const openTurn = executor
         .db()
         .select({ one: sql`1` })
         .from(juniorTurns)
         .where(
           and(
             eq(juniorTurns.id, juniorTurnInbox.turnId),
-            eq(juniorTurns.state, "running"),
+            inArray(juniorTurns.state, ["queued", "running", "waiting"]),
           ),
         );
-      const inputs = await findUnreadInputsWhere(
+      const found = await findUnreadInputsWhere(
         { executor },
         conversationId,
         and(
           where,
           isNull(juniorTurnInbox.attemptedAt),
-          or(isNull(juniorTurnInbox.turnId), exists(runningTurn)),
+          or(isNull(juniorTurnInbox.turnId), exists(openTurn)),
         ),
       );
-      if (inputs.length > 0) {
-        await executor
-          .db()
-          .update(juniorTurnInbox)
-          .set({ droppedAt: sql`now()`, turnId: null })
-          .where(
-            inArray(
-              juniorTurnInbox.id,
-              inputs.map((input) => input.inputId),
-            ),
-          );
+      if (found.length === 0) {
+        return { inputs: found, emptied: [] };
       }
-      return inputs;
+      await executor
+        .db()
+        .update(juniorTurnInbox)
+        .set({ droppedAt: sql`now()`, turnId: null })
+        .where(
+          inArray(
+            juniorTurnInbox.id,
+            found.map((input) => input.inputId),
+          ),
+        );
+      return {
+        inputs: found,
+        emptied: await cancelEmptyUnstartedTurns({ executor }, found),
+      };
     }),
+  );
+  for (const turnId of emptied) {
+    // The drop is committed, so a failed send does not fail it. The next
+    // wake or the sweep sends what this could not.
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- Few Turns empty at once.
+      await reconcileTurn(ctx, turnId);
+    } catch (error) {
+      ctx.log.exception(error, "turn.stop.reconcile.failed", {
+        "app.turn.id": turnId,
+        "gen_ai.conversation.id": conversationId,
+      });
+    }
+  }
+  return inputs;
+}
+
+// The end of a Turn whose every input a participant cancelled before it
+// started. Core stores the reason and does not read it.
+const INPUTS_CANCELLED_END = {
+  state: "cancelled",
+  endReason: "inputs_cancelled",
+} as const satisfies TurnEnd;
+
+// Cancels each Turn that held one of `dropped`, never started and now keeps
+// no input, so no attempt runs it with nothing to read. Call it under the
+// Conversation lock.
+async function cancelEmptyUnstartedTurns(
+  { executor }: Pick<EngineContext, "executor">,
+  dropped: readonly SourcedUnreadInput[],
+): Promise<string[]> {
+  const turnIds = [...new Set(dropped.flatMap((input) => input.turnId ?? []))];
+  if (turnIds.length === 0) {
+    return [];
+  }
+  const kept = executor
+    .db()
+    .select({ one: sql`1` })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.turnId, juniorTurns.id),
+        isNull(juniorTurnInbox.droppedAt),
+      ),
+    );
+  return await endTurns(
+    { executor },
+    and(
+      inArray(juniorTurns.id, turnIds),
+      eq(juniorTurns.state, "queued"),
+      isNull(juniorTurns.startedAt),
+      notExists(kept),
+    ),
+    INPUTS_CANCELLED_END,
   );
 }
 

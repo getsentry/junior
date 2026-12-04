@@ -2,6 +2,7 @@
 // Turn engines.
 import { describe, expect, it } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
+import { cancelConversationPendingMessagesResponseSchema } from "@/api/schema/conversation-pending-messages";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
@@ -25,6 +26,23 @@ async function post(
     viewerEmail,
   );
   return acceptedConversationMessageSchema.parse(await response.json());
+}
+
+// The viewer joins the public root, as the dashboard's Join does.
+async function joinAs(
+  fixture: Fixture,
+  conversationId: string,
+  viewerEmail: string,
+) {
+  await fixture.webRequest(
+    `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subscribed: true }),
+    },
+    viewerEmail,
+  );
 }
 
 /** The Conversation's visible messages and Turn rows, in order. */
@@ -89,20 +107,49 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:cancel-queued", () => {
+      it("drops a message that waits for its own Turn, and runs no Turn for it", async () => {
+        const { fixture, conversationId, messagesPath, release } =
+          await runningPublicConversation();
+        await joinAs(fixture, conversationId, BOB);
+        const bob = await post(
+          fixture,
+          messagesPath,
+          { idempotencyKey: "bob", message: "WEB-BOB" },
+          BOB,
+        );
+        const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
+          await (
+            await fixture.webRequest(
+              `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+              {
+                method: "DELETE",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ inboundMessageIds: [bob.messageId] }),
+              },
+              BOB,
+            )
+          ).json(),
+        );
+        release();
+        await fixture.drain();
+
+        expect(cancelled.cancelledInboundMessageIds).toEqual([bob.messageId]);
+        expect(fixture.model.agentPrompts()).toHaveLength(2);
+        expect(await transcript(fixture, conversationId)).toEqual([
+          "user: WEB-FIRST",
+          "turn_started",
+          "assistant: FIRST-DONE",
+          "turn_completed",
+        ]);
+      });
+    });
+
     describe("turn-lifecycle:dashboard-other-participant-waits", () => {
       it("runs another participant's message in its own Turn after", async () => {
         const { fixture, conversationId, messagesPath, release } =
           await runningPublicConversation();
-        // Bob joins the public root first, as the dashboard's Join does.
-        await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-          {
-            method: "PATCH",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ subscribed: true }),
-          },
-          BOB,
-        );
+        await joinAs(fixture, conversationId, BOB);
         await post(
           fixture,
           messagesPath,

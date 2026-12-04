@@ -13,6 +13,7 @@ import type { PlacementRules } from "@/core/turn/place";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   appendInput,
+  dropUnclaimedInputsWhere,
   endFailedTurn,
   placeInputs,
   reconcileTurn,
@@ -355,6 +356,26 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { turnId: first.turnId, idempotencyKey: "event-1" },
       { turnId: first.turnId, idempotencyKey: "event-2" },
     ]);
+  });
+
+  it("drops the unclaimed inputs of a queued Turn and cancels it when none stays", async () => {
+    const first = await place("event-1");
+    await place("event-2");
+
+    const dropped = await dropUnclaimedInputsWhere(
+      engineCtx,
+      CONVERSATION_ID,
+      undefined,
+    );
+
+    expect(dropped.map((input) => input.idempotencyKey)).toEqual([
+      "event-1",
+      "event-2",
+    ]);
+    await expect(readTurns()).resolves.toEqual([
+      { id: first.turnId, state: "cancelled", priority: 1 },
+    ]);
+    expect(ended).toEqual([first.turnId]);
   });
 
   it("joins an interrupt from the same Actor and Source to the started Turn", async () => {

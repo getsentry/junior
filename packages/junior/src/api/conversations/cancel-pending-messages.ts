@@ -11,7 +11,10 @@ import { readConversationAccessFromSql } from "./access";
 
 /** Cancel accepted human-facing mailbox rows for one conversation participant. */
 export async function cancelConversationPendingMessagesForViewer(
-  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   viewer: User,
   conversationId: string,
   body: CancelConversationPendingMessagesBody = {},

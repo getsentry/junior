@@ -11,11 +11,15 @@ import {
 } from "@/chat/task-execution/store";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
 import { juniorTurnInbox } from "@/db/schema";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
 /** Compat: drops a Conversation's queued person messages. */
 export async function compat__cancelPendingMessages(
-  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     inboundMessageIds?: readonly string[];
@@ -33,7 +37,7 @@ export async function compat__cancelPendingMessages(
     });
   }
   const dropped = await dropUnclaimedInputsWhere(
-    { executor: app.sql },
+    createEngineContext(app),
     args.conversationId,
     and(
       // As main's `isPersonInput`.
@@ -42,9 +46,10 @@ export async function compat__cancelPendingMessages(
         ? inArray(juniorTurnInbox.idempotencyKey, [...args.inboundMessageIds])
         : undefined,
       // Main compares the receive time that ingress saves, not the row's.
+      // A row from before that field has only the row's, as pending shows.
       args.receivedBeforeMs === undefined
         ? undefined
-        : sql`(${juniorTurnInbox.payload} ->> 'receivedAtMs')::double precision <= ${args.receivedBeforeMs}`,
+        : sql`coalesce((${juniorTurnInbox.payload} ->> 'receivedAtMs')::double precision, extract(epoch from ${juniorTurnInbox.createdAt}) * 1000) <= ${args.receivedBeforeMs}`,
     ),
   );
   // As main's cancel, clear the receipts of the Slack messages it dropped.

@@ -491,6 +491,7 @@ const sourcedUnreadColumns = {
   ...unreadColumns,
   delivery: juniorTurnInbox.delivery,
   destination: juniorTurnInbox.destination,
+  turnId: juniorTurnInbox.turnId,
   idempotencyKey: juniorTurnInbox.idempotencyKey,
   receivedAt: juniorTurnInbox.createdAt,
 };
@@ -540,6 +541,8 @@ export async function findUnreadInputs(
 export type SourcedUnreadInput = UnreadInput &
   Pick<TurnInput, "destination" | "idempotencyKey"> & {
     delivery: MailboxDelivery;
+    /** The Turn that took it, if one did. */
+    turnId: string | null;
     /** When the scheduler wrote the input. */
     receivedAt: Date;
   };
