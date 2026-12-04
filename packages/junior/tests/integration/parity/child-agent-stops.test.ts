@@ -7,8 +7,10 @@ import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
+  THREAD_TS,
   calls,
   listAgents,
+  messageAgent,
   promptWith,
   rootResults,
   startAgent,
@@ -55,6 +57,9 @@ async function rootWithWorker(
 ) {
   const fixture = await createEngineFixture({ engine });
   const held = heldReply(calls(listAgents));
+  // The root's request after its To-do call waits too, so the To-do exists
+  // before the stop. A stop before it would leave it open on each engine.
+  const started = heldReply("Started.");
   fixture.model.replyIn(STOPPED_TEXT, "STOP-NOTED", ...SPARE_STEPS);
   fixture.model.replyIn(
     "TASK-STOPPED",
@@ -68,17 +73,20 @@ async function rootWithWorker(
       name: "todos_updateTodos",
       arguments: { add: [{ title: "Check the deploy", assignee: "worker" }] },
     }),
-    "Started.",
+    started.step,
     ...SPARE_STEPS,
   );
   let rootId = "";
-  const ran = held.requested.then(async () => {
-    const childId = JSON.parse(
-      rootResults(fixture.model.agentPrompts(), 1)[0]!,
-    ).conversation_id;
-    await whileHeld({ childId, fixture });
-    held.release();
-  });
+  const ran = Promise.all([held.requested, started.requested]).then(
+    async () => {
+      const childId = JSON.parse(
+        rootResults(fixture.model.agentPrompts(), 1)[0]!,
+      ).conversation_id;
+      await whileHeld({ childId, fixture });
+      started.release();
+      held.release();
+    },
+  );
   rootId = await fixture.webMessage({ text: PERSON_TEXT });
   await fixture.drain();
   await ran;
@@ -186,6 +194,62 @@ describe.each(ENGINES)(
             status: "dropped",
           }),
         ]);
+      });
+    });
+
+    describe("agent-teams:message-ends-child-stop", () => {
+      it("ends an idle child's stop when its parent sends it new work", async () => {
+        const fixture = await createEngineFixture({ engine });
+        // The root's thread routes first: its requests hold the child's texts.
+        fixture.model.replyIn(
+          "FOLLOW-UP",
+          calls(messageAgent("idle", "MORE-IDLE")),
+          "Sent.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn("TIMER-CHECK", "Timer done.", ...SPARE_STEPS);
+        fixture.model.replyIn("MORE-IDLE", "More done.", ...SPARE_STEPS);
+        fixture.model.replyIn("TASK-IDLE", "IDLE-REPLY", ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-IDLE.", name: "idle" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        // A Slack root, so the person's timer Watch can reach the child.
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        const childId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id;
+        await fixture.dashboardRequest(
+          SLACK_PERSON_EMAIL,
+          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          { method: "POST" },
+        );
+        // The parent's message comes after the stop.
+        installTestClock().set(Date.now() + 1000);
+        await fixture.mention({
+          text: "FOLLOW-UP",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        // A stopped child would save the Event and start no Turn.
+        await fixture.timerFires({
+          conversationId: childId,
+          intent: "TIMER-CHECK",
+        });
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(promptWith(prompts, "MORE-IDLE")).toBeDefined();
+        expect(promptWith(prompts, "TIMER-CHECK")).toBeDefined();
       });
     });
 

@@ -98,6 +98,7 @@ jobs:
               - packages/junior-amplitude/**
               - packages/junior-cloudflare/**
               - packages/junior-datadog/**
+              - packages/junior-excalidraw/**
               - packages/junior-figma/**
               - packages/junior-tts/**
               - packages/junior-github/**
@@ -218,7 +219,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version: "24.22.1"
-      - run: node --test packages/junior-evals/scripts/report.test.mjs
+      - run: node --test packages/junior-evals/scripts/report.test.mjs packages/junior-evals/scripts/eval-tunnel.test.mjs
 
   junior-tests:
     name: test / junior ${{ matrix.suite }}

@@ -3,13 +3,13 @@
 // status, ACP and the eval fixture read the visible messages and Turn
 // lifecycle events. This writes them when a core Turn reads inputs, with main's
 // shapes and idempotency keys.
-import { eq, max } from "drizzle-orm";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
+import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { juniorConversationEvents } from "@/db/schema";
 import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
 import { parentMessageSender } from "@/chat/conversations/kind-behavior";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -57,11 +57,13 @@ export async function compat__writeTurnStarted(
     data: {
       type: "turn_started" as const,
       turnId: turn.turnId,
-      inputMessageIds: inputs.map((input) =>
-        compat__personMessageId(input.inputId),
-      ),
+      inputMessageIds: inputs.map(compat__personMessageId),
       surface: await turnSurface({ executor }, turn.turnId),
-      ...(await threadContextCursor({ executor }, turn.conversationId)),
+      ...(await threadContextCursor(
+        { executor, state },
+        turn.conversationId,
+        inputs,
+      )),
     },
   };
   await executor.transaction(() =>
@@ -73,7 +75,7 @@ export async function compat__writeTurnStarted(
 }
 
 function inputMessage(input: UnreadInput, firstOfTurn: boolean) {
-  const messageId = compat__personMessageId(input.inputId);
+  const messageId = compat__personMessageId(input);
   const payload = turnInputPayloadSchema.parse(input.payload);
   const sender = parentMessageSender(inputSource(input.source));
   const meta = payload.compat__messageMeta && {
@@ -106,20 +108,29 @@ function inputMessage(input: UnreadInput, firstOfTurn: boolean) {
   };
 }
 
-// Main's cursor of the Messages that a Turn's thread context covers: every
-// one stored when the Turn starts, so any event's seq bounds them. This
-// Turn's inputs come later, and the thread context leaves out every core
-// input by its id.
+// Main's cursor of the Messages that a Turn's thread context covers: the
+// highest Message seq when the Turn starts. Main saves a Slack input's
+// Message at intake, before that, and any other input's in the Turn, after.
 async function threadContextCursor(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
+  inputs: UnreadInput[],
 ): Promise<{ threadContextThroughSeq?: number }> {
-  const [row] = await executor
-    .db()
-    .select({ seq: max(juniorConversationEvents.seq) })
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.conversationId, conversationId));
-  return row?.seq == null ? {} : { threadContextThroughSeq: row.seq };
+  const later = new Set(
+    inputs
+      .filter((input) => inputSource(input.source).kind !== "slack")
+      .map(compat__personMessageId),
+  );
+  const history = await createSqlConversationEventStore(
+    executor,
+    state,
+  ).loadMessageHistory(conversationId);
+  const seq = latestConversationMessageSeq({
+    messages: projectConversationMessages(history).filter(
+      (message) => !later.has(message.id),
+    ),
+  });
+  return seq === undefined ? {} : { threadContextThroughSeq: seq };
 }
 
 // Main's surfaces name the product, not the platform. A core Turn that

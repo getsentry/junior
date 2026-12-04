@@ -1,4 +1,4 @@
-import { Ellipsis, Pin } from "lucide-react";
+import { Ellipsis, Pin, PinOff } from "lucide-react";
 import { useCallback, useId } from "react";
 import { Link } from "react-router";
 
@@ -12,6 +12,11 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../components/ui/tooltip";
 import { useConversationActionToasts } from "../conversations/conversationActionToasts";
 import { conversationPath } from "../conversations/conversationRoutes";
 import {
@@ -75,9 +80,11 @@ function InFlightRow(props: {
             ),
             // Phones always show the `⋯`, so the title stops before it.
             "max-sm:pr-10",
-            // The row shows which Conversation its open menu acts on.
+            // The row shows which Conversation its open menu acts on. The
+            // row stays lit while the pointer is on its pin or `⋯`, which
+            // sit beside the link, not in it.
             !props.selected &&
-              "group-data-popup-open:bg-dashboard-fill-hover group-has-data-popup-open:bg-dashboard-fill-hover",
+              "group-hover:bg-dashboard-fill-hover group-data-popup-open:bg-dashboard-fill-hover group-has-data-popup-open:bg-dashboard-fill-hover",
             // A long press opens the row menu, not the iOS link callout.
             "[-webkit-touch-callout:none]",
           )}
@@ -85,14 +92,9 @@ function InFlightRow(props: {
           draggable={drag ? false : undefined}
           to={conversationPath(conversation.id)}
         >
-          {/* The pin fills the icon column the way a Space tile does. */}
-          {pinned ? (
-            <Pin
-              aria-label="Pinned"
-              className="size-4 justify-self-center text-dashboard-text-muted"
-              role="img"
-            />
-          ) : null}
+          {/* The pin fills the icon column the way a Space tile does. Its
+              Unpin button sits over this cell, outside the link. */}
+          {pinned ? <span aria-hidden="true" className="size-4" /> : null}
           <span
             className={cn(fadeOverflowClass, "text-dashboard-text")}
             ref={fadeWhenOverflowing}
@@ -106,6 +108,13 @@ function InFlightRow(props: {
             state={statusIndicatorState(conversation)}
           />
         </Link>
+        {pinned ? (
+          <UnpinButton
+            disabled={actions.pending.pin}
+            onUnpin={() => actions.setPinned(false)}
+            title={actions.title}
+          />
+        ) : null}
         <DropdownMenu modal={false} onOpenChange={actions.onMenuOpenChange}>
           <DropdownMenuTrigger
             render={
@@ -132,6 +141,45 @@ function InFlightRow(props: {
       {actions.menu}
       {actions.dialogs}
     </ContextMenu>
+  );
+}
+
+/**
+ * The pin that leads an In flight row. A pointer on it shows Unpin, and a
+ * click unpins. A touch passes through to the row, so a tap opens the
+ * Conversation and does not unpin by accident; the row menu unpins there.
+ */
+function UnpinButton(props: {
+  disabled: boolean;
+  onUnpin(): void;
+  title: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            aria-label={`Unpin ${props.title}`}
+            className="group/pin absolute top-1/2 left-2 z-10 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-dashboard-text-muted transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-dashboard-focus disabled:cursor-not-allowed pointer-coarse:pointer-events-none"
+            disabled={props.disabled}
+            onClick={props.onUnpin}
+            type="button"
+          >
+            <Pin
+              aria-hidden="true"
+              className="group-hover/pin:hidden group-focus-visible/pin:hidden"
+              size={16}
+            />
+            <PinOff
+              aria-hidden="true"
+              className="hidden group-hover/pin:block group-focus-visible/pin:block"
+              size={16}
+            />
+          </button>
+        }
+      />
+      <TooltipContent size="compact">Unpin</TooltipContent>
+    </Tooltip>
   );
 }
 
