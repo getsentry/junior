@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -140,6 +140,14 @@ describe("conversation stop API on the core Turn engine", () => {
       queue,
       state,
     });
+    // Ingress saved it before it stored main's meta in the payload.
+    await configured.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({
+        payload: sql`${juniorTurnInbox.payload} - 'compat__heldMessageMeta'`,
+      })
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
     await stopRequest(configured, fixture, created.conversationId, actor.email);
     await appendAndEnqueueInboundMessage(configured, {
       message: event("checks-failed-held", "The subscribed check failed."),
