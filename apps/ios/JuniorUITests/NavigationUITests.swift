@@ -23,14 +23,13 @@ final class NavigationUITests: XCTestCase {
 
   private func launch(open path: String = "/", auth: Auth = .token) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = [
-      LaunchArgument.server.flag, server, LaunchArgument.fixedNow.flag, "2026-08-07T12:00:00Z",
-      LaunchArgument.open.flag, path, LaunchArgument.theme.flag, "dark",
+    app.launchEnvironment = [
+      LaunchEnvironment.server.rawValue: server, LaunchEnvironment.fixedNow.rawValue: "2026-08-07T12:00:00Z",
+      LaunchEnvironment.open.rawValue: path, LaunchEnvironment.theme.rawValue: "dark",
     ]
     switch auth {
-    case .token: app.launchArguments += [LaunchArgument.accessToken.flag, "mock-access-token"]
-    case .signedOut:
-      app.launchArguments += [LaunchArgument.signOut.flag, "YES", LaunchArgument.signInWithoutSheet.flag, "YES"]
+    case .token: app.launchEnvironment[LaunchEnvironment.accessToken.rawValue] = "mock-access-token"
+    case .signedOut: app.launchArguments = [LaunchArgument.signOut.flag, LaunchArgument.signInWithoutSheet.flag]
     case .kept: break
     }
     app.launch()
@@ -73,10 +72,10 @@ final class NavigationUITests: XCTestCase {
     let production = "https://junior-prod.sentry.dev"
     for (saved, shown) in [("", production), ("https://demo.junior.invalid", production), (server, server)] {
       let app = XCUIApplication()
-      app.launchArguments = [
-        LaunchArgument.rememberedServer.flag, saved, LaunchArgument.signOut.flag, "YES",
-        LaunchArgument.theme.flag, "dark",
+      app.launchEnvironment = [
+        LaunchEnvironment.rememberedServer.rawValue: saved, LaunchEnvironment.theme.rawValue: "dark",
       ]
+      app.launchArguments = [LaunchArgument.signOut.flag]
       app.launch()
       let field = app.textFields["Dashboard URL"]
       XCTAssertTrue(field.waitForExistence(timeout: 10))

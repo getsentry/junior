@@ -2,14 +2,15 @@
   import JuniorState
   import SwiftUI
 
-  /// Debug builds: change the launch arguments (`LaunchArgument`) that work
-  /// while the app runs. A change is saved, so it lasts across launches until
-  /// it is cleared here. A launch argument wins over a saved value.
+  /// Debug builds: change the launch settings (`LaunchEnvironment`,
+  /// `LaunchArgument`) that work while the app runs. A change is saved, so it
+  /// lasts across launches until it is cleared here. A setting passed at
+  /// launch wins over a saved value.
   struct DebugMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Environment(\.dismiss) private var dismiss
-    @State private var signInWithoutSheet = LaunchArgument.signInWithoutSheet.boolValue
+    @State private var signInWithoutSheet = LaunchArgument.signInWithoutSheet.isOn
     @State private var path = ""
 
     var body: some View {
@@ -26,7 +27,7 @@
           Section {
             Toggle("Sign in without the browser sheet", isOn: $signInWithoutSheet)
               .onChange(of: signInWithoutSheet) { _, on in
-                LaunchArgument.signInWithoutSheet.boolValue = on
+                LaunchArgument.signInWithoutSheet.isOn = on
               }
           } footer: {
             Text("Only the mock server approves a sign-in without the sheet.")
@@ -41,9 +42,14 @@
             }
             .disabled(!path.hasPrefix("/"))
           }
+          Section("Launch environment") {
+            ForEach(LaunchEnvironment.allCases, id: \.self) { variable in
+              LabeledContent(variable.rawValue, value: variable.value ?? "none")
+            }
+          }
           Section("Launch arguments") {
             ForEach(LaunchArgument.allCases, id: \.self) { argument in
-              LabeledContent(argument.flag, value: argument.stringValue ?? "none")
+              LabeledContent(argument.flag, value: argument.isOn ? "on" : "off")
             }
           }
         }
@@ -63,7 +69,7 @@
 
     private func setFixedNow(_ date: Date?) {
       app.fixedNow = date
-      LaunchArgument.fixedNow.stringValue = date?.formatted(.iso8601)
+      LaunchEnvironment.fixedNow.value = date?.formatted(.iso8601)
     }
   }
 #endif
