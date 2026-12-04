@@ -68,9 +68,9 @@ async function startHarness(plugins: PluginRegistration[] = []) {
   const tools = hostTurnTools(app);
   stepClaims = [];
   harness = await createTurnHarness(app, {
-    tools: (claim, inputs) => {
+    tools: (claim, inputs, wake) => {
       stepClaims.push(claim);
-      return tools(claim, inputs);
+      return tools(claim, inputs, wake);
     },
   });
   onTestFinished(() => harness.close());

@@ -82,6 +82,11 @@ const githubWriteSignal = {
 };
 
 const CONVERSATION_ID = "local:cli:conversation-1";
+const TEST_ACTOR = {
+  platform: "slack",
+  teamId: "T123",
+  userId: "U123",
+} as const;
 
 const slackSource = createSlackSource({
   teamId: "T123",
@@ -149,6 +154,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       source: slackSource,
       userTokenStore: tokens,
     });
@@ -180,6 +186,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -200,6 +207,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
       interactiveAuthEnabled: false,
     });
@@ -232,6 +240,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -256,6 +265,7 @@ describe("createPluginAuthOrchestration", () => {
       conversationId: CONVERSATION_ID,
       sessionId: "run_new",
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -277,6 +287,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -291,6 +302,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userMessage: "Create the requested issue",
       userTokenStore: tokenStore(),
     });
@@ -313,6 +325,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -352,6 +365,7 @@ describe("createPluginAuthOrchestration", () => {
       conversationId: CONVERSATION_ID,
       sessionId: "run_new",
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
       pendingAuth: {
         kind: "plugin",
@@ -394,6 +408,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -426,6 +441,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -460,6 +476,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
       actorId: "U123",
+      actor: TEST_ACTOR,
       source: slackSource,
       userTokenStore: tokenStore(),
     });
@@ -478,6 +495,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -500,6 +518,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -544,6 +563,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 

@@ -130,7 +130,7 @@ import {
   useReadPositionAtOpen,
 } from "../../conversations/transcriptReadPosition";
 import { TranscriptLoading } from "../../conversations/TranscriptLoading";
-import { recordTranscriptShown } from "../../sentry";
+import { recordContentShown } from "../../sentry";
 import {
   readConversationLink,
   unheldLinkStart,
@@ -443,7 +443,7 @@ export function ConversationPage(props: {
   const transcript = history.data;
   const transcriptShown = !transcriptPending && Boolean(transcript);
   useEffect(() => {
-    if (transcriptShown) recordTranscriptShown();
+    if (transcriptShown) recordContentShown("Conversation transcript shown");
   }, [conversationId, transcriptShown]);
   const outlineEvents =
     transcript?.eventHistory.status === "available"

@@ -4,13 +4,14 @@ import {
   type AgentPrompt,
   type AgentStep,
 } from "../../fixtures/ai-gateway";
-import { coreGap, createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 // Sandbox tools on both engines. The fixture's Sandbox is a temp directory
 // on this host, so each tool really reads and writes files.
 
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";
+const LATER_TS = "1712345.000300";
 const NOTES = "/vercel/sandbox/notes.txt";
 const REPO = "/vercel/sandbox/repos/demo";
 const AGENTS_HEADER = `# AGENTS.md instructions for ${REPO}`;
@@ -190,62 +191,123 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:agents-md-context", () => {
-    it(
-      "adds AGENTS.md after the sandbox call that makes it, once across Turns, and again when it changes or goes",
-      coreGap(engine),
-      async () => {
-        const fixture = await createEngineFixture({ engine });
-        const turn = async (text: string, ts: string) => {
-          await fixture.mention(
-            ts === THREAD_TS ? { text, ts } : { text, ts, threadTs: THREAD_TS },
-          );
-          await fixture.drain();
-          return fixture.model.agentPrompts().at(-1);
-        };
-        fixture.model.reply(
-          writeAgents("Use pnpm."),
-          "Set up.",
-          "Noted.",
-          writeAgents("Use yarn."),
-          "Changed.",
-          call("bash", { command: `rm -rf ${REPO}` }),
-          "Removed.",
-          "Done.",
+    it("adds AGENTS.md after the sandbox call that makes it, once across Turns, and again when it changes or goes", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const turn = async (text: string, ts: string) => {
+        await fixture.mention(
+          ts === THREAD_TS ? { text, ts } : { text, ts, threadTs: THREAD_TS },
         );
-        const original = `${AGENTS_HEADER}\n\n<INSTRUCTIONS>\nUse pnpm.\n</INSTRUCTIONS>`;
+        await fixture.drain();
+        return fixture.model.agentPrompts().at(-1);
+      };
+      fixture.model.reply(
+        writeAgents("Use pnpm."),
+        "Set up.",
+        "Noted.",
+        writeAgents("Use yarn."),
+        "Changed.",
+        call("bash", { command: `rm -rf ${REPO}` }),
+        "Removed.",
+        "Done.",
+      );
+      const original = `${AGENTS_HEADER}\n\n<INSTRUCTIONS>\nUse pnpm.\n</INSTRUCTIONS>`;
 
-        const setUp = await turn("Set up the repository.", THREAD_TS);
-        expect(agentsBlocks(setUp)).toEqual([original]);
-        expect(JSON.stringify(toolResults([setUp!]))).not.toContain(
-          AGENTS_HEADER,
-        );
+      const setUp = await turn("Set up the repository.", THREAD_TS);
+      expect(agentsBlocks(setUp)).toEqual([original]);
+      expect(JSON.stringify(toolResults([setUp!]))).not.toContain(
+        AGENTS_HEADER,
+      );
 
-        expect(agentsBlocks(await turn("Anything new?", NEXT_TS))).toEqual([
-          original,
-        ]);
+      expect(agentsBlocks(await turn("Anything new?", NEXT_TS))).toEqual([
+        original,
+      ]);
 
-        const changed = agentsBlocks(
-          await turn("Switch to yarn.", "1712345.000300"),
-        );
-        expect(changed).toHaveLength(2);
-        expect(changed[1]).toContain(
-          "These AGENTS.md instructions replace all previously provided AGENTS.md instructions.",
-        );
-        expect(changed[1]).toContain("Use yarn.");
+      const changed = agentsBlocks(
+        await turn("Switch to yarn.", "1712345.000300"),
+      );
+      expect(changed).toHaveLength(2);
+      expect(changed[1]).toContain(
+        "These AGENTS.md instructions replace all previously provided AGENTS.md instructions.",
+      );
+      expect(changed[1]).toContain("Use yarn.");
 
-        const removed = agentsBlocks(
-          await turn("Delete the repository.", "1712345.000400"),
-        );
-        expect(removed).toHaveLength(3);
-        expect(removed[2]).toContain(
-          "The previously provided AGENTS.md instructions no longer apply.",
-        );
+      const removed = agentsBlocks(
+        await turn("Delete the repository.", "1712345.000400"),
+      );
+      expect(removed).toHaveLength(3);
+      expect(removed[2]).toContain(
+        "The previously provided AGENTS.md instructions no longer apply.",
+      );
 
-        expect(
-          agentsBlocks(await turn("Anything left?", "1712345.000500")),
-        ).toHaveLength(3);
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("Done.");
-      },
-    );
+      expect(
+        agentsBlocks(await turn("Anything left?", "1712345.000500")),
+      ).toHaveLength(3);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("Done.");
+    });
+
+    it("says AGENTS.md no longer applies after the first tool call of a Turn that finds the repository gone", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        writeAgents("Use pnpm."),
+        "Set up.",
+        call("bash", { command: "ls" }),
+        "Done.",
+      );
+      await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
+      await fixture.drain();
+
+      // The repository goes between Turns, with no call of Junior's.
+      await fixture.sandbox.removePath(REPO);
+      await fixture.mention({
+        text: "What is there now?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const [start, afterCall] = fixture.model.agentPrompts().slice(-2);
+      expect(agentsBlocks(start)).toHaveLength(1);
+      const blocks = agentsBlocks(afterCall);
+      expect(blocks).toHaveLength(2);
+      expect(blocks[1]).toContain(
+        "The previously provided AGENTS.md instructions no longer apply.",
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Set up.", "Done."]);
+    });
+
+    it("says AGENTS.md no longer applies in the Turn after a text-only reply that finds the repository gone", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        writeAgents("Use pnpm."),
+        "Set up.",
+        "Nothing changed.",
+        "Noted.",
+      );
+      await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
+      await fixture.drain();
+
+      // The repository goes between Turns, with no call of Junior's.
+      await fixture.sandbox.removePath(REPO);
+      await fixture.mention({
+        text: "Anything new?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.mention({
+        text: "And now?",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const [textOnly, next] = fixture.model.agentPrompts().slice(-2);
+      expect(agentsBlocks(textOnly)).toHaveLength(1);
+      const blocks = agentsBlocks(next);
+      expect(blocks).toHaveLength(2);
+      expect(blocks[1]).toContain(
+        "The previously provided AGENTS.md instructions no longer apply.",
+      );
+    });
   });
 });

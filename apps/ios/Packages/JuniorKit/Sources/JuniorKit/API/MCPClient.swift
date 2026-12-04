@@ -1,12 +1,5 @@
 import Foundation
 
-/// Where sign-in credentials live between launches. The app keeps them in the
-/// Keychain.
-public protocol CredentialStore: Sendable {
-  func load() -> OAuthCredentials?
-  func save(_ credentials: OAuthCredentials?)
-}
-
 /// Sends one HTTP request. `URLSession` by default; the demo answers in
 /// process.
 public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
@@ -203,21 +196,4 @@ public actor MCPClient {
 /// The start of a response body, for logs.
 private func excerpt(_ data: Data) -> String {
   String(decoding: data.prefix(4096), as: UTF8.self)
-}
-
-struct RPCEnvelope<Result: Decodable>: Decodable {
-  var result: Result?
-  var error: RPCError?
-}
-
-struct RPCError: Decodable {
-  var code: Int
-  var message: String
-}
-
-struct ToolResult<Value: Decodable>: Decodable {
-  struct Content: Decodable { var text: String? }
-  var content: [Content]?
-  var structuredContent: Value?
-  var isError: Bool?
 }

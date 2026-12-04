@@ -10,7 +10,8 @@ the open item. It uses only the MCP server at `/api/mcp` and its OAuth sign-in.
 | Path                    | What it holds                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `Packages/JuniorKit`    | Logic with no UI: the MCP client and OAuth, tool result models, Markdown, display rules, and the demo.        |
-| `Junior`                | The SwiftUI app. `Theme/` mirrors the dashboard tokens; each feature has its own folder.                       |
+| `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
+| `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorConversations`, `JuniorAutomations`, and `JuniorSettings` each hold one area. |
 | `JuniorUITests`         | UI journeys against the mock MCP server.                                                                       |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
@@ -105,10 +106,10 @@ runs an older Junior rejects the app's client ID.
 ## Design sources
 
 - Colors and type come from `packages/junior-dashboard/src/tailwind.css`
-  (`Theme/Tokens.swift`, `Theme/Typography.swift`). Inter and Outfit are
+  (`Modules/JuniorComponents/Theme/Tokens.swift` and `Typography.swift`). Inter and Outfit are
   bundled under the SIL Open Font License.
 - Icons are the dashboard's own Lucide icons, Octicons, and Slack and GitHub
-  marks. Regenerate `Theme/IconPaths.swift` with
+  marks. Regenerate `Modules/JuniorComponents/Theme/IconPaths.swift` with
   `node apps/ios/scripts/generate-icons.mjs` after you add an icon name.
 
 ## Not in the public API

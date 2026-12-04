@@ -1,46 +1,93 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { ModelStream } from "@/chat/pi/model-streams";
 import { useLogRecords } from "../../fixtures/logging";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
+import { mswServer } from "../../msw/server";
 
-const mocks = vi.hoisted(() => ({
-  completeSimple: vi.fn(),
-  createGatewayProvider: vi.fn(() => ({
-    chat: vi.fn((modelId: string) => ({ modelId })),
-    decisionModel: vi.fn((modelId: string) => ({ modelId })),
-    embeddingModel: vi.fn((modelId: string) => ({ modelId })),
-    rerankingModel: vi.fn((modelId: string) => ({ modelId })),
-    transcriptionModel: vi.fn((modelId: string) => ({ modelId })),
-  })),
-  decide: vi.fn(),
-  embedMany: vi.fn(),
-  generateObject: vi.fn(),
-  noObjectGeneratedErrorIsInstance: vi.fn(),
-  rerank: vi.fn(),
-  transcribe: vi.fn(),
-}));
+const gatewayApiKey = "test-gateway-key";
+
+const completeSimple = vi.fn();
 
 // The app's model stream; `completeSimple` stands in for its result.
 const stream = (...args: Parameters<ModelStream>) => ({
-  result: () => mocks.completeSimple(...args),
+  result: () => completeSimple(...args),
 });
 
-vi.mock("@ai-sdk/gateway", () => ({
-  createGatewayProvider: mocks.createGatewayProvider,
-}));
+const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
 
-vi.mock("ai", () => ({
-  embedMany: mocks.embedMany,
-  experimental_decide: mocks.decide,
-  generateObject: mocks.generateObject,
-  NoObjectGeneratedError: {
-    isInstance: mocks.noObjectGeneratedErrorIsInstance,
+/** One AI Gateway request: its model header and JSON body. */
+interface GatewayRequest {
+  modelId: string | null;
+  body: Record<string, unknown>;
+}
+
+/**
+ * Answer every AI Gateway call to `route` with `answer`. Returns the
+ * requests that it received.
+ */
+function answerGateway(
+  route: string,
+  answer: () => Response,
+): GatewayRequest[] {
+  const requests: GatewayRequest[] = [];
+  mswServer.use(
+    http.post(`${GATEWAY_URL}/${route}`, async ({ request }) => {
+      requests.push({
+        modelId:
+          request.headers.get("ai-language-model-id") ??
+          request.headers.get("ai-model-id"),
+        body: (await request.json()) as Record<string, unknown>,
+      });
+      return answer();
+    }),
+  );
+  return requests;
+}
+
+/** A language model answer, in the shape that AI Gateway returns. */
+function generated(
+  text: string,
+  finishReason: string,
+  usage: {
+    input: number;
+    cacheRead: number;
+    output: number;
+    reasoning: number;
   },
-  rerank: mocks.rerank,
-  transcribe: mocks.transcribe,
-}));
+): Response {
+  return HttpResponse.json({
+    content: [{ type: "text", text }],
+    finishReason: { unified: finishReason, raw: finishReason },
+    usage: {
+      inputTokens: {
+        total: usage.input,
+        noCache: usage.input - usage.cacheRead,
+        cacheRead: usage.cacheRead,
+        cacheWrite: 0,
+      },
+      outputTokens: {
+        total: usage.output,
+        text: usage.output - usage.reasoning,
+        reasoning: usage.reasoning,
+      },
+    },
+    warnings: [],
+  });
+}
+
+/** An AI Gateway error answer. */
+function gatewayError(status: number, message: string): Response {
+  return HttpResponse.json(
+    { error: { message, type: "internal_server_error" } },
+    // The SDK retries a 5xx after this delay instead of seconds.
+    { status, headers: { "retry-after-ms": "1" } },
+  );
+}
+
+const OK_USAGE = { input: 10, cacheRead: 0, output: 3, reasoning: 0 };
 
 const records = useLogRecords();
 const sentry = useSentryCapture();
@@ -91,24 +138,22 @@ describe("completeText", () => {
 
   it("creates a gen_ai.chat span for provider completions", async () => {
     vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
-    mocks.completeSimple.mockImplementation(
-      async (_model, _context, options) => {
-        await options.onResponse?.({
-          status: 200,
-          headers: { "x-vercel-id": "iad1::iad1::abc-123" },
-        });
-        return {
-          content: [{ type: "text", text: "hello world" }],
-          stopReason: "stop",
-          responseId: "gen_123",
-          usage: {
-            input: 12,
-            output: 4,
-            totalTokens: 16,
-          },
-        };
-      },
-    );
+    completeSimple.mockImplementation(async (_model, _context, options) => {
+      await options.onResponse?.({
+        status: 200,
+        headers: { "x-vercel-id": "iad1::iad1::abc-123" },
+      });
+      return {
+        content: [{ type: "text", text: "hello world" }],
+        stopReason: "stop",
+        responseId: "gen_123",
+        usage: {
+          input: 12,
+          output: 4,
+          totalTokens: 16,
+        },
+      };
+    });
 
     const { completeText, GEN_AI_PROVIDER_NAME } =
       await import("@/chat/pi/client");
@@ -117,6 +162,7 @@ describe("completeText", () => {
 
     const result = await runWithConversationPrivacy("public", () =>
       completeText({
+        gatewayApiKey,
         stream,
         modelId: "openai/gpt-4o-mini",
         system: "Be concise.",
@@ -129,7 +175,7 @@ describe("completeText", () => {
 
     expect(result.text).toBe("hello world");
     expect(sentry.spans).toHaveLength(1);
-    expect(mocks.completeSimple).toHaveBeenCalledWith(
+    expect(completeSimple).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
       expect.objectContaining({
@@ -166,7 +212,7 @@ describe("completeText", () => {
   });
 
   it("omits opt-in semantic content for non-public conversation traces", async () => {
-    mocks.completeSimple.mockResolvedValue({
+    completeSimple.mockResolvedValue({
       content: [{ type: "text", text: "private answer" }],
       stopReason: "stop",
       usage: { input: 12, output: 4, totalTokens: 16 },
@@ -175,6 +221,7 @@ describe("completeText", () => {
     const { completeText } = await import("@/chat/pi/client");
 
     await completeText({
+      gatewayApiKey,
       stream,
       modelId: "openai/gpt-4o-mini",
       system: "private system",
@@ -205,7 +252,7 @@ describe("completeText", () => {
   });
 
   it("scrubs C-prefixed channel traces unless the turn confirmed the channel public", async () => {
-    mocks.completeSimple.mockResolvedValue({
+    completeSimple.mockResolvedValue({
       content: [{ type: "text", text: "maybe private answer" }],
       stopReason: "stop",
       usage: { input: 12, output: 4, totalTokens: 16 },
@@ -218,6 +265,7 @@ describe("completeText", () => {
     // Modern Slack private channels also use C ids: without a confirmed
     // signal the capture stays metadata-only.
     await completeText({
+      gatewayApiKey,
       stream,
       modelId: "openai/gpt-4o-mini",
       messages: [
@@ -232,6 +280,7 @@ describe("completeText", () => {
     // The turn-scoped privacy context carries the source-confirmed signal.
     await runWithConversationPrivacy("public", () =>
       completeText({
+        gatewayApiKey,
         stream,
         modelId: "openai/gpt-4o-mini",
         messages: [
@@ -246,28 +295,20 @@ describe("completeText", () => {
   });
 
   it("uses AI SDK structured output for object completions", async () => {
-    mocks.generateObject.mockResolvedValue({
-      object: { ok: true },
-      finishReason: "stop",
-      usage: {
-        inputTokens: 10,
-        inputTokenDetails: {
-          noCacheTokens: 8,
-          cacheReadTokens: 2,
-          cacheWriteTokens: 0,
-        },
-        outputTokens: 3,
-        outputTokenDetails: { textTokens: 3, reasoningTokens: 1 },
-        totalTokens: 13,
-      },
-    });
+    const requests = answerGateway("language-model", () =>
+      generated('{"ok":true}', "stop", {
+        input: 10,
+        cacheRead: 2,
+        output: 3,
+        reasoning: 1,
+      }),
+    );
 
     const { completeObject } = await import("@/chat/pi/client");
-    const schema = z.object({ ok: z.boolean() });
-
     const result = await completeObject({
+      gatewayApiKey,
       modelId: "openai/gpt-4o-mini",
-      schema,
+      schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
       system: "structured only",
     });
@@ -276,38 +317,28 @@ describe("completeText", () => {
       costUsd: 0.00000315,
       object: { ok: true },
     });
-    expect(mocks.generateObject).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: { modelId: "openai/gpt-4o-mini" },
-        schema,
-        prompt: "return json",
-        system: "structured only",
-      }),
-    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.modelId).toBe("openai/gpt-4o-mini");
+    expect(requests[0]?.body).toMatchObject({
+      prompt: [
+        { role: "system", content: "structured only" },
+        { role: "user", content: [{ type: "text", text: "return json" }] },
+      ],
+      responseFormat: { type: "json" },
+    });
     expect(spanAttributes()["gen_ai.response.finish_reasons"]).toEqual([
       "stop",
     ]);
   });
 
   it("keeps a successful object when cost estimation fails", async () => {
-    mocks.generateObject.mockResolvedValue({
-      object: { ok: true },
-      finishReason: "stop",
-      usage: {
-        inputTokens: 10,
-        inputTokenDetails: {
-          noCacheTokens: 10,
-          cacheReadTokens: 0,
-          cacheWriteTokens: 0,
-        },
-        outputTokens: 3,
-        outputTokenDetails: { textTokens: 3, reasoningTokens: 0 },
-        totalTokens: 13,
-      },
-    });
+    answerGateway("language-model", () =>
+      generated('{"ok":true}', "stop", OK_USAGE),
+    );
     const { completeObject } = await import("@/chat/pi/client");
     // A model outside the catalog has no pricing.
     const result = await completeObject({
+      gatewayApiKey,
       modelId: "plugin/custom",
       schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
@@ -317,14 +348,15 @@ describe("completeText", () => {
   });
 
   it("rethrows retryable object provider failures without capturing", async () => {
-    mocks.generateObject.mockRejectedValue(
-      new Error("Anthropic stream ended before message_stop"),
+    answerGateway("language-model", () =>
+      gatewayError(502, "Anthropic stream ended before message_stop"),
     );
 
     const { completeObject } = await import("@/chat/pi/client");
 
     await expect(
       completeObject({
+        gatewayApiKey,
         modelId: "openai/gpt-4o-mini",
         schema: z.object({ ok: z.boolean() }),
         prompt: "return json",
@@ -334,22 +366,15 @@ describe("completeText", () => {
   });
 
   it("classifies invalid structured output without capturing it or its text", async () => {
-    const sdkError = Object.assign(
-      new Error("No object generated: could not parse the response.", {
-        cause: new Error("JSON parsing failed: Text: model output"),
-      }),
-      { name: "AI_NoObjectGeneratedError", text: "model output" },
+    answerGateway("language-model", () =>
+      generated("model output", "stop", OK_USAGE),
     );
-    mocks.generateObject.mockRejectedValue(sdkError);
-    // The span records usage first, then the error is classified.
-    mocks.noObjectGeneratedErrorIsInstance
-      .mockReturnValueOnce(true)
-      .mockReturnValueOnce(true);
 
     const { completeObject } = await import("@/chat/pi/client");
 
     await expect(
       completeObject({
+        gatewayApiKey,
         modelId: "anthropic/claude-haiku-4.5",
         schema: z.object({ ok: z.boolean() }),
         prompt: "return json",
@@ -373,45 +398,21 @@ describe("completeText", () => {
   });
 
   it("adds reasoning room to the object budget and reports a spent budget", async () => {
-    const ai = await vi.importActual<typeof import("ai")>("ai");
-    const { MockLanguageModelV4 } = await import("ai/test");
     // Reasoning used most of the budget, so the JSON stops partway through.
-    const model = new MockLanguageModelV4({
-      modelId: "openai/gpt-6-luna",
-      doGenerate: {
-        content: [{ type: "text", text: '{"ok": tr' }],
-        finishReason: { unified: "length", raw: "max_output_tokens" },
-        usage: {
-          inputTokens: {
-            total: 100,
-            noCache: 100,
-            cacheRead: 0,
-            cacheWrite: 0,
-          },
-          outputTokens: { total: 8_500, text: 5, reasoning: 8_495 },
-        },
-        warnings: [],
-      },
-    });
-    mocks.createGatewayProvider.mockReturnValueOnce({
-      chat: vi.fn(() => model),
-      decisionModel: vi.fn((modelId: string) => ({ modelId })),
-      embeddingModel: vi.fn((modelId: string) => ({ modelId })),
-      rerankingModel: vi.fn((modelId: string) => ({ modelId })),
-      transcriptionModel: vi.fn((modelId: string) => ({ modelId })),
-    });
-    mocks.generateObject.mockImplementationOnce(ai.generateObject);
-    mocks.noObjectGeneratedErrorIsInstance.mockImplementation(
-      ai.NoObjectGeneratedError.isInstance,
+    const requests = answerGateway("language-model", () =>
+      generated('{"ok": tr', "length", {
+        input: 100,
+        cacheRead: 0,
+        output: 8_500,
+        reasoning: 8_495,
+      }),
     );
-    onTestFinished(() => {
-      mocks.noObjectGeneratedErrorIsInstance.mockReset();
-    });
 
     const { completeObject } = await import("@/chat/pi/client");
 
     await expect(
       completeObject({
+        gatewayApiKey,
         modelId: "openai/gpt-6-luna",
         schema: z.object({ ok: z.boolean() }),
         prompt: "return json",
@@ -428,7 +429,7 @@ describe("completeText", () => {
       ).not.toContain('{"ok": tr');
       return true;
     });
-    expect(model.doGenerateCalls[0]?.maxOutputTokens).toBe(8_500);
+    expect(requests[0]?.body["maxOutputTokens"]).toBe(8_500);
     expect(spanAttributes()).toEqual(
       expect.objectContaining({
         "gen_ai.response.finish_reasons": ["length"],
@@ -450,46 +451,36 @@ describe("completeText", () => {
       8_500,
     ],
   ] as const)("%s", async (_name, modelId, maxOutputTokens) => {
-    mocks.generateObject.mockResolvedValue({
-      object: { ok: true },
-      finishReason: "stop",
-      usage: {
-        inputTokens: 10,
-        inputTokenDetails: {
-          noCacheTokens: 10,
-          cacheReadTokens: 0,
-          cacheWriteTokens: 0,
-        },
-        outputTokens: 3,
-        outputTokenDetails: { textTokens: 3, reasoningTokens: 0 },
-        totalTokens: 13,
-      },
-    });
+    const requests = answerGateway("language-model", () =>
+      generated('{"ok":true}', "stop", OK_USAGE),
+    );
 
     const { completeObject } = await import("@/chat/pi/client");
     await completeObject({
+      gatewayApiKey,
       modelId,
       schema: z.object({ ok: z.boolean() }),
       prompt: "return json",
       maxTokens: 2_500,
     });
 
-    expect(mocks.generateObject).toHaveBeenCalledWith(
-      expect.objectContaining({ maxOutputTokens }),
-    );
+    expect(requests[0]?.body["maxOutputTokens"]).toBe(maxOutputTokens);
   });
 
   it("records embedding usage and dimensions on the embedding span", async () => {
-    mocks.embedMany.mockResolvedValue({
-      embeddings: [
-        [0.1, 0.2, 0.3],
-        [0.4, 0.5, 0.6],
-      ],
-      usage: { tokens: 8 },
-    });
+    answerGateway("embedding-model", () =>
+      HttpResponse.json({
+        embeddings: [
+          [0.1, 0.2, 0.3],
+          [0.4, 0.5, 0.6],
+        ],
+        usage: { tokens: 8 },
+      }),
+    );
 
     const { embedTexts } = await import("@/chat/pi/client");
     const result = await embedTexts({
+      gatewayApiKey,
       modelId: "openai/text-embedding-3-small",
       texts: ["one", "two"],
     });
@@ -510,39 +501,44 @@ describe("completeText", () => {
   });
 
   it("sends the input type only to models that embed queries differently", async () => {
-    mocks.embedMany.mockResolvedValue({
-      embeddings: [[0.1, 0.2, 0.3]],
-      usage: { tokens: 8 },
-    });
+    const requests = answerGateway("embedding-model", () =>
+      HttpResponse.json({
+        embeddings: [[0.1, 0.2, 0.3]],
+        usage: { tokens: 8 },
+      }),
+    );
 
     const { embedTexts } = await import("@/chat/pi/client");
     await embedTexts({
+      gatewayApiKey,
       inputType: "query",
       modelId: "voyage/voyage-4-lite",
       texts: ["one"],
     });
     await embedTexts({
+      gatewayApiKey,
       inputType: "query",
       modelId: "openai/text-embedding-3-small",
       texts: ["one"],
     });
 
-    expect(mocks.embedMany.mock.calls[0]?.[0]).toMatchObject({
+    expect(requests[0]?.body).toMatchObject({
       providerOptions: { voyage: { inputType: "query" } },
     });
-    expect(mocks.embedMany.mock.calls[1]?.[0]).not.toHaveProperty(
-      "providerOptions",
-    );
+    expect(requests[1]?.body).not.toHaveProperty("providerOptions");
   });
 
   it("leaves embedding cost unknown for models without a verified rate", async () => {
-    mocks.embedMany.mockResolvedValue({
-      embeddings: [[0.1, 0.2, 0.3]],
-      usage: { tokens: 8 },
-    });
+    answerGateway("embedding-model", () =>
+      HttpResponse.json({
+        embeddings: [[0.1, 0.2, 0.3]],
+        usage: { tokens: 8 },
+      }),
+    );
 
     const { embedTexts } = await import("@/chat/pi/client");
     const result = await embedTexts({
+      gatewayApiKey,
       modelId: "example/unpriced-embedding-model",
       texts: ["one"],
     });
@@ -558,15 +554,18 @@ describe("completeText", () => {
   });
 
   it("validates embedding output before the embedding span ends", async () => {
-    mocks.embedMany.mockResolvedValue({
-      embeddings: [[0.1], [0.2, 0.3]],
-      usage: { tokens: 8 },
-    });
+    answerGateway("embedding-model", () =>
+      HttpResponse.json({
+        embeddings: [[0.1], [0.2, 0.3]],
+        usage: { tokens: 8 },
+      }),
+    );
 
     const { embedTexts } = await import("@/chat/pi/client");
 
     await expect(
       embedTexts({
+        gatewayApiKey,
         modelId: "openai/text-embedding-3-small",
         texts: ["one", "two"],
       }),
@@ -578,17 +577,20 @@ describe("completeText", () => {
   });
 
   it("returns rerank scores in input order with the gateway cost", async () => {
-    // The SDK sorts by score and AI Gateway reports cost as a decimal string.
-    mocks.rerank.mockResolvedValue({
-      providerMetadata: { gateway: { cost: "0.0000074" } },
-      ranking: [
-        { originalIndex: 1, score: 0.9 },
-        { originalIndex: 0, score: 0.2 },
-      ],
-    });
+    // AI Gateway sorts by score and reports cost as a decimal string.
+    answerGateway("reranking-model", () =>
+      HttpResponse.json({
+        providerMetadata: { gateway: { cost: "0.0000074" } },
+        ranking: [
+          { index: 1, relevanceScore: 0.9 },
+          { index: 0, relevanceScore: 0.2 },
+        ],
+      }),
+    );
 
     const { rerankTexts } = await import("@/chat/pi/client");
     const result = await rerankTexts({
+      gatewayApiKey,
       documents: ["one", "two"],
       modelId: "voyage/rerank-2.5-lite",
       query: "which one",
@@ -599,15 +601,23 @@ describe("completeText", () => {
   });
 
   it("records decision content only in public Conversations", async () => {
-    mocks.decide.mockResolvedValue({ answers: {}, usage: {} });
+    answerGateway("decision-model", () =>
+      HttpResponse.json({
+        answers: { reply: { type: "boolean", probability: 0.9 } },
+        usage: {},
+      }),
+    );
     const { completeDecision } = await import("@/chat/pi/client");
     const { runWithConversationPrivacy } =
       await import("@/chat/conversation-privacy");
     const call = () =>
       completeDecision({
+        gatewayApiKey,
         modelId: "typesafe-ai/jev",
         state: "thread text",
-        questions: {},
+        questions: {
+          reply: { type: "boolean", instructions: "Should Junior reply?" },
+        },
       });
     await call();
     await runWithConversationPrivacy("public", call);
@@ -632,18 +642,21 @@ describe("transcribeFromUrl", () => {
   }
 
   it("records model, audio length, cost, and generation id on the span", async () => {
-    mocks.transcribe.mockResolvedValue({
-      durationInSeconds: 30,
-      language: "eng",
-      providerMetadata: {
-        gateway: { cost: "0.00183336", generationId: "gen_1" },
-      },
-      segments: [{ endSecond: 0.7, startSecond: 0.1, text: "Hello" }],
-      text: "Hello",
-    });
+    const requests = answerGateway("transcription-model", () =>
+      HttpResponse.json({
+        durationInSeconds: 30,
+        language: "eng",
+        providerMetadata: {
+          gateway: { cost: "0.00183336", generationId: "gen_1" },
+        },
+        segments: [{ endSecond: 0.7, startSecond: 0.1, text: "Hello" }],
+        text: "Hello",
+      }),
+    );
 
     const { transcribeFromUrl } = await import("@/chat/pi/transcription");
     const result = await transcribeFromUrl({
+      gatewayApiKey,
       modelId: "elevenlabs/scribe-v2",
       sourceUrl: SIGNED_URL,
     });
@@ -654,8 +667,8 @@ describe("transcribeFromUrl", () => {
       entries: [{ kind: "speech", startSeconds: 0.1, text: "Hello" }],
       language: "eng",
     });
-    expect(mocks.transcribe.mock.calls[0]?.[0]).toMatchObject({
-      audio: new Uint8Array(),
+    expect(requests[0]?.body).toMatchObject({
+      audio: "",
       providerOptions: { elevenlabs: { diarize: true, sourceUrl: SIGNED_URL } },
     });
     expect(spanAttributes()).toMatchObject({
@@ -672,9 +685,16 @@ describe("transcribeFromUrl", () => {
   });
 
   it("marks a file with no audio on the span without capturing it", async () => {
-    mocks.transcribe.mockRejectedValue(
-      new Error(
-        "File is corrupted. Please ensure it is playable audio. (invalid_audio)",
+    answerGateway("transcription-model", () =>
+      HttpResponse.json(
+        {
+          error: {
+            message:
+              "File is corrupted. Please ensure it is playable audio. (invalid_audio)",
+            type: "invalid_request_error",
+          },
+        },
+        { status: 400 },
       ),
     );
 
@@ -683,6 +703,7 @@ describe("transcribeFromUrl", () => {
 
     await expect(
       transcribeFromUrl({
+        gatewayApiKey,
         modelId: "elevenlabs/scribe-v2",
         sourceUrl: SIGNED_URL,
       }),

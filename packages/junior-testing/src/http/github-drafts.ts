@@ -178,6 +178,7 @@ function cardPullRequest(draft: DraftFixture) {
     headRefName: `feat/cache-warmup-${draft.number}`,
     headRefOid: draft.sha,
     isDraft: !readied.has(draft.number),
+    isInMergeQueue: false,
     latestOpinionatedReviews: { nodes: [] },
     mergeable: "MERGEABLE",
     merged: false,

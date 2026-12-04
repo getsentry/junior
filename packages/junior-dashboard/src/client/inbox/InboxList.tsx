@@ -1,11 +1,12 @@
 import { useLocalStorage } from "@uidotdev/usehooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
 import { conversationPath } from "../conversations/conversationRoutes";
 import { useDocumentTitle } from "../documentTitle";
 import { InlineError } from "../components/InlineError";
+import { recordContentShown } from "../sentry";
 import { MobileHeaderActionsPortal } from "../components/layout/DashboardChrome";
 import { HeaderBar } from "../components/layout/HeaderBar";
 import { PaneCollapsedControls } from "../components/layout/PaneNav";
@@ -58,7 +59,7 @@ import {
   inboxStackActions,
   useInboxRowActs,
 } from "./inboxRowActs";
-import { useLeaveCard, useLeaveRow } from "./rowMotion";
+import { holdRowCentered, useLeaveCard, useLeaveRow } from "./rowMotion";
 import { useLeaveClosedElsewhere } from "./inboxClosedElsewhere";
 import { InboxEmptyState, InboxSection, SweepControl } from "./InboxSection";
 import { InboxStack, STACK_ROW_KEYS, stackRows } from "./InboxStack";
@@ -110,6 +111,10 @@ export function InboxList(props: {
   const conversationOf = (id: string | undefined) =>
     id === undefined ? undefined : data.conversationById.get(id);
   useEffect(readSnoozed, [readSnoozed]);
+  const inboxShown = view === "inbox" && ready;
+  useEffect(() => {
+    if (inboxShown) recordContentShown("Inbox list shown");
+  }, [inboxShown]);
   const done = useInboxItemsData({
     closed: true,
     enabled: data.signedIn && view === "done",
@@ -258,7 +263,11 @@ export function InboxList(props: {
           (row) => row.conversationId === linkedOpen.rootConversationId,
         )
       : -1;
-  const { expandedKey, listPath, loaded, setExpandedKey, showMore } = state;
+  const { expandedKey, listPath, loaded, scroller, setExpandedKey, showMore } =
+    state;
+  // The link's row stays centered after the link leaves the URL.
+  const releaseLinkedRow = useRef<() => void>(undefined);
+  useEffect(() => () => releaseLinkedRow.current?.(), []);
   useEffect(() => {
     if (!linkedId) return;
     // The router moves the URL as soon as the reader leaves, before this
@@ -295,8 +304,9 @@ export function InboxList(props: {
       const row = document.querySelector(
         `[data-inbox-row="${CSS.escape(linkedRowKey)}"]`,
       );
-      if (!row) return;
-      row.scrollIntoView({ block: "center" });
+      if (!row || !scroller.current) return;
+      releaseLinkedRow.current?.();
+      releaseLinkedRow.current = holdRowCentered(scroller.current, row);
       void navigate(withoutFilters(listPath), { replace: true });
       return;
     }
@@ -361,6 +371,7 @@ export function InboxList(props: {
     loaded,
     navigate,
     ready,
+    scroller,
     setExpandedKey,
     setLinkedItems,
     setTodoCollapsed,
