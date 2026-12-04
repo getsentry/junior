@@ -81,7 +81,6 @@ Split long files at a feature boundary. Do not compress formatting to pass.
 - `TERMINOLOGY.md`: canonical words for code and docs.
 - `TELEMETRY.md`: span, metric, and attribute names.
 - `design/`: the goals and rules of each major system.
-- `apps/ios/README.md`: the native iOS client, its machine rules, and its tests.
 - `policies/correctness-complexity.md`: how much design a fix needs.
 - `policies/interface-design.md`: module shape, file layout, lifecycle state.
 - `policies/error-handling.md`: where failures are caught or retried.
