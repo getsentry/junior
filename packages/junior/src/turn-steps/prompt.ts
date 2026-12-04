@@ -29,6 +29,7 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
+import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
 import { inputFilesLoader, type InputFiles } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
@@ -143,6 +144,7 @@ async function platformPromptLayout(
       capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),
+      agentsInstructionsFragment(deps.app),
       // Main shows thread context only in a Slack thread.
       ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
       inputs({ loader: inputFilesLoader(deps), format: formatInput }),

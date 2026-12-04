@@ -53,6 +53,7 @@ import type {
   ToolExecutionContext,
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
+import type { AdvanceTurnOptions, StepWake } from "@/core/turn/advance";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -80,6 +81,7 @@ import {
   turnToolHooks,
   type PreparedCall,
 } from "./tool-hooks";
+import { agentsInstructionsAfterReply } from "./agents-instructions";
 import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
@@ -258,8 +260,8 @@ const SANDBOX_TOOL_NAMES = new Set([
 export function createTurnTools(
   deps: TurnContextDeps,
   limits: TurnLimits,
-): (turn: ClaimedTurn) => Promise<StepTools> {
-  return (turn) => turnTools(deps, turn, limits);
+): AdvanceTurnOptions["tools"] {
+  return (turn, _inputs, wake) => turnTools(deps, turn, wake, limits);
 }
 
 /**
@@ -270,6 +272,7 @@ export function createTurnTools(
 async function turnTools(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
+  wake: StepWake,
   limits: TurnLimits,
 ): Promise<StepTools> {
   const [sandboxRef, { requester, review, skills }] = await Promise.all([
@@ -282,6 +285,7 @@ async function turnTools(
         createTurnToolReview(
           deps,
           turn,
+          wake,
           requester,
           () => sandbox.sandboxRef()?.workspaceId,
         ),
@@ -372,7 +376,10 @@ async function turnTools(
       }),
     },
   );
-  const plan = planStepTools(deps.app, turn, tools, activeMcpCatalogs);
+  const plan = planStepTools(deps.app, turn, tools, {
+    activeMcpCatalogs,
+    sandbox,
+  });
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
     plan.directTools[EXECUTE_TOOL_NAME]
@@ -594,7 +601,8 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
-    afterReply: () => Promise.resolve([]),
+    afterReply: (messages) =>
+      agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),
     close: async () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();

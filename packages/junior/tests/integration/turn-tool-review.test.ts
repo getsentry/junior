@@ -66,6 +66,7 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
         review: await createTurnToolReview(
           { executor: appContext.sql, app },
           turn,
+          { startSeq: 0 },
           await findTurnRequester(
             { app: appContext, executor: appContext.sql },
             turn,
