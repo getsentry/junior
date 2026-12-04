@@ -51,6 +51,7 @@ import {
   juniorDestinations,
 } from "@/db/schema";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { notQuickQuestion } from "@/chat/conversations/sql/listed";
 
 const MAX_LINKS = 5;
 // Lowest cosine similarity that admits a Conversation with no word match.
@@ -75,7 +76,8 @@ export interface ConversationSearchResult {
   conversationId: string;
   /** Matching title or summary text for a query. */
   excerpt?: string;
-  kind?: ConversationKind;
+  /** Search leaves out Quick questions. */
+  kind?: Exclude<ConversationKind, "quick_question">;
   /** Top linked resources, such as pull requests, of the Conversation tree. */
   links: ConversationSearchLink[];
   /** Provider Destination id, such as a Slack channel id. */
@@ -217,9 +219,8 @@ export async function searchConversations(
     );
   const { team } = search;
   const conditions: (SQL | undefined)[] = [
-    // Lists hide an unkept Quick question and its children.
-    isNull(roots.quickQuestionAt),
-    isNull(conversations.quickQuestionAt),
+    // Lists hide a Quick question and its children.
+    notQuickQuestion(roots),
     search.rootsOnly
       ? or(
           eq(conversations.conversationId, conversations.rootConversationId),
@@ -322,7 +323,10 @@ export async function searchConversations(
       channelName: juniorDestinations.displayName,
       conversationId: conversations.conversationId,
       excerpt: excerpt.as("excerpt"),
-      kind: conversations.kind,
+      kind: sql<Exclude<
+        ConversationKind,
+        "quick_question"
+      > | null>`${conversations.kind}`,
       lastActivityAt: conversations.lastActivityAt,
       providerDestinationId: juniorDestinations.providerDestinationId,
       rootConversationId: roots.conversationId,

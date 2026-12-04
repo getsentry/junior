@@ -18,6 +18,7 @@ import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type {
   Conversation,
   ConversationStore,
+  TopLevelConversationKind,
 } from "@/chat/conversations/store";
 import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
 import { getActiveTraceContext } from "@/chat/logging";
@@ -266,6 +267,8 @@ export async function recordWebConversationActivity(
     rootVisibility?: ConversationPrivacy;
     /** Applied only when this call creates the Conversation root. */
     rootSpaceId?: string;
+    /** Applied only when this call creates the Conversation root. */
+    rootKind?: TopLevelConversationKind;
     /**
      * Applied only when this call creates the Conversation: it starts as a
      * child of this Space root, in its Space, with its Location.
@@ -311,6 +314,7 @@ export async function recordWebConversationActivity(
     ...(source ? { sessionSource: source } : undefined),
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
+    ...(isNewRoot && args.rootKind ? { kind: args.rootKind } : undefined),
     ...(isNewRoot && args.rootSpaceId
       ? { spaceId: args.rootSpaceId }
       : undefined),
