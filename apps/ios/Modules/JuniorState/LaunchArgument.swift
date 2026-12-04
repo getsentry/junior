@@ -11,6 +11,9 @@ public enum LaunchArgument: String, CaseIterable, Sendable {
   /// Debug builds: sign in without the browser sheet. Only the mock server
   /// approves without one.
   case signInWithoutSheet = "JuniorSignInWithoutSheet"
+  /// Test builds: turn off animations, so UI tests act on UI that has
+  /// stopped moving. The UI tests pass it unless a test removes it.
+  case disableAnimations = "JuniorDisableAnimations"
 
   /// The flag to put in `launchArguments`.
   public var flag: String { "-\(rawValue)" }

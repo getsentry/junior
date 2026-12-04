@@ -29,7 +29,7 @@ final class ScreenshotUITests: XCTestCase {
   }
 
   private func launch(server: String, path: String, theme: String) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.junior()
     app.launchEnvironment = [
       LaunchEnvironment.server.rawValue: server, LaunchEnvironment.fixedNow.rawValue: "2026-08-07T12:00:00Z",
       LaunchEnvironment.open.rawValue: path, LaunchEnvironment.theme.rawValue: theme,
