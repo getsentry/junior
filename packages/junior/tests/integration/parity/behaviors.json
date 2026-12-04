@@ -17415,7 +17415,8 @@
         "name": "does not apply a stale stop marker to a new run",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in turn-lifecycle.test.ts: after the stop button ends a running Turn, the next mention in the thread runs a new Turn that completes and posts its reply, so the stop applies only to the stopped run. A stale stop marker row is not written directly."
   },
   {
     "id": "turn-lifecycle:stop-no-work",

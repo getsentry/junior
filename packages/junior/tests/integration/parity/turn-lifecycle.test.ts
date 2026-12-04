@@ -79,6 +79,30 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:stop-is-run-scoped", () => {
+      it("runs and replies to the next Turn after a stop", async () => {
+        const fixture = await startRunningTurn(engine);
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        fixture.model.reply("The deploy finished.");
+
+        await fixture.mention({
+          text: "is it done now?",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "Stopped.",
+          "The deploy finished.",
+        ]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled", "success"]);
+      });
+    });
+
     describe("model-prompt:stopped-turn-input-kept", () => {
       it("gives the next Turn the input of a Turn stopped during its model call", async () => {
         const fixture = await startRunningTurn(engine);
