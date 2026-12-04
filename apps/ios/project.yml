@@ -10,9 +10,16 @@ options:
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
     scripts/generate-swift.sh
 
+# Test is Debug plus the TESTING condition (Config/Project.xcconfig), for code
+# that only the UI tests use. The JuniorUITests scheme builds it.
+configs:
+  Debug: debug
+  Test: debug
+  Release: release
 # Build settings live in Config/*.xcconfig, not in this file.
 configFiles:
   Debug: Config/Project.xcconfig
+  Test: Config/Project.xcconfig
   Release: Config/Project.xcconfig
 fileGroups:
   - ../../.agents
@@ -72,6 +79,7 @@ targetTemplates:
         excludes: [Generated]
     configFiles:
       Debug: Config/Module.xcconfig
+      Test: Config/Module.xcconfig
       Release: Config/Module.xcconfig
     # CI builds each module on its own with this scheme.
     scheme: {}
@@ -138,6 +146,7 @@ targets:
       - target: JuniorSettings
     configFiles:
       Debug: Config/Junior.xcconfig
+      Test: Config/Junior.xcconfig
       Release: Config/Junior.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
@@ -158,6 +167,7 @@ targets:
       - target: Junior
     configFiles:
       Debug: Config/JuniorUITests.xcconfig
+      Test: Config/JuniorUITests.xcconfig
       Release: Config/JuniorUITests.xcconfig
 schemes:
   Junior:
@@ -202,12 +212,15 @@ schemes:
         # Debug builds: sign in without the browser sheet. Only the mock
         # server approves without one.
         "-JuniorSignInWithoutSheet": false
+        # Test builds: turn off animations, so UI tests act on UI that has
+        # stopped moving. The UI tests pass it unless a test removes it.
+        "-JuniorDisableAnimations": false
   JuniorUITests:
     build:
       targets:
         JuniorUITests: [test]
     test:
-      config: Debug
+      config: Test
       targets:
         - JuniorUITests
       # The variables that the UI tests read, off. `scripts/sim.sh` sets them
