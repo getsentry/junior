@@ -64,6 +64,7 @@ export async function cancelOlderWaits(
     {
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
   );
@@ -119,6 +120,7 @@ export async function resumeTurns(
       priority: TURN_PRIORITY.resumed,
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
       resumedWaitReasons: cleared ?? null,
       updatedAt: sql`now()`,
     })
@@ -152,6 +154,7 @@ export async function endExpiredWaits(
     {
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
   );

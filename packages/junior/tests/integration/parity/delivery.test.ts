@@ -8,7 +8,6 @@ import {
 } from "../../msw/handlers/slack-api";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -226,29 +225,22 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("delivery:failure-delivery-rejected-fails-turn", () => {
-    // Core marks the reply failed and ends the Turn as a success.
-    it(
-      "fails the Turn and posts a failure notice when Slack rejects the reply",
-      coreGap(engine),
-      async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply("The deploy finished.");
-        queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
-        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
-        await fixture.drain();
+    it("fails the Turn and posts a failure notice when Slack rejects the reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(events.map((event) => event.type)).toContain("turn_failed");
-        expect(events.map((event) => event.type)).not.toContain(
-          "turn_completed",
-        );
-        expect(assistantMessages(events)).toEqual([]);
-        expect(fixture.slackPosts(THREAD_TS)).toEqual([
-          "The deploy finished.",
-          expect.stringContaining("I ran into an internal error"),
-        ]);
-      },
-    );
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(events.map((event) => event.type)).toContain("turn_failed");
+      expect(events.map((event) => event.type)).not.toContain("turn_completed");
+      expect(assistantMessages(events)).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "The deploy finished.",
+        expect.stringContaining("I ran into an internal error"),
+      ]);
+    });
   });
 
   describe("delivery:failure-read-only-channel-silent", () => {
