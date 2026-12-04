@@ -1,4 +1,3 @@
-import { ForkConversationButton } from "./ForkConversationButton";
 import {
   TranscriptAttachments,
   TranscriptLocalFiles,
@@ -135,12 +134,6 @@ export const TranscriptMessageView = memo(
               <CopyMessageLinkButton
                 conversationId={props.conversation.conversationId}
                 messageId={props.message.messageId}
-              />
-            ) : null}
-            {forkMessageId ? (
-              <ForkConversationButton
-                conversationId={props.conversation.conversationId}
-                messageId={forkMessageId}
               />
             ) : null}
             {roleKind === "assistant" && props.message.messageId ? (
