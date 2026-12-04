@@ -478,9 +478,7 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         method: call.method,
         to: call.params["users"] ?? call.params["channel"],
         inThread: call.params["thread_ts"] !== undefined,
-        link: String(call.params["text"]).includes(
-          "https://eval-auth.example.test/oauth/authorize",
-        ),
+        link: hasAuthorizeLink(String(call.params["text"])),
       }));
 
     it("shows a channel's link to the requester only, ephemerally", async () => {
@@ -648,3 +646,14 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 });
+
+// Whether `text` links to the eval provider's authorize page.
+function hasAuthorizeLink(text: string): boolean {
+  return (text.match(/https:\/\/[^\s|>)]+/g) ?? []).some((link) => {
+    const url = new URL(link);
+    return (
+      url.origin === "https://eval-auth.example.test" &&
+      url.pathname === "/oauth/authorize"
+    );
+  });
+}
