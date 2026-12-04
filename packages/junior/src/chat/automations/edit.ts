@@ -314,7 +314,7 @@ export async function activateViewerAutomationVersion(
     );
   const title = definition.title ?? undefined;
   if (saved.kind === "scheduled" && current.kind === "scheduled") {
-    const update: Extract<AutomationUpdate, { kind: "scheduled" }> = {
+    const update: AutomationUpdate = {
       kind: "scheduled",
       revision: input.revision,
       ...fields,
@@ -329,7 +329,7 @@ export async function activateViewerAutomationVersion(
     return saveViewerEdit(app, user, current, update, restored);
   }
   if (saved.kind === "event" && current.kind === "event") {
-    const update: Extract<AutomationUpdate, { kind: "event" }> = {
+    const update: AutomationUpdate = {
       kind: "event",
       revision: input.revision,
       ...fields,
@@ -458,6 +458,19 @@ export async function runAutomationNow(
       automationRevision(task),
     ),
   };
+}
+
+/** Queue one scheduled Automation that the viewer can manage to run now. */
+export async function runViewerAutomationNow(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  user: User,
+  id: string,
+): Promise<AutomationEdit> {
+  const next = await runAutomationNow(
+    app,
+    await requireEditableAutomation(app, user, id),
+  );
+  return editView(next, next.ownedByViewer);
 }
 
 /**

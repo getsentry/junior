@@ -36,7 +36,7 @@ public final class AppModel {
   public private(set) var savedTitle: SavedTitle?
   public private(set) var savedTitleVersion = 0
 
-  /// A pinned "now" for deterministic screenshots (`-JuniorFixedNow`).
+  /// A pinned "now" for deterministic screenshots (`JUNIOR_FIXED_NOW`).
   /// Debug builds change it from the debug menu.
   public var fixedNow: Date?
   public let agentName = "Junior"
@@ -47,7 +47,7 @@ public final class AppModel {
 
   public init(launch: LaunchOptions = .current) {
     let defaults = UserDefaults.standard
-    let savedURL = LaunchArgument.rememberedServer.urlValue
+    let savedURL = LaunchEnvironment.rememberedServer.urlValue
     let server = JuniorServer(baseURL: launch.server ?? savedURL ?? JuniorServer.production.baseURL)
     #if DEBUG
       // Screenshots and UI tests start signed in to the mock server, or
@@ -104,7 +104,7 @@ public final class AppModel {
   }
 
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
-    LaunchArgument.rememberedServer.stringValue = server.baseURL.absoluteString
+    LaunchEnvironment.rememberedServer.value = server.baseURL.absoluteString
     self.server = server
     client = Self.client(for: server, store: store)
     await client.signIn(credentials)

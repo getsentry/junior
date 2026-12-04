@@ -1,7 +1,8 @@
 import JuniorKit
 import SwiftUI
 
-/// The launch arguments (`LaunchArgument`) as they were at launch.
+/// The launch settings (`LaunchEnvironment`, `LaunchArgument`) as they were
+/// at launch.
 public struct LaunchOptions {
   public var server: URL?
   var fixedNow: Date?
@@ -12,11 +13,11 @@ public struct LaunchOptions {
 
   public static var current: LaunchOptions {
     LaunchOptions(
-      server: LaunchArgument.server.urlValue,
-      fixedNow: LaunchArgument.fixedNow.stringValue.flatMap(Date.junior),
-      open: LaunchArgument.open.stringValue,
-      theme: LaunchArgument.theme.stringValue.flatMap(ThemeChoice.init(rawValue:)),
-      accessToken: LaunchArgument.accessToken.stringValue,
-      signOut: LaunchArgument.signOut.boolValue)
+      server: LaunchEnvironment.server.urlValue,
+      fixedNow: LaunchEnvironment.fixedNow.value.flatMap(Date.junior),
+      open: LaunchEnvironment.open.value,
+      theme: LaunchEnvironment.theme.value.flatMap(ThemeChoice.init(rawValue:)),
+      accessToken: LaunchEnvironment.accessToken.value,
+      signOut: LaunchArgument.signOut.isOn)
   }
 }

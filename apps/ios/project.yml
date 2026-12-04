@@ -134,7 +134,8 @@ targets:
     platform: iOS
     sources:
       - path: JuniorUITests
-      # The tests pass the app's launch arguments by these names.
+      # The tests set the app's launch settings by these names.
+      - path: Modules/JuniorState/LaunchEnvironment.swift
       - path: Modules/JuniorState/LaunchArgument.swift
     dependencies:
       - target: Junior
@@ -148,17 +149,31 @@ schemes:
         Junior: all
     run:
       config: Debug
-      # The launch arguments that the app reads (`LaunchArgument`), off. Turn
-      # one on in the scheme editor, or change it in the debug menu.
+      # The variables (`LaunchEnvironment`) and flags (`LaunchArgument`) that
+      # the app reads, off. Turn one on in the scheme editor, or change it in
+      # the debug menu.
+      environmentVariables:
+        - variable: JUNIOR_SERVER
+          value: http://127.0.0.1:4317
+          isEnabled: false
+        - variable: JUNIOR_REMEMBERED_SERVER
+          value: https://junior-prod.sentry.dev
+          isEnabled: false
+        - variable: JUNIOR_FIXED_NOW
+          value: "2026-08-07T12:00:00Z"
+          isEnabled: false
+        - variable: JUNIOR_OPEN
+          value: /inbox
+          isEnabled: false
+        - variable: JUNIOR_THEME
+          value: dark
+          isEnabled: false
+        - variable: JUNIOR_ACCESS_TOKEN
+          value: mock-access-token
+          isEnabled: false
       commandLineArguments:
-        "-JuniorServer http://127.0.0.1:4317": false
-        "-serverURL https://junior-prod.sentry.dev": false
-        "-JuniorFixedNow 2026-08-07T12:00:00Z": false
-        "-JuniorOpen /inbox": false
-        "-JuniorTheme dark": false
-        "-JuniorAccessToken mock-access-token": false
-        "-JuniorSignOut YES": false
-        "-JuniorSignInWithoutSheet YES": false
+        "-JuniorSignOut": false
+        "-JuniorSignInWithoutSheet": false
   JuniorUITests:
     build:
       targets:

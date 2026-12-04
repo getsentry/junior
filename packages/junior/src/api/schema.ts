@@ -468,7 +468,6 @@ export {
   automationSummarySchema,
   automationVersionActivateSchema,
   automationVersionListSchema,
-  automationVersionParamsSchema,
   automationVersionSchema,
 } from "./schema/automation";
 export type {

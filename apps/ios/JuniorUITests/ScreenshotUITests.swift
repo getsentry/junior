@@ -30,10 +30,10 @@ final class ScreenshotUITests: XCTestCase {
 
   private func launch(server: String, path: String, theme: String) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = [
-      LaunchArgument.server.flag, server, LaunchArgument.fixedNow.flag, "2026-08-07T12:00:00Z",
-      LaunchArgument.open.flag, path, LaunchArgument.theme.flag, theme,
-      LaunchArgument.accessToken.flag, "mock-access-token",
+    app.launchEnvironment = [
+      LaunchEnvironment.server.rawValue: server, LaunchEnvironment.fixedNow.rawValue: "2026-08-07T12:00:00Z",
+      LaunchEnvironment.open.rawValue: path, LaunchEnvironment.theme.rawValue: theme,
+      LaunchEnvironment.accessToken.rawValue: "mock-access-token",
     ]
     app.launch()
     return app

@@ -1,0 +1,202 @@
+/** Own the Automation operations that the REST API and MCP share. */
+import { HTTPException } from "hono/http-exception";
+import * as z from "zod";
+import {
+  activateViewerAutomationVersion,
+  changeViewerAutomationLifecycle,
+  deleteViewerTask,
+  runViewerAutomationNow,
+  updateViewerAutomation,
+} from "@/chat/automations/edit";
+import { AutomationEditError } from "@/chat/automations/edit-rules";
+import {
+  readViewerAutomationVersions,
+  ViewerTaskNotFoundError,
+} from "@/chat/automations/read";
+import { AutomationConflictError } from "@/chat/automations/revision";
+import { jsonResponse } from "../http";
+import { defineApiOperation } from "../operation";
+import {
+  automationEditErrorSchema,
+  automationEditSchema,
+  automationLifecycleSchema,
+  automationUpdateSchema,
+  automationVersionActivateSchema,
+  automationVersionListSchema,
+} from "../schema/automation";
+
+// The route param, which MCP takes as an input field.
+const automationIdInput = {
+  id: z.string().min(1).describe("Automation id, from searchAutomations."),
+};
+
+const writeAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: false,
+};
+
+/** Stop a request with an Automation edit error and its field. */
+function throwAutomationError(
+  status: 400 | 404 | 409,
+  body: z.input<typeof automationEditErrorSchema>,
+  cause: unknown,
+): never {
+  throw new HTTPException(status, {
+    cause,
+    message: body.error,
+    res: jsonResponse(automationEditErrorSchema, body, { status }),
+  });
+}
+
+/**
+ * Run one Automation read or change, and turn its expected failures into
+ * client errors that the dashboard and MCP clients can repair.
+ */
+export async function mapAutomationErrors<T>(
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ViewerTaskNotFoundError) {
+      throwAutomationError(
+        404,
+        { error: "Automation was not found.", code: "not_found" },
+        error,
+      );
+    }
+    if (error instanceof AutomationConflictError) {
+      throwAutomationError(
+        409,
+        { error: error.message, code: "conflict" },
+        error,
+      );
+    }
+    if (error instanceof AutomationEditError) {
+      throwAutomationError(
+        400,
+        {
+          error: error.message,
+          code: "invalid_edit",
+          ...(error.field
+            ? { fields: { [error.field]: [error.message] } }
+            : undefined),
+        },
+        error,
+      );
+    }
+    throw error;
+  }
+}
+
+/** Save a partial edit of one Automation. */
+export const updateAutomationOperation = defineApiOperation({
+  name: "updateAutomation",
+  title: "Update automation",
+  description:
+    "Change the title, task, schedule or event trigger, outcomes, or credential use of an automation that you can manage. Fields that you leave out keep their values. It returns the saved settings and their new revision. It does not start a run.",
+  scope: "automations:manage",
+  input: automationUpdateSchema.safeExtend(automationIdInput),
+  output: automationEditSchema,
+  annotations: writeAnnotations,
+  run: (viewer, { id, ...update }, { app }) =>
+    mapAutomationErrors(() => updateViewerAutomation(app, viewer, id, update)),
+});
+
+/** Pause or resume one Automation. */
+export const setAutomationLifecycleOperation = defineApiOperation({
+  name: "setAutomationLifecycle",
+  title: "Pause or resume automation",
+  description:
+    "Pause an automation so that it stops running, or resume a paused or blocked one. Only the creator can resume an automation that uses their credentials. Resuming does not start a run.",
+  scope: "automations:manage",
+  input: automationLifecycleSchema.extend(automationIdInput),
+  output: automationEditSchema,
+  annotations: writeAnnotations,
+  run: (viewer, { id, ...input }, { app }) =>
+    mapAutomationErrors(() =>
+      changeViewerAutomationLifecycle(app, viewer, id, input),
+    ),
+});
+
+/** Queue one scheduled Automation to run now. */
+export const runAutomationNowOperation = defineApiOperation({
+  name: "runAutomationNow",
+  title: "Run automation now",
+  description:
+    "Queue an active scheduled automation to run as soon as possible, without changing its schedule. Event automations run only when a matching event arrives.",
+  scope: "automations:write",
+  input: z.object(automationIdInput).strict(),
+  output: automationEditSchema,
+  annotations: { ...writeAnnotations, idempotentHint: false },
+  run: (viewer, { id }, { app }) =>
+    mapAutomationErrors(() => runViewerAutomationNow(app, viewer, id)),
+});
+
+/** Delete one Automation. */
+export const deleteAutomationOperation = defineApiOperation({
+  name: "deleteAutomation",
+  title: "Delete automation",
+  description:
+    "Delete an automation that you can manage. It stops running, and its runs stay in history.",
+  scope: "automations:manage",
+  input: z.object(automationIdInput).strict(),
+  output: z.object({ id: z.string(), deleted: z.literal(true) }).strict(),
+  annotations: { ...writeAnnotations, destructiveHint: true },
+  run: async (viewer, { id }, { app }) => {
+    await mapAutomationErrors(() => deleteViewerTask(app, viewer, id));
+    return { id, deleted: true as const };
+  },
+});
+
+/** List the saved versions of one Automation. */
+export const listAutomationVersionsOperation = defineApiOperation({
+  name: "listAutomationVersions",
+  title: "List automation versions",
+  description:
+    "List the saved versions of an automation, newest first, with the version that matches its current settings.",
+  scope: "automations:read",
+  input: z.object(automationIdInput).strict(),
+  output: automationVersionListSchema,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    readOnlyHint: true,
+  },
+  run: (viewer, { id }, { app }) =>
+    mapAutomationErrors(() => readViewerAutomationVersions(app, viewer, id)),
+});
+
+/** Make a saved version the current settings again. */
+export const activateAutomationVersionOperation = defineApiOperation({
+  name: "activateAutomationVersion",
+  title: "Restore automation version",
+  description:
+    "Make a saved version of an automation its current settings again. This saves a new version, so history stays. A version that delivers to another destination cannot be restored.",
+  scope: "automations:manage",
+  input: automationVersionActivateSchema.extend({
+    ...automationIdInput,
+    version: z.coerce
+      .number()
+      .int()
+      .positive()
+      .describe("Version number, from listAutomationVersions."),
+  }),
+  output: automationEditSchema,
+  annotations: writeAnnotations,
+  run: (viewer, { id, ...input }, { app }) =>
+    mapAutomationErrors(() =>
+      activateViewerAutomationVersion(app, viewer, id, input),
+    ),
+});
+
+/** Every Automation operation that MCP serves. */
+export const automationOperations = [
+  updateAutomationOperation,
+  setAutomationLifecycleOperation,
+  runAutomationNowOperation,
+  deleteAutomationOperation,
+  listAutomationVersionsOperation,
+  activateAutomationVersionOperation,
+];
