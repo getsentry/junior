@@ -863,7 +863,13 @@ async function mountApp({
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        await sweepTurns(engineCtx);
+        // As main's recovery (chat/task-execution/heartbeat.ts), the
+        // conversation work kill switch stops the Turn sweep.
+        if (context.config.conversationWorkEnabled) {
+          await sweepTurns(engineCtx);
+        } else {
+          logWarn("conversation.work.recovery.disabled");
+        }
         await sweepDeliveries(engineCtx);
       },
     });

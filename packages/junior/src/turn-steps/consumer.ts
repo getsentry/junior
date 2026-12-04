@@ -10,6 +10,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
+import { logWarn } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
@@ -104,7 +105,18 @@ export async function turnWakeConsumer(
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
     listThreadReplies: (input) => listThreadReplies(app, input),
   });
-  return createWakeConsumer(engineCtx, async (message) => {
+  return createWakeConsumer(engineCtx, async (message, metadata) => {
+    // Main's kill switch (chat/task-execution/vercel-callback.ts skip): with
+    // conversation work off, the wake is acknowledged and no Turn runs.
+    if (!app.config.conversationWorkEnabled) {
+      logWarn("conversation.work.processing.disabled", {
+        "app.queue.consumer_group": metadata.consumerGroup,
+        "app.queue.delivery_count": metadata.deliveryCount,
+        "app.queue.message_id": metadata.messageId,
+        "app.queue.topic_name": metadata.topicName,
+      });
+      return;
+    }
     const outcome = await advanceConversation(
       engineCtx,
       { conversationId: message.conversationId },

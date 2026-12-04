@@ -16397,7 +16397,7 @@
     "entryPoints": ["env JUNIOR_CONVERSATION_WORK_ENABLED"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core wake route (src/app.ts:865 JUNIOR_TURN_WAKE_CALLBACK_ROUTE -> turnWakeConsumer) and sweepTurns do not read conversationWorkEnabled (grep finds it only in heartbeat.ts and vercel-callback.ts). Only config parsing is tested (tests/component/config/chat-config.test.ts:428). Case: set the switch off, send a mention, assert no Turn runs and the wake is acked."
+    "note": "Covered on both engines in kill-switch.test.ts: with JUNIOR_CONVERSATION_WORK_ENABLED=false a mention runs no Turn and posts nothing. Core read no switch; its wake consumer now acknowledges the wake without a Turn, as main's queue callback skips it (chat/task-execution/vercel-callback.ts skip), and the heartbeat skips sweepTurns, as main's recoverConversationWork does (heartbeat.ts:46). The sweep skip has no case."
   },
   {
     "id": "turn-lifecycle:lease-check-in",

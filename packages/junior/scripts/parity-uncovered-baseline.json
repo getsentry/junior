@@ -186,7 +186,6 @@
   "turn-lifecycle:held-input-reaches-next-turn",
   "turn-lifecycle:interrupts-before-deferred",
   "turn-lifecycle:invalid-record-rejected",
-  "turn-lifecycle:kill-switch",
   "turn-lifecycle:lease-check-in",
   "turn-lifecycle:lost-lease-requeue",
   "turn-lifecycle:mcp-send-defer-default",
