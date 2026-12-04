@@ -76,13 +76,17 @@ function dockCardOf(target: EventTarget | null): HTMLElement | undefined {
   return card ?? undefined;
 }
 
+/**
+ * The card that grows for `card`: itself, or the card it sits in, as an ask
+ * in its pull request. A stack has no key, so its rows grow by themselves.
+ */
 function outermostCard(card: HTMLElement): HTMLElement {
   let outer = card;
   for (
     let next = outer.parentElement?.closest<HTMLElement>(
       "[data-dock-list] > li",
     );
-    next;
+    next && cardKey(next) !== undefined;
     next = outer.parentElement?.closest<HTMLElement>("[data-dock-list] > li")
   )
     outer = next;
@@ -186,8 +190,6 @@ export function useInboxFocus(
           `[data-dock-list] > li[data-inbox-row="${CSS.escape(key)}"], [data-dock-list] > li[data-dock-key="${CSS.escape(key)}"]`,
         )
       : null;
-    // A card in a card, as an ask in its pull request, grows its outer
-    // card among the list's cards.
     const outer = focused ? outermostCard(focused) : null;
     const cards = outer?.parentElement
       ? [...outer.parentElement.children].filter(
@@ -197,8 +199,12 @@ export function useInboxFocus(
     const at = outer ? cards.indexOf(outer) : -1;
     for (const card of scaled.current) if (!cards.includes(card)) unscale(card);
     for (const [index, card] of cards.entries()) {
+      // A stack is no card: it stays still, so it never covers its
+      // neighbors.
       const grow =
-        grows && card.dataset["expanded"] === undefined
+        grows &&
+        cardKey(card) !== undefined &&
+        card.dataset["expanded"] === undefined
           ? dockFalloff(Math.abs(index - at), RADIUS_CARDS)
           : 0;
       if (grow === 0) {

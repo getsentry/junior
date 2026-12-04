@@ -19,6 +19,8 @@ export function compat__turnFailureLabels(failure: {
   const reason = conversationTurnFailureReasonSchema.safeParse(
     failure.failureReason,
   );
+  // Main has no label for some core reasons, such as the time limit: main
+  // stores its slice limit as `agent_run_failed` with no reason.
   const failureReason = reason.success ? reason.data : undefined;
   // Main ends a run whose action review cannot run as a failed model
   // execution.

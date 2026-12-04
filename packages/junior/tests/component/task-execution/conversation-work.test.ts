@@ -151,7 +151,7 @@ describe("conversation work execution", () => {
         message: inboundMessage("m1"),
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ status: "appended" });
+    ).resolves.toEqual({ status: "appended", answered: false });
   });
 
   it("stores inbound mailbox messages idempotently without duplicate queue attempts", async () => {
@@ -339,7 +339,7 @@ describe("conversation work execution", () => {
         message: twinWithFiles,
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
 
     let work = await getConversationWorkState({
       state: testApp().state,
@@ -364,7 +364,7 @@ describe("conversation work execution", () => {
         message: inboundMessage("m1"),
         nowMs: 3_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
     work = await getConversationWorkState({
       state: testApp().state,
       conversationId: CONVERSATION_ID,
@@ -399,7 +399,7 @@ describe("conversation work execution", () => {
         }),
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
 
     const work = await getConversationWorkState({
       state: testApp().state,
@@ -1590,7 +1590,7 @@ describe("conversation work execution", () => {
         message: inboundMessage("m1"),
         nowMs: 10_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
     await expect(
       getConversationWorkState({
         state: testApp().state,

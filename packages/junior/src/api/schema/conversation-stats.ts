@@ -39,17 +39,22 @@ export const conversationMetricDaySchema = z
 
 /**
  * Model spend of one UTC day, split by the Turn Actor. `people` counts the
- * verified people with a Turn that day.
+ * verified people with a Turn that day. The other costs are overhead: Turns
+ * whose Actor is not a verified person, split by their root Conversation.
  */
 export const personSpendDaySchema = z
   .object({
+    /** Overhead in Automation runs. */
+    automationCostUsd: z.number(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** Overhead in Conversations that a verified person started. */
+    eventCostUsd: z.number(),
     /** Median spend of one active person. Absent on a day with no person. */
     medianPersonCostUsd: z.number().optional(),
+    /** Overhead in every other Conversation. */
+    otherCostUsd: z.number(),
     people: z.number(),
     personCostUsd: z.number(),
-    /** Spend of Turns whose Actor is not a verified person. */
-    unattributedCostUsd: z.number(),
   })
   .strict();
 

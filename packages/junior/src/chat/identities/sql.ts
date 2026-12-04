@@ -36,6 +36,17 @@ async function upsertUser(
     nowMs: number;
   },
 ): Promise<string> {
+  // The upsert locks the User row until the caller's transaction commits. A
+  // long transaction, such as a fork copy, would then block every other write
+  // for this User, such as GitHub webhooks. Skip it when it changes nothing.
+  const [existing] = await executor
+    .db()
+    .select({ id: juniorUsers.id, displayName: juniorUsers.displayName })
+    .from(juniorUsers)
+    .where(eq(juniorUsers.primaryEmailNormalized, args.emailNormalized));
+  if (existing && (existing.displayName !== null || !args.displayName)) {
+    return existing.id;
+  }
   const rows = await executor
     .db()
     .insert(juniorUsers)

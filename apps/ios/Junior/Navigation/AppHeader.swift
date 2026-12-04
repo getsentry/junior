@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// The mobile dashboard header (`DashboardHeader.tsx`): 40 | fill | 40 grid,
-/// 56pt tall, translucent canvas, `border-strong` hairline.
+/// 56pt tall, translucent canvas, `border-strong` hairline. A pushed screen
+/// leads with Back and its title, as a Conversation does; a place leads with
+/// the menu and the agent name.
 struct AppHeader<Trailing: View, Below: View>: View {
   enum Leading {
     case menu
@@ -10,24 +12,18 @@ struct AppHeader<Trailing: View, Below: View>: View {
 
   @Environment(WindowModel.self) private var window
   @Environment(\.splitColumn) private var column
-  @Environment(\.verticalBarEdge) private var verticalBarEdge
+  @Environment(\.showsSystemBack) private var showsSystemBack
   var title: String
   var leading: Leading = .menu
-  /// Outfit 14 medium (Conversation titles) instead of Inter 14 semibold.
-  var displayTitle = false
-  var titleAlignment: Alignment = .center
   var trailing: Trailing
   var below: Below
 
   init(
-    title: String, leading: Leading = .menu, displayTitle: Bool = false,
-    titleAlignment: Alignment = .center, @ViewBuilder trailing: () -> Trailing,
+    title: String, leading: Leading = .menu, @ViewBuilder trailing: () -> Trailing,
     @ViewBuilder below: () -> Below
   ) {
     self.title = title
     self.leading = leading
-    self.displayTitle = displayTitle
-    self.titleAlignment = titleAlignment
     self.trailing = trailing()
     self.below = below()
   }
@@ -36,10 +32,10 @@ struct AppHeader<Trailing: View, Below: View>: View {
     VStack(spacing: 0) {
       HStack(spacing: 8) {
         if column == .detailRoot {
-          // The open item beside the list has nothing to go back to, and the
-          // list's header has the menu. The slot keeps titles aligned.
+          // The open item beside the list has nothing to go back to. The slot
+          // keeps titles aligned.
           Color.clear.frame(width: 40, height: 40)
-        } else if leading == .back && verticalBarEdge != nil {
+        } else if leading == .back && showsSystemBack {
           // The system Back shows at the top of the vertical bar instead.
         } else {
           Button {
@@ -59,14 +55,12 @@ struct AppHeader<Trailing: View, Below: View>: View {
         }
 
         Text(title)
-          .font(displayTitle ? .dashboard(.sm, .medium, family: .display) : .dashboard(.sm, .semibold))
+          // A pushed screen's title: Outfit 14 medium, from the leading edge.
+          .font(leading == .back ? .dashboard(.sm, .medium, family: .display) : .dashboard(.sm, .semibold))
           .foregroundStyle(Tokens.text)
           .lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: titleAlignment)
+          .frame(maxWidth: .infinity, alignment: leading == .back ? .leading : .center)
           .accessibilityAddTraits(.isHeader)
-          // A menu header's title is the agent name, which the list's header shows.
-          .opacity(repeatsListTitle ? 0 : 1)
-          .accessibilityHidden(repeatsListTitle)
 
         trailing
           .frame(width: 40, height: 40)
@@ -80,8 +74,6 @@ struct AppHeader<Trailing: View, Below: View>: View {
     .background(Tokens.bg.opacity(0.95))
     .hairline(.bottom, Tokens.borderStrong)
   }
-
-  private var repeatsListTitle: Bool { column == .detailRoot && leading == .menu }
 }
 
 extension EnvironmentValues {
@@ -91,6 +83,14 @@ extension EnvironmentValues {
     guard #available(iOS 27.1, *) else { return nil }
     return toolbarVerticalEdge
   }
+
+  /// The pushed screen shows the system Back in the vertical bar instead of
+  /// its header's Back. `RouteScreen` sets it.
+  @Entry var showsSystemBack = false
+
+  /// The header holds the screen's Back: not beside the list, which has
+  /// nothing to go back to, and not when the system Back is in a vertical bar.
+  var backInHeader: Bool { splitColumn != .detailRoot && !showsSystemBack }
 }
 
 extension AppHeader where Trailing == Color, Below == EmptyView {
@@ -100,11 +100,7 @@ extension AppHeader where Trailing == Color, Below == EmptyView {
 }
 
 extension AppHeader where Below == EmptyView {
-  init(
-    title: String, leading: Leading = .menu, displayTitle: Bool = false,
-    @ViewBuilder trailing: () -> Trailing
-  ) {
-    self.init(
-      title: title, leading: leading, displayTitle: displayTitle, trailing: trailing, below: { EmptyView() })
+  init(title: String, leading: Leading = .menu, @ViewBuilder trailing: () -> Trailing) {
+    self.init(title: title, leading: leading, trailing: trailing, below: { EmptyView() })
   }
 }
