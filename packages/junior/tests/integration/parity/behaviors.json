@@ -10918,7 +10918,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The ask case adds the item through main's askUserQuestion tool."
+    "note": "Covered on both engines in reply-push.test.ts: a web Turn's ask pushes once to its assignee, and after the person's typed reply answers it, the next push closes the ask's push. A changed plugin ask's second push stays main-only."
   },
   {
     "id": "product-features:inbox-push-waits-for-slack",

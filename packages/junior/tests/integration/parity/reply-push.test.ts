@@ -1,8 +1,9 @@
-// The push that a dashboard reply sends to its starter's devices, on both
-// Turn engines.
+// The pushes that a dashboard reply and a new ask send to a person's devices,
+// on both Turn engines.
 import { createECDH, randomBytes, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { http, HttpResponse } from "msw";
+import * as z from "zod";
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mswServer } from "../../msw/server";
@@ -46,35 +47,40 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
     );
   });
 
+  /** A fixture whose viewer's phone takes pushes at any time. */
+  async function subscribed() {
+    const fixture = await createEngineFixture({
+      engine,
+      dashboardUrl: DASHBOARD_URL,
+    });
+    await fixture.webRequest("/api/notifications/schedule", {
+      method: "PUT",
+      body: JSON.stringify({
+        days: [],
+        end: "18:00",
+        followSlack: false,
+        start: "09:00",
+        workingHoursOnly: false,
+      }),
+      headers: { "content-type": "application/json" },
+    });
+    await fixture.webRequest("/api/notifications/subscriptions", {
+      method: "POST",
+      body: JSON.stringify({
+        endpoint: PUSH_URL,
+        keys: {
+          auth: phone.auth.toString("base64url"),
+          p256dh: phone.ecdh.getPublicKey().toString("base64url"),
+        },
+      }),
+      headers: { "content-type": "application/json" },
+    });
+    return fixture;
+  }
+
   describe("delivery:reply-push-notification", () => {
     it("pushes a dashboard reply to the starter's phone", async () => {
-      const fixture = await createEngineFixture({
-        engine,
-        dashboardUrl: DASHBOARD_URL,
-      });
-      // The phone takes pushes at any time.
-      await fixture.webRequest("/api/notifications/schedule", {
-        method: "PUT",
-        body: JSON.stringify({
-          days: [],
-          end: "18:00",
-          followSlack: false,
-          start: "09:00",
-          workingHoursOnly: false,
-        }),
-        headers: { "content-type": "application/json" },
-      });
-      await fixture.webRequest("/api/notifications/subscriptions", {
-        method: "POST",
-        body: JSON.stringify({
-          endpoint: PUSH_URL,
-          keys: {
-            auth: phone.auth.toString("base64url"),
-            p256dh: phone.ecdh.getPublicKey().toString("base64url"),
-          },
-        }),
-        headers: { "content-type": "application/json" },
-      });
+      const fixture = await subscribed();
       fixture.model.reply("The deploy finished.");
       const conversationId = await fixture.webMessage({
         text: "check the deploy",
@@ -88,6 +94,56 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
           body: "The deploy finished.",
           title,
           url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(conversationId)}`,
+        }),
+      ]);
+    });
+  });
+
+  describe("product-features:inbox-push-new-ask-once", () => {
+    it("pushes a new ask once to its assignee, and clears it once answered", async () => {
+      const fixture = await subscribed();
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            {
+              name: "askUserQuestion",
+              arguments: {
+                questions: [
+                  {
+                    question: "Ship it?",
+                    header: "Ship",
+                    options: [
+                      { label: "Ship (Recommended)", description: "Ship now." },
+                      { label: "Hold", description: "Wait a day." },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { text: "", toolCalls: [{ name: "noReply", arguments: {} }] },
+        "Again.",
+      );
+      const conversationId = await fixture.webMessage({ text: "can we ship" });
+      await fixture.drain();
+      await fixture.webMessage({ text: "still there?", conversationId });
+      await fixture.drain();
+
+      // The person's typed reply answered the ask, so the next push clears
+      // the ask's push.
+      const [ask] = pushes;
+      expect(pushes).toEqual([
+        {
+          body: "",
+          tag: expect.any(String),
+          title: "Ship it?",
+          url: expect.stringMatching(/\/inbox\?item=/),
+        },
+        expect.objectContaining({
+          body: "Again.",
+          close: [z.object({ tag: z.string() }).parse(ask).tag],
         }),
       ]);
     });
