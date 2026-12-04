@@ -424,7 +424,8 @@ describe("dashboard routes", () => {
     );
     expect(create.status).toBe(400);
     await expect(create.json()).resolves.toEqual({
-      error: "Invalid request body.",
+      error:
+        "Invalid request body. idempotencyKey: Invalid input: expected string, received undefined.",
     });
   });
 
