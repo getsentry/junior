@@ -80,6 +80,7 @@ import {
   turnToolHooks,
   type PreparedCall,
 } from "./tool-hooks";
+import { agentsInstructionsAfterReply } from "./agents-instructions";
 import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
@@ -597,7 +598,8 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
-    afterReply: () => Promise.resolve([]),
+    afterReply: (messages) =>
+      agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),
     close: async () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();

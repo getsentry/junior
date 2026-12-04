@@ -11,6 +11,7 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";
+const LATER_TS = "1712345.000300";
 const NOTES = "/vercel/sandbox/notes.txt";
 const REPO = "/vercel/sandbox/repos/demo";
 const AGENTS_HEADER = `# AGENTS.md instructions for ${REPO}`;
@@ -272,6 +273,41 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
         "The previously provided AGENTS.md instructions no longer apply.",
       );
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Set up.", "Done."]);
+    });
+
+    it("says AGENTS.md no longer applies in the Turn after a text-only reply that finds the repository gone", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        writeAgents("Use pnpm."),
+        "Set up.",
+        "Nothing changed.",
+        "Noted.",
+      );
+      await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
+      await fixture.drain();
+
+      // The repository goes between Turns, with no call of Junior's.
+      await fixture.sandbox.removePath(REPO);
+      await fixture.mention({
+        text: "Anything new?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.mention({
+        text: "And now?",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const [textOnly, next] = fixture.model.agentPrompts().slice(-2);
+      expect(agentsBlocks(textOnly)).toHaveLength(1);
+      const blocks = agentsBlocks(next);
+      expect(blocks).toHaveLength(2);
+      expect(blocks[1]).toContain(
+        "The previously provided AGENTS.md instructions no longer apply.",
+      );
     });
   });
 });
