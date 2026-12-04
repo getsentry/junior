@@ -15,8 +15,12 @@ import { createSlackSender } from "@/delivery/slack";
 import {
   REPLIES_PENDING_RETRY_SECONDS,
   retryWhileRepliesPending,
+  TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
+import {
+  compat__hasWrittenTurnEnd,
+  compat__writeTurnEnded,
+} from "@/delivery/compat__turn-ended";
 import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
@@ -122,13 +126,24 @@ export function turnEndedConsumer(
           failed = { error };
         }
         // Compat: main's end event comes after the replies it delivered. A
-        // run's answer consumer writes it once it records the answer's rows.
+        // run's answer consumer writes it once it records the answer's rows,
+        // and the next Turn waits for that too.
         if (!(await findRunAnswerTurn(engineCtx, message.turnId))) {
           await compat__writeTurnEnded(
             engineCtx,
             message,
             bot.userName,
             finalAttempt ? "fail" : "retry",
+          );
+        } else if (!(await compat__hasWrittenTurnEnd(engineCtx, message))) {
+          if (!finalAttempt) {
+            throw new TurnRepliesPendingError(message.turnId);
+          }
+          await compat__writeTurnEnded(
+            engineCtx,
+            message,
+            bot.userName,
+            "fail",
           );
         }
         await endOpenSignIns(engineCtx, message);

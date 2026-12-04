@@ -15,7 +15,8 @@ import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
-import { juniorTurnOutbox } from "@/db/schema";
+import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import {
   agentDispatchTestDestination,
@@ -94,6 +95,22 @@ async function runDispatch(
   const conversationId = await startDispatch(harness, ...args);
   await harness.runUntilIdle();
   return conversationId;
+}
+
+// The run's one Turn and whether main's end event of it is written.
+async function runTurnEnd(conversationId: string) {
+  const [turn] = await testApp()
+    .sql.db()
+    .select({ turnId: juniorTurns.id, endHandledAt: juniorTurns.endHandledAt })
+    .from(juniorTurns)
+    .where(eq(juniorTurns.conversationId, conversationId));
+  return {
+    handled: turn!.endHandledAt !== null,
+    written: await compat__hasWrittenTurnEnd(
+      { executor: testApp().sql },
+      { conversationId, turnId: turn!.turnId },
+    ),
+  };
 }
 
 async function outboxStates(conversationId: string) {
@@ -287,6 +304,43 @@ describe("an Automation run's dispatch Turn on core", () => {
     await expectEachRowSentOnce(run, id);
   });
 
+  it("finishes a run's end work only after the run's answer consumer writes main's end", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+
+    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: false,
+      written: false,
+    });
+
+    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
+    await run.advanceTime(10);
+    await run.runUntilIdle();
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: true,
+      written: true,
+    });
+  });
+
+  it("finishes a run's end work on its last try when main's end is never written", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+
+    // The run's answer consumer never gets the message.
+    for (let tries = 1; tries < 60; tries += 1) {
+      if ((await runTurnEnd(id)).handled) break;
+      await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
+      await run.advanceTime(10);
+    }
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: true,
+      written: true,
+    });
+  });
+
   it("still posts to the other outcomes when one post fails", async () => {
     const run = await harness();
     run.failNextSend(new Error("channel_not_found"));
@@ -422,6 +476,10 @@ describe("an Automation run's dispatch outcome on core", () => {
       status: "blocked",
       errorMessage: "A GitHub account is not connected.",
     });
+    // The host's end work checks back for the run's end, which the run's
+    // answer consumer wrote after the host's first try.
+    await run.advanceTime(10);
+    await run.runUntilIdle();
     // A Turn-ended message that comes again leaves the outcome as it is.
     const [ended] = run.queue.delivered(TURN_ENDED_TOPIC);
     await run.queue.send(TURN_ENDED_TOPIC, ended!.payload);
