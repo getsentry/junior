@@ -5468,7 +5468,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... reviewItemChange'. The core Turn sees only the rendered text."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a choice click on a Slack card closes the item and adds the answer as the person's input in the card's thread, which starts a Turn. A submitted form and a second click have no parity case."
   },
   {
     "id": "intake:slack-card-click-in-shared-channel",
@@ -10368,7 +10368,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage renders a message's reviewItemChange with loadInboxItemInput into the payload's runtimeInput, and formatInput sends it unwrapped. Core-only cases: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts (ingress), packages/junior/tests/integration/turn-context.test.ts (prompt). No parity test yet."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a Slack card answer reaches the model as a <question-answer> part with the askUserQuestion call id. Batched answers and a dismiss have no parity case."
   },
   {
     "id": "product-features:inbox-answer-resumes-work",
@@ -10413,7 +10413,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: renders a message's reviewItemChange into the payload's runtimeInput, but no case proves that the answer resumes work on core."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a Slack card answer closes the item and starts a Turn that continues the work in the thread. A dashboard answer and several linked Conversations have no parity case."
   },
   {
     "id": "product-features:inbox-answer-retry-sends-once",
@@ -10473,7 +10473,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Evals run on core but cannot pass: packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools. Integration test calls main's tool directly."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that askUserQuestion in a root Slack Turn adds one open action item owned by the Conversation, public like its channel, and that the tool result says no answer exists yet. A private Conversation's item has no parity case."
   },
   {
     "id": "product-features:inbox-ask-default-assignees",
@@ -10502,7 +10502,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask with no assignees goes to the Turn person's User. The Automation creator, Participant and unlinked Slack Actor fallbacks have no parity case."
   },
   {
     "id": "product-features:inbox-ask-ends-turn-without-guessing",
@@ -10575,7 +10575,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a '(Recommended)' choice is stored first and marked recommended, and that the Slack card shows it as the primary button. Whether the model puts it first is the eval's job (asking.eval.ts)."
   },
   {
     "id": "product-features:inbox-ask-refused-without-any-assignee",
@@ -11004,7 +11004,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:slack-inbox-item-card-posted"],
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools [delivery:slack-inbox-item-card-posted] Overlaps product-features (Inbox). core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no addInboxItem)."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask posts one card in its Slack thread with the question's choices and the actions Dismiss, the choices, then Other. The fixture has no dashboard URL, so the card has no Snooze. Related links, several linked threads and the Slack size limits have no parity case."
   },
   {
     "id": "product-features:inbox-snooze-resolve-marks-todo-done",
