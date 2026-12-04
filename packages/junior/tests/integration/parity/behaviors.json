@@ -16314,7 +16314,7 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "note": "On core, a stop or the automated-Turn limit keeps held Events as Conversation notes that the next Turn sees (turn-lifecycle:held-input-bounded-as-notes). Core case: tests/integration/api/conversations/stop-core.test.ts 'keeps the Events that a stopped core Conversation holds, also one waiting at the stop, as notes for the next person Turn, and as skipped messages'."
+    "note": "Covered on both engines in turn-lifecycle.test.ts: a timer that fires while the Conversation is stopped starts no Turn, and the next person Turn's prompt holds its intent. Main gives it as a <task event=timer.fired> Turn input; core gives it as a <conversation-notes> line (see turn-lifecycle:held-input-bounded-as-notes). The case checks only that the next Turn sees it."
   },
   {
     "id": "turn-lifecycle:held-input-bounded-as-notes",

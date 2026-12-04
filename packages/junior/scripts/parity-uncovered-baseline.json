@@ -161,7 +161,6 @@
   "turn-lifecycle:failed-attempt-requeue",
   "turn-lifecycle:heartbeat-requeues-stranded-input",
   "turn-lifecycle:held-input-of-running-attempt",
-  "turn-lifecycle:held-input-reaches-next-turn",
   "turn-lifecycle:interrupts-before-deferred",
   "turn-lifecycle:invalid-record-rejected",
   "turn-lifecycle:lease-check-in",

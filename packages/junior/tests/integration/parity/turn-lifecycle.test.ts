@@ -128,6 +128,33 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:held-input-reaches-next-turn", () => {
+      it("gives the next person Turn a timer that fired while stopped", async () => {
+        const fixture = await startRunningTurn(engine);
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        await fixture.timerFires({
+          conversationId: fixture.conversationId(THREAD_TS),
+          intent: "TIMER-HELD",
+        });
+        await fixture.drain();
+        const whileStopped = fixture.model.agentRequests();
+        fixture.model.reply("Back.");
+
+        await fixture.mention({
+          text: "anything new?",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(whileStopped).toBe(1);
+        expect(
+          messageTexts(fixture.model.agentPrompts().at(-1)!).join("\n"),
+        ).toContain("TIMER-HELD");
+      });
+    });
+
     describe("model-prompt:stopped-turn-input-kept", () => {
       it("gives the next Turn the input of a Turn stopped during its model call", async () => {
         const fixture = await startRunningTurn(engine);
