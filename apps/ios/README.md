@@ -3,7 +3,8 @@
 A native SwiftUI client for Junior, laid out like the dashboard (the `classic`
 shell): Conversations, the Inbox, Automations, and the drawer, in dark and light
 themes. On a phone it has the mobile layout; on an iPad, each list shows beside
-the open item. It uses only the MCP server at `/api/mcp` and its OAuth sign-in.
+the open item. It uses only the MCP server at `/api/mcp` and its OAuth sign-in,
+never the dashboard's `/api/*` routes.
 
 ## Layout
 
@@ -40,22 +41,7 @@ browser.
    cd apps/ios/Packages/JuniorKit && swift test
    ```
 
-3. Build the app, open screens on a simulator, and save screenshots:
-
-   ```bash
-   apps/ios/scripts/sim.sh shots /tmp/junior-shots "home|/|dark" "inbox|/inbox|light"
-   ```
-
-   A shot is `name|dashboard path|theme`. The app opens the path like the web
-   router does. `?drawer=1` opens the drawer; `?details=1` and `?rename=1`
-   open a Conversation's details and rename prompt. UI tests call
-   `POST /__reset` on the mock server first, so writes do not carry over.
-
-4. Run UI tests, one suite or test at a time:
-
-   ```bash
-   apps/ios/scripts/sim.sh ui-test NavigationUITests/testAnswerQuestion
-   ```
+3. Run the UI tests and take screenshots as `JuniorUITests/README.md` shows.
 
 In `apps/ios`, `make init` installs the tools and `make xcode` makes and opens the Xcode project.
 
@@ -73,6 +59,12 @@ waits until no other simulator is booted and the CPU is idle, builds before it
 boots, and deletes the device that it created. To use a simulator that is
 already booted, set `JUNIOR_IOS_REUSE_UDID`; the script installs the app there,
 removes it at the end, and does not shut that simulator down.
+
+- Build and run only with `scripts/xcbuild.sh` and `sim.sh`.
+- Do not shut down a simulator that you did not boot. Shut down one that you
+  boot, and check `xcrun simctl list devices booted` before you finish.
+- Do not clean-build or delete DerivedData or the shared cache to fix a build
+  until you know the cause.
 
 ## Logs
 
