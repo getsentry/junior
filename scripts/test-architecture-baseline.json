@@ -220,7 +220,7 @@
     "packages/junior-dashboard/e2e/inbox/inbox-wake-reasons.spec.ts": 5,
     "packages/junior-dashboard/e2e/inbox/inbox.spec.ts": 16,
     "packages/junior-dashboard/e2e/inbox/memories.spec.ts": 1,
-    "packages/junior-dashboard/e2e/inbox/navigation.spec.ts": 6,
+    "packages/junior-dashboard/e2e/inbox/navigation.spec.ts": 4,
     "packages/junior-dashboard/e2e/inbox/settings.spec.ts": 7,
     "packages/junior-dashboard/e2e/inbox/tree-state.spec.ts": 2,
     "packages/junior-dashboard/e2e/person-cards.spec.ts": 3,
