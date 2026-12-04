@@ -24,14 +24,17 @@ export function compat__personInputMessages(
     if (kind !== "web" && kind !== "slack") {
       return [];
     }
-    const { text, actor } = turnInputPayloadSchema.parse(input.payload);
+    const { text, actor, receivedAtMs } = turnInputPayloadSchema.parse(
+      input.payload,
+    );
     const message: InboundMessage = {
       conversationId,
       createdAtMs: input.sentAt.getTime(),
       delivery: input.delivery,
       inboundMessageId: input.idempotencyKey,
       input: { authorIdentityId: input.actorIdentityId, text },
-      receivedAtMs: input.receivedAt.getTime(),
+      // Ingress saves main's receive time; other inputs have only the row's.
+      receivedAtMs: receivedAtMs ?? input.receivedAt.getTime(),
       source: kind,
     };
     if (actor.platform !== "web" && actor.platform !== "slack") {

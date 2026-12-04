@@ -15782,7 +15782,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Removes rows from main's mailbox only; a queued core input cannot be cancelled."
+    "note": "Covered on both engines in queued-messages.test.ts: the snapshot cut, the running Turn going on, and the 404. Core had no cancel: compat__cancel-pending.ts now drops the person inputs that no attempt claimed (dropUnclaimedInputsWhere) and clears their Slack receipts. The Slack receipt and Event parts are not exercised."
   },
   {
     "id": "turn-lifecycle:dashboard-author-steers",
@@ -15897,7 +15897,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "On core stopCoreTurns returns pendingMessages: [] (src/chat/conversations/session-stop.ts:219), so no text comes back."
+    "note": "Covered on both engines in queued-messages.test.ts."
   },
   {
     "id": "turn-lifecycle:deadline-during-accept",
@@ -16016,7 +16016,7 @@
     "entryPoints": ["Edit queued message"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Only a mocked dashboard e2e exists (packages/junior-dashboard/e2e/conversation-queue.spec.ts:122), outside the listed test kinds. It rides on the cancel API, which is main-only."
+    "note": "Covered on both engines in queued-messages.test.ts: the pending text for the composer, and the cancel by id leaves the original unread."
   },
   {
     "id": "turn-lifecycle:event-burst-window",

@@ -9,7 +9,16 @@
 // Every part of it is safe to repeat: every path in `advanceConversation`
 // runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { AgentTurnUsage } from "@/chat/usage";
@@ -22,6 +31,7 @@ import {
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
   findUnreadInputs,
+  findUnreadInputsWhere,
   findWaitingInputs,
   type SourcedUnreadInput,
   type TurnInput,
@@ -303,6 +313,55 @@ export async function dropWaitingInputsWhere(
             where,
           ),
         );
+    }),
+  );
+}
+
+/**
+ * Drops a Conversation's inputs that `where` matches and that no attempt
+ * claimed, under its lock: each one that waits, or that joined a running
+ * Turn after its claim. It takes them off their Turn, so that Turn goes on
+ * without them, and returns them.
+ */
+export async function dropUnclaimedInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL | undefined,
+): Promise<SourcedUnreadInput[]> {
+  return executor.transaction(() =>
+    withConversationEventLock(executor, conversationId, async () => {
+      const runningTurn = executor
+        .db()
+        .select({ one: sql`1` })
+        .from(juniorTurns)
+        .where(
+          and(
+            eq(juniorTurns.id, juniorTurnInbox.turnId),
+            eq(juniorTurns.state, "running"),
+          ),
+        );
+      const inputs = await findUnreadInputsWhere(
+        { executor },
+        conversationId,
+        and(
+          where,
+          isNull(juniorTurnInbox.attemptedAt),
+          or(isNull(juniorTurnInbox.turnId), exists(runningTurn)),
+        ),
+      );
+      if (inputs.length > 0) {
+        await executor
+          .db()
+          .update(juniorTurnInbox)
+          .set({ droppedAt: sql`now()`, turnId: null })
+          .where(
+            inArray(
+              juniorTurnInbox.id,
+              inputs.map((input) => input.inputId),
+            ),
+          );
+      }
+      return inputs;
     }),
   );
 }
