@@ -24,13 +24,21 @@ const sentry = useSentryCapture();
 // Warmup requests that reached the model, oldest first.
 const warmups: TitleModelRequest[] = [];
 
-/** Answer warmups with a cache read of the whole prefix, after `waitFor`. */
-function answerWarmups(waitFor?: Promise<unknown>) {
+/**
+ * Answer warmups with a cache read of the whole prefix, after `waitFor`.
+ * Resolves when the first warmup reaches the model.
+ */
+function answerWarmups(waitFor?: Promise<unknown>): Promise<void> {
+  const requested = deferred();
   mockTitleModel("", {
     cacheReadTokens: 60_000,
-    onRequest: (request) => warmups.push(request),
+    onRequest: (request) => {
+      warmups.push(request);
+      requested.resolve();
+    },
     ...(waitFor ? { waitFor } : undefined),
   });
+  return requested.promise;
 }
 
 /** Spans of warmups, which end after the warmup writes its cost. */
@@ -120,7 +128,7 @@ describe("tool wait cache warming", () => {
     // run on the real event loop.
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     warmups.length = 0;
-    answerWarmups();
+    void answerWarmups();
   });
 
   afterEach(async () => {
@@ -199,11 +207,14 @@ describe("tool wait cache warming", () => {
   it("stops when the run ends, also during a warmup", async () => {
     await seedToolWaits(8 * MINUTE);
     const warmupAnswered = deferred();
-    answerWarmups(warmupAnswered.promise);
+    const warmupRequested = answerWarmups(warmupAnswered.promise);
     const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
+    // The warmup reads state and sends its request on the real event loop,
+    // so it can reach the model after the clock moves on.
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    await warmupRequested;
     expect(warmups).toHaveLength(1);
     warmer.stop();
     warmupAnswered.resolve();
