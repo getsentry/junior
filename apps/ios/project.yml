@@ -8,9 +8,16 @@ options:
   postGenCommand: |
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
 
+# Test is Debug plus the TESTING condition (Config/Project.xcconfig), for code
+# that only the UI tests use. The JuniorUITests scheme builds it.
+configs:
+  Debug: debug
+  Test: debug
+  Release: release
 # Build settings live in Config/*.xcconfig, not in this file.
 configFiles:
   Debug: Config/Project.xcconfig
+  Test: Config/Project.xcconfig
   Release: Config/Project.xcconfig
 fileGroups:
   - ../../.agents
@@ -68,6 +75,7 @@ targetTemplates:
       - path: Modules/${target_name}
     configFiles:
       Debug: Config/Module.xcconfig
+      Test: Config/Module.xcconfig
       Release: Config/Module.xcconfig
     # CI builds each module on its own with this scheme.
     scheme: {}
@@ -128,6 +136,7 @@ targets:
       - target: JuniorSettings
     configFiles:
       Debug: Config/Junior.xcconfig
+      Test: Config/Junior.xcconfig
       Release: Config/Junior.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
@@ -141,6 +150,7 @@ targets:
       - target: Junior
     configFiles:
       Debug: Config/JuniorUITests.xcconfig
+      Test: Config/JuniorUITests.xcconfig
       Release: Config/JuniorUITests.xcconfig
 schemes:
   Junior:
@@ -180,7 +190,7 @@ schemes:
       targets:
         JuniorUITests: [test]
     test:
-      config: Debug
+      config: Test
       targets:
         - JuniorUITests
       # The variables that the UI tests read (`UITestEnvironment`), off.

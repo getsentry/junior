@@ -10,29 +10,29 @@ struct JuniorApp: App {
 
   init() {
     startSentry()
-    if Self.animationsOff { UIView.setAnimationsEnabled(false) }
+    #if TESTING
+      if Self.animationsOff { UIView.setAnimationsEnabled(false) }
+    #endif
   }
 
-  /// UI tests turn off UIKit and SwiftUI animations
-  /// (`LaunchArgument.disableAnimations`).
-  private static let animationsOff: Bool = {
-    #if DEBUG
-      LaunchArgument.disableAnimations.isOn
-    #else
-      false
-    #endif
-  }()
+  #if TESTING
+    /// UI tests turn off UIKit and SwiftUI animations
+    /// (`LaunchArgument.disableAnimations`).
+    private static let animationsOff = LaunchArgument.disableAnimations.isOn
+  #endif
 
   var body: some Scene {
     WindowGroup {
       RootView(app: app)
         .environment(app)
         .preferredColorScheme(app.theme.colorScheme)
-        .transaction { transaction in
-          guard Self.animationsOff else { return }
-          transaction.animation = nil
-          transaction.disablesAnimations = true
-        }
+        #if TESTING
+          .transaction { transaction in
+            guard Self.animationsOff else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+          }
+        #endif
         .task { await app.refreshShell() }
         .onChange(of: scenePhase, initial: true) { _, phase in
           app.isActive = phase == .active
