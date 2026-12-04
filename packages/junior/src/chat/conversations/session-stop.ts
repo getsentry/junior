@@ -263,11 +263,12 @@ async function stopCoreTurns(
   // Turn reads it, so no Turn settles its receipt.
   const unclaimed = dropped.filter((input) => input.attemptedAt === null);
   await clearSlackReceipts(app, unclaimed);
-  // Compat: main runs a web input that waits at the stop as a Turn that
-  // ends cancelled, which main's readers show.
+  // Compat: with no Turn running, main runs a web input that waits at the
+  // stop as a Turn that ends cancelled, which main's readers show.
   await compat__writeStoppedTurn(
     { executor: app.sql, state: app.state },
     conversationId,
+    turnIds,
     unclaimed,
   );
   const stoppedWork = turnIds.length > 0 || dropped.length > 0;

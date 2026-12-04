@@ -331,6 +331,11 @@ describe.each(ENGINES)(
           stoppedMessages: [expect.objectContaining({ text: "WEB-QUEUED" })],
         });
         expect(detail).toMatchObject({ status: "stopped" });
+        // The stop gives the text back, so the transcript does not show it.
+        const shown = (await fixture.events(conversationId)).flatMap((event) =>
+          event.type === "message" ? [String(event.payload["text"])] : [],
+        );
+        expect(shown).not.toContain("WEB-QUEUED");
       });
     });
   },
