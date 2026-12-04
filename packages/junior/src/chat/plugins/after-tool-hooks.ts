@@ -122,6 +122,7 @@ export async function runAfterToolExecuteHooks(
     turn: ToolHookTurn;
   },
 ): Promise<ToolResultNudge[]> {
+  const modelConfig = { aiGateway: app.config.aiGateway, bot: args.models };
   const hooked = args.plugins.filter(
     (plugin) => plugin.hooks?.afterToolExecute,
   );
@@ -161,7 +162,7 @@ export async function runAfterToolExecuteHooks(
         async () =>
           await plugin.hooks!.afterToolExecute!({
             ...basePluginContext(app, plugin),
-            decider: createPluginDecider(args.models, pluginName, {
+            decider: createPluginDecider(modelConfig, pluginName, {
               onCost,
               signal,
             }),
@@ -173,7 +174,7 @@ export async function runAfterToolExecuteHooks(
                 nudges.push({ message, pluginName });
               },
             },
-            model: createPluginModel(args.models, pluginName, plugin.model, {
+            model: createPluginModel(modelConfig, pluginName, plugin.model, {
               onCost,
               signal,
             }),

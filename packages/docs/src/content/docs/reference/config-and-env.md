@@ -85,6 +85,9 @@ the variable.
 `createApp({ turnEngine })` sets the Turn engine, `main` or `core`, in code.
 It wins over `JUNIOR_TURN_ENGINE`.
 
+`createApp({ aiGateway: { apiKey } })` sets the AI Gateway API key in code.
+It wins over `AI_GATEWAY_API_KEY`. Vercel OIDC still wins over both.
+
 Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
 
 Guardian action review sends the configured Guardian model a bounded review request with
