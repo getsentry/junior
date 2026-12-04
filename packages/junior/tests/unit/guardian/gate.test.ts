@@ -3,6 +3,7 @@ import { useAppContext } from "../../fixtures/app-context";
 import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
+import { codeModeAttemptId } from "@/chat/codemode/result";
 import {
   createToolActionReview,
   MAX_TOOL_ACTION_BATCH,
@@ -11,7 +12,11 @@ import {
   type ToolAction,
 } from "@/chat/guardian/gate";
 import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
+import { countToolActionRejections } from "@/chat/guardian/rejection-counts";
+import type {
+  ToolActionDecision,
+  ToolActionReviewer,
+} from "@/chat/guardian/proposal";
 import { defineJuniorPlugins } from "@/app";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import {
@@ -818,6 +823,27 @@ describe("tool action review", () => {
       await limited(`allow-again-${index}`, "allow");
     }
     expect(await limited("deny-20", "deny")).toBe(true);
+  });
+
+  it("counts recorded decisions as the gate does, with a script's calls as one attempt", () => {
+    const review = (toolCallId: string, decision: ToolActionDecision) => ({
+      attemptId: codeModeAttemptId(toolCallId),
+      decision,
+    });
+
+    expect(
+      countToolActionRejections([
+        review("call-1/c1", "deny"),
+        review("call-1/c2", "deny"),
+        review("call-2", "ask"),
+      ]),
+    ).toEqual({ consecutive: 2, turn: 1 });
+    expect(
+      countToolActionRejections([
+        review("call-1", "deny"),
+        review("call-2", "allow"),
+      ]),
+    ).toEqual({ consecutive: 0, turn: 1 });
   });
 
   it("bounds script provenance in the proposal", async () => {

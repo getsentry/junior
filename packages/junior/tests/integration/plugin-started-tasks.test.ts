@@ -145,28 +145,45 @@ describe("plugin tasks that a route starts", () => {
       waitUntil: createWaitUntilCollector().fn,
     });
     const url = `http://app.localhost${JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE}`;
+    const pushes = new Set<Promise<Response>>();
     server = await startLocalVercelQueueServer({
       consumers: [
         { consumerGroup: "plugin-tasks", topic: "junior_plugin_tasks", url },
       ],
-      fetch: async (request) =>
-        request.url === url
-          ? await app.fetch(request)
-          : new Response(null, { status: 404 }),
+      fetch: async (request) => {
+        if (request.url !== url) return new Response(null, { status: 404 });
+        const push = Promise.resolve(app.fetch(request));
+        pushes.add(push);
+        try {
+          return await push;
+        } finally {
+          pushes.delete(push);
+        }
+      },
       // The SDK leases each message for at least 30 seconds. A short lease
       // keeps the backoff of each retry short in this test.
       maxLeaseSeconds: 1,
       port,
     });
-    return app;
+    // The server starts a message's push before it answers the send.
+    const pushesSettled = async () => {
+      while (pushes.size > 0) await Promise.allSettled(pushes);
+    };
+    return { app, pushesSettled };
   }
 
   /** Record the retry delay that the queue SDK asks for after each failure. */
   function recordRetryDelays(): number[] {
     const delays: number[] = [];
     mswServer.events.on("request:start", async ({ request }) => {
-      // The SDK changes the lease of the failed message to the delay.
-      if (request.method !== "PATCH" || !request.url.includes("/lease/")) {
+      // The SDK changes the lease of the failed message to the delay. Other
+      // files in this worker can leave consumers that renew their leases, so
+      // count only requests to this file's queue server.
+      if (
+        request.method !== "PATCH" ||
+        !request.url.includes("/lease/") ||
+        new URL(request.url).port !== String(port)
+      ) {
         return;
       }
       const body = z
@@ -183,7 +200,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("retries a failed inline write with backoff and applies it once", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(testApp(), store);
+    const { app, pushesSettled } = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
     // Longer than the 256 characters that Vercel Queues accepts as an
     // idempotency key.
@@ -203,14 +220,14 @@ describe("plugin tasks that a route starts", () => {
     // first message.
     store.failuresLeft = 1;
     await deliverWebhook(app, { key, value: "merged" });
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await pushesSettled();
     expect(store.applied).toEqual(["merged"]);
     expect(store.writes).toBe(5);
   }, 30_000);
 
   it("acknowledges the task after its fifth failed delivery", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(testApp(), store);
+    const { app } = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
 
     // Injected fault: the provider store stays down.
@@ -228,7 +245,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("waits the start delay before the first delivery", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(testApp(), store);
+    const { app } = await startQueuedApp(testApp(), store);
     const sentDelays: string[] = [];
     mswServer.events.on("request:start", ({ request }) => {
       const delay = request.headers.get("Vqs-Delay-Seconds");
@@ -248,7 +265,7 @@ describe("plugin tasks that a route starts", () => {
 
   it("lets a started task start another task", async () => {
     const store = createDemoStore();
-    const app = await startQueuedApp(testApp(), store);
+    const { app } = await startQueuedApp(testApp(), store);
 
     // Injected fault: the provider store fails the inline write.
     store.failuresLeft = 1;

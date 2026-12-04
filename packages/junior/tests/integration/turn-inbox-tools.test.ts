@@ -1,7 +1,7 @@
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { juniorInboxItems } from "@/db/schema";
+import { juniorInboxItems, juniorQuestions } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
@@ -61,9 +61,16 @@ describe("main's Inbox tools on core Turns", () => {
         kind: "action",
         status: "open",
         ownerKind: "conversation",
-        title: "Ship the release today or tomorrow?",
+        subjectKind: "question",
       },
     ]);
+    await expect(
+      harness.engineCtx.executor
+        .db()
+        .select({ title: juniorQuestions.title })
+        .from(juniorQuestions)
+        .where(eq(juniorQuestions.id, items[0]!.subjectId)),
+    ).resolves.toEqual([{ title: "Ship the release today or tomorrow?" }]);
     const calls = await modelCalls();
     expect(JSON.stringify(calls[1]?.messages)).toContain(
       "There is no answer yet.",

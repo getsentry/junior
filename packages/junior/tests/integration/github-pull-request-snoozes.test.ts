@@ -105,6 +105,7 @@ function stubMergeState(
         deletions: 1,
         headRefName: "feat/acme",
         isDraft: false,
+        isInMergeQueue: false,
         merged: false,
         number: 1,
         state: "OPEN",

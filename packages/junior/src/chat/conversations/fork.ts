@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { User } from "@sentry/junior-plugin-api";
 import {
@@ -24,8 +24,11 @@ import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 
 /** Event key of the agent note that follows the copied events in a fork. */
 const FORK_NOTE_KEY = "fork:note";
-/** Event key of the agent note that ends the read-only rule of a Quick question. */
-const QUICK_QUESTION_KEPT_NOTE_KEY = "fork:quick-question-kept";
+/**
+ * Event key of the note that ended the read-only rule of a Quick question,
+ * when people could keep one as a fork. Old rows keep it.
+ */
+const LEGACY_QUICK_QUESTION_KEPT_NOTE_KEY = "fork:quick-question-kept";
 
 const forkNote = alias(juniorConversationEvents, "fork_note");
 
@@ -80,15 +83,13 @@ function quickQuestionNote(quote: string): string {
   ].join("\n");
 }
 
-const QUICK_QUESTION_KEPT_NOTE =
-  "The person kept this Quick question as a fork. It is no longer read-only. Work in it as in any Conversation.";
-
 /** An expected fork request failure, such as a reply without saved history. */
 export class ConversationForkError extends Error {}
 
 /**
- * Create a new web root Conversation from the agent history of a source
- * Conversation, through one completed assistant reply.
+ * Start a Quick question: a hidden, read-only web root Conversation with the
+ * agent history of a source Conversation, through one completed assistant
+ * reply.
  *
  * Retries with the same requester and key return the same Conversation.
  */
@@ -99,8 +100,8 @@ export async function forkConversation(
     messageId: string;
     viewer: User;
     idempotencyKey: string;
-    /** Start a hidden, read-only Quick question about this selected text. */
-    quickQuestion?: { quote: string } | undefined;
+    /** The reply text that the person asks about. */
+    quickQuestion: { quote: string };
   },
 ): Promise<{ conversationId: string }> {
   const conversationId = createConversationId({
@@ -186,10 +187,8 @@ export async function forkConversation(
         conversationStore: store,
         nowMs,
         // A Quick question is the asker's own side thread.
-        rootVisibility:
-          source.visibility === "public" && !input.quickQuestion
-            ? "public"
-            : "private",
+        rootVisibility: "private",
+        rootKind: "quick_question",
       });
       await executor
         .db()
@@ -197,9 +196,9 @@ export async function forkConversation(
         .set({
           forkedFromConversationId: source.conversationId,
           title: source.title ? `Fork: ${source.title}` : "Forked conversation",
-          ...(input.quickQuestion
-            ? { quickQuestionAt: new Date(nowMs) }
-            : undefined),
+          // TODO: Stop this write after no deployed reader filters on
+          // `quick_question_at`, then drop the column.
+          quickQuestionAt: new Date(nowMs),
           detailVersion: nextDetailVersion,
         })
         .where(eq(juniorConversations.conversationId, conversationId));
@@ -219,9 +218,7 @@ export async function forkConversation(
             content: [
               {
                 type: "text",
-                text: input.quickQuestion
-                  ? `${FORK_NOTE}\n\n${quickQuestionNote(input.quickQuestion.quote)}`
-                  : FORK_NOTE,
+                text: `${FORK_NOTE}\n\n${quickQuestionNote(input.quickQuestion.quote)}`,
               },
             ],
             timestamp: nowMs,
@@ -231,44 +228,6 @@ export async function forkConversation(
       return { conversationId };
     }),
   );
-}
-
-/**
- * Keep a Quick question as a fork: show it in lists, and tell the model that
- * the read-only rule ended. Repeats and other Conversations change nothing.
- */
-export async function keepQuickQuestion(
-  app: Pick<AppContext, "sql" | "stores">,
-  conversationId: string,
-): Promise<void> {
-  const executor = app.sql;
-  return withConversationEventLock(executor, conversationId, async () => {
-    const kept = await executor
-      .db()
-      .update(juniorConversations)
-      .set({ quickQuestionAt: null, detailVersion: nextDetailVersion })
-      .where(
-        and(
-          eq(juniorConversations.conversationId, conversationId),
-          isNotNull(juniorConversations.quickQuestionAt),
-        ),
-      )
-      .returning({ conversationId: juniorConversations.conversationId });
-    if (!kept.length) return;
-    const nowMs = Date.now();
-    await app.stores.events.append(conversationId, [
-      {
-        idempotencyKey: QUICK_QUESTION_KEPT_NOTE_KEY,
-        createdAtMs: nowMs,
-        data: {
-          type: "user_message",
-          provenance: contextProvenance,
-          content: [{ type: "text", text: QUICK_QUESTION_KEPT_NOTE }],
-          timestamp: nowMs,
-        },
-      },
-    ]);
-  });
 }
 
 /**
@@ -326,7 +285,7 @@ async function copyForkEvents(
     // A fork of a fork writes its own note. The source note would take its key.
     if (
       row.idempotencyKey === FORK_NOTE_KEY ||
-      row.idempotencyKey === QUICK_QUESTION_KEPT_NOTE_KEY
+      row.idempotencyKey === LEGACY_QUICK_QUESTION_KEPT_NOTE_KEY
     )
       continue;
     if (row.seq <= cutoffSeq) {

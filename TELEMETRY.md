@@ -161,6 +161,27 @@ attributes. Nested logs and spans inherit them.
   `gen_ai.response.id`. It and `ai.transcription.failed` keep no signed URL
   and no transcript text.
 
+## Dashboard Load
+
+The dashboard's load metrics are two browser `ui.render` spans. Each starts
+with the open `pageload` or `navigation` span and ends at the first render of
+the page's main content with data.
+
+| Span name                       | Page         |
+| ------------------------------- | ------------ |
+| `Conversation transcript shown` | Conversation |
+| `Inbox list shown`              | Inbox        |
+
+- `app.dashboard.load` is `pageload` or `navigation`.
+- A `pageload` or `navigation` span ends only after every request on the page
+  goes idle, side panels and polls included. Its duration overstates the load
+  time. Use the spans above.
+
+```text
+dataset=spans query='span.op:ui.render span.name:"Inbox list shown"'
+fields=tags[app.dashboard.load],p50(span.duration),p95(span.duration),count()
+```
+
 ## Response Size
 
 | Attribute                      | Span                                | Measures                                       | Set in                                           |

@@ -1,5 +1,7 @@
 import type { AppContext } from "@/app/context-types";
-import { and, eq, gt, inArray, max, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, max, or, sql } from "drizzle-orm";
+import { mapBounded } from "@/chat/fan-out";
+import { subqueries } from "@/db/subqueries";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEvents,
@@ -50,8 +52,6 @@ export async function upsertReplyNotice(
     conversationIds: [input.conversationId],
     kind: "notice",
     subject: { id: input.conversationId, kind: INBOX_SUBJECT_KINDS.reply },
-    // The item's name comes from the Conversation (`subject-heads.ts`).
-    title: "",
   };
   const open = await getOpenInboxItemBySubject(db, content.subject);
   if (open) {
@@ -168,7 +168,7 @@ export async function closeWaitingReplyNotice(
  * Close the User's open reply notices of the Conversations of an Inbox item
  * that they answered or dismissed. An item of a child Conversation closes
  * the notice of its root too. A dismissed reply notice is already closed,
- * so it finds no open notice.
+ * so it finds no open notice. One read finds the notices of all of them.
  */
 export async function closeHandledReplyNotices(
   db: JuniorDatabase,
@@ -183,30 +183,33 @@ export async function closeHandledReplyNotices(
     ...new Set([...input.item.conversationIds, ...(owner ? [owner] : [])]),
   ];
   if (ids.length === 0) return;
-  const roots = await db
+  const roots = subqueries
     .select({ id: juniorConversations.rootConversationId })
     .from(juniorConversations)
     .where(inArray(juniorConversations.conversationId, ids));
-  const conversationIds = new Set([
-    ...ids,
-    ...roots.flatMap((root) => root.id ?? []),
-  ]);
-  /* oxlint-disable no-await-in-loop -- Usually one or two Conversations. */
-  for (const conversationId of conversationIds) {
-    const notice = await openReplyNoticeId(db, {
-      conversationId,
-      userId: input.userId,
-    });
-    if (!notice) continue;
-    await closeInboxItem(db, {
+  const notices = await db
+    .select({ id: juniorInboxItems.id })
+    .from(juniorInboxItems)
+    .where(
+      and(
+        eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.reply),
+        or(
+          inArray(juniorInboxItems.subjectId, ids),
+          inArray(juniorInboxItems.subjectId, roots),
+        ),
+        eq(juniorInboxItems.status, "open"),
+        inboxItemAssignedTo(input.userId, ["open"]),
+      ),
+    );
+  await mapBounded(notices, (notice) =>
+    closeInboxItem(db, {
       closedByUserId: input.userId,
-      id: notice,
+      id: notice.id,
       nowMs: input.nowMs,
       reason: "Item handled",
       status: "done",
-    });
-  }
-  /* oxlint-enable no-await-in-loop */
+    }),
+  );
 }
 
 async function openReplyNoticeId(

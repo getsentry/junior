@@ -85,8 +85,8 @@ export const juniorConversations = pgTable(
     parentConversationId: text("parent_conversation_id").references(
       (): AnyPgColumn => juniorConversations.conversationId,
     ),
-    // Set once at create. A `task` always has a parent, an `automation` or a
-    // `lead` never does, and a `thread` may have one.
+    // Set once at create. A `task` always has a parent, an `automation`, a
+    // `lead`, or a `quick_question` never does, and a `thread` may have one.
     // The checks below enforce this. A writer of an older deploy leaves it
     // null, or writes the retired `root`, which the
     // `junior_conversations_kind_root_to_thread` trigger stores as `thread`.
@@ -109,8 +109,11 @@ export const juniorConversations = pgTable(
       (): AnyPgColumn => juniorConversations.conversationId,
       { onDelete: "set null" },
     ),
-    // Set while a fork is a Quick question that nobody kept. Lists and search
-    // hide it. Keep as fork clears it.
+    // Set on a Quick question for readers of an older deploy, which filter
+    // on it. A writer of an older deploy sets only this, and the
+    // `junior_conversations_quick_question_kind` trigger sets the kind.
+    // TODO: After no deployed reader or writer uses it, drop the trigger and
+    // this column.
     quickQuestionAt: timestamptz("quick_question_at"),
     // Roots reference themselves; descendants reference the root whose actor
     // and destination own their privacy boundary. A Space's root is the root
@@ -165,11 +168,11 @@ export const juniorConversations = pgTable(
   (table) => [
     check(
       "junior_conversations_kind_check",
-      sql`${table.kind} in ('root', 'thread', 'automation', 'lead', 'task')`,
+      sql`${table.kind} in ('root', 'thread', 'automation', 'lead', 'task', 'quick_question')`,
     ),
     check(
       "junior_conversations_kind_parent_check",
-      sql`${table.kind} is null or ${table.kind} in ('root', 'thread') or ((${table.kind} in ('automation', 'lead')) = (${table.parentConversationId} is null))`,
+      sql`${table.kind} is null or ${table.kind} in ('root', 'thread') or ((${table.kind} in ('automation', 'lead', 'quick_question')) = (${table.parentConversationId} is null))`,
     ),
     check(
       "junior_conversations_space_root_check",
@@ -200,6 +203,11 @@ export const juniorConversations = pgTable(
     index("junior_conversations_working_idx")
       .on(table.conversationId)
       .where(sql`${table.status} = 'working'`),
+    // The feed's Needs you rows: the roots whose roll-up asks for a person
+    // (`rollUpNeedsPerson`).
+    index("junior_conversations_needs_person_idx")
+      .on(table.rootConversationId)
+      .where(sql`${table.status} in ('needs_input', 'failed')`),
     index("junior_conversations_destination_activity_idx").on(
       table.destinationId,
       table.lastActivityAt.desc(),

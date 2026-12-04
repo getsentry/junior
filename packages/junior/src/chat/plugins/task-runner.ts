@@ -443,7 +443,7 @@ function taskPluginContext(
   });
   return {
     db: options.app.sql.db(),
-    embedder: createPluginEmbedder(options.app.config.bot, pluginName, {
+    embedder: createPluginEmbedder(options.app.config, pluginName, {
       onCost,
       signal: options.signal,
     }),
@@ -455,7 +455,7 @@ function taskPluginContext(
     }),
     id: pluginTaskId(message),
     log: createPluginLogger(pluginName),
-    model: createPluginModel(options.app.config.bot, pluginName, plugin.model, {
+    model: createPluginModel(options.app.config, pluginName, plugin.model, {
       onCost,
       signal: options.signal,
     }),

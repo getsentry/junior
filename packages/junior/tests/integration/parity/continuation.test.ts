@@ -6,7 +6,6 @@ import {
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -364,40 +363,36 @@ describe.each(ENGINES)(
     });
 
     describe("model-prompt:agents-md-context", () => {
-      it(
-        "gives the model the AGENTS.md that a step checked out",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({ engine });
-          fixture.model.reply(
-            {
-              text: "",
-              toolCalls: [
-                {
-                  name: "bash",
-                  arguments: {
-                    command:
-                      'mkdir -p repos/app/.git && echo "Use pnpm." > repos/app/AGENTS.md',
-                  },
+      it("gives the model the AGENTS.md that a step checked out", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              {
+                name: "bash",
+                arguments: {
+                  command:
+                    'mkdir -p repos/app/.git && echo "Use pnpm." > repos/app/AGENTS.md',
                 },
-              ],
-            },
-            REPLY,
-          );
+              },
+            ],
+          },
+          REPLY,
+        );
 
-          await fixture.mention({ text: "check the repo", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the repo", ts: THREAD_TS });
+        await fixture.drain();
 
-          const prompt = messageTexts(fixture.model.agentPrompts()[1]!).join(
-            "\n",
-          );
-          expect(prompt).toContain(
-            "# AGENTS.md instructions for /vercel/sandbox/repos/app",
-          );
-          expect(prompt).toContain("Use pnpm.");
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        const prompt = messageTexts(fixture.model.agentPrompts()[1]!).join(
+          "\n",
+        );
+        expect(prompt).toContain(
+          "# AGENTS.md instructions for /vercel/sandbox/repos/app",
+        );
+        expect(prompt).toContain("Use pnpm.");
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
   },
 );

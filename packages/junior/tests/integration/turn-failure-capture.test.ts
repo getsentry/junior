@@ -46,9 +46,9 @@ function failingTools(
   tools: ToolDefinition[] = [],
 ): AdvanceTurnOptions["tools"] {
   const build = staticTools(tools);
-  return (turn, inputs) => {
+  return (turn, inputs, wake) => {
     const failure = failures.shift();
-    return failure ? Promise.reject(failure) : build(turn, inputs);
+    return failure ? Promise.reject(failure) : build(turn, inputs, wake);
   };
 }
 

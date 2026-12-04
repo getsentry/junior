@@ -5,7 +5,6 @@ import { readConversationAccessFromSql } from "@/api/conversations/access";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemConversations,
-  juniorInboxItemHeads,
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
@@ -14,9 +13,9 @@ import { joinInboxItemOwner } from "./owner";
 import { inboxItemTitle, itemQuestion } from "./question-content";
 import { ownerConversationId, type InboxItem } from "./store";
 import {
-  inboxItemHead,
-  inboxItemHeadColumns,
   inboxItemHeadline,
+  readInboxItemHeads,
+  type InboxItemHead,
 } from "./subject-heads";
 import { subjectKindPlugin } from "./subjects";
 
@@ -45,16 +44,14 @@ type Candidate = {
   title: string;
 };
 
-const itemHead = eq(juniorInboxItemHeads.itemId, juniorInboxItems.id);
-
 /** Name a candidate by its headline, as every surface names an item. */
-function candidate<
-  T extends Candidate &
-    Omit<typeof juniorInboxItemHeads.$inferSelect, "itemId">,
->(row: T): T {
+function candidate<T extends Candidate>(
+  row: T,
+  heads: ReadonlyMap<string, InboxItemHead>,
+): T {
   return {
     ...row,
-    title: inboxItemHeadline({ ...inboxItemHead(row), title: row.title }),
+    title: inboxItemHeadline({ ...heads.get(row.id), title: row.title }),
   };
 }
 
@@ -79,7 +76,6 @@ const candidateColumns = {
   createdAt: juniorInboxItems.createdAt,
   id: juniorInboxItems.id,
   title: inboxItemTitle.as("title"),
-  ...inboxItemHeadColumns,
 };
 
 /**
@@ -118,7 +114,6 @@ export async function readRelatedReviewWork(
       })
       .from(juniorInboxItems)
       .leftJoin(juniorQuestions, itemQuestion)
-      .leftJoin(juniorInboxItemHeads, itemHead)
       .$dynamic(),
   )
     .where(
@@ -145,7 +140,6 @@ export async function readRelatedReviewWork(
         eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
       )
       .leftJoin(juniorQuestions, itemQuestion)
-      .leftJoin(juniorInboxItemHeads, itemHead)
       .$dynamic(),
   )
     .where(
@@ -163,8 +157,6 @@ export async function readRelatedReviewWork(
             id: objectRanks.id,
             subjectId: objectRanks.subjectId,
             title: objectRanks.title,
-            ask: objectRanks.ask,
-            name: objectRanks.name,
           })
           .from(objectRanks)
           .where(lte(objectRanks.rank, RELATED_CANDIDATE_LIMIT))
@@ -176,16 +168,19 @@ export async function readRelatedReviewWork(
             createdAt: linkRanks.createdAt,
             id: linkRanks.id,
             title: linkRanks.title,
-            ask: linkRanks.ask,
-            name: linkRanks.name,
           })
           .from(linkRanks)
           .where(lte(linkRanks.rank, RELATED_CANDIDATE_LIMIT))
       : [],
     readConversationAccessFromSql(db, linkIds, viewer),
   ]);
-  const objectCandidates = byObject.map((row) => candidate(row));
-  const linkCandidates = byLink.map((row) => candidate(row));
+  // The headlines are read by id after the ranks. Joined into the ranked
+  // reads, `junior_inbox_item_heads` builds the row of every item first.
+  const heads = await readInboxItemHeads(db, [
+    ...new Set([...byObject, ...byLink].map((row) => row.id)),
+  ]);
+  const objectCandidates = byObject.map((row) => candidate(row, heads));
+  const linkCandidates = byLink.map((row) => candidate(row, heads));
   const related = new Map<string, RelatedReviewWork>();
   for (const item of open) {
     const about = new Set(relatedObjects(item));

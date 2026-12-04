@@ -1,41 +1,93 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createWebSearchTool } from "@/chat/tools/web/search";
-import { generateText } from "ai";
-import { createGatewayProvider } from "@ai-sdk/gateway";
 import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
+import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-const testApp = useAppContext();
+const testApp = useAppContext({
+  options: { aiGateway: { apiKey: "gateway-key" } },
+});
 
-vi.mock("ai", () => ({
-  generateText: vi.fn(),
-}));
+const LANGUAGE_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/language-model";
 
-vi.mock("@ai-sdk/gateway", () => ({
-  createGatewayProvider: vi.fn(),
-}));
+/** One AI Gateway language model request. */
+interface SearchRequest {
+  authorization: string | null;
+  modelId: string | null;
+  body: Record<string, unknown>;
+  signal: AbortSignal;
+}
+
+/**
+ * Answer every AI Gateway language model call with `answer`. Returns the
+ * requests that it received.
+ */
+function answerSearch(
+  answer: () => Response | Promise<Response>,
+): SearchRequest[] {
+  const requests: SearchRequest[] = [];
+  mswServer.use(
+    http.post(LANGUAGE_MODEL_URL, async ({ request }) => {
+      requests.push({
+        authorization: request.headers.get("authorization"),
+        modelId: request.headers.get("ai-language-model-id"),
+        body: (await request.json()) as Record<string, unknown>,
+        signal: request.signal,
+      });
+      return await answer();
+    }),
+  );
+  return requests;
+}
+
+/** A parallel search answer with these results, as AI Gateway returns it. */
+function searched(
+  results: Array<Record<string, unknown>>,
+  providerMetadata?: Record<string, unknown>,
+): Response {
+  return HttpResponse.json({
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "call_1",
+        toolName: "parallelSearch",
+        input: "{}",
+        providerExecuted: true,
+      },
+      {
+        type: "tool-result",
+        toolCallId: "call_1",
+        toolName: "parallelSearch",
+        result: { search_id: "search_1", results },
+      },
+    ],
+    finishReason: { unified: "tool-calls", raw: "tool_use" },
+    usage: {
+      inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 3, text: 3, reasoning: 0 },
+    },
+    warnings: [],
+    ...(providerMetadata ? { providerMetadata } : undefined),
+  });
+}
+
+/** An AI Gateway error answer. */
+function gatewayError(status: number, type: string, message: string): Response {
+  return HttpResponse.json({ error: { message, type } }, { status });
+}
+
+// A search that never answers, so the tool times out.
+const neverAnswers = () => new Promise<Response>(() => {});
 
 describe("createWebSearchTool", () => {
   const defaultModelId = "openai/gpt-5.4";
-  const parallelSearch = { id: "parallel-search-tool" };
-  const gatewayProvider = {
-    chat: vi.fn((model: string) => ({ model })),
-    tools: {
-      parallelSearch: vi.fn(() => parallelSearch),
-    },
-  };
-
-  beforeEach(() => {
-    vi.mocked(createGatewayProvider).mockReturnValue(gatewayProvider as never);
-    vi.stubEnv("AI_GATEWAY_API_KEY", "gateway-key");
-  });
 
   afterEach(async () => {
     vi.useRealTimers();
-    vi.clearAllMocks();
   });
 
   it("uses AI Gateway parallel search, maps tool results, and records the cost", async () => {
@@ -46,24 +98,18 @@ describe("createWebSearchTool", () => {
       nowMs: 1_000,
       source: "internal",
     });
-    vi.mocked(generateText).mockResolvedValueOnce({
-      providerMetadata: { gateway: { cost: "0.0125" } },
-      toolResults: [
-        {
-          type: "tool-result",
-          toolName: "parallelSearch",
-          output: {
-            results: [
-              {
-                title: "Vercel AI Gateway",
-                url: "https://vercel.com/docs/ai-gateway",
-                excerpt: "Gateway docs",
-              },
-            ],
+    const requests = answerSearch(() =>
+      searched(
+        [
+          {
+            title: "Vercel AI Gateway",
+            url: "https://vercel.com/docs/ai-gateway",
+            excerpt: "Gateway docs",
           },
-        },
-      ],
-    } as never);
+        ],
+        { gateway: { cost: "0.0125" } },
+      ),
+    );
 
     const tool = createWebSearchTool(testApp(), "anthropic/claude-sonnet-4.6", {
       conversationId,
@@ -77,21 +123,28 @@ describe("createWebSearchTool", () => {
       {},
     );
 
-    expect(createGatewayProvider).toHaveBeenCalledWith({
-      apiKey: "gateway-key",
-    });
-    expect(gatewayProvider.tools.parallelSearch).toHaveBeenCalledWith({
-      mode: "agentic",
-      maxResults: 2,
-    });
-    expect(generateText).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: { model: "anthropic/claude-sonnet-4.6" },
-        prompt: "vercel ai gateway",
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      authorization: "Bearer gateway-key",
+      modelId: "anthropic/claude-sonnet-4.6",
+      body: {
+        prompt: [
+          {
+            role: "user",
+            content: [{ type: "text", text: "vercel ai gateway" }],
+          },
+        ],
+        tools: [
+          {
+            type: "provider",
+            id: "gateway.parallel_search",
+            name: "parallelSearch",
+            args: { mode: "agentic", maxResults: 2 },
+          },
+        ],
         toolChoice: { type: "tool", toolName: "parallelSearch" },
-        abortSignal: expect.any(AbortSignal),
-      }),
-    );
+      },
+    });
     expect(result).toEqual({
       model: "anthropic/claude-sonnet-4.6",
       query: "vercel ai gateway",
@@ -118,9 +171,7 @@ describe("createWebSearchTool", () => {
 
   it("passes the shared OIDC credential into the gateway provider", async () => {
     vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
-    vi.mocked(generateText).mockResolvedValueOnce({
-      toolResults: [],
-    } as never);
+    const requests = answerSearch(() => searched([]));
 
     const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
@@ -131,14 +182,18 @@ describe("createWebSearchTool", () => {
 
     await tool.execute({ query: "oidc query" }, {});
 
-    expect(createGatewayProvider).toHaveBeenCalledWith({
-      apiKey: VERCEL_DEPLOYMENT_OIDC_TOKEN,
-    });
+    expect(requests[0]?.authorization).toBe(
+      `Bearer ${VERCEL_DEPLOYMENT_OIDC_TOKEN}`,
+    );
   });
 
   it("propagates AI SDK errors", async () => {
-    vi.mocked(generateText).mockRejectedValueOnce(
-      new Error('400 Invalid input: expected "function"'),
+    answerSearch(() =>
+      gatewayError(
+        400,
+        "invalid_request_error",
+        'Invalid input: expected "function"',
+      ),
     );
 
     const tool = createWebSearchTool(testApp(), defaultModelId, {
@@ -149,18 +204,13 @@ describe("createWebSearchTool", () => {
     }
 
     await expect(tool.execute({ query: "test query" }, {})).rejects.toThrow(
-      '400 Invalid input: expected "function"',
+      'Invalid input: expected "function"',
     );
   });
 
   it("throws when search times out", async () => {
     vi.useFakeTimers();
-    vi.mocked(generateText).mockImplementation(
-      () =>
-        new Promise(() => {
-          // Intentionally unresolved to trigger tool timeout.
-        }) as never,
-    );
+    answerSearch(neverAnswers);
 
     const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
@@ -181,17 +231,9 @@ describe("createWebSearchTool", () => {
     vi.useRealTimers();
   });
 
-  it("aborts the generateText call on timeout", async () => {
+  it("aborts the search request on timeout", async () => {
     vi.useFakeTimers();
-    let capturedSignal: AbortSignal | undefined;
-    vi.mocked(generateText).mockImplementation(((opts: {
-      abortSignal?: AbortSignal;
-    }) => {
-      capturedSignal = opts.abortSignal;
-      return new Promise(() => {
-        // Intentionally unresolved to trigger tool timeout.
-      });
-    }) as never);
+    const requests = answerSearch(neverAnswers);
 
     const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
@@ -205,24 +247,18 @@ describe("createWebSearchTool", () => {
       () => undefined,
       (error: unknown) => error,
     );
-    // Credential resolution is async before generateText starts.
-    await vi.waitFor(() => expect(capturedSignal?.aborted).toBe(false));
+    // Credential resolution is async before the request starts.
+    await vi.waitFor(() => expect(requests[0]?.signal.aborted).toBe(false));
     await vi.advanceTimersByTimeAsync(60_000);
     await expect(settled).resolves.toMatchObject({
       message: "webSearch timed out",
     });
-    expect(capturedSignal?.aborted).toBe(true);
+    expect(requests[0]?.signal.aborted).toBe(true);
     vi.useRealTimers();
   });
 
   it("does not abort signal on successful search", async () => {
-    let capturedSignal: AbortSignal | undefined;
-    vi.mocked(generateText).mockImplementation(((opts: {
-      abortSignal?: AbortSignal;
-    }) => {
-      capturedSignal = opts.abortSignal;
-      return Promise.resolve({ toolResults: [] });
-    }) as never);
+    const requests = answerSearch(() => searched([]));
 
     const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
@@ -232,7 +268,7 @@ describe("createWebSearchTool", () => {
     }
 
     await tool.execute({ query: "fast query" }, {});
-    expect(capturedSignal?.aborted).toBe(false);
+    expect(requests[0]?.signal.aborted).toBe(false);
   });
 
   it("still reports timeout even if abort signal cleanup throws", async () => {
@@ -244,21 +280,23 @@ describe("createWebSearchTool", () => {
       throw new Error("abort listener blew up");
     };
 
-    // Patch AbortController to return our broken one
+    // The tool's controller is the first one that the search makes. Only it
+    // breaks, so the fetch below aborts as usual.
     const originalAC = globalThis.AbortController;
+    let handedOut = false;
     globalThis.AbortController = class extends originalAC {
       constructor() {
         super();
+        if (handedOut) return;
+        handedOut = true;
         return brokenController;
       }
     };
+    onTestFinished(() => {
+      globalThis.AbortController = originalAC;
+    });
 
-    vi.mocked(generateText).mockImplementation(
-      () =>
-        new Promise(() => {
-          // Intentionally unresolved to trigger tool timeout.
-        }) as never,
-    );
+    answerSearch(neverAnswers);
 
     const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
@@ -276,17 +314,14 @@ describe("createWebSearchTool", () => {
     await expect(settled).resolves.toMatchObject({
       message: "webSearch timed out",
     });
-
-    globalThis.AbortController = originalAC;
+    expect(brokenController.signal.aborted).toBe(true);
 
     vi.useRealTimers();
   });
 
   it("propagates authentication failures", async () => {
-    vi.mocked(generateText).mockRejectedValueOnce(
-      new Error(
-        "AI Gateway authentication failed: No authentication provided.",
-      ),
+    answerSearch(() =>
+      gatewayError(401, "authentication_error", "No authentication provided."),
     );
 
     const tool = createWebSearchTool(testApp(), defaultModelId, {
@@ -297,7 +332,7 @@ describe("createWebSearchTool", () => {
     }
 
     await expect(tool.execute({ query: "test" }, {})).rejects.toThrow(
-      "AI Gateway authentication failed: No authentication provided.",
+      "Unauthenticated request to AI Gateway",
     );
   });
 });

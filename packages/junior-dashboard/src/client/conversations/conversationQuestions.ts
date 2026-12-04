@@ -14,6 +14,7 @@ import {
   inboxItemAskFromToolCall,
   type InboxItemAsk,
 } from "../inbox/inboxItemFormat";
+import { useClosingQuestions } from "../inbox/viewerItemActions";
 import { revalidatedJsonQuery } from "../revalidation";
 import { conversationSideReadQueryKey } from "./conversationSideReads";
 import { conversationDetailQueryOptions } from "./queries";
@@ -50,6 +51,7 @@ export function useConversationQuestions(
       ),
     [asks],
   );
+  const select = useClosingQuestions(conversationId);
   const query = useQuery({
     enabled: Boolean(conversationId) && ids.length > 0,
     // A new ask changes the ids. The cards keep the last read until the
@@ -64,6 +66,7 @@ export function useConversationQuestions(
       ids.join(","),
     ],
     retry: false,
+    select,
   });
   return { asks, query };
 }

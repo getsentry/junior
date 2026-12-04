@@ -32,6 +32,14 @@ export const CODE_MODE_CALL_STATUS_TEXT: Record<CodeModeCallStatus, string> = {
   not_started: "not started",
 };
 
+/**
+ * The `codemode` call that a script's call id (`<codemode call id>/c<n>`)
+ * belongs to. Any other tool call id is returned as is.
+ */
+export function codeModeAttemptId(toolCallId: string): string {
+  return toolCallId.replace(/\/c\d+$/, "");
+}
+
 /** One tool call that a script made. */
 export interface CodeModeCall {
   /** `<codemode call id>/c<n>`, where `n` is the VM number for the call. */

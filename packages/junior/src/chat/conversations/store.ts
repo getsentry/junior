@@ -16,11 +16,17 @@ export type ConversationSource =
   | "web";
 
 /**
- * What a Conversation is. An Automation run and a Lead have no parent. A Task
- * is a child that only its parent messages. A `thread` is one that people
- * can message, with or without a parent. A Conversation never changes kind.
+ * What a Conversation is. An Automation run, a Lead, and a Quick question
+ * have no parent. A Task is a child that only its parent messages. A
+ * `thread` is one that people can message, with or without a parent. A
+ * Conversation never changes kind.
  */
-export type ConversationKind = "thread" | "automation" | "lead" | "task";
+export type ConversationKind =
+  | "thread"
+  | "automation"
+  | "lead"
+  | "task"
+  | "quick_question";
 
 /** The kind of a Conversation that has no parent. */
 export type TopLevelConversationKind = Exclude<ConversationKind, "task">;
