@@ -195,6 +195,45 @@ describe("reactions on Junior's pull request comments", () => {
     }
   });
 
+  it("reads the reactions when Junior only replied in a review thread", async () => {
+    const fixture = await createGitHubFixture();
+    try {
+      const harness = createPluginHarness(fixture);
+      const served = serveReactions();
+      await harness.deliver(
+        signedRequest({
+          body: {
+            action: "created",
+            comment: { body: "Fixed.", id: 3, user: junior },
+            installation,
+            pull_request: pullRequest,
+            repository,
+            sender: junior,
+          },
+          deliveryId: "reply-1",
+          eventName: "pull_request_review_comment",
+        }),
+      );
+      await harness.deliver(
+        signedRequest({
+          body: {
+            action: "closed",
+            installation,
+            pull_request: pullRequest,
+            repository,
+            sender: { login: "Reviewer" },
+          },
+          deliveryId: "close-1",
+          eventName: "pull_request",
+        }),
+      );
+
+      expect(served.reads).toBe(1);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("reads nothing when Junior did not comment on the pull request", async () => {
     const fixture = await createGitHubFixture();
     try {

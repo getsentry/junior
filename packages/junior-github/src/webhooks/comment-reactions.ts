@@ -35,8 +35,8 @@ const repositorySchema = z.object({ full_name: z.string().min(1) });
 const numberSchema = z.number().int().positive();
 const authorSchema = z.object({ user: z.object({ login: z.string() }) });
 
-// The webhooks for a new conversation comment or review, with its author. An
-// inline comment always belongs to a review, so the review webhook covers it.
+// The webhooks for a new comment or review, with its author. A reply in a
+// review thread sends only the review comment webhook.
 const commentEventSchemas: Record<
   string,
   z.ZodType<PullRequestTarget & { login: string }>
@@ -62,6 +62,18 @@ const commentEventSchemas: Record<
     })
     .transform((event) => ({
       login: event.review.user.login,
+      number: event.pull_request.number,
+      repositoryFullName: event.repository.full_name,
+    })),
+  pull_request_review_comment: z
+    .object({
+      action: z.literal("created"),
+      comment: authorSchema,
+      pull_request: z.object({ number: numberSchema }),
+      repository: repositorySchema,
+    })
+    .transform((event) => ({
+      login: event.comment.user.login,
       number: event.pull_request.number,
       repositoryFullName: event.repository.full_name,
     })),
