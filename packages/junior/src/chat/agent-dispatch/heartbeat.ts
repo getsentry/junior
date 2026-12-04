@@ -4,7 +4,7 @@ import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
-import { runLegacyOAuthAccountLinkBackfill } from "@/chat/identities/legacy-oauth-account-links";
+import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { runInboxSnoozeTimers } from "@/chat/inbox-snoozes/triggers";
@@ -301,9 +301,9 @@ export async function runHeartbeat(args: {
     logException(error, "event_search.backfill.failed");
   }
   try {
-    await runLegacyOAuthAccountLinkBackfill(args.app);
+    await runLegacyUnlinkedOAuthTokenExpiry(args.app);
   } catch (error) {
     // The cursor stays, and a later heartbeat continues.
-    logException(error, "identities.legacy_oauth_account_links.failed");
+    logException(error, "identities.legacy_unlinked_oauth_tokens.failed");
   }
 }

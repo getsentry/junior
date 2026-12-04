@@ -1,11 +1,11 @@
 /**
- * One-time heartbeat migration: link the account of each OAuth token saved
- * before the callback linked accounts (#1359, #2201). The token names the
- * account and its key names the person, so it needs no provider call.
- * TODO(dcramer): Delete after it completes on every deployment.
+ * One-time heartbeat migration: delete each OAuth token whose person has no
+ * linked identity for its provider, such as tokens saved before the callback
+ * linked accounts (#1359, #2201). The person connects again, and the callback
+ * links the account. TODO(dcramer): Delete after it completes everywhere.
  */
 import type { AppContext } from "@/app/context-types";
-import { and, asc, eq, gt, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
@@ -13,9 +13,8 @@ import { mapBounded } from "@/chat/fan-out";
 import { withSpan } from "@/chat/logging";
 import { getOAuthAccountProviders } from "@/chat/plugins/credential-hooks";
 import { isNativeIdentityProvider } from "./identity";
-import { upsertLinkedIdentity } from "./sql";
 
-const KEY_PREFIX = "junior:identities:legacy_oauth_account_links";
+const KEY_PREFIX = "junior:identities:legacy_unlinked_oauth_tokens";
 const DONE_KEY = `${KEY_PREFIX}:done`;
 const CLAIM_KEY = `${KEY_PREFIX}:claim`;
 const CURSOR_KEY = `${KEY_PREFIX}:cursor`;
@@ -64,7 +63,7 @@ async function listUserPage(
   }));
 }
 
-/** Return `userId:provider` for each provider account already linked. */
+/** Return `userId:provider` for each linked provider identity. */
 async function listLinkedProviders(
   app: Pick<AppContext, "sql">,
   userIds: string[],
@@ -86,65 +85,30 @@ async function listLinkedProviders(
   return new Set(rows.map((row) => `${row.userId}:${row.provider}`));
 }
 
-/** True when a person already holds this provider account. */
-async function isAccountLinked(
-  app: Pick<AppContext, "sql">,
-  provider: string,
-  accountId: string,
-): Promise<boolean> {
-  const rows = await app.sql
-    .db()
-    .select({ id: juniorIdentities.id })
-    .from(juniorIdentities)
-    .where(
-      and(
-        eq(juniorIdentities.provider, provider),
-        eq(juniorIdentities.providerTenantId, ""),
-        eq(juniorIdentities.providerSubjectId, accountId),
-        isNotNull(juniorIdentities.userId),
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
-}
-
-/** Link the stored account of each provider the User has no identity for. */
-async function linkUserAccounts(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+/** Delete the person's tokens for each provider they have no identity for. */
+async function expireUserTokens(
   tokenStore: StateAdapterTokenStore,
   user: UserPageRow,
   providers: string[],
 ): Promise<number> {
-  const tokenKeys = [
+  const keys = [
     ...user.slackUserIds,
     user.id,
     legacyWebActorUserId(user.email),
   ];
-  let linked = 0;
-  /* oxlint-disable no-await-in-loop -- The first key with an account wins, and a User has few keys. */
-  for (const provider of providers) {
-    for (const key of tokenKeys) {
-      const account = (await tokenStore.get(key, provider))?.account;
-      if (!account) continue;
-      if (!(await isAccountLinked(app, provider, account.id))) {
-        await upsertLinkedIdentity(app, app.sql, user.id, {
-          kind: "user",
-          provider,
-          providerSubjectId: account.id,
-          displayName: account.displayName,
-          handle: account.handle ?? account.label,
-        });
-        linked += 1;
-      }
-      break;
-    }
-  }
-  /* oxlint-enable no-await-in-loop */
-  return linked;
+  const slots = providers.flatMap((provider) =>
+    keys.map((key) => ({ key, provider })),
+  );
+  const expired = await mapBounded(slots, async ({ key, provider }) => {
+    if (!(await tokenStore.get(key, provider))) return false;
+    await tokenStore.delete(key, provider);
+    return true;
+  });
+  return expired.filter(Boolean).length;
 }
 
-/** Link OAuth accounts that connections saved before linking existed. */
-export async function runLegacyOAuthAccountLinkBackfill(
+/** Expire OAuth tokens that reached no linked identity. */
+export async function runLegacyUnlinkedOAuthTokenExpiry(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
 ): Promise<void> {
   const { state } = app;
@@ -160,12 +124,12 @@ export async function runLegacyOAuthAccountLinkBackfill(
   const deadlineMs = Date.now() + BUDGET_MS;
   try {
     await withSpan(
-      "identities.legacy_oauth_account_links",
-      "identities.legacy_oauth_account_links",
+      "identities.legacy_unlinked_oauth_tokens",
+      "identities.legacy_unlinked_oauth_tokens",
       {},
       async (setSpanAttributes) => {
         let after = (await state.get<string>(CURSOR_KEY)) ?? "";
-        let linked = 0;
+        let expired = 0;
         let done = false;
         /* oxlint-disable no-await-in-loop -- Each page continues after the last one. */
         while (Date.now() < deadlineMs) {
@@ -180,8 +144,7 @@ export async function runLegacyOAuthAccountLinkBackfill(
             providers,
           );
           const counts = await mapBounded(users, (user) =>
-            linkUserAccounts(
-              app,
+            expireUserTokens(
               tokenStore,
               user,
               providers.filter(
@@ -189,7 +152,7 @@ export async function runLegacyOAuthAccountLinkBackfill(
               ),
             ),
           );
-          linked += counts.reduce((sum, count) => sum + count, 0);
+          expired += counts.reduce((sum, count) => sum + count, 0);
           after = users.at(-1)!.id;
           await state.set(CURSOR_KEY, after, CURSOR_TTL_MS);
         }
@@ -199,8 +162,8 @@ export async function runLegacyOAuthAccountLinkBackfill(
           await state.delete(CURSOR_KEY);
         }
         setSpanAttributes({
-          "app.identities.legacy_oauth_account_links.linked.count": linked,
-          "app.identities.legacy_oauth_account_links.outcome": done
+          "app.identities.legacy_unlinked_oauth_tokens.expired.count": expired,
+          "app.identities.legacy_unlinked_oauth_tokens.outcome": done
             ? "completed"
             : "partial",
         });
