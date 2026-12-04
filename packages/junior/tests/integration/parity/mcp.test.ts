@@ -11,7 +11,11 @@ import {
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
-import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
+import {
+  heldReply,
+  messageTexts,
+  type AgentPrompt,
+} from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
   SERVICE_ACCOUNT_MCP_CODE,
@@ -22,6 +26,12 @@ import {
   DENIED_REASON,
   mockGuardianModel,
 } from "../../fixtures/guardian-model";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  EVAL_MCP_AUTH_PROVIDER,
+  EVAL_MCP_SERVER_URL,
+} from "../../msw/handlers/eval-mcp-auth";
 import { mswServer } from "../../msw/server";
 
 const MCP_URL = "https://mcp.ci.example.test/mcp";
@@ -184,6 +194,24 @@ const RERUN_ASK = "Rerun filestore.";
 // Main's rejection text once the attempts reach the limit (`deny-limit`).
 const REVIEW_LIMIT =
   "Action review rejected three consecutive tool execution attempts.";
+// A provider whose search needs the person's sign-in, so the Turn waits.
+const budgetPlugin = defineJuniorPlugin({
+  manifest: {
+    name: EVAL_MCP_AUTH_PROVIDER,
+    displayName: "Eval Auth",
+    description: "Budgets",
+    mcp: { transport: "http", url: EVAL_MCP_SERVER_URL },
+  },
+});
+const searchBudget = call("searchMcpTools", {
+  provider: EVAL_MCP_AUTH_PROVIDER,
+  intent: "look up the budget",
+});
+const TIMEOUT = { status: 408, message: "Request timed out" };
+
+/** Whether the newest tool results of the last prompt hit the limit. */
+const lastHitLimit = (fixture: Fixture) =>
+  toolResults(fixture.model.agentPrompts().at(-1)!).includes(REVIEW_LIMIT);
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -423,6 +451,88 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
           toolResults(prompts[index]!).includes(REVIEW_LIMIT),
         ),
       ).toEqual([false, false, false, false]);
+    });
+  });
+
+  describe("tools-guardian:deny-limit-resume", () => {
+    it("starts the count again after a sign-in wait", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin, budgetPlugin],
+      });
+      mockGuardianModel(["deny", "deny", "deny"]);
+      fixture.model.reply(
+        searchCi,
+        callRerun,
+        callRerun,
+        searchBudget,
+        callRerun,
+        DONE,
+      );
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+      const [link] = slackApiOutbox.authorizationLinks(TEST_USER_ID);
+      await fixture.approve(link!);
+      await fixture.drain();
+
+      expect(fixture.model.agentPrompts()).toHaveLength(6);
+      expect(lastHitLimit(fixture)).toBe(false);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
+    });
+
+    it("starts the count again in the slice after a time limit", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        limits: { turnTimeoutMs: 3_000 },
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["deny", "deny", "deny"]);
+      // The fourth request outlives the time limit, so the Turn continues
+      // in a new slice.
+      fixture.model.reply(
+        searchCi,
+        callRerun,
+        callRerun,
+        heldReply(callRerun),
+        callRerun,
+        DONE,
+      );
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(lastHitLimit(fixture)).toBe(false);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
+    });
+  });
+
+  describe("model-prompt:provider-retry-shared-deadline", () => {
+    it("counts rejections across a retried model request on main only", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["deny", "deny", "deny"]);
+      fixture.model.reply(
+        searchCi,
+        callRerun,
+        callRerun,
+        { text: "", error: TIMEOUT },
+        callRerun,
+        DONE,
+      );
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      // Main retries in the same run and gate. Core retries in a new wake,
+      // which counts from 0.
+      expect(lastHitLimit(fixture)).toBe(engine === "main");
+      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
     });
   });
 

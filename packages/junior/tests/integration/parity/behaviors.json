@@ -8342,7 +8342,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core releases the Turn with `not_before` and retries in a fresh invocation instead of sleeping in-process, so a retry gets its own time limit. The person gets the same reply.",
-    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side."
+    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side. Consequence: the retry runs in a new wake, so core's action review counts rejections from 0 there (tools-guardian:deny-limit-resume), where main keeps counting in the same gate; the case in parity/mcp.test.ts pins each engine's side."
   },
   {
     "id": "model-prompt:reference-files-block",
@@ -12904,7 +12904,29 @@
         "path": "main-only"
       }
     ],
-    "note": "core counts from the Turn's recorded guardian_action_reviewed decisions at each step (src/turn-steps/tool-review.ts:readRejectionCounts). Main counts across one run, so a run that resumes after a pause or a time limit starts at 0; core keeps counting across a Turn's waits."
+    "note": "core counts the Turn's recorded guardian_action_reviewed decisions of the step's wake at each step (src/turn-steps/tool-review.ts:readRejectionCounts), as main counts across the steps of one run. tools-guardian:deny-limit-resume covers the reset."
+  },
+  {
+    "id": "tools-guardian:deny-limit-resume",
+    "domain": "tools-guardian",
+    "area": "guardian",
+    "behavior": "The count of consecutive rejected attempts starts again at 0 when a Turn resumes after a sign-in wait or continues after a time limit, so rejections before and after the resume do not add up to the limit.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts:763 wireAgentTools, one gate per run",
+      "packages/junior/src/chat/agent/tools.ts:582 createToolActionReview",
+      "packages/junior/src/chat/guardian/gate.ts:countAttempts"
+    ],
+    "entryPoints": ["reviewed tool", "sign-in resume", "time-limit slice"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp.test.ts",
+        "line": 458,
+        "name": "starts the count again after a sign-in wait",
+        "path": "switchable"
+      }
+    ],
+    "note": "core counts only the decisions after the Conversation's event cursor at the start of the step's wake (src/core/turn/advance.ts:advanceConversation, StepWake). A resume and a new slice are new wakes."
   },
   {
     "id": "tools-guardian:disabled-tool-stays-listed",

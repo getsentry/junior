@@ -53,6 +53,7 @@ import type {
   ToolExecutionContext,
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
+import type { AdvanceTurnOptions, StepWake } from "@/core/turn/advance";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -258,8 +259,8 @@ const SANDBOX_TOOL_NAMES = new Set([
 export function createTurnTools(
   deps: TurnContextDeps,
   limits: TurnLimits,
-): (turn: ClaimedTurn) => Promise<StepTools> {
-  return (turn) => turnTools(deps, turn, limits);
+): AdvanceTurnOptions["tools"] {
+  return (turn, _inputs, wake) => turnTools(deps, turn, wake, limits);
 }
 
 /**
@@ -270,6 +271,7 @@ export function createTurnTools(
 async function turnTools(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
+  wake: StepWake,
   limits: TurnLimits,
 ): Promise<StepTools> {
   const [sandboxRef, { requester, review, skills }] = await Promise.all([
@@ -282,6 +284,7 @@ async function turnTools(
         createTurnToolReview(
           deps,
           turn,
+          wake,
           requester,
           () => sandbox.sandboxRef()?.workspaceId,
         ),
