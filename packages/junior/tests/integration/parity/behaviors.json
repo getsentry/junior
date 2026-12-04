@@ -3241,7 +3241,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Overlaps tools-guardian. core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no OAuth/MCP tools, so no auth pause)."
+    "note": "The parity tests in tests/integration/parity/mcp-auth.test.ts check on both engines that an MCP sign-in link goes ephemerally to the requester in a channel thread, into the existing DM thread for a DM, and by conversations.open into a new DM when the ephemeral send fails, while the thread gets only the notice with no link. Core Turns now have the MCP tools, so the note about core's tool list is stale."
   },
   {
     "id": "delivery:provider-default-config-reply",

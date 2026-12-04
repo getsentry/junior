@@ -18,7 +18,11 @@ import {
   useServiceAccountMcpServer,
 } from "../../fixtures/service-account-mcp";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  TEST_CHANNEL_ID,
+  TEST_DM_CHANNEL_ID,
+  TEST_USER_ID,
+} from "../../fixtures/slack/factories/ids";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
@@ -27,6 +31,7 @@ import {
 } from "../../msw/handlers/eval-mcp-auth";
 import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
 import { mswServer } from "../../msw/server";
+import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 const THREAD_TS = "1712345.000100";
 const DONE = "All set.";
@@ -455,6 +460,105 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         await fixture.events(fixture.conversationId(THREAD_TS))
       ).filter((event) => JSON.stringify(event).includes(followUp));
       expect(messages.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe("delivery:oauth-link-private-delivery", () => {
+    // Where each Slack send went, and whether it holds the sign-in link.
+    const sends = () =>
+      [
+        ...slackApiOutbox.calls("conversations.open"),
+        ...slackApiOutbox.calls("chat.postEphemeral"),
+        ...slackApiOutbox.messages(),
+      ].map((call) => ({
+        method: call.method,
+        to: call.params["users"] ?? call.params["channel"],
+        inThread: call.params["thread_ts"] !== undefined,
+        link: String(call.params["text"]).includes(
+          "https://eval-auth.example.test/oauth/authorize",
+        ),
+      }));
+
+    it("shows a channel's link to the requester only, ephemerally", async () => {
+      const { fixture } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(sends()).toEqual([
+        {
+          method: "chat.postEphemeral",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: false,
+        },
+      ]);
+      expect(
+        slackApiOutbox.calls("chat.postEphemeral")[0]?.params["user"],
+      ).toBe(TEST_USER_ID);
+    });
+
+    it("sends a DM's link in that DM", async () => {
+      const { fixture } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, DONE);
+      await fixture.directMessage({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(sends()).toEqual([
+        {
+          method: "chat.postMessage",
+          to: TEST_DM_CHANNEL_ID,
+          inThread: true,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_DM_CHANNEL_ID,
+          inThread: true,
+          link: false,
+        },
+      ]);
+    });
+
+    it("sends the link in a new DM when the ephemeral message fails", async () => {
+      const { fixture } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, DONE);
+      queueSlackApiError("chat.postEphemeral", { error: "channel_not_found" });
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(sends()).toEqual([
+        {
+          method: "conversations.open",
+          to: TEST_USER_ID,
+          inThread: false,
+          link: false,
+        },
+        {
+          method: "chat.postEphemeral",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_DM_CHANNEL_ID,
+          inThread: false,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: false,
+        },
+      ]);
     });
   });
 });

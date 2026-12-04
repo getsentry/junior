@@ -22,7 +22,6 @@
   "delivery:failure-notice-final-attempt-only",
   "delivery:failure-notice-runtime-failure",
   "delivery:github-comment-reply-shown-once",
-  "delivery:oauth-link-private-delivery",
   "delivery:reader-api-turn-failed-sentry-link",
   "delivery:reader-status-failed-turn-needs-input",
   "delivery:reply-each-tool-free-message-delivered-mid-turn",
