@@ -40,7 +40,11 @@ import {
 import { appendAgentHistory, replaceAgentHistory } from "@/core/history/write";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
-import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
+import {
+  clearTurnScopedPayloads,
+  findUnreadInputs,
+  inputEventKey,
+} from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
 import {
   afterReplyEventKey,
@@ -98,21 +102,25 @@ export async function endTurns(
   end: TurnEnd,
   set: TurnEndColumns = {},
 ): Promise<string[]> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
-      ...set,
-      state: end.state,
-      ...(end.endReason === undefined
-        ? undefined
-        : { endReason: end.endReason }),
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(where)
-    .returning({ id: juniorTurns.id });
-  return rows.map((row) => row.id);
+  return await executor.transaction(async () => {
+    const rows = await executor
+      .db()
+      .update(juniorTurns)
+      .set({
+        ...set,
+        state: end.state,
+        ...(end.endReason === undefined
+          ? undefined
+          : { endReason: end.endReason }),
+        updatedAt: sql`now()`,
+        endedAt: sql`now()`,
+      })
+      .where(where)
+      .returning({ id: juniorTurns.id });
+    const ended = rows.map((row) => row.id);
+    await clearTurnScopedPayloads({ executor }, ended);
+    return ended;
+  });
 }
 
 /**

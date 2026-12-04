@@ -2,7 +2,7 @@
 // started the Turn, on each engine, and is disabled without one. Junior
 // stores the token only as ciphertext.
 import { describe, expect, it, vi } from "vitest";
-import type { AgentPrompt } from "../../fixtures/ai-gateway";
+import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
   getCapturedSlackApiCalls,
@@ -89,6 +89,37 @@ describe.each(ENGINES)(
         );
       });
 
+      it("takes the token of the run's first message on main and of the newest input on core", async () => {
+        const fixture = await createEngineFixture({ engine });
+        queueSearchResult();
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step, searchSlack, "Done.");
+
+        await fixture.mention({
+          text: "Find project gizmo.",
+          ts: THREAD_TS,
+          actionToken: ACTION_TOKEN,
+        });
+        await step.requested;
+        // The person steers the running Turn with a new mention.
+        await fixture.mention({
+          text: "Only this week.",
+          ts: NEXT_TS,
+          threadTs: THREAD_TS,
+          actionToken: NEXT_ACTION_TOKEN,
+        });
+        step.release();
+        await fixture.drain();
+
+        const calls = getCapturedSlackApiCalls("assistant.search.context");
+        expect(calls.map(({ params }) => params["action_token"])).toEqual([
+          engine === "core" ? NEXT_ACTION_TOKEN : ACTION_TOKEN,
+        ]);
+      });
+
       it("is disabled with main's reason when the mention has no token", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply(searchSlack, "Done.");
@@ -170,20 +201,28 @@ describe.each(ENGINES)(
 );
 
 describe("Slack action token storage on core", { timeout: 30_000 }, () => {
-  it("stores the token in the input's payload only as ciphertext", async () => {
+  it("keeps the ciphertext in the input's payload only while its Turn is open", async () => {
     const fixture = await createEngineFixture({ engine: "core" });
     queueSearchResult();
-    fixture.model.reply(searchSlack, "Done.");
+    const search = heldReply(searchSlack);
+    fixture.model.reply(search, "Done.");
 
     await fixture.mention({
       text: "Find project gizmo.",
       ts: THREAD_TS,
       actionToken: ACTION_TOKEN,
     });
+    await search.requested;
+    const conversationId = fixture.conversationId(THREAD_TS);
+    const [open] = await fixture.turnInputs(conversationId);
+    expect(open?.payload["turnScoped"]).toEqual({
+      slackActionToken: expect.stringMatching(/^jenc:v1:/),
+    });
+    expect(JSON.stringify(open?.payload)).not.toContain(ACTION_TOKEN);
+    search.release();
     await fixture.drain();
 
-    const [input] = await fixture.turnInputs(fixture.conversationId(THREAD_TS));
-    expect(input?.payload["slackActionToken"]).toMatch(/^jenc:v1:/);
-    expect(JSON.stringify(input?.payload)).not.toContain(ACTION_TOKEN);
+    const [ended] = await fixture.turnInputs(conversationId);
+    expect(ended?.payload).not.toHaveProperty("turnScoped");
   });
 });

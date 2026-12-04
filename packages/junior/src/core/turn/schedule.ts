@@ -23,6 +23,7 @@ import {
   findSourcedWaitingInputs,
   findUnreadInputs,
   findWaitingInputs,
+  payloadWithoutTurnScoped,
   type SourcedUnreadInput,
   type TurnInput,
   type UnreadInput,
@@ -200,7 +201,7 @@ async function applyPlacement(
     plan.drop.length > 0
       ? await db
           .update(juniorTurnInbox)
-          .set({ droppedAt: sql`now()` })
+          .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
           .where(inArray(juniorTurnInbox.id, plan.drop))
           .returning({
             payload: juniorTurnInbox.payload,
@@ -271,7 +272,7 @@ async function dropInputs(
   await executor
     .db()
     .update(juniorTurnInbox)
-    .set({ droppedAt: sql`now()` })
+    .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
     .where(
       inArray(
         juniorTurnInbox.id,
@@ -294,7 +295,7 @@ export async function dropWaitingInputsWhere(
       await executor
         .db()
         .update(juniorTurnInbox)
-        .set({ droppedAt: sql`now()` })
+        .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
         .where(
           and(
             eq(juniorTurnInbox.conversationId, conversationId),

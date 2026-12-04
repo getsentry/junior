@@ -68,6 +68,7 @@ import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
+import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import {
   compat__isExplicitSlackMention,
@@ -98,7 +99,7 @@ type InputFacts = {
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
   slackReceipt?: true | undefined;
-  slackActionToken?: TurnInputPayload["slackActionToken"];
+  slackActionToken?: string | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
@@ -612,7 +613,11 @@ async function coreInput(
       ...(facts.slackReceipt ? { slackReceipt: true } : undefined),
       ...(facts.slackFiles ? { slackFiles: facts.slackFiles } : undefined),
       ...(facts.slackActionToken
-        ? { slackActionToken: facts.slackActionToken }
+        ? {
+            [TURN_SCOPED_PAYLOAD_FIELD]: {
+              slackActionToken: facts.slackActionToken,
+            },
+          }
         : undefined),
       ...(facts.storedAttachments
         ? { storedAttachments: facts.storedAttachments }

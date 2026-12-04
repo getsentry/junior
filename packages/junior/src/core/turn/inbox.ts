@@ -580,6 +580,36 @@ export async function findSourcedWaitingInputs(
 }
 
 /**
+ * The payload field that lives only while its input waits for a Turn or
+ * belongs to an open one. The commit that ends the Turn or drops the input
+ * removes it, so a host can keep a short-lived secret there.
+ */
+export const TURN_SCOPED_PAYLOAD_FIELD = "turnScoped";
+
+/** An input's payload without its Turn-scoped field, for an update's set. */
+export function payloadWithoutTurnScoped(): SQL<Record<string, unknown>> {
+  return sql`${juniorTurnInbox.payload} - ${TURN_SCOPED_PAYLOAD_FIELD}::text`;
+}
+
+/** Removes the Turn-scoped payload field of the inputs of ended Turns. */
+export async function clearTurnScopedPayloads(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIds: readonly string[],
+): Promise<void> {
+  if (turnIds.length === 0) return;
+  await executor
+    .db()
+    .update(juniorTurnInbox)
+    .set({ payload: payloadWithoutTurnScoped() })
+    .where(
+      and(
+        inArray(juniorTurnInbox.turnId, [...turnIds]),
+        sql`${juniorTurnInbox.payload} ? ${TURN_SCOPED_PAYLOAD_FIELD}::text`,
+      ),
+    );
+}
+
+/**
  * Drops the unread inputs of Turns that ended while they waited. Only a Turn
  * that waits before its request has any, and as main's paused Turn, nothing
  * answers them. Call it under the Conversation lock.
@@ -594,7 +624,7 @@ export async function dropUnreadInputs(
   await executor
     .db()
     .update(juniorTurnInbox)
-    .set({ droppedAt: sql`now()` })
+    .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
     .where(
       and(
         inArray(juniorTurnInbox.turnId, turnIds),

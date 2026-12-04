@@ -152,7 +152,7 @@ function requesterSlackActionToken(
   turn: Pick<ClaimedTurn, "conversationId">,
   requester: TurnRequester["requester"],
 ) {
-  const sealed = requester.payload.slackActionToken;
+  const sealed = requester.payload.turnScoped?.slackActionToken;
   return sealed
     ? openSlackActionToken(
         deps.app,
