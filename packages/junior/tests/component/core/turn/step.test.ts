@@ -596,7 +596,7 @@ describe("runStep", () => {
                 : undefined,
             );
           },
-          afterCall: (call, callResult, _signal, didReturn) => {
+          afterCall: ({ call, result: callResult, returned: didReturn }) => {
             order.push(`afterCall ${call.name}`);
             returned.set(call.name, didReturn);
             return Promise.resolve({
@@ -687,7 +687,7 @@ describe("runStep", () => {
             order.push(`beforeCall ${call.name}`);
             return Promise.resolve(undefined);
           },
-          afterCall: (call, result) => {
+          afterCall: ({ call, result }) => {
             order.push(`afterCall ${call.name}`);
             return Promise.resolve({ result });
           },
@@ -743,7 +743,7 @@ describe("runStep", () => {
             reached.push(`beforeCall ${call.name}`);
             return Promise.resolve(undefined);
           },
-          afterCall: (call, result, _signal, _returned, timedOut) => {
+          afterCall: ({ call, result, timedOut }) => {
             reached.push(`afterCall ${call.name} timedOut=${timedOut}`);
             return Promise.resolve({ result });
           },

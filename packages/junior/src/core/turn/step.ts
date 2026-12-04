@@ -646,16 +646,14 @@ function runToolCall(
       if (!afterCall) {
         return { call, result };
       }
-      const returned =
-        !("thrown" in run) && (status === "completed" || status === "failed");
-      const timedOut = status === "timed_out";
-      const end = await afterCall(
+      const end = await afterCall({
         call,
         result,
-        input.signal,
-        returned,
-        timedOut,
-      );
+        signal: input.signal,
+        returned:
+          !("thrown" in run) && (status === "completed" || status === "failed"),
+        timedOut: status === "timed_out",
+      });
       if (end.spanAttributes) {
         span.setAttributes(end.spanAttributes);
       }
