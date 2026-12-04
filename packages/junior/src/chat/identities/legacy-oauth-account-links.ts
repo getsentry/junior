@@ -202,7 +202,7 @@ export async function runLegacyOAuthAccountLinkBackfill(
           "app.identities.legacy_oauth_account_links.linked.count": linked,
           "app.identities.legacy_oauth_account_links.outcome": done
             ? "completed"
-            : "budget_exceeded",
+            : "partial",
         });
       },
     );
