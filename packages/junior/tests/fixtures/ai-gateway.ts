@@ -173,12 +173,19 @@ export interface AgentStep {
     arguments:
       | Record<string, unknown>
       | ((prompt: AgentPrompt) => Record<string, unknown>);
+    /** The call's id, such as an earlier call's id that a replay reuses. */
+    id?: string;
   }>;
   /** Fail the request with this error instead. */
   error?: { status: number; message: string };
   /** Answer after `release()`; call `onRequest` when the request comes. */
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
+  /** The worker that sends this request dies: the request gets no answer. */
+  lostWorker?: true;
 }
+
+/** A model request whose worker dies before the answer, as a killed one. */
+export const LOST_WORKER: AgentStep = { text: "", lostWorker: true };
 
 /**
  * A reply that waits until `release()`, or until the client aborts its
@@ -225,7 +232,7 @@ function replyEvents(
         typeof call.arguments === "function"
           ? call.arguments(prompt)
           : call.arguments,
-      id: `toolu_parity_${request}_${index}`,
+      id: call.id ?? `toolu_parity_${request}_${index}`,
     })),
   ];
 }
@@ -235,13 +242,21 @@ function replyEvents(
  * agent model answers each request with the next step of the script, after
  * `reply()`. Other models get the emulator's default answers.
  */
-export async function installGateway() {
+export async function installGateway(
+  options: {
+    /** Ends the worker of a request that a `lostWorker` step answers. */
+    loseWorker?: () => void;
+  } = {},
+) {
   const emulator = await startGatewayEmulator();
   const script: AgentStep[] = [];
   // Steps for the requests whose messages contain a text, such as a child
   // agent's task, which runs beside its parent in any order.
   const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
+  const lostRequests: Array<() => void> = [];
+  // The answers of the decision model's next requests, in order.
+  const decisions: Array<Record<string, unknown>> = [];
   const prompts: AgentPrompt[] = [];
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
@@ -278,6 +293,25 @@ export async function installGateway() {
         body && new URL(request.url).pathname.endsWith("/messages")
           ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
+      const answers = new URL(request.url).pathname.endsWith("/decision-model")
+        ? decisions.shift()
+        : undefined;
+      if (answers) {
+        const decided = ruleLock.then(async () => {
+          await setModelRules([
+            {
+              match: { task: "decision" },
+              reply: [{ type: "decision", answers }],
+            },
+          ]);
+          return await forward(request, body);
+        });
+        ruleLock = decided.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await decided;
+      }
       if (messages?.model !== AGENT_MODEL) {
         return await forward(request, body);
       }
@@ -292,6 +326,14 @@ export async function installGateway() {
       );
       const step = (route?.steps ?? script).shift();
       if (!step) unexpected.push(`agent model request ${prompts.length}`);
+      if (step?.lostWorker) {
+        if (!options.loseWorker) throw new Error("No worker to lose");
+        options.loseWorker();
+        // A dead worker sends nothing more, so its request ends only when
+        // the test is over, and with no answer.
+        await new Promise<void>((resolve) => lostRequests.push(resolve));
+        return HttpResponse.error();
+      }
       if (step?.hold) {
         step.hold.onRequest();
         holds.push(step.hold.release);
@@ -344,9 +386,20 @@ export async function installGateway() {
         ),
       });
     },
+    /**
+     * Answer the decision model's next requests in order, such as
+     * `{ route: "stay_quiet" }`. Other requests get the emulator's defaults.
+     */
+    decide(...answers: Array<Record<string, unknown>>): void {
+      decisions.push(...answers);
+    },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
       for (const release of holds.splice(0)) release();
+    },
+    /** Fail the requests of dead workers, so their runs can end. */
+    failLostRequests: () => {
+      for (const fail of lostRequests.splice(0)) fail();
     },
     /** How many requests the agent model got. */
     agentRequests: () => prompts.length,

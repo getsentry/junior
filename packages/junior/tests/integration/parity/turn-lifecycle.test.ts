@@ -79,6 +79,28 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("model-prompt:stopped-turn-input-kept", () => {
+      it("gives the next Turn the input of a Turn stopped during its model call", async () => {
+        const fixture = await startRunningTurn(engine);
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        await fixture.drain();
+        fixture.model.reply("You asked about the deploy.");
+
+        await fixture.mention({
+          text: "what did I ask?",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const next = messageTexts(fixture.model.agentPrompts().at(-1)!).join(
+          "\n",
+        );
+        expect(next).toContain("check the deploy");
+        expect(next).toContain("what did I ask?");
+      });
+    });
+
     describe("turn-lifecycle:slack-batch-same-owner", () => {
       it("answers a person's inputs that wait together in one Turn", async () => {
         const fixture = await createEngineFixture({ engine });
@@ -130,29 +152,97 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
 
-      it("sends a new wake for a redelivery whose first wake was lost", async () => {
+      // A 503 asks Slack to retry, and the redelivery runs the mention once.
+      describe("intake:slack-message-persisted-before-ack", () => {
+        it("sends a new wake for a redelivery whose first wake was lost", async () => {
+          const fixture = await createEngineFixture({ engine });
+          fixture.model.reply(REPLY);
+          const mention = {
+            type: "app_mention",
+            user: TEST_USER_ID,
+            text: `<@${TEST_BOT_USER_ID}> check the deploy`,
+            channel: TEST_CHANNEL_ID,
+            ts: fixture.slackTs(THREAD_TS),
+            event_ts: fixture.slackTs(THREAD_TS),
+          };
+          // The input is saved, but its wake fails, so Slack is asked to retry.
+          fixture.failNextWake();
+          await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
+          await fixture.drain();
+          expect(fixture.model.agentRequests()).toBe(0);
+
+          await fixture.retry(mention, "EvLOSTWAKE");
+          await fixture.drain();
+
+          const events = await fixture.events(
+            fixture.conversationId(THREAD_TS),
+          );
+          expect(startedTurns(events)).toHaveLength(1);
+          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        });
+      });
+    });
+
+    // Intended difference: a Slack stop applies by sent time on core, in
+    // whole milliseconds, so core drops a mention in the stop's millisecond,
+    // as it drops one sent before the stop. Main runs it.
+    describe("turn-lifecycle:stop-sent-before-received-after", () => {
+      /** Stop a Turn, then mention Junior; `gap` is the Slack ts step. */
+      async function mentionAfterStop(gap: "1µs" | "1ms") {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(REPLY);
-        const mention = {
-          type: "app_mention",
-          user: TEST_USER_ID,
-          text: `<@${TEST_BOT_USER_ID}> check the deploy`,
-          channel: TEST_CHANNEL_ID,
-          ts: fixture.slackTs(THREAD_TS),
-          event_ts: fixture.slackTs(THREAD_TS),
+        const steerTs = "1712345.000150";
+        const labels = [THREAD_TS, steerTs, LATER_TS, LAST_TS];
+        for (const [index, label] of labels.entries()) {
+          const micros = (index + 1) * (gap === "1ms" ? 1_000 : 1);
+          fixture.pinSlackTs(
+            label,
+            `1780001234.${String(micros).padStart(6, "0")}`,
+          );
+        }
+        const reply = heldReply(REPLY);
+        fixture.model.reply(reply);
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await reply.requested;
+        await fixture.mention({
+          text: "also list the affected regions",
+          ts: steerTs,
+          threadTs: THREAD_TS,
+        });
+        await fixture.threadMessage({
+          text: "stop",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        fixture.model.reply("ready");
+
+        await fixture.mention({
+          text: "Reply with only the word ready.",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        return {
+          turns: startedTurns(
+            await fixture.events(fixture.conversationId(THREAD_TS)),
+          ),
+          posts: fixture.slackPosts(THREAD_TS),
         };
-        // The input is saved, but its wake fails, so Slack is asked to retry.
-        fixture.failNextWake();
-        await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
-        await fixture.drain();
-        expect(fixture.model.agentRequests()).toBe(0);
+      }
 
-        await fixture.retry(mention, "EvLOSTWAKE");
-        await fixture.drain();
+      it("runs a mention 1 µs after a Slack stop on main, and drops it on core", async () => {
+        const { turns, posts } = await mentionAfterStop("1µs");
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(startedTurns(events)).toHaveLength(1);
-        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        const runs = engine === "main";
+        expect(turns).toHaveLength(runs ? 2 : 1);
+        expect(posts.includes("ready")).toBe(runs);
+      });
+
+      it("runs a mention 1 ms after a Slack stop", async () => {
+        const { turns, posts } = await mentionAfterStop("1ms");
+
+        expect(turns).toHaveLength(2);
+        expect(posts).toContain("ready");
       });
     });
 

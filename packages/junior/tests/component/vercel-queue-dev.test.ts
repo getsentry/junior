@@ -268,7 +268,13 @@ describe("Turn wake Vercel queue integration", () => {
         app: configured,
         client: createGatewayModelClient(configured),
         bot: chatConfig.bot,
-        tools: () => Promise.resolve({ definitions: [], close: () => {} }),
+        tools: () =>
+          Promise.resolve({
+            definitions: [],
+            waitBeforeRequest: () => Promise.resolve(undefined),
+            afterReply: () => Promise.resolve([]),
+            close: () => {},
+          }),
       }),
     );
 

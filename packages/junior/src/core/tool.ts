@@ -3,11 +3,15 @@ import type {
   ImageContent,
   JsonObject,
   JsonValue,
+  Message,
   TextContent,
   Tool,
   ToolCall,
+  UserMessage,
 } from "@earendil-works/pi-ai";
 import type { SpanAttributes } from "@/core/telemetry";
+import type { TurnFailure } from "@/core/turn/state";
+import type { TurnWait } from "@/core/turn/step";
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -77,6 +81,19 @@ export type StepTools = {
     reply: AssistantMessage,
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
+  /**
+   * Before the step's model request: a wait that the Turn needs first, such
+   * as a sign-in that the step's tools need, or undefined. On a wait, the
+   * step reads no input and saves nothing.
+   */
+  waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
+  /**
+   * After each model reply: a text reply, or the tool batch of a reply with
+   * tool calls. Gets the messages so far, and gives host messages that the
+   * step commits after them. A tool batch that the deadline cut off commits
+   * without it, as on main.
+   */
+  afterReply(messages: Message[], signal: AbortSignal): Promise<UserMessage[]>;
   close(): void | Promise<void>;
 };
 
@@ -103,16 +120,22 @@ export type ToolExecutionHooks = {
     call: ToolCall,
     signal: AbortSignal,
   ): Promise<BeforeCallResult | undefined>;
-  /**
-   * After each call, skipped ones included. `returned` says the tool ran and
-   * returned `result`, rather than threw, timed out or was skipped.
-   */
-  afterCall?(
-    call: ToolCall,
-    result: ToolResult,
-    signal: AbortSignal,
-    returned: boolean,
-  ): Promise<ToolCallEnd>;
+  /** After each call, skipped ones included. */
+  afterCall?(input: AfterCallInput): Promise<ToolCallEnd>;
+};
+
+/**
+ * One call's end, as `afterCall` gets it. Every field is required, so a
+ * wrapper that builds a new input cannot drop one.
+ */
+export type AfterCallInput = {
+  call: ToolCall;
+  result: ToolResult;
+  signal: AbortSignal;
+  /** The tool ran and returned `result`; it did not throw, time out or skip. */
+  returned: boolean;
+  /** The step's deadline cut the running call off, so `result` has no text. */
+  timedOut: boolean;
 };
 
 /** What `afterCall` gives for one call. */
@@ -152,4 +175,10 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
    * One result that waits is enough. Core only compares `reason`.
    */
   waits?: { reason: string; untilMs: number };
+  /**
+   * The Turn fails after this batch, with its results committed, and stores
+   * `failure`, with `reason` as its end reason. It wins over `waits`, and
+   * the later calls of a sequential batch do not run.
+   */
+  failsTurn?: { reason: string; failure: TurnFailure };
 };

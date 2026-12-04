@@ -66,8 +66,9 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
-    // A bare URL in a sentence is a plain link with the title, and no status.
-    // The sidebar lists the same pull request by its title too.
+    // A bare URL in a sentence is a plain link with the title. A saved card
+    // has no state, so the link shows no state icon. The sidebar lists the
+    // same pull request by its title too.
     const link = page
       .getByRole("paragraph")
       .filter({ hasText: "Opened the update pull request" })

@@ -31,8 +31,11 @@ test.describe("new UI", () => {
       name: /Roll out payments-v42/,
     });
     await expect(pinned).toBeVisible();
-    // A pin leads the row.
-    await expect(pinned.getByRole("img", { name: "Pinned" })).toBeVisible();
+    // A pin leads the row. It is its own button, not part of the link.
+    const unpin = inFlight.getByRole("button", {
+      name: "Unpin Roll out payments-v42",
+    });
+    await expect(unpin).toBeVisible();
     // On hover, its `⋯` shows on the right.
     // The shot keeps the pointer only at its own size.
     await page.setViewportSize(desktop);
@@ -90,6 +93,20 @@ test.describe("new UI", () => {
     await inFlight.getByRole("link", { name: new RegExp(checkout) }).click();
     await expect(page).toHaveURL(/\/conversations\/slack%3ACQA123/);
     await outlineRead;
+
+    // A click on the pin unpins and opens nothing. The idle row leaves
+    // In flight.
+    const unpinned = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().endsWith("/pin"),
+    );
+    await unpin.click();
+    expect((await unpinned).request().postDataJSON()).toEqual({
+      pinned: false,
+    });
+    await expect(pinned).toHaveCount(0);
+    await expect(page).toHaveURL(/\/conversations\/slack%3ACQA123/);
   });
 
   test("In flight shows every pin first, in the stored order, and Show all lists the rest, with no child or Space root", async ({

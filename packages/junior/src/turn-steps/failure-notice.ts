@@ -14,6 +14,7 @@ import {
   buildTurnFailureResponse,
 } from "@/chat/services/turn-failure-response";
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
+import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
@@ -88,7 +89,9 @@ function failureNoticeText(
 ): string {
   const bot = app.config.bot;
   const reason = turn.failureReason;
-  if (reason === "execution_limit") {
+  // Main posts this note when a Turn runs out of slices, as core's time
+  // limit can use up a step's tries.
+  if (reason === "execution_limit" || reason === TIME_LIMIT_FAILURE_REASON) {
     return buildTurnLimitResponse(app, eventId);
   }
   if (reason === "action_review_unavailable") {
@@ -131,6 +134,15 @@ function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
     case "action_review_unavailable":
       return undefined;
     default:
-      return failureReason;
+      return isContentPolicy(turn.endReason) ? "content_policy" : failureReason;
   }
+}
+
+// Core's kind ignores the words of the error. Main's classifier reads them
+// first, so a refusal that only its text names still gets main's note.
+function isContentPolicy(message: string | null): boolean {
+  return (
+    message !== null &&
+    createProviderError(new Error(message)).kind === "content_policy"
+  );
 }

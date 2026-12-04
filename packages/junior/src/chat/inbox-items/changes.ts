@@ -7,9 +7,11 @@ import type { InboxItem } from "./store";
 /**
  * Show the latest state of an Inbox item on a surface outside Junior, such
  * as cards in its linked Slack threads. App setup supplies it. It is
- * optional UI, so it logs its own failures and does not throw.
+ * optional UI, so it logs its own failures and does not throw. A caller
+ * that just read the item passes it as `item`, so the show does not read
+ * it again.
  */
-export type ShowInboxItem = (itemId: string) => Promise<void>;
+export type ShowInboxItem = (itemId: string, item?: InboxItem) => Promise<void>;
 
 /** Where an Inbox item change goes after it is saved. */
 export interface InboxItemDelivery {
@@ -44,15 +46,22 @@ export async function deliverInboxItemChange(
     "inbox_item.deliver",
     {},
     async () => {
-      await delivery.show(item.id);
-      if (!change) return;
-      await sendInboxItemMessages(app, {
-        change,
-        exceptConversationId: args.exceptConversationId,
-        item,
-        nowMs: args.nowMs,
-        queue: delivery.queue,
-      });
+      // The surfaces and the messages do not wait on each other. Wait for
+      // both, so no show runs on after the change returns.
+      const results = await Promise.allSettled([
+        delivery.show(item.id, item),
+        change
+          ? sendInboxItemMessages(app, {
+              change,
+              exceptConversationId: args.exceptConversationId,
+              item,
+              nowMs: args.nowMs,
+              queue: delivery.queue,
+            })
+          : undefined,
+      ]);
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) throw failed.reason;
     },
     {
       "app.inbox_item.id": item.id,

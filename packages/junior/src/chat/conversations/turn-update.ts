@@ -15,6 +15,7 @@ import type {
   ConversationEventStore,
   ConversationTurnFailureCode,
 } from "./history";
+import type { ConversationKind } from "./store";
 
 // The answer of a Turn is among its newest events, so a short page of the
 // newest events of one type finds it.
@@ -124,5 +125,13 @@ export function failedTurnUpdate(
   return {
     status: "failed",
     text: failureText?.trim() || `The Turn failed: ${failureCode}.`,
+  };
+}
+
+/** Return the agent update of a Conversation whose worker died on every try. */
+export function workerLostTurnUpdate(kind: ConversationKind): AgentUpdate {
+  return {
+    status: "failed",
+    text: `This ${kind} stopped because its worker failed repeatedly.`,
   };
 }

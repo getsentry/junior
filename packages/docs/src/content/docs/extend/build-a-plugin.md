@@ -107,9 +107,12 @@ that carry none, except browser requests.
 ### Pre-registered MCP OAuth clients
 
 Junior registers itself as an OAuth client when an MCP server asks a user to
-authorize. Some authorization servers do not support dynamic client
-registration. For these servers, declare `mcp.oauth-client` with the client
-that you registered:
+authorize. An authorization server without dynamic client registration can
+identify Junior by its Client ID Metadata Document instead, at
+`<JUNIOR_BASE_URL>/api/oauth/client-metadata/mcp/<plugin-name>`. Junior uses
+it when the server supports it and `JUNIOR_BASE_URL` is an `https` URL. For
+servers that support neither, declare `mcp.oauth-client` with the client that
+you registered:
 
 ```yaml title="plugin.yaml"
 env-vars:

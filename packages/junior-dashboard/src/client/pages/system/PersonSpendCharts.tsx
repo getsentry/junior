@@ -25,16 +25,30 @@ const PER_PERSON = {
   people: { color: "var(--color-cyan-400)", label: "Active people" },
 } as const;
 
+// Stacked bottom to top. Each key names its `*CostUsd` field and its
+// `*Share` point, and every key after `person` is overhead.
+const ACTOR_KEYS = ["person", "automation", "event", "other"] as const;
+
+type ActorKey = (typeof ACTOR_KEYS)[number];
+
 const BY_ACTOR = {
-  people: { color: "var(--color-amber-400)", label: "People" },
-  unattributed: { color: "var(--color-slate-400)", label: "Overhead" },
-} as const;
+  person: { color: "var(--color-amber-400)", label: "People" },
+  automation: { color: "var(--color-violet-400)", label: "Automations" },
+  event: { color: "var(--color-cyan-400)", label: "Events" },
+  other: { color: "var(--color-slate-400)", label: "Other" },
+} satisfies Record<ActorKey, { color: string; label: string }>;
 
 type Point = PersonSpendDay & {
   mean: number | null;
-  personShare: number | null;
-  unattributedShare: number | null;
-};
+} & Record<`${ActorKey}Share`, number | null>;
+
+function actorCost(day: PersonSpendDay, key: ActorKey): number {
+  return day[`${key}CostUsd`];
+}
+
+function dayTotal(day: PersonSpendDay): number {
+  return ACTOR_KEYS.reduce((total, key) => total + actorCost(day, key), 0);
+}
 
 // Share of a day's spend, or null on a day with no spend so the percent
 // chart shows a gap instead of a drop to zero.
@@ -60,7 +74,8 @@ function formatAxisCost(value: number): string {
 
 /**
  * Plot daily spend per active person next to the daily split of spend
- * between people and overhead, which is Turns with no verified person.
+ * between people and overhead, which is Turns with no verified person,
+ * split by Automation runs, Events in a person's Conversation, and other.
  * People spend is active people times the mean, so the two charts show
  * whether spend grows with people, with use per person, or with overhead.
  */
@@ -72,43 +87,44 @@ export function PersonSpendCharts(props: {
   const data: Point[] = props.days
     .slice(-Math.max(props.range, MIN_DAYS))
     .map((day) => {
-      const total = day.personCostUsd + day.unattributedCostUsd;
+      const total = dayTotal(day);
       return {
         ...day,
         mean: day.people ? day.personCostUsd / day.people : null,
+        automationShare: share(day.automationCostUsd, total),
+        eventShare: share(day.eventCostUsd, total),
+        otherShare: share(day.otherCostUsd, total),
         personShare: share(day.personCostUsd, total),
-        unattributedShare: share(day.unattributedCostUsd, total),
       };
     });
   const keys = data.map((day) => day.date);
-  const totals = data.reduce(
-    (total, day) => ({
-      personCostUsd: total.personCostUsd + day.personCostUsd,
-      personDays: total.personDays + day.people,
-      unattributedCostUsd: total.unattributedCostUsd + day.unattributedCostUsd,
-    }),
-    { personCostUsd: 0, personDays: 0, unattributedCostUsd: 0 },
+  const personDays = data.reduce((total, day) => total + day.people, 0);
+  const periodCost = (key: ActorKey) =>
+    data.reduce((total, day) => total + actorCost(day, key), 0);
+  const actorTotals: Record<ActorKey, number> = {
+    person: periodCost("person"),
+    automation: periodCost("automation"),
+    event: periodCost("event"),
+    other: periodCost("other"),
+  };
+  const periodTotal = ACTOR_KEYS.reduce(
+    (total, key) => total + actorTotals[key],
+    0,
   );
-  const periodMean = totals.personDays
-    ? totals.personCostUsd / totals.personDays
-    : null;
+  const periodMean = personDays ? actorTotals.person / personDays : null;
   const meanMaximum = Math.max(
     Number.EPSILON,
     ...data.map((day) => day.mean ?? 0),
   );
   const peopleMaximum = Math.max(1, ...data.map((day) => day.people));
-  const spendMaximum = Math.max(
-    Number.EPSILON,
-    ...data.map((day) => day.personCostUsd + day.unattributedCostUsd),
-  );
-  const unattributedShare = share(
-    totals.unattributedCostUsd,
-    totals.personCostUsd + totals.unattributedCostUsd,
-  );
+  const spendMaximum = Math.max(Number.EPSILON, ...data.map(dayTotal));
   return (
+    // Each header grows to the taller one, so both plots start at the same
+    // height.
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
+      <Card className="flex flex-col">
         <ChartHeader
+          className="grow content-start"
           description="Daily spend of verified people over the people active that day."
           title="Spend per person"
           trailing={
@@ -183,33 +199,24 @@ export function PersonSpendCharts(props: {
           </ChartContainer>
         </div>
       </Card>
-      <Card>
+      <Card className="flex flex-col">
         <ChartHeader
-          description="Overhead is spend with no verified person, such as Automation runs."
+          className="grow content-start"
+          description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
           title="Spend by Actor"
           trailing={
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
               <ChartLegend
                 ariaLabel="Spend by Actor series"
                 inline
-                items={[
-                  {
-                    ...BY_ACTOR.people,
-                    key: "people",
-                    value: formatCost(totals.personCostUsd),
-                  },
-                  {
-                    ...BY_ACTOR.unattributed,
-                    key: "unattributed",
-                    value: `${formatCost(totals.unattributedCostUsd)} · ${formatShare(unattributedShare)}`,
-                  },
-                ]}
+                items={ACTOR_KEYS.map((key) => ({
+                  ...BY_ACTOR[key],
+                  key,
+                  value: `${formatCost(actorTotals[key])} · ${formatShare(share(actorTotals[key], periodTotal))}`,
+                }))}
               />
-              {/* The negative margin keeps this header as tall as the one
-                  beside it, so both plots start at the same height. */}
               <ToggleGroup
                 aria-label="Spend by Actor display"
-                className="-my-1.5"
                 onValueChange={([next]) => {
                   if (next) setMode(next);
                 }}
@@ -244,41 +251,28 @@ export function PersonSpendCharts(props: {
               <ChartTooltip
                 content={
                   <ActivityChartTooltipContent
-                    rows={(day: Point) => [
-                      [
-                        "People",
-                        `${formatCost(day.personCostUsd)} · ${formatShare(day.personShare)}`,
-                      ],
-                      [
-                        "Overhead",
-                        `${formatCost(day.unattributedCostUsd)} · ${formatShare(day.unattributedShare)}`,
-                      ],
-                    ]}
+                    rows={(day: Point) =>
+                      ACTOR_KEYS.map((key) => [
+                        BY_ACTOR[key].label,
+                        `${formatCost(actorCost(day, key))} · ${formatShare(day[`${key}Share`])}`,
+                      ])
+                    }
                   />
                 }
               />
-              <Area
-                dataKey={mode === "share" ? "personShare" : "personCostUsd"}
-                fill="var(--color-people)"
-                fillOpacity={0.2}
-                isAnimationActive={false}
-                stackId="spend"
-                stroke="var(--color-people)"
-                strokeWidth={1.5}
-                type="linear"
-              />
-              <Area
-                dataKey={
-                  mode === "share" ? "unattributedShare" : "unattributedCostUsd"
-                }
-                fill="var(--color-unattributed)"
-                fillOpacity={0.2}
-                isAnimationActive={false}
-                stackId="spend"
-                stroke="var(--color-unattributed)"
-                strokeWidth={1.5}
-                type="linear"
-              />
+              {ACTOR_KEYS.map((key) => (
+                <Area
+                  dataKey={mode === "share" ? `${key}Share` : `${key}CostUsd`}
+                  fill={`var(--color-${key})`}
+                  fillOpacity={0.2}
+                  isAnimationActive={false}
+                  key={key}
+                  stackId="spend"
+                  stroke={`var(--color-${key})`}
+                  strokeWidth={1.5}
+                  type="linear"
+                />
+              ))}
             </ComposedChart>
           </ChartContainer>
         </div>

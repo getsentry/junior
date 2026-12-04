@@ -1,0 +1,5 @@
+// Build settings for the JuniorUITests target.
+
+PRODUCT_BUNDLE_IDENTIFIER = $(JUNIOR_BUNDLE_ID).uitests
+TEST_TARGET_NAME = Junior
+GENERATE_INFOPLIST_FILE = YES
