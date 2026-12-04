@@ -90,8 +90,8 @@ export type StepTools = {
   /**
    * After each model reply: a text reply, or the tool batch of a reply with
    * tool calls. Gets the messages so far, and gives host messages that the
-   * step commits after them. After a tool batch's deadline, the step commits
-   * without waiting for it.
+   * step commits after them. A tool batch that the deadline cut off commits
+   * without it, as on main.
    */
   afterReply(messages: Message[], signal: AbortSignal): Promise<UserMessage[]>;
   close(): void | Promise<void>;

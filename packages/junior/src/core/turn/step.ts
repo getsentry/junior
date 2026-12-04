@@ -218,16 +218,18 @@ async function afterTextReply(
   return after;
 }
 
-// The batch's results must commit after a deadline, so the step does not
-// wait for the hook past it.
+// As main skips its update after a batch that the deadline aborted
+// (`chat/agent/index.ts:1131`), a batch past the deadline gets no hook. The
+// results must commit, so the step does not wait for the hook past it.
 async function afterBatch(
   result: StepResult,
   input: ToolBatchInput,
 ): Promise<UserMessage[]> {
   if (
-    result.outcome !== "continue" &&
-    result.outcome !== "completed" &&
-    result.outcome !== "waiting"
+    input.signal.aborted ||
+    (result.outcome !== "continue" &&
+      result.outcome !== "completed" &&
+      result.outcome !== "waiting")
   ) {
     return [];
   }

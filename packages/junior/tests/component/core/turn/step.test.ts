@@ -728,7 +728,7 @@ describe("runStep", () => {
         history: [user, replyWithCalls("post", "send")],
         afterReply: () => {
           reached.push("afterReply");
-          return new Promise<never>(() => {});
+          return Promise.resolve([{ ...user, content: "Too late." }]);
         },
         tools: [
           sequentialTool("post", () => {
@@ -756,8 +756,6 @@ describe("runStep", () => {
       "run post",
       "afterCall post timedOut=true",
       "afterCall send timedOut=false",
-      // The hook starts, and the step commits the batch without waiting.
-      "afterReply",
     ]);
     expect(afterReply).toEqual([]);
     expect(result).toMatchObject({
