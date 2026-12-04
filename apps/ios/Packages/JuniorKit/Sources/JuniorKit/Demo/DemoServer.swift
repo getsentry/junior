@@ -97,7 +97,7 @@ public actor DemoServer {
         "cancelledCount": .number(Double(ids.count)), "cancelledInboundMessageIds": .array(ids),
         "conversationId": .string(conversations[index].id),
       ])
-    case "searchInboxItems": return searchInboxItems(arguments)
+    case "searchInboxItems": return try searchInboxItems(arguments)
     case "getInboxItem":
       guard let item = inboxItems.first(where: { $0["id"]?.string == arguments.text("id") }) else {
         throw DemoToolError("Inbox item not found.")
@@ -348,12 +348,23 @@ public actor DemoServer {
 
   // MARK: Inbox items and Automations
 
-  private func searchInboxItems(_ arguments: JSONObject) -> JSONValue {
+  /// The items that wait on the viewer first, each group newest first. The
+  /// cursor is the offset of the next page.
+  private func searchInboxItems(_ arguments: JSONObject) throws -> JSONValue {
     let words = arguments.text("q")?.lowercased()
     let conversationId = arguments.text("conversationId")
+    let needsViewer = arguments["needsViewer"]?.bool == true
     let limit = min(max(arguments.integer("limit") ?? 20, 1), 50)
+    var offset = 0
+    if let cursor = arguments.text("cursor") {
+      guard let start = cursorSeq(cursor) else {
+        throw DemoToolError("The cursor is not from this search. Omit `cursor` to read the first page.")
+      }
+      offset = start
+    }
     let items = inboxItems.filter { item in
       guard item["status"]?.string == "open" else { return false }
+      if needsViewer, item["needsViewer"]?.bool != true { return false }
       if let words {
         let text = "\(item["title"]?.string ?? "")\n\(item["body"]?.string ?? "")"
         guard text.lowercased().contains(words) else { return false }
@@ -363,10 +374,14 @@ public actor DemoServer {
       }
       return true
     }
-    .sorted { parsedDate($0["updatedAt"]) > parsedDate($1["updatedAt"]) }
-    return .object([
-      "items": .array(items.prefix(limit).map { JSONValue.object($0) }), "truncated": .bool(items.count > limit),
-    ])
+    .sorted {
+      let (first, second) = ($0["needsViewer"]?.bool == true, $1["needsViewer"]?.bool == true)
+      return first != second ? first : parsedDate($0["createdAt"]) > parsedDate($1["createdAt"])
+    }
+    let page = items.dropFirst(offset).prefix(limit)
+    var result: JSONObject = ["items": .array(page.map { JSONValue.object($0) })]
+    if items.count > offset + limit { result["nextCursor"] = cursor(offset + limit) }
+    return .object(result)
   }
 
   /// `attention`: blocked, unable to run, or a problem in the last run.

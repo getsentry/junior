@@ -169,9 +169,27 @@ final class AppModel {
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
   func refreshInboxCount() async {
-    if let list = try? await call("searchInboxItems", ["limit": 50], as: InboxItemList.self) {
-      inboxCount = list.items.filter(\.needsViewer).count
+    if let items = try? await waitingInboxItems() {
+      inboxCount = items.count
     }
+  }
+
+  /// Every open Inbox item that waits on the viewer (`needsViewer`), 50 per
+  /// page. Pass `q` in `arguments` to search.
+  func waitingInboxItems(_ arguments: [String: JSONValue] = [:]) async throws -> [InboxItem] {
+    var arguments = arguments
+    arguments["needsViewer"] = true
+    arguments["limit"] = 50
+    var items: [InboxItem] = []
+    // 20 pages are 1,000 items, far more than one person waits on. The cap
+    // stops a cursor that never ends from looping forever.
+    for _ in 0..<20 {
+      let page = try await call("searchInboxItems", arguments, as: InboxItemList.self)
+      items += page.items
+      guard let cursor = page.nextCursor else { break }
+      arguments["cursor"] = .string(cursor)
+    }
+    return items
   }
 
   /// Reload lists every 15s (60s after 5 minutes without input) while the

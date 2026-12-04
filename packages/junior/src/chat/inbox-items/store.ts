@@ -896,6 +896,9 @@ function searchConditions(
   if (filters.forUserId) {
     conditions.push(inboxItemForUser(filters.forUserId, filters.statuses));
   }
+  if (filters.needsUserId) {
+    conditions.push(inboxItemNeedsUser(filters.needsUserId));
+  }
   if (filters.awakeForUserId) {
     conditions.push(not(inboxItemSnoozedBy(filters.awakeForUserId)));
   }

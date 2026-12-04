@@ -2,6 +2,8 @@
 // the mock dashboard API in-process and maps its JSON to the result of the
 // real tool in `packages/junior/src/api/mcp/tools`.
 import { randomUUID } from "node:crypto";
+import { cursorParam, READ_ONLY, ToolError } from "./mock-mcp-common.mjs";
+import { createMockInboxTools } from "./mock-mcp-inbox-tools.mjs";
 
 /** Every MCP scope, in canonical order. */
 export const MCP_SCOPES = [
@@ -18,32 +20,6 @@ const AFTER_MESSAGE_LIMIT = 20;
 const EVENT_SCAN_LIMIT = 200;
 const RECENT_RUN_LIMIT = 10;
 
-// The dashboard mock has no reply notice: the Inbox item that a reply in a
-// Conversation without a Location adds for its starter (`reply-notice.ts`).
-// Its body is the preview of the latest reply.
-const REPLY_NOTICE = {
-  id: "qa-reply-dashboard-qa",
-  kind: "notice",
-  status: "open",
-  title: "Dashboard QA edge cases",
-  body: "I mean the empty, loading, and failed transcript states.",
-  assignedToEveryone: false,
-  assignees: [{ displayName: "Dashboard User" }],
-  canAct: true,
-  conversationIds: ["internal:dashboard-qa"],
-  createdAt: "2026-08-07T07:00:58.000Z",
-  updatedAt: "2026-08-07T07:01:09.000Z",
-};
-
-/** A tool error that the client model can read, like `mcpToolError`. */
-class ToolError extends Error {}
-
-const READ_ONLY = {
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-  readOnlyHint: true,
-};
 const MANAGE = { ...READ_ONLY, readOnlyHint: false };
 const DESTRUCTIVE = { ...MANAGE, destructiveHint: true };
 const SEND = {
@@ -76,14 +52,6 @@ const idempotencyKey = {
   description:
     "Reuse the same key to retry without sending the message twice. Omit it to send a new message.",
 };
-const cursorParam = (description) => ({
-  type: "string",
-  min: 1,
-  max: 1_000,
-  optional: true,
-  description,
-});
-
 /**
  * Build the mock MCP tools over the mock dashboard `app`. Tool state that
  * the dashboard mock does not keep (stopped Conversations and dropped
@@ -287,41 +255,6 @@ export function createMockMcpTools({ app, origin }) {
       messages,
       hasMore: cut || newer.length > page.length,
       seq: cut ? messages.at(-1).seq : (page.at(-1)?.seq ?? afterSeq),
-    };
-  }
-
-  function mcpInboxItem(item) {
-    return {
-      id: item.id,
-      kind: item.kind,
-      status: item.status,
-      title: item.title,
-      body: item.body,
-      question: item.request?.question,
-      assignees: item.assignedToEveryone
-        ? []
-        : item.assignees.map((person) => person.displayName ?? person.email),
-      canAct: item.canAct,
-      // Like `mcpInboxItem`. Each mock item that is not for Everyone names
-      // the viewer, so each such open action needs them until they snooze it.
-      needsViewer:
-        item.status === "open" &&
-        item.kind === "action" &&
-        !item.assignedToEveryone &&
-        !item.snoozedByViewer,
-      conversationIds: item.conversationIds,
-      // Like `mcpInboxItem`: a subject shows only when it has a web link,
-      // and its title comes from the viewer's card of the link.
-      subject: item.subject?.url
-        ? {
-            id: item.subject.id,
-            title: item.subject.object?.title,
-            url: item.subject.url,
-          }
-        : undefined,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-      url: `${origin}/inbox?item=${enc(item.id)}`,
     };
   }
 
@@ -800,82 +733,7 @@ export function createMockMcpTools({ app, origin }) {
         };
       },
     },
-    {
-      name: "searchInboxItems",
-      scope: "inbox_items:read",
-      title: "Search inbox items",
-      description:
-        "Search the open inbox items that you can see, newest change first. An inbox item is a question or notice that waits for a person.",
-      annotations: READ_ONLY,
-      input: {
-        q: {
-          type: "string",
-          trim: true,
-          min: 1,
-          max: 200,
-          optional: true,
-          description: "Words to find in the title or body.",
-        },
-        conversationId: {
-          type: "string",
-          min: 1,
-          optional: true,
-          description: "Return only the items linked to this conversation.",
-        },
-        limit: {
-          type: "integer",
-          min: 1,
-          max: 50,
-          default: 20,
-          description: "Maximum number of items.",
-        },
-      },
-      async run({ conversationId: id, limit, q }) {
-        const query = new URLSearchParams();
-        if (id) query.set("conversationId", id);
-        const list = await apiJson("GET", `/inbox-items?${query}`);
-        const words = q?.toLowerCase();
-        const notice =
-          !id || REPLY_NOTICE.conversationIds.includes(id)
-            ? [REPLY_NOTICE]
-            : [];
-        const items = [...list.items, ...notice]
-          .filter(
-            (item) =>
-              item.status === "open" &&
-              (!words ||
-                `${item.title}\n${item.body}`.toLowerCase().includes(words)),
-          )
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        return {
-          items: items.slice(0, limit).map(mcpInboxItem),
-          truncated: items.length > limit,
-        };
-      },
-    },
-    {
-      name: "getInboxItem",
-      scope: "inbox_items:read",
-      title: "Get inbox item",
-      description: "Get one inbox item, open or closed.",
-      annotations: READ_ONLY,
-      input: {
-        id: {
-          type: "string",
-          min: 1,
-          description: "Inbox item id from searchInboxItems.",
-        },
-      },
-      async run({ id }) {
-        if (id === REPLY_NOTICE.id) return { item: mcpInboxItem(REPLY_NOTICE) };
-        const result = await api("GET", `/inbox-items/${enc(id)}`);
-        if (result.status === 404) {
-          throw new ToolError("Inbox item not found.");
-        }
-        if (!result.ok) throw apiFailure(result);
-        return { item: mcpInboxItem(result.json) };
-      },
-    },
+    ...createMockInboxTools({ api, apiFailure, apiJson, origin }),
     {
       name: "searchAutomations",
       scope: "automations:read",

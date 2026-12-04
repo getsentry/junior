@@ -55,6 +55,8 @@ export interface InboxItemFilters {
    * (`inboxItemForUser`).
    */
   forUserId?: string;
+  /** Keep only the items that need this User (`inboxItemNeedsUser`). */
+  needsUserId?: string;
   /** Keep only the items that this kind of owner owns. */
   ownerKind?: InboxItemOwnerKind;
   /** Drop the items in Inbox rows that this User snoozed. */

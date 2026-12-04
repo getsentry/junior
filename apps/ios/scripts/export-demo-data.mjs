@@ -78,7 +78,13 @@ const feed = [
     ({ conversationId }) => !conversationId.startsWith("internal:history-"),
   );
 
-const { items: inboxItems } = await call("searchInboxItems", { limit: 50 });
+const inboxItems = [];
+for (let cursor; ;) {
+  const page = await call("searchInboxItems", { cursor, limit: 50 });
+  inboxItems.push(...page.items);
+  cursor = page.nextCursor;
+  if (!cursor) break;
+}
 const automations = [];
 for (let page = 1; ; page++) {
   const list = await call("searchAutomations", { page });
