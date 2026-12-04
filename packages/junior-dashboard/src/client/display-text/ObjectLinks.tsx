@@ -109,17 +109,17 @@ function labelRepeatsTitle(card: OwnedObjectAnnotation): boolean {
 }
 
 /**
- * Lead a link in running text with the state icon of a pull request, such
- * as merged, or of an open or closed issue. Other objects, and a Ticket in
- * a state that its icon does not show, such as In Progress, show no icon,
- * so a paragraph of links still reads as text. The hover card names the
- * state.
+ * Lead a link in running text with the state icon of a pull request or an
+ * open or closed issue. Other links stay plain text. A card without a
+ * state, such as a saved one, shows no icon: gray would read as a draft.
  */
 export function ObjectStateIcon(props: { card: OwnedObjectAnnotation }) {
   const { card } = props;
   const showsState =
-    card.objectType === "code_change" ||
-    (card.objectType === "task" && objectPresentation(card).tone !== "neutral");
+    card.status !== undefined &&
+    (card.objectType === "code_change" ||
+      (card.objectType === "task" &&
+        objectPresentation(card).tone !== "neutral"));
   if (!showsState) return null;
   return (
     <ObjectIcon
