@@ -676,7 +676,6 @@
     "packages/junior/src/api/acp/route.ts": 2,
     "packages/junior/src/api/acp/transport.ts": 1,
     "packages/junior/src/api/automations/mentions.ts": 1,
-    "packages/junior/src/api/automations/routes.ts": 1,
     "packages/junior/src/api/cached-report.ts": 2,
     "packages/junior/src/api/conversations/activity-preview.ts": 1,
     "packages/junior/src/api/conversations/aggregate.ts": 2,
