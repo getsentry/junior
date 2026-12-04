@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
   createEngineFixture,
@@ -177,6 +178,43 @@ describe.each(ENGINES)(
           { skippedReason: "stopped conversation", eventType: "timer.fired" },
         ]);
         expect(fixture.model.agentRequests()).toBe(1);
+      });
+    });
+
+    describe("turn-lifecycle:person-input-before-events", () => {
+      it("runs a waiting person's message before an earlier timer", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reply = heldReply(REPLY);
+        fixture.model.reply(reply, "PERSON-DONE", "TIMER-DONE");
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await reply.requested;
+        const conversationId = fixture.conversationId(THREAD_TS);
+        await fixture.timerFires({ conversationId, intent: "TIMER-FIRST" });
+        await fixture.slackEvent({
+          type: "app_mention",
+          user: "U0OTHER",
+          text: `<@${TEST_BOT_USER_ID}> OTHER-ASK`,
+          channel: TEST_CHANNEL_ID,
+          ts: fixture.slackTs(LATER_TS),
+          thread_ts: fixture.slackTs(THREAD_TS),
+          event_ts: fixture.slackTs(LATER_TS),
+        });
+        reply.release();
+        await fixture.drain();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const lastTexts = fixture.model
+          .agentPrompts()
+          .map((prompt) => messageTexts(prompt).at(-1) ?? "");
+        expect(lastTexts).toHaveLength(3);
+        expect(lastTexts[1]).toContain("OTHER-ASK");
+        expect(lastTexts[2]).toContain("TIMER-FIRST");
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          REPLY,
+          "PERSON-DONE",
+          "TIMER-DONE",
+        ]);
       });
     });
 

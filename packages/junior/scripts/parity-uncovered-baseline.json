@@ -166,7 +166,6 @@
   "turn-lifecycle:mcp-send-defer-default",
   "turn-lifecycle:one-turn-at-a-time",
   "turn-lifecycle:other-person-ends-running-turn",
-  "turn-lifecycle:person-input-before-events",
   "turn-lifecycle:person-input-ends-stop",
   "turn-lifecycle:person-input-skips-event-delay",
   "turn-lifecycle:queue-message-signature",

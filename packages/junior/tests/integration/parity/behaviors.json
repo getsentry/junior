@@ -16683,7 +16683,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core runs queued Turns by priority then age (src/core/turn/state.ts:findOpenTurn), so an earlier Event Turn runs first. #4622 lists only the start-delay case."
+    "note": "Covered on both engines in turn-lifecycle.test.ts: while a Turn runs, a timer fires and then another person mentions Junior in the thread; after the Turn ends, the person's Turn runs and replies before the timer's Turn, which runs after the Event window."
   },
   {
     "id": "turn-lifecycle:person-input-ends-stop",
