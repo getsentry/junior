@@ -29,6 +29,7 @@ const DEFAULT_AUTH_PATH = "/api/auth";
 const DEFAULT_SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 const SESSION_IDLE_SECONDS = 60 * 60 * 24;
 const SESSION_REFRESH_INTERVAL_SECONDS = 60 * 60;
+const PUBLIC_AUTH_PATHS = new Set(["/error", "/sign-out"]);
 
 /** Set one attribute on the request span that runs this sign-in step. */
 function setRequestSpanAttribute(key: string, value: number | string): void {
@@ -324,6 +325,12 @@ export function createSignInAuth(
   const getAuth = () => (auth ??= createBetterAuth(app, config));
   return {
     handler(request) {
+      // Serve only the routes a browser needs. Other Better Auth routes read
+      // the session and can revive an idle one from the memory store.
+      const path = new URL(request.url).pathname.slice(config.authPath.length);
+      if (!path.startsWith("/callback/") && !PUBLIC_AUTH_PATHS.has(path)) {
+        return Promise.resolve(new Response("Not Found", { status: 404 }));
+      }
       return getAuth().handler(request);
     },
     async getSession(request, responseHeaders) {

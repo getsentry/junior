@@ -190,8 +190,8 @@ describe("Google sign-in", () => {
     await signIn(auth);
     expect(await savedPhoto()).toEqual([{ avatarUrl: null }]);
 
-    // Direct ID-token sign-in is off, so a client cannot submit its own
-    // token, even with claims on an allowed domain.
+    // Only the Google callback is open for sign-in, so a client cannot
+    // submit its own token, even with claims on an allowed domain.
     const direct = await auth.handler(
       new Request(`${BASE_URL}/api/auth/sign-in/social`, {
         method: "POST",
@@ -207,9 +207,7 @@ describe("Google sign-in", () => {
         }),
       }),
     );
-    expect(await direct.json()).toMatchObject({
-      code: "ID_TOKEN_NOT_SUPPORTED",
-    });
+    expect(direct.status).toBe(404);
     expect(direct.headers.getSetCookie()).toEqual([]);
   });
 
@@ -250,8 +248,16 @@ describe("Google sign-in", () => {
     }
 
     // The cookie from sign-in went a day without use, so its session ended,
-    // also on the instance that keeps that session in memory.
+    // also on the instance that keeps that session in memory. Better Auth's
+    // session route, which reads that store, is not served.
     expect((await useSession(auth, signedIn)).session).toBeNull();
+    const sessionRoute = await auth.handler(
+      new Request(`${BASE_URL}/api/auth/get-session`, {
+        headers: signedIn.headers,
+      }),
+    );
+    expect(sessionRoute.status).toBe(404);
+    expect(sessionRoute.headers.getSetCookie()).toEqual([]);
 
     vi.setSystemTime(signedInAtMs + 7 * 24 * HOUR_MS + MINUTE_MS);
     expect((await useSession(auth, used.request)).session).toBeNull();
