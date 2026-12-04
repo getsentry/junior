@@ -1,4 +1,8 @@
 import { getDashboardAgentName } from "./agentName";
+import {
+  timeRangeLabel,
+  type TimeRangeDays,
+} from "./components/controls/TimeRangeSelector";
 import { peoplePath } from "./format";
 import { systemPluginsPath } from "./pages/system/SystemPlugins";
 import { pluginUserPagePath } from "./pages/user/pluginUserPageRoutes";
@@ -102,6 +106,14 @@ export function navAreaPages(root: string): NavPage[] {
 /** The viewer's own profile, from the profile menu. */
 export function myProfilePage(email: string): NavPage {
   return { access: "account", label: "My profile", to: peoplePath(email) };
+}
+
+/** The search param of a profile page's window, such as `range=7d`. */
+export const PROFILE_RANGE_PARAM = "range";
+
+/** The usage section of a profile page, for one window. */
+export function profileUsagePath(email: string, range: TimeRangeDays): string {
+  return `${peoplePath(email)}?${PROFILE_RANGE_PARAM}=${timeRangeLabel(range)}#usage`;
 }
 
 /** A page row for the command palette. */

@@ -71,8 +71,7 @@ test.describe("new UI", () => {
     await expect(profile).toHaveAccessibleName(
       `Open profile menu for Dashboard User. ${SPEND_LABEL}.`,
     );
-    await expect(profile).toContainText("7d$0.46");
-    await expect(profile).toContainText("30d$0.46");
+    await expect(profile).toContainText("$0.46 7d/$0.46 30d");
     await screenshot(page, "navigation-pane-automations", { view: "desktop" });
 
     // The pane is part of the layout: a width set on one page holds on all.
@@ -131,7 +130,7 @@ test.describe("new UI", () => {
     );
   });
 
-  test("the pane's spend meter takes 2 rows when tall and one compact row when short", async ({
+  test("the pane's spend meter shows both totals on one line", async ({
     page,
     dashboard,
   }) => {
@@ -152,34 +151,19 @@ test.describe("new UI", () => {
       name: /^Open profile menu for Dashboard User\./,
     });
     const meter = profile.locator("[data-spend-meter]");
-    const rows = meter.locator('[data-spend-meter-mode="rows"]');
-    const compact = meter.locator('[data-spend-meter-mode="compact"]');
 
-    // 720px and up: 7d over 30d, with the full amounts.
-    await page.setViewportSize({ width: 1440, height: 720 });
+    // Amounts of $1,000 and up shorten, with the exact amounts in the tooltip.
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expect(profile).toHaveAccessibleName(
       `Open profile menu for Dashboard User. ${EXACT}.`,
     );
-    await expect(rows).toBeVisible();
-    await expect(rows).toHaveText("7d$2,092.0130d$7,019.00");
-    await expect(compact).toBeHidden();
+    await expect(meter).toHaveText("$2.1K 7d/$7K 30d");
     await expect(meter).toHaveAttribute("title", EXACT);
 
-    // Shorter: one compact row, with the exact amounts in its tooltip.
-    await page.setViewportSize({ width: 1440, height: 719 });
-    await expect(compact).toBeVisible();
-    await expect(compact).toHaveText("7d$2.1K·30d$7K");
-    await expect(rows).toBeHidden();
-    await expect(meter).toHaveAttribute("title", EXACT);
-    await expect(profile).toHaveAccessibleName(
-      `Open profile menu for Dashboard User. ${EXACT}.`,
-    );
-
-    // Amounts under $1,000 stay exact in the compact row.
+    // Amounts under $1,000 stay exact.
     await page.unroute("**/api/people/me/spend");
     await page.reload();
-    await expect(compact).toHaveText("7d$0.46·30d$0.46");
+    await expect(meter).toHaveText("$0.46 7d/$0.46 30d");
   });
 
   test("Automations is a row that counts your Automations to do", async ({

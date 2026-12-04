@@ -11,6 +11,7 @@ import {
 } from "../../fixtures/app-context";
 import { createInProcessQueue } from "../../fixtures/in-process-queue";
 import { useDatabase } from "../../fixtures/sql";
+import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
 import { SANDBOX_WORKSPACE_ROOT, sandboxSkillDir } from "@/chat/sandbox/paths";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
@@ -18,66 +19,6 @@ import type { SkillMetadata } from "@/chat/skills";
 type StructuredSandboxResult = {
   details: Record<string, unknown>;
 };
-
-const { sandboxGetMock, sandboxCreateMock } = vi.hoisted(() => ({
-  sandboxGetMock: vi.fn(),
-  sandboxCreateMock: vi.fn(),
-}));
-
-vi.mock("@vercel/sandbox", () => ({
-  FileSystem: class {
-    private readonly fs: {
-      readFile(
-        filePath: string,
-        options: { encoding: BufferEncoding; signal?: AbortSignal },
-      ): Promise<string>;
-      writeFile(
-        filePath: string,
-        content: string,
-        options?: { encoding?: BufferEncoding; signal?: AbortSignal },
-      ): Promise<void>;
-      readdir(
-        filePath: string,
-        options?: { signal?: AbortSignal },
-      ): Promise<string[]>;
-      stat(
-        filePath: string,
-        options?: { signal?: AbortSignal },
-      ): Promise<{ isDirectory(): boolean }>;
-    };
-
-    constructor(session: { fs: MockSandbox["fs"] }) {
-      this.fs = session.fs as typeof this.fs;
-    }
-
-    readFile(
-      filePath: string,
-      options: { encoding: BufferEncoding; signal?: AbortSignal },
-    ) {
-      return this.fs.readFile(filePath, options);
-    }
-
-    writeFile(
-      filePath: string,
-      content: string,
-      options?: { encoding?: BufferEncoding; signal?: AbortSignal },
-    ) {
-      return this.fs.writeFile(filePath, content, options);
-    }
-
-    readdir(filePath: string, options?: { signal?: AbortSignal }) {
-      return this.fs.readdir(filePath, options);
-    }
-
-    stat(filePath: string, options?: { signal?: AbortSignal }) {
-      return this.fs.stat(filePath, options);
-    }
-  },
-  Sandbox: {
-    get: sandboxGetMock,
-    create: sandboxCreateMock,
-  },
-}));
 
 import { createSandbox } from "@/chat/sandbox/sandbox";
 import {
@@ -124,8 +65,11 @@ const SANDBOX_PLUGIN_CONFIG: PluginCatalogConfig = {
   ],
 };
 
-// A test app with the Sentry plugin, memory state, a fixed base URL, and the
-// given sandbox settings.
+const sandboxGetMock = vi.fn();
+const sandboxCreateMock = vi.fn();
+
+// A test app with the Sentry plugin, memory state, a fixed base URL, the
+// given sandbox settings, and a fake Vercel Sandbox SDK.
 function sandboxAppInput(
   sandbox: ConfigInput["sandbox"] = {},
 ): TestAppContextInput {
@@ -137,6 +81,10 @@ function sandboxAppInput(
       sandbox,
     },
     pluginConfig: SANDBOX_PLUGIN_CONFIG,
+    sandboxProvider: fakeVercelSandboxProvider({
+      create: sandboxCreateMock,
+      get: sandboxGetMock,
+    }),
   };
 }
 

@@ -12,7 +12,10 @@ import {
   SandboxCallTimeoutError,
   findInErrorChain,
 } from "@/chat/sandbox/errors";
-import { createVercelSandboxProvider } from "@/chat/sandbox/vercel/provider";
+import {
+  createVercelSandboxProvider,
+  vercelSandboxSdk,
+} from "@/chat/sandbox/vercel/provider";
 import type {
   CreateSandboxSessionInput,
   SandboxSession,
@@ -88,7 +91,7 @@ export function createSandboxProvider(
 ): SandboxProvider {
   return app.config.sandbox.provider === "docker"
     ? createDockerSandboxProvider(app)
-    : createVercelSandboxProvider(app);
+    : createVercelSandboxProvider(app, vercelSandboxSdk);
 }
 
 /**

@@ -1079,7 +1079,6 @@
     "packages/junior/tests/component/slack/inbound-telemetry.test.ts": 1,
     "packages/junior/tests/component/task-execution/checkpoint.test.ts": 1,
     "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts": 1,
-    "packages/junior/tests/component/vercel-queue-dev.test.ts": 1,
     "packages/junior/tests/fixtures/acp-http.ts": 1,
     "packages/junior/tests/fixtures/agent-runner.ts": 1,
     "packages/junior/tests/fixtures/ai-emulator.ts": 1,
