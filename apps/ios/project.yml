@@ -66,6 +66,9 @@ targetTemplates:
     platform: iOS
     sources:
       - path: Modules/${target_name}
+    configFiles:
+      Debug: Config/Module.xcconfig
+      Release: Config/Module.xcconfig
 targets:
   # App and window state that every area reads.
   JuniorState:
