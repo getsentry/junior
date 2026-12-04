@@ -136,17 +136,11 @@ export async function turnWakeConsumer(
             ...built,
             hooks: withToolPayloadAttributes({
               ...built.hooks,
-              afterCall: async (call, result, signal, returned, timedOut) => {
+              afterCall: async (input) => {
                 const end = built.hooks?.afterCall
-                  ? await built.hooks.afterCall(
-                      call,
-                      result,
-                      signal,
-                      returned,
-                      timedOut,
-                    )
-                  : { result };
-                await status?.afterCall(call, end.result);
+                  ? await built.hooks.afterCall(input)
+                  : { result: input.result };
+                await status?.afterCall(input.call, end.result);
                 return end;
               },
             }),

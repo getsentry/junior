@@ -584,10 +584,10 @@ async function turnTools(
     ],
     hooks: {
       ...hooks,
-      afterCall(call, result, signal, returned, timedOut) {
-        const failed = failedScripts.get(call.id);
+      afterCall(input) {
+        const failed = failedScripts.get(input.call.id);
         if (failed) throw failed;
-        return hooks.afterCall!(call, result, signal, returned, timedOut);
+        return hooks.afterCall!(input);
       },
     },
     ...(behavior.gated
