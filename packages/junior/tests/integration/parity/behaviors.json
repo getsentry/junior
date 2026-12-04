@@ -12157,7 +12157,7 @@
         "path": "main-only"
       }
     ],
-    "note": "core wires the same bash executor (turn-steps/tools.ts SANDBOX_TOOLS). Bash keeps main's sequential flag on core (turn-steps/tools.ts coreTool, isSequentialTool), and core/turn/step.ts runs a message with a sequential tool one call at a time (tests/component/core/turn/step.test.ts \"runs a message with a sequential tool one call at a time\")"
+    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that bash runs a command in the given cwd of the fixture's Sandbox and returns its stdout, stderr and exit code. That commands run one at a time is not checked here."
   },
   {
     "id": "tools-guardian:bash-timeout",
@@ -12178,7 +12178,7 @@
         "path": "main-only"
       }
     ],
-    "note": "executor shared with core; core step has no projectTimedOutToolResult (inferred)"
+    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a command that runs past timeout_ms returns a timed_out result with exit code 124, not an error. The host default timeout is not checked."
   },
   {
     "id": "tools-guardian:before-tool-execute-deny-redirect",
@@ -13387,7 +13387,7 @@
         "path": "main-only"
       }
     ],
-    "note": "core uses createAgentSandbox, which routes jr-rpc (inferred engine-neutral); no core case"
+    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a standalone jr-rpc plugins list is answered by the host (cwd /), and that a chained one is refused with main's message."
   },
   {
     "id": "tools-guardian:lead-handoffs",
@@ -14435,7 +14435,7 @@
         "path": "switchable"
       }
     ],
-    "note": "core applies the same capToolResult in afterCall (src/turn-steps/tool-hooks.ts); no core-direct test"
+    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a bash result over the cap keeps its first and last 16,000 characters with main's cut note and spill path. The saved spill file, whole details and a failed save are not checked."
   },
   {
     "id": "tools-guardian:result-cap-scripts-full",
