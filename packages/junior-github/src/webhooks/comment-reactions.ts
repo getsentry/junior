@@ -247,6 +247,9 @@ export async function recordGitHubBotCommentReactions(args: {
   state: PluginState;
 }): Promise<void> {
   try {
+    // Every delivery comes here. A Junior comment, review, or thread reply
+    // only marks its pull request, and the close of a marked pull request
+    // sends the feedback. Any other delivery does nothing.
     const commented = botCommentTarget(args);
     if (commented) {
       await args.state.set(commentedKey(commented), true, COMMENT_STATE_TTL_MS);
