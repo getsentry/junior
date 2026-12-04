@@ -80,7 +80,6 @@
   "model-prompt:turn-contexts-recorded-and-replayed",
   "model-prompt:turn-input-sender-fact",
   "model-prompt:turn-usage-accumulates",
-  "model-prompt:user-customization-block",
   "model-prompt:workspaces-section",
   "product-features:annotation-saved-from-write-tool",
   "product-features:annotation-slack-card-reads-with-starter-access",
