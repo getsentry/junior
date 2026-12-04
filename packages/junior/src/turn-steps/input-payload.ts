@@ -115,8 +115,8 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
-    // A Slack message's `action_token`, encrypted and bound to this input
-    // (`slack-action-token.ts`). Never the token itself.
+    // A Slack message's `action_token`, sealed for the message, whose
+    // mailbox id is this input's key (`chat/slack/action-token.ts`).
     slackActionToken: z
       .string()
       .refine(isEncryptedSecret, "must be an encryption envelope")

@@ -14903,7 +14903,7 @@
         "note": "tool only: builds the tool with a token directly"
       }
     ],
-    "note": "core seals the token in the input's payload with the credential-encryption helper, bound to the input, and opens it only for the requester input of the Turn's own step (src/turn-steps/slack-action-token.ts)."
+    "note": "Slack ingress seals the token for its message (src/chat/slack/action-token.ts). Main's worker opens it when it restores the message; core copies the ciphertext into the input's payload and opens it for the requester input of the Turn's own step (src/turn-steps/tool-context.ts)."
   },
   {
     "id": "tools-guardian:set-configuration-in-slack",

@@ -42,7 +42,7 @@ import {
   resolveTurnConfiguration,
   type TurnContextDeps,
 } from "./turn-context";
-import { openSlackActionToken } from "./slack-action-token";
+import { openSlackActionToken } from "@/chat/slack/action-token";
 import { readTurnConversation } from "./turn-behavior";
 
 // On the core Turn engine, main's mailbox writes append core inputs and send
@@ -158,7 +158,7 @@ function requesterSlackActionToken(
         deps.app,
         {
           conversationId: turn.conversationId,
-          idempotencyKey: requester.idempotencyKey,
+          inboundMessageId: requester.idempotencyKey,
         },
         sealed,
       )

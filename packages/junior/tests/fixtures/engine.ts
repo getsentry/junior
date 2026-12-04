@@ -729,9 +729,12 @@ export async function createEngineFixture({
       ts: string;
       threadTs: string;
       user?: string;
+      /** The `action_token` that Slack gives this interaction. */
+      actionToken?: string;
     }) =>
       await postSlackEvent({
         ...slackMessage(args),
+        ...(args.actionToken ? { action_token: args.actionToken } : undefined),
         type: "message",
         channel_type: "channel",
       }),

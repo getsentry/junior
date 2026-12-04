@@ -1,6 +1,7 @@
 // Main's public Slack search runs with the action token of the mention that
-// started the Turn, on each engine, and is disabled without one.
-import { describe, expect, it } from "vitest";
+// started the Turn, on each engine, and is disabled without one. Junior
+// stores the token only as ciphertext.
+import { describe, expect, it, vi } from "vitest";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
@@ -9,7 +10,11 @@ import {
 } from "../../msw/handlers/slack-api";
 
 const ACTION_TOKEN = "action-token-parity-1";
+const NEXT_ACTION_TOKEN = "action-token-parity-2";
 const THREAD_TS = "1712345.000100";
+const NEXT_TS = "1712345.000200";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 /** The tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt) {
@@ -104,8 +109,68 @@ describe.each(ENGINES)(
   },
 );
 
-describe("public Slack search on core", { timeout: 30_000 }, () => {
-  it("stores the action token only as ciphertext", async () => {
+// Every value that the run writes to the state adapter, as JSON.
+function recordStateWrites(state: Fixture["state"]): string[] {
+  const writes: string[] = [];
+  for (const method of [
+    "set",
+    "setIfNotExists",
+    "appendToList",
+    "enqueue",
+  ] as const) {
+    const write = state[method].bind(state) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    vi.spyOn(state, method).mockImplementation((async (...args: unknown[]) => {
+      writes.push(JSON.stringify(args.slice(1)));
+      return await write(...args);
+    }) as never);
+  }
+  return writes;
+}
+
+describe.each(ENGINES)(
+  "Slack action token storage on %s",
+  { timeout: 30_000 },
+  (engine) => {
+    it("stores the token of a mention and a thread message only as ciphertext", async () => {
+      // Core holds a thread message with no mention while it decides.
+      const fixture = await createEngineFixture({
+        engine,
+        experimental: { "passive-routing": true },
+      });
+      const writes = recordStateWrites(fixture.state);
+      queueSearchResult();
+      fixture.model.reply(searchSlack, "Done.");
+
+      await fixture.mention({
+        text: "Find project gizmo.",
+        ts: THREAD_TS,
+        actionToken: ACTION_TOKEN,
+      });
+      await fixture.drain();
+      await fixture.threadMessage({
+        text: "thanks",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+        actionToken: NEXT_ACTION_TOKEN,
+      });
+      await fixture.drain();
+
+      const stored = writes.join("\n");
+      expect(stored).toMatch(/jenc:v1:/);
+      expect(stored).not.toContain(ACTION_TOKEN);
+      expect(stored).not.toContain(NEXT_ACTION_TOKEN);
+      const conversationId = fixture.conversationId(THREAD_TS);
+      const events = JSON.stringify(await fixture.events(conversationId));
+      expect(events).not.toContain(ACTION_TOKEN);
+      expect(events).not.toContain(NEXT_ACTION_TOKEN);
+    });
+  },
+);
+
+describe("Slack action token storage on core", { timeout: 30_000 }, () => {
+  it("stores the token in the input's payload only as ciphertext", async () => {
     const fixture = await createEngineFixture({ engine: "core" });
     queueSearchResult();
     fixture.model.reply(searchSlack, "Done.");
@@ -120,7 +185,5 @@ describe("public Slack search on core", { timeout: 30_000 }, () => {
     const [input] = await fixture.turnInputs(fixture.conversationId(THREAD_TS));
     expect(input?.payload["slackActionToken"]).toMatch(/^jenc:v1:/);
     expect(JSON.stringify(input?.payload)).not.toContain(ACTION_TOKEN);
-    const events = await fixture.events(fixture.conversationId(THREAD_TS));
-    expect(JSON.stringify(events)).not.toContain(ACTION_TOKEN);
   });
 });
