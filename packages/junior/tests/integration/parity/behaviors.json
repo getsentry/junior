@@ -3281,7 +3281,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Reader is engine-neutral given rows; compatEndEvent drops a failureEventId that is not a 32-hex Sentry id (SENTRY_EVENT_ID), so such a link disappears on core."
+    "note": "The parity test in tests/integration/parity/reader-turn-failure.test.ts checks on both engines that the events API shows a failed web Turn's turn_lifecycle with failure code, reason and Sentry event id, and that the detail reads failed. Paging by Turn start and end is not checked."
   },
   {
     "id": "delivery:reader-person-message-meta",
@@ -3435,7 +3435,7 @@
       }
     ],
     "mergedIds": ["turn-lifecycle:status-needs-input-after-failure"],
-    "note": "Reader is shared; on core it reads compat turn_started/turn_failed rows (turn-steps/compat__inputs-read.ts, delivery/compat__turn-ended.ts). [turn-lifecycle:status-needs-input-after-failure] Works on core through compat turn_failed rows (src/delivery/compat__turn-ended.ts)."
+    "note": "Checked on both engines: failed after a failed Turn and done after a later Turn match. Confirmed core gap: right after a web message is accepted, before its Turn starts, main reads working (src/chat/conversations/sql/store.ts sets it for queued work) and core reads idle, because a core input that waits in junior_turn_inbox sets no status. A fix must not leave working stuck for an input that starts no Turn, so it is left open."
   },
   {
     "id": "delivery:reader-thread-context-cursor",
