@@ -140,7 +140,7 @@ export function createHeartbeatContext(args: {
     }),
     nowMs: args.nowMs,
     db: args.app.sql.db(),
-    embedder: createPluginEmbedder(args.app.config.bot, pluginName),
+    embedder: createPluginEmbedder(args.app.config, pluginName),
     events: args.events,
     inboxItems: {
       forConversation: (conversationId) =>

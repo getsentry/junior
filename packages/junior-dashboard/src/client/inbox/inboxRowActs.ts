@@ -6,7 +6,7 @@ import pLimit from "p-limit";
 import type { RefObject } from "react";
 
 import { useToastManager } from "../components/ui/toast";
-import { useInboxItemAction } from "./queries";
+import { inboxItemActionArgs, useInboxItemAction } from "./queries";
 import type { SnoozeEnd } from "./inboxSnoozes";
 import type { InboxCardActions } from "./RowHoverActions";
 import { eventSnoozeOf, type EventSnooze } from "./snoozeChoices";
@@ -69,7 +69,7 @@ function openRowKey(scroller: HTMLElement): string {
  * names the action and offers Retry. The row opens again only when the
  * viewer has not moved on: the row that opened in its place is still the
  * open one, and they are not typing. A near row scrolls into view. A failed
- * answer keeps its draft (`useFailedInboxItemAnswer`). The returned
+ * answer keeps its draft (`useFailedInboxItemAction`). The returned
  * promise rejects when an action fails.
  */
 export function useInboxRowActs(options: {
@@ -79,7 +79,7 @@ export function useInboxRowActs(options: {
   scroller: RefObject<HTMLElement | null>;
   setExpandedKey(key: string): void;
 }) {
-  const action = useInboxItemAction({ optimistic: true });
+  const action = useInboxItemAction();
   const { add, close } = useToastManager();
   const { holdLeaving, leave, leaveCard, scroller, setExpandedKey } = options;
 
@@ -105,7 +105,7 @@ export function useInboxRowActs(options: {
     const limit = pLimit(ROW_ACTION_REQUESTS);
     const results = await Promise.allSettled(
       items.map((item) =>
-        limit(() => action.mutateAsync({ body, id: item.id })),
+        limit(() => action.mutateAsync(inboxItemActionArgs(item, body))),
       ),
     );
     const failed = items.filter(

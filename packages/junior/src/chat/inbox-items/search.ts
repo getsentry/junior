@@ -15,10 +15,7 @@ import {
   automationSearchDocument,
 } from "@/db/schema/automations";
 import { codeChangeSearchDocument } from "@/db/schema/code";
-import {
-  inboxItemFuzzyTitle,
-  inboxItemSearchDocument,
-} from "@/db/schema/inbox-items";
+import { inboxItemSearchDocument } from "@/db/schema/inbox-items";
 import {
   questionFuzzyTitle,
   questionSearchDocument,
@@ -56,13 +53,13 @@ export type InboxItemSearchMatch = Pick<
 
 /**
  * Find the items of the viewer's own Inbox, open and closed, as the Inbox
- * shows them. A word of the title or body starts with each word of the
- * query, or the title is close to the query despite a typo. A question
- * item matches on its question's title and body. An item whose subject is
- * a code change, a To-do, or an Automation also matches on its subject's
- * title. Open items come first, each group best match first. Reads the GIN
- * search and trigram indexes of Inbox items, questions, To-dos, and
- * Automations, and `junior_code_changes_search_idx`.
+ * shows them. A word of the item's body or of its subject's title starts
+ * with each word of the query, or the subject's title is close to the query
+ * despite a typo. A question item matches on its question's title and body.
+ * The subject of another item is a code change, a To-do, or an Automation.
+ * Open items come first, each group best match first. Reads the GIN search
+ * indexes of Inbox items, questions, To-dos, and Automations, their trigram
+ * indexes, and `junior_code_changes_search_idx`.
  */
 export async function searchInboxItemsForUser(
   app: Pick<AppContext, "plugins" | "sql">,
@@ -82,15 +79,7 @@ export async function searchInboxItemsForUser(
   const ownMatches = joinInboxItemOwner(
     db.select({ id: items.id }).from(items).$dynamic(),
   )
-    .where(
-      and(
-        or(
-          prefixMatch(inboxItemSearchDocument(items), query),
-          fuzzyMatch(inboxItemFuzzyTitle(items), query),
-        ),
-        visible,
-      ),
-    )
+    .where(and(prefixMatch(inboxItemSearchDocument(items), query), visible))
     .orderBy(desc(items.updatedAt), desc(items.id))
     .limit(SEARCH_RANK_WINDOW);
   const questionMatches = joinInboxItemOwner(
@@ -193,7 +182,7 @@ export async function searchInboxItemsForUser(
   const ofAutomation = (text: SQL) =>
     sql`case when ${automation.id} is not null then ${text} end`;
   const subjectDocument = sql`coalesce(${codeChangeSearchDocument(change)}, ${todoSearchDocument(todo)}, ${ofAutomation(automationSearchDocument(automation))})`;
-  const title = sql`coalesce(${questionFuzzyTitle(question)}, ${todoFuzzyTitle(todo)}, ${ofAutomation(automationFuzzyTitle(automation))}, ${inboxItemFuzzyTitle(item)})`;
+  const title = sql`coalesce(${questionFuzzyTitle(question)}, ${todoFuzzyTitle(todo)}, ${ofAutomation(automationFuzzyTitle(automation))})`;
   const rows = await db
     .select({
       changeLexical: prefixRank(subjectDocument, query),
@@ -204,7 +193,7 @@ export async function searchInboxItemsForUser(
       lexical: prefixRank(document, query),
       lexicalMatched: prefixMatch(document, query),
       status: item.status,
-      title: sql<string>`coalesce(${question.title}, ${item.title}, '')`,
+      title: sql<string>`coalesce(${question.title}, '')`,
       ask: head.ask,
       name: head.name,
       updatedAt: item.updatedAt,

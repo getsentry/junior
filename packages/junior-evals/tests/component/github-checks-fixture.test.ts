@@ -54,7 +54,9 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
     conclusion: "failure",
     check_suite_id: 42,
   });
-  const page = await createWebFetchTool({}).execute!(
+  // A public address, so the fetch guard lets the fixture host through.
+  const lookup = async () => [{ address: "93.184.216.34", family: 4 }];
+  const page = await createWebFetchTool({}, { lookup }).execute!(
     { url: run.html_url },
     { experimental_context: undefined },
   );

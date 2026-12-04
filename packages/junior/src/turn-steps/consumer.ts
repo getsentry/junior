@@ -54,11 +54,11 @@ const MAX_ATTEMPTS = 4;
 
 /** The model client of core Turns on this deployment: the AI Gateway. */
 export function createGatewayModelClient(
-  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
 ): ModelClient {
   return modelClient({
     spans: gatewayModelSpans,
-    apiKey: getGatewayApiKey,
+    apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
     send: modelStreamFor(app),
     tracer: engineTracer,
@@ -115,7 +115,7 @@ export async function turnWakeConsumer(
         modelSettings,
         // The step's tools come first, and they, the prompt layout and the
         // model settings read the Slack facts that this saves.
-        tools: async (turn, inputs) => {
+        tools: async (turn, inputs, wake) => {
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
@@ -126,7 +126,7 @@ export async function turnWakeConsumer(
             turn,
             inputs,
           );
-          const built = await tools(turn, inputs);
+          const built = await tools(turn, inputs, wake);
           const status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
             inputs,
@@ -137,17 +137,11 @@ export async function turnWakeConsumer(
             ...built,
             hooks: withToolPayloadAttributes({
               ...built.hooks,
-              afterCall: async (call, result, signal, returned, timedOut) => {
+              afterCall: async (input) => {
                 const end = built.hooks?.afterCall
-                  ? await built.hooks.afterCall(
-                      call,
-                      result,
-                      signal,
-                      returned,
-                      timedOut,
-                    )
-                  : { result };
-                await status?.afterCall(call, end.result);
+                  ? await built.hooks.afterCall(input)
+                  : { result: input.result };
+                await status?.afterCall(input.call, end.result);
                 return end;
               },
             }),

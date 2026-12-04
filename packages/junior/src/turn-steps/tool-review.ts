@@ -1,6 +1,8 @@
 // Action review of a core Turn's tool calls: main's Guardian, with the facts
 // of the step's Turn. Each step builds its review from the Turn's stored
 // inputs and history, so a rejection that one step saved reaches the next.
+import { and, eq, gte, sql } from "drizzle-orm";
+import * as z from "zod";
 import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
@@ -16,6 +18,10 @@ import {
   type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
+import {
+  countToolActionRejections,
+  type ToolActionRejectionCounts,
+} from "@/chat/guardian/rejection-counts";
 import { logException } from "@/chat/logging";
 import {
   findProviderError,
@@ -23,8 +29,11 @@ import {
 } from "@/chat/services/provider-error";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
+import type { StepWake } from "@/core/turn/advance";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/chat/workspaces/store";
+import { codeModeAttemptId } from "@/chat/codemode/result";
+import { juniorConversationEvents } from "@/db/schema";
 import { inputProvenance, type TurnRequester } from "./requester";
 import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
@@ -51,22 +60,61 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   throw failed;
 }
 
+const reviewedSchema = z.object({
+  toolCallId: z.string().min(1),
+  decision: z.enum(["allow", "ask", "deny"]),
+});
+
+// Main counts rejections across the steps of one run, and a resume after a
+// sign-in or a time limit runs a new gate (`chat/agent/index.ts:763`). A
+// core step builds a new review, so it counts the Turn's recorded decisions
+// of its own wake: a resume, or a retry after backoff, is a new wake.
+async function readRejectionCounts(
+  { executor }: Pick<TurnContextDeps, "executor">,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  { startSeq }: StepWake,
+): Promise<ToolActionRejectionCounts> {
+  const rows = await executor
+    .db()
+    .select({ payload: juniorConversationEvents.payload })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, turn.conversationId),
+        gte(juniorConversationEvents.seq, startSeq),
+        eq(juniorConversationEvents.type, "guardian_action_reviewed"),
+        sql`${juniorConversationEvents.payload}->>'turnId' = ${turn.turnId}`,
+      ),
+    )
+    .orderBy(juniorConversationEvents.seq);
+  return countToolActionRejections(
+    rows.map(({ payload }) => {
+      const { toolCallId, decision } = reviewedSchema.parse(payload);
+      return { attemptId: codeModeAttemptId(toolCallId), decision };
+    }),
+  );
+}
+
 /**
  * Builds the action review of one step of a core Turn, for the Turn's
- * requester. A review that cannot run ends the Turn. `activeWorkspaceId`
- * gives the step sandbox's Workspace, read when an action needs review.
+ * requester. A review that cannot run ends the Turn. It counts rejections
+ * from the start of `wake`. `activeWorkspaceId` gives the step sandbox's
+ * Workspace, read when an action needs review.
  */
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  wake: StepWake,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
-  const [turnMessages, { destination }, { behavior }] = await Promise.all([
-    loadTurnAgentHistory({ executor }, turn.turnId),
-    readTurnDestination({ executor }, turn),
-    readTurnConversation({ executor }, turn, requester),
-  ]);
+  const [turnMessages, { destination }, { behavior }, rejectionCounts] =
+    await Promise.all([
+      loadTurnAgentHistory({ executor }, turn.turnId),
+      readTurnDestination({ executor }, turn),
+      readTurnConversation({ executor }, turn, requester),
+      readRejectionCounts({ executor }, turn, wake),
+    ]);
   const agentGuardian = app.config.experimental["guardian-agent"] === true;
   const agentWatch = agentGuardian ? watch : undefined;
   const { actor } = requester.payload;
@@ -141,6 +189,7 @@ export async function createTurnToolReview(
       }),
     onFatal: (error) => failTurn(turn.turnId, error),
     priorRejections: restoreToolActionRejections(turnMessages),
+    rejectionCounts,
     guardian: selectedGuardian(app, agentGuardian),
   });
 }

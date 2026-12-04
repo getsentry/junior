@@ -21,19 +21,12 @@ import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
 /**
- * The words of an Inbox item for search: its title, ranked above its body.
- * The `simple` config keeps each word as typed, so a prefix of it matches.
+ * The words of an Inbox item's body for search. It ranks below a subject's
+ * title. The `simple` config keeps each word as typed, so a prefix of it
+ * matches.
  */
-export function inboxItemSearchDocument(table: {
-  body: AnyPgColumn;
-  title: AnyPgColumn;
-}): SQL {
-  return sql`(setweight(to_tsvector('simple', ${table.title}), 'A') || setweight(to_tsvector('simple', ${table.body}), 'B'))`;
-}
-
-/** The lowercase title of an Inbox item, for typo-tolerant search. */
-export function inboxItemFuzzyTitle(table: { title: AnyPgColumn }): SQL {
-  return sql`lower(${table.title})`;
+export function inboxItemSearchDocument(table: { body: AnyPgColumn }): SQL {
+  return sql`setweight(to_tsvector('simple', ${table.body}), 'B')`;
 }
 
 /** What owns an Inbox item: a Conversation, or the Automation of an alert. */
@@ -59,11 +52,9 @@ export const juniorInboxItems = pgTable(
     status: text("status").$type<"open" | "done" | "dismissed">().notNull(),
     /**
      * A `question` item's question holds its title, body, request, and
-     * answer (`junior_questions`). The item keeps a copy of the title,
-     * body, and request for the release before this one, and new code
-     * never reads it.
+     * answer (`junior_questions`). The item keeps a copy of the body and
+     * request for the release before this one, and new code never reads it.
      */
-    title: text("title"),
     body: text("body"),
     request: jsonb("request").$type<
       InboxItemRequest | InboxItemNoticeRequest
@@ -136,13 +127,9 @@ export const juniorInboxItems = pgTable(
       table.subjectKind,
       table.status,
     ),
-    index("junior_inbox_items_search_idx").using(
+    index("junior_inbox_items_body_search_idx").using(
       "gin",
       inboxItemSearchDocument(table),
-    ),
-    index("junior_inbox_items_title_trgm_idx").using(
-      "gin",
-      sql`${inboxItemFuzzyTitle(table)} gin_trgm_ops`,
     ),
   ],
 );

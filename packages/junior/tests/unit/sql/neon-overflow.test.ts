@@ -1,3 +1,4 @@
+import { Client } from "@neondatabase/serverless";
 import { sql } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,76 +17,63 @@ function logged(level: string) {
   return records.filter((record) => record.level === level);
 }
 
-const wire = vi.hoisted(() => ({
+const wire = {
   clientsOpened: 0,
   clientsReady: 0,
   clientsClosed: 0,
-  clients: [] as Array<{ emit(event: string, error: unknown): boolean }>,
+  clients: [] as FakeClient[],
   failNextConnect: false,
   connectError: undefined as unknown,
   websocketQueries: [] as string[],
   httpQueries: [] as string[],
-}));
+};
 
-// Fake the WebSocket wire: the bundled pg `Client` that the pool opens.
-vi.mock("@neondatabase/serverless", async (importOriginal) => {
-  const neon =
-    await importOriginal<typeof import("@neondatabase/serverless")>();
-  const { EventEmitter } = await import("node:events");
-  class FakeClient extends EventEmitter {
-    _queryable = true;
-    _ending = false;
-    connect(callback: (error?: unknown) => void) {
-      wire.clientsOpened++;
-      wire.clients.push(this);
-      const failed = wire.failNextConnect;
-      wire.failNextConnect = false;
-      setImmediate(() => {
-        if (failed) {
-          callback(wire.connectError ?? new Error("connection refused"));
-          return;
-        }
-        wire.clientsReady++;
-        callback();
-      });
-    }
-    async query(input: string | { text: string; rowMode?: string }) {
-      const config = typeof input === "string" ? { text: input } : input;
-      wire.websocketQueries.push(config.text);
-      await new Promise((resolve) => setImmediate(resolve));
-      if (config.text.includes("pg_try_advisory_lock")) {
-        return { command: "SELECT", rowCount: 1, rows: [{ locked: true }] };
+// The WebSocket wire: the pg `Client` that the pool opens, with its
+// connection and queries answered in memory. pg overloads these methods, so
+// they replace the prototype's instead of overriding them in the class.
+class FakeClient extends Client {}
+Object.assign(FakeClient.prototype, {
+  connect(this: FakeClient, callback: (error?: unknown) => void) {
+    wire.clientsOpened++;
+    wire.clients.push(this);
+    const failed = wire.failNextConnect;
+    wire.failNextConnect = false;
+    setImmediate(() => {
+      if (failed) {
+        callback(wire.connectError ?? new Error("connection refused"));
+        return;
       }
-      return {
-        command: "SELECT",
-        rowCount: 1,
-        fields: [{ name: "transport", dataTypeID: 25 }],
-        rows:
-          config.rowMode === "array"
-            ? [["websocket"]]
-            : [{ transport: "websocket" }],
-      };
+      wire.clientsReady++;
+      callback();
+    });
+  },
+  async query(input: string | { text: string; rowMode?: string }) {
+    const config = typeof input === "string" ? { text: input } : input;
+    wire.websocketQueries.push(config.text);
+    await new Promise((resolve) => setImmediate(resolve));
+    if (config.text.includes("pg_try_advisory_lock")) {
+      return { command: "SELECT", rowCount: 1, rows: [{ locked: true }] };
     }
-    end(callback?: () => void) {
-      wire.clientsClosed++;
-      this._ending = true;
-      callback?.();
-    }
-    ref() {}
-    unref() {}
-  }
-  class Pool extends neon.Pool {
-    constructor(...args: ConstructorParameters<typeof neon.Pool>) {
-      super(...args);
-      Object.defineProperty(this, "Client", { value: FakeClient });
-    }
-  }
-  return { ...neon, Pool };
+    return {
+      command: "SELECT",
+      rowCount: 1,
+      fields: [{ name: "transport", dataTypeID: 25 }],
+      rows:
+        config.rowMode === "array"
+          ? [["websocket"]]
+          : [{ transport: "websocket" }],
+    };
+  },
+  end(callback?: () => void) {
+    wire.clientsClosed++;
+    callback?.();
+  },
 });
 
 function createExecutor() {
   return createNeonJuniorSqlExecutor({
     connectionString: CONNECTION_STRING,
+    Client: FakeClient,
     statementTimeoutMs: 30_000,
   });
 }

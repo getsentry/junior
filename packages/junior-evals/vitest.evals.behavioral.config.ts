@@ -23,6 +23,7 @@ const evalReportPath = path.resolve(
 );
 
 loadJuniorTestEnvFiles({
+  env: process.env,
   workspaceRoot,
   packageRoots: [juniorPackageRoot, evalsPackageRoot],
 });

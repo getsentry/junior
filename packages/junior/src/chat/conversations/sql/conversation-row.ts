@@ -56,6 +56,7 @@ const CONVERSATION_KINDS: ReadonlySet<string> = new Set<ConversationKind>([
   "automation",
   "lead",
   "task",
+  "quick_question",
 ]);
 
 // TODO(dcramer): Read `kind` as stored after the NOT NULL contract, and drop

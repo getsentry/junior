@@ -124,7 +124,7 @@ export function turnToolHooks(options: {
       }
       return before;
     },
-    async afterCall(call, result, _signal, _returned, timedOut) {
+    async afterCall({ call, result, timedOut }) {
       // Main writes each call's start before its checks run, so a call that
       // `beforeBatch` replaced starts too, in message order. A call after a
       // wait gets core's result instead and no start, as on main.

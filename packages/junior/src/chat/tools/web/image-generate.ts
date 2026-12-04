@@ -67,6 +67,7 @@ async function enrichImagePrompt(
   app: Pick<
     AppContext,
     | "builtSystemPrompts"
+    | "config"
     | "gatewayProviderCopies"
     | "paths"
     | "state"
@@ -192,6 +193,7 @@ export function createImageGenerateTool(
   app: Pick<
     AppContext,
     | "builtSystemPrompts"
+    | "config"
     | "gatewayProviderCopies"
     | "paths"
     | "state"
