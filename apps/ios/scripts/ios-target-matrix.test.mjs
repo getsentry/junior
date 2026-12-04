@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
-import { modulesMatrix, writeModulesMatrix } from "./ios-target-matrix.mjs";
+import {
+  modulesMatrix,
+  prebuiltAppSpec,
+  writeModulesMatrix,
+} from "./ios-target-matrix.mjs";
 
 const spec = {
   targetTemplates: {
@@ -53,6 +60,30 @@ test("a module's sources include those of every module it depends on", () => {
   });
 });
 
+test("the app links the built libraries in place of the module targets", () => {
+  const app = {
+    ...spec,
+    targets: {
+      ...spec.targets,
+      App: {
+        type: "application",
+        dependencies: [{ package: "Kit" }, { target: "Area" }],
+      },
+    },
+  };
+  assert.deepEqual(prebuiltAppSpec(app, "apps/ios/Modules"), {
+    include: ["project.yml"],
+    targets: {
+      App: {
+        "dependencies:REPLACE": [
+          { package: "Kit" },
+          { framework: "Modules/libArea.a", embed: false },
+        ],
+      },
+    },
+  });
+});
+
 test("a dependency on a target that does not exist fails", () => {
   const broken = {
     ...spec,
@@ -87,7 +118,16 @@ test("the matrix of project.yml has every module, read with yq", async (t) => {
     info: () => undefined,
     setOutput: (name, value) => (outputs[name] = value),
   };
-  await writeModulesMatrix({ core, exec });
+  const appSpecPath = path.join(
+    await mkdtemp(path.join(tmpdir(), "ios-")),
+    "app.json",
+  );
+  await writeModulesMatrix({
+    core,
+    exec,
+    modulesDir: "apps/ios/Built",
+    appSpecPath,
+  });
   const targets = JSON.parse(outputs.matrix).include.map(
     (entry) => entry.target,
   );
@@ -99,4 +139,12 @@ test("the matrix of project.yml has every module, read with yq", async (t) => {
     "JuniorAutomations",
     "JuniorSettings",
   ]);
+  const app = JSON.parse(await readFile(appSpecPath, "utf8")).targets.Junior;
+  assert.deepEqual(
+    app["dependencies:REPLACE"].filter((dependency) => dependency.framework),
+    targets.map((target) => ({
+      framework: `Built/lib${target}.a`,
+      embed: false,
+    })),
+  );
 });
