@@ -127,6 +127,12 @@ export type AdvanceTurnOptions = {
   /** Gives the model settings of the claimed Turn, at each step. */
   modelSettings: (turn: ClaimedTurn) => Promise<ModelSettings>;
   /**
+   * Gives the seqs of the replies that the model must not read, such as
+   * replies that their Destination refused, at each step. Core leaves out
+   * only tool-free assistant messages (`loadAgentHistory`).
+   */
+  historyOmissions: (turn: ClaimedTurn) => Promise<ReadonlySet<number>>;
+  /**
    * Gives the tools of one step of the claimed Turn, from the Turn and all of
    * its inputs. Core closes them when the step ends.
    */
@@ -432,6 +438,7 @@ async function runClaimedStep(
     client,
     prompt,
     modelSettings,
+    historyOmissions,
     tools,
     maxAttempts,
     beforeInputsRead,
@@ -445,7 +452,11 @@ async function runClaimedStep(
   if (unread.length > 0) {
     await beforeInputsRead?.(claim, unread);
   }
-  const history = await loadAgentHistory({ executor }, claim.conversationId);
+  const history = await loadAgentHistory(
+    { executor },
+    claim.conversationId,
+    await historyOmissions(claim),
+  );
   tracer.setActiveSpanAttributes({
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
@@ -524,6 +535,7 @@ async function runClaimedStep(
               tools: stepTools.definitions,
               hooks: stepTools.hooks,
               onTextStop: stepTools.onTextStop,
+              afterReply: stepTools.afterReply,
               client,
               session: claim.conversationId,
               // A later claim of the same step means an earlier attempt did not
@@ -588,7 +600,7 @@ async function runClaimedStep(
     }
     return "lease_lost";
   }
-  const { result, newMessages } = step.value;
+  const { result, newMessages, afterReply } = step.value;
   switch (result.outcome) {
     case "compacted": {
       const committed = await commitCompaction(
@@ -607,7 +619,13 @@ async function runClaimedStep(
     case "completed":
     case "waiting":
     case "waiting_before_request": {
-      const committed = await commitStep(ctx, claim, result, newMessages);
+      const committed = await commitStep(
+        ctx,
+        claim,
+        result,
+        newMessages,
+        afterReply,
+      );
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
         return claim;

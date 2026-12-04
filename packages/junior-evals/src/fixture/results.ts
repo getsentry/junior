@@ -514,7 +514,7 @@ export function slackThreadEffects(
  * Use Slack thread posts as the replies of a Slack call. Delivery splits a
  * long reply into several posts; consecutive posts that make up one stored
  * reply are one reply. A matched reply keeps the stored message id, so
- * `fork()` can use it.
+ * `quickQuestion()` can use it.
  */
 export function slackCallReplies(args: {
   conversationId: string;

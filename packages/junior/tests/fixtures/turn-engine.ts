@@ -236,6 +236,7 @@ export async function startTurnEngine(
       client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
+      historyOmissions: () => Promise.resolve(new Set()),
       tools:
         typeof step.tools === "function"
           ? step.tools
@@ -398,6 +399,7 @@ export function staticTools(
     Promise.resolve({
       definitions: tools,
       waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
       close: () => {},
     });
 }

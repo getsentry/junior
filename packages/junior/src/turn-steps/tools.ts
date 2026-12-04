@@ -584,16 +584,17 @@ async function turnTools(
     ],
     hooks: {
       ...hooks,
-      afterCall(call, result, signal, returned) {
-        const failed = failedScripts.get(call.id);
+      afterCall(input) {
+        const failed = failedScripts.get(input.call.id);
         if (failed) throw failed;
-        return hooks.afterCall!(call, result, signal, returned);
+        return hooks.afterCall!(input);
       },
     },
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
+    afterReply: () => Promise.resolve([]),
     close: async () => {
       forgetStepTools(deps.app, turn);
       sandbox.close();

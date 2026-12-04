@@ -188,10 +188,10 @@ export async function showStepReceipts(
       },
       hooks: {
         ...tools.hooks,
-        afterCall: async (call, result, signal, returned) => {
+        afterCall: async (input) => {
           const end = tools.hooks?.afterCall
-            ? await tools.hooks.afterCall(call, result, signal, returned)
-            : { result };
+            ? await tools.hooks.afterCall(input)
+            : { result: input.result };
           if (end.result.waits) waited = "stopped";
           return end;
         },

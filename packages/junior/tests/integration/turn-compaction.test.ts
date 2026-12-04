@@ -325,6 +325,7 @@ describe("core Turn compaction", () => {
     const history = await loadAgentHistory(
       { executor: engine.fixture.sql },
       CONVERSATION_ID,
+      new Set(),
     );
     await testApp().stores.events.append(CONVERSATION_ID, [
       {
@@ -551,6 +552,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [],
         waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: () => Promise.resolve([]),
         close: () => {},
         onTextStop: () => Promise.resolve("continue"),
       }),
@@ -569,6 +571,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [sendTool([])],
         waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: () => Promise.resolve([]),
         close: () => {},
       }),
     });
@@ -621,6 +624,7 @@ describe("core Turn background summary request", () => {
       tools: {
         definitions: [readTool],
         waitBeforeRequest: () => Promise.resolve(undefined),
+        afterReply: () => Promise.resolve([]),
         close: () => {},
       },
     };

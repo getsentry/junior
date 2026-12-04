@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type {
   AssistantMessage,
   ToolResultMessage,
+  UserMessage,
 } from "@earendil-works/pi-ai";
 import {
   and,
@@ -41,12 +42,20 @@ import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
-import { promptEventKey, stepEventKey } from "@/core/turn/replies";
+import {
+  afterReplyEventKey,
+  promptEventKey,
+  stepEventKey,
+} from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
-import type { TurnFailureCode, TurnState } from "@/db/schema/turns";
+import type {
+  TurnFailureCode,
+  TurnState,
+  TurnWaitKind,
+} from "@/db/schema/turns";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import type { UsageTokens } from "@/usage-schema";
 
@@ -307,6 +316,8 @@ export type OpenTurn = Turn & {
   groupKey: string;
   /** True once any step of the Turn has been claimed. */
   started: boolean;
+  /** Where a waiting Turn's step stopped, else null. */
+  waitKind: TurnWaitKind | null;
 };
 
 /**
@@ -326,6 +337,7 @@ export async function findOpenTurns(
       turnId: juniorTurns.id,
       state: juniorTurns.state,
       groupKey: juniorTurnInbox.groupKey,
+      waitKind: juniorTurns.waitKind,
       stepSeq: juniorTurns.stepSeq,
       attempts: juniorTurns.attempts,
     })
@@ -547,6 +559,18 @@ export function stepHistoryEntries(
   }));
 }
 
+/** The history entries of the host messages after a step's messages. */
+function afterReplyHistoryEntries(
+  turn: { turnId: string; stepSeq: number },
+  messages: UserMessage[],
+) {
+  return messages.map((message, index) => ({
+    item: historyItemFromPiMessage(message, contextProvenance),
+    idempotencyKey: afterReplyEventKey(turn.turnId, turn.stepSeq, index),
+    createdAtMs: message.timestamp,
+  }));
+}
+
 /** A step that adds messages to the history and goes on or ends. */
 type CommittableStep = Exclude<
   StepResult,
@@ -554,11 +578,11 @@ type CommittableStep = Exclude<
 >;
 
 /**
- * Commits a step in one transaction: appends the prompt's new messages, with
- * the inputs the step read, then the step's messages to history, adds an
- * outbox row per new reply, and releases the lease. A Turn that continues
- * queues for a new claim. A `stale` final reply is not committed. Undefined,
- * with no write, when the lease is lost or the step is already committed.
+ * Commits a step in one transaction: appends the prompt's new messages and
+ * read inputs, the step's messages, then `afterReply`, adds an outbox row per
+ * new reply, and releases the lease. A continuing Turn queues again. A
+ * `stale` final reply is not committed. Undefined, with no write, when the
+ * lease is lost or the step is already committed.
  */
 export async function commitStep(
   {
@@ -568,6 +592,7 @@ export async function commitStep(
   turn: TurnLease & { conversationId: string; stepSeq: number },
   step: CommittableStep,
   prompt: PromptMessage[],
+  afterReply: UserMessage[],
 ): Promise<
   | "continue"
   | "completed"
@@ -633,6 +658,10 @@ export async function commitStep(
                       // On the database clock, which `waitExpired` compares
                       // it to.
                       waitUntil: afterMs(wait.untilMs - Date.now()),
+                      waitKind:
+                        step.outcome === "waiting_before_request"
+                          ? "before_request"
+                          : "tool_call",
                     }
                   : {
                       ...nextStep,
@@ -648,6 +677,7 @@ export async function commitStep(
       await appendAgentHistory(executor, turn.conversationId, turn.turnId, [
         ...promptHistoryEntries(turn, prompt),
         ...stepHistoryEntries(turn, "messages" in step ? step.messages : []),
+        ...afterReplyHistoryEntries(turn, afterReply),
       ]);
       await recordReplies({ executor }, turn);
       if (!wait && outcome === "completed") {
@@ -921,6 +951,7 @@ export async function cancelTurns(
       leaseExpiresAt: null,
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
     },
   );
   return turnIds;

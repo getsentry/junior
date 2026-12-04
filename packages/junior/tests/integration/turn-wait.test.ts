@@ -49,6 +49,7 @@ describe("a waiting Turn", () => {
     await expect(harness.turn(sent.turnId)).resolves.toMatchObject({
       state: "waiting",
       waitReasons: [REASON],
+      waitKind: "tool_call",
       leaseOwner: null,
     });
     return sent;
@@ -478,6 +479,7 @@ describe("a waiting Turn", () => {
                 ? undefined
                 : { reasons: [REASON], untilMs: Date.now() + 60_000 },
             ),
+          afterReply: () => Promise.resolve([]),
           close: () => {},
         }),
     });
@@ -512,6 +514,35 @@ describe("a waiting Turn", () => {
     await expect(harness.turn(older.turnId)).resolves.toMatchObject({
       state: "cancelled",
       endReason: "superseded",
+    });
+    expect(await droppedAt(older.inputId)).toBeInstanceOf(Date);
+    expect(await droppedAt(newer.inputId)).toBeNull();
+  });
+
+  // A Turn that waits before its request takes no input, so the same
+  // person's next input runs as its own Turn, and its wait ends the older one.
+  it("runs the same person's input as its own Turn, whose wait ends the older Turn that waited before its request", async () => {
+    await startEarlyWaitHarness();
+    const older = await harness.send({ text: "Open my PRs." });
+    await harness.runUntilIdle();
+    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitKind: "before_request",
+    });
+
+    const newer = await harness.send({ text: "And my issues?" });
+    await harness.runUntilIdle();
+
+    expect(newer.turnId).not.toBe(older.turnId);
+    await expect(harness.turn(newer.turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [REASON],
+      waitKind: "before_request",
+    });
+    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+      waitKind: null,
     });
     expect(await droppedAt(older.inputId)).toBeInstanceOf(Date);
     expect(await droppedAt(newer.inputId)).toBeNull();

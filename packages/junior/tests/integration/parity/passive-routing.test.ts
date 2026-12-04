@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -352,22 +351,16 @@ describe.each(ENGINES)(
       });
     });
     describe("turn-lifecycle:slack-bang-bang-override", () => {
-      // Core holds every thread message with no mention for the decision
-      // after the Turn, `!!` too, and the decision skips it.
-      it(
-        "gives the author's `!!` reply without a mention to the running Turn",
-        coreGap(engine),
-        async () => {
-          const { replyWhileRunning } = await runningThread(engine);
+      it("gives the author's `!!` reply without a mention to the running Turn", async () => {
+        const { replyWhileRunning } = await runningThread(engine);
 
-          const { requests, turns, posts } =
-            await replyWhileRunning("!! BANG-STEER");
+        const { requests, turns, posts } =
+          await replyWhileRunning("!! BANG-STEER");
 
-          expect(turns).toBe(1);
-          expect(requests).toEqual([false, true]);
-          expect(posts).toEqual(["FIRST-DONE"]);
-        },
-      );
+        expect(turns).toBe(1);
+        expect(requests).toEqual([false, true]);
+        expect(posts).toEqual(["FIRST-DONE"]);
+      });
     });
 
     describe("intake:slack-delivery-mode", () => {

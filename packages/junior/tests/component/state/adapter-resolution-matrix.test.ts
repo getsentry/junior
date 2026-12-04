@@ -1,21 +1,22 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readChatConfig } from "@/chat/config";
 
-const ORIGINAL_ENV = { ...process.env };
-
-function setOrDelete(key: string, value: string | undefined) {
-  if (value === undefined) {
-    delete process.env[key];
-  } else {
-    process.env[key] = value;
+/** The test env, with each key set to its value, or removed when undefined. */
+function envWith(
+  values: Record<string, string | undefined>,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) {
+      delete env[key];
+    } else {
+      env[key] = value;
+    }
   }
+  return env;
 }
 
 describe("state adapter resolution decision matrix", () => {
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-  });
-
   it.each([
     {
       label: "explicit memory adapter",
@@ -44,14 +45,16 @@ describe("state adapter resolution decision matrix", () => {
   ])(
     "$label (adapter=$adapter redisUrl=$redisUrl)",
     ({ adapter, redisUrl, expectedAdapter }) => {
-      setOrDelete("JUNIOR_STATE_ADAPTER", adapter);
-      setOrDelete("REDIS_URL", redisUrl);
-      expect(readChatConfig(process.env).state.adapter).toBe(expectedAdapter);
+      const env = envWith({
+        JUNIOR_STATE_ADAPTER: adapter,
+        REDIS_URL: redisUrl,
+      });
+      expect(readChatConfig(env).state.adapter).toBe(expectedAdapter);
     },
   );
 
   it("reads the optional state key prefix", () => {
-    setOrDelete("JUNIOR_STATE_KEY_PREFIX", "junior:test:123");
-    expect(readChatConfig(process.env).state.keyPrefix).toBe("junior:test:123");
+    const env = envWith({ JUNIOR_STATE_KEY_PREFIX: "junior:test:123" });
+    expect(readChatConfig(env).state.keyPrefix).toBe("junior:test:123");
   });
 });
