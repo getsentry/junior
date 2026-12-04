@@ -15862,7 +15862,7 @@
       }
     ],
     "mergedIds": ["turn-lifecycle:stop-ends-running-turn"],
-    "note": "Split by entry point from turn-lifecycle:stop-ends-running-turn. No parity test drives these entry points yet."
+    "note": "Covered on both engines in dashboard-stop.test.ts through the dashboard stop. MCP stopConversation runs the same operation; ACP cancel is not exercised."
   },
   {
     "id": "turn-lifecycle:dashboard-other-participant-waits",
@@ -17092,7 +17092,7 @@
         "path": "main-only"
       }
     ],
-    "note": "stoppedAt is written by the shared stopConversationTree on both engines, so likely engine-neutral (inference)."
+    "note": "Covered on both engines in dashboard-stop.test.ts: stopped after the stop, done after the next Turn. The listAgents part is not exercised."
   },
   {
     "id": "turn-lifecycle:status-working",
@@ -17876,7 +17876,7 @@
     ],
     "entryPoints": ["stop"],
     "mainCases": [],
-    "note": "Case: queue a mention, stop before it runs; assert no turn_started/turn_completed rows on either engine."
+    "note": "A web first message that a stop drops before any Turn runs gets turn_started and a cancelled turn_completed on main, and no Turn rows on core (checked with fixture.together). Which one is right needs a decision; the row says no rows."
   },
   {
     "id": "turn-lifecycle:wake-coalescing",

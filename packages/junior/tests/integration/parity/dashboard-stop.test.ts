@@ -1,0 +1,119 @@
+// Parity cases for a person's stop from the dashboard, run on both Turn
+// engines.
+import { describe, expect, it } from "vitest";
+import { acceptedConversationMessageSchema } from "@/api/schema";
+import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
+import { heldReply } from "../../fixtures/ai-gateway";
+import {
+  createEngineFixture,
+  ENGINES,
+  type Engine,
+} from "../../fixtures/engine";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+async function post(fixture: Fixture, path: string, body: unknown) {
+  const response = await fixture.webRequest(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return acceptedConversationMessageSchema.parse(await response.json());
+}
+
+const conversationPath = (id: string) =>
+  `/api/conversations/${encodeURIComponent(id)}`;
+
+async function stop(fixture: Fixture, path: string) {
+  const response = await fixture.webRequest(`${path}/stop`, {
+    method: "POST",
+  });
+  return stopConversationTurnResponseSchema.parse(await response.json());
+}
+
+async function status(fixture: Fixture, path: string) {
+  const response = await fixture.webRequest(path, { method: "GET" });
+  return ((await response.json()) as { status: unknown }).status;
+}
+
+/** The Conversation's visible messages and Turn rows, in order. */
+async function transcript(fixture: Fixture, conversationId: string) {
+  return (await fixture.events(conversationId)).flatMap((event) => {
+    if (event.type === "message") {
+      return [
+        `${String(event.payload["role"])}: ${String(event.payload["text"])}`,
+      ];
+    }
+    if (event.type === "turn_started") {
+      return ["turn_started"];
+    }
+    if (event.type === "turn_completed") {
+      return [`turn_completed: ${String(event.payload["outcome"])}`];
+    }
+    return [];
+  });
+}
+
+/** A new private Conversation whose first Turn waits after one step. */
+async function runningConversation(engine: Engine) {
+  const fixture = await createEngineFixture({ engine });
+  const step = heldReply({
+    text: "",
+    toolCalls: [{ name: "systemTime", arguments: {} }],
+  });
+  fixture.model.reply(step, "FIRST-DONE", "AFTER-DONE");
+  const first = await post(fixture, "/api/conversations", {
+    idempotencyKey: "first",
+    message: "WEB-FIRST",
+    visibility: "private",
+  });
+  await step.requested;
+  return {
+    fixture,
+    conversationId: first.conversationId,
+    path: conversationPath(first.conversationId),
+    release: step.release,
+  };
+}
+
+describe.each(ENGINES)(
+  "dashboard stop on %s",
+  { timeout: 60_000 },
+  (engine) => {
+    describe("turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn", () => {
+      it("ends the running Turn at its next step with no reply", async () => {
+        const { fixture, conversationId, path, release } =
+          await runningConversation(engine);
+        const stopped = await stop(fixture, path);
+        release();
+        await fixture.drain();
+
+        expect(stopped.status).toBe("requested");
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+        expect(await transcript(fixture, conversationId)).toEqual([
+          "user: WEB-FIRST",
+          "turn_started",
+          "turn_completed: cancelled",
+        ]);
+      });
+    });
+
+    describe("turn-lifecycle:status-stop-done", () => {
+      it("reads stopped until new work ends the stop", async () => {
+        const { fixture, path, release } = await runningConversation(engine);
+        await stop(fixture, path);
+        release();
+        await fixture.drain();
+        const afterStop = await status(fixture, path);
+        await post(fixture, `${path}/messages`, {
+          idempotencyKey: "again",
+          message: "WEB-AGAIN",
+        });
+        await fixture.drain();
+
+        expect(afterStop).toBe("stopped");
+        expect(await status(fixture, path)).toBe("done");
+      });
+    });
+  },
+);
