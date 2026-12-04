@@ -33,6 +33,7 @@ import type { PromptLayout } from "@/core/prompt/layout";
 import type { StepTools } from "@/core/tool";
 import {
   TIME_LIMIT_FAILURE_REASON,
+  WORKER_LOST_FAILURE_REASON,
   TurnFailedError,
   type CaptureFailure,
 } from "@/core/turn/failure";
@@ -125,6 +126,12 @@ export type AdvanceTurnOptions = {
   prompt: (turn: ClaimedTurn) => Promise<PromptLayout>;
   /** Gives the model settings of the claimed Turn, at each step. */
   modelSettings: (turn: ClaimedTurn) => Promise<ModelSettings>;
+  /**
+   * Gives the seqs of the replies that the model must not read, such as
+   * replies that their Destination refused, at each step. Core leaves out
+   * only tool-free assistant messages (`loadAgentHistory`).
+   */
+  historyOmissions: (turn: ClaimedTurn) => Promise<ReadonlySet<number>>;
   /**
    * Gives the tools of one step of the claimed Turn, from the Turn and all of
    * its inputs. Core closes them when the step ends.
@@ -367,9 +374,14 @@ export async function runNextStep(
               claim,
               options.captureFailure,
               claim.attempts - 1,
-              { failureCode: "attempts_exhausted" },
+              {
+                failureCode: "attempts_exhausted",
+                ...(claim.tookOverExpiredLease
+                  ? { failureReason: WORKER_LOST_FAILURE_REASON }
+                  : undefined),
+              },
             ),
-            { prompt: [] },
+            { prompt: [], messages: [] },
           ))
             ? await turnEnded(ctx, claim.turnId, true)
             : "lease_lost";
@@ -426,6 +438,7 @@ async function runClaimedStep(
     client,
     prompt,
     modelSettings,
+    historyOmissions,
     tools,
     maxAttempts,
     beforeInputsRead,
@@ -439,7 +452,11 @@ async function runClaimedStep(
   if (unread.length > 0) {
     await beforeInputsRead?.(claim, unread);
   }
-  const history = await loadAgentHistory({ executor }, claim.conversationId);
+  const history = await loadAgentHistory(
+    { executor },
+    claim.conversationId,
+    await historyOmissions(claim),
+  );
   tracer.setActiveSpanAttributes({
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
@@ -493,6 +510,8 @@ async function runClaimedStep(
               // inputs wait for the model request after the batch.
               request: () =>
                 traceSection("prompt_assembly", async () => {
+                  const wait = await stepTools.waitBeforeRequest(signal);
+                  if (wait) return { wait };
                   const assembled = await assemblePrompt(
                     await prompt(claim),
                     { turn: claim, history: messages, inputs: unread },
@@ -570,7 +589,7 @@ async function runClaimedStep(
             failureCode: "attempts_exhausted",
             failureReason: TIME_LIMIT_FAILURE_REASON,
           }),
-          { prompt: assembledPrompt },
+          { prompt: assembledPrompt, messages: [] },
         ))
           ? await turnEnded(ctx, claim.turnId, true)
           : "lease_lost";
@@ -597,7 +616,8 @@ async function runClaimedStep(
     }
     case "continue":
     case "completed":
-    case "waiting": {
+    case "waiting":
+    case "waiting_before_request": {
       const committed = await commitStep(ctx, claim, result, newMessages);
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
@@ -605,7 +625,7 @@ async function runClaimedStep(
       }
       // The loop goes on to the next Turn. The claim's lease epoch keys the
       // wake of a yield.
-      if (typeof committed === "object" && result.outcome === "waiting") {
+      if (typeof committed === "object" && "wait" in result) {
         await announceWait(
           { executor, queue, queueSecret, tracer, reportTurnEnded },
           claim,
@@ -660,10 +680,19 @@ async function runClaimedStep(
       return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
         discarded,
         prompt: [],
+        messages: [],
       }))
         ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";
     }
+    case "failed_after_batch":
+      // The batch's results stay in history, so the next Turn sees them.
+      return (await endFailedTurn(ctx, claim, result.reason, result.failure, {
+        prompt: [],
+        messages: result.messages,
+      }))
+        ? await turnEnded(ctx, claim.turnId, true)
+        : "lease_lost";
     default: {
       const unhandled: never = result;
       throw new Error(`Unhandled step result: ${JSON.stringify(unhandled)}`);
@@ -719,7 +748,7 @@ async function endTurnOnTurnFailedError<T>(
       claim,
       failed.message,
       captureExecutionFailure(claim, failed, captureFailure),
-      { prompt: prompt() },
+      { prompt: prompt(), messages: [] },
     ))
       ? await turnEnded(ctx, claim.turnId, true)
       : undefined;

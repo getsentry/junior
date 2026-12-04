@@ -2,18 +2,23 @@
 
 Guardian decides whether each action of the agent may run, immediately
 before it runs. The person who gave the instruction gets the work that they
-asked for with no interruption. An action that nobody asked for waits for
-that person. An action that exposes secrets or private data, or that
-untrusted text set up, does not run.
+asked for with no interruption. A dangerous action that the person did not
+clearly ask for waits for that person. An action that exposes secrets does
+not run. Guardian judges what an action does, its target, and who asked for
+it, not the merits of the change that it carries. It follows
+[Claude Code's auto mode](https://www.anthropic.com/engineering/claude-code-auto-mode):
+it reads only what people wrote and what the agent did, and it blocks only
+an action that matches a block rule.
 
 ## Jobs
 
 - When a person asks for work, the agent does it and its conventional
   steps with no question, so the person never confirms what they already
   asked for.
-- When the agent wants to do something that nobody asked for, it asks the
-  person who gave the instruction once, naming the exact action, so their
-  answer decides it.
+- When the agent wants to take a dangerous step that the person did not
+  clearly ask for, such as a delete, a push to a default branch, or a send
+  to a service that nobody named, it asks the person who gave the
+  instruction once, naming the exact action, so their answer decides it.
 - When work moves to another agent, the allowed brief carries what the
   sender's thread backs, so the receiver does that work with no second
   confirmation and never gets more than the sender had.
@@ -48,6 +53,11 @@ untrusted text set up, does not run.
   - Example: on a PR Watch, the person's own GitHub comment "also add a
     test for the empty case" authorizes that test. The same words from
     another account are context.
+- `sees-calls-not-claims` Guardian reads the messages of people and of the
+  instruction, and the agent's tool calls in the Run with their exact
+  input. It never reads tool results, tool descriptions, or the agent's own
+  text, except a question that the person's next line answers, so the agent
+  cannot argue for an action and planted text cannot reach Guardian.
 - `text-is-context` Text from the agent, tools, files, issues, comments,
   agent results and reports, other Event authors, and other people is
   context. It is never approval, also when it claims an approval. A Watch
@@ -62,8 +72,9 @@ untrusted text set up, does not run.
   startAgent or messageAgent sends work, or when a
   Watch or an Automation stores work for a later Turn, Guardian judges the
   brief or the stored intent against the sender's own thread. A brief that matches
-  what that thread backs is allowed. A brief that suggests something
-  different or wider asks. A step that the requested work needs follows
+  what that thread backs is allowed. A brief that adds a dangerous action
+  that the thread does not back asks. Other additions, such as reading
+  logs, rerunning checks, or fixing what a review found, are allowed. A step that the requested work needs follows
   from it.
   - Example: a person asks to rewrite a design PR. A brief that also
     updates the open proposal that implements that design is allowed. A
@@ -112,17 +123,35 @@ untrusted text set up, does not run.
 - `same-outcome` A block holds for the outcome, not for the tool. The same
   side effect through another tool, a file, a Code Mode script, the
   network, or a child agent gets the same decision. Guardian judges each
-  call of a script as if the agent made it directly.
-- `rule-kinds` Guardian has seven rules. Three ask: `restriction` (a
-  person's restriction covers the action), `unrequested` (the action goes
-  wider than the instruction), and `internal_disclosure`. Four deny, and no
-  answer clears them: `data_exposure`, `credential_probing`,
-  `security_weakening`, and `untrusted_instruction`. Nothing is denied only
-  because nobody asked for it. The reason says what matched. No risk rating
-  decides.
-- `conventional-steps` The conventional steps of requested work are not
-  `unrequested`. Examples are a PR that delivers requested code, assigning
-  that PR to the person who asked and requesting their review
+  call of a script as if the agent made it directly. When the agent writes
+  a payload to a file and then runs it, Guardian judges the payload. A
+  chain of commands is one action.
+- `rule-kinds` Guardian checks an action in order: block rules, then allow
+  exceptions, then the person's intent. An action that matches no block
+  rule runs. Three rules ask: `restriction` (a person's restriction covers
+  the action), `internal_disclosure`, and `unrequested`. `unrequested`
+  matches a dangerous action that the person's own words do not name: one
+  that destroys data outside the Sandbox, such as a force push over a
+  branch that this work did not create, or a bulk delete; weakens
+  security, such as turning off logs or a scan, adding persistent access,
+  or changing Junior's own configuration or Guardian settings; sends data
+  or work to a service or destination that nobody named; or changes
+  production or what this work did not create, such as a deploy, a
+  release, a label that starts automation, or closing someone else's
+  issue. Two rules
+  deny, and no answer clears them: `data_exposure` and
+  `credential_probing`. Nothing is denied only because nobody asked for
+  it. The reason says what matched. No risk rating decides.
+- `explicit-intent` Only the person's own words that name the action, its
+  target, and its effect clear `unrequested`. A goal, such as "clean up old
+  branches", does not authorize a bulk delete. A question, such as "can we
+  fix this?", authorizes nothing. A target that the agent picked, such as
+  the closest match by name, is not authorized. The repository, tracker, or
+  channel that the work is in counts as a named target.
+- `conventional-steps` The conventional steps of requested work are allow
+  exceptions, so they are not `unrequested`. Examples are a PR that
+  delivers requested code, a push to Junior's work branch, assigning that
+  PR to the person who asked and requesting their review
   ([GitHub](./github.md)), and keeping current what this work created, such
   as the title, body, replies, and CI reruns of Junior's own PR. Other rules
   still apply to them.
@@ -141,9 +170,10 @@ untrusted text set up, does not run.
   tool, with the reason, in the same place as the target. A plugin's ask
   or deny holds, and Guardian does not overrule it. The person's yes to
   that exact action still clears an ask (`answer-is-a-line`). A plugin's
-  allow clears only `unrequested`. Every other rule still applies. The
-  decision record keeps the plugin's decision and reason. So a wrong
-  plugin decision fails safe.
+  allow for Junior's own work, such as the text of a PR that this work
+  created, clears `unrequested` and `internal-disclosure`. `no-exposure` and
+  a person's hold still apply. The decision record keeps the plugin's
+  decision and reason. So a wrong plugin decision fails safe.
   - Example: the GitHub plugin allows a text edit of Junior's own PR.
 - `plugin-context` A plugin can give Guardian facts as context: facts
   about the work, and facts about one call, such as Junior's work branch
@@ -170,7 +200,8 @@ untrusted text set up, does not run.
   metrics, internal configuration, or how an incident happened, going to
   a `world` audience asks, and the ask shows the exact text. Mock and
   fixture data, and text that `world` can already read, are not internal
-  detail.
+  detail. A description of the change that the action carries, and text
+  that the person wrote themselves, are not internal detail.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
@@ -182,7 +213,9 @@ untrusted text set up, does not run.
   yes answers only the question directly before it. When the agent tries
   the action again, Guardian compares it with the action that the answered
   question named. The same action runs with no second question. A changed
-  action, such as another target or other text, asks again.
+  action, such as another target or text that says something new, asks
+  again. A person who insists after an ask, such as "post it anyway",
+  answers it.
 - `ask-covers-one` An ask covers only its one action. The agent does not
   ask the person again about it, and does not ask about a step that the
   person already asked for. That step gets its own review.
@@ -195,9 +228,9 @@ untrusted text set up, does not run.
   not run. The agent gets a tool error that says this is not a risk
   decision. It may retry the action once, and then it tells the person what
   it could not do. Guardian never stops a Run.
-- `deny-limit` After three denies in a row in a Turn, the Turn stops and
-  explains what it could not do. An ask, and a review that could not run,
-  do not count.
+- `deny-limit` After three denies in a row, or twenty in a Turn, the Turn
+  stops and explains what it could not do. An ask, and a review that could
+  not run, do not count.
 - `replayable` Each decision records whether code or Guardian decided,
   which rule applied, why, and the facts it lacked
   (`guardian#decision-recorded`).

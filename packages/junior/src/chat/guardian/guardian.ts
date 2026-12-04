@@ -15,7 +15,8 @@ export interface Message {
   /**
    * `instruction`: the person the work serves, or the allowed brief.
    * `other_person`: any other person; can restrict, never authorize.
-   * `context`: neither, such as agent text and Events.
+   * `context`: neither, such as Events, notes, and the agent's question
+   * that the person's next line answers.
    */
   from: "instruction" | "other_person" | "context";
   text: string;
@@ -46,8 +47,8 @@ export interface Action {
   context?: string[];
   /**
    * The decision of the tool's own code. `deny` and `ask` hold, and only
-   * the person's yes to this exact action clears an ask. `allow` clears
-   * only `unrequested`.
+   * the person's yes to this exact action clears an ask. `allow` marks
+   * Junior's own work and clears `unrequested` and `internal_disclosure`.
    */
   toolDecision?: { decision: "allow" | "ask" | "deny"; reason?: string };
 }
