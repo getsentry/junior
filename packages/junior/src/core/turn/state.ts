@@ -95,12 +95,15 @@ type TurnEndColumns = Omit<
 /**
  * Ends the Turns that `where` matches as `end`, with the other columns of the
  * same commit, and returns their ids. It is the only writer of `ended_at`.
+ * `handedBack` names the inputs that the caller returns to wait, which keep
+ * their Turn-scoped payload.
  */
 export async function endTurns(
   { executor }: Pick<EngineContext, "executor">,
   where: SQL | undefined,
   end: TurnEnd,
-  set: TurnEndColumns = {},
+  set: TurnEndColumns,
+  handedBack: readonly string[],
 ): Promise<string[]> {
   return await executor.transaction(async () => {
     const rows = await executor
@@ -118,7 +121,7 @@ export async function endTurns(
       .where(where)
       .returning({ id: juniorTurns.id });
     const ended = rows.map((row) => row.id);
-    await clearTurnScopedPayloads({ executor }, ended);
+    await clearTurnScopedPayloads({ executor }, ended, handedBack);
     return ended;
   });
 }
@@ -426,6 +429,7 @@ export async function supersedeTurn(
     and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "queued")),
     SUPERSEDED_END,
     { leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1` },
+    [],
   );
   await executor
     .db()
@@ -653,6 +657,7 @@ export async function commitStep(
               fence,
               outcome === "completed" ? { state: "completed" } : SUPERSEDED_END,
               nextStep,
+              [],
             )
           : await executor
               .db()
@@ -825,7 +830,7 @@ export async function commitCompaction(
         eq(juniorTurns.stepSeq, turn.stepSeq),
       );
       const rows = superseded
-        ? await endTurns({ executor }, fence, SUPERSEDED_END, released)
+        ? await endTurns({ executor }, fence, SUPERSEDED_END, released, [])
         : await executor
             .db()
             .update(juniorTurns)
@@ -855,13 +860,14 @@ export async function commitCompaction(
  * Ends a running Turn as failed, with the reason and the failure details.
  * `discarded` is the usage of the model reply that the step drops. False when
  * the lease is lost. The engine calls it through `endFailedTurn`, which also
- * moves the Turn's late inputs.
+ * moves the Turn's late inputs, `handedBack`.
  */
 export async function failTurn(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease,
   endReason: string,
   failure: TurnFailure,
+  handedBack: readonly string[],
   discarded?: AgentTurnUsage,
 ): Promise<boolean> {
   const ended = await endTurns(
@@ -876,6 +882,7 @@ export async function failTurn(
       leaseOwner: null,
       leaseExpiresAt: null,
     },
+    handedBack,
   );
   return ended.length > 0;
 }
@@ -910,6 +917,7 @@ export async function releaseTurn(
           leaseFence(lease),
           SUPERSEDED_END,
           released,
+          [],
         );
         return ended.length > 0 ? SUPERSEDED_END.state : undefined;
       }
@@ -925,17 +933,15 @@ export async function releaseTurn(
 }
 
 /**
- * Cancels every queued, running and waiting Turn of a Conversation, with no
- * lease, and returns their ids in run order. Call it under the Conversation
- * lock, as `stopTurns` does. Moving each `lease_epoch` keeps a running step
- * from committing.
+ * Finds every queued, running and waiting Turn of a Conversation, in run
+ * order, for a stop to cancel.
  */
-export async function cancelTurns(
+export async function findStoppableTurnIds(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
 ): Promise<string[]> {
-  const db = executor.db();
-  const open = await db
+  const open = await executor
+    .db()
     .select({ id: juniorTurns.id })
     .from(juniorTurns)
     .where(
@@ -945,13 +951,26 @@ export async function cancelTurns(
       ),
     )
     .orderBy(...runOrder);
-  const turnIds = open.map(({ id }) => id);
+  return open.map(({ id }) => id);
+}
+
+/**
+ * Cancels the Turns that `findStoppableTurnIds` found, with no lease. Call
+ * both under the Conversation lock, as `stopTurns` does. Moving each
+ * `lease_epoch` keeps a running step from committing. `handedBack` names the
+ * inputs that the stop returns to wait.
+ */
+export async function cancelTurns(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIds: readonly string[],
+  handedBack: readonly string[],
+): Promise<void> {
   if (turnIds.length === 0) {
-    return [];
+    return;
   }
   await endTurns(
     { executor },
-    inArray(juniorTurns.id, turnIds),
+    inArray(juniorTurns.id, [...turnIds]),
     { state: "cancelled" },
     {
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
@@ -961,6 +980,6 @@ export async function cancelTurns(
       waitUntil: null,
       waitKind: null,
     },
+    handedBack,
   );
-  return turnIds;
 }

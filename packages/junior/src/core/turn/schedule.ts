@@ -22,7 +22,6 @@ import {
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
   findUnreadInputs,
-  findOpenTurnScopedPayloads,
   findWaitingInputs,
   payloadWithoutTurnScoped,
   type SourcedUnreadInput,
@@ -35,7 +34,9 @@ import {
   failTurn,
   findOpenTurn,
   findOpenTurns,
+  findStoppableTurnIds,
   findTurn,
+  holdsLease,
   promptHistoryEntries,
   stepHistoryEntries,
   supersedeTurn,
@@ -241,12 +242,11 @@ async function applyPlacement(
 }
 
 // Takes inputs of an ended Turn off it, so they wait again and the next
-// placement places them, with the Turn-scoped payloads that the end removed.
-// Call it under the Conversation lock.
+// placement places them. The end keeps their Turn-scoped payload. Call it
+// under the Conversation lock.
 async function returnInputs(
   { executor }: Pick<EngineContext, "executor">,
   inputs: Array<Pick<UnreadInput, "inputId">>,
-  scoped: ReadonlyMap<string, Record<string, unknown>>,
 ): Promise<void> {
   if (inputs.length === 0) {
     return;
@@ -261,16 +261,6 @@ async function returnInputs(
         inputs.map((input) => input.inputId),
       ),
     );
-  for (const { inputId } of inputs) {
-    const payload = scoped.get(inputId);
-    if (!payload) continue;
-    // oxlint-disable-next-line no-await-in-loop -- Few inputs return at once.
-    await executor
-      .db()
-      .update(juniorTurnInbox)
-      .set({ payload })
-      .where(eq(juniorTurnInbox.id, inputId));
-  }
 }
 
 // Marks waiting inputs dropped, so no placement takes them. Call it under
@@ -357,13 +347,8 @@ export async function endFailedTurn(
 ): Promise<boolean> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
-      const scoped = await findOpenTurnScopedPayloads(
-        { executor },
-        lease.conversationId,
-      );
-      if (
-        !(await failTurn({ executor }, lease, endReason, failure, discarded))
-      ) {
+      // Every lease change takes this lock, so the lease holds until the end.
+      if (!(await holdsLease({ executor }, lease))) {
         return false;
       }
       if (prompt.length > 0 || messages.length > 0) {
@@ -375,7 +360,18 @@ export async function endFailedTurn(
       const leftovers = (
         await findUnreadInputs({ executor }, lease.turnId)
       ).filter((input) => input.attemptedAt === null);
-      await returnInputs({ executor }, leftovers, scoped);
+      const ended = await failTurn(
+        { executor },
+        lease,
+        endReason,
+        failure,
+        leftovers.map((input) => input.inputId),
+        discarded,
+      );
+      if (!ended) {
+        throw new Error(`Turn ${lease.turnId} lost its lease under the lock`);
+      }
+      await returnInputs({ executor }, leftovers);
       await recordTurnEnd({ executor }, lease);
       return true;
     }),
@@ -434,11 +430,7 @@ export async function stopTurns(
         { executor },
         conversationId,
       );
-      const scoped = await findOpenTurnScopedPayloads(
-        { executor },
-        conversationId,
-      );
-      const turnIds = await cancelTurns({ executor }, conversationId);
+      const turnIds = await findStoppableTurnIds({ executor }, conversationId);
       const unread: SourcedUnreadInput[] = [];
       for (const turnId of turnIds) {
         // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
@@ -449,7 +441,13 @@ export async function stopTurns(
       );
       const stays = (input: SourcedUnreadInput) =>
         kept.includes(input) || afterCutoff(input);
-      await returnInputs({ executor }, unread.filter(stays), scoped);
+      const handedBack = unread.filter(stays);
+      await cancelTurns(
+        { executor },
+        turnIds,
+        handedBack.map((input) => input.inputId),
+      );
+      await returnInputs({ executor }, handedBack);
       await dropInputs(
         { executor },
         waiting.filter((input) => !stays(input)),

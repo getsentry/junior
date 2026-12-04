@@ -300,6 +300,12 @@ describe("Slack action token storage on core", { timeout: 30_000 }, () => {
     expect(calls.map(({ params }) => params["action_token"])).toEqual([
       ACTION_TOKEN,
     ]);
+    const [result] = toolResults(fixture.model.agentPrompts().at(-1)!);
+    expect(result).toMatchObject({ is_error: false });
+    expect(String(result?.["content"])).toContain("Project Gizmo shipped.");
+    const inputs = await fixture.turnInputs(fixture.conversationId(THREAD_TS));
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]?.payload).not.toHaveProperty("turnScoped");
   });
 
   it("drops the ciphertext of an input that placement drops in a stop's millisecond", async () => {

@@ -7,6 +7,7 @@ import {
 import { findTurnInputs } from "@/core/turn/inbox";
 import {
   cancelTurns,
+  findStoppableTurnIds,
   claimTurn,
   createTurn,
   endTurns,
@@ -87,7 +88,11 @@ describe("Slack status of a core step", () => {
       loadingMessages: ["Thinking"],
     });
 
-    await cancelTurns(harness.engineCtx, harness.conversationId);
+    await cancelTurns(
+      harness.engineCtx,
+      await findStoppableTurnIds(harness.engineCtx, harness.conversationId),
+      [],
+    );
     await status?.release();
 
     expect(statuses().at(-1)).toBe("");
@@ -95,9 +100,13 @@ describe("Slack status of a core step", () => {
   it("leaves the status to the next Turn in the same thread when a Turn ends", async () => {
     const first = await harness.send({ text: "check the deploy", source });
     const complete = (turnId: string) =>
-      endTurns(harness.engineCtx, eq(juniorTurns.id, turnId), {
-        state: "completed",
-      });
+      endTurns(
+        harness.engineCtx,
+        eq(juniorTurns.id, turnId),
+        { state: "completed" },
+        {},
+        [],
+      );
     await complete(first.turnId);
     const second = await harness.send({ text: "and the canary", source });
     const clearFirst = async () =>

@@ -13,6 +13,7 @@ import type { PlacementRules } from "@/core/turn/place";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   appendInput,
+  dropWaitingInputsWhere,
   endFailedTurn,
   placeInputs,
   reconcileTurn,
@@ -376,9 +377,15 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(schedule("event-3", { delivery: "defer" })).resolves.toEqual({
       turnId: undefined,
     });
-    await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await failTurn(
+      engineCtx,
+      running,
+      "overloaded",
+      {
+        failureCode: "model_failed",
+      },
+      [],
+    );
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
     const [, second, third] = await readInputs();
@@ -425,9 +432,15 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await schedule("event-2", { actorIdentityId: "identity:other" });
     const running = await claim(first.turnId);
 
-    await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await failTurn(
+      engineCtx,
+      running,
+      "overloaded",
+      {
+        failureCode: "model_failed",
+      },
+      [],
+    );
     publishes = [];
     await reconcileTurn(engineCtx, first.turnId);
 
@@ -883,5 +896,29 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
     expect(first).toBeInstanceOf(Date);
     await expect(readAttemptedAt()).resolves.toEqual(first);
+  });
+
+  // A child-agent stop drops the updates of the stopped child this way
+  // (`turn-steps/child-stops.ts:dropWaitingAgentUpdates`).
+  it("removes the Turn-scoped payload of a waiting input that a where drops", async () => {
+    await append("event-1", {
+      payload: { text: "Message event-1", turnScoped: { secret: "sealed" } },
+    });
+
+    await dropWaitingInputsWhere(
+      engineCtx,
+      CONVERSATION_ID,
+      eq(juniorTurnInbox.idempotencyKey, "event-1"),
+    );
+
+    const [row] = await fixture.sql
+      .db()
+      .select({
+        droppedAt: juniorTurnInbox.droppedAt,
+        payload: juniorTurnInbox.payload,
+      })
+      .from(juniorTurnInbox);
+    expect(row?.droppedAt).toBeInstanceOf(Date);
+    expect(row?.payload).toEqual({ text: "Message event-1" });
   });
 });
