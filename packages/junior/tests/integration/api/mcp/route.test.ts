@@ -34,7 +34,7 @@ import { createTestApp } from "../../../fixtures/test-app";
 const testApp = useAppContext();
 
 const ALL_SCOPES =
-  "conversations:read conversations:manage conversations:write inbox_items:read automations:read";
+  "conversations:read conversations:manage conversations:write inbox_items:read automations:read automations:manage automations:write";
 
 mockMcpDashboardConfig();
 
@@ -454,26 +454,32 @@ describe("remote MCP HTTP", () => {
     }
     expect(everyTokens.scope).toBe(ALL_SCOPES);
     expect(await toolNames(everyTokens.access_token)).toEqual([
+      "activateAutomationVersion",
       "archiveConversation",
       "archiveDoneConversations",
       "cancelQueuedMessages",
       "createConversation",
+      "deleteAutomation",
       "getAutomation",
       "getConversation",
       "getInboxItem",
       "leaveConversation",
+      "listAutomationVersions",
       "listConversationMessages",
       "markConversationRead",
       "pinConversation",
       "renameConversation",
+      "runAutomationNow",
       "searchAutomations",
       "searchConversations",
       "searchInboxItems",
       "sendMessage",
+      "setAutomationLifecycle",
       "setConversationAutoArchive",
       "setConversationSpace",
       "setConversationSubscription",
       "stopConversation",
+      "updateAutomation",
     ]);
     expect(await toolNames(readOnly)).toEqual([
       "getConversation",

@@ -10,6 +10,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { JUNIOR_VERSION } from "@/version";
+import { automationOperations } from "../automations/operations";
 import { conversationOperations } from "../conversations/operations";
 import type { ApiOperation } from "../operation";
 import type { McpScope } from "./oauth/scopes";
@@ -29,7 +30,10 @@ import { registerSendMessageTool } from "./tools/send-message";
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
 
 /** Operations that the REST API also serves. Each names its own scope. */
-const OPERATIONS: readonly ApiOperation[] = [...conversationOperations];
+const OPERATIONS: readonly ApiOperation[] = [
+  ...conversationOperations,
+  ...automationOperations,
+];
 
 /**
  * The hand-written tools that each scope unlocks. A client sees only its
@@ -51,14 +55,16 @@ const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
     registerSearchAutomationsTool,
     registerGetAutomationTool,
   ],
+  "automations:manage": [],
+  "automations:write": [],
 };
 
 function readInstructions(agentName: string): string {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. They cannot send a message or start agent work. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. They cannot send a message. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
 }
 
 function writeInstructions(agentName: string): string {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
 /** Build the MCP server for one authenticated user and granted scopes. */
