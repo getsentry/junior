@@ -62,6 +62,8 @@ export type Delivery = {
     conversationId: string;
     destination: Destination;
     text: string;
+    /** The Turn whose reply or notice this is. */
+    turnId: string;
     /** The event of the Turn reply that `text` is. A notice has none. */
     replyEventSeq?: number;
   }) => Promise<{
@@ -424,6 +426,7 @@ async function sendNextRow(
       conversationId,
       destination,
       text,
+      turnId: row.turnId,
       // A notice carries no cards.
       ...(noticeText === undefined
         ? { replyEventSeq: row.eventSeq }

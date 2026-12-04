@@ -94,6 +94,7 @@ type InputFacts = {
   destinationKey: string | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
   automationSkill?: TurnInputPayload["automationSkill"];
+  replyAttribution?: TurnInputPayload["replyAttribution"];
   slackChannel?: TurnInputPayload["slackChannel"];
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
@@ -485,6 +486,9 @@ async function dispatchFacts(
         }
       : undefined),
     ...(dispatch.skill ? { automationSkill: dispatch.skill } : undefined),
+    ...(dispatch.replyAttribution
+      ? { replyAttribution: dispatch.replyAttribution }
+      : undefined),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -616,6 +620,9 @@ async function coreInput(
         : undefined),
       ...(facts.automationSkill
         ? { automationSkill: facts.automationSkill }
+        : undefined),
+      ...(facts.replyAttribution
+        ? { replyAttribution: facts.replyAttribution }
         : undefined),
       ...(facts.parentMessage
         ? { parentMessage: facts.parentMessage }

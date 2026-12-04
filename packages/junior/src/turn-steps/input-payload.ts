@@ -1,7 +1,11 @@
 // What the host writes in each inbox row of a core Turn. Core stores the
 // payload and does not read it; the host reads it to build the prompt and
 // the tools of each step.
-import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
+import {
+  actorSchema,
+  destinationSchema,
+  replyAttributionSchema,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { automationSkillNameSchema } from "@/chat/automations/task";
@@ -93,6 +97,9 @@ export const turnInputPayloadSchema = z
     // The skill that an Automation in skill mode names, which its run
     // invokes, as main's dispatch `skill`.
     automationSkill: automationSkillNameSchema.optional(),
+    // A plugin dispatch's reply attribution, such as an Automation run's
+    // name, which the Turn's replies show as main's do.
+    replyAttribution: replyAttributionSchema.optional(),
     // Set when Slack ingress added the processing reaction to this message,
     // as main's does for a mention. The Turn's end settles it.
     slackReceipt: z.literal(true).optional(),

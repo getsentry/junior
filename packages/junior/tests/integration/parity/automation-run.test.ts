@@ -1,10 +1,12 @@
 // What an Automation run's answer does to the run, on both Turn engines:
-// a `reply` or a `noReply` completes it, and a `reportBlocked` blocks it.
+// a `reply` or a `noReply` completes it, a `reportBlocked` blocks it, and
+// its post names the Automation.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
 import { ticketRef, ticketsPlugin } from "../../fixtures/tickets-plugin";
@@ -74,6 +76,38 @@ describe.each(ENGINES)(
             errorMessage: null,
           },
         ]);
+      });
+    });
+
+    describe("product-features:auto-run-attribution-footer", () => {
+      describe("delivery:slack-reply-dispatch-attribution", () => {
+        it("names the Automation in the footer and fallback text of its post", async () => {
+          const fixture = await createEngineFixture({ engine });
+          fixture.model.reply({
+            text: "",
+            toolCalls: [
+              { name: "reply", arguments: { text: "The weekly digest." } },
+            ],
+          });
+
+          await runToEnd(fixture);
+
+          const [post] = slackApiOutbox.messages();
+          expect(post?.params).toMatchObject({
+            text: expect.stringMatching(/^The weekly digest\.\n\nAutomation/),
+            blocks: expect.arrayContaining([
+              {
+                type: "context",
+                elements: expect.arrayContaining([
+                  {
+                    type: "plain_text",
+                    text: expect.stringMatching(/^Automation/),
+                  },
+                ]),
+              },
+            ]),
+          });
+        });
       });
     });
 

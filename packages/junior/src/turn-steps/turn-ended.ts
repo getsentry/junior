@@ -5,6 +5,7 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { readTurnEndedMessages } from "@/core/turn/ended";
+import { findTurnInputs } from "@/core/turn/inbox";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
 import { retryWhileRepliesPending } from "@/delivery/turn-replies";
@@ -15,6 +16,7 @@ import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
+import { turnInputPayloadSchema } from "./input-payload";
 
 /**
  * Creates the Delivery of this deployment. It sends replies to Slack
@@ -30,13 +32,14 @@ export function createDeploymentDelivery(
 ): Delivery {
   const sendToSlack = createSlackSender(app, args);
   return {
-    send: async ({ replyEventSeq, ...reply }) => {
+    send: async ({ replyEventSeq, turnId, ...reply }) => {
       const { destination } = reply;
       if (destination.platform === "slack") {
         return sendToSlack({
           ...reply,
           destination,
-          // As main, a reply carries the cards of its Turn's tool results.
+          // As main, a reply carries the cards of its Turn's tool results,
+          // and a dispatch Turn's reply its attribution.
           ...(replyEventSeq === undefined
             ? undefined
             : {
@@ -45,12 +48,23 @@ export function createDeploymentDelivery(
                   reply.conversationId,
                   replyEventSeq,
                 ),
+                replyAttribution: await turnReplyAttribution(app, turnId),
               }),
         });
       }
       throw new Error(`No sender for ${destination.platform} Destinations`);
     },
   };
+}
+
+// The reply attribution that the Turn's first input carries, as main's Turn
+// reads it from its dispatch.
+async function turnReplyAttribution(
+  app: Pick<AppContext, "sql">,
+  turnId: string,
+) {
+  const [first] = await findTurnInputs({ executor: app.sql }, turnId);
+  return first && turnInputPayloadSchema.parse(first.payload).replyAttribution;
 }
 
 /**

@@ -3895,7 +3895,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Rendering is shared, but core never passes replyAttribution (delivery/slack.ts) and #4622 lists dispatch attribution as not mapped. No test drives a dispatch end to end on core."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a dispatch Turn's Slack post shows the dispatch's reply attribution in its footer and fallback text. The escaping of the fallback text is shared rendering (tests/integration/slack/reply-delivery.test.ts)."
   },
   {
     "id": "delivery:slack-reply-dm-top-level",
@@ -9764,7 +9764,7 @@
     "entryPoints": ["run reply delivery"],
     "mainCases": [],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 'dispatch ... attribution' unmapped. Prove by asserting the Slack post of a run has the Automation footer."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's Slack post names the Automation in its footer and fallback text. Core carries the dispatch's replyAttribution on the run's input and sends it with the Turn's replies (src/turn-steps/turn-ended.ts)."
   },
   {
     "id": "product-features:auto-run-blocked-pauses-and-tells-creator",
