@@ -6,6 +6,7 @@ import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import { conversationPath } from "../conversations/conversationRoutes";
 import { useDocumentTitle } from "../documentTitle";
 import { InlineError } from "../components/InlineError";
+import { recordContentShown } from "../sentry";
 import { MobileHeaderActionsPortal } from "../components/layout/DashboardChrome";
 import { HeaderBar } from "../components/layout/HeaderBar";
 import { PaneCollapsedControls } from "../components/layout/PaneNav";
@@ -110,6 +111,10 @@ export function InboxList(props: {
   const conversationOf = (id: string | undefined) =>
     id === undefined ? undefined : data.conversationById.get(id);
   useEffect(readSnoozed, [readSnoozed]);
+  const inboxShown = view === "inbox" && ready;
+  useEffect(() => {
+    if (inboxShown) recordContentShown("Inbox list shown");
+  }, [inboxShown]);
   const done = useInboxItemsData({
     closed: true,
     enabled: data.signedIn && view === "done",
