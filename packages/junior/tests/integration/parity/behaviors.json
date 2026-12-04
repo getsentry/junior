@@ -8441,7 +8441,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:turnModelSettings always uses bot.reasoningLevel."
+    "note": "Covered on both engines in child-agent-spawns.test.ts: a child started with reasoning_level low asks for effort low on its first Turn and on a later Turn, and the root Turn keeps the default high. Core fix: turn-steps/prompt.ts turnModelSettings reads the Conversation's stored agent config, as main's child-agents/parent-message.ts childAgentTurnOptions does."
   },
   {
     "id": "model-prompt:running-summary-defer-or-wait",

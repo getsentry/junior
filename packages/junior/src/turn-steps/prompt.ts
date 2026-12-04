@@ -12,6 +12,7 @@ import {
 } from "@/chat/conversation-privacy";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
+import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
@@ -207,7 +208,8 @@ export function turnPromptLayout(
 }
 
 /**
- * Gives the model settings of a claimed Turn: `bot`'s model, recording
+ * Gives the model settings of a claimed Turn: `bot`'s model, the child
+ * agent's own reasoning level when it has one, recording
  * content only for a public Conversation. It reads `bot` at each step, so a
  * later change applies.
  */
@@ -217,7 +219,11 @@ export function turnModelSettings({
 }: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
-    reasoning: bot.reasoningLevel,
+    // As main (child-agents/parent-message.ts childAgentTurnOptions), each
+    // Turn of a child agent keeps the reasoning level it started with.
+    reasoning:
+      (await readAgentConfig({ sql: executor }, turn.conversationId))
+        ?.reasoningLevel ?? bot.reasoningLevel,
     recordContent:
       (await conversationPrivacy(executor, turn.conversationId)) === "public",
   });

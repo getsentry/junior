@@ -64,7 +64,6 @@
   "model-prompt:prompt-not-duplicated-on-redelivery",
   "model-prompt:reference-files-block",
   "model-prompt:refusal-fallback-model",
-  "model-prompt:run-reasoning-override",
   "model-prompt:soul-world-defaults",
   "model-prompt:tool-wait-warming",
   "model-prompt:turn-contexts-recorded-and-replayed",

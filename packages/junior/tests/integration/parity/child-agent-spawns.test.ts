@@ -232,6 +232,45 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("model-prompt:run-reasoning-override", () => {
+      it("runs each Turn of a child at the reasoning level it started with", async () => {
+        const { fixture, run } = await delegate(
+          engine,
+          calls(
+            startAgent({
+              task: "TASK-LOW.",
+              name: "low",
+              reasoning_level: "low",
+            }),
+          ),
+        );
+        fixture.model.replyIn("MORE-LOW", "More done.", ...SPARE_STEPS);
+        fixture.model.replyIn("TASK-LOW", "Low done.", ...SPARE_STEPS);
+        fixture.model.replyIn(
+          "FOLLOW-UP",
+          calls(messageAgent("low", "MORE-LOW")),
+          "Sent.",
+          ...SPARE_STEPS,
+        );
+
+        await run();
+        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        await fixture.mention({
+          text: "FOLLOW-UP",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        const effort = (text: string) => promptWith(prompts, text)!.effort;
+        expect(effort(PERSON_TEXT)).toBe("high");
+        expect(effort("TASK-LOW")).toBe("low");
+        expect(effort("MORE-LOW")).toBe("low");
+      });
+    });
+
     describe("agent-teams:spawn-stopped-parent-refused", () => {
       it("starts no child from a parent that a person stopped", async () => {
         const fixture = await createEngineFixture({ engine });

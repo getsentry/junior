@@ -102,6 +102,8 @@ export interface AgentPrompt {
     content: string | Array<Record<string, unknown>>;
   }>;
   tools: Array<{ name: string; description?: string; input_schema?: unknown }>;
+  /** The reasoning effort that the request asks for. */
+  effort: string | undefined;
 }
 
 interface MessagesBody {
@@ -109,6 +111,7 @@ interface MessagesBody {
   system?: string | Array<{ text?: string }>;
   messages?: AgentPrompt["messages"];
   tools?: AgentPrompt["tools"];
+  output_config?: { effort?: string };
 }
 
 function agentPrompt(body: MessagesBody): AgentPrompt {
@@ -116,7 +119,12 @@ function agentPrompt(body: MessagesBody): AgentPrompt {
     typeof body.system === "string"
       ? body.system
       : (body.system ?? []).map((block) => block.text ?? "").join("\n");
-  return { system, messages: body.messages ?? [], tools: body.tools ?? [] };
+  return {
+    system,
+    messages: body.messages ?? [],
+    tools: body.tools ?? [],
+    effort: body.output_config?.effort,
+  };
 }
 
 /**
