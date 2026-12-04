@@ -163,11 +163,11 @@ export async function turnWakeConsumer(
           bot,
           backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
         }),
-        // A fork's History base goes before `turn_started`, so main's readers
-        // do not read the inherited history as the Turn's own.
+        // A fork's History base goes first, so its own events never share a
+        // seq with the inherited history (`appendHistoryBase`).
         beforeInputsRead: async (turn, inputs) => {
-          await compat__writeInputMessages(engineCtx, turn, inputs);
           await commitTurnForkHistory(app, turn.conversationId, inputs);
+          await compat__writeInputMessages(engineCtx, turn, inputs);
           await compat__writeTurnStarted(engineCtx, turn, inputs);
         },
         ...telemetry,

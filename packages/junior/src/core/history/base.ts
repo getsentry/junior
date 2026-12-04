@@ -49,8 +49,8 @@ function baseFromRow(row: EventRow): HistoryBase {
 /**
  * Store the History base of a fork as its next event, above `throughSeq` and
  * at its current History version. A fork stores one base, so a retry stores
- * nothing. Call it under `withConversationEventLock`, before the fork has
- * agent history.
+ * nothing. Call it under `withConversationEventLock`, before the fork's
+ * other events, so none of them shares a seq with the inherited history.
  */
 export async function appendHistoryBase(
   executor: JuniorSqlDatabase,

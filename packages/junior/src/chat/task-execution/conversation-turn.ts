@@ -503,13 +503,15 @@ export function createConversationTurnWorker(
               },
             });
           }
-          await persistConversationMessages(app, {
-            conversation,
-            conversationId: context.conversationId,
-          });
+          // A fork's History base goes first, so its own events never share
+          // a seq with the inherited history (`appendHistoryBase`).
           await commitParentMessageFork(app, {
             conversationId: context.conversationId,
             inputs: resolved.batch.map((entry) => entry.message),
+          });
+          await persistConversationMessages(app, {
+            conversation,
+            conversationId: context.conversationId,
           });
           await lifecycle.start({
             conversationId: context.conversationId,

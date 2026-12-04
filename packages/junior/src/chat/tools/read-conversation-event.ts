@@ -10,7 +10,6 @@ import {
 import { eventFromRow } from "@/chat/conversations/sql/history";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
 import { loadHistoryBaseRow } from "@/core/history/base";
-import { isAgentHistoryType } from "@/core/history/rows";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -109,10 +108,11 @@ export function createReadConversationEventTool(context: ToolRuntimeContext) {
       });
       // A fork reads its inherited history as its own, so a cleared tool
       // result that names a seq of its source reads back in the fork too.
-      // Below its History base, a fork stores no agent history of its own.
+      // A fork stores its History base first, so its own rows never share a
+      // seq with the inherited ones. An own row still wins, as search shows.
       const own = page.events[0];
       const inherited =
-        own?.seq === input.seq && isAgentHistoryType(own.data.type)
+        own?.seq === input.seq
           ? undefined
           : await loadHistoryBaseRow(
               context.app.sql,
