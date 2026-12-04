@@ -215,7 +215,10 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/user-customization",
     createUserCustomizationRoutes({ app: options.app }),
   );
-  app.route("/api/automations", createAutomationRoutes({ app: options.app }));
+  app.route(
+    "/api/automations",
+    createAutomationRoutes({ app: options.app, queue }),
+  );
   app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));
   app.notFound(() =>
     jsonResponse(
