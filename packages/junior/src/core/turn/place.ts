@@ -125,6 +125,14 @@ export type PlacementPlan = {
 
 const NEW_TURN_PREFIX = "new:";
 
+// Interrupts go before steers, so a steer that must wait, or that joins a
+// Turn, never comes before an interrupt that would supersede that Turn.
+const DELIVERY_ORDER: Record<MailboxDelivery, number> = {
+  interrupt: 0,
+  steer: 1,
+  defer: 2,
+};
+
 /** True for the id that a plan gives a Turn it creates. */
 export function isPlannedNewTurn(turn: PlannedTurn): boolean {
   return turn.startsWith(NEW_TURN_PREFIX);
@@ -132,7 +140,7 @@ export function isPlannedNewTurn(turn: PlannedTurn): boolean {
 
 /**
  * Plans a placement. Inputs come in sent order. The inputs to place go
- * interrupts and steers first, then by rank, then in sent order, and each
+ * interrupts first, then steers, then by rank, then in sent order, and each
  * takes the Turn that `assignTurn` picks. An input that needs a new Turn
  * while a Turn that does not wait is open, and does not supersede it, stops
  * the walk: it and every later input wait for the Turns ahead.
@@ -157,8 +165,7 @@ export function planPlacement({
     .filter((entry) => entry.decision.kind === "place")
     .sort(
       (a, b) =>
-        Number(b.input.delivery !== "defer") -
-          Number(a.input.delivery !== "defer") ||
+        DELIVERY_ORDER[a.input.delivery] - DELIVERY_ORDER[b.input.delivery] ||
         rankOf(a.decision) - rankOf(b.decision) ||
         a.sentOrder - b.sentOrder,
     );
