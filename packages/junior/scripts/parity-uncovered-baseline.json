@@ -37,7 +37,6 @@
   "intake:cli-core-engine-prompt",
   "intake:event-author-trust",
   "intake:github-activity-publishes-events",
-  "intake:inbox-answer-dashboard",
   "intake:inbox-change-fanout",
   "intake:mcp-create-conversation",
   "intake:mcp-send-message",

@@ -4887,7 +4887,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Core ingress now reads a web message's reviewItemChange: loadInboxItemInput renders the <question-answer> into the payload's runtimeInput, and the message text stays for the compat transcript (packages/junior/src/turn-steps/ingress.ts). Core-only case: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts. The dashboard meta (reviewItemChanges) is still not written on core. The event fallback also gets a null Destination on core (see intake:watch-event-reply-destination)."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a dashboard submit closes a Slack thread's item, adds the answer to that Conversation as the person's web Message with the reviewItemChanges meta, and starts a Turn that gets the <question-answer>. Core now writes the meta too, so the known-core-gap flag is stale. Several assignees, several linked Conversations, the skip of the Conversation that made it, and the event fallback have no parity case."
   },
   {
     "id": "intake:inbox-change-fanout",

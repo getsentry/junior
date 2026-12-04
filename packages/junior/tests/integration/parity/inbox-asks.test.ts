@@ -358,4 +358,48 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
       expect(fixture.slackPosts("root")).toEqual(["I'll ask later."]);
     });
   });
+
+  describe("intake:inbox-answer-dashboard", () => {
+    it("closes the item on a dashboard answer and gives it to the Slack thread's next Turn", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const { conversationId, items } = await asked(fixture, "Shipping.");
+      const itemId = items[0]!.id;
+
+      await fixture.dashboardRequest(
+        "testuser@example.com",
+        `/api/inbox-items/${itemId}/actions`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "submit",
+            answer: { values: { q1: ["Ship"] } },
+          }),
+        },
+      );
+      await fixture.drain();
+
+      const [item] = await testApp()
+        .sql.db()
+        .select()
+        .from(juniorInboxItems)
+        .where(eq(juniorInboxItems.id, itemId));
+      expect(item?.status).toBe("done");
+      const answer = (await fixture.events(conversationId)).find(
+        (event) =>
+          event.type === "message" &&
+          String(event.payload["text"]).includes("answered inbox item"),
+      );
+      expect(answer?.payload["meta"]).toMatchObject({
+        source: "web",
+        reviewItemChanges: [{ kind: "submitted", reviewItemId: itemId }],
+      });
+      expect(fixture.model.agentPrompts()).toHaveLength(3);
+      expect(
+        messageTexts(fixture.model.agentPrompts().at(-1)!).join("\n"),
+      ).toContain(
+        '<question-answer tool_use_id="toolu_parity_1_0">\nAnswered by: Test User (testuser@example.com)\nThe person has answered your questions: "Ship it?"="Ship"',
+      );
+    });
+  });
 });
