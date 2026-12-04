@@ -28,21 +28,14 @@ import {
   createWatch,
   type CreateWatchInput,
 } from "@/chat/events/store";
-import { upsertIdentity } from "@/chat/identities/sql";
-import type { AutomationTask } from "@/chat/automations/task";
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import {
-  readScheduledAutomation,
-  saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
 import {
   juniorConversationEvents,
   juniorConversations,
   juniorTurnInbox,
 } from "@/db/schema";
-import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -52,6 +45,7 @@ import { watchCoreQueueDelays } from "./core-queue-delays";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
+import { engineAutomations } from "./engine-automations";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
@@ -819,70 +813,11 @@ export async function createEngineFixture({
       });
       await heartbeat();
     },
-    /**
-     * The person's one-off Scheduled automation, which posts to the
-     * fixture's channel, comes due on the heartbeat route. A string is an
-     * instruction task. Returns its id.
-     */
-    scheduledRunDue: async (task: string | AutomationTask): Promise<string> => {
-      const app = deployed.context;
-      const creator = await upsertIdentity(app, app.sql, {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: SLACK_TEAM_ID,
-        providerSubjectId: TEST_USER_ID,
-      });
-      const destination = {
-        platform: "slack",
-        teamId: SLACK_TEAM_ID,
-        channelId: TEST_CHANNEL_ID,
-      } as const;
-      const dueAtMs = Date.now() - 1000;
-      const id = `sched_parity_${randomUUID()}`;
-      await saveScheduledAutomation(app, app.sql.db(), {
-        id,
-        conversationAccess: { audience: "channel", visibility: "public" },
-        createdAtMs: dueAtMs,
-        createdBy: { slackUserId: TEST_USER_ID },
-        creatorIdentityId: creator.id,
-        credentialMode: "system",
-        destination,
-        outcomes: [{ action: "send_message", destination }],
-        nextRunAtMs: dueAtMs,
-        schedule: { description: "Once", kind: "one_off", timezone: "UTC" },
-        status: "active",
-        task:
-          typeof task === "string"
-            ? { kind: "instruction", instruction: task }
-            : task,
-        updatedAtMs: dueAtMs,
-      });
-      await heartbeat();
-      return id;
-    },
-    /** An Automation's status, as its dashboard page shows it. */
-    automationStatus: async (id: string) =>
-      (await readScheduledAutomation(deployed.context.sql.db(), id))?.status,
-    /** An Automation's runs, as its dashboard page lists them. */
-    automationRuns: async (automationId: string) =>
-      await deployed.context.sql
-        .db()
-        .select({
-          status: juniorAutomationRuns.status,
-          resultMessageTs: juniorAutomationRuns.resultMessageTs,
-          errorMessage: juniorAutomationRuns.errorMessage,
-        })
-        .from(juniorAutomationRuns)
-        .where(eq(juniorAutomationRuns.automationId, automationId)),
-    /** The Conversation of each of an Automation's runs. */
-    automationRunConversations: async (automationId: string) =>
-      (
-        await deployed.context.sql
-          .db()
-          .select({ conversationId: juniorAutomationRuns.conversationId })
-          .from(juniorAutomationRuns)
-          .where(eq(juniorAutomationRuns.automationId, automationId))
-      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
+    ...engineAutomations({
+      app: deployed.context,
+      heartbeat,
+      slackTeamId: SLACK_TEAM_ID,
+    }),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
