@@ -5753,7 +5753,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap"
+    "coreFlag": "known-core-gap",
+    "note": "Covered on both engines in input-files.test.ts: a file over the file limit is refused with main's note and no download, and a file over the eager limit is recorded with an attachment_id and no download. The stream-once-and-reuse part for a large file is not driven through intake here (main's case is a resolveUserAttachments component test, which both engines share)."
   },
   {
     "id": "intake:slack-input-content",

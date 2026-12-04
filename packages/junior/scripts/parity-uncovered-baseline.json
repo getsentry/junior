@@ -39,7 +39,6 @@
   "intake:plugin-identity-dispatch",
   "intake:slack-card-click-in-shared-channel",
   "intake:slack-continue-here",
-  "intake:slack-file-limits",
   "intake:timer-creator-credentials",
   "model-prompt:action-confirmation-continuation",
   "model-prompt:attachment-prompt-parts",
