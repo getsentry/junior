@@ -74,24 +74,27 @@ export function modulesMatrix(spec) {
 
 /**
  * An XcodeGen spec that includes `project.yml` and links each application to
- * the static libraries in `products` (a path in the repository) in place of
- * their targets, so its build compiles no module again. Each module's
- * `.swiftmodule` in `products` is on the app's import path.
+ * the static libraries in `modulesDir` (a path in the repository) in place of
+ * their targets, so its build compiles no module again. The `.swiftmodule` of
+ * each module in `modulesDir` is on the app's import path.
  */
-export function prebuiltAppSpec(spec, products) {
-  const libraries = path.relative(IOS_DIR, products);
+export function prebuiltAppSpec(spec, modulesDir) {
+  const modules = path.relative(IOS_DIR, modulesDir);
   const targets = Object.fromEntries(
     Object.keys(spec.targets ?? {})
       .filter((name) => resolveTarget(spec, name).type === "application")
       .map((name) => [
         name,
         {
+          settings: {
+            base: { SWIFT_INCLUDE_PATHS: `$(inherited) $(SRCROOT)/${modules}` },
+          },
           "dependencies:REPLACE": resolveTarget(spec, name).dependencies.map(
             (dependency) =>
               dependency.target &&
               resolveTarget(spec, dependency.target).type === "library.static"
                 ? {
-                    framework: `${libraries}/lib${dependency.target}.a`,
+                    framework: `${modules}/lib${dependency.target}.a`,
                     embed: false,
                   }
                 : dependency,
@@ -104,12 +107,12 @@ export function prebuiltAppSpec(spec, products) {
 
 /**
  * Read the target graph with `yq`, set the `matrix` output, and write the
- * `prebuiltAppSpec` for the modules in `products` to `appSpecPath`.
+ * `prebuiltAppSpec` for the modules in `modulesDir` to `appSpecPath`.
  */
 export async function writeModulesMatrix({
   core,
   exec,
-  products,
+  modulesDir,
   appSpecPath,
 }) {
   const { stdout } = await exec.getExecOutput(
@@ -127,6 +130,6 @@ export async function writeModulesMatrix({
   core.setOutput("matrix", JSON.stringify(matrix));
   await writeFile(
     appSpecPath,
-    `${JSON.stringify(prebuiltAppSpec(spec, products), null, 2)}\n`,
+    `${JSON.stringify(prebuiltAppSpec(spec, modulesDir), null, 2)}\n`,
   );
 }

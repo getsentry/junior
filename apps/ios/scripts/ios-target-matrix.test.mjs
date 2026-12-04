@@ -71,13 +71,16 @@ test("the app links the built libraries in place of the module targets", () => {
       },
     },
   };
-  assert.deepEqual(prebuiltAppSpec(app, "apps/ios/Products"), {
+  assert.deepEqual(prebuiltAppSpec(app, "apps/ios/Modules"), {
     include: ["project.yml"],
     targets: {
       App: {
+        settings: {
+          base: { SWIFT_INCLUDE_PATHS: "$(inherited) $(SRCROOT)/Modules" },
+        },
         "dependencies:REPLACE": [
           { package: "Kit" },
-          { framework: "Products/libArea.a", embed: false },
+          { framework: "Modules/libArea.a", embed: false },
         ],
       },
     },
@@ -125,7 +128,7 @@ test("the matrix of project.yml has every module, read with yq", async (t) => {
   await writeModulesMatrix({
     core,
     exec,
-    products: "apps/ios/Products",
+    modulesDir: "apps/ios/Built",
     appSpecPath,
   });
   const targets = JSON.parse(outputs.matrix).include.map(
@@ -143,7 +146,7 @@ test("the matrix of project.yml has every module, read with yq", async (t) => {
   assert.deepEqual(
     app["dependencies:REPLACE"].filter((dependency) => dependency.framework),
     targets.map((target) => ({
-      framework: `Products/lib${target}.a`,
+      framework: `Built/lib${target}.a`,
       embed: false,
     })),
   );
