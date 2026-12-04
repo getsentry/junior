@@ -454,9 +454,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(deferred).toEqual({ turnId: undefined });
     await expect(readEnd(bob.turnId!)).resolves.toMatchObject({ priority: 0 });
     await expect(claimTurn(engineCtx, bob.turnId!)).resolves.toBeUndefined();
-    await expect(commitStep(engineCtx, running, CONTINUE, [])).resolves.toBe(
-      "superseded",
-    );
+    await expect(
+      commitStep(engineCtx, running, CONTINUE, [], []),
+    ).resolves.toBe("superseded");
     await expect(readEnd(alice.turnId)).resolves.toMatchObject({
       state: "cancelled",
       endReason: "superseded",
@@ -468,7 +468,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
   it("ends a superseded Turn at once when it waits between steps, and says it ended", async () => {
     const alice = await place("event-1");
-    await commitStep(engineCtx, await claim(alice.turnId), CONTINUE, []);
+    await commitStep(engineCtx, await claim(alice.turnId), CONTINUE, [], []);
 
     const bob = await interruptFrom("identity:other", "event-2");
 
@@ -511,15 +511,15 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const alice = await place("event-1");
     const runningAlice = await claim(alice.turnId);
     const bob = await interruptFrom("identity:other", "event-2");
-    await commitStep(engineCtx, runningAlice, CONTINUE, []);
+    await commitStep(engineCtx, runningAlice, CONTINUE, [], []);
     const runningBob = await claim(bob.turnId!);
 
     const aliceAgain = await interruptFrom("identity:actor", "event-3");
 
     await expect(readEnd(bob.turnId!)).resolves.toMatchObject({ priority: 1 });
-    await expect(commitStep(engineCtx, runningBob, CONTINUE, [])).resolves.toBe(
-      "superseded",
-    );
+    await expect(
+      commitStep(engineCtx, runningBob, CONTINUE, [], []),
+    ).resolves.toBe("superseded");
     await expect(
       claimTurn(engineCtx, aliceAgain.turnId!),
     ).resolves.toMatchObject({ turnId: aliceAgain.turnId });

@@ -151,6 +151,7 @@ describe("the thread context of a core Turn", () => {
         return {
           definitions: [],
           waitBeforeRequest: () => Promise.resolve(undefined),
+          afterReply: () => Promise.resolve([]),
           close: () => {},
         };
       },

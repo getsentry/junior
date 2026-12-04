@@ -25,7 +25,7 @@ import { ObjectRow } from "../conversations/ObjectRow";
 import {
   mediaThumbnail,
   ObjectLinkPreview,
-  ObjectStateIcon,
+  ObjectStateLabel,
   ObjectThumbnailLink,
   ObjectTitleLink,
   PersonLink,
@@ -597,8 +597,7 @@ function ObjectAnchor(props: {
   }
   return (
     <ObjectLinkPreview {...link} className={className}>
-      <ObjectStateIcon card={link.card} />
-      {children}
+      <ObjectStateLabel card={link.card}>{children}</ObjectStateLabel>
     </ObjectLinkPreview>
   );
 }

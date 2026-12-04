@@ -118,6 +118,19 @@ export function promptEventKey(
   return `prompt:${turnId}:${stepSeq}:${index}`;
 }
 
+/**
+ * The idempotency key of one host message that a step adds after its model
+ * reply or tool batch. It is not a step event key, so Delivery does not read
+ * it.
+ */
+export function afterReplyEventKey(
+  turnId: string,
+  stepSeq: number,
+  index: number,
+): string {
+  return `after:${turnId}:${stepSeq}:${index}`;
+}
+
 /** The text that a message event delivers, or undefined when it is no reply. */
 export function replyText(row: EventRow): string | undefined {
   if (row.type !== "assistant_message") {

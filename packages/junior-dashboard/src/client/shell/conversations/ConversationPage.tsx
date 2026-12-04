@@ -31,6 +31,7 @@ import { LeaveConversationDialog } from "../../conversations/LeaveConversationDi
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
 import { useRenameConversation } from "../../conversations/useRenameConversation";
 import { conversationShowsThinking } from "../../conversations/transcript";
+import { useAnswerAwaitsTurn } from "../../inbox/viewerItemActions";
 import {
   ConversationCatchUpContext,
   useConversationCatchUp,
@@ -264,6 +265,7 @@ export function ConversationPage(props: {
     () => readConversationLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
+  const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.snapshot);
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
   // the rest of the visit. It can come before the unread page loads.
   const [showLatest, setShowLatest] = useState(false);
@@ -897,7 +899,7 @@ export function ConversationPage(props: {
                       responding={
                         !detail.error &&
                         !history.newer &&
-                        conversationShowsThinking(detail)
+                        conversationShowsThinking(detail, answerAwaitsTurn)
                       }
                       onOpenSubagentTranscript={onOpenSubagentTranscript}
                       search={search}
