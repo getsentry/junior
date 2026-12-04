@@ -5,7 +5,6 @@ import { parsePluginManifest } from "@/chat/plugins/manifest";
 import { createApiHeadersBroker } from "@/chat/plugins/auth/api-headers-broker";
 import type { PluginManifest } from "@/chat/plugins/types";
 
-const ORIGINAL_ENV = { ...process.env };
 const SYSTEM_CREDENTIAL_CONTEXT = {
   actor: { platform: "system" as const, name: "scheduler" },
 };
@@ -23,13 +22,12 @@ const MANIFEST: PluginManifest = {
 };
 
 afterEach(() => {
-  process.env = { ...ORIGINAL_ENV };
   vi.restoreAllMocks();
 });
 
 describe("API headers broker", () => {
   it("resolves env-backed header values into header transforms", async () => {
-    process.env["EXAMPLE_AUTH_HEADER"] = "Basic abc123";
+    vi.stubEnv("EXAMPLE_AUTH_HEADER", "Basic abc123");
 
     const broker = createApiHeadersBroker(MANIFEST);
     const lease = await broker.issue({
@@ -60,7 +58,7 @@ describe("API headers broker", () => {
       path.dirname(manifestPath),
     );
     const broker = createApiHeadersBroker(manifest);
-    process.env["AI_GATEWAY_API_KEY"] = "test-tts-key";
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-tts-key");
     const lease = await broker.issue({
       context: SYSTEM_CREDENTIAL_CONTEXT,
       reason: "test:tts",
@@ -73,7 +71,7 @@ describe("API headers broker", () => {
         headers: { Authorization: "Bearer test-tts-key" },
       },
     ]);
-    delete process.env["AI_GATEWAY_API_KEY"];
+    vi.stubEnv("AI_GATEWAY_API_KEY", undefined);
     await expect(
       broker.issue({
         context: SYSTEM_CREDENTIAL_CONTEXT,
@@ -85,7 +83,7 @@ describe("API headers broker", () => {
   });
 
   it("includes plugin command env in issued leases", async () => {
-    process.env["EXAMPLE_AUTH_HEADER"] = "Basic abc123";
+    vi.stubEnv("EXAMPLE_AUTH_HEADER", "Basic abc123");
 
     const broker = createApiHeadersBroker({
       ...MANIFEST,
@@ -104,7 +102,7 @@ describe("API headers broker", () => {
   });
 
   it("throws when an env-backed header references a missing env var", async () => {
-    delete process.env["EXAMPLE_AUTH_HEADER"];
+    vi.stubEnv("EXAMPLE_AUTH_HEADER", undefined);
 
     const broker = createApiHeadersBroker(MANIFEST);
 

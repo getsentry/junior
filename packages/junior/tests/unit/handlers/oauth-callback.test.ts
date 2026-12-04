@@ -65,17 +65,12 @@ import type { WaitUntilFn } from "@/handlers/types";
 
 useDatabase();
 
-const ORIGINAL_ENV = { ...process.env };
-
 const testWaitUntil: WaitUntilFn = (task) => {
   waitUntilCallbacks.push(typeof task === "function" ? task : () => task);
 };
 
 let catalog: AppContext["catalog"];
 
-beforeEach(() => {
-  process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-});
 const testApp = useAppContext({
   env: {
     JUNIOR_BASE_URL: BASE_URL,
@@ -110,7 +105,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  process.env = { ...ORIGINAL_ENV };
   vi.restoreAllMocks();
 });
 
@@ -131,18 +125,18 @@ async function getStoredTokens(userId: string, provider: string) {
 }
 
 function configureSentryOAuthEnv() {
-  process.env["SENTRY_CLIENT_ID"] = "client-id";
-  process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
+  vi.stubEnv("SENTRY_CLIENT_ID", "client-id");
+  vi.stubEnv("SENTRY_CLIENT_SECRET", "client-secret");
 }
 
 function configureExampleOAuthEnv() {
-  process.env["EXAMPLE_CLIENT_ID"] = "example-client-id";
-  process.env["EXAMPLE_CLIENT_SECRET"] = "example-client-secret";
+  vi.stubEnv("EXAMPLE_CLIENT_ID", "example-client-id");
+  vi.stubEnv("EXAMPLE_CLIENT_SECRET", "example-client-secret");
 }
 
 function configureGitHubOAuthEnv() {
-  process.env["GITHUB_APP_CLIENT_ID"] = "github-client-id";
-  process.env["GITHUB_APP_CLIENT_SECRET"] = "github-client-secret";
+  vi.stubEnv("GITHUB_APP_CLIENT_ID", "github-client-id");
+  vi.stubEnv("GITHUB_APP_CLIENT_SECRET", "github-client-secret");
 }
 
 type CapturedTokenRequest = {
@@ -353,8 +347,8 @@ describe("oauth callback handler", () => {
       userId: "U123",
       provider: "sentry",
     });
-    delete process.env["SENTRY_CLIENT_ID"];
-    delete process.env["SENTRY_CLIENT_SECRET"];
+    vi.stubEnv("SENTRY_CLIENT_ID", undefined);
+    vi.stubEnv("SENTRY_CLIENT_SECRET", undefined);
 
     const response = await GET(
       testApp(),

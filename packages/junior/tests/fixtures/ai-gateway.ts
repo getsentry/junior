@@ -254,6 +254,7 @@ export async function installGateway(
   // agent's task, which runs beside its parent in any order.
   const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
+  const lostRequests: Array<() => void> = [];
   // The answers of the decision model's next requests, in order.
   const decisions: Array<Record<string, unknown>> = [];
   const prompts: AgentPrompt[] = [];
@@ -328,9 +329,10 @@ export async function installGateway(
       if (step?.lostWorker) {
         if (!options.loseWorker) throw new Error("No worker to lose");
         options.loseWorker();
-        // A dead worker sends nothing more, so its request never ends. An
-        // answer, even after the test, would let its run go on.
-        return await new Promise<never>(() => {});
+        // A dead worker sends nothing more, so its request ends only when
+        // the test is over, and with no answer.
+        await new Promise<void>((resolve) => lostRequests.push(resolve));
+        return HttpResponse.error();
       }
       if (step?.hold) {
         step.hold.onRequest();
@@ -394,6 +396,10 @@ export async function installGateway(
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
       for (const release of holds.splice(0)) release();
+    },
+    /** Fail the requests of dead workers, so their runs can end. */
+    failLostRequests: () => {
+      for (const fail of lostRequests.splice(0)) fail();
     },
     /** How many requests the agent model got. */
     agentRequests: () => prompts.length,

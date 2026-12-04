@@ -112,7 +112,7 @@ import {
 } from "./create";
 import { readConversationDetail } from "./detail";
 import { readConversationDetailEtag } from "./detail-etag";
-import { forkConversationForViewer, keepQuickQuestionForViewer } from "./fork";
+import { forkConversationForViewer } from "./fork";
 import { readConversationEvents } from "./event-list";
 import { serializeConversationFeed } from "./feed-response";
 import { readConversationFeed } from "./list";
@@ -348,25 +348,6 @@ export function createConversationRoutes(
           context.get("viewer"),
           context.req.valid("param").conversationId,
           context.req.valid("json"),
-        ),
-      ),
-  );
-
-  app.post(
-    "/:conversationId/quick-question/keep",
-    requireViewer,
-    validateRequest(
-      "param",
-      conversationParamsSchema,
-      "Invalid route parameters.",
-    ),
-    async (context) =>
-      jsonResponse(
-        forkConversationResponseSchema,
-        await keepQuickQuestionForViewer(
-          options.app,
-          context.get("viewer"),
-          context.req.valid("param").conversationId,
         ),
       ),
   );

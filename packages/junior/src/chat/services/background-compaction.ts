@@ -387,7 +387,10 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * `streamFn` replaces the model stream, for tests.
  */
 export async function processBackgroundCompaction(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -413,7 +416,10 @@ export async function processBackgroundCompaction(
 }
 
 async function prepareSummary(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {
@@ -520,7 +526,7 @@ async function prepareSummary(
         // The live agent sets only these request options. Keep them equal,
         // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
-          getApiKey: getGatewayApiKey,
+          getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {

@@ -25,6 +25,8 @@ const AGENT_FIXTURE_ALIAS = "@junior-evals/fixture/";
 const JUNIOR_TESTS_ROOT = "packages/junior/tests/";
 const AGENT_EVALS_ROOT = "packages/junior-evals/evals/";
 const SHARED_WORKER_TEST_ROOTS = [
+  `${JUNIOR_TESTS_ROOT}unit/`,
+  `${JUNIOR_TESTS_ROOT}component/`,
   `${JUNIOR_TESTS_ROOT}integration/`,
   `${JUNIOR_TESTS_ROOT}fixtures/`,
 ];
@@ -130,12 +132,12 @@ const AGENT_TEST_RULES = [
       /\bsetPlugins\(|\bObject\.assign\(\s*botConfig\b|\bvi\.resetModules\(/g,
   },
   {
-    // Integration files share a worker. Vitest restores env through the
+    // Test files share a worker. Vitest restores env through the
     // `process.env` object, so a test that assigns a new one leaks env into
     // later files.
     id: "process-env-assignment",
     message:
-      "integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env",
+      "tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env",
     pathPrefix: JUNIOR_TESTS_ROOT,
     count: (file) =>
       SHARED_WORKER_TEST_ROOTS.some((root) => file.path.startsWith(root))
@@ -420,6 +422,20 @@ const MODEL_FAKE_EXEMPTIONS = new Map([
   [
     "packages/junior/tests/integration/tools/transcribe-audio.test.ts",
     ["http.post(TRANSCRIPTION_MODEL_URL"],
+  ],
+  // The AI SDK client tests read the request body, such as
+  // `maxOutputTokens`, and need set cache and reasoning token counts, a 5xx,
+  // and gateway cost metadata. The emulator records none of the body and
+  // counts tokens from text.
+  [
+    "packages/junior/tests/unit/pi/client.test.ts",
+    ["http.post(`${GATEWAY_URL}/${route}`"],
+  ],
+  // Web search needs a parallel search result that AI Gateway ran, and the
+  // emulator cannot answer with provider tool results.
+  [
+    "packages/junior/tests/unit/web/web-search.test.ts",
+    ["http.post(LANGUAGE_MODEL_URL"],
   ],
 ]);
 

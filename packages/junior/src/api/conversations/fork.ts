@@ -2,7 +2,6 @@ import type { User } from "@sentry/junior-plugin-api";
 import {
   ConversationForkError,
   forkConversation,
-  keepQuickQuestion,
 } from "@/chat/conversations/fork";
 import type { AppContext } from "@/app/context-types";
 import type { ForkConversationBody } from "../schema/conversation-fork";
@@ -12,7 +11,7 @@ import {
 } from "./access";
 import { throwApiError } from "../http";
 
-/** Fork a Conversation that the viewer can read into a new root they own. */
+/** Start the viewer's Quick question about a Conversation they can read. */
 export async function forkConversationForViewer(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
@@ -39,24 +38,6 @@ export async function forkConversationForViewer(
     }
     throw error;
   }
-}
-
-/** Keep the viewer's Quick question as a fork that lists show. */
-export async function keepQuickQuestionForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
-  viewer: User,
-  conversationId: string,
-): Promise<{ conversationId: string }> {
-  const access = await readConversationAccessFromSql(
-    app.sql.db(),
-    [conversationId],
-    viewer,
-  );
-  if (!access.get(conversationId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
-  }
-  await keepQuickQuestion(app, conversationId);
-  return { conversationId };
 }
 
 /** Fork links of one Conversation, as stored. */

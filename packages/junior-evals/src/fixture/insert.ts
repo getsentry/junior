@@ -472,7 +472,7 @@ export async function insertMemory(
       userId: identity.userId,
     },
     {
-      embedder: createPluginEmbedder(app.config.bot, "memory"),
+      embedder: createPluginEmbedder(app.config, "memory"),
       now: nextMemoryMs,
     },
   );

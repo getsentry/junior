@@ -38,28 +38,38 @@ beforeEach(async () => {
 });
 
 beforeEach(async () => {
-  // Redis outlives the Postgres reset of each test. A cached email would
-  // point the viewer at a User of an earlier test, which no longer exists,
-  // so delete every key of the user cache. Do not flush Redis: tests share
-  // the cached Sandbox snapshots in it.
-  const [{ loadConfig }, adapter, cache, users] = await Promise.all([
-    import("@/config"),
-    import("@/chat/state/adapter"),
-    import("@/chat/state/cache"),
-    import("@/chat/identities/user-cache"),
-  ]);
+  // Redis outlives the Postgres reset of each test, so delete the keys that
+  // point at rows of an earlier test. A cached email would point the viewer
+  // at a User that no longer exists. A Watch would deliver an Event to a
+  // Conversation that no longer exists. Do not flush Redis: tests share the
+  // cached Sandbox snapshots in it.
+  const [{ loadConfig }, adapter, cache, users, watches, timers] =
+    await Promise.all([
+      import("@/config"),
+      import("@/chat/state/adapter"),
+      import("@/chat/state/cache"),
+      import("@/chat/identities/user-cache"),
+      import("@/chat/events/store"),
+      import("@/chat/events/timer-index"),
+    ]);
   const state = adapter.createAppState(loadConfig({ env: process.env }));
   try {
     const redisState = await adapter.connectedRedisState(state);
     if (!redisState) throw new Error("Evals need the Redis state adapter");
     const redis = redisState.adapter.getClient();
-    const prefix = adapter.redisStateKey(
-      redisState.keyPrefix,
-      cache.cacheKeyPrefix(users.USER_CACHE_NAMESPACE),
-    );
-    for await (const keys of redis.scanIterator({ MATCH: `${prefix}*` })) {
-      if (keys.length > 0) await redis.del(keys);
+    const { keyPrefix } = redisState;
+    const patterns = [
+      `${adapter.redisStateKey(keyPrefix, cache.cacheKeyPrefix(users.USER_CACHE_NAMESPACE))}*`,
+      `${adapter.redisStateKey(keyPrefix, watches.WATCH_KEY_PREFIX)}*`,
+    ];
+    for (const pattern of patterns) {
+      // oxlint-disable-next-line no-await-in-loop -- One scan at a time keeps Redis load flat.
+      for await (const keys of redis.scanIterator({ MATCH: pattern })) {
+        if (keys.length > 0) await redis.del(keys);
+      }
     }
+    const timerIndex = timers.TIMER_WATCH_INDEX.key;
+    await redis.del(keyPrefix ? `${keyPrefix}:${timerIndex}` : timerIndex);
   } finally {
     await state.close();
   }

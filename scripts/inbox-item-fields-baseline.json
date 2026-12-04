@@ -3,7 +3,6 @@
     "id",
     "kind",
     "status",
-    "title",
     "body",
     "request",
     "answer",
