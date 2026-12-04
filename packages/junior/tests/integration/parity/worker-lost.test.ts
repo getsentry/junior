@@ -28,16 +28,18 @@ async function turnEvents(fixture: Fixture, type: string) {
 
 describe.each(ENGINES)("A lost worker on %s", { timeout: 60_000 }, (engine) => {
   describe("turn-lifecycle:worker-killed-resumes-once", () => {
-    it("resumes the Turn in a new worker and posts one reply", async () => {
-      const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(LOST_WORKER, "The deploy finished.");
-      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
-      await fixture.drain();
-      await outliveWorkers(fixture, 1);
+    describe("delivery:reply-one-per-message", () => {
+      it("resumes the Turn in a new worker and posts one reply", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(LOST_WORKER, "The deploy finished.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+        await outliveWorkers(fixture, 1);
 
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
-      expect(await turnEvents(fixture, "turn_completed")).toHaveLength(1);
-      expect(await turnEvents(fixture, "turn_failed")).toEqual([]);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+        expect(await turnEvents(fixture, "turn_completed")).toHaveLength(1);
+        expect(await turnEvents(fixture, "turn_failed")).toEqual([]);
+      });
     });
   });
 

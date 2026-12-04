@@ -3614,7 +3614,8 @@
         "path": "switchable"
       }
     ],
-    "mergedIds": ["turn-lifecycle:one-reply-per-message"]
+    "mergedIds": ["turn-lifecycle:one-reply-per-message"],
+    "note": "Covered on both engines in worker-lost.test.ts: a Turn whose worker dies mid-request resumes in a new worker and the person gets one reply. Main's host time limit (slices) has no core equivalent; core's per-invocation deadline reruns the step, covered by the step tests."
   },
   {
     "id": "delivery:reply-push-notification",
