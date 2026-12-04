@@ -1,6 +1,8 @@
 // AGENTS.md on core Turns, as main (`chat/agent/repository-context.ts`): a
 // step with a sandbox adds one message when the sandbox's AGENTS.md differs
 // from the latest copy in the history, and a step with no sandbox keeps it.
+// As main, only a step after a tool batch says that a copy no longer
+// applies (`chat/agent/prompt.ts:794`, `chat/agent/index.ts:1151`).
 import type { AppContext } from "@/app/context-types";
 import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-instructions-events";
 import { logException } from "@/chat/logging";
@@ -31,7 +33,8 @@ function changedInstructionsText(
   const visible = findVisibleAgentsInstructions(history);
   const shown = visible?.active === true;
   if (!instructions) {
-    return shown
+    const afterBatch = history.at(-1)?.role === "toolResult";
+    return shown && afterBatch
       ? renderAgentsInstructions({ text: AGENTS_REMOVAL_NOTICE })
       : undefined;
   }

@@ -243,5 +243,35 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       ).toHaveLength(3);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("Done.");
     });
+
+    it("says AGENTS.md no longer applies after the first tool call of a Turn that finds the repository gone", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        writeAgents("Use pnpm."),
+        "Set up.",
+        call("bash", { command: "ls" }),
+        "Done.",
+      );
+      await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
+      await fixture.drain();
+
+      // The repository goes between Turns, with no call of Junior's.
+      await fixture.sandbox.removePath(REPO);
+      await fixture.mention({
+        text: "What is there now?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const [start, afterCall] = fixture.model.agentPrompts().slice(-2);
+      expect(agentsBlocks(start)).toHaveLength(1);
+      const blocks = agentsBlocks(afterCall);
+      expect(blocks).toHaveLength(2);
+      expect(blocks[1]).toContain(
+        "The previously provided AGENTS.md instructions no longer apply.",
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Set up.", "Done."]);
+    });
   });
 });
