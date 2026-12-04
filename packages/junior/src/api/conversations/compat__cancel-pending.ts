@@ -68,8 +68,8 @@ export async function compat__cancelPendingMessages(
 }
 
 // As main's work that ended with no Turn end (chat/conversations/sql/
-// store.ts:957), a cancel that leaves no queued or running Turn and no
-// waiting input sets `idle` over the `working` that the input set.
+// store.ts:957), a cancel that leaves no open Turn and no waiting input sets
+// `idle` over the `working` that the input set.
 async function settleDroppedWork(
   app: Pick<AppContext, "sql">,
   conversationId: string,
@@ -81,7 +81,7 @@ async function settleDroppedWork(
     .where(
       and(
         eq(juniorTurns.conversationId, conversationId),
-        inArray(juniorTurns.state, ["queued", "running"]),
+        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )
     .limit(1);
