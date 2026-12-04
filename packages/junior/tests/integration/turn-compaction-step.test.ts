@@ -233,7 +233,7 @@ describe("a compacted core step", () => {
       engine.fixture.sql,
       testApp().state,
     );
-    // A steered input arrives during the final request, so the reply is stale.
+    // An input arrives during the final request, so the reply is stale.
     const answering = stepWith(testApp(), [reply]);
     await engine.advance({
       ...answering,
@@ -248,7 +248,8 @@ describe("a compacted core step", () => {
     expect(state).toBe("queued");
     expect(staleReplyInputTokens).toBeGreaterThan(0);
 
-    // Another replacement, and an item after it, commit while the step compacts.
+    // Another replacement, and an item after it, commit while the step
+    // compacts.
     await engine.advance({
       ...stepWith(testApp(), []),
       compactHistory: async (_turn, request) => {
