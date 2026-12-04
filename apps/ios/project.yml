@@ -69,6 +69,8 @@ targetTemplates:
     configFiles:
       Debug: Config/Module.xcconfig
       Release: Config/Module.xcconfig
+    # CI builds each module on its own with this scheme.
+    scheme: {}
 targets:
   # App and window state that every area reads.
   JuniorState:
