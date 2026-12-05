@@ -28,8 +28,11 @@ Check:
 - `event.name:conversation.work.failed OR event.name:conversation.work.recovery.failed`
 - `event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued OR event.name:turn.sweep.requeued`
 - `event.name:conversation.work.dead_lettered`
+- `event.name:turn.placement.held_for_main OR event.name:conversation.work.nudge.deferred`
 - `event.name:agent.continue.schedule.failed OR event.name:agent.continue.lock.busy`
 - `span.op:[queue.publish,queue.process]`
+
+Split any of these by engine with `app.turn.engine:main` or `app.turn.engine:core`.
 
 ## Turn execution failures
 
