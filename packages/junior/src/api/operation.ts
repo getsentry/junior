@@ -1,9 +1,9 @@
 /**
  * Own API operations: one definition serves a REST route and an MCP tool.
  *
- * Define an operation only when both surfaces take the same input and return
- * the same result. A tool with its own view of the data stays a hand-written
- * MCP tool.
+ * Define work that both surfaces offer as an operation. When MCP clients
+ * need a slimmer result, the operation declares `mcp` to map the REST result
+ * to it. Hand-write an MCP tool only when no REST route does the same work.
  */
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { Context } from "hono";
@@ -28,6 +28,21 @@ type ApiOperationOutput = z.ZodType<
 >;
 
 /**
+ * The result that MCP clients get instead of the REST result, such as a
+ * slimmer view of each row. `toOutput` maps the REST result to it.
+ */
+export interface ApiOperationMcpOutput<
+  TOutput extends ApiOperationOutput,
+  TMcpOutput extends z.ZodObject,
+> {
+  output: TMcpOutput;
+  toOutput(
+    result: z.input<TOutput>,
+    services: ApiOperationServices,
+  ): z.input<TMcpOutput>;
+}
+
+/**
  * One operation that a viewer can run. `input` holds the route params, the
  * query, and the request body as one object. Its field descriptions are the
  * MCP tool docs. `output` is an object, or a union of objects that MCP lists
@@ -36,6 +51,7 @@ type ApiOperationOutput = z.ZodType<
 export interface ApiOperation<
   TInput extends z.ZodObject = z.ZodObject,
   TOutput extends ApiOperationOutput = ApiOperationOutput,
+  TMcpOutput extends z.ZodObject = z.ZodObject,
 > {
   name: string;
   title: string;
@@ -52,13 +68,18 @@ export interface ApiOperation<
     input: z.output<TInput>,
     services: ApiOperationServices,
   ) => Promise<z.input<TOutput>>;
+  /** Set when MCP clients get a different result than REST. */
+  mcp?: ApiOperationMcpOutput<TOutput, TMcpOutput>;
 }
 
 /** Define an operation and keep its input and output types. */
 export function defineApiOperation<
   TInput extends z.ZodObject,
   TOutput extends ApiOperationOutput,
->(operation: ApiOperation<TInput, TOutput>): ApiOperation<TInput, TOutput> {
+  TMcpOutput extends z.ZodObject = z.ZodObject,
+>(
+  operation: ApiOperation<TInput, TOutput, TMcpOutput>,
+): ApiOperation<TInput, TOutput, TMcpOutput> {
   return operation;
 }
 

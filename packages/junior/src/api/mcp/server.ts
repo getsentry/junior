@@ -12,6 +12,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { JUNIOR_VERSION } from "@/version";
 import { automationOperations } from "../automations/operations";
 import { conversationOperations } from "../conversations/operations";
+import { inboxItemOperations } from "../inbox-items/operations";
 import type { ApiOperation } from "../operation";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
@@ -19,12 +20,10 @@ import { registerApiOperationTool } from "./tools/api-operation";
 import { registerCreateConversationTool } from "./tools/create-conversation";
 import { registerGetAutomationTool } from "./tools/get-automation";
 import { registerGetConversationTool } from "./tools/get-conversation";
-import { registerGetInboxItemTool } from "./tools/get-inbox-item";
 import { registerSearchAutomationsTool } from "./tools/search-automations";
 import { registerListConversationMessagesTool } from "./tools/list-conversation-messages";
 import { registerMarkConversationReadTool } from "./tools/mark-conversation-read";
 import { registerSearchConversationsTool } from "./tools/search-conversations";
-import { registerSearchInboxItemsTool } from "./tools/search-inbox-items";
 import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
@@ -33,6 +32,7 @@ type RegisterTool = (server: McpServer, context: McpToolContext) => void;
 const OPERATIONS: readonly ApiOperation[] = [
   ...conversationOperations,
   ...automationOperations,
+  ...inboxItemOperations,
 ];
 
 /**
@@ -50,7 +50,7 @@ const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
     registerCreateConversationTool,
     registerSendMessageTool,
   ],
-  "inbox_items:read": [registerSearchInboxItemsTool, registerGetInboxItemTool],
+  "inbox_items:read": [],
   "automations:read": [
     registerSearchAutomationsTool,
     registerGetAutomationTool,
