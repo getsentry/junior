@@ -188,19 +188,16 @@ describe.each(ENGINES)(
           .conversation_id as string;
         // Other tests' public roots share the database, so count only the
         // Conversations that this test creates.
-        const own = new Set([
-          target,
-          fixture.conversationId("finder"),
-          childId,
-        ]);
+        const finderId = fixture.conversationId("finder");
+        const own = new Set([target, finderId, childId]);
         const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
           found(prompt).filter((id) => own.has(id));
         expect(foundOwn(finder[1])).toEqual([target]);
-        // Every fixture embedding is one vector, so a root matches by meaning
-        // once its summary embedding is stored. The child's parent root gets
-        // one when its Turn ends, before or after the child searches.
-        expect(foundOwn(child[1])).toContain(target);
-        expect(foundOwn(child[1])).not.toContain(childId);
+        // The child also finds its parent, its team, once the search indexes
+        // the parent's listAgents result, which names the target.
+        expect(foundOwn(child[1]).filter((id) => id !== finderId)).toEqual([
+          target,
+        ]);
       });
     });
 
