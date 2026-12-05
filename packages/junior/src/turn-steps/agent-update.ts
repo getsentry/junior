@@ -211,7 +211,10 @@ async function turnUpdate(
     };
   }
   if (turn.state === "failed") {
-    return { status: "failed", text: compat__failedTurnUpdate(turn).text };
+    return {
+      status: "failed",
+      text: (await compat__failedTurnUpdate(engineCtx, turn)).text,
+    };
   }
   const answer = readTurnAnswer(
     await loadTurnAgentHistory(engineCtx, turn.turnId),

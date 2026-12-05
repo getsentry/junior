@@ -312,7 +312,12 @@ describe.each(ENGINES)(
             .map((event) => event.payload["kind"]),
         ).toEqual(
           engine === "core"
-            ? ["refusal_fallback", "failed_reply", "continuation"]
+            ? [
+                "refusal_fallback",
+                "failed_reply",
+                "failed_reply_error",
+                "continuation",
+              ]
             : [],
         );
         expect(

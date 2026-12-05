@@ -10,6 +10,8 @@ import {
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
 import { failedTurnUpdate } from "@/chat/conversations/turn-update";
 import { CUT_OFF_ERRORS } from "@/chat/services/turn-result";
+import type { EngineContext } from "@/core/engine-context";
+import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { TurnRecord } from "@/core/turn/state";
 import type { TurnFailureCode } from "@/db/schema/turns";
 
@@ -38,16 +40,28 @@ export function compat__turnFailureLabels(failure: {
 }
 
 /**
- * Main's agent update for a core Turn that failed. Main passes the cut-off
- * error of final text that hit the output limit as its failure text
- * (src/chat/task-execution/conversation-turn.ts:846).
+ * Main's agent update for a core Turn that failed. For a failed model
+ * request, main passes the reply's error text, or else its text, as the
+ * failure text, and the cut-off error for final text that hit the output
+ * limit (src/chat/task-execution/conversation-turn.ts:846).
  */
-export function compat__failedTurnUpdate(
-  failure: Pick<TurnRecord, "failureCode" | "failureReason">,
-): AgentUpdate {
-  const { failureCode, failureReason } = compat__turnFailureLabels(failure);
-  return failedTurnUpdate(
-    failureCode,
-    failureReason === "cut_off_output" ? CUT_OFF_ERRORS.length : undefined,
-  );
+export async function compat__failedTurnUpdate(
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: Pick<TurnRecord, "turnId" | "failureCode" | "failureReason">,
+): Promise<AgentUpdate> {
+  const { failureCode, failureReason } = compat__turnFailureLabels(turn);
+  if (failureReason === "cut_off_output") {
+    return failedTurnUpdate(failureCode, CUT_OFF_ERRORS.length);
+  }
+  if (turn.failureCode !== "model_failed") {
+    return failedTurnUpdate(failureCode);
+  }
+  const facts = await loadTurnStepFacts(engineCtx, turn.turnId);
+  let errorText: string | undefined;
+  let replyText: string | undefined;
+  for (const fact of facts) {
+    if (fact.kind === "failed_reply_error") errorText = fact.text;
+    if (fact.kind === "failed_reply") replyText = fact.text;
+  }
+  return failedTurnUpdate(failureCode, errorText ?? replyText);
 }

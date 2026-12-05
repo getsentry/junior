@@ -25,6 +25,9 @@ const stepFactSchema = z.discriminatedUnion("kind", [
   // The visible text of the failed model reply that ended the Turn, which
   // the host can show, as main shows a reply cut off by a provider error.
   z.object({ kind: z.literal("failed_reply"), text: z.string().min(1) }),
+  // The error text of the failed model reply that ended the Turn, as the
+  // provider sent it, which the host can pass on to the agent that asked.
+  z.object({ kind: z.literal("failed_reply_error"), text: z.string().min(1) }),
 ]);
 
 /** One fact that a step committed about its Turn. */

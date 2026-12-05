@@ -7808,20 +7808,41 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cut-off-output.test.ts",
-        "line": 22,
+        "line": 34,
         "name": "fails the Turn and posts none of the cut-off text",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cut-off-output.test.ts",
-        "line": 35,
+        "line": 47,
         "name": "tells a child's parent that the final text was cut off",
         "path": "switchable"
       }
     ],
     "mergedIds": ["delivery:failure-cut-off-output-is-failure"],
-    "note": "Parity cases: parity/cut-off-output.test.ts:22 (a person's Turn posts none of the cut-off text, on both engines; main src/chat/agent/index.ts:1381, core src/core/turn/step.ts:417) and parity/cut-off-output.test.ts:35 (a child's parent is told 'The final text was cut off at the model's output length limit.', on both engines). Main: src/chat/services/turn-result.ts:103, passed as failureText at src/chat/task-execution/conversation-turn.ts:846. Core: compat__failedTurnUpdate (src/turn-steps/compat__turn-failure.ts:45), called at src/turn-steps/agent-update.ts:214."
+    "note": "Parity cases: parity/cut-off-output.test.ts:34 (a person's Turn posts none of the cut-off text, on both engines; main src/chat/agent/index.ts:1381, core src/core/turn/step.ts:417) and parity/cut-off-output.test.ts:47 (a child's parent is told 'The final text was cut off at the model's output length limit.', on both engines). Main: src/chat/services/turn-result.ts:103, passed as failureText at src/chat/task-execution/conversation-turn.ts:846. Core: compat__failedTurnUpdate (src/turn-steps/compat__turn-failure.ts:48), called at src/turn-steps/agent-update.ts:216."
+  },
+  {
+    "id": "agent-teams:failed-model-request-text",
+    "domain": "agent-teams",
+    "area": "results",
+    "behavior": "When a child agent's Turn ends because a model request failed, its parent's result carries the provider's error text, or else the failed reply's text, instead of a bare failure code.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:846",
+      "packages/junior/src/chat/services/turn-result.ts:193-197"
+    ],
+    "entryPoints": ["child agent's model request fails"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cut-off-output.test.ts",
+        "line": 69,
+        "name": "gives a child's parent the error text of a failed model request",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/cut-off-output.test.ts:69 (a child's model request fails with a 400; the parent's agent-result carries the provider's error body on both engines). Main passes reply.diagnostics.errorMessage ?? reply.text as failureText (src/chat/task-execution/conversation-turn.ts:846), with errorMessage from the last assistant message (src/chat/services/turn-result.ts:193-197). Core stores the failed reply's error text as a failed_reply_error step fact (src/core/turn/advance.ts:735) and compat__failedTurnUpdate (src/turn-steps/compat__turn-failure.ts:48) passes it, or the failed_reply text, as the failure text."
   },
   {
     "id": "model-prompt:disabled-tools-block",

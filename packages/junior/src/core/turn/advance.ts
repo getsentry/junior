@@ -720,15 +720,21 @@ async function runClaimedStep(
         captureFailure,
       );
       // Text that the output limit cut off is no reply, so nobody sees it.
-      const failedText =
-        result.failure.kind === "cut_off_output"
-          ? ""
-          : assistantVisibleText(result.reply);
+      const cutOff = result.failure.kind === "cut_off_output";
+      const failedText = cutOff ? "" : assistantVisibleText(result.reply);
+      const errorText = cutOff ? "" : (result.reply.errorMessage ?? "");
       return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
         discarded: lost,
         prompt: [],
         messages: [],
-        facts: failedText ? [{ kind: "failed_reply", text: failedText }] : [],
+        facts: [
+          ...(failedText
+            ? [{ kind: "failed_reply" as const, text: failedText }]
+            : []),
+          ...(errorText
+            ? [{ kind: "failed_reply_error" as const, text: errorText }]
+            : []),
+        ],
       }))
         ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";
