@@ -424,7 +424,7 @@ export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
   return () =>
     Promise.resolve({
       definitions: tools,
-      onSilentEnd: () => Promise.resolve(undefined),
+      onSilentEnd: () => Promise.resolve([]),
       waitBeforeRequest: () => Promise.resolve(undefined),
       afterReply: () => Promise.resolve([]),
       close: () => {},

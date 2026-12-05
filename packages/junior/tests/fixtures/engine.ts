@@ -779,10 +779,13 @@ export async function createEngineFixture({
       user?: string;
       /** The `action_token` that Slack gives this interaction. */
       actionToken?: string;
+      /** The Slack files of the message, as Slack sends them. */
+      files?: Array<Record<string, unknown>>;
     }) =>
       await postSlackEvent({
         ...slackMessage(args),
         ...(args.actionToken ? { action_token: args.actionToken } : undefined),
+        ...(args.files ? { files: args.files } : undefined),
         type: "message",
         channel_type: "channel",
       }),

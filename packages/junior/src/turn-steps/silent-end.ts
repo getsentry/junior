@@ -12,26 +12,28 @@ import { nextEmptyOutputContinuation } from "@/chat/services/empty-output-contin
 import type { SilentEndContinuation } from "@/core/tool";
 
 /**
- * The `onSilentEnd` of a step. A continuation after an ask answers that
- * ask's tool call, so an empty reply and a no-reply batch after the same ask
- * share one. One after empty output in a compacted history answers the
- * summary.
+ * The `onSilentEnd` of a step, in main's order. A continuation after an ask
+ * answers that ask's tool call, so an empty reply and a no-reply batch after
+ * the same ask share one. One after empty output in a compacted history
+ * answers the summary, and still runs after the ask's continuation.
  */
 export async function silentEndContinuation(
   messages: PiMessage[],
-): Promise<SilentEndContinuation | undefined> {
+): Promise<SilentEndContinuation[]> {
   const ask = actionConfirmationRetryMessages(messages) && askKey(messages);
   const last = messages.at(-1);
   if (last?.role !== "assistant") {
-    return ask ? { reason: "silent_end", answers: ask } : undefined;
+    return ask ? [{ reason: "silent_end", answers: ask }] : [];
   }
-  if (ask) return { reason: "empty_output", answers: ask };
   const compacted =
     nextEmptyOutputContinuation({ attempt: 0, lastAssistant: last, messages })
       .kind === "retry";
-  return compacted
-    ? { reason: "compaction_empty", answers: summaryKey(messages) }
-    : undefined;
+  return [
+    ...(ask ? [{ reason: "empty_output", answers: ask }] : []),
+    ...(compacted
+      ? [{ reason: "compaction_empty", answers: summaryKey(messages) }]
+      : []),
+  ];
 }
 
 // The tool call of the last ask, which action review rejected.

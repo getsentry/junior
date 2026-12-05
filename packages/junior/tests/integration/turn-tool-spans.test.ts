@@ -163,7 +163,7 @@ const reviewedLookup: TestToolsBuilder = async (turn) => {
       },
       workspace: { writeFiles: async () => {} },
     }),
-    onSilentEnd: () => Promise.resolve(undefined),
+    onSilentEnd: () => Promise.resolve([]),
     waitBeforeRequest: () => Promise.resolve(undefined),
     afterReply: () => Promise.resolve([]),
     close: () => {},

@@ -325,17 +325,20 @@ async function continueSilentBatch(
     : { result, facts: [] };
 }
 
-// The host's continuation after a silent end, unless a continuation in the
-// Turn already answered its key, as main allows one per run (index.ts:1586).
+// The first of the host's continuations after a silent end whose key no
+// continuation in the Turn answered yet, as main allows each once per run
+// (index.ts:1586).
 async function silentEndFact(
   messages: Message[],
   { onSilentEnd, facts, signal }: ModelInput,
 ): Promise<StepFact | undefined> {
-  const next = await onSilentEnd(messages, signal);
-  const answered = facts.some(
-    (fact) => fact.kind === "continuation" && fact.answers === next?.answers,
+  const next = (await onSilentEnd(messages, signal)).find(
+    ({ answers }) =>
+      !facts.some(
+        (fact) => fact.kind === "continuation" && fact.answers === answers,
+      ),
   );
-  return next && !answered ? { kind: "continuation", ...next } : undefined;
+  return next && { kind: "continuation", ...next };
 }
 
 function hasToolCall(message: AssistantMessage): boolean {
