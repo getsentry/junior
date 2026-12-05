@@ -69,21 +69,21 @@ export function createGatewayModelClient(
   app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
   wrapSend: WrapModelSend,
 ): ModelClient {
-  const send = modelStreamFor(app);
-  // Main fits each image of every request (chat/agent/index.ts:1210), so an
-  // image over the provider's limits in history fails no request.
+  const send = wrapSend(modelStreamFor(app));
+  // Main fits each image of every request before its cache warming recorder
+  // sees it (chat/agent/index.ts:1210-1214), so an image over the provider's
+  // limits fails no request, and warmups resend the fitted context.
   const fitImages = createContextImageFitter();
   return modelClient({
     spans: gatewayModelSpans,
     apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
-    send: wrapSend(async (model, context, options) =>
+    send: async (model, context, options) =>
       send(
         model,
         { ...context, messages: await fitImages(context.messages) },
         options,
       ),
-    ),
     tracer: engineTracer,
   });
 }
