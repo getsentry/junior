@@ -29,9 +29,10 @@ function headScriptRead(html: string, pathname: string) {
     location: { pathname },
   };
   const head = html.slice(0, html.indexOf("</head>"));
-  for (const [, script] of head.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
-    if (!script!.includes("__JUNIOR_DASHBOARD_EARLY_DETAIL__")) continue;
-    runInNewContext(script!, {
+  for (const chunk of head.split("<script>").slice(1)) {
+    const script = chunk.slice(0, chunk.indexOf("</script>"));
+    if (!script.includes("__JUNIOR_DASHBOARD_EARLY_DETAIL__")) continue;
+    runInNewContext(script, {
       document: { addEventListener: () => {}, querySelector: () => null },
       window,
     });
