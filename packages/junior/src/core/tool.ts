@@ -95,14 +95,14 @@ export type StepTools = {
   ): Promise<"complete" | "continue">;
   /**
    * When the Turn would end with nothing anyone sees: an empty reply, or a
-   * tool batch that ends it. A continuation runs one more step, with the
-   * empty reply dropped, unless one in the Turn already answered its key.
-   * Undefined ends the Turn as it would.
+   * tool batch that ends it, the continuations in order. The first whose key
+   * no continuation in the Turn answered runs one more step, with the empty
+   * reply dropped. When none is left, the Turn ends as it would.
    */
   onSilentEnd(
     messages: Message[],
     signal: AbortSignal,
-  ): Promise<SilentEndContinuation | undefined>;
+  ): Promise<SilentEndContinuation[]>;
   /**
    * Before the step's model request: a wait that the Turn needs first, such
    * as a sign-in that the step's tools need, or undefined. On a wait, the

@@ -685,7 +685,7 @@ describe("advanceTurn with a test step", () => {
       built.push(inputs.map((input) => input.inputId));
       return Promise.resolve({
         definitions: [sendTool(executed)],
-        onSilentEnd: () => Promise.resolve(undefined),
+        onSilentEnd: () => Promise.resolve([]),
         waitBeforeRequest: () => Promise.resolve(undefined),
         afterReply: () => Promise.resolve([]),
         close: () => {
@@ -716,7 +716,7 @@ describe("advanceTurn with a test step", () => {
     const tools = () =>
       Promise.resolve({
         definitions: [sendTool(executed)],
-        onSilentEnd: () => Promise.resolve(undefined),
+        onSilentEnd: () => Promise.resolve([]),
         waitBeforeRequest: () => Promise.resolve(undefined),
         afterReply: (messages: Array<{ role: string }>) => {
           const last = messages.at(-1)?.role;

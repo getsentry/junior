@@ -67,7 +67,7 @@ function refusalStep(
     signal: new AbortController().signal,
     deadlineAtMs: Number.MAX_SAFE_INTEGER,
     afterReply: () => Promise.resolve([]),
-    onSilentEnd: () => Promise.resolve(undefined),
+    onSilentEnd: () => Promise.resolve([]),
     facts,
   };
   return { input, models };
