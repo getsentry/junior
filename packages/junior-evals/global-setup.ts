@@ -110,6 +110,9 @@ export default async function setup(
         ...authSuitePlugins,
       ]),
     );
+    // Config snapshots plugin env, so the egress OAuth broker needs the
+    // fixture client credentials before the app exists.
+    Object.assign(process.env, fixtureEnv);
     appContext = createAppContext({
       config: loadConfig({ env: process.env }),
       paths: resolveAppPaths(),
@@ -117,7 +120,6 @@ export default async function setup(
       pluginConfig,
       sandboxProvider: createSandboxProvider,
     });
-    Object.assign(process.env, fixtureEnv);
     mswServer.listen({ onUnhandledRequest: "bypass" });
     mswListening = true;
     // The Vercel Sandbox client gives `fetch` its own agent.
