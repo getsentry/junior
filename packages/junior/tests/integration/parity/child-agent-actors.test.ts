@@ -188,15 +188,16 @@ describe.each(ENGINES)(
           .conversation_id as string;
         // Other tests' public roots share the database, so count only the
         // Conversations that this test creates.
-        const own = new Set([
-          target,
-          fixture.conversationId("finder"),
-          childId,
-        ]);
+        const finderId = fixture.conversationId("finder");
+        const own = new Set([target, finderId, childId]);
         const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
           found(prompt).filter((id) => own.has(id));
         expect(foundOwn(finder[1])).toEqual([target]);
-        expect(foundOwn(child[1])).toEqual([target]);
+        // The child also finds its parent, its team, once the search indexes
+        // the parent's listAgents result, which names the target.
+        expect(foundOwn(child[1]).filter((id) => id !== finderId)).toEqual([
+          target,
+        ]);
       });
     });
 
