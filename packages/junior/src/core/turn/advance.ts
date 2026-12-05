@@ -17,7 +17,7 @@ import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
-import type { ModelClient, ModelSettings } from "@/core/model/client";
+import type { ModelSettings } from "@/core/model/client";
 import {
   ModelRequestError,
   modelFailureAttributes,
@@ -120,7 +120,6 @@ type HostStepRequest = StepRequest<PromptMessage> & {
 export type AdvanceTurnOptions = {
   /** Decide which waiting inputs wait, drop or take a Turn, at each pass. */
   placement: PlacementRules;
-  client: ModelClient;
   /**
    * Gives the prompt layout of the claimed Turn, which says how core builds
    * the prompt of each model request: the system prompt, and the messages
@@ -466,7 +465,6 @@ async function runClaimedStep(
     startedAtMs,
   }: { unread: UnreadInput[]; bounds: WakeBounds; startedAtMs: number },
   {
-    client,
     prompt,
     modelSettings,
     historyOmissions,
@@ -572,7 +570,7 @@ async function runClaimedStep(
               onSilentEnd: stepTools.onSilentEnd,
               afterReply: stepTools.afterReply,
               facts,
-              client,
+              client: stepTools.client,
               session: claim.conversationId,
               // A later claim of the same step means an earlier attempt did not
               // commit.

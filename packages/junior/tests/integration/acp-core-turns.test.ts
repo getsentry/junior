@@ -13,7 +13,7 @@ import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { patchConfig } from "../fixtures/config";
 import { createConversationFixture } from "../fixtures/conversation";
 import { fakeModelClient } from "../fixtures/model-stream";
-import { staticTools } from "../fixtures/turn-engine";
+import { staticTools, withStepClient } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
@@ -75,16 +75,17 @@ describe("ACP prompts on the core Turn engine", () => {
     });
 
     const engineCtx = createEngineContext(configured);
+    const model = fakeModelClient([
+      { type: "text", text: "The deploy is green." },
+    ]);
     const consumers = new Map([
       [
         TURN_WAKE_TOPIC,
         await turnWakeConsumer(engineCtx, {
           app: configured,
-          client: fakeModelClient([
-            { type: "text", text: "The deploy is green." },
-          ]),
+          client: () => model,
           bot: configured.config.bot,
-          tools: staticTools([]),
+          tools: withStepClient(staticTools([])),
         }),
       ],
       [

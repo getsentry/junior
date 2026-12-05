@@ -24,6 +24,11 @@ import {
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
+import {
+  compat__cacheWarmingWake,
+  type ModelClientFactory,
+  type WrapModelSend,
+} from "./compat__cache-warming";
 import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
 import {
@@ -56,9 +61,13 @@ import { engineTracer } from "./tracer";
 // lease.
 const MAX_ATTEMPTS = 4;
 
-/** The model client of core Turns on this deployment: the AI Gateway. */
+/**
+ * The model client of core Turns on this deployment: the AI Gateway. Its
+ * requests go through `wrapSend`, such as main's cache warming recorder.
+ */
 export function createGatewayModelClient(
   app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
+  wrapSend: WrapModelSend,
 ): ModelClient {
   const send = modelStreamFor(app);
   // Main fits each image of every request (chat/agent/index.ts:1210), so an
@@ -68,12 +77,13 @@ export function createGatewayModelClient(
     spans: gatewayModelSpans,
     apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
-    send: async (model, context, options) =>
+    send: wrapSend(async (model, context, options) =>
       send(
         model,
         { ...context, messages: await fitImages(context.messages) },
         options,
       ),
+    ),
     tracer: engineTracer,
   });
 }
@@ -93,9 +103,9 @@ export async function turnWakeConsumer(
     attachmentStorage,
   }: {
     app: AppContext;
-    client: ModelClient;
+    client: ModelClientFactory;
     bot: BotConfig;
-    tools: AdvanceTurnOptions["tools"];
+    tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
   },
 ): Promise<QueueConsumer> {
@@ -111,6 +121,7 @@ export async function turnWakeConsumer(
     bot,
   });
   const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
+  const defaultClient = client((send) => send);
   const vision = createVisionContextService(app, {
     bot,
     completeText,
@@ -129,12 +140,15 @@ export async function turnWakeConsumer(
       });
       return;
     }
-    const outcome = await advanceConversation(
+    const cacheWarming = compat__cacheWarmingWake(
+      { executor: engineCtx.executor, app },
+      client,
+    );
+    const advance = advanceConversation(
       engineCtx,
       { conversationId: message.conversationId },
       {
         placement: createTurnPlacementRules(app),
-        client,
         prompt,
         modelSettings,
         // The step's tools come first, and they, the prompt layout and the
@@ -160,7 +174,8 @@ export async function turnWakeConsumer(
           // As main, the title goes beside the run, and nothing waits for
           // it.
           await queueAssistantThreadTitle(engineCtx, turn, inputs);
-          const built = await tools(turn, inputs, wake);
+          const warming = await cacheWarming.turn(turn);
+          const built = await tools(turn, inputs, wake, warming.client);
           const status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
             inputs,
@@ -176,9 +191,14 @@ export async function turnWakeConsumer(
                   ? await built.hooks.afterCall(input)
                   : { result: input.result };
                 await status?.afterCall(input.call, end.result);
+                warming.afterCall(input, end);
                 return end;
               },
             }),
+            afterReply: async (messages, signal) => {
+              warming.afterReply(messages);
+              return await built.afterReply(messages, signal);
+            },
             close: async () => {
               await status?.release();
               await receipts.release();
@@ -193,7 +213,7 @@ export async function turnWakeConsumer(
         timeLimitMs: bot.turnTimeoutMs,
         compactHistory: turnCompaction({
           app,
-          client,
+          client: defaultClient,
           bot,
           backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
         }),
@@ -212,6 +232,13 @@ export async function turnWakeConsumer(
         ),
       },
     );
+    let outcome: Awaited<typeof advance>;
+    try {
+      outcome = await advance;
+    } finally {
+      // Main stops its recorder when its run ends (chat/agent/index.ts:1774).
+      await cacheWarming.stop();
+    }
     recordWakeOutcome(outcome);
     // Main's Turn that waits, such as for a sign-in, is not running, so the
     // thread messages that it held get their reply decision now.
@@ -220,3 +247,11 @@ export async function turnWakeConsumer(
     }
   });
 }
+
+/**
+ * The step tools of a core Turn, given the model client of its step, which
+ * the consumer wraps for cache warming.
+ */
+export type TurnToolsBuilder = (
+  ...args: [...Parameters<AdvanceTurnOptions["tools"]>, client: ModelClient]
+) => ReturnType<AdvanceTurnOptions["tools"]>;

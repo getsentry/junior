@@ -54,7 +54,9 @@ import type {
   ToolExecutionContext,
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
-import type { AdvanceTurnOptions, StepWake } from "@/core/turn/advance";
+import type { ModelClient } from "@/core/model/client";
+import type { StepWake } from "@/core/turn/advance";
+import type { TurnToolsBuilder } from "./consumer";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -262,8 +264,9 @@ const SANDBOX_TOOL_NAMES = new Set([
 export function createTurnTools(
   deps: TurnContextDeps,
   limits: TurnLimits,
-): AdvanceTurnOptions["tools"] {
-  return (turn, _inputs, wake) => turnTools(deps, turn, wake, limits);
+): TurnToolsBuilder {
+  return (turn, _inputs, wake, client) =>
+    turnTools(deps, turn, wake, limits, client);
 }
 
 /**
@@ -276,6 +279,7 @@ async function turnTools(
   turn: ClaimedTurn,
   wake: StepWake,
   limits: TurnLimits,
+  client: ModelClient,
 ): Promise<StepTools> {
   const [sandboxRef, toolState, { requester, review, skills }] =
     await Promise.all([
@@ -542,6 +546,7 @@ async function turnTools(
     recordStart: (call) => recordToolStart(deps.app, turn, call),
   });
   return {
+    client,
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
       coreTool(

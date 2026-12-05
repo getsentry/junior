@@ -86,7 +86,7 @@ export function mountCoreQueueRoutes(
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: context,
-        client: createGatewayModelClient(context),
+        client: (wrapSend) => createGatewayModelClient(context, wrapSend),
         bot: chatConfig.bot,
         attachmentStorage,
         tools: createTurnTools(

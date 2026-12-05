@@ -24,7 +24,7 @@ import {
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
 import type { StepTools, ToolDefinition } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
@@ -528,7 +528,9 @@ describe("core Turn background summary request", () => {
   });
 
   /** Tools for each step in order, as the host builds them per step. */
-  function toolsPerStep(...steps: StepTools[]): AdvanceTurnOptions["tools"] {
+  function toolsPerStep(
+    ...steps: Array<Omit<StepTools, "client">>
+  ): TestToolsBuilder {
     return () => {
       const next = steps.shift();
       return next

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
 import { juniorConversations } from "@/db/schema";
 import { createTurnTools } from "@/turn-steps/tools";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import {
   modelCalls,
   setModelReplies,
@@ -266,7 +266,7 @@ describe("main's answer tools on core Turns", () => {
 
   it("fails the step when a text stop continues and no prompt message follows the reply", async () => {
     const host = hostTurnTools(testApp());
-    const alwaysContinue: AdvanceTurnOptions["tools"] = async (...args) => ({
+    const alwaysContinue: TestToolsBuilder = async (...args) => ({
       ...(await host(...args)),
       onTextStop: () => Promise.resolve("continue"),
     });
