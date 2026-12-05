@@ -34,6 +34,7 @@ import {
   createAutomationOperation,
   mapAutomationErrors,
   deleteAutomationOperation,
+  listAutomationRunsOperation,
   listAutomationVersionsOperation,
   runAutomationNowOperation,
   setAutomationLifecycleOperation,
@@ -164,6 +165,11 @@ export function createAutomationRoutes(options: {
         throw error;
       }
     },
+  );
+  app.get(
+    "/:id/runs",
+    requireViewer,
+    apiOperationHandler(listAutomationRunsOperation, options),
   );
   app.get(
     "/:id/versions",

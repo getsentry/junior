@@ -9,7 +9,9 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -481,6 +483,8 @@ export async function readAutomationExecutions(
   args: {
     automationId: string;
     limit: number;
+    /** Read only the runs older than this run. */
+    before?: { executedAtMs: number; executionId: string };
   },
 ): Promise<AutomationExecutionRecord[]> {
   const rows = await app.sql
@@ -493,6 +497,18 @@ export async function readAutomationExecutions(
       and(
         isExecution(),
         eq(juniorAutomationRuns.automationId, args.automationId),
+        args.before
+          ? or(
+              lt(juniorAutomationRuns.completedAtMs, args.before.executedAtMs),
+              and(
+                eq(
+                  juniorAutomationRuns.completedAtMs,
+                  args.before.executedAtMs,
+                ),
+                lt(juniorAutomationRuns.id, args.before.executionId),
+              ),
+            )
+          : undefined,
       ),
     )
     .orderBy(

@@ -14,6 +14,7 @@ import {
   type EventTriggerDescription,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { nextCursorSchema } from "./page";
 import {
   automationSkillNameSchema,
   automationTaskSchema,
@@ -273,6 +274,22 @@ export const automationExecutionListSchema = z
   })
   .strict();
 
+/** A page of the runs of one Automation, newest first. */
+export const automationRunHistorySchema = z
+  .object({
+    runs: z.array(automationExecutionSchema),
+    nextCursor: nextCursorSchema,
+  })
+  .strict();
+
+/** The position after the last run of a page of one Automation's runs. */
+export const automationRunCursorSchema = z
+  .object({
+    executedAtMs: z.number().int(),
+    executionId: z.string().min(1),
+  })
+  .strict();
+
 export const automationRunSchema = automationExecutionSchema
   .extend({
     kind: z.enum(["scheduled", "event"]),
@@ -377,6 +394,7 @@ export type AutomationExecutionList = z.output<
 >;
 export type AutomationRun = z.output<typeof automationRunSchema>;
 export type AutomationRunList = z.output<typeof automationRunListSchema>;
+export type AutomationRunHistory = z.output<typeof automationRunHistorySchema>;
 export type AutomationRunWindows = z.output<typeof automationRunWindowsSchema>;
 export type AutomationSummary = z.output<typeof automationSummarySchema>;
 export type AutomationListItem = z.output<typeof automationListItemSchema>;
