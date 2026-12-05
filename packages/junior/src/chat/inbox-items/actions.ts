@@ -33,13 +33,13 @@ import {
 import { matchReplyToInboxItems } from "./reply-match";
 import { closeHandledReplyNotices } from "./reply-notice";
 import {
-  closeInboxItem,
   getInboxItem,
   listReplyActionItems,
   INBOX_ITEM_REPLIED_REASON,
   takeInboxItem,
   type InboxItem,
 } from "./store";
+import { closedInboxItem, closeInboxItem, type InboxItemClose } from "./close";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
 
 /**
@@ -73,7 +73,9 @@ export async function readInboxItemForUser(
   return item;
 }
 
-function closedStatus(action: Exclude<InboxItemAction, "take">) {
+function closedStatus(
+  action: Exclude<InboxItemAction, "take">,
+): InboxItemClose["status"] {
   return action === "dismiss" ? "dismissed" : "done";
 }
 
@@ -263,15 +265,26 @@ export async function actOnInboxItem(
     }
     const answer =
       action === "submit" ? submittedAnswer(item, args.answer) : undefined;
-    closedNow = await closeInboxItem(db, {
-      closedByUserId: user.id,
-      id: item.id,
+    const close = {
       nowMs,
       status: closedStatus(action),
       ...(answer ? { answer } : undefined),
       ...(kindAction ? { action: kindAction } : undefined),
+    };
+    closedNow = await closeInboxItem(db, {
+      ...close,
+      closedByUserId: user.id,
+      id: item.id,
     });
-    closed = await readInboxItemForUser(app, user, item.id);
+    // A close changes only what it sets, so the item needs no read when this
+    // close won and the read above has the closer. A lost close reads who won.
+    const closer = item.assignees.find(
+      (assignee) => assignee.userId === user.id,
+    );
+    closed =
+      closedNow && closer
+        ? closedInboxItem(item, close, closer)
+        : await readInboxItemForUser(app, user, item.id);
   }
   if (
     args.firstCloseOnly

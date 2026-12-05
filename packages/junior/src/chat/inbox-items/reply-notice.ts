@@ -12,7 +12,6 @@ import {
 } from "@/db/schema";
 import { inboxItemAssignedTo } from "./access";
 import {
-  closeInboxItem,
   getOpenInboxItemBySubject,
   insertInboxItem,
   ownerConversationId,
@@ -20,6 +19,7 @@ import {
   type InboxItem,
   type InboxItemContent,
 } from "./store";
+import { closeInboxItem } from "./close";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
 // A reply in a dashboard Conversation is a notice for its starter. The

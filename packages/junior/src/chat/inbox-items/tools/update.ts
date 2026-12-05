@@ -10,11 +10,11 @@ import {
 import { resolveAssignees } from "@/chat/inbox-items/assignees";
 import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
 import {
-  closeInboxItem,
   ownerConversationId,
   updateInboxItemContent,
   type InboxItem,
 } from "@/chat/inbox-items/store";
+import { closeInboxItem } from "@/chat/inbox-items/close";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

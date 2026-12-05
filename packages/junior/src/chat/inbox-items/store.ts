@@ -657,59 +657,6 @@ export async function updateInboxItemContent(
 }
 
 /**
- * Close one open Inbox item. `closedByUserId` is the person who closed it,
- * and it is unset when an agent closes it. Return false when the item was
- * already closed, so only the first close wins.
- */
-export async function closeInboxItem(
-  db: JuniorDatabase,
-  input: {
-    action?: string;
-    answer?: UserInputAnswer;
-    closedByUserId?: string;
-    id: string;
-    nowMs: number;
-    reason?: string;
-    status: "done" | "dismissed";
-  },
-): Promise<boolean> {
-  const now = new Date(input.nowMs);
-  const updated = await db.transaction(async (tx) => {
-    const closed = await tx
-      .update(juniorInboxItems)
-      .set({
-        // A question holds its own answer, who gave it, and when.
-        answer: input.answer
-          ? sql`case when ${juniorInboxItems.subjectKind} = ${INBOX_SUBJECT_KINDS.question} then null else ${JSON.stringify(input.answer)}::jsonb end`
-          : null,
-        closeAction: input.action ?? null,
-        closeReason: input.reason ?? null,
-        closedAt: now,
-        closedByUserId: input.closedByUserId ?? null,
-        status: input.status,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(juniorInboxItems.id, input.id),
-          eq(juniorInboxItems.status, "open"),
-        ),
-      )
-      .returning({
-        ...ownerColumns(),
-        subjectId: juniorInboxItems.subjectId,
-        subjectKind: juniorInboxItems.subjectKind,
-      });
-    await closeItemQuestions(tx, closed, now, input);
-    await touchConversationDetail(tx, ownerConversationIds(closed));
-    return closed;
-  });
-  if (updated.length === 0) return false;
-  await clearInboxItemDeliveries(db, [input.id], input.nowMs);
-  return true;
-}
-
-/**
  * Dismiss open Inbox items by id, or the ones an Automation or Conversations
  * added, when no agent can act on them. It sends nothing. A close by
  * Conversations skips Automation items, which a later run can still change.
