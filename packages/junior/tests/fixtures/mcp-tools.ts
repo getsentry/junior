@@ -1,4 +1,5 @@
 import { type AppContext } from "@/app/context";
+import type { ConversationMessageMeta } from "@/chat/state/conversation";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
@@ -52,17 +53,19 @@ export async function appendMcpMessages(
     messageId?: string;
     role: "assistant" | "user";
     text: string;
+    meta?: ConversationMessageMeta;
   }[],
 ): Promise<void> {
   const nowMs = Date.now();
   await app.stores.events.append(
     conversationId,
-    messages.map(({ messageId, role, text }, index) => ({
+    messages.map(({ messageId, role, text, meta }, index) => ({
       data: {
         type: "message" as const,
         messageId: messageId ?? `message-${index}`,
         role,
         text,
+        ...(meta ? { meta: { ...meta } } : undefined),
       },
       createdAtMs: nowMs + index,
     })),
