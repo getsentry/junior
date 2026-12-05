@@ -4,7 +4,7 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -84,7 +84,7 @@ async function watchingDeploy(engine: Engine) {
     });
   const finish = async (key: string, environment = "prod") => {
     await fixture.pluginRoute(EVENT_ROUTE, { key, environment });
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
   };
   return { fixture, watch, finish };

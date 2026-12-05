@@ -1,5 +1,6 @@
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { type AppContext } from "@/app/context";
+import { executeAgentRun } from "@/chat/agent";
 import {
   createAgentRunner,
   type AgentRunner,
@@ -29,18 +30,9 @@ function assistantMessage(text: string): AssistantMessage {
   return fauxAssistantMessage(text);
 }
 
-/**
- * Default harness runner: resolve @/chat/agent at call time so a test's
- * vi.mock of that module is honored regardless of import order, while tests
- * without the mock exercise the real executor.
- */
+/** Default harness runner: the real agent executor. */
 export function realAgentRunner(app: AppContext): AgentRunner {
-  return {
-    run: async (run) => {
-      const { executeAgentRun } = await import("@/chat/agent");
-      return await executeAgentRun(app, run);
-    },
-  };
+  return { run: async (run) => await executeAgentRun(app, run) };
 }
 
 /** Create native Turn execution with a test AgentRunner. */

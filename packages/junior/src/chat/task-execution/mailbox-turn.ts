@@ -29,7 +29,6 @@ import {
   EVENT_SYSTEM_ACTOR,
 } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import {
   isParentMessageAuthor,
@@ -364,21 +363,22 @@ export const EVENT_MAX_WAIT_MS = 60_000;
  */
 export function getEventBatchDelayMs(
   messages: readonly InboundMessage[],
+  eventWaitMs: number,
   nowMs = Date.now(),
 ): number {
   const first = messages[0];
   if (!first || !isEventMailboxMetadata(first.input.metadata)) {
     return 0;
   }
-  const waitMs = eventBatchWaitMs(messages.length);
+  const waitMs = eventBatchWaitMs(messages.length, eventWaitMs);
   return Math.max(0, first.receivedAtMs + waitMs - nowMs);
 }
 
 /** How long after its first Event a batch of `count` Events waits. */
-export function eventBatchWaitMs(count: number): number {
+export function eventBatchWaitMs(count: number, eventWaitMs: number): number {
   return Math.min(
     EVENT_MAX_WAIT_MS,
-    EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS * (count - 1),
+    eventWaitMs + EVENT_WAIT_PER_EXTRA_MESSAGE_MS * (count - 1),
   );
 }
 

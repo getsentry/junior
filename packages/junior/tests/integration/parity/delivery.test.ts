@@ -3,7 +3,7 @@ import { messageTexts } from "../../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   queueSlackApiError,
   queueSlackRateLimit,
@@ -41,7 +41,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         conversationId: fixture.conversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
@@ -62,7 +62,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({ conversationId, intent: "Check the deploy." });
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([

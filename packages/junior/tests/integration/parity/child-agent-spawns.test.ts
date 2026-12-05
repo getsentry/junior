@@ -3,7 +3,7 @@
 // stopped parent, titles, and the parent's Actor and agent config, on each
 // engine.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -84,7 +84,7 @@ describe.each(ENGINES)(
         );
 
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const all = fixture.model.agentPrompts();
@@ -207,7 +207,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         await fixture.mention({
           text: "FOLLOW-UP",
@@ -254,7 +254,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         await fixture.mention({
           text: "FOLLOW-UP",
@@ -356,7 +356,7 @@ describe.each(ENGINES)(
           ...SPARE_STEPS,
         );
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
         await fixture.dashboardRequest(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
   createEngineFixture,
@@ -211,7 +211,7 @@ describe.each(ENGINES)(
         });
         reply.release();
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const lastTexts = fixture.model
@@ -246,7 +246,7 @@ describe.each(ENGINES)(
         expect(fixture.model.agentPrompts()).toHaveLength(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "PERSON-DONE"]);
 
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
@@ -272,7 +272,7 @@ describe.each(ENGINES)(
         }
         await fixture.drain();
         // Three Events wait 30 s plus 5 s for each of the two extra ones.
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000 + 1);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000 + 1);
         await fixture.drain();
         expect(fixture.model.agentPrompts()).toHaveLength(1);
 

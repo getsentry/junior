@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { messageTexts, type AgentStep } from "../../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
@@ -399,7 +399,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
 
       fixture.model.reply(ASK, NO_REPLY);
       await fixture.timerFires({ conversationId, intent: "Ask now." });
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       const items = await testApp()

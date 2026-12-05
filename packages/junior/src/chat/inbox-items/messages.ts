@@ -16,7 +16,6 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import {
@@ -309,7 +308,7 @@ async function sendOne(
       source: "event",
     },
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
   });
 }
 

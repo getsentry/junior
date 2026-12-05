@@ -15,6 +15,8 @@ import {
 
 const DEFAULT_AGENT_TURN_TIMEOUT_MS = 12 * 60 * 1000;
 const MAX_SLICES_PER_TURN = 100;
+/** How long an event waits for more events before it wakes its agent. */
+export const DEFAULT_EVENT_WAIT_MS = 30_000;
 /**
  * Max model spend in USD for one turn, including later execution slices of
  * that turn. Sentry span estimates put a child agent that made 250 tool calls
@@ -119,6 +121,13 @@ export const limitsSchema = z.strictObject({
   maxConsecutiveAutomatedTurns: positiveLimit(
     "maxConsecutiveAutomatedTurns",
   ).optional(),
+  eventWaitMs: z
+    .number()
+    .refine(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+      optionCheck("limits.eventWaitMs must be a non-negative integer"),
+    )
+    .optional(),
   eventAutomationRunLimit: z
     .strictObject({
       maxRuns: positiveLimit("eventAutomationRunLimit.maxRuns").optional(),
@@ -183,6 +192,7 @@ export const botSchema = z.strictObject({
   eventAutomationRunWindowMs: positiveInt.default(
     EVENT_AUTOMATION_RUN_WINDOW_MS,
   ),
+  eventWaitMs: z.number().int().nonnegative().default(DEFAULT_EVENT_WAIT_MS),
   // Clamped to the function duration in `derive`.
   turnTimeoutMs: z.number().int().optional(),
 });
@@ -312,6 +322,7 @@ export function deriveBot(
     eventAutomationRunWindowMs:
       limits.eventAutomationRunLimit?.windowMs ??
       bot.eventAutomationRunWindowMs,
+    eventWaitMs: limits.eventWaitMs ?? bot.eventWaitMs,
     maxSlicesPerTurn: limits.maxSlicesPerTurn ?? bot.maxSlicesPerTurn,
     maxToolCallsPerTurn: limits.maxToolCallsPerTurn ?? bot.maxToolCallsPerTurn,
     maxTurnCostUsd: limits.maxTurnCostUsd ?? bot.maxTurnCostUsd,

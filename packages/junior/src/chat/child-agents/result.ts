@@ -3,7 +3,6 @@ import type { StateAdapter } from "chat";
 import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
@@ -250,7 +249,7 @@ export async function enqueueAgentMessageToParent(
   await enqueueAutomatedInput(app, {
     message: agentMessageToParentInput(args),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }
@@ -383,7 +382,7 @@ export async function enqueueStarterUpdate(
               rendered,
             )(parentInboundMessageIds, messageSenders),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

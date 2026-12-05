@@ -13,6 +13,7 @@ import { resolveAppPaths } from "@/chat/discovery";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig } from "@/config";
 import { createAppContext, type AppContext } from "@/app/context";
+import { runSnapshotCreate } from "@/cli/snapshot-create";
 import { warmSandboxSnapshot } from "./src/snapshot-warmup";
 import setupPostgres from "./postgres-global-setup";
 import { startEvalEgress } from "./src/eval-egress";
@@ -156,7 +157,7 @@ export default async function setup(
       ["@sentry/junior-github"],
       ["@sentry/junior-sentry"],
     ]) {
-      await warmSandboxSnapshot(appContext, packages);
+      await warmSandboxSnapshot(appContext, packages, runSnapshotCreate);
     }
     project.provide("juniorEvalContext", {
       baseUrl: egress.baseUrl,

@@ -59,6 +59,7 @@ export function decidePlacement({
   storedParent,
   stoppedAtMs,
   atTurnLimit = false,
+  eventWaitMs,
   nowMs,
 }: {
   inputs: WaitingInput[];
@@ -66,6 +67,7 @@ export function decidePlacement({
   storedParent?: string | undefined;
   stoppedAtMs: number | undefined;
   atTurnLimit?: boolean;
+  eventWaitMs: number;
   nowMs: number;
 }): Decided {
   const decisions = new Map<string, PlacementDecision>();
@@ -132,7 +134,7 @@ export function decidePlacement({
   const windowEndMs =
     events.length > 0
       ? Math.min(...events.map((input) => input.receivedAt.getTime())) +
-        eventBatchWaitMs(events.length)
+        eventBatchWaitMs(events.length, eventWaitMs)
       : undefined;
   for (const input of inputs) {
     if (isEvent(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
@@ -165,6 +167,7 @@ export function createTurnPlacementRules(
           ? await readStoredParent(context, conversationId)
           : undefined,
         ...(await getConversationHolds(app, conversationId)),
+        eventWaitMs: app.config.bot.eventWaitMs,
         nowMs: context.nowMs,
       });
       if (kept) {

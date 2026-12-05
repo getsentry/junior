@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -206,7 +206,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
         "Done.",
       );
       await fixture.timerFires({ conversationId, intent: "Send the dot." });
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       const [result] = toolResults(fixture.model.agentPrompts().slice(1));

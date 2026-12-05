@@ -3,7 +3,7 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -82,7 +82,7 @@ async function watchingDeploy(engine: Engine) {
       eventType: "deploy.finished",
       key: "deploy-42:finished",
     });
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
   };
   const ask = async () => {
