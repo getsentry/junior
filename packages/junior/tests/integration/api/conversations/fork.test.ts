@@ -17,6 +17,9 @@ import { purgeConversationTree } from "@/chat/conversations/sql/purge";
 import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { HistoryBaseMissingError } from "@/core/history/base";
+import { loadPluginPromptHistory } from "@/chat/plugins/prompt-history";
+import { memoryRecallContextSchema } from "@/chat/memory/recall";
+import { MEMORY_REGISTRATION_NAME } from "@/chat/memory/registration";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -70,6 +73,8 @@ async function storeAnsweredTurn(
     question: string;
     turn: string;
     visibility?: "private" | "public";
+    /** A memory that recall adds to the Turn's prompt. */
+    recalledMemoryId?: string;
   },
 ): Promise<string> {
   const store = testApp().stores.conversations;
@@ -104,6 +109,31 @@ async function storeAnsweredTurn(
     surface: "api",
     turnId,
   });
+  if (args.recalledMemoryId) {
+    await events.append(conversationId, [
+      {
+        createdAtMs: Date.now(),
+        data: {
+          type: "turn_context",
+          turnId,
+          pluginName: MEMORY_REGISTRATION_NAME,
+          kind: "recall",
+          version: 1,
+          content: {
+            memories: [
+              {
+                id: args.recalledMemoryId,
+                content: `Memory ${args.recalledMemoryId}.`,
+                observedAtMs: Date.now(),
+                scope: "personal",
+                kind: "knowledge",
+              },
+            ],
+          },
+        },
+      },
+    ]);
+  }
   await events.append(conversationId, [
     {
       createdAtMs: Date.now(),
@@ -130,6 +160,22 @@ async function storeAnsweredTurn(
     turnId,
   });
   return replyId;
+}
+
+/** The memories that recall finds already in the model history. */
+async function recalledMemoryIds(conversationId: string) {
+  const history = await loadPluginPromptHistory(testApp(), {
+    conversationId,
+    pluginName: MEMORY_REGISTRATION_NAME,
+  });
+  return {
+    startedAtMs: history.startedAtMs,
+    ids: history.contexts.flatMap((context) =>
+      memoryRecallContextSchema
+        .parse(context.content)
+        .memories.map((memory) => memory.id),
+    ),
+  };
 }
 
 function forkRequest(messageId: string, idempotencyKey = "fork-1") {
@@ -161,6 +207,7 @@ describe("Quick question forks", () => {
       question: "Remember the blue option.",
       answer: "First answer: https://example.com/blue",
       turn: "source",
+      recalledMemoryId: "memory-blue",
     });
     const events = testApp().stores.events;
     const original = await openConversationProjection(testApp(), {
@@ -219,6 +266,12 @@ describe("Quick question forks", () => {
       original.messages,
     );
     expect(projection.messages).toHaveLength(original.messages.length + 1);
+    // Recall sees the memories in the inherited history, so it does not add
+    // them again.
+    await expect(recalledMemoryIds(forkId)).resolves.toEqual({
+      startedAtMs: undefined,
+      ids: ["memory-blue"],
+    });
     // The fork reads an inherited event by its seq, as a cleared tool result
     // names it.
     const replyEvent = await events.loadByIdempotencyKey(
@@ -268,6 +321,7 @@ describe("Quick question forks", () => {
       question: "Try the green option instead.",
       answer: "Independent answer.",
       turn: "fork",
+      recalledMemoryId: "memory-green",
     });
     const nested = forkConversationResponseSchema.parse(
       await (
@@ -297,12 +351,17 @@ describe("Quick question forks", () => {
     expect(nestedProjection.messages).toHaveLength(
       forkProjection.messages.length + 1,
     );
+    await expect(recalledMemoryIds(nested.conversationId)).resolves.toEqual({
+      startedAtMs: undefined,
+      ids: ["memory-blue", "memory-green"],
+    });
 
     // A fork after the compaction reads the compacted history.
     const laterReply = await storeAnsweredTurn(source, {
       question: "Now compare the red option.",
       answer: "Second answer.",
       turn: "later",
+      recalledMemoryId: "memory-red",
     });
     const later = forkConversationResponseSchema.parse(
       await (await app.request(url, forkRequest(laterReply, "fork-3"))).json(),
@@ -319,6 +378,14 @@ describe("Quick question forks", () => {
     expect(JSON.stringify(laterProjection.messages)).toContain(
       "Later knowledge",
     );
+    // The compaction replaced the earlier recall, and starts this history.
+    const compaction = await events.loadLatestEventOfTypes(source, [
+      "compaction",
+    ]);
+    await expect(recalledMemoryIds(later.conversationId)).resolves.toEqual({
+      startedAtMs: compaction!.createdAtMs,
+      ids: ["memory-red"],
+    });
 
     // Without its source history, a fork does not run with part of it.
     await purgeConversationTree(testApp(), {

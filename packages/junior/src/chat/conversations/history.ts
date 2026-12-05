@@ -681,10 +681,10 @@ export interface ConversationEventStore {
     conversationId: string,
     types: readonly KnownConversationEventType[],
   ): Promise<ConversationEvent | undefined>;
-  /** Events of one type in the current history version in `seq` order. */
-  loadCurrentEventsOfType(
+  /** Events of the types in the current history version in `seq` order. */
+  loadCurrentEventsOfTypes(
     conversationId: string,
-    type: KnownConversationEventType,
+    types: readonly KnownConversationEventType[],
   ): Promise<ConversationEvent[]>;
   /**
    * Bounded raw event page for observational/debug reads.

@@ -103,13 +103,14 @@ export async function withHistoryBaseRows(
   return [...rows, ...inherited].sort((a, b) => a.seq - b.seq);
 }
 
-/** The source rows of one base, with the base of the source expanded. */
-async function loadBaseRows(
+/** The source rows of `types` that one base stands for, oldest first. */
+async function selectSourceRows(
   executor: JuniorSqlDatabase,
   base: HistoryBase,
+  types: readonly string[],
 ): Promise<EventRow[]> {
   const e = juniorConversationEvents;
-  const rows = await executor
+  return await executor
     .db()
     .select()
     .from(e)
@@ -118,10 +119,18 @@ async function loadBaseRows(
         eq(e.conversationId, base.sourceConversationId),
         eq(e.historyVersion, base.historyVersion),
         lte(e.seq, base.throughSeq),
-        inArray(e.type, BASE_TYPES),
+        inArray(e.type, [...types]),
       ),
     )
     .orderBy(asc(e.seq));
+}
+
+/** The source rows of one base, with the base of the source expanded. */
+async function loadBaseRows(
+  executor: JuniorSqlDatabase,
+  base: HistoryBase,
+): Promise<EventRow[]> {
+  const rows = await selectSourceRows(executor, base, BASE_TYPES);
   // The base ends at one of these rows, so a missing last row means the
   // source rows were deleted.
   if (rows.at(-1)?.seq !== base.throughSeq) {
@@ -131,6 +140,35 @@ async function loadBaseRows(
   return (await withHistoryBaseRows(executor, rows)).filter(
     (row) => row.type !== HISTORY_BASE_TYPE,
   );
+}
+
+/**
+ * Load the source rows of `types` that a History base stands for, oldest
+ * first, with the rows that the base of the source stands for. Plugin prompt
+ * history reads inherited Turn contexts this way.
+ */
+export async function loadHistoryBaseRowsOfTypes(
+  executor: JuniorSqlDatabase,
+  base: HistoryBase,
+  types: readonly string[],
+): Promise<EventRow[]> {
+  const rows = await selectSourceRows(executor, base, [
+    ...types,
+    HISTORY_BASE_TYPE,
+  ]);
+  const nested = rows.find((row) => row.type === HISTORY_BASE_TYPE);
+  const own = rows.filter((row) => row.type !== HISTORY_BASE_TYPE);
+  // The base row's seq is above every row that it stands for.
+  return nested
+    ? [
+        ...(await loadHistoryBaseRowsOfTypes(
+          executor,
+          baseFromRow(nested),
+          types,
+        )),
+        ...own,
+      ]
+    : own;
 }
 
 /**

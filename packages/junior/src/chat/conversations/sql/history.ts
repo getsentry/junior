@@ -629,9 +629,9 @@ class SqlConversationEventStore implements ConversationEventStore {
     return row ? eventFromRow(row) : undefined;
   }
 
-  async loadCurrentEventsOfType(
+  async loadCurrentEventsOfTypes(
     conversationId: string,
-    type: KnownConversationEventType,
+    types: readonly KnownConversationEventType[],
   ): Promise<ConversationEvent[]> {
     const db = this.executor.db();
     // One statement, as in `loadCurrentHistory`. Older versions stay out of
@@ -649,7 +649,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         and(
           eq(juniorConversationEvents.conversationId, conversationId),
           eq(juniorConversationEvents.historyVersion, currentHistoryVersion),
-          eq(juniorConversationEvents.type, type),
+          inArray(juniorConversationEvents.type, [...types]),
         ),
       )
       .orderBy(asc(juniorConversationEvents.seq));
