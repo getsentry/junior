@@ -1,7 +1,6 @@
 // Main's work after a Turn, for a core Turn: its Conversation title, its
-// session tasks, such as memory capture, its event search, and its
-// Conversation metadata. Its own
-// consumer group of the Turn-ended messages runs it, so its wait for the
+// session tasks, such as memory capture, and its Conversation metadata. Its
+// own consumer group of the Turn-ended messages runs it, so its wait for the
 // Turn's end event does not hold up the other steps after a Turn.
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";

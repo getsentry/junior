@@ -164,6 +164,12 @@ export const juniorConversations = pgTable(
     // Detail reads compare it before they build the report. The
     // `junior/touch-conversation-detail` lint rule enforces the bump.
     detailVersion: integer("detail_version").notNull().default(0),
+    // Event search watermark: the newest searchable event seq, and the seq
+    // through which every searchable event is indexed. The migration gives
+    // older rows -2, so their history before it is not indexed. See
+    // `conversation-events/search-watermark.ts`.
+    lastSearchableSeq: integer("last_searchable_seq"),
+    searchIndexedSeq: integer("search_indexed_seq").notNull().default(-1),
   },
   (table) => [
     check(
@@ -235,6 +241,11 @@ export const juniorConversations = pgTable(
     uniqueIndex("junior_conversations_space_root_idx")
       .on(table.spaceId)
       .where(sql`${table.spaceId} is not null`),
+    // Conversations with searchable events that the event search index
+    // does not have yet.
+    index("junior_conversations_search_unindexed_idx")
+      .on(table.conversationId)
+      .where(sql`${table.lastSearchableSeq} > ${table.searchIndexedSeq}`),
     // Search reads this exact expression: `conversationSearchVector`.
     index("junior_conversations_search_idx").using(
       "gin",

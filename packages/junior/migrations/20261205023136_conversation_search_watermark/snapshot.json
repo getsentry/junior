@@ -1,0 +1,73 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "eb132d01-8164-459d-9655-3d2132510068",
+  "prevIds": ["7dcedf2b-bf41-4557-809b-1744fd2a878d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_conversations",
+        "last_searchable_seq"
+      ],
+      "writes": [
+        "s|col|public.junior_conversations.last_searchable_seq",
+        "n|col|public.junior_conversations.last_searchable_seq",
+        "e|col|public.junior_conversations.last_searchable_seq"
+      ],
+      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_conversations",
+        "search_indexed_seq"
+      ],
+      "writes": [
+        "s|col|public.junior_conversations.search_indexed_seq",
+        "n|col|public.junior_conversations.search_indexed_seq",
+        "e|col|public.junior_conversations.search_indexed_seq"
+      ],
+      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "last_searchable_seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "search_indexed_seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "-1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

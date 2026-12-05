@@ -1,5 +1,13 @@
 import { type AppContext } from "@/app/context";
-import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
+import { EVENT_SEARCH_REGISTRATION_NAME } from "@/chat/conversations/event-embedding";
+import {
+  createVercelPluginTaskSender,
+  type PluginTaskQueueMessage,
+} from "@/chat/plugins/task-queue";
+import {
+  processPluginTask,
+  type SendPluginTask,
+} from "@/chat/plugins/task-runner";
 import { slackEventsApiEnvelope } from "./slack/factories/events";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Lock, StateAdapter } from "chat";
@@ -611,10 +619,11 @@ export async function runTestHeartbeat(
   app: AppContext,
   queue: ConversationWorkQueue,
   nowMs: number,
+  sendPluginTask: SendPluginTask = createVercelPluginTaskSender(app),
 ): Promise<void> {
   await runHeartbeat({
     app: app,
-    sendPluginTask: createVercelPluginTaskSender(app),
+    sendPluginTask,
     conversationWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher(app, {
       conversationWorkQueue: () => queue,
@@ -624,6 +633,49 @@ export async function runTestHeartbeat(
     }),
     nowMs,
   });
+}
+
+/**
+ * Run the production heartbeat and return the event search runs that it
+ * queued. Other plugin tasks that it queues are dropped.
+ */
+export async function queueEventSearchRuns(
+  app: AppContext,
+  queue: ConversationWorkQueue = createConversationWorkQueueTestAdapter(),
+): Promise<PluginTaskQueueMessage[]> {
+  const runs: PluginTaskQueueMessage[] = [];
+  await runTestHeartbeat(app, queue, Date.now(), async (message) => {
+    if (message.plugin === EVENT_SEARCH_REGISTRATION_NAME) runs.push(message);
+  });
+  return runs;
+}
+
+/** Deliver one plugin task, as the plugin task queue does. */
+export async function deliverPluginTask(
+  app: AppContext,
+  message: PluginTaskQueueMessage,
+  queue: ConversationWorkQueue = createConversationWorkQueueTestAdapter(),
+): Promise<void> {
+  await processPluginTask(message, {
+    app,
+    events: createEventAppPublisher(app, {
+      conversationWork: () => ({ queue }),
+    }),
+    sendPluginTask: createVercelPluginTaskSender(app),
+  });
+}
+
+/**
+ * Run the production heartbeat, then deliver each event search run that it
+ * queued. A run that throws rejects.
+ */
+export async function runEventSearchHeartbeat(
+  app: AppContext,
+  queue: ConversationWorkQueue = createConversationWorkQueueTestAdapter(),
+): Promise<void> {
+  for (const message of await queueEventSearchRuns(app, queue)) {
+    await deliverPluginTask(app, message, queue);
+  }
 }
 
 /**
