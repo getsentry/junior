@@ -127,7 +127,11 @@ describe("service accounts API", () => {
   let appContext: AppContext;
 
   beforeEach(async () => {
-    resetTestEnv({ JUNIOR_BASE_URL: BASE_URL });
+    resetTestEnv({
+      CLIPS_CLIENT_ID: "clips-client",
+      CLIPS_CLIENT_SECRET: "clips-secret",
+      JUNIOR_BASE_URL: BASE_URL,
+    });
     appContext = await createServiceAccountApp();
     for (const email of [ADMIN, OTHER_ADMIN, PERSON]) {
       await resolveViewerUser(appContext, email);
@@ -208,8 +212,6 @@ describe("service accounts API", () => {
   });
 
   it("serves only listed host operations with an OAuth plugin's service account", async () => {
-    vi.stubEnv("CLIPS_CLIENT_ID", "clips-client");
-    vi.stubEnv("CLIPS_CLIENT_SECRET", "clips-secret");
     const tokenRequests: Array<{ authorization: string | null; body: string }> =
       [];
     const upstream: Array<string | null> = [];
@@ -295,8 +297,6 @@ describe("service accounts API", () => {
   });
 
   it("keeps no old expiry when a service account refresh reports none", async () => {
-    vi.stubEnv("CLIPS_CLIENT_ID", "clips-client");
-    vi.stubEnv("CLIPS_CLIENT_SECRET", "clips-secret");
     const grants: string[] = [];
     const upstream: Array<string | null> = [];
     mswServer.use(

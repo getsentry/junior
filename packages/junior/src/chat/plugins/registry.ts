@@ -667,9 +667,13 @@ export function createPluginCatalogRuntime(
       let broker: CredentialBroker;
 
       if (!credentials) {
-        broker = createApiHeadersBroker(plugin.manifest);
+        broker = createApiHeadersBroker(app, plugin.manifest);
       } else if (credentials.type === "workload-identity") {
-        broker = createWorkloadIdentityBroker(plugin.manifest, credentials);
+        broker = createWorkloadIdentityBroker(
+          app,
+          plugin.manifest,
+          credentials,
+        );
       } else {
         broker = createOAuthBearerBroker(
           app,

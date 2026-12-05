@@ -1,7 +1,7 @@
 import { generateKeyPairSync, type KeyObject } from "node:crypto";
 import { decodeProtectedHeader, jwtVerify } from "jose";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   mcpHandshakeResponse,
   type McpJsonRpcMessage,
@@ -42,8 +42,14 @@ function jwtBearerClient(): PluginMcpClient {
       mcp: { transport: "http", url: MCP_URL, auth: AUTH },
     },
   };
-  return new PluginMcpClient(testApp(), plugin, {
-    authProvider: createJwtBearerMcpClientProvider(PROVIDER, MCP_URL, AUTH),
+  const app = testApp();
+  return new PluginMcpClient(app, plugin, {
+    authProvider: createJwtBearerMcpClientProvider(
+      app,
+      PROVIDER,
+      MCP_URL,
+      AUTH,
+    ),
   });
 }
 
@@ -126,19 +132,15 @@ function useJwtBearerMcpServer(trustedKey: KeyObject) {
   return { tokenRequests };
 }
 
-const testApp = useAppContext();
+const testApp = useAppContext({
+  env: {
+    [AUTH.privateKeyEnv]: TRUSTED_KEY.privateKey
+      .export({ type: "pkcs8", format: "pem" })
+      .toString(),
+  },
+});
 
 describe("jwt-bearer MCP auth through PluginMcpClient", () => {
-  beforeEach(() => {
-    process.env[AUTH.privateKeyEnv] = TRUSTED_KEY.privateKey
-      .export({ type: "pkcs8", format: "pem" })
-      .toString();
-  });
-
-  afterEach(() => {
-    delete process.env[AUTH.privateKeyEnv];
-  });
-
   it("exchanges a signed assertion for an access token without user interaction", async () => {
     const server = useJwtBearerMcpServer(TRUSTED_KEY.publicKey);
     const client = jwtBearerClient();

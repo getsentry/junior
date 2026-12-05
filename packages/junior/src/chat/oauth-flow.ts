@@ -9,6 +9,7 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import { logInfo, logWarn } from "@/chat/logging";
+import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 import {
   getSlackClient,
   isDmChannel,
@@ -231,7 +232,7 @@ export async function startOAuthFlow(
     };
   }
 
-  const clientId = process.env[providerConfig.clientIdEnv]?.trim();
+  const clientId = pluginEnvValue(app, providerConfig.clientIdEnv);
   if (!clientId) {
     return {
       ok: false,

@@ -424,7 +424,6 @@ export async function createApp(
   const context = createAppContext({
     builtSystemPrompts: build?.systemPrompts,
     config,
-    env: process.env,
     paths: options?.paths
       ? withBuiltInSkills(options.paths)
       : resolveAppPaths(),
