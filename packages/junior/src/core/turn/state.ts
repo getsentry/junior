@@ -201,6 +201,11 @@ export type ClaimedTurn = TurnLease & {
   /** Wait reasons whose clear queued the Turn again since its last commit. */
   resumedFrom: string[];
   /**
+   * Since its last commit, a clear or an input that joined the waiting Turn
+   * queued it again.
+   */
+  resumed: boolean;
+  /**
    * The claim took the Turn from a lease that expired, so the try before it
    * lost its worker and did not release the Turn.
    */
@@ -563,6 +568,7 @@ export async function claimTurn(
         resumedFrom: sql<
           string[]
         >`coalesce(${juniorTurns.resumedWaitReasons}, '[]'::jsonb)`,
+        resumed: sql<boolean>`${juniorTurns.resumedWaitReasons} is not null`,
       });
   // Under the lock, the state before the claim is the one the claim sees.
   // Only an expired lease lets a claim take a running Turn.
