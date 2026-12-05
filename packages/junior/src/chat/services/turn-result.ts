@@ -98,7 +98,8 @@ export interface TurnResultInput {
 
 type CutOffStopReason = "length" | "aborted";
 
-const CUT_OFF_ERRORS = {
+/** The failure text of final text that a stop reason cut off. */
+export const CUT_OFF_ERRORS = {
   length: "The final text was cut off at the model's output length limit.",
   aborted: "The final text was cut off when the model request was aborted.",
 } as const satisfies Record<CutOffStopReason, string>;

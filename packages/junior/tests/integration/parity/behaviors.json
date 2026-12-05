@@ -174,7 +174,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core gives main's wrap-up result at the tool-call limit (src/turn-steps/limits.ts:111-187), and the child's final text reaches its parent as its done result (src/turn-steps/agent-update.ts:80; src/delivery/conversation.ts:23-70). No parity case yet."
+    "note": "Core gives main's wrap-up result at the tool-call limit (src/turn-steps/limits.ts:111-187), and the child's final text reaches its parent as its done result (src/turn-steps/agent-update.ts:77; src/delivery/conversation.ts:23-70). No parity case yet."
   },
   {
     "id": "agent-teams:child-closes-parent-todo",
@@ -526,7 +526,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core sends each ended child Turn's update to its parent's core inbox (src/turn-steps/agent-update.ts:80; src/delivery/conversation.ts:23-70). Parity case: parity/agent-team-results.test.ts:137.",
+    "note": "Core sends each ended child Turn's update to its parent's core inbox (src/turn-steps/agent-update.ts:77; src/delivery/conversation.ts:23-70). Parity case: parity/agent-team-results.test.ts:137.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Every child update, done included, starts a Lead Turn, and the Lead acts on a done result (getsentry/junior#4413, getsentry/junior#4623). The design/lead.md rule that done is only a note is stale."
   },
   {
@@ -1394,7 +1394,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core records each ended Turn's agent update (src/turn-steps/agent-update.ts:80) and delivers it to the parent's core inbox (src/delivery/conversation.ts:23-70). Parity case: parity/agent-team-results.test.ts:72."
+    "note": "Core records each ended Turn's agent update (src/turn-steps/agent-update.ts:77) and delivers it to the parent's core inbox (src/delivery/conversation.ts:23-70). Parity case: parity/agent-team-results.test.ts:72."
   },
   {
     "id": "agent-teams:result-failed",
@@ -2879,7 +2879,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core binds main's agent tools (src/turn-steps/tool-context.ts:171-208) and sends each ended child Turn's update to its parent (src/turn-steps/agent-update.ts:80; src/delivery/conversation.ts:23-70). The choice is the model's. No parity case yet."
+    "note": "Core binds main's agent tools (src/turn-steps/tool-context.ts:171-208) and sends each ended child Turn's update to its parent (src/turn-steps/agent-update.ts:77; src/delivery/conversation.ts:23-70). The choice is the model's. No parity case yet."
   },
   {
     "id": "agent-teams:watch-access-fails-closed",
@@ -7817,13 +7817,11 @@
         "file": "packages/junior/tests/integration/parity/cut-off-output.test.ts",
         "line": 35,
         "name": "tells a child's parent that the final text was cut off",
-        "path": "switchable",
-        "note": "coreGap: core fails"
+        "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": ["delivery:failure-cut-off-output-is-failure"],
-    "note": "Parity cases: parity/cut-off-output.test.ts:22 (a person's Turn posts none of the cut-off text, on both engines; main src/chat/agent/index.ts:1381, core src/core/turn/step.ts:417) and parity/cut-off-output.test.ts:35 (coreGap). Gap: a child's parent gets 'The Turn failed: model_execution_failed.' on core (src/turn-steps/agent-update.ts:218), not main's 'The final text was cut off at the model's output length limit.' (src/chat/services/turn-result.ts:102, passed as failureText at src/chat/task-execution/conversation-turn.ts:846)."
+    "note": "Parity cases: parity/cut-off-output.test.ts:22 (a person's Turn posts none of the cut-off text, on both engines; main src/chat/agent/index.ts:1381, core src/core/turn/step.ts:417) and parity/cut-off-output.test.ts:35 (a child's parent is told 'The final text was cut off at the model's output length limit.', on both engines). Main: src/chat/services/turn-result.ts:103, passed as failureText at src/chat/task-execution/conversation-turn.ts:846. Core: compat__failedTurnUpdate (src/turn-steps/compat__turn-failure.ts:45), called at src/turn-steps/agent-update.ts:214."
   },
   {
     "id": "model-prompt:disabled-tools-block",
