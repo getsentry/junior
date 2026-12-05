@@ -18,8 +18,8 @@ import {
 import type { JuniorSqlDatabase } from "@/db/db";
 
 /**
- * A host event that core stores beside a prompt's messages, in the commit
- * that saves them. Core never reads it back.
+ * An event that is not agent history, which core stores in the commit of a
+ * step's messages, such as a host event of the prompt or a step fact.
  */
 export type HostEvent = {
   type: string;

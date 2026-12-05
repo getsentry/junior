@@ -190,6 +190,7 @@ describe("advanceTurn when host code fails the Turn", () => {
                 }),
               ),
           },
+          onSilentEnd: () => Promise.resolve(undefined),
           waitBeforeRequest: () => Promise.resolve(undefined),
           afterReply: () => Promise.resolve([]),
           close: () => {},

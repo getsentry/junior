@@ -55,6 +55,8 @@ function stepInput(
     signal: new AbortController().signal,
     deadlineAtMs: Number.MAX_SAFE_INTEGER,
     afterReply: () => Promise.resolve([]),
+    onSilentEnd: () => Promise.resolve(undefined),
+    facts: [],
     ...overrides,
   };
 }

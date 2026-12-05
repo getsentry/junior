@@ -108,6 +108,7 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
         },
         workspace: { writeFiles: async () => {} },
       }),
+      onSilentEnd: () => Promise.resolve(undefined),
       waitBeforeRequest: () => Promise.resolve(undefined),
       afterReply: () => Promise.resolve([]),
       close: () => {},

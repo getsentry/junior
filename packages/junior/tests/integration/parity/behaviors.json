@@ -6967,22 +6967,36 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
-        "line": 22,
+        "line": 23,
         "name": "goes on once after an ask that the model answered with nothing",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
-        "line": 39,
+        "line": 40,
         "name": "goes on once after an ask that the model ended with noReply",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
-        "line": 54,
+        "line": 55,
         "name": "goes on only once",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 74,
+        "name": "goes on only once after an empty reply and then noReply",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 89,
+        "name": "still goes on when the first try lost its worker",
         "path": "switchable"
       }
     ],
@@ -8476,9 +8490,15 @@
         "line": 19,
         "name": "answers on the fallback model, and the next Turn starts on the main model",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/refusal.test.ts",
+        "line": 45,
+        "name": "keeps the fallback model for the rest of the Turn",
+        "path": "switchable"
       }
-    ],
-    "note": "Core tries only the refused request on the fallback model (core/turn/step.ts:requestWithFallback), and later steps of the Turn go back to the main model. Main keeps the fallback model for the rest of its run slice (chat/agent/index.ts:1713). The case pins one refused request only."
+    ]
   },
   {
     "id": "model-prompt:refusal-without-fallback",
@@ -8501,7 +8521,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/refusal.test.ts",
-        "line": 47,
+        "line": 67,
         "name": "ends the Turn with a content policy note and no second request",
         "path": "switchable"
       }

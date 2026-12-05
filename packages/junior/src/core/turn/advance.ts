@@ -57,6 +57,7 @@ import {
   type TurnFailure,
   type TurnLease,
 } from "@/core/turn/state";
+import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { savePrompt } from "@/core/turn/save-prompt";
 import { publishEndedTurns } from "@/core/turn/ended";
 import {
@@ -482,11 +483,12 @@ async function runClaimedStep(
   if (unread.length > 0) {
     await beforeInputsRead?.(claim, unread);
   }
-  const history = await loadAgentHistory(
-    { executor },
-    claim.conversationId,
-    await historyOmissions(claim),
-  );
+  const [history, facts] = await Promise.all([
+    historyOmissions(claim).then((omit) =>
+      loadAgentHistory({ executor }, claim.conversationId, omit),
+    ),
+    loadTurnStepFacts({ executor }, claim.turnId),
+  ]);
   tracer.setActiveSpanAttributes({
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
@@ -569,6 +571,7 @@ async function runClaimedStep(
               onTextStop: stepTools.onTextStop,
               onSilentEnd: stepTools.onSilentEnd,
               afterReply: stepTools.afterReply,
+              facts,
               client,
               session: claim.conversationId,
               // A later claim of the same step means an earlier attempt did not
@@ -633,8 +636,11 @@ async function runClaimedStep(
     }
     return "lease_lost";
   }
-  const { result, newMessages, afterReply, refused } = step.value;
-  const discarded = refused && billedUsage(refused);
+  const { result, newMessages, afterReply, dropped } = step.value;
+  const discarded = dropped.reduce<AgentTurnUsage | undefined>(
+    (sum, reply) => addAgentTurnUsage(sum, billedUsage(reply)),
+    undefined,
+  );
   switch (result.outcome) {
     case "compacted": {
       const committed = await commitCompaction(
@@ -659,7 +665,7 @@ async function runClaimedStep(
         result,
         newMessages,
         afterReply,
-        discarded,
+        { discarded, facts: step.value.facts },
       );
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
@@ -682,35 +688,26 @@ async function runClaimedStep(
         ? await turnEnded(ctx, claim.turnId, false)
         : "lease_lost";
     }
-    case "retry":
     case "failed": {
-      const dropped = addAgentTurnUsage(discarded, billedUsage(result.reply));
-      // The host's retry of an empty reply runs at once, as main continues
-      // its run (chat/agent/index.ts:1647).
-      const delayMs =
-        result.outcome === "retry"
-          ? claim.attempts < maxAttempts
-            ? 0
-            : undefined
-          : modelRetryDelayMs(result.failure, claim.attempts, maxAttempts);
+      const lost = addAgentTurnUsage(discarded, billedUsage(result.reply));
+      const delayMs = modelRetryDelayMs(
+        result.failure,
+        claim.attempts,
+        maxAttempts,
+      );
       if (delayMs !== undefined) {
         const retried = await retryStep(ctx, claim, {
           delayMs,
-          discarded: dropped,
+          discarded: lost,
         });
         if (retried !== "queued") {
           return retried ?? "lease_lost";
         }
-        log.warn(
-          result.outcome === "retry"
-            ? "agent.turn.empty_output.retrying"
-            : "agent.turn.provider.retrying",
-          {
-            ...modelFailureAttributes(result.failure),
-            "app.ai.provider_error.retry_attempt": claim.attempts,
-            "app.turn.id": claim.turnId,
-          },
-        );
+        log.warn("agent.turn.provider.retrying", {
+          ...modelFailureAttributes(result.failure),
+          "app.ai.provider_error.retry_attempt": claim.attempts,
+          "app.turn.id": claim.turnId,
+        });
         return "yielded";
       }
       // The capture comes before the commit. A crash between the two runs
@@ -721,7 +718,7 @@ async function runClaimedStep(
         captureFailure,
       );
       return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
-        discarded: dropped,
+        discarded: lost,
         prompt: [],
         messages: [],
       }))
