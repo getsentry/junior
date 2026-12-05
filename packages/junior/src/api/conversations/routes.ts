@@ -77,7 +77,7 @@ import {
   conversationQuestionsQuerySchema,
   conversationQuestionsReportSchema,
 } from "../schema/conversation-questions";
-import { apiOperationHandler } from "../operation";
+import { serveOperation } from "../operation";
 import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 import { createConversationAccessReader } from "./access";
@@ -127,6 +127,9 @@ import {
 } from "./watches";
 import { requireConversationTodos } from "./todos";
 import { requireConversationQuestions } from "./questions";
+
+/** Where the API mounts these routes. */
+export const CONVERSATIONS_API_PATH = "/api/conversations";
 
 /** Create the HTTP routes owned by the conversations API. */
 export function createConversationRoutes(
@@ -295,10 +298,11 @@ export function createConversationRoutes(
     },
   );
 
-  app.post(
-    "/:conversationId/stop",
-    requireViewer,
-    apiOperationHandler(stopConversationOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    stopConversationOperation,
+    options,
   );
 
   app.post(
@@ -353,28 +357,32 @@ export function createConversationRoutes(
       ),
   );
 
-  app.patch(
-    "/:conversationId/archive",
-    requireViewer,
-    apiOperationHandler(archiveConversationOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    archiveConversationOperation,
+    options,
   );
 
-  app.put(
-    "/:conversationId/space",
-    requireViewer,
-    apiOperationHandler(setConversationSpaceOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    setConversationSpaceOperation,
+    options,
   );
 
-  app.put(
-    "/:conversationId/space-root",
-    requireViewer,
-    apiOperationHandler(setConversationSpaceRootOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    setConversationSpaceRootOperation,
+    options,
   );
 
-  app.patch(
-    "/:conversationId/pin",
-    requireViewer,
-    apiOperationHandler(pinConversationOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    pinConversationOperation,
+    options,
   );
 
   app.patch(
@@ -402,16 +410,18 @@ export function createConversationRoutes(
       ),
   );
 
-  app.post(
-    "/:conversationId/leave",
-    requireViewer,
-    apiOperationHandler(leaveConversationOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    leaveConversationOperation,
+    options,
   );
 
-  app.patch(
-    "/:conversationId/subscription",
-    requireViewer,
-    apiOperationHandler(setConversationSubscriptionOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    setConversationSubscriptionOperation,
+    options,
   );
 
   app.post(
@@ -439,10 +449,11 @@ export function createConversationRoutes(
       ),
   );
 
-  app.patch(
-    "/:conversationId/title",
-    requireViewer,
-    apiOperationHandler(renameConversationOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    renameConversationOperation,
+    options,
   );
 
   app.put(
@@ -488,16 +499,18 @@ export function createConversationRoutes(
       ),
   );
 
-  app.post(
-    "/archive-done",
-    requireViewer,
-    apiOperationHandler(archiveDoneConversationsOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    archiveDoneConversationsOperation,
+    options,
   );
 
-  app.patch(
-    "/:conversationId/auto-archive",
-    requireViewer,
-    apiOperationHandler(setConversationAutoArchiveOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    setConversationAutoArchiveOperation,
+    options,
   );
 
   app.post(
@@ -728,10 +741,11 @@ export function createConversationRoutes(
     },
   );
 
-  app.delete(
-    "/:conversationId/pending-messages",
-    requireViewer,
-    apiOperationHandler(cancelQueuedMessagesOperation, options),
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    cancelQueuedMessagesOperation,
+    options,
   );
 
   app.get(

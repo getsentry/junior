@@ -8,7 +8,7 @@ import { readViewerAutomationEdit } from "@/chat/automations/edit";
 import { Hono } from "hono";
 import * as z from "zod";
 import { jsonResponse, throwApiError } from "@/api/http";
-import { apiOperationHandler } from "@/api/operation";
+import { operationRoute, serveOperation } from "@/api/operation";
 import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema } from "@/api/schema/response";
@@ -57,6 +57,9 @@ const automationListCursorSchema = z
   })
   .strict();
 
+/** Where the API mounts these routes. */
+export const AUTOMATIONS_API_PATH = "/api/automations";
+
 /** Create authenticated native task list and action routes. */
 export function createAutomationRoutes(options: {
   app: AppContext;
@@ -103,11 +106,7 @@ export function createAutomationRoutes(options: {
       });
     },
   );
-  app.post(
-    "/",
-    requireViewer,
-    apiOperationHandler(createAutomationOperation, options),
-  );
+  serveOperation(app, AUTOMATIONS_API_PATH, createAutomationOperation, options);
   app.get("/event-catalog", requireViewer, () => {
     return jsonResponse(
       automationEventCatalogSchema,
@@ -166,20 +165,23 @@ export function createAutomationRoutes(options: {
       }
     },
   );
-  app.get(
-    "/:id/runs",
-    requireViewer,
-    apiOperationHandler(listAutomationRunsOperation, options),
+  serveOperation(
+    app,
+    AUTOMATIONS_API_PATH,
+    listAutomationRunsOperation,
+    options,
   );
-  app.get(
-    "/:id/versions",
-    requireViewer,
-    apiOperationHandler(listAutomationVersionsOperation, options),
+  serveOperation(
+    app,
+    AUTOMATIONS_API_PATH,
+    listAutomationVersionsOperation,
+    options,
   );
-  app.post(
-    "/:id/versions/:version/activate",
-    requireViewer,
-    apiOperationHandler(activateAutomationVersionOperation, options),
+  serveOperation(
+    app,
+    AUTOMATIONS_API_PATH,
+    activateAutomationVersionOperation,
+    options,
   );
   app.get(
     "/:id/edit",
@@ -195,18 +197,20 @@ export function createAutomationRoutes(options: {
       );
     },
   );
-  app.post(
-    "/:id/lifecycle",
-    requireViewer,
-    apiOperationHandler(setAutomationLifecycleOperation, options),
+  serveOperation(
+    app,
+    AUTOMATIONS_API_PATH,
+    setAutomationLifecycleOperation,
+    options,
   );
-  app.post(
-    "/:id/run",
-    requireViewer,
-    apiOperationHandler(runAutomationNowOperation, options),
+  serveOperation(app, AUTOMATIONS_API_PATH, runAutomationNowOperation, options);
+  const updateRoute = operationRoute(
+    AUTOMATIONS_API_PATH,
+    updateAutomationOperation,
   );
-  app.patch(
-    "/:id",
+  app.on(
+    updateRoute.method,
+    updateRoute.path,
     requireViewer,
     validateRequest("param", automationParamsSchema, "Invalid Automation."),
     zValidator("json", automationUpdateSchema, (result) => {
@@ -257,10 +261,6 @@ export function createAutomationRoutes(options: {
           { status: 404 },
         );
   });
-  app.delete(
-    "/:id",
-    requireViewer,
-    apiOperationHandler(deleteAutomationOperation, options),
-  );
+  serveOperation(app, AUTOMATIONS_API_PATH, deleteAutomationOperation, options);
   return app;
 }

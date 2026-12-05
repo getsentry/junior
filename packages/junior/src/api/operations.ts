@@ -1,0 +1,15 @@
+/**
+ * Own the list of every operation. MCP and the OpenAPI document read it,
+ * and each lists only the operations that set its overrides.
+ */
+import { automationOperations } from "./automations/operations";
+import { conversationOperations } from "./conversations/operations";
+import { inboxItemOperations } from "./inbox-items/operations";
+import type { SignedInOperation } from "./operation";
+
+/** Every operation, as REST and MCP see it. */
+export const operations: readonly SignedInOperation[] = [
+  ...conversationOperations,
+  ...automationOperations,
+  ...inboxItemOperations,
+];

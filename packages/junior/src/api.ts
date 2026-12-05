@@ -6,12 +6,18 @@ import {
   REVALIDATED_READ_PATHS,
   revalidateContent,
 } from "./api/content-version";
-import { createConversationRoutes } from "./api/conversations/routes";
+import {
+  CONVERSATIONS_API_PATH,
+  createConversationRoutes,
+} from "./api/conversations/routes";
 import { createCodeRoutes } from "./api/code/routes";
 import { createConnectionRoutes } from "./api/connections/routes";
 import { createNotificationRoutes } from "./api/notifications/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse, throwApiError } from "./api/http";
+import { buildOpenApiDocument } from "./api/openapi";
+import { operations } from "./api/operations";
+import { JUNIOR_VERSION } from "./version";
 import { createLocationRoutes } from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
 import { createSpaceArchiveRoutes } from "./api/spaces/archive";
@@ -24,9 +30,15 @@ import { createServiceAccountRoutes } from "./api/service-accounts/routes";
 import { createCacheWarmingRoutes } from "./api/cache-warming/routes";
 import { createGatewayProviderRoutes } from "./api/gateway-providers/routes";
 import { createUserPageRoutes } from "./api/user-pages/routes";
-import { createAutomationRoutes } from "./api/automations/routes";
+import {
+  AUTOMATIONS_API_PATH,
+  createAutomationRoutes,
+} from "./api/automations/routes";
 import { createUserCustomizationRoutes } from "./api/user-customization/routes";
-import { createInboxItemRoutes } from "./api/inbox-items/routes";
+import {
+  INBOX_ITEMS_API_PATH,
+  createInboxItemRoutes,
+} from "./api/inbox-items/routes";
 import { createInboxSnoozeRoutes } from "./api/inbox-snoozes/routes";
 import { createWorkspaceRoutes } from "./api/workspaces/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
@@ -99,6 +111,11 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       await readRuntimeInfoReport(options.app),
     ),
   );
+  const openApiDocument = buildOpenApiDocument(operations, {
+    title: `${options.app.config.bot.userName} API`,
+    version: JUNIOR_VERSION,
+  });
+  app.get("/api/openapi.json", (context) => context.json(openApiDocument));
   app.get("/api/plugins", async () =>
     jsonResponse(pluginsSchema, await readPlugins(options.app)),
   );
@@ -147,7 +164,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
   app.route(
-    "/api/conversations",
+    CONVERSATIONS_API_PATH,
     createConversationRoutes({
       app: options.app,
       attachmentStorage: options.app.attachmentStorage,
@@ -156,7 +173,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     }),
   );
   app.route(
-    "/api/inbox-items",
+    INBOX_ITEMS_API_PATH,
     createInboxItemRoutes({
       app: options.app,
       delivery: {
@@ -216,7 +233,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     createUserCustomizationRoutes({ app: options.app }),
   );
   app.route(
-    "/api/automations",
+    AUTOMATIONS_API_PATH,
     createAutomationRoutes({ app: options.app, queue }),
   );
   app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));

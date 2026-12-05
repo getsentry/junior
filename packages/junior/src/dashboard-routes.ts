@@ -228,6 +228,7 @@ function dashboardHostRoutePaths(
     "/api/plugins",
     "/api/plugins/*",
     "/api/plugin-reports",
+    "/api/openapi.json",
     "/api/user-pages",
     "/api/user-pages/*",
     "/api/user-customization",

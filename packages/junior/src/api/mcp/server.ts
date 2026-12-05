@@ -10,10 +10,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { JUNIOR_VERSION } from "@/version";
-import { automationOperations } from "../automations/operations";
-import { conversationOperations } from "../conversations/operations";
-import { inboxItemOperations } from "../inbox-items/operations";
-import type { SignedInOperation } from "../operation";
+import { operations } from "../operations";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
@@ -27,13 +24,6 @@ import { registerSearchConversationsTool } from "./tools/search-conversations";
 import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
-
-/** Operations that MCP serves when they set `mcp`. Each names its scope. */
-const OPERATIONS: readonly SignedInOperation[] = [
-  ...conversationOperations,
-  ...automationOperations,
-  ...inboxItemOperations,
-];
 
 /**
  * The hand-written tools that each scope unlocks. A client sees only its
@@ -83,7 +73,7 @@ function createMcpServer(
   for (const scope of scopes) {
     for (const register of TOOLS_BY_SCOPE[scope]) register(server, context);
   }
-  for (const operation of OPERATIONS) {
+  for (const operation of operations) {
     if (operation.mcp && scopes.includes(operation.mcp.scope)) {
       registerMcpOperationTool(server, operation, operation.mcp, context);
     }

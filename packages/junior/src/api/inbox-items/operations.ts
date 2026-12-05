@@ -232,6 +232,7 @@ export const getInboxItemOperation = defineOperation({
       throw error;
     }
   },
+  api: { method: "GET", path: "/api/inbox-items/:id" },
   mcp: {
     title: "Get inbox item",
     scope: "inbox_items:read",
@@ -352,6 +353,7 @@ export const searchInboxItemsOperation = defineOperation({
         : undefined),
     };
   },
+  api: { method: "GET", path: "/api/inbox-items" },
   mcp: {
     title: "Search inbox items",
     scope: "inbox_items:read",

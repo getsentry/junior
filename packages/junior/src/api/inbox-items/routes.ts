@@ -31,7 +31,7 @@ import {
   readSubjectLinks,
   subjectKey,
 } from "@/chat/inbox-items/subject-links";
-import { apiOperationHandler } from "@/api/operation";
+import { serveOperation } from "@/api/operation";
 import {
   getInboxItemOperation,
   INBOX_ITEM_ERROR_STATUS,
@@ -50,6 +50,9 @@ function actionErrorResponse(error: unknown): Response {
   throw error;
 }
 
+/** Where the API mounts these routes. */
+export const INBOX_ITEMS_API_PATH = "/api/inbox-items";
+
 /** Create the authenticated Inbox routes. */
 export function createInboxItemRoutes(services: {
   app: AppContext;
@@ -60,10 +63,11 @@ export function createInboxItemRoutes(services: {
     app: services.app,
     queue: services.delivery.queue,
   };
-  app.get(
-    "/",
-    requireViewer,
-    apiOperationHandler(searchInboxItemsOperation, operationServices),
+  serveOperation(
+    app,
+    INBOX_ITEMS_API_PATH,
+    searchInboxItemsOperation,
+    operationServices,
   );
   app.get(
     "/count",
@@ -140,10 +144,11 @@ export function createInboxItemRoutes(services: {
       ),
     });
   });
-  app.get(
-    "/:id",
-    requireViewer,
-    apiOperationHandler(getInboxItemOperation, operationServices),
+  serveOperation(
+    app,
+    INBOX_ITEMS_API_PATH,
+    getInboxItemOperation,
+    operationServices,
   );
   app.post(
     "/:id/actions",
