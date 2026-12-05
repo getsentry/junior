@@ -22,6 +22,7 @@ import {
   retryWhileRepliesPending,
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
+import { syncAssistantThreadTitle } from "./assistant-thread-title";
 import type { HostEngineContext } from "./engine-context";
 import { findTurnRequesterSource } from "./requester";
 import { readTurnConversation } from "./turn-behavior";
@@ -64,6 +65,7 @@ async function runCoreTurnEndTasks(
   // session tasks run, so a reply notice can show it.
   await writeConversationTitle(app, turn.conversationId);
   const source = await findTurnRequesterSource(ctx, turn);
+  await syncAssistantThreadTitle(app, turn.conversationId, source);
   const { behavior } = await readTurnConversation(ctx, turn, { source });
   await runTurnEndTasks({
     app,
