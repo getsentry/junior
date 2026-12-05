@@ -196,7 +196,11 @@ describe.each(ENGINES)(
         const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
           found(prompt).filter((id) => own.has(id));
         expect(foundOwn(finder[1])).toEqual([target]);
-        expect(foundOwn(child[1])).toEqual([target]);
+        // Every fixture embedding is one vector, so a root matches by meaning
+        // once its summary embedding is stored. The child's parent root gets
+        // one when its Turn ends, before or after the child searches.
+        expect(foundOwn(child[1])).toContain(target);
+        expect(foundOwn(child[1])).not.toContain(childId);
       });
     });
 
