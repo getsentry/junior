@@ -11202,10 +11202,15 @@
         "line": 4803,
         "name": "skips recall when no person wrote text for the Turn",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 134,
+        "name": "shows a recalled memory once, not again in the next Turn",
+        "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core now runs the userPrompt hook in the Turn context (packages/junior/src/turn-steps/turn-context.ts). Its in-history check reads loadPluginPromptHistory, which reads turn_context events that core does not write, so on core a memory that an earlier Turn context showed is recalled again."
+    ]
   },
   {
     "id": "product-features:memory-dedupe",

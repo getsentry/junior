@@ -478,13 +478,22 @@ describe("assemblePrompt", () => {
 
   it("keeps the layout order of the system prompt and the messages", async () => {
     const history: Message[] = [userText("Earlier", 0)];
+    const event = {
+      type: "host_note",
+      schemaVersion: 1,
+      payload: { text: "First" },
+      idempotencyKey: "note:first",
+      createdAtMs: 0,
+    };
     const layout = definePromptLayout({
       systemPrompt: [
         { name: "identity", text: "You are Junior." },
         { name: "world", text: "You work at Sentry." },
       ],
       messages: [
-        fragment("first", { format: () => note("First") }),
+        fragment("first", {
+          format: () => ({ message: note("First"), events: [event] }),
+        }),
         inputs({ format: formatInput }),
         fragment("pair", {
           format: () => [note("Second"), note("Third")],
@@ -505,15 +514,30 @@ describe("assemblePrompt", () => {
         userText("Third"),
       ],
       newMessages: [
-        { source: "fragment", fragment: "first", message: userText("First") },
+        {
+          source: "fragment",
+          fragment: "first",
+          message: userText("First"),
+          events: [event],
+        },
         {
           source: "input",
           inputId: "input-1",
           message: userText("How many Turns?", INPUT_TIME),
           provenance: { authority: "instruction" },
         },
-        { source: "fragment", fragment: "pair", message: userText("Second") },
-        { source: "fragment", fragment: "pair", message: userText("Third") },
+        {
+          source: "fragment",
+          fragment: "pair",
+          message: userText("Second"),
+          events: [],
+        },
+        {
+          source: "fragment",
+          fragment: "pair",
+          message: userText("Third"),
+          events: [],
+        },
       ],
       diagnostics: {
         systemPrompt: [
@@ -732,6 +756,7 @@ describe("assemblePrompt", () => {
           source: "fragment",
           fragment: "recalled-memories",
           message: userText("Thomas likes short replies."),
+          events: [],
         },
         {
           source: "input",

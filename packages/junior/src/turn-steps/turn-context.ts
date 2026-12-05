@@ -19,6 +19,7 @@ import { ownLocalDestination } from "@/chat/conversations/destination";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { locationSchema, type Location } from "@/chat/conversations/location";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
+import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
@@ -48,6 +49,7 @@ import {
   type TurnRequester,
 } from "./requester";
 import { inputSource } from "./input-source";
+import { promptContextEvents } from "./prompt-context-events";
 
 // Main gives each plugin hook its own timeout, so this only bounds a stuck
 // load.
@@ -209,12 +211,13 @@ async function loadNotes(
 }
 
 // Loads the Turn context and renders main's block, or null when no section
-// has anything for this step. Rendering reads the app's reference files, so
-// it runs here and the fragment stays pure.
+// has anything for this step, with the plugin prompt contexts in it.
+// Rendering reads the app's reference files, so it runs here and the fragment
+// stays pure.
 async function loadTurnContext(
   deps: TurnContextDeps,
   ctx: PromptBuildContext,
-): Promise<string | null> {
+): Promise<{ text: string | null; contexts: PluginTurnContext[] }> {
   const requester = await findTurnRequester(deps, ctx.turn);
   const [{ context, location }, { behavior }] = await Promise.all([
     promptHookContext(deps, ctx, requester),
@@ -247,7 +250,7 @@ async function loadTurnContext(
         )
       : undefined,
   ]);
-  return buildTurnContextPrompt({
+  const text = buildTurnContextPrompt({
     askerTimezone,
     configuration,
     conversationNotes,
@@ -264,6 +267,10 @@ async function loadTurnContext(
     referenceFiles: listReferenceFiles(deps.app.paths.home),
     turnInput: behavior.sender,
   });
+  const contexts = pluginPromptContributions.flatMap((contribution) =>
+    contribution.context ? [contribution.context] : [],
+  );
+  return { text, contexts };
 }
 
 /**
@@ -278,16 +285,19 @@ export function turnContextFragment(deps: TurnContextDeps) {
       timeoutMs: TURN_CONTEXT_TIMEOUT_MS,
     }),
     enabled: (ctx) => ctx.inputs.length > 0,
-    format: (text) => {
-      if (text === undefined) {
+    format: (loaded, ctx) => {
+      if (loaded === undefined) {
         return skip("The Turn context did not load");
       }
-      if (text === null) {
+      if (loaded.text === null) {
         return skip("No section has context for this step");
       }
       return {
-        role: "user" as const,
-        content: [{ type: "text" as const, text }],
+        message: {
+          role: "user" as const,
+          content: [{ type: "text" as const, text: loaded.text }],
+        },
+        events: promptContextEvents(ctx.turn.turnId, loaded.contexts),
       };
     },
   });
