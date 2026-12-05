@@ -65,6 +65,7 @@ import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customizati
 import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
+import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
 import type {
@@ -351,6 +352,8 @@ const STATIC_TOOL_BINDERS = {
   listSpaces: (run) => createListSpacesTool(run.context),
   moveConversationToSpace: (run) =>
     createMoveConversationToSpaceTool(run.context),
+  setConversationSpaceRoot: (run) =>
+    createSetConversationSpaceRootTool(run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
   // a Conversation with a Slack channel or a Space can use it.
   setConfiguration: (run) =>
@@ -520,6 +523,10 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.settings
       ? undefined
       : "Only a person's request moves a conversation to a Space.",
+  setConversationSpaceRoot: (turnTools) =>
+    turnTools.settings
+      ? undefined
+      : "Only a person's request makes or removes a Space.",
   setConfiguration: (turnTools) =>
     turnTools.settings
       ? undefined

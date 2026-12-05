@@ -23,6 +23,7 @@ import {
 import {
   setConversationSpaceBodySchema,
   setConversationSpaceResponseSchema,
+  setConversationSpaceRootBodySchema,
 } from "../schema/conversation-space";
 import {
   conversationLeaveResponseSchema,
@@ -38,7 +39,10 @@ import {
 import { cancelConversationPendingMessagesForViewer } from "./cancel-pending-messages";
 import { pinConversation } from "./pin";
 import { renameConversation } from "./rename";
-import { setConversationSpaceForViewer } from "./space";
+import {
+  setConversationSpaceForViewer,
+  setConversationSpaceRootForViewer,
+} from "./space";
 import { stopConversationTurnForViewer } from "./stop";
 import { leaveConversation, setConversationSubscription } from "./subscription";
 
@@ -119,6 +123,25 @@ export const setConversationSpaceOperation = defineApiOperation({
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     setConversationSpaceForViewer(services.app, viewer, conversationId, body),
+});
+
+/** Make one root Conversation a Space, or turn its Space back. */
+export const setConversationSpaceRootOperation = defineApiOperation({
+  name: "setConversationSpaceRoot",
+  title: "Set conversation Space root",
+  description:
+    "Make one of your top-level conversations that is in no Space the root of a new Space, or turn a Space's root back into a plain conversation. A new Space keeps the conversation's visibility, and its participants become the Space's members. Turning a Space back deletes the Space's instructions and configuration. The conversation and its child conversations stay. Returns the conversation's Space after the change.",
+  scope: "conversations:manage",
+  input: setConversationSpaceRootBodySchema.extend(conversationIdInput),
+  output: setConversationSpaceResponseSchema,
+  annotations: { ...writeAnnotations, destructiveHint: true },
+  run: (viewer, { conversationId, ...body }, services) =>
+    setConversationSpaceRootForViewer(
+      services.app,
+      viewer,
+      conversationId,
+      body,
+    ),
 });
 
 /** Override the viewer's auto-archive default for one Conversation. */
@@ -217,6 +240,7 @@ export const conversationOperations = [
   renameConversationOperation,
   setConversationAutoArchiveOperation,
   setConversationSpaceOperation,
+  setConversationSpaceRootOperation,
   setConversationSubscriptionOperation,
   stopConversationOperation,
 ];

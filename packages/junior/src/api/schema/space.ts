@@ -9,7 +9,12 @@ export const SPACE_NAME_MAX_CHARS = 80;
  */
 export const SPACE_INSTRUCTIONS_MAX_CHARS = 2000;
 
-const spaceNameSchema = z.string().trim().min(1).max(SPACE_NAME_MAX_CHARS);
+/** A Space name that a person chooses. */
+export const spaceNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(SPACE_NAME_MAX_CHARS);
 const spaceInstructionsSchema = z
   .string()
   .trim()

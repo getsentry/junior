@@ -422,10 +422,12 @@ export type { SpaceConfigurationReport } from "./schema/space-configuration";
 export {
   setConversationSpaceBodySchema,
   setConversationSpaceResponseSchema,
+  setConversationSpaceRootBodySchema,
 } from "./schema/conversation-space";
 export type {
   SetConversationSpaceBody,
   SetConversationSpaceResponse,
+  SetConversationSpaceRootBody,
 } from "./schema/conversation-space";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,
