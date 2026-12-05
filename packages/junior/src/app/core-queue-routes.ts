@@ -1,6 +1,6 @@
 // The routes that the queue pushes core Turn engine messages to: wakes,
 // Turn ends, Automation run ends, Slack receipts and reply decisions, the
-// work after a Turn, and delivery retries.
+// work after a Turn, delivery retries, and assistant thread titles.
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -11,6 +11,7 @@ import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-recei
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
 import {
+  JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
@@ -23,6 +24,7 @@ import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
+import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-title";
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
@@ -69,6 +71,10 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
     chatConfig.bot.userName,
+  );
+  const assistantThreadTitles = assistantThreadTitleConsumer(
+    context,
+    engineCtx,
   );
   let turnWakePOST:
     | ReturnType<typeof engineCtx.queue.createCallback>
@@ -134,5 +140,14 @@ export function mountCoreQueueRoutes(
   app.post(JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE, (c) => {
     deliveryRetryPOST ??= engineCtx.queue.createCallback(deliveryRetries);
     return deliveryRetryPOST(c.req.raw);
+  });
+  let assistantThreadTitlePOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE, (c) => {
+    assistantThreadTitlePOST ??= engineCtx.queue.createCallback(
+      assistantThreadTitles,
+    );
+    return assistantThreadTitlePOST(c.req.raw);
   });
 }

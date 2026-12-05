@@ -13,7 +13,9 @@ import {
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
 import {
+  JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
@@ -91,6 +93,12 @@ export async function startCoreTurnQueue(
         consumerGroup: "local",
         topic: SLACK_PASSIVE_ROUTE_TOPIC,
         url: new URL(JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "local",
+        topic: ASSISTANT_THREAD_TITLE_TOPIC,
+        url: new URL(JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE, APP_URL)
+          .href,
       },
     ],
     fetch: (request) => {

@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import {
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
 import { heldReply } from "../../fixtures/ai-gateway";
+import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
@@ -209,6 +211,40 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
           title: expect.any(String),
         }),
       ]);
+    });
+
+    it("posts the reply while a slow title is still on its way", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("First.");
+      let titleAsked!: () => void;
+      const asked = new Promise<void>((resolve) => (titleAsked = resolve));
+      let releaseTitle!: () => void;
+      const released = new Promise<void>((resolve) => (releaseTitle = resolve));
+      mswServer.use(
+        http.post(
+          "https://slack.com/api/assistant.threads.setTitle",
+          async () => {
+            titleAsked();
+            await released;
+            return HttpResponse.json({ ok: true });
+          },
+        ),
+      );
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      try {
+        await asked;
+        // Main does not wait for it (chat/providers/slack/turn.ts:1036).
+        await vi.waitFor(() =>
+          expect(fixture.slackPosts(THREAD_TS)).toEqual(["First."]),
+        );
+      } finally {
+        releaseTitle();
+      }
+      await fixture.drain();
     });
   });
 

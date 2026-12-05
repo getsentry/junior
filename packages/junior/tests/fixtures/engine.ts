@@ -58,6 +58,7 @@ import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { linkSlackUser } from "./slack-user";
 import { createSlackTsLabels } from "./slack-ts-labels";
+import { resetAssistantTitleProjectionForTests } from "@/chat/slack/assistant-thread/title";
 import { authTestOk } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
@@ -155,6 +156,9 @@ export async function createEngineFixture({
   // The last test's teardown lets its held Turns finish after the Slack mock
   // reset, so their posts would count here.
   resetSlackApiMockState();
+  // A process titles each assistant thread once, and every case starts at
+  // one clock time, so a fixture starts as a new process: no titles set.
+  resetAssistantTitleProjectionForTests();
   mswServer.use(
     http.post("https://slack.com/api/auth.test", () =>
       HttpResponse.json(authTestOk({ userId: TEST_BOT_USER_ID })),
