@@ -233,6 +233,7 @@ describe("person card API", () => {
     expect(JSON.stringify(card)).not.toContain("Plan the reorg");
     // The same viewer reads the same person from the cache.
     expect((await measureSql(() => bob("ana@example.com"))).sql).toEqual({
+      poolWaits: 0,
       serialRounds: 0,
       statements: 0,
     });
