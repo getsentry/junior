@@ -71,6 +71,11 @@ type PersistedConversationEvent = {
   createdAtMs: number;
 };
 
+// Main's model history also reads completed sign-ins
+// (`projectConversationEvents`), so a fork reads its source's too, and the
+// fork's prompt starts with the source's cached prefix.
+const MODEL_HOST_EVENT_TYPES = ["authorization_completed"] as const;
+
 const messageHistoryEventTypes = [
   "message",
   "message_updated",
@@ -432,7 +437,9 @@ class SqlConversationEventStore implements ConversationEventStore {
         ),
       )
       .orderBy(asc(juniorConversationEvents.seq));
-    return (await withHistoryBaseRows(this.executor, rows)).map(eventFromRow);
+    return (
+      await withHistoryBaseRows(this.executor, rows, MODEL_HOST_EVENT_TYPES)
+    ).map(eventFromRow);
   }
 
   async loadByIdempotencyKey(
@@ -506,6 +513,7 @@ class SqlConversationEventStore implements ConversationEventStore {
       await withHistoryBaseRows(
         this.executor,
         rows.filter((row) => throughSeq === undefined || row.seq <= throughSeq),
+        MODEL_HOST_EVENT_TYPES,
       )
     ).map(eventFromRow);
   }

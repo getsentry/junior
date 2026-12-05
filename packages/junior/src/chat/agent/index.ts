@@ -192,6 +192,7 @@ import {
   toolBatchSpanAttributes,
 } from "@/chat/agent/tool-batch";
 import { mapBounded } from "@/chat/fan-out";
+import { loadModelSession } from "@/core/history/base";
 
 const AGENT_ABORT_SETTLE_GRACE_MS = 5_000;
 
@@ -1206,7 +1207,8 @@ async function executeAgentRunInPrivacyContext(
       // Resolve on every provider call so runtime OIDC tokens stay fresh.
       getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
       // One AI Gateway session per Conversation, not a prompt fingerprint.
-      sessionId: conversationId,
+      // A fork continues its source's session.
+      sessionId: await loadModelSession(app.sql, conversationId),
       transformContext: createContextImageFitter(),
       streamFn: withAgentRequest(
         createTracedStreamFn({
