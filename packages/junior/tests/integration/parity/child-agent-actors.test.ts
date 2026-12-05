@@ -184,8 +184,19 @@ describe.each(ENGINES)(
         const child = prompts.filter((prompt) =>
           promptWith([prompt], "TASK-FIND"),
         );
-        expect(found(finder[1])).toEqual([target]);
-        expect(found(child[1])).toEqual([target]);
+        const childId = JSON.parse(toolResults(finder[1])[1]!)
+          .conversation_id as string;
+        // Other tests' public roots share the database, so count only the
+        // Conversations that this test creates.
+        const own = new Set([
+          target,
+          fixture.conversationId("finder"),
+          childId,
+        ]);
+        const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
+          found(prompt).filter((id) => own.has(id));
+        expect(foundOwn(finder[1])).toEqual([target]);
+        expect(foundOwn(child[1])).toEqual([target]);
       });
     });
 
