@@ -59,22 +59,46 @@ async function runningConversation(engine: Engine) {
 }
 
 describe.each(ENGINES)("turn activity on %s", (engine) => {
-  it("shows a running Turn as active in the detail and the feed, and not once it ends", async () => {
-    const { conversationId, fixture, release } =
-      await runningConversation(engine);
+  describe("turn-lifecycle:status-working", () => {
+    it("shows a running Turn as active in the detail and the feed, and not once it ends", async () => {
+      const { conversationId, fixture, release } =
+        await runningConversation(engine);
 
-    const active = { status: "working", turnActive: true };
-    expect(await shown(fixture, conversationId)).toEqual({
-      detail: active,
-      feed: active,
+      const active = { status: "working", turnActive: true };
+      expect(await shown(fixture, conversationId)).toEqual({
+        detail: active,
+        feed: active,
+      });
+
+      release();
+      await fixture.drain();
+      const ended = { status: "done", turnActive: false };
+      expect(await shown(fixture, conversationId)).toEqual({
+        detail: ended,
+        feed: ended,
+      });
     });
+  });
 
-    release();
-    await fixture.drain();
-    const ended = { status: "done", turnActive: false };
-    expect(await shown(fixture, conversationId)).toEqual({
-      detail: ended,
-      feed: ended,
+  describe("turn-lifecycle:thinking-indicator", () => {
+    it("stops showing the Turn as active once the person stops it", async () => {
+      const { conversationId, fixture, release } =
+        await runningConversation(engine);
+      expect((await shown(fixture, conversationId)).detail.turnActive).toBe(
+        true,
+      );
+
+      await fixture.webRequest(
+        `/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+        { method: "POST" },
+      );
+      release();
+      await fixture.drain();
+      const stopped = { status: "stopped", turnActive: false };
+      expect(await shown(fixture, conversationId)).toEqual({
+        detail: stopped,
+        feed: stopped,
+      });
     });
   });
 });
