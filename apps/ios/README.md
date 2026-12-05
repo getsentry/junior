@@ -75,14 +75,14 @@ use Console.app with the iPhone connected, or use Settings › Copy logs.
 
 ## Launch settings
 
-`LaunchEnvironment` (`Modules/JuniorState`) names and describes each
-environment variable that the app reads, such as `JUNIOR_SERVER` and
-`JUNIOR_OPEN`. `LaunchArgument` does the same for each flag, such as
-`-JuniorSignOut`; a flag is on when it is passed. The Junior scheme lists each
-one, turned off. In debug builds, Settings › Debug menu changes the ones that
-work while the app runs, and saves them. A setting passed at launch wins over a
-saved value. The UI tests read `UITestEnvironment`, which the JuniorUITests
-scheme lists.
+The Junior scheme in `project.yml` lists each environment variable that the app
+reads, such as `JUNIOR_SERVER`, and each flag, such as `-JuniorSignOut`, turned
+off, with a comment that says what it does. A flag is on when it is passed. The
+JuniorUITests scheme lists the UI tests' variables the same way. `xcodegen
+generate` writes the `LaunchEnvironment`, `LaunchArgument`, and
+`UITestEnvironment` enums from them (`scripts/generate-swift.sh`, with yq and
+Sourcery), so add a setting to the scheme, not to the code. The debug menu
+changes the ones that work while the app runs; a passed setting wins.
 
 ## Sign-in
 

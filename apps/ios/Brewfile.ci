@@ -1,5 +1,8 @@
 # The tools that the iOS CI jobs use. Brewfile has the tools for local work.
 brew "xcodegen"
+# scripts/generate-swift.sh, which XcodeGen runs.
+brew "yq"
+brew "sourcery"
 brew "xcbeautify"
 brew "jq"
 # The beta lane uploads dSYMs with it.

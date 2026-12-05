@@ -1,0 +1,12 @@
+import Foundation
+
+/// The environment variables the UI tests read, from the JuniorUITests
+/// scheme's test environment in `project.yml`. `scripts/sim.sh` sets each one
+/// as `TEST_RUNNER_<name>`.
+enum UITestEnvironment: String, CaseIterable {
+{% for item in argument.testEnvironment %}
+{% for line in item.doc %}  /// {{ line }}
+{% endfor %}  case {{ item.name }} = "{{ item.key }}"
+{% endfor %}
+  var value: String? { ProcessInfo.processInfo.environment[rawValue] }
+}

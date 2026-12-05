@@ -1,0 +1,10 @@
+/// The environment variables the app reads at launch, from the Junior scheme's
+/// run environment in `project.yml`. `LaunchEnvironment.swift` reads them.
+public enum LaunchEnvironment: String, CaseIterable, Sendable {
+{% for item in argument.launchEnvironment %}
+{% for line in item.doc %}  /// {{ line }}
+{% endfor %}  ///
+  /// Scheme: `{{ item.example }}`
+  case {{ item.name }} = "{{ item.key }}"
+{% endfor %}
+}
