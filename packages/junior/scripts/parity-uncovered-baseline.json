@@ -264,7 +264,6 @@
   "tools-guardian:web-fetch-content",
   "tools-guardian:web-fetch-public-only",
   "tools-guardian:web-search",
-  "tools-guardian:web-send-files",
   "tools-guardian:workspace-tools-contract",
   "turn-lifecycle:acp-prompt-exclusive",
   "turn-lifecycle:acp-waits-for-turn-end",
