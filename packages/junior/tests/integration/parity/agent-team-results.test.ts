@@ -1,7 +1,7 @@
 // What a parent of child agents gets as each child reports: its result
 // input, the siblings it waits on, and the dashboard markers, on each engine.
 import { describe, expect, it, vi } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   THREAD_TS,
   PERSON_TEXT,
@@ -83,7 +83,7 @@ describe.each(ENGINES)(
 
         await run();
         // A result waits out the Event window.
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
@@ -116,7 +116,7 @@ describe.each(ENGINES)(
           await fixture.heartbeat();
           await fixture.drain();
         }
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const results = fixture.model
@@ -142,7 +142,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-DONE", "DONE-TEXT", ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const result = promptWith(
@@ -192,9 +192,9 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-HELPER", "HELPER-DONE", ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const rootTexts = fixture.model
@@ -244,9 +244,9 @@ describe.each(ENGINES)(
           fixture.model.replyIn("TASK-HELPER", "HELPER-DONE", ...SPARE_STEPS);
 
           await run();
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
 
           const rootTexts = fixture.model
@@ -308,9 +308,9 @@ describe.each(ENGINES)(
           .then(() => slow.release());
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const results = [
@@ -345,9 +345,9 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-AUDITOR", "AUDITOR-DONE", ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const results = [
@@ -386,7 +386,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(await markerOutcomes(fixture)).toEqual({
@@ -419,7 +419,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-HALT", child.step, ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(await markerOutcomes(fixture)).toEqual({

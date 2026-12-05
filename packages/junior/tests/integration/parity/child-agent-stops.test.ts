@@ -3,7 +3,7 @@
 // replies that the stop drops, on each engine.
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -91,7 +91,7 @@ async function rootWithWorker(
   await fixture.drain();
   await ran;
   await fixture.drain();
-  await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
   const todos = (await (
     await fixture.webRequest(
@@ -143,7 +143,7 @@ describe.each(ENGINES)(
         // A Slack root, so the person's timer Watch can reach the child.
         await fixture.mention({ text: PERSON_TEXT, ts: "root" });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
@@ -164,7 +164,7 @@ describe.each(ENGINES)(
             installTestClock().set(Date.now() + 1000);
           }
         });
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         // The parent's last request holds every result that it got.
@@ -218,7 +218,7 @@ describe.each(ENGINES)(
         // A Slack root, so the person's timer Watch can reach the child.
         await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
@@ -236,7 +236,7 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         // A stopped child would save the Event and start no Turn.
         await fixture.timerFires({
@@ -244,7 +244,7 @@ describe.each(ENGINES)(
           intent: "TIMER-CHECK",
         });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
@@ -272,7 +272,7 @@ describe.each(ENGINES)(
           `/api/conversations/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
