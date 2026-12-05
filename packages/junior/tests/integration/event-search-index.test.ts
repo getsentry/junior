@@ -441,11 +441,28 @@ describe("event search index with event embeddings", () => {
 
     // The vectors of an older model.
     const vectors = juniorConversationEventEmbeddings;
+    const [current] = await testApp()
+      .sql.db()
+      .select({ provider: vectors.provider, model: vectors.model })
+      .from(vectors)
+      .where(eq(vectors.conversationId, CONVERSATION_ID))
+      .limit(1);
     await testApp()
       .sql.db()
       .update(vectors)
       .set({ model: "older-embedding-model" })
       .where(eq(vectors.conversationId, CONVERSATION_ID));
+    // An event with lexemes, but only an older model's vector, stops the move.
+    await testApp()
+      .sql.db()
+      .update(juniorConversations)
+      .set({ searchIndexedSeq: 598 })
+      .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
+    await advanceSearchWatermark(testApp().sql, CONVERSATION_ID, current);
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 598,
+      last: 599,
+    });
     await appendMessages(testApp(), 1, 600);
     await runEventSearchHeartbeat(testApp());
     const older = await testApp()

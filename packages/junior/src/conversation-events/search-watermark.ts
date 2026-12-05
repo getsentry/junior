@@ -3,17 +3,7 @@
 // commits. An index run moves `search_indexed_seq` to just below the first
 // searchable event that it did not index. The event search heartbeat starts
 // a run for each Conversation where the two differ.
-import {
-  and,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  lte,
-  notExists,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorConversationEventEmbeddings } from "@/db/schema/conversation-event-embeddings";
 import { juniorConversationEventLexemes } from "@/db/schema/conversation-event-lexemes";
@@ -146,7 +136,9 @@ export async function advanceSearchWatermark(
   const embeddings = juniorConversationEventEmbeddings;
   return await withConversationEventLock(executor, conversationId, async () => {
     const db = executor.db();
-    const firstUnindexed = db
+    // A left join, not `not exists`: under `or`, Postgres hashes every
+    // stored vector for `not exists`.
+    let unindexed = db
       .select({ seq: sql<number>`min(${events.seq})` })
       .from(events)
       .leftJoin(
@@ -156,35 +148,32 @@ export async function advanceSearchWatermark(
           eq(lexemes.seq, events.seq),
         ),
       )
-      .where(
+      .$dynamic();
+    if (embedding) {
+      unindexed = unindexed.leftJoin(
+        embeddings,
         and(
-          eq(events.conversationId, conversationId),
-          gt(events.seq, conversations.searchIndexedSeq),
-          lte(events.seq, conversations.lastSearchableSeq),
-          inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
-          or(
-            isNull(lexemes.seq),
-            embedding
-              ? and(
-                  sql`length(${lexemes.lexemes}) > 0`,
-                  notExists(
-                    db
-                      .select({ seq: embeddings.seq })
-                      .from(embeddings)
-                      .where(
-                        and(
-                          eq(embeddings.conversationId, events.conversationId),
-                          eq(embeddings.seq, events.seq),
-                          eq(embeddings.provider, embedding.provider),
-                          eq(embeddings.model, embedding.model),
-                        ),
-                      ),
-                  ),
-                )
-              : undefined,
-          ),
+          eq(embeddings.conversationId, events.conversationId),
+          eq(embeddings.seq, events.seq),
+          eq(embeddings.provider, embedding.provider),
+          eq(embeddings.model, embedding.model),
         ),
       );
+    }
+    const firstUnindexed = unindexed.where(
+      and(
+        eq(events.conversationId, conversationId),
+        gt(events.seq, conversations.searchIndexedSeq),
+        lte(events.seq, conversations.lastSearchableSeq),
+        inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
+        or(
+          isNull(lexemes.seq),
+          embedding
+            ? and(sql`length(${lexemes.lexemes}) > 0`, isNull(embeddings.seq))
+            : undefined,
+        ),
+      ),
+    );
     const [row] = await db
       .update(conversations)
       .set({
