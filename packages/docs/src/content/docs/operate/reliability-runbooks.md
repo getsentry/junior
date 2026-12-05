@@ -26,7 +26,8 @@ Question: are messages enqueued and processed successfully?
 Check:
 
 - `event.name:conversation.work.failed OR event.name:conversation.work.recovery.failed`
-- `event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued`
+- `event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued OR event.name:turn.sweep.requeued`
+- `event.name:conversation.work.dead_lettered`
 - `event.name:agent.continue.schedule.failed OR event.name:agent.continue.lock.busy`
 - `span.op:[queue.publish,queue.process]`
 
@@ -37,8 +38,10 @@ Question: are assistant turns timing out or failing due to provider/tool issues?
 Check:
 
 - `event.name:agent.turn.timed_out`
-- `event.name:agent.turn.failed OR event.name:agent.turn.provider_error`
+- `event.name:agent.turn.execution.failed OR event.name:conversation.work.retry.exhausted OR event.name:agent.turn.provider_error`
 - `span.op:gen_ai.invoke_agent`
+
+`agent.turn.started`, `agent.turn.completed` and `agent.turn.failed` are logged only in development, on both engines.
 
 ## Tool failure hotspots
 
