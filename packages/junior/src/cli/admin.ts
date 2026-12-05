@@ -5,6 +5,7 @@
  * read the role but cannot change it, so no one can make themselves admin.
  */
 import type { AppContext } from "@/app/context-types";
+import type { Env } from "@/config/fields";
 import { withCliAppContext } from "./context";
 import {
   listAdminUsersFromSql,
@@ -17,14 +18,17 @@ type AdminCommand =
   | { kind: "list" }
   | { kind: "grant" | "revoke"; email: string };
 
-/** Run `junior admin list`, `grant <email>`, or `revoke <email>`. */
-export async function runAdmin(argv: string[]): Promise<number> {
+/**
+ * Run `junior admin list`, `grant <email>`, or `revoke <email>`. `env` is
+ * the CLI process env.
+ */
+export async function runAdmin(argv: string[], env: Env): Promise<number> {
   const command = parseAdminCommand(argv);
   if (!command) {
     console.error(CLI_USAGE);
     return 1;
   }
-  return await withCliAppContext({}, async (context) =>
+  return await withCliAppContext({ env }, async (context) =>
     runAdminCommand(context, context.sql.db(), command),
   );
 }

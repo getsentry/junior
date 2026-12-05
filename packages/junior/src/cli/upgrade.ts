@@ -21,6 +21,7 @@ import type {
 } from "./upgrade/types";
 import { type JuniorPluginSet } from "@/plugins";
 import { loadConfig } from "@/config";
+import type { Env } from "@/config/fields";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
 import { isMissingVirtualModule } from "@/virtual-module";
@@ -135,13 +136,16 @@ SELECT coalesce(
   io.info(`Set jit_above_cost to ${JIT_ABOVE_COST} for the app's role.`);
 }
 
-/** Apply Junior and enabled-plugin database migrations. */
+/**
+ * Apply Junior and enabled-plugin database migrations. `env` is the CLI
+ * process env.
+ */
 export async function runUpgrade(
   io: UpgradeIo = DEFAULT_IO,
-  options: { pluginSet?: JuniorPluginSet | null | undefined } = {},
+  options: { env: Env; pluginSet?: JuniorPluginSet | null | undefined },
 ): Promise<void> {
   // Upgrade opens its own migration connection, so it reads only SQL config.
-  const { sql } = loadConfig({ env: process.env });
+  const { sql } = loadConfig({ env: options.env });
   const sqlExecutor: JuniorSqlExecutor = createJuniorSqlExecutor({
     connectionString: readMigrationDatabaseUrl(sql.databaseUrl),
     driver: sql.driver,

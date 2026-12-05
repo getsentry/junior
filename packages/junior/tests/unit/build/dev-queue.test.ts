@@ -10,7 +10,7 @@ import {
 
 describe("the dev server's queue consumers", () => {
   it("gives each route of a topic its own consumer group", () => {
-    const consumers = devQueueConsumers("http://localhost:3000");
+    const consumers = devQueueConsumers("http://localhost:3000", {});
 
     expect(
       consumers.filter((consumer) => consumer.topic === TURN_ENDED_TOPIC),
