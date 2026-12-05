@@ -68,5 +68,53 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
           .map((event) => event.payload["text"]),
       ).toEqual(["FIRST-DONE", "DEFERRED-DONE"]);
     });
+
+    it("runs a dashboard message before an older deferred MCP message when no Turn runs", async () => {
+      const fixture = await createEngineFixture({
+        allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+        dashboardUrl: MCP_TEST_ORIGIN,
+        engine,
+      });
+      const call = await fixture.mcpClient(MCP_TEST_VIEWER);
+      fixture.model.reply("FIRST-DONE", "INTERRUPT-DONE", "DEFERRED-DONE");
+      const created = await call("createConversation", {
+        idempotencyKey: "first",
+        message: "MCP-FIRST",
+      });
+      const { conversationId } = accepted.parse(created.structuredContent);
+      await fixture.drain();
+      // Both wait with no Turn running: the deferred MCP message first.
+      await fixture.together(async () => {
+        await call("sendMessage", { conversationId, message: "MCP-DEFERRED" });
+        await fixture.webMessage({
+          conversationId,
+          viewerEmail: MCP_TEST_VIEWER,
+          text: "WEB-INTERRUPT",
+        });
+      });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts().map((prompt) => {
+        const texts = messageTexts(prompt).join("\n");
+        return [
+          texts.includes("MCP-DEFERRED"),
+          texts.includes("WEB-INTERRUPT"),
+        ];
+      });
+      expect(prompts).toEqual([
+        [false, false],
+        [false, true],
+        [true, true],
+      ]);
+      const events = await fixture.events(conversationId);
+      expect(
+        events
+          .filter(
+            (event) =>
+              event.type === "message" && event.payload["role"] === "assistant",
+          )
+          .map((event) => event.payload["text"]),
+      ).toEqual(["FIRST-DONE", "INTERRUPT-DONE", "DEFERRED-DONE"]);
+    });
   });
 });

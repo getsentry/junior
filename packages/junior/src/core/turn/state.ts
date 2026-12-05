@@ -7,20 +7,18 @@ import { randomUUID } from "node:crypto";
 import type { AssistantMessage, UserMessage } from "@earendil-works/pi-ai";
 import {
   and,
-  asc,
   eq,
   exists,
   inArray,
   isNotNull,
   isNull,
   lte,
-  ne,
   notExists,
   or,
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import {
   addAgentTurnUsage,
   agentTurnCostUsd,
@@ -35,6 +33,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { clearTurnScopedPayloads, findUnreadInputs } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
+import { endWorkPending, runOrder, turnAhead } from "@/core/turn/run-order";
 import {
   afterReplyHistoryEntries,
   promptHistoryEntries,
@@ -334,17 +333,6 @@ async function discardedUsageUpdate(
 }
 
 /**
- * Run order of a Conversation's open Turns: the running Turn first, then
- * queued Turns by priority, age and id. claimTurn's `next` rule matches it.
- */
-export const runOrder = [
-  sql`${juniorTurns.state} = 'running' desc`,
-  asc(juniorTurns.priority),
-  asc(juniorTurns.createdAt),
-  asc(juniorTurns.id),
-];
-
-/**
  * Finds the Turn of a Conversation that has not ended: the running Turn, else
  * the next queued Turn by priority and age.
  */
@@ -374,6 +362,8 @@ export type OpenTurn = Turn & {
   started: boolean;
   /** Where a waiting Turn's step stopped, else null. */
   waitKind: TurnWaitKind | null;
+  /** True when its inputs are interrupts or steers, not deferred input. */
+  interrupt: boolean;
 };
 
 /**
@@ -394,6 +384,7 @@ export async function findOpenTurns(
       state: juniorTurns.state,
       groupKey: juniorTurnInbox.groupKey,
       waitKind: juniorTurns.waitKind,
+      interrupt: sql<boolean>`bool_or(${juniorTurnInbox.delivery} <> 'defer')`,
       stepSeq: juniorTurns.stepSeq,
       attempts: juniorTurns.attempts,
     })
@@ -417,53 +408,6 @@ export async function findOpenTurns(
     ...turn,
     started: stepSeq > 0 || attempts > 0,
   }));
-}
-
-/**
- * Another Turn of the outer Turn's Conversation that runs, or that is queued
- * before it in run order.
- */
-export function turnAhead({ executor }: Pick<EngineContext, "executor">) {
-  const ahead = alias(juniorTurns, "ahead");
-  return executor
-    .db()
-    .select({ one: sql`1` })
-    .from(ahead)
-    .where(
-      and(
-        eq(ahead.conversationId, juniorTurns.conversationId),
-        ne(ahead.id, juniorTurns.id),
-        or(
-          eq(ahead.state, "running"),
-          and(
-            eq(ahead.state, "queued"),
-            sql`(${ahead.priority}, ${ahead.createdAt}, ${ahead.id}) < (${juniorTurns.priority}, ${juniorTurns.createdAt}, ${juniorTurns.id})`,
-          ),
-        ),
-      ),
-    );
-}
-
-/**
- * Another Turn of the outer Turn's Conversation that ran and ended, and whose
- * Turn-ended work has not finished. The next Turn waits for it, so what that
- * work writes, such as the Turn's replies, comes before the next Turn.
- */
-export function endWorkPending({ executor }: Pick<EngineContext, "executor">) {
-  const ended = alias(juniorTurns, "ended");
-  return executor
-    .db()
-    .select({ one: sql`1` })
-    .from(ended)
-    .where(
-      and(
-        eq(ended.conversationId, juniorTurns.conversationId),
-        ne(ended.id, juniorTurns.id),
-        isNotNull(ended.startedAt),
-        isNotNull(ended.endedAt),
-        isNull(ended.endHandledAt),
-      ),
-    );
 }
 
 // A Turn that `supersedeTurn` moved behind another Turn. It ends at its next

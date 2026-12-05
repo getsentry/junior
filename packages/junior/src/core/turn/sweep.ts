@@ -12,7 +12,8 @@ import {
   resendUnhandledEnd,
 } from "@/core/turn/ended";
 import { findUnplacedConversations } from "@/core/turn/inbox";
-import { endWorkPending, pastNotBefore, turnAhead } from "@/core/turn/state";
+import { endWorkPending, turnAhead } from "@/core/turn/run-order";
+import { pastNotBefore } from "@/core/turn/state";
 import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema/turns";

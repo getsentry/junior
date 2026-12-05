@@ -45,6 +45,7 @@ function turn(turnId: string, groupKey: string, started: boolean): OpenTurn {
     groupKey,
     started,
     waitKind: null,
+    interrupt: false,
   };
 }
 
@@ -132,7 +133,7 @@ describe("planPlacement", () => {
     expect(plan.steps).toEqual([{ inputId: "a2", join: "turn-a" }]);
   });
 
-  it("supersedes the started Turn for another group's interrupt, and joins later input of that group to the new Turn", () => {
+  it("supersedes the started Turn for another group's interrupt, and keeps later deferred input of that group out of the new Turn", () => {
     const waiting = inputs(["b1", "B", "interrupt"], ["b2", "B"]);
 
     const plan = planPlacement({
@@ -143,7 +144,6 @@ describe("planPlacement", () => {
 
     expect(plan.steps).toEqual([
       { inputId: "b1", create: "new:0", priority: 0, supersede: "turn-a" },
-      { inputId: "b2", join: "new:0" },
     ]);
   });
 
@@ -188,6 +188,21 @@ describe("planPlacement", () => {
     });
 
     expect(plan.steps.map((step) => step.inputId)).toEqual(["c1"]);
+  });
+
+  it("puts an interrupt ahead of a queued Turn of deferred input, and later deferred input in that Turn", () => {
+    const waiting = inputs(["a2", "A", "interrupt"], ["a3", "A"]);
+
+    const plan = planPlacement({
+      inputs: waiting,
+      decisions: placeAll(waiting),
+      openTurns: [turn("turn-a", "A", false)],
+    });
+
+    expect(plan.steps).toEqual([
+      { inputId: "a2", create: "new:0", priority: 0 },
+      { inputId: "a3", join: "turn-a" },
+    ]);
   });
 
   it("drops and holds as the rules decide, and wakes at the earliest hold", () => {

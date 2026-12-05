@@ -68,12 +68,14 @@ export type PlacementRules = {
  * share one. An input joins its group's Turn that waits at a tool call, and
  * ignores other waiting Turns. An interrupt joins its group's started Turn or
  * supersedes another's. Any input joins its group's last Turn in line until
- * it starts, else needs a new Turn.
+ * it starts, if that Turn takes its kind of input, else needs a new Turn.
  */
 function assignTurn(
   input: { groupKey: string; delivery: MailboxDelivery },
   openTurns: OpenTurn[],
-): { join: Turn } | { create: { priority: number }; supersede?: Turn } {
+):
+  | { join: Turn }
+  | { create: { priority: number; ahead?: true }; supersede?: Turn } {
   const sameGroup = (turn: OpenTurn) => turn.groupKey === input.groupKey;
   const waiting = openTurns.find(
     (turn) => turn.waitKind === "tool_call" && sameGroup(turn),
@@ -96,9 +98,27 @@ function assignTurn(
       };
     }
   }
+  // As main's attempts, a Turn takes interrupts or deferred input, not both,
+  // and waiting interrupts run first
+  // (src/chat/task-execution/attempt-selection.ts:135).
+  const interrupt = input.delivery !== "defer";
   const last = live.at(-1);
-  if (last && !last.started && sameGroup(last)) {
+  if (
+    last &&
+    !last.started &&
+    sameGroup(last) &&
+    last.interrupt === interrupt
+  ) {
     return { join: last };
+  }
+  // With no Turn started, it goes ahead of Turns of deferred input only.
+  if (
+    interrupt &&
+    !started &&
+    live.length > 0 &&
+    live.every((turn) => !turn.interrupt)
+  ) {
+    return { create: { priority: TURN_PRIORITY.supersede, ahead: true } };
   }
   return { create: { priority: TURN_PRIORITY.normal } };
 }
@@ -188,7 +208,11 @@ export function planPlacement({
       }
       continue;
     }
-    if (!choice.supersede && turns.some((turn) => turn.state !== "waiting")) {
+    if (
+      !choice.supersede &&
+      !choice.create.ahead &&
+      turns.some((turn) => turn.state !== "waiting")
+    ) {
       break;
     }
     const created: OpenTurn = {
@@ -197,6 +221,7 @@ export function planPlacement({
       groupKey: input.groupKey,
       started: false,
       waitKind: null,
+      interrupt: input.delivery !== "defer",
     };
     steps.push({
       inputId: input.inputId,
@@ -204,11 +229,12 @@ export function planPlacement({
       priority: choice.create.priority,
       supersede: choice.supersede?.turnId,
     });
-    // As `findOpenTurns` would read them: a supersede runs first, and the
-    // Turn it superseded takes no more inputs.
-    turns = choice.supersede
-      ? [created, ...turns.filter((turn) => turn !== choice.supersede)]
-      : [...turns, created];
+    // As `findOpenTurns` would read them: a supersede or an interrupt that
+    // goes ahead runs first, and a superseded Turn takes no more inputs.
+    turns =
+      choice.supersede || choice.create.ahead
+        ? [created, ...turns.filter((turn) => turn !== choice.supersede)]
+        : [...turns, created];
   }
   const holdUntil = decided.flatMap(({ decision }) =>
     decision.kind === "hold" ? [decision.until] : [],
