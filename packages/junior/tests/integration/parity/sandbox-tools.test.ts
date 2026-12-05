@@ -164,6 +164,47 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:sandbox-shared-across-engines", () => {
+    it("reopens one Sandbox when the deploy flips the engine and back", async () => {
+      const fixture = await createEngineFixture({ engine, flippable: true });
+      fixture.model.reply(
+        call("bash", { command: `printf 'first\\n' > ${NOTES}` }),
+        "Wrote it.",
+        call("bash", { command: `printf 'second\\n' >> ${NOTES}` }),
+        "Added it.",
+        call("readFile", { path: NOTES }),
+        "Read it.",
+      );
+      const turn = async (text: string, ts: string) => {
+        await fixture.mention(
+          ts === THREAD_TS ? { text, ts } : { text, ts, threadTs: THREAD_TS },
+        );
+        await fixture.drain();
+      };
+
+      await turn("Write the notes.", THREAD_TS);
+      fixture.flipEngine();
+      await turn("Add to the notes.", NEXT_TS);
+      fixture.flipEngine();
+      await turn("Read the notes.", LATER_TS);
+
+      // Core took the middle Turn when main started, and the outer two
+      // when core started.
+      expect(
+        await fixture.turnInputs(fixture.conversationId(THREAD_TS)),
+      ).toHaveLength(engine === "main" ? 1 : 2);
+      expect(fixture.sandbox.created()).toBe(1);
+      expect(toolResults(fixture.model.agentPrompts()).at(-1)).toMatchObject({
+        content: "first\nsecond\n",
+      });
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "Wrote it.",
+        "Added it.",
+        "Read it.",
+      ]);
+    });
+  });
+
   describe("tools-guardian:load-skill-no-sandbox", () => {
     it("loads a skill and replays it in a later Turn with no Sandbox", async () => {
       const fixture = await createEngineFixture({ engine });

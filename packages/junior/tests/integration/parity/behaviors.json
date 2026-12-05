@@ -14955,7 +14955,7 @@
     ],
     "entryPoints": ["bash"],
     "mainCases": [],
-    "note": "Proving case: run a bash Turn on core, then read the same file on a second Turn; assert one sandbox id."
+    "note": "Covered from each engine in sandbox-tools.test.ts: bash writes a file, the deploy flips the engine, the next Turn appends with bash, the engine flips back, and a third Turn reads both lines. The provider makes one Sandbox, and core takes the middle or the outer Turns."
   },
   {
     "id": "tools-guardian:search-mcp-connects-provider",
