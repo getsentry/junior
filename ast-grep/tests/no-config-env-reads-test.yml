@@ -1,0 +1,14 @@
+id: no-config-env-reads
+valid:
+  - "const baseUrl = app.config.deployment.baseUrl;"
+  - 'const environment = env["SENTRY_ENVIRONMENT"];'
+  - "const release = getDeploymentServiceVersion(process.env);"
+invalid:
+  - 'const baseUrl = process.env["JUNIOR_BASE_URL"]?.trim();'
+  - "const host = process.env.VERCEL_URL;"
+  - 'const host = process.env["VERCEL_PROJECT_PRODUCTION_URL"];'
+  - "const sha = process.env.VERCEL_GIT_COMMIT_SHA;"
+  - 'const id = process.env["VERCEL_DEPLOYMENT_ID"];'
+  - "const token = process.env.SLACK_BOT_TOKEN;"
+  - 'const environment = process.env["SENTRY_ENVIRONMENT"] ?? "";'
+  - 'const domains = process.env["JUNIOR_DASHBOARD_GOOGLE_DOMAINS"];'
