@@ -1,8 +1,10 @@
 // Memory on both engines: passive extraction after a Turn, the explicit
-// memory write tools, which work only from a public Conversation, and
-// recall, which shows a memory once per Conversation history.
+// memory write tools, which work only from a public Conversation and reuse
+// a duplicate, forgetting, and recall, which shows a memory once per
+// Conversation history as context to check.
 import { describe, expect, it } from "vitest";
-import { toolResults } from "../../fixtures/agent-teams";
+import * as z from "zod";
+import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { mockRetrievalModels } from "../../fixtures/retrieval-models";
@@ -48,6 +50,13 @@ const stored = {
   expiresAtMs: null,
   reason: null,
 };
+
+const memoryResultSchema = z.object({
+  created: z.boolean().optional(),
+  memory: z.object({ id: z.string(), status: z.string().optional() }),
+});
+const memoryResult = (prompt: Parameters<typeof toolResults>[0]) =>
+  memoryResultSchema.parse(JSON.parse(toolResults(prompt)[0]!));
 
 const capturedMemories = (
   events: Array<{ type: string; payload: Record<string, unknown> }>,
@@ -164,6 +173,149 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
       // Turn 1 recalls it, and Turn 2 replays Turn 1's context only.
       expect(recalled(-2)).toBe(1);
       expect(recalled(-1)).toBe(1);
+    });
+  });
+
+  describe("product-features:memory-dedupe", () => {
+    it("returns the stored memory when a person asks to remember it again", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        { text: "", toolCalls: [createMemory] },
+        { text: "", toolCalls: [createMemory] },
+        "Saved.",
+      );
+      fixture.model.replyObject(REVIEW_SCHEMA, stored);
+      fixture.model.replyObject(REVIEW_SCHEMA, stored);
+
+      await fixture.mention({
+        text: "remember my QA note style",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      const [first, second] = [
+        memoryResult(prompts[1]),
+        memoryResult(prompts[2]),
+      ];
+      expect(first.created).toBe(true);
+      expect(second).toEqual({ created: false, memory: first.memory });
+    });
+  });
+
+  describe("product-features:memory-forget-and-retire", () => {
+    it("archives a memory that a person asks to forget", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        { text: "", toolCalls: [createMemory] },
+        "Saved.",
+        {
+          text: "",
+          toolCalls: [
+            executeTool("memory_archiveMemory", () => ({ id: savedId })),
+          ],
+        },
+        {
+          text: "",
+          toolCalls: [executeTool("memory_listMemories", () => ({}))],
+        },
+        "Forgotten.",
+      );
+      fixture.model.replyObject(REVIEW_SCHEMA, stored);
+      let savedId = "";
+      await fixture.mention({
+        text: "remember my QA note style",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+      savedId = memoryResult(fixture.model.agentPrompts()[1]).memory.id;
+      await fixture.mention({
+        text: "forget my QA note style",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(memoryResult(prompts[3]).memory).toMatchObject({ id: savedId });
+      expect(JSON.parse(toolResults(prompts[4])[0]!)).toMatchObject({
+        memories: [],
+      });
+    });
+
+    it("archives a recalled memory that the person says changed", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        memory: { disableRecall: false, disableExtraction: false },
+      });
+      await mockRetrievalModels({ rerank: () => 0.9 });
+      fixture.model.reply({ text: "", toolCalls: [createMemory] }, "Saved.");
+      fixture.model.replyObject(REVIEW_SCHEMA, stored);
+      fixture.model.replyObject(EXTRACTION_SCHEMA, {
+        memories: [],
+        contradictedMemories: [],
+      });
+      await fixture.mention({
+        text: "remember my QA note style",
+        ts: "1712345.000900",
+      });
+      await fixture.drain();
+      fixture.model.reply("Noted.");
+      fixture.model.replyObject(EXTRACTION_SCHEMA, {
+        memories: [],
+        contradictedMemories: [
+          {
+            memoryRef: "m1",
+            evidenceMessageIndices: [0],
+            replacementIndex: null,
+          },
+        ],
+      });
+
+      await fixture.mention({
+        text: "QA notes no longer need database row checks.",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(capturedMemories(events)).toEqual([
+        {
+          archived: [expect.objectContaining({ content: PREFERENCE })],
+          memories: [],
+        },
+      ]);
+    });
+  });
+
+  describe("product-features:memory-provider-result-wins", () => {
+    it("shows a recalled memory as plugin context, which the prompt says to check", async () => {
+      const fixture = await createEngineFixture({ engine, memory: RECALL });
+      await mockRetrievalModels({ rerank: () => 0.9 });
+      fixture.model.reply({ text: "", toolCalls: [createMemory] }, "Saved.");
+      fixture.model.replyObject(REVIEW_SCHEMA, stored);
+      await fixture.mention({
+        text: "remember my QA note style",
+        ts: "1712345.000900",
+      });
+      await fixture.drain();
+      fixture.model.reply("From the provider.");
+
+      await fixture.mention({
+        text: "how do I write QA notes?",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const prompt = fixture.model.agentPrompts().at(-1)!;
+      expect(prompt.system).toContain(
+        "`<plugin-context>`, including recalled memories, is information that can be stale or wrong. Check it before you rely on it for a claim.",
+      );
+      expect(messageTexts(prompt).join("\n")).toMatch(
+        new RegExp(
+          `<plugin-context[^>]*>[^]*${PREFERENCE}[^]*</plugin-context>`,
+        ),
+      );
     });
   });
 });

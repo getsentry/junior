@@ -52,6 +52,7 @@ import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createEngineHolds } from "./engine-holds";
+import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
 import { createSlackHistory } from "./engine-slack-history";
 import { testAppPaths, writeTestSkill, type TestSkill } from "./skill-dirs";
@@ -176,10 +177,9 @@ export async function createEngineFixture({
   // A worker dies at a `lostWorker` model request: its delivery ends with
   // `done`, as a killed process's message, and its run never comes back,
   // unless it only stalled: then its run goes on when `returns` resolves.
-  const workers = new AsyncLocalStorage<{
-    lose(returns?: Promise<void>): void;
-  }>();
+  const workers = new AsyncLocalStorage<FixtureWorker>();
   const deadRuns: Promise<unknown>[] = [];
+  const lostWorkers = createLostWorkers(workers);
   const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
       const running: Promise<T> = workers.run(
@@ -312,6 +312,7 @@ export async function createEngineFixture({
     // A dead worker's run ends before the queue server closes, so the queue
     // SDK's lease extension of its core push stops with it.
     model.failLostRequests();
+    lostWorkers.failWaits();
     for (const run of deadRuns.splice(0)) track(run);
     workQueue.close();
     await settle();
@@ -555,6 +556,8 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /** The worker that runs the caller, such as a plugin hook, dies here. */
+    loseWorker: lostWorkers.loseWorker,
     /**
      * The deploy flips `JUNIOR_TURN_ENGINE`: new inputs go to the other
      * engine, and work that the old one has runs on, as queue sends stay on

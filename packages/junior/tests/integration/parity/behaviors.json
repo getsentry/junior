@@ -9438,10 +9438,23 @@
         "line": 592,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/annotation-cards.test.ts",
+        "line": 143,
+        "name": "reads the card once as the person who started the Conversation",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/annotation-cards.test.ts",
+        "line": 152,
+        "name": "posts only the saved title, label, and link when it cannot read the card",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Overlaps delivery."
+    "note": "Overlaps delivery. Covered on both engines in annotation-cards.test.ts: another Slack user files a ticket in a thread that a linked user started. The plugin's canView gets the starter's User once, and the posted Work Object shows the title that it read, or only the saved title and label when canView refuses. Main reads the cards in src/chat/providers/slack/turn.ts:836, core in src/turn-steps/turn-ended.ts:60; both read as src/chat/conversations/pending-cards.ts:139 (readConversationOwner) gives. A thread moved into a Space is not exercised. Parity case: parity/annotation-cards.test.ts:143, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-alert-in-creator-inbox",
@@ -9586,11 +9599,17 @@
         "line": 563,
         "name": "watches only the channel where the automation posts",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/channel-message-automations.test.ts",
+        "line": 45,
+        "name": "runs for a new top-level message in its channel and replies in its thread",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": ["intake:channel-message-automation-run"],
-    "note": "Reply in the message thread depends on dispatch outcomes. getsentry/junior#4622 'Not mapped: ... dispatch skill, outcomes and attribution'; packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult reads main's turn record (getTurnRecord)"
+    "note": "Covered on both engines in channel-message-automations.test.ts: a thread reply, a bot post, and a post in another channel do not run the Automation, and a top-level post runs it and gets the reply in its thread. Main sets the thread in src/chat/event-automations/ingest.ts:207; core answers to the dispatch outcomes in src/turn-steps/ingress.ts:500. A match that names bots or app integrations is not exercised. Parity case: parity/channel-message-automations.test.ts:45, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-create-destination-rules",
@@ -9971,9 +9990,16 @@
         "line": 285,
         "name": "when a stored automation's plugin event is unavailable, explain that it cannot currently run",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-manage.test.ts",
+        "line": 183,
+        "name": "reports that a stored event trigger cannot run once its plugin is gone",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Covered on both engines in automation-manage.test.ts: an event Automation that the GitHub plugin created lists with trigger.available false and a problem when the app no longer has the plugin. Both engines use main's src/chat/event-automations/tool-support.ts:267. Parity case: parity/automation-manage.test.ts:183, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-heartbeat-claims-due-runs",
@@ -10187,10 +10213,16 @@
         "line": 63,
         "name": "when asked once in the destination channel, update the requester task to deliver here",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-manage.test.ts",
+        "line": 113,
+        "name": "moves a channel's Automation to the DM that asks, and lists it only there",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Docs say only the creator can change the destination; code lets anyone move a public Automation."
+    "note": "Docs say only the creator can change the destination; code lets anyone move a public Automation. Covered on both engines in automation-manage.test.ts: the creator moves a channel's Scheduled automation from a DM with destination current_conversation. It then lists only in the DM, with direct access, and its run posts to the DM. Main resolves the destination in src/chat/automations/tool-destination.ts:91 from the Slack tool context (src/chat/automations/tool-access.ts:87); core gives that context its Location in src/turn-steps/tool-context.ts:107. Who may move, a move during a run, and a cross-workspace move are not exercised. Parity case: parity/automation-manage.test.ts:113, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-attribution-footer",
@@ -10518,10 +10550,37 @@
         "line": 399,
         "name": "keeps a run's Conversation when its dispatch fails after the link",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-settlement.test.ts",
+        "line": 37,
+        "name": "fails a run whose dispatch record disappeared",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-settlement.test.ts",
+        "line": 60,
+        "name": "fails a run whose dispatch does not finish within a day",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-settlement.test.ts",
+        "line": 83,
+        "name": "settles a run whose Scheduled automation was deleted while it ran",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-settlement.test.ts",
+        "line": 108,
+        "name": "keeps a run's Conversation when its dispatch fails after the link",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core settles each run's dispatch since getsentry/junior#4953, so a settled core run no longer hits the one-day failure. The heartbeat paths have no core test yet."
+    "note": "Covered on both engines in automation-settlement.test.ts, for Scheduled automations. Both engines' heartbeats fail a run whose dispatch record is gone (src/chat/scheduled-automations/heartbeat.ts:318) or that runs for more than a day (heartbeat.ts:346). A run whose Automation was deleted ends completed: main settles it from its dispatch, core in src/chat/automations/turn-ended.ts:139. Event Automation runs (settleEventAutomationRuns) are not exercised. Parity case: parity/automation-settlement.test.ts:37, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-without-outcomes-cannot-reply",
@@ -10581,9 +10640,23 @@
         "line": 1858,
         "name": "uses JUNIOR_TIMEZONE when the creator has no timezone",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-manage.test.ts",
+        "line": 71,
+        "name": "uses the creator's Slack timezone, then the one saved on their user",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-manage.test.ts",
+        "line": 95,
+        "name": "uses JUNIOR_TIMEZONE when the creator has no timezone",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Covered on both engines in automation-manage.test.ts: a schedule takes the creator's Slack timezone, then, when Slack has no valid one, the timezone saved on their User, then JUNIOR_TIMEZONE. Both engines use main's src/chat/automations/create.ts:137 (compileSchedule); core gives the creator's Identity in src/turn-steps/tool-context.ts:143. Parity case: parity/automation-manage.test.ts:71, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-schedule-validation",
@@ -10758,10 +10831,23 @@
         "line": 305,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/inbox-agent-changes.test.ts",
+        "line": 72,
+        "name": "refuses to close a DM's private item from a channel Turn",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/inbox-agent-changes.test.ts",
+        "line": 93,
+        "name": "refuses to close an Automation alert",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Code matches the design Gap: canAgentChangeInboxItem returns true for any public question item when the caller is not private."
+    "note": "Code matches the design Gap: canAgentChangeInboxItem returns true for any public question item when the caller is not private. Covered on both engines in inbox-agent-changes.test.ts: a channel Turn does not find a DM's private item, and an Automation alert is refused. Both engines use main's src/chat/inbox-items/tools/update.ts:102 and :125, with the scope from src/chat/inbox-items/access.ts:408. Plugin items, another tenant, public items from a private Conversation, and new questions on other items are not exercised. Parity case: parity/inbox-agent-changes.test.ts:72, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-agent-close-with-reason",
@@ -11049,9 +11135,16 @@
       "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: questionSubject(askQuestionId(conversationId, toolCallId)) + getOpenInboxItemBySubject fallback"
     ],
     "entryPoints": ["askUserQuestion tool, Turn retry after a crash"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Core adapts main tools with replay 'safe' only for idempotentHint (turn-steps/tools.ts:coreTool); askUserQuestion has idempotentHint true. Prove with a killed worker after the tool commits and before its result saves, asserting one item."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/inbox-agent-changes.test.ts",
+        "line": 131,
+        "name": "adds one item when its worker dies after the ask and the call runs again",
+        "path": "switchable"
+      }
+    ],
+    "note": "Covered on both engines in inbox-agent-changes.test.ts: the worker is lost after askUserQuestion commits its item, and the heartbeat recovers the Turn. The Conversation has one open item, and each tool result names it. The engines get there differently. Main resumes from its last checkpoint (src/chat/task-execution/checkpoint.ts:112), so the model asks again with the same call id and src/chat/inbox-items/tools/ask-user-question.ts:170 finds the item. Core replays the committed call (src/turn-steps/tools.ts:185, replay safe for idempotentHint). Parity case: parity/inbox-agent-changes.test.ts:131, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-automation-run-asks-creator",
@@ -11337,7 +11430,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines in reply-push.test.ts: a web Turn's ask pushes once to its assignee, and after the person's typed reply answers it, the next push closes the ask's push. A changed plugin ask's second push stays main-only. Parity case: parity/reply-push.test.ts:102, with shared asserts on both engines."
+    "note": "Covered on both engines in reply-push.test.ts: a web Turn's ask pushes once to its assignee, and after the person's typed reply answers it, the next push closes the ask's push. A changed plugin ask's second push stays main-only. Parity case: parity/reply-push.test.ts:126, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-push-waits-for-slack",
@@ -11363,9 +11456,16 @@
         "line": 664,
         "name": "pushes an item that Slack shows at once when its Conversation detaches from or attaches to Slack",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/reply-push.test.ts",
+        "line": 153,
+        "name": "pushes a Slack card's ask only to an assignee still away in Slack 5 minutes later",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Covered on both engines in reply-push.test.ts: an ask that a Slack card shows pushes nothing at once, pushes after 5 minutes to an assignee away in Slack, and pushes nothing to one active in Slack. Both engines record the card in main's src/chat/notifications/inbox-item-push.ts:91 (src/chat/inbox-items/deliveries.ts:128). An answer, dismiss, or reply during the wait, and a detach from Slack, are not exercised. Parity case: parity/reply-push.test.ts:153, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-search-tool",
@@ -11651,7 +11751,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 135,
+        "line": 144,
         "name": "shows a recalled memory once, not again in the next Turn",
         "path": "switchable"
       }
@@ -11685,9 +11785,16 @@
         "line": 5024,
         "name": "returns the original memory for idempotent create retries",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 180,
+        "name": "returns the stored memory when a person asks to remember it again",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Covered on both engines in memory.test.ts: a second createMemory of the same content returns created false and the stored memory. Both engines use main's src/chat/memory/store.ts:1477. Retries of one call and passive extraction are not exercised. Parity case: parity/memory.test.ts:180, with shared asserts on both engines."
   },
   {
     "id": "product-features:memory-explicit-write-public-only",
@@ -11738,14 +11845,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 101,
+        "line": 110,
         "name": "stores the memory that a person asks for in a public channel",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 119,
+        "line": 128,
         "name": "refuses a memory write in a direct message, with the reason",
         "path": "switchable"
       }
@@ -11789,9 +11896,23 @@
         "line": 278,
         "name": "archives a recalled memory that the Turn's tool result contradicts",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 207,
+        "name": "archives a memory that a person asks to forget",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 246,
+        "name": "archives a recalled memory that the person says changed",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Covered on both engines in memory.test.ts: archiveMemory archives a memory so it no longer lists, and passive extraction archives a recalled memory that it marks contradicted. Both engines use main's src/chat/memory/tools/archive.ts:49 and src/chat/memory/agent.ts:610. Which messages keep a memory is eval-only. Parity case: parity/memory.test.ts:207, with shared asserts on both engines."
   },
   {
     "id": "product-features:memory-heartbeat-expiry",
@@ -11896,14 +12017,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 61,
+        "line": 70,
         "name": "stores a preference that a person states in a public channel",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 84,
+        "line": 93,
         "name": "extracts nothing from a direct message",
         "path": "switchable"
       }
@@ -11925,10 +12046,16 @@
         "line": 166,
         "name": "when a recalled memory conflicts with a fresh provider result, answer from the provider result",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 292,
+        "name": "shows a recalled memory as plugin context, which the prompt says to check",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Overlaps model-prompt."
+    "note": "Overlaps model-prompt. Covered on both engines in memory.test.ts: a recalled memory shows inside <plugin-context>, and the system prompt has the rule that plugin context is a lead to check (src/chat/system-prompt-rules.ts:222). Core shows the contributions in src/turn-steps/turn-context.ts:277. The model's choice is eval-only. Parity case: parity/memory.test.ts:292, with shared asserts on both engines."
   },
   {
     "id": "product-features:space-configuration-in-turn",
@@ -11949,10 +12076,16 @@
         "line": 731,
         "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/configuration.test.ts",
+        "line": 108,
+        "name": "sets a Space's configuration from its Conversation, and the Space's next Conversation reads it",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>; test calls createSetConfigurationTool directly and does not assert a Turn's prompt."
+    "note": "Covered on both engines in configuration.test.ts: a Conversation that the dashboard starts in a Space sets the Space's github.repo with setConfiguration, and the Space's next Conversation shows it in <configuration>. Main resolves it in src/chat/configuration/conversation.ts:18; core gives the tools the Space in src/turn-steps/tool-context.ts:111 and resolves the block in src/turn-steps/turn-context.ts:258. An explicit target and the order against a Slack channel are not exercised. Parity case: parity/configuration.test.ts:108, with shared asserts on both engines."
   },
   {
     "id": "product-features:space-list-tool",
