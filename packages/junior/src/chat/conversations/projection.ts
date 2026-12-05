@@ -450,7 +450,14 @@ async function loadCurrentProjection(
       conversationId,
       base.throughSeq,
     );
-    if (later.every((event) => event.historyVersion === base.historyVersion)) {
+    // Only a full read puts in the source rows of a History base.
+    if (
+      later.every(
+        (event) =>
+          event.historyVersion === base.historyVersion &&
+          event.data.type !== "history_base",
+      )
+    ) {
       const tail = projectConversationEvents(later);
       return {
         messages: [...base.messages, ...tail.messages],

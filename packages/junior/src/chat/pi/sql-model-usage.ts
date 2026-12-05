@@ -2,8 +2,8 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
-import { notInheritedByForkChild } from "@/chat/child-agents/fork-history";
-import { notCopiedByFork } from "@/chat/conversations/fork";
+import { legacyNotInheritedByForkChild } from "@/chat/child-agents/fork-history";
+import { legacyNotCopiedByFork } from "@/chat/conversations/fork";
 import {
   readSubtreeEventWatermarks,
   seqRangeJoin,
@@ -195,8 +195,8 @@ async function sumModelUsage(
       and(
         eq(juniorConversationEvents.type, "assistant_message"),
         // Copied fork history is model context, not another model call.
-        notCopiedByFork(),
-        notInheritedByForkChild(),
+        legacyNotCopiedByFork(),
+        legacyNotInheritedByForkChild(),
         sql`jsonb_typeof(${provider}) = 'string'`,
         sql`jsonb_typeof(${model}) = 'string'`,
         sql`coalesce(${provider} #>> '{}', '') <> ''`,

@@ -43,6 +43,7 @@ import {
   isAgentHistoryData,
 } from "@/core/history/rows";
 import { restoreArchivedPath } from "./conversation-tree";
+import { withHistoryBaseRows } from "@/core/history/base";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import {
   insertEventRows,
@@ -431,7 +432,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         ),
       )
       .orderBy(asc(juniorConversationEvents.seq));
-    return rows.map(eventFromRow);
+    return (await withHistoryBaseRows(this.executor, rows)).map(eventFromRow);
   }
 
   async loadByIdempotencyKey(
@@ -501,9 +502,12 @@ class SqlConversationEventStore implements ConversationEventStore {
       )
       .orderBy(asc(juniorConversationEvents.seq));
     if (rows.length === 0) return undefined;
-    return rows
-      .filter((row) => throughSeq === undefined || row.seq <= throughSeq)
-      .map(eventFromRow);
+    return (
+      await withHistoryBaseRows(
+        this.executor,
+        rows.filter((row) => throughSeq === undefined || row.seq <= throughSeq),
+      )
+    ).map(eventFromRow);
   }
 
   async loadLatestStructuredEvent(
@@ -625,9 +629,9 @@ class SqlConversationEventStore implements ConversationEventStore {
     return row ? eventFromRow(row) : undefined;
   }
 
-  async loadCurrentEventsOfType(
+  async loadCurrentEventsOfTypes(
     conversationId: string,
-    type: KnownConversationEventType,
+    types: readonly KnownConversationEventType[],
   ): Promise<ConversationEvent[]> {
     const db = this.executor.db();
     // One statement, as in `loadCurrentHistory`. Older versions stay out of
@@ -645,7 +649,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         and(
           eq(juniorConversationEvents.conversationId, conversationId),
           eq(juniorConversationEvents.historyVersion, currentHistoryVersion),
-          eq(juniorConversationEvents.type, type),
+          inArray(juniorConversationEvents.type, [...types]),
         ),
       )
       .orderBy(asc(juniorConversationEvents.seq));

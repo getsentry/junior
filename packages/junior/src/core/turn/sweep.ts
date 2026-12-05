@@ -4,7 +4,7 @@
 // Conversation again, or sends the message, once. A false find costs one
 // message. Each find is a warning: a publish or a redelivery is failing.
 import { and, eq, lt, notExists, or, sql } from "drizzle-orm";
-import type { EngineContext } from "@/core/engine-context";
+import type { EngineContext, EngineLogEvent } from "@/core/engine-context";
 import {
   findStaleUnhandledEnds,
   findStaleUnpublishedEnds,
@@ -117,13 +117,29 @@ function reportRequeued(
   tracer.countMetric("turn.sweep.requeued", {
     "app.turn.sweep.reason": found.reason,
   });
-  log.warn("turn.sweep.requeued", {
+  const attributes = {
     "app.turn.id": found.turnId,
     "gen_ai.conversation.id": found.conversationId,
+    "app.turn.engine": "core",
+  };
+  log.warn("turn.sweep.requeued", {
+    ...attributes,
     "app.turn.sweep.reason": found.reason,
     "app.turn.sweep.stalled_ms": found.stalledMs,
   });
+  // Main's names for the same finds (chat/task-execution/heartbeat.ts:129,
+  // :151): a lease that expired, and work that waited with no wake.
+  const mainEvent = MAIN_REQUEUE_EVENTS[found.reason];
+  if (mainEvent) {
+    log.warn(mainEvent, attributes);
+  }
 }
+
+const MAIN_REQUEUE_EVENTS: Record<string, EngineLogEvent | undefined> = {
+  lease_expired: "conversation.work.lease_expired.requeued",
+  queued_lost: "conversation.work.pending.requeued",
+  input_unplaced: "conversation.work.pending.requeued",
+};
 
 /** A Turn that no queue message will touch again. */
 type StalledTurn = {

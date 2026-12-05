@@ -10,7 +10,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 720,
+        "line": 725,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       }
@@ -313,14 +313,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 202,
+        "line": 240,
         "name": "reports a person's stop that reaches the new engine to the parent once, and drops its To-do",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 227,
+        "line": 265,
         "name": "drops an idle child's waiting reply when the stop comes after a flip",
         "path": "switchable"
       },
@@ -785,7 +785,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 771,
+        "line": 776,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -1666,8 +1666,7 @@
     ],
     "entryPoints": ["askUserQuestion tool", "plugin Inbox upsert"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. No parity test yet: a child agent cannot call askUserQuestion, so the case needs a person's Turn in a Thread with a Watch."
+    "note": "Current behavior, the same on both engines. design/agent-teams.md lists it as a Gap. Pinned in agent-update-watches.test.ts: in a Thread with a Watch, a person's Turn calls askUserQuestion. The Watch gets status=\"waiting\" once, with the question, and the parent gets only the Turn's done update (deliverToStarter returns on a waiting key, src/chat/conversations/agent-update-delivery.ts). The plugin Inbox upsert entry point is not exercised."
   },
   {
     "id": "agent-teams:result-waiting-on",
@@ -2356,14 +2355,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 637,
+        "line": 642,
         "name": "refuses a spawn from a child agent whose run sees its stop late",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 796,
+        "line": 801,
         "name": "gives no work to child agents while the child is stopped",
         "path": "main-only"
       },
@@ -2500,8 +2499,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage), so #4622's note is stale. No parity test yet: no user path holds a child's task before its Turn starts. The fixture's failNextWake fails the spawn itself."
+    "note": "Covered on both engines in child-agent-stops.test.ts: the fixture's together() holds every new Turn while the root starts a child and stops it, so the child's task never reaches the model and stopAgent reports stopped. Without the hold, the child runs its task once on each engine. Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage). A person's stop of a pending child is not exercised."
   },
   {
     "id": "agent-teams:stop-running-child-next-step",
@@ -2625,14 +2623,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 590,
+        "line": 595,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 703,
+        "line": 708,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       }
@@ -3321,7 +3319,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/fork.test.ts",
-        "line": 158,
+        "line": 204,
         "name": "forks a delivered reply once and preserves its old history version",
         "path": "main-only"
       },
@@ -4366,6 +4364,34 @@
     "note": "Core writes the reply message only when the Turn ends. The parity case checks a web-only Conversation: the person message keeps the id that the API returns, and the reply has meta.source web (src/delivery/compat__turn-ended.ts:compatReplyEvents, as main's conversation-turn.ts commitAssistantMessage). A web Turn in a Slack-located Conversation stays main-only."
   },
   {
+    "id": "delivery:plugin-session-tasks-after-turn",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "After a completed Turn whose kind runs session tasks, Junior sends each plugin task that takes no payload, and the metadata task, for that Turn. A failed send is logged and does not fail the Turn.",
+    "sources": [
+      "packages/junior/src/chat/plugins/task-runner.ts:510-546",
+      "packages/junior/src/chat/task-execution/turn-end-tasks.ts:58-71"
+    ],
+    "entryPoints": ["end of a Turn"],
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/plugins/plugin-tasks.test.ts",
+        "line": 132,
+        "name": "schedules and runs session.completed tasks from durable session records",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-end-tasks.test.ts",
+        "line": 58,
+        "name": "runs each plugin task with no payload after a Turn, and no started task",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core runs main's runTurnEndTasks after the Turn's end event (src/turn-steps/turn-end-tasks.ts:68). The parity case checks on both engines that only the plugin tasks with no payload run, with the metadata summary. Sending every task, including one with a payload, fails both sides. That a failed send does not fail the Turn (src/chat/task-execution/turn-end-tasks.ts:58-71) has no parity case: the engine fixture's drain rethrows task errors."
+  },
+  {
     "id": "intake:acp-auth",
     "domain": "intake",
     "area": "acp",
@@ -4551,21 +4577,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 590,
+        "line": 595,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 703,
+        "line": 708,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 771,
+        "line": 776,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -4638,7 +4664,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Only argument parsing is tested. No case runs a core prompt."
+    "note": "Covered in cli-prompt.test.ts: junior chat -p on main, and junior chat --engine core -p on a local queue server at JUNIOR_QUEUE_API_URL, each send one model request with the message and print the reply. Without that URL the core run exits 1 before the model, so the case runs the core path. A failed Turn is not exercised on core."
   },
   {
     "id": "intake:cli-local-chat",
@@ -5510,7 +5536,7 @@
     ],
     "entryPoints": ["Slack block_actions in an externally shared channel"],
     "mainCases": [],
-    "note": "Current behavior, recorded as a design Gap. A parity case pins today's behavior."
+    "note": "Current behavior, recorded as a design Gap. Pinned on both engines in inbox-asks.test.ts: after the channel becomes shared with another organization, a thread mention starts no Turn, but a click on the Inbox card closes the item, gives the answer to a new Turn, and posts its reply in the thread."
   },
   {
     "id": "intake:slack-channel-created-autojoin",
@@ -6480,7 +6506,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 720,
+        "line": 725,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       }
@@ -9177,6 +9203,55 @@
     ]
   },
   {
+    "id": "model-prompt:related-conversations-first-request",
+    "domain": "model-prompt",
+    "area": "plugin-context",
+    "behavior": "A person's first request in a root Conversation gets the open Conversations about the same work that the reranker finds relevant; later Turns and Turns with no request text get none, and a reranking failure leaves the Turn without them.",
+    "sources": [
+      "packages/junior/src/chat/related-conversations/registration.ts",
+      "packages/junior/src/chat/related-conversations/find.ts:isFirstRequest, findRelatedConversations"
+    ],
+    "entryPoints": ["first message in a root Conversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/related-conversations.test.ts",
+        "line": 55,
+        "name": "shows open work on the same topic on a person's first Turn only",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/related-conversations.test.ts",
+        "line": 92,
+        "name": "shows a Thread with its root, by title before its first summary",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/related-conversations.test.ts",
+        "line": 146,
+        "name": "runs the Turn without related conversations when reranking fails",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/related-conversations.test.ts",
+        "line": 61,
+        "name": "shows open work on the same topic on a person's first request only",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/related-conversations.test.ts",
+        "line": 103,
+        "name": "runs the Turn without related conversations when reranking fails",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core runs main's userPrompt hooks (src/turn-steps/turn-context.ts:246-250). isFirstRequest reads assistant_message events, which core history also writes (src/core/history/items.ts:179). The parity cases check a Slack thread's first and second Turns and a reranking failure on both engines. Dropping the hook contributions on core fails the core side. Making every request a first request does not fail either side, because the second request's search finds no candidates in the fixture. A Thread shown with its root has no parity case."
+  },
+  {
     "id": "product-features:annotation-follows-rename",
     "domain": "product-features",
     "area": "annotations",
@@ -10488,8 +10563,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core loads the dispatch's skill (tests/integration/turn-automation-run.test.ts 'loads the manual-only skill that its Automation names'). The block when the skill is gone runs before the dispatch, on both engines. No parity case yet: the engine fixture cannot install skills or run a skill-mode Automation."
+    "note": "Covered on both engines in automation-run.test.ts with the fixture's skills option and a skill task for scheduledRunDue. A skill-mode run can load its manual-only skill, and an instruction run gets Unknown skill for it. A run whose skill is gone blocks before the dispatch, with no model request, and DMs the creator. The Event automation path (event-automation-blocking.test.ts) is main-only."
   },
   {
     "id": "product-features:auto-tool-saves-automation-annotation",
@@ -12198,6 +12272,40 @@
     "note": "Covered on both engines in automation-tools.test.ts: a person's dashboard Turn saves their own customization. Child agents and unlinked people are not exercised."
   },
   {
+    "id": "product-features:space-instructions-in-turn",
+    "domain": "product-features",
+    "area": "spaces",
+    "behavior": "Each Conversation in a Space, its root and every child agent, gets the instructions that members saved on its first Turn and after compaction drops them. After members change or remove them, the next Turn gets the new text, or a note to stop following the earlier ones.",
+    "sources": [
+      "packages/junior/src/chat/spaces/registration.ts:spaceInstructionsRegistration (userPrompt hook)"
+    ],
+    "entryPoints": ["any Turn in a Space Conversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/space-instructions.test.ts",
+        "line": 19,
+        "name": "reach a Conversation in the Space on its first Turn and after each edit",
+        "path": "main-only"
+      },
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/agent/lead.eval.ts",
+        "line": 88,
+        "name": "when the Space's instructions set a reply rule, the Lead follows it",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/space-instructions.test.ts",
+        "line": 20,
+        "name": "gives a Conversation in the Space its instructions on its first Turn and after each edit",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core runs main's userPrompt hooks with the Turn's history (src/turn-steps/turn-context.ts:246-250) and stores their contexts as main does (turn-context.ts:288-296). The parity case checks a root's first Turn, a later Turn with no repeat, an edit and a removal on both engines. Hiding the Turn's history from the hooks on core fails the core side. A child agent's Turn and the re-add after compaction have no parity case."
+  },
+  {
     "id": "tools-guardian:active-skill-restored-on-resume",
     "domain": "tools-guardian",
     "area": "skills",
@@ -12526,7 +12634,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 658,
+        "line": 663,
         "name": "resumes a parent task as the instruction that Guardian reads",
         "path": "main-only"
       },
@@ -15736,7 +15844,7 @@
     "entryPoints": ["webSearch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only; test-architecture forbids faking the gateway in integration tests). Proving case: deterministic integration eval with a fixture search override."
+    "note": "Core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only). No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"', sends no provider-run tool results, and reports cost \"0\", and test-architecture forbids faking the gateway. Proving it needs that emulator feature or a deterministic eval with a search override."
   },
   {
     "id": "tools-guardian:web-send-files",
@@ -15832,6 +15940,26 @@
       }
     ],
     "note": "Core lists main's Workspace tools (src/chat/tool-support/create-tools.ts:293-307) with the sandbox's Workspace switcher (src/turn-steps/tool-context.ts:122-125). No parity case yet."
+  },
+  {
+    "id": "tools-guardian:resume-credential-actor-matches",
+    "domain": "tools-guardian",
+    "area": "mcp-and-auth",
+    "behavior": "A Turn resumed after a sign-in wait uses the credentials of its own Actor. Another person's message during the wait does not change whose credentials it uses.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/resume.ts:465-489 (main fails a resumed Run whose saved credential actor is not its Actor)"
+    ],
+    "entryPoints": ["auth callback resume"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 628,
+        "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core has no Run record to check: each step takes its credentials from the Turn's own inputs (src/turn-steps/requester.ts:155-197), and another person's message runs in its own Turn. The parity case checks on both engines that the resumed Turn calls the provider with the first person's grant and that the other person gets no sign-in link. Reading the requester from the whole Conversation instead of the Turn fails the core side."
   },
   {
     "id": "turn-lifecycle:acp-prompt-exclusive",
@@ -16162,7 +16290,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2144,
+        "line": 2159,
         "name": "observes a remote stop and removes older human mailbox work",
         "path": "main-only"
       },
@@ -16253,14 +16381,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 690,
+        "line": 705,
         "name": "rejects pending messages with a different conversation destination",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1048,
+        "line": 1063,
         "name": "rejects continuation requests that change a conversation destination",
         "path": "main-only"
       }
@@ -16291,14 +16419,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 157,
+        "line": 169,
         "name": "stores inbound mailbox messages idempotently without duplicate queue attempts",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 290,
+        "line": 302,
         "name": "repairs duplicate inbound work when no queue marker was recorded",
         "path": "main-only"
       },
@@ -16396,21 +16524,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2525,
+        "line": 2540,
         "name": "requeues an expired conversation lease from heartbeat",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2560,
+        "line": 2578,
         "name": "stops heartbeat recovery after repeated lease expirations",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 462,
+        "line": 474,
         "name": "recovers an expired lease after the mutation lock ttl elapses",
         "path": "main-only"
       }
@@ -16430,21 +16558,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1440,
+        "line": 1455,
         "name": "acknowledges failed worker runs after one nudge instead of a queue retry",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1477,
+        "line": 1492,
         "name": "queues recovery when a resumed run fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1409,
+        "line": 1424,
         "name": "uses fresh queue idempotency keys for repeated worker requeues",
         "path": "main-only"
       }
@@ -16465,14 +16593,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2934,
+        "line": 2952,
         "name": "requeues instead of completing when final mailbox work remains",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 663,
+        "line": 678,
         "name": "keeps failed execution metadata when pending mailbox work remains",
         "path": "main-only"
       }
@@ -16548,21 +16676,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 518,
+        "line": 530,
         "name": "repairs pending mailbox work when the initial queue send fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2674,
+        "line": 2692,
         "name": "requeues pending mailbox work with no recent queue marker",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2846,
+        "line": 2864,
         "name": "runs conversation work recovery from the core heartbeat",
         "path": "main-only"
       }
@@ -16677,7 +16805,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1786,
+        "line": 1801,
         "name": "drains interrupt delivery while defer delivery stays queued",
         "path": "main-only"
       }
@@ -16699,14 +16827,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1602,
+        "line": 1617,
         "name": "acknowledges deliveries for conversation records that fail validation as rejected",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2752,
+        "line": 2770,
         "name": "removes unreadable conversation records from the active index and repairs the rest",
         "path": "main-only"
       }
@@ -16741,21 +16869,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2095,
+        "line": 2110,
         "name": "extends the lease with worker check-ins during long execution",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2474,
+        "line": 2489,
         "name": "reports lost lease after periodic check-in loses ownership",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 3066,
+        "line": 3084,
         "name": "keeps lease mutations token-bound",
         "path": "main-only"
       }
@@ -16776,14 +16904,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1633,
+        "line": 1648,
         "name": "releases and requeues runnable work when the runner reports lost lease",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1670,
+        "line": 1685,
         "name": "stops conversation work after repeated lost-lease retries",
         "path": "main-only"
       }
@@ -16882,7 +17010,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 894,
+        "line": 909,
         "name": "defers duplicate queue nudges while a conversation lease is active",
         "path": "main-only"
       },
@@ -16913,12 +17041,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 17,
+        "line": 26,
         "name": "starts the new engine's Turn only after the old engine's Turn ends",
         "path": "switchable"
       }
     ],
-    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one. Release order: this check must ship in a release that runs with JUNIOR_TURN_ENGINE=main before any deployment sets JUNIOR_TURN_ENGINE=core, because work in flight at the flip runs the old deployment's code, and that code must have the check."
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:stop-across-flip",
@@ -17159,7 +17287,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 3147,
+        "line": 3165,
         "name": "verifies signed Vercel Queue callback payloads",
         "path": "main-only"
       }
@@ -17179,7 +17307,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2595,
+        "line": 2613,
         "name": "does not reset retries when new input arrives",
         "path": "main-only"
       }
@@ -17577,7 +17705,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1786,
+        "line": 1801,
         "name": "drains interrupt delivery while defer delivery stays queued",
         "path": "main-only"
       }
@@ -17656,7 +17784,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2144,
+        "line": 2159,
         "name": "observes a remote stop and removes older human mailbox work",
         "path": "main-only"
       }
@@ -17817,7 +17945,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2248,
+        "line": 2263,
         "name": "does not apply a stale stop marker to a new run",
         "path": "main-only"
       }
@@ -17881,7 +18009,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2306,
+        "line": 2321,
         "name": "resumes a paused Turn when its stop missed the live poll",
         "path": "main-only"
       },
@@ -18128,7 +18256,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 608,
+        "line": 613,
         "name": "stops a helper that a child agent spawned before its run saw its stop",
         "path": "main-only"
       }
@@ -18159,7 +18287,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2972,
+        "line": 2990,
         "name": "yields cooperatively and leaves the conversation resumable",
         "path": "main-only"
       },
@@ -18304,7 +18432,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1524,
+        "line": 1539,
         "name": "dead-letters a message that exceeds the delivery attempt limit",
         "path": "main-only"
       }
@@ -18323,7 +18451,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1856,
+        "line": 1871,
         "name": "gives each message with no known author its own attempt",
         "path": "main-only"
       }
@@ -18359,14 +18487,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 157,
+        "line": 169,
         "name": "stores inbound mailbox messages idempotently without duplicate queue attempts",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 944,
+        "line": 959,
         "name": "wakes fresh inbound work after a consumed deferred nudge left a recent marker",
         "path": "main-only"
       }
@@ -18387,7 +18515,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 944,
+        "line": 959,
         "name": "wakes fresh inbound work after a consumed deferred nudge left a recent marker",
         "path": "main-only"
       },
@@ -18478,14 +18606,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1882,
+        "line": 1897,
         "name": "resumes a yielded Turn before newly steered or sent web messages",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1342,
+        "line": 1357,
         "name": "resumes a paused turn before defer delivery after requeue",
         "path": "main-only"
       },

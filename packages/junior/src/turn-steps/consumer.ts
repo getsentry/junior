@@ -208,16 +208,15 @@ export async function turnWakeConsumer(
           bot,
           backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
         }),
-        // A fork's start history goes after the inputs' messages, so main's
-        // readers see the task first (`isInheritedForkHistory`), and before
-        // `turn_started`, so they do not read it as the Turn's own.
+        // A fork's History base goes first, so its own events never share a
+        // seq with the inherited history (`appendHistoryBase`).
         beforeInputsRead: async (turn, inputs) => {
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
           );
-          await compat__writeInputMessages(engineCtx, turn, inputs);
           await commitTurnForkHistory(app, turn.conversationId, inputs);
+          await compat__writeInputMessages(engineCtx, turn, inputs);
           // Vision and the thread-context loader read the seeded Messages,
           // and `turn_started`'s thread-context cursor goes after them.
           await compat__seedSlackThreadMessages(

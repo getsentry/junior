@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { logWarn } from "@/chat/logging";
 import { getConversation, isHeldByRun } from "@/chat/task-execution/state";
 import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
 import {
@@ -28,6 +29,11 @@ export async function compat__holdWhileMainRuns(
   const main = await getConversation({ conversationId, state: app.state });
   if (!main || !isHeldByRun(main)) return decisions;
   const until = nowMs + CONVERSATION_WORK_DEFER_DELAY_MS;
+  // Core waits on the other engine.
+  logWarn("turn.placement.held_for_main", {
+    "gen_ai.conversation.id": conversationId,
+    "app.turn.engine": "core",
+  });
   return new Map(
     [...decisions].map(([inputId, decision]) => [
       inputId,
