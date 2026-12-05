@@ -26,7 +26,9 @@ public final class InboxModel {
     let ticket = startedLoads
     loading = items.isEmpty
     defer { loading = false }
-    var arguments: [String: JSONValue] = ["limit": 50]
+    // `waiting` puts what waits on the viewer first, newest first, so the
+    // one page holds what needs them. The default pages oldest first.
+    var arguments: [String: JSONValue] = ["limit": 50, "sort": "waiting"]
     let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
     if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
     do {
