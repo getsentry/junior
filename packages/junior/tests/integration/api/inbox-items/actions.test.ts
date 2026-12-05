@@ -1,13 +1,7 @@
 import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
-import {
-  expectSqlBudget,
-  expectWithinSqlBudget,
-  measureSql,
-  type SqlBudget,
-} from "../../../fixtures/sql-budget";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import webPush from "web-push";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -569,32 +563,19 @@ describe("inbox item actions API", () => {
     });
 
     await seedDashboardScale(app);
-    // The card and the push run beside the message, so they get their own
-    // budget, and the action's rounds do not depend on which ends first.
-    const show = createInboxItemShow(app, () => app.slackAdapter());
-    const shows: SqlBudget[] = [];
-    const api = inboxItemsApi(app, fixture, viewer, {
-      show: async (itemId, shown) => {
-        const { sql } = await measureSql(() => show(itemId, shown), {
-          apart: true,
-        });
-        shows.push(sql);
-      },
-    });
-    // One read of the item before the close and one after. The card and
-    // the push reuse the second.
+    // One read of the item before the close. The card and the push reuse
+    // the closed item while the message saves. They run beside the message,
+    // so the rounds hold the order where all three of their rounds start
+    // after the message is saved.
     const submitted = await expectSqlBudget(
       () =>
-        api.act(item!.id, {
+        inboxItemsApi(app, fixture, viewer).act(item!.id, {
           action: "submit",
           answer: { values: { decision: ["Approve"] } },
         }),
-      { statements: 23, serialRounds: 20 },
+      { statements: 27, serialRounds: 23 },
     );
     expect(submitted.status).toBe(200);
-    // The item check beside the card rows, the card thread, and the push.
-    expect(shows).toHaveLength(1);
-    expectWithinSqlBudget(shows[0]!, { statements: 4, serialRounds: 3 });
     expect(
       (await pendingMessages(app, conversationId)).map(
         (message) => message.input.reviewItemChange,
