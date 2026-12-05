@@ -8,6 +8,7 @@ import {
   resolveConversationTitle,
   scheduleConversationTitle,
 } from "@/chat/services/conversation-title";
+import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type { EngineContext } from "@/core/engine-context";
@@ -35,10 +36,16 @@ export async function syncAssistantThreadTitle(
   scheduleConversationTitle(app, { conversation, conversationId });
   const title = await resolveConversationTitle(app, { conversationId });
   if (!title) return;
-  await maybeSyncAssistantTitle({
-    channelId: source.channelId,
-    getSlackAdapter: () => app.slackAdapter(),
-    threadTs: source.threadTs,
-    title,
+  const { channelId, teamId, threadTs } = source;
+  await runWithSlackInstallation(app, {
+    adapter: app.slackAdapter(),
+    installation: { teamId },
+    task: () =>
+      maybeSyncAssistantTitle({
+        channelId,
+        getSlackAdapter: () => app.slackAdapter(),
+        threadTs,
+        title,
+      }),
   });
 }
