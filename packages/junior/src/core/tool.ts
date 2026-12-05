@@ -64,6 +64,12 @@ export type ToolExecutionContext = {
 };
 
 /**
+ * One more step after a silent end. `answers` is the host's key for what it
+ * answers, such as an ask, and `reason` says why. Core stores both.
+ */
+export type SilentEndContinuation = { reason: string; answers: string };
+
+/**
  * The tools of one step, which the host builds for the claimed Turn. Core
  * calls `close` when the step ends, so the host can let go of what the tools
  * hold, such as a sandbox handle.
@@ -81,6 +87,16 @@ export type StepTools = {
     reply: AssistantMessage,
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
+  /**
+   * When the Turn would end with nothing anyone sees: an empty reply, or a
+   * tool batch that ends it. A continuation runs one more step, with the
+   * empty reply dropped, unless one in the Turn already answered its key.
+   * Undefined ends the Turn as it would.
+   */
+  onSilentEnd(
+    messages: Message[],
+    signal: AbortSignal,
+  ): Promise<SilentEndContinuation | undefined>;
   /**
    * Before the step's model request: a wait that the Turn needs first, such
    * as a sign-in that the step's tools need, or undefined. On a wait, the

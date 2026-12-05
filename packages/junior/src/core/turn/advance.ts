@@ -13,12 +13,7 @@
 // the next Turn. A Turn that waits gets the wake that its stored state calls
 // for.
 import { toToolDeclaration, type Tool } from "@earendil-works/pi-ai";
-import {
-  agentTurnCostUsd,
-  agentTurnTotalTokens,
-  type AgentTurnUsage,
-  extractGenAiUsageSummary,
-} from "@/chat/usage";
+import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
@@ -46,6 +41,7 @@ import {
 } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import {
+  billedUsage,
   endFailedTurn,
   placeInputs,
   reconcileTurn,
@@ -61,6 +57,7 @@ import {
   type TurnFailure,
   type TurnLease,
 } from "@/core/turn/state";
+import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { savePrompt } from "@/core/turn/save-prompt";
 import { publishEndedTurns } from "@/core/turn/ended";
 import {
@@ -486,11 +483,12 @@ async function runClaimedStep(
   if (unread.length > 0) {
     await beforeInputsRead?.(claim, unread);
   }
-  const history = await loadAgentHistory(
-    { executor },
-    claim.conversationId,
-    await historyOmissions(claim),
-  );
+  const [history, facts] = await Promise.all([
+    historyOmissions(claim).then((omit) =>
+      loadAgentHistory({ executor }, claim.conversationId, omit),
+    ),
+    loadTurnStepFacts({ executor }, claim.turnId),
+  ]);
   tracer.setActiveSpanAttributes({
     "app.turn.step_seq": claim.stepSeq,
     "gen_ai.conversation.id": claim.conversationId,
@@ -571,7 +569,9 @@ async function runClaimedStep(
               tools: stepTools.definitions,
               hooks: stepTools.hooks,
               onTextStop: stepTools.onTextStop,
+              onSilentEnd: stepTools.onSilentEnd,
               afterReply: stepTools.afterReply,
+              facts,
               client,
               session: claim.conversationId,
               // A later claim of the same step means an earlier attempt did not
@@ -636,7 +636,11 @@ async function runClaimedStep(
     }
     return "lease_lost";
   }
-  const { result, newMessages, afterReply } = step.value;
+  const { result, newMessages, afterReply, dropped } = step.value;
+  const discarded = dropped.reduce<AgentTurnUsage | undefined>(
+    (sum, reply) => addAgentTurnUsage(sum, billedUsage(reply)),
+    undefined,
+  );
   switch (result.outcome) {
     case "compacted": {
       const committed = await commitCompaction(
@@ -661,6 +665,7 @@ async function runClaimedStep(
         result,
         newMessages,
         afterReply,
+        { discarded, facts: step.value.facts },
       );
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
@@ -684,15 +689,7 @@ async function runClaimedStep(
         : "lease_lost";
     }
     case "failed": {
-      // The failed reply is dropped, but the provider may have billed it,
-      // such as a stream that failed after its input tokens were counted.
-      // An error response has a usage of zeros, and it adds nothing.
-      const usage = extractGenAiUsageSummary(result.reply);
-      const discarded =
-        (agentTurnTotalTokens(usage) ?? 0) > 0 ||
-        (agentTurnCostUsd(usage) ?? 0) > 0
-          ? usage
-          : undefined;
+      const lost = addAgentTurnUsage(discarded, billedUsage(result.reply));
       const delayMs = modelRetryDelayMs(
         result.failure,
         claim.attempts,
@@ -701,7 +698,7 @@ async function runClaimedStep(
       if (delayMs !== undefined) {
         const retried = await retryStep(ctx, claim, {
           delayMs,
-          discarded,
+          discarded: lost,
         });
         if (retried !== "queued") {
           return retried ?? "lease_lost";
@@ -721,7 +718,7 @@ async function runClaimedStep(
         captureFailure,
       );
       return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
-        discarded,
+        discarded: lost,
         prompt: [],
         messages: [],
       }))

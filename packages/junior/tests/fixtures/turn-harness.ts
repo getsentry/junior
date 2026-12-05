@@ -63,6 +63,7 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -358,7 +359,12 @@ export async function createTurnHarness(
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(engineCtx, recording.delivery, app),
+    turnEndedConsumer(
+      engineCtx,
+      recording.delivery,
+      app,
+      createVercelConversationWorkQueue(app),
+    ),
   );
   queue.mount(
     TURN_ENDED_TOPIC,

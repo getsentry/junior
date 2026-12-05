@@ -332,6 +332,7 @@ describe("Turn wake Vercel queue integration", () => {
         tools: () =>
           Promise.resolve({
             definitions: [],
+            onSilentEnd: () => Promise.resolve(undefined),
             waitBeforeRequest: () => Promise.resolve(undefined),
             afterReply: () => Promise.resolve([]),
             close: () => {},

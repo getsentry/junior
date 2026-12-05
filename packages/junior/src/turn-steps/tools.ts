@@ -86,6 +86,7 @@ import { agentsInstructionsAfterReply } from "./agents-instructions";
 import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
+import { silentEndContinuation } from "./silent-end";
 import type { TurnContextDeps } from "./turn-context";
 
 // The history stores a tool's details as JSON text, which drops undefined
@@ -607,6 +608,7 @@ async function turnTools(
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
+    onSilentEnd: silentEndContinuation,
     waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
     afterReply: (messages) =>
       agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),

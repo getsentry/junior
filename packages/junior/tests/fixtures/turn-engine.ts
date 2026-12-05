@@ -76,6 +76,7 @@ export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
   reasoning: "none",
   recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** Placement rules that place every waiting input at once. */
@@ -404,6 +405,7 @@ export function staticTools(
   return () =>
     Promise.resolve({
       definitions: tools,
+      onSilentEnd: () => Promise.resolve(undefined),
       waitBeforeRequest: () => Promise.resolve(undefined),
       afterReply: () => Promise.resolve([]),
       close: () => {},

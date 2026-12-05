@@ -512,6 +512,7 @@ describe("a waiting Turn", () => {
       tools: () =>
         Promise.resolve({
           definitions: [],
+          onSilentEnd: () => Promise.resolve(undefined),
           waitBeforeRequest: () =>
             Promise.resolve(
               signIn.done

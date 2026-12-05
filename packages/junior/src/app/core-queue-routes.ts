@@ -28,6 +28,7 @@ import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-titl
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 
 /**
  * Mounts the core Turn engine's queue callback routes on `app`. `delivery`
@@ -41,11 +42,18 @@ export function mountCoreQueueRoutes(
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
     sendPluginTask: SendPluginTask;
+    /** Main's queue, which a core Turn's end wakes when main work waited. */
+    conversationWorkQueue: ConversationWorkQueue;
   },
 ): void {
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
-  const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
+  const turnEnds = turnEndedConsumer(
+    engineCtx,
+    delivery,
+    context,
+    args.conversationWorkQueue,
+  );
   const turnEndTasks = turnEndTasksConsumer(
     context,
     engineCtx,

@@ -41,6 +41,7 @@ import {
   stepHistoryEntries,
 } from "@/core/turn/history-entries";
 import type { StepResult } from "@/core/turn/step";
+import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
@@ -604,11 +605,10 @@ type CommittableStep = Exclude<
 >;
 
 /**
- * Commits a step in one transaction: appends the prompt's new messages and
- * read inputs, the step's messages, then `afterReply`, adds an outbox row per
- * new reply, and releases the lease. A continuing Turn queues again. A
- * `stale` final reply is not committed. Undefined, with no write, when the
- * lease is lost or the step is already committed.
+ * Commits a step in one transaction: the prompt's new messages and read
+ * inputs, the step's messages, `afterReply` and facts, an outbox row per new
+ * reply and the `discarded` usage. A continuing Turn queues again. A `stale`
+ * final reply is not committed. Undefined, with no write, on a lost lease.
  */
 export async function commitStep(
   {
@@ -619,6 +619,13 @@ export async function commitStep(
   step: CommittableStep,
   prompt: PromptMessage[],
   afterReply: UserMessage[],
+  {
+    discarded,
+    facts,
+  }: { discarded: AgentTurnUsage | undefined; facts: readonly StepFact[] } = {
+    discarded: undefined,
+    facts: [],
+  },
 ): Promise<
   | "continue"
   | "completed"
@@ -640,6 +647,10 @@ export async function commitStep(
   };
   return executor.transaction(() =>
     withConversationEventLock(executor, turn.conversationId, async () => {
+      const next = {
+        ...nextStep,
+        ...(await discardedUsageUpdate({ executor }, turn, discarded)),
+      };
       const outcome = await commitOutcome(
         { executor },
         turn.turnId,
@@ -655,7 +666,7 @@ export async function commitStep(
           ? step.wait
           : undefined;
       if (outcome === "stale") {
-        return (await requeueStep({ executor }, turn, step))
+        return (await requeueStep({ executor }, turn, step, discarded))
           ? outcome
           : undefined;
       }
@@ -670,7 +681,7 @@ export async function commitStep(
               { executor },
               fence,
               outcome === "completed" ? { state: "completed" } : SUPERSEDED_END,
-              nextStep,
+              next,
               [],
             )
           : await executor
@@ -679,7 +690,7 @@ export async function commitStep(
               .set(
                 wait
                   ? {
-                      ...nextStep,
+                      ...next,
                       state: "waiting",
                       waitReasons: wait.reasons,
                       // On the database clock, which `waitExpired` compares
@@ -691,7 +702,7 @@ export async function commitStep(
                           : "tool_call",
                     }
                   : {
-                      ...nextStep,
+                      ...next,
                       state: "queued",
                       resumedWaitReasons: cleared.length ? cleared : null,
                     },
@@ -710,7 +721,7 @@ export async function commitStep(
           ...stepHistoryEntries(turn, "messages" in step ? step.messages : []),
           ...afterReplyHistoryEntries(turn, afterReply),
         ],
-        promptHostEvents(prompt),
+        [...promptHostEvents(prompt), ...stepFactEvents(turn, facts)],
       );
       await recordReplies({ executor }, turn);
       if (!wait && outcome === "completed") {
@@ -808,6 +819,7 @@ async function requeueStep(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   step: CommittableStep,
+  discarded: AgentTurnUsage | undefined,
 ): Promise<boolean> {
   const rows = await executor
     .db()
@@ -816,7 +828,10 @@ async function requeueStep(
       ...(await discardedUsageUpdate(
         { executor },
         turn,
-        extractGenAiUsageSummary(finalReplyOf(step)),
+        addAgentTurnUsage(
+          discarded,
+          extractGenAiUsageSummary(finalReplyOf(step)),
+        ),
       )),
       staleReplyInputTokens: measuredInputTokens(finalReplyOf(step)),
       state: "queued",

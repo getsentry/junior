@@ -34,6 +34,7 @@ import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -148,7 +149,12 @@ export async function runCoreEnginePrompt(
   // Turn-ended consumers have handled the end, such as its end event. The
   // work after the Turn reads that event, so it runs after them.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY, app);
+  const turnEnds = turnEndedConsumer(
+    engineCtx,
+    NO_DELIVERY,
+    app,
+    createVercelConversationWorkQueue(app),
+  );
   const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
   const turnEndedCallback = engineCtx.queue.createCallback({
     ...turnEndTasks,

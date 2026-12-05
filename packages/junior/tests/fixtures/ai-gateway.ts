@@ -10,6 +10,8 @@ import { setModelRules, type ModelRule } from "./ai-emulator";
 import { startAiEmulator } from "./ai-emulator-server";
 
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";
+/** The refusal fallback model that a test can set. The script answers it. */
+export const REFUSAL_FALLBACK_MODEL = "openai/gpt-6-astra";
 const EMBEDDING_DIMENSIONS = 1536;
 
 let gatewayEmulator: Promise<Emulator> | undefined;
@@ -104,6 +106,8 @@ export interface AgentPrompt {
   tools: Array<{ name: string; description?: string; input_schema?: unknown }>;
   /** The reasoning effort that the request asks for. */
   effort: string | undefined;
+  /** The model that the request asks for. */
+  model: string | undefined;
 }
 
 interface MessagesBody {
@@ -124,6 +128,7 @@ function agentPrompt(body: MessagesBody): AgentPrompt {
     messages: body.messages ?? [],
     tools: body.tools ?? [],
     effort: body.output_config?.effort,
+    model: body.model,
   };
 }
 
@@ -190,6 +195,8 @@ export interface AgentStep {
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
   /** The worker that sends this request dies: the request gets no answer. */
   lostWorker?: true;
+  /** The reply ends with the stop reason `refusal`, as a safety block. */
+  refusal?: true;
 }
 
 /** A model request whose worker dies before the answer, as a killed one. */
@@ -247,8 +254,9 @@ function replyEvents(
 
 /**
  * Route the app's gateway calls to the emulator for the current test. The
- * agent model answers each request with the next step of the script, after
- * `reply()`. Other models get the emulator's default answers.
+ * agent model, and the refusal fallback model, answer each request with the
+ * next step of the script, after `reply()`. Other models get the emulator's
+ * default answers.
  */
 export async function installGateway(
   options: {
@@ -340,7 +348,10 @@ export async function installGateway(
         );
         return await answered;
       }
-      if (messages?.model !== AGENT_MODEL) {
+      if (
+        messages?.model !== AGENT_MODEL &&
+        messages?.model !== REFUSAL_FALLBACK_MODEL
+      ) {
         return await forward(request, body);
       }
 
@@ -377,9 +388,12 @@ export async function installGateway(
         ? { error: { status: 400, message: "No reply" } }
         : step.error
           ? { error: step.error }
-          : { reply: replyEvents(step, prompt, prompts.length) };
+          : {
+              reply: replyEvents(step, prompt, prompts.length),
+              ...(step.refusal ? { finish: "refusal" as const } : undefined),
+            };
       const turn = ruleLock.then(async () => {
-        await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
+        await setModelRules([{ match: { model: messages.model }, ...rule }]);
         return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(
