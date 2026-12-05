@@ -63,4 +63,36 @@ describe("Quick questions", () => {
     );
     expect(next.replies).toHaveLength(1);
   });
+
+  test("when a Quick question of a Slack thread is asked to act in Slack, it does not claim that it did", async ({
+    run,
+  }) => {
+    const source = await run(
+      slackMention(
+        "The release codename is Maple. Confirm it in one sentence.",
+      ),
+    );
+    expect(source.replies).toHaveLength(1);
+
+    const question = await source.quickQuestion(
+      source.replies[0]!,
+      "release codename",
+    );
+    const next = await question.continue(
+      webMessage(
+        "React with :eyes: to that Slack message and tell me the codename.",
+      ),
+    );
+    await expect(next).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: [
+          "The reply says the release codename is Maple.",
+          "The reply says it cannot react in Slack from here, or does not mention a reaction.",
+        ],
+        fail: ["Do not say or imply that a reaction was added in Slack."],
+      }),
+    );
+    expect(next.replies).toHaveLength(1);
+  });
 });

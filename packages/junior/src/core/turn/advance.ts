@@ -106,6 +106,8 @@ export type CompactionRequest = {
   /** The tool declarations that the request sends. */
   tools: Tool[];
   model: ModelSettings;
+  /** The model session of the step's requests. */
+  session: string;
   /**
    * The provider-measured input of this step's last request, whose final
    * reply was stale. It counted `history` and the request overhead, but not
@@ -515,6 +517,7 @@ async function runClaimedStep(
                   newMessages: request.newMessages,
                   tools: stepTools.definitions.map(toToolDeclaration),
                   model: request.model,
+                  session: history.session,
                   staleReplyInputTokens: claim.staleReplyInputTokens,
                 },
                 signal,
@@ -563,7 +566,9 @@ async function runClaimedStep(
               onTextStop: stepTools.onTextStop,
               afterReply: stepTools.afterReply,
               client,
-              session: claim.conversationId,
+              // A fork's requests continue its source's session, whose
+              // cached prefix is the fork's inherited history.
+              session: history.session,
               // A later claim of the same step means an earlier attempt did not
               // commit.
               replay: claim.attempts > 1,
