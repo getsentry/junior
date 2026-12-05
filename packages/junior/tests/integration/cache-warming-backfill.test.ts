@@ -402,8 +402,8 @@ describe("cache warming history replay", () => {
       },
       { atMs: DAY_1 + 7 * MINUTE, cacheRead: 60_000 },
     ]);
-    // A failed answer tool call does not end the Turn: the retry ends a tool
-    // wait.
+    // A failed answer tool call does not end the Turn, so it starts no idle
+    // period.
     const RETRY = DAY_1 + 30 * MINUTE;
     await storeCalls(testApp(), "local:test:replay-failed-answer-tool", [
       {
@@ -506,14 +506,11 @@ describe("cache warming history replay", () => {
     ]);
 
     const nowMs = DAY_2 + 26 * 60 * MINUTE;
-    const { periods, toolWaits } = await scanIdlePeriods(testApp(), {
+    const { periods } = await scanIdlePeriods(testApp(), {
       windowStartMs: DAY_1 - MINUTE,
       nowMs,
       budgetMs: 60_000,
     });
-    expect(toolWaits).toEqual([
-      expect.objectContaining({ sinceMs: RETRY, gapMs: MINUTE }),
-    ]);
     expect(periods).toEqual([
       expect.objectContaining({
         sinceMs: DAY_1,
