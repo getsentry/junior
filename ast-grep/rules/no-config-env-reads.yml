@@ -1,0 +1,16 @@
+id: no-config-env-reads
+language: TypeScript
+severity: error
+message: "Do not read deployment, Slack, or Sentry environment settings from process.env. loadConfig reads them from the env that it receives, and createLogConfig takes the env that initSentry passes. Read them from the config in the app context."
+files:
+  - packages/junior/src/**/*.ts
+  - packages/junior/src/**/*.tsx
+rule:
+  any:
+    - pattern: process.env.$NAME
+    - pattern: process.env[$KEY]
+constraints:
+  NAME:
+    regex: ^(JUNIOR_BASE_URL|VERCEL_URL|VERCEL_PROJECT_PRODUCTION_URL|VERCEL_GIT_COMMIT_SHA|VERCEL_DEPLOYMENT_ID|SLACK_BOT_TOKEN|SENTRY_ENVIRONMENT|JUNIOR_DASHBOARD_GOOGLE_DOMAINS)$
+  KEY:
+    regex: ^["'`](JUNIOR_BASE_URL|VERCEL_URL|VERCEL_PROJECT_PRODUCTION_URL|VERCEL_GIT_COMMIT_SHA|VERCEL_DEPLOYMENT_ID|SLACK_BOT_TOKEN|SENTRY_ENVIRONMENT|JUNIOR_DASHBOARD_GOOGLE_DOMAINS)["'`]$

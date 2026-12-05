@@ -22,8 +22,8 @@ describe("event automation match data", () => {
   it("loads filters for event automations with no identifier", async () => {
     const automationId = `evt_any_resource_${Date.now()}`;
     const pullRequestAutomationId = `evt_pull_request_${Date.now()}`;
+    // The GitHub plugin reads its webhook secret from process.env itself.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-event-test");
     const { context } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
