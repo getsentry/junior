@@ -51,7 +51,8 @@ describe("personal token create API", () => {
 
     expect(response.status).toBe(400);
     expect(apiErrorSchema.parse(await response.json())).toEqual({
-      error: "Invalid request body.",
+      error:
+        "Invalid request body. name: Too small: expected string to have >=1 characters.",
     });
   });
 
