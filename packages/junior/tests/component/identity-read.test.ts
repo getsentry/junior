@@ -10,6 +10,7 @@ import {
   readActorIdentityFromSql,
   readIdentityByIdFromSql,
 } from "@/chat/plugins/viewer";
+import { juniorUsers } from "@/db/schema";
 import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -31,6 +32,23 @@ describe("identity read", () => {
         providerSubjectId: "U123",
         providerTenantId: "T123",
       });
+
+      // A later verified email keeps the Identity on the User of its first
+      // one, and adds no User for the new email.
+      const again = await upsertIdentity(testApp(), fixture.sql, {
+        email: "renamed@example.com",
+        emailVerified: true,
+        kind: "user",
+        provider: "slack",
+        providerSubjectId: "U123",
+        providerTenantId: "T123",
+      });
+      expect(again).toEqual(slack);
+      expect(
+        await db
+          .select({ email: juniorUsers.primaryEmailNormalized })
+          .from(juniorUsers),
+      ).toEqual([{ email: "person@example.com" }]);
 
       const before = await readIdentityByIdFromSql(testApp(), db, slack.id);
       expect(before?.identity.id).toBe(slack.id);
