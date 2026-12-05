@@ -120,6 +120,7 @@ function reportRequeued(
   const attributes = {
     "app.turn.id": found.turnId,
     "gen_ai.conversation.id": found.conversationId,
+    "app.turn.engine": "core",
   };
   log.warn("turn.sweep.requeued", {
     ...attributes,
@@ -130,7 +131,7 @@ function reportRequeued(
   // :151): a lease that expired, and work that waited with no wake.
   const mainEvent = MAIN_REQUEUE_EVENTS[found.reason];
   if (mainEvent) {
-    log.info(mainEvent, attributes);
+    log.warn(mainEvent, attributes);
   }
 }
 

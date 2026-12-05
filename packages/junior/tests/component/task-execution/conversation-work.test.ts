@@ -58,10 +58,22 @@ import { readProxyProperty } from "../../fixtures/proxy-property";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
+import { useLogRecords } from "../../fixtures/logging";
 
 useDatabase();
 
 const testApp = useAppContext();
+const records = useLogRecords();
+
+/** Each log of `eventName`, with its level and the engine that logged it. */
+function logsNamed(eventName: string) {
+  return records
+    .filter((record) => record.eventName === eventName)
+    .map((record) => ({
+      level: record.level,
+      engine: record.attributes["app.turn.engine"],
+    }));
+}
 
 const OTHER_SLACK_DESTINATION = {
   platform: "slack",
@@ -534,6 +546,9 @@ describe("conversation work execution", () => {
         queue,
       }),
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 1 });
+    expect(logsNamed("conversation.work.pending.requeued")).toEqual([
+      { level: "warn", engine: "main" },
+    ]);
     expect(queue.sentRecords()).toEqual([
       {
         conversationId: CONVERSATION_ID,
@@ -2543,6 +2558,9 @@ describe("conversation work execution", () => {
         queue,
       }),
     ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
+    expect(logsNamed("conversation.work.lease_expired.requeued")).toEqual([
+      { level: "warn", engine: "main" },
+    ]);
     const state = await getConversationWorkState({
       state: testApp().state,
       conversationId: CONVERSATION_ID,

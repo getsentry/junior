@@ -38,6 +38,8 @@ function mainRequeues() {
     .map((record) => ({
       event: record.eventName,
       turnId: record.attributes["app.turn.id"],
+      level: record.level,
+      engine: record.attributes["app.turn.engine"],
     }));
 }
 
@@ -268,7 +270,12 @@ describe("Turn sweep", () => {
     });
     // Main's name for work that waited with no wake (heartbeat.ts:151).
     expect(mainRequeues()).toEqual([
-      { event: "conversation.work.pending.requeued", turnId: undefined },
+      {
+        event: "conversation.work.pending.requeued",
+        turnId: undefined,
+        level: "warn",
+        engine: "core",
+      },
     ]);
     await harness.runUntilIdle();
 
@@ -341,7 +348,12 @@ describe("Turn sweep", () => {
       retries: [],
     });
     expect(mainRequeues()).toEqual([
-      { event: "conversation.work.pending.requeued", turnId: turn.id },
+      {
+        event: "conversation.work.pending.requeued",
+        turnId: turn.id,
+        level: "warn",
+        engine: "core",
+      },
     ]);
     await harness.runUntilIdle();
 
@@ -364,7 +376,12 @@ describe("Turn sweep", () => {
     });
     // Main's name for a lease that expired (heartbeat.ts:129).
     expect(mainRequeues()).toEqual([
-      { event: "conversation.work.lease_expired.requeued", turnId },
+      {
+        event: "conversation.work.lease_expired.requeued",
+        turnId,
+        level: "warn",
+        engine: "core",
+      },
     ]);
     await harness.runUntilIdle();
 

@@ -410,11 +410,16 @@ async function processConversationWorkInContext(
       replaceExistingWake: true,
       state: options.state,
     });
-    logInfo("conversation.work.nudge.deferred", {
-      ...(lease.status === "active"
-        ? { "app.lease.expires_at_ms": lease.leaseExpiresAtMs }
-        : undefined),
-    });
+    if (lease.status === "active") {
+      logInfo("conversation.work.nudge.deferred", {
+        "app.lease.expires_at_ms": lease.leaseExpiresAtMs,
+      });
+    } else {
+      // Main waits on the other engine.
+      logWarn("conversation.work.nudge.deferred", {
+        "app.lease.held_by": "core",
+      });
+    }
     return { status: "active" };
   }
 
