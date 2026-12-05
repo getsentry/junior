@@ -1267,7 +1267,9 @@ describe("Scheduled automation tools", () => {
           destination: "<#CPUBLIC|security-alerts>",
         },
       ),
-    ).rejects.toThrow("You are not in that channel.");
+    ).rejects.toThrow(
+      `${testApp().config.bot.userName} is not in that channel.`,
+    );
     queueSlackApiResponse("conversations.info", {
       body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: true }),
     });
@@ -2696,7 +2698,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: false }),
       });
       await expect(createFromWeb("<#CPUBLIC>")).rejects.toThrow(
-        "You are not in that channel.",
+        `${testApp().config.bot.userName} is not in that channel.`,
       );
       queueSlackApiResponse("conversations.info", {
         body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: true }),

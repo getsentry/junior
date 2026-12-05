@@ -5,8 +5,6 @@ import type { Identity, User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { automationListQuerySchema } from "@/api/schema/automation";
 import { isUserActor, type UserActor } from "@/chat/actor";
-import { sanitizeScheduledAutomationPrincipal } from "@/chat/scheduled-automations/identity";
-import type { ScheduledAutomationPrincipal } from "@/chat/scheduled-automations/types";
 import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -16,6 +14,7 @@ import {
   type AutomationViewer,
 } from "./creator";
 import { readAutomationCollection } from "./collection";
+import { requireAutomationCreator, type AutomationCreator } from "./create";
 import { deleteAutomation } from "./edit";
 import {
   readTaskCandidates,
@@ -154,7 +153,7 @@ export async function requireToolCaller(
 
 /** Require the Destination of this Conversation for a new or moved Automation. */
 export function requireToolDestination(
-  context: AutomationToolContext,
+  context: Pick<AutomationToolContext, "destination">,
 ): AutomationDestination {
   if (!context.destination) {
     throw new ToolInputError(
@@ -164,39 +163,19 @@ export function requireToolDestination(
   return context.destination;
 }
 
-/**
- * Return the creator of a new Automation. It is the caller's stored Identity
- * in the provider and workspace of the Destination, because the Automation
- * stores its creator as an account there.
- */
+/** Return the creator of a new Automation that the tool caller asks for. */
 export function requireToolCreator(
   caller: AutomationToolCaller,
   destination: AutomationDestination,
   kind: TaskCandidate["kind"],
-): { identity: Identity; createdBy: ScheduledAutomationPrincipal } {
-  const matches = (identity: Identity) =>
-    identity.provider === destination.platform &&
-    identity.providerTenantId === destination.teamId;
-  const identity = [
-    caller.resolved?.identity,
-    ...storedIdentities(caller.resolved),
-  ].find((candidate) => candidate && matches(candidate));
-  if (!identity) {
-    throw new ToolInputError(
-      `${kind === "scheduled" ? "Scheduled" : "Event"} automation creator identity is unavailable: the person has no account in the workspace of the destination. No change to the call can fix this in this Turn.`,
-    );
-  }
-  const { actor } = caller;
-  const fullName = actor.fullName ?? identity.displayName;
-  const userName = actor.userName ?? identity.handle;
-  return {
-    identity,
-    createdBy: sanitizeScheduledAutomationPrincipal({
-      slackUserId: identity.providerSubjectId,
-      ...(fullName ? { fullName } : undefined),
-      ...(userName ? { userName } : undefined),
-    }),
-  };
+): AutomationCreator {
+  const { actor, resolved } = caller;
+  return requireAutomationCreator(
+    [...(resolved ? [resolved.identity] : []), ...storedIdentities(resolved)],
+    destination,
+    kind,
+    { fullName: actor.fullName, userName: actor.userName },
+  );
 }
 
 const NOT_FOUND =
