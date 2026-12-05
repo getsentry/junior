@@ -44,6 +44,7 @@ export function createSlackHistory() {
         text,
         ts,
         thread_ts: event["thread_ts"] ?? ts,
+        ...(event["files"] ? { files: event["files"] } : undefined),
       });
     },
     /**

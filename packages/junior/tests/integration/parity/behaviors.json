@@ -9272,6 +9272,55 @@
     "note": "Core runs main's userPrompt hooks (src/turn-steps/turn-context.ts:246-250). isFirstRequest reads assistant_message events, which core history also writes (src/core/history/items.ts:179). The parity cases check a Slack thread's first and second Turns and a reranking failure on both engines. Dropping the hook contributions on core fails the core side. Making every request a first request does not fail either side, because the second request's search finds no candidates in the fixture. A Thread shown with its root has no parity case."
   },
   {
+    "id": "model-prompt:thread-image-summaries",
+    "domain": "model-prompt",
+    "area": "input-rendering",
+    "behavior": "When a Slack Turn starts in a thread, Junior asks the vision model to summarize the thread's images that have no summary yet and caches each summary by file, so the thread context shows it; with no vision model it summarizes nothing.",
+    "sources": [
+      "packages/junior/src/chat/slack/vision-context.ts:254-330",
+      "packages/junior/src/chat/runtime/turn-preparation.ts:259"
+    ],
+    "entryPoints": ["Slack mention in a thread"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
+        "line": 75,
+        "name": "hydrates thread image backfill once across agent instances with shared state",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
+        "line": 271,
+        "name": "does not hydrate thread images when AI_VISION_MODEL is explicitly empty",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
+        "line": 496,
+        "name": "reuses the thread image summary instead of re-analyzing the same upload",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-thread-images.test.ts",
+        "line": 75,
+        "name": "summarizes a thread image once and shows the summary in the thread context",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-thread-images.test.ts",
+        "line": 103,
+        "name": "summarizes nothing with no vision model, and still answers",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core summarizes them with main's vision service on the step that reads the Turn's first inputs, and saves them in main's cache (src/turn-steps/vision-context.ts:34-71). Parity cases: parity/model-prompt-thread-images.test.ts:75, 103. Skipping core's summary, or its cache write, fails the first case on core; ignoring an empty AI_VISION_MODEL fails the second on core."
+  },
+  {
     "id": "product-features:annotation-follows-rename",
     "domain": "product-features",
     "area": "annotations",

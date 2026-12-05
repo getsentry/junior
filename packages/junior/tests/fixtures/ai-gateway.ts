@@ -12,6 +12,8 @@ import { startAiEmulator } from "./ai-emulator-server";
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";
 /** The refusal fallback model that a test can set. The script answers it. */
 export const REFUSAL_FALLBACK_MODEL = "openai/gpt-6-astra";
+/** The default vision model. `describeImages()` scripts its answers. */
+export const VISION_MODEL = "openai/gpt-5.6-sol";
 const EMBEDDING_DIMENSIONS = 1536;
 
 let gatewayEmulator: Promise<Emulator> | undefined;
@@ -283,6 +285,9 @@ export async function installGateway(
   // The objects that answer structured requests whose body has a text.
   const objects: Array<{ match: string; value: unknown }> = [];
   const prompts: AgentPrompt[] = [];
+  // The vision model's next answers, in order, and its requests.
+  const imageSummaries: string[] = [];
+  const visionPrompts: AgentPrompt[] = [];
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
@@ -354,6 +359,26 @@ export async function installGateway(
           () => undefined,
         );
         return await answered;
+      }
+      if (messages?.model === VISION_MODEL) {
+        visionPrompts.push(agentPrompt(messages));
+        const summary = imageSummaries.shift();
+        if (summary === undefined) {
+          unexpected.push(`vision model request ${visionPrompts.length}`);
+        }
+        const described = ruleLock.then(async () => {
+          await setModelRules([
+            summary === undefined
+              ? { error: { status: 400, message: "No summary" } }
+              : { reply: [{ type: "text", text: summary }] },
+          ]);
+          return await forward(request, body);
+        });
+        ruleLock = described.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await described;
       }
       if (
         messages?.model !== AGENT_MODEL &&
@@ -451,6 +476,12 @@ export async function installGateway(
     replyObject(match: string, value: unknown): void {
       objects.push({ match, value });
     },
+    /** Add the summaries that the vision model answers, in order. */
+    describeImages(...summaries: string[]): void {
+      imageSummaries.push(...summaries);
+    },
+    /** What each vision model request sent, oldest first. */
+    visionPrompts: (): readonly AgentPrompt[] => visionPrompts,
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
       for (const release of holds.splice(0)) release();
