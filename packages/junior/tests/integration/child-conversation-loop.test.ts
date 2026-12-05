@@ -11,6 +11,7 @@ import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -33,7 +34,7 @@ import {
   createPublishChildTurn,
 } from "../fixtures/child-agents";
 import {
-  stoppedConversationMessageTexts,
+  heldInputNoteTexts,
   storeConversationStop,
   webTestActor,
 } from "../fixtures/conversation";
@@ -957,9 +958,7 @@ describe("child Turns on the Conversation loop", () => {
           state: harness.state,
         }),
       ).resolves.toHaveLength(1);
-      await expect(
-        stoppedConversationMessageTexts(testApp(), childId),
-      ).resolves.toEqual([
+      await expect(heldInputNoteTexts(testApp(), childId)).resolves.toEqual([
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
       ]);
@@ -982,8 +981,15 @@ describe("child Turns on the Conversation loop", () => {
       );
       await expect(mergeConflict("ghi789")).resolves.toEqual({ enqueued: 0 });
       await harness.processUntilRun(childId);
-      expect(harness.runs.at(-1)?.instruction.text).toContain(
-        "getsentry/junior#3796 has merge conflicts.",
+      await expect(
+        loadTurnConversationNotes(testApp(), {
+          conversationId: childId,
+          turnId: harness.runs.at(-1)!.turnId,
+        }),
+      ).resolves.toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
+        ]),
       );
       await expect(mergeConflict("jkl012")).resolves.toEqual({ enqueued: 1 });
     } finally {

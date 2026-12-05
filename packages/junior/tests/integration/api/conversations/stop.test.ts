@@ -25,7 +25,7 @@ import {
 } from "@/chat/task-execution/store";
 import {
   createConversationFixture,
-  stoppedConversationMessageTexts,
+  heldInputNoteTexts,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
 import {
@@ -462,7 +462,7 @@ describe("conversation stop API", () => {
       parentMailboxEventTypes(created.conversationId, state),
     ).resolves.toEqual([]);
     await expect(
-      stoppedConversationMessageTexts(testApp(), created.conversationId),
+      heldInputNoteTexts(testApp(), created.conversationId),
     ).resolves.toEqual([]);
     await expect(
       work.process(queue.takeMessageFor(created.conversationId)),

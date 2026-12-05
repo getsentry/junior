@@ -123,7 +123,7 @@ export function buildConversationContext(
     (entry) =>
       !options.excludeMessageIds?.includes(entry.id) &&
       !isTakeOrDismissOnly(entry) &&
-      // Held input reaches the next Turn as Turn input.
+      // Held input reaches the next Turn as Conversation notes.
       !isHeldInputMessage(entry) &&
       (!history ||
         (isUntaggedThreadMessage(entry) &&

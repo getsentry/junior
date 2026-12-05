@@ -17,7 +17,10 @@ import {
 } from "@/chat/task-execution/store";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
-import { stoppedConversationMessageTexts } from "../fixtures/conversation";
+import {
+  heldInputNoteTexts,
+  readHeldInputPointer,
+} from "../fixtures/conversation";
 import { storeConversationMetadataFixture } from "../fixtures/conversation-metadata";
 import {
   slackSpawnInput,
@@ -307,9 +310,11 @@ describe("messageAgent", () => {
       // The stop holds the message as a skipped Message, so it starts no
       // work.
       expect(await eventMessages(childId)).toEqual([]);
+      const [note, ...rest] = await heldInputNoteTexts(testApp(), childId);
+      expect(rest).toEqual([]);
       await expect(
-        stoppedConversationMessageTexts(testApp(), childId),
-      ).resolves.toEqual([expect.stringContaining("Late finding.")]);
+        readHeldInputPointer(testApp(), childId, note!),
+      ).resolves.toContain("Late finding.");
       const runCount = harness.runs.length;
       vi.setSystemTime(Date.now() + 60_000);
       await harness.drain(childId);
