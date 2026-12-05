@@ -10,7 +10,8 @@ func latestRelease(tags: [String]) -> String? {
   tags.compactMap { tag in SemanticVersion(tag).map { (tag, $0) } }.max { $0.1 < $1.1 }?.0
 }
 
-/// The commit of the beta that wrote `notes`: their last line, `Commit abc1234`.
+/// The commit of the build whose notes are `notes`: their last line,
+/// `Commit abc1234`.
 func betaCommit(notes: String) -> String? {
   guard let last = notes.split(whereSeparator: \.isNewline).last?.trimmingCharacters(in: .whitespaces),
     last.hasPrefix("Commit ")
@@ -50,10 +51,11 @@ struct IOSCommit: Equatable {
 }
 
 /// The "What to Test" notes: one subject a line, as `git log` orders them,
-/// then `Commit <commit>`, so the next beta starts where this one stopped.
-/// Subjects that do not fit TestFlight's limit become one "And N more." line.
-func betaNotes(commits: [IOSCommit], commit: String) -> String {
-  let lines = commits.isEmpty ? ["No iOS changes since the last beta."] : commits.map(\.subject)
+/// then `Commit <commit>`, so a promotion knows where this build stopped.
+/// `since` names where the list starts. Subjects that do not fit
+/// TestFlight's limit become one "And N more." line.
+func betaNotes(commits: [IOSCommit], since: String, commit: String) -> String {
+  let lines = commits.isEmpty ? ["No iOS changes since \(since)."] : commits.map(\.subject)
   func notes(keeping count: Int) -> String {
     let more = lines.count - count
     return (lines.prefix(count) + (more > 0 ? ["And \(more) more."] : [])).joined(separator: "\n")

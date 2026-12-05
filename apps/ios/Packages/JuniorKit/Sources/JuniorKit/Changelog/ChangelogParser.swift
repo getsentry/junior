@@ -101,7 +101,7 @@ public enum ChangelogParser {
   }
 
   /// The section that a TestFlight beta adds on top, with the iOS entries
-  /// since the previous beta (`fastlane/Fastfile`).
+  /// since the latest release (`fastlane/Fastfile`).
   public static let upcoming = "Upcoming"
 
   /// What's New after an update: the Upcoming section and the releases since

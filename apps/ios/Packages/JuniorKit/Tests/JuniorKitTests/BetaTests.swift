@@ -30,14 +30,14 @@ import Testing
   }
 
   @Test func notesEndWithTheCommit() {
-    let notes = betaNotes(commits: [rename, fix], commit: "abc1234")
+    let notes = betaNotes(commits: [rename, fix], since: "0.313.0", commit: "abc1234")
     #expect(notes == "\(rename.subject)\n\(fix.subject)\n\nCommit abc1234")
-    #expect(betaNotes(commits: [], commit: "abc1234") == "No iOS changes since the last beta.\n\nCommit abc1234")
+    #expect(betaNotes(commits: [], since: "0.313.0", commit: "abc1234") == "No iOS changes since 0.313.0.\n\nCommit abc1234")
   }
 
   @Test func notesStayUnderTheTestFlightLimit() {
     let commits = Array(repeating: rename, count: 200)
-    let notes = betaNotes(commits: commits, commit: "abc1234")
+    let notes = betaNotes(commits: commits, since: "0.313.0", commit: "abc1234")
     #expect(notes.utf16.count <= whatToTestLimit)
     #expect(notes.hasSuffix("more.\n\nCommit abc1234"))
     #expect(betaCommit(notes: notes) == "abc1234")
