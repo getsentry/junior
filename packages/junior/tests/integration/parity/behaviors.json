@@ -470,8 +470,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested. Parity case: parity/leads.test.ts:124, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-child-update-starts-turn",
@@ -510,9 +509,8 @@
     ],
     "entryPoints": ["Lead Turn end", "Lead event/child Turn"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:lead-runtime-turn-final-text-posts"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap."
+    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap. Parity case: parity/leads.test.ts:153, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-one-per-space",
@@ -551,8 +549,7 @@
     ],
     "entryPoints": ["Lead Turn"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration and moveConversationToSpace as disabled."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration and moveConversationToSpace as disabled. Parity case: parity/leads.test.ts:105, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-steering-evals",
@@ -614,8 +611,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request. Parity case: parity/leads.test.ts:171, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-tool-list",
@@ -638,9 +634,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn lists the same steering tools and no sandbox tool."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn lists the same steering tools and no sandbox tool. Parity case: parity/leads.test.ts:90, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -855,8 +850,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "On core, a parent message goes to the child's Turn inbox, not through appendParentMessage, so src/turn-steps/placement-rules.ts decidePlacement ends the stop: a parent message sent after it resumes the tree, as a person's input does, and one sent by it is dropped. A replay has the same idempotency key, so it adds no input and ends no stop. The parity case checks an idle child: after its parent's new message, a timer Event starts a Turn. The replay and grandchild cases stay main-only."
+    "note": "On core, a parent message goes to the child's Turn inbox, not through appendParentMessage, so src/turn-steps/placement-rules.ts decidePlacement ends the stop: a parent message sent after it resumes the tree, as a person's input does, and one sent by it is dropped. A replay has the same idempotency key, so it adds no input and ends no stop. The parity case checks an idle child: after its parent's new message, a timer Event starts a Turn. The replay and grandchild cases stay main-only. Parity case: parity/child-agent-stops.test.ts:292, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:message-root-has-no-parent",
@@ -1273,8 +1267,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "intended-difference",
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate). As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only. Parity case: parity/child-agent-results.test.ts:309, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:result-cards-with-parent-reply",
@@ -1525,8 +1518,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines, with a fixture plugin that resolves the Turn's Identity, that the parent's Turn for its task's result acts for the person who gave it, and the one for a person's Thread Turn for no person."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines, with a fixture plugin that resolves the Turn's Identity, that the parent's Turn for its task's result acts for the person who gave it, and the one for a person's Thread Turn for no person. Parity case: parity/child-agent-actors.test.ts:207, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:result-runs-as-child-actor",
@@ -1755,8 +1747,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core ends a Turn as attempts_exhausted with failureReason worker_lost when the claim that finds no tries left took the Turn from an expired lease (src/core/turn/state.ts claimTurn tookOverExpiredLease, src/core/turn/advance.ts), and src/turn-steps/agent-update.ts sends main's text for it. Edge: core keys this off the try before the last claim, so a Turn whose earlier tries threw and whose last try lost its worker also gets this text; main never retries a throw, so it has no such Turn."
+    "note": "Core ends a Turn as attempts_exhausted with failureReason worker_lost when the claim that finds no tries left took the Turn from an expired lease (src/core/turn/state.ts claimTurn tookOverExpiredLease, src/core/turn/advance.ts), and src/turn-steps/agent-update.ts sends main's text for it. Edge: core keys this off the try before the last claim, so a Turn whose earlier tries threw and whose last try lost its worker also gets this text; main never retries a throw, so it has no such Turn. Parity case: parity/agent-team-results.test.ts:103, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:spawn-active-child-cap",
@@ -2294,8 +2285,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity case checks the child's runtime context: main runs a child's Turns outside its Slack Turn (src/chat/prompt.ts:421, fed at src/chat/agent/index.ts:376), so the child gets no Slack facts, and core reads turnBehavior's slackFacts, which is false for a child (src/chat/conversations/kind-behavior.ts). The kept and private visibility cases stay main-only."
+    "note": "The parity case checks the child's runtime context: main runs a child's Turns outside its Slack Turn (src/chat/prompt.ts:421, fed at src/chat/agent/index.ts:376), so the child gets no Slack facts, and core reads turnBehavior's slackFacts, which is false for a child (src/chat/conversations/kind-behavior.ts). The kept and private visibility cases stay main-only. Parity case: parity/agent-teams.test.ts:57, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:spawn-separate-turns-per-actor",
@@ -2534,8 +2524,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "intended-difference",
-    "note": "On core a stop calls stopTurns (session-stop.ts:200-201) and a stopped Turn stops at its next commit. The parity test stops a Task while its model request waits: on both engines it takes no next step. A person's Turn in a Thread and the cancelled turn_completed row stay main-only."
+    "note": "On core a stop calls stopTurns (session-stop.ts:200-201) and a stopped Turn stops at its next commit. The parity test stops a Task while its model request waits: on both engines it takes no next step. A person's Turn in a Thread and the cancelled turn_completed row stay main-only. Parity case: parity/child-agent-threads.test.ts:79, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:stopagent-stops-tree",
@@ -2722,8 +2711,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that a Slack root and its child find another public root in the channel with listAgents. Private channels are not tested. The target matches the query by meaning, not by its words: listAgents passes an embedder (src/chat/tool-support/create-tools.ts:374) on both engines, and searchConversations admits a Conversation whose summary similarity reaches MIN_VECTOR_SIMILARITY with no word match (src/chat/conversations/search.ts:157-161, :288). The test gateway gives every text the same vector (tests/fixtures/ai-gateway.ts:24-35), so any summarized public root matches any query, including other tests' roots."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that a Slack root and its child find another public root in the channel with listAgents. Private channels are not tested. The target matches the query by meaning, not by its words: listAgents passes an embedder (src/chat/tool-support/create-tools.ts:374) on both engines, and searchConversations admits a Conversation whose summary similarity reaches MIN_VECTOR_SIMILARITY with no word match (src/chat/conversations/search.ts:157-161, :288). The test gateway gives every text the same vector (tests/fixtures/ai-gateway.ts:24-35), so any summarized public root matches any query, including other tests' roots. Parity case: parity/child-agent-actors.test.ts:153, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:top-level-message-access",
@@ -2953,8 +2941,7 @@
     ],
     "entryPoints": ["Watch event / child result on a detached root"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/delivery.test.ts checks on both engines that a timer Event's reply in a detached Conversation stays in the transcript and posts nothing to the Slack thread. Core skips the outbox rows of a detached Conversation (src/delivery/deliver.ts isConversationDeliveryPaused). A detach during a running Turn has no parity case."
+    "note": "The parity test in tests/integration/parity/delivery.test.ts checks on both engines that a timer Event's reply in a detached Conversation stays in the transcript and posts nothing to the Slack thread. Core skips the outbox rows of a detached Conversation (src/delivery/deliver.ts isConversationDeliveryPaused). A detach during a running Turn has no parity case. Parity case: parity/delivery.test.ts:59, with shared asserts on both engines."
   },
   {
     "id": "delivery:event-turn-reply-to-location",
@@ -3076,8 +3063,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in delivery.test.ts: a run that throws on its first two attempts and then answers posts only its reply and ends with no turn_failed. Main posts the notice only on the final mailbox attempt (src/chat/providers/slack/runtime.ts postFallbackErrorReplyWithLogging); core posts it only when the Turn ends failed, after maxAttempts."
+    "note": "Covered on both engines in delivery.test.ts: a run that throws on its first two attempts and then answers posts only its reply and ends with no turn_failed. Main posts the notice only on the final mailbox attempt (src/chat/providers/slack/runtime.ts postFallbackErrorReplyWithLogging); core posts it only when the Turn ends failed, after maxAttempts. Parity case: parity/delivery.test.ts:387, with shared asserts on both engines."
   },
   {
     "id": "delivery:failure-notice-runtime-failure",
@@ -3195,8 +3181,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/delivery-reply-text.test.ts checks on both engines that a Slack Turn that ends with noReply posts nothing, stores no assistant Message, and ends no_reply."
+    "note": "The parity test in tests/integration/parity/delivery-reply-text.test.ts checks on both engines that a Slack Turn that ends with noReply posts nothing, stores no assistant Message, and ends no_reply. Parity case: parity/delivery-reply-text.test.ts:50, with shared asserts on both engines."
   },
   {
     "id": "delivery:oauth-link-private-delivery",
@@ -3238,8 +3223,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity tests in tests/integration/parity/mcp-auth.test.ts check on both engines that an MCP sign-in link goes ephemerally to the requester in a channel thread, into the existing DM thread for a DM, and by conversations.open into a new DM when the ephemeral send fails, while the thread gets only the notice with no link. Core Turns now have the MCP tools, so the note about core's tool list is stale."
+    "note": "The parity tests in tests/integration/parity/mcp-auth.test.ts check on both engines that an MCP sign-in link goes ephemerally to the requester in a channel thread, into the existing DM thread for a DM, and by conversations.open into a new DM when the ephemeral send fails, while the thread gets only the notice with no link. Parity case: parity/mcp-auth.test.ts:492, with shared asserts on both engines."
   },
   {
     "id": "delivery:provider-default-config-reply",
@@ -3502,8 +3486,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core's compat turn_started records threadContextThroughSeq (turn-steps/compat__inputs-read.ts:threadContextCursor; tests/integration/parity/turn-rows.test.ts), and core's thread context reads main's cursor (turn-steps/thread-context.ts)."
+    "note": "Core's compat turn_started records threadContextThroughSeq (turn-steps/compat__inputs-read.ts:threadContextCursor; tests/integration/parity/turn-rows.test.ts), and core's thread context reads main's cursor (turn-steps/thread-context.ts). Parity case: parity/model-prompt-thread-context.test.ts:169, with shared asserts on both engines."
   },
   {
     "id": "delivery:reply-already-delivered-not-repeated",
@@ -3566,7 +3549,7 @@
     "mainCases": [],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-11-27 (Thomas Jiang): a Turn sends only its final reply. Core throws away a final reply that missed a newer input and reruns the step (getsentry/junior#4565's follow-up PR B, core/stale-final-reply). Recorded in cutover To-do TODO-4269 under 'INTENDED vs main (Thomas 2026-11-27)'.",
-    "note": "Main delivers the first reply mid-Turn, then steers the new input, so a person sees both replies. Core posts one reply that answers both. The parity case asserts each engine's side."
+    "note": "Main delivers the first reply mid-Turn, then steers the new input, so a person sees both replies. Core posts one reply that answers both. parity/slack-receipts.test.ts:213 asserts each engine's side (:230)."
   },
   {
     "id": "delivery:reply-legacy-marker-and-thinking-stripped",
@@ -3875,8 +3858,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core removes the receipt of a failed or stopped Turn (getsentry/junior#4970). Gap: main posts a rejected model request's error as the Turn's reply, so the Turn completes and gets the completed reaction; core posts the same error, ends the Turn failed, and removes the processing reaction. The main case is a failure that throws: an adapter setup failure. The parity test stops with the Slack stop button; API and ACP cancel are not covered."
+    "note": "Shared asserts on both engines in parity/slack-receipts.test.ts:86: after a rejected model request, the error reply posts and the receipt shows the completed reaction; a Turn stopped with the Slack stop button loses its processing reaction (getsentry/junior#4970). API and ACP cancel are not covered."
   },
   {
     "id": "delivery:slack-reply-chunked",
@@ -3933,8 +3915,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a dispatch Turn's Slack post shows the dispatch's reply attribution in its footer and fallback text. The escaping of the fallback text is shared rendering (tests/integration/slack/reply-delivery.test.ts)."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a dispatch Turn's Slack post shows the dispatch's reply attribution in its footer and fallback text. The escaping of the fallback text is shared rendering (tests/integration/slack/reply-delivery.test.ts). Parity case: parity/automation-run.test.ts:117, with shared asserts on both engines."
   },
   {
     "id": "delivery:slack-reply-dm-top-level",
@@ -4222,7 +4203,7 @@
     "entryPoints": ["Automation run with more than one outcome Destination"],
     "mainCases": [],
     "coreFlag": "intended-difference",
-    "note": "Intended difference. Main posts the outcomes one at a time and a failed post stops the rest (src/chat/providers/slack/turn.ts:848-850), so the run's later outcomes wait for the failed one's retry. Core delivers each Destination's stream on its own: deliverConversation goes on to the next stream unless another delivery holds it (src/delivery/deliver.ts:169-183), and a stream whose post must wait publishes its own retry (deliver.ts:300). Parity test: tests/integration/parity/automation-run.test.ts asserts each engine's side.",
+    "note": "Intended difference. Main posts the outcomes one at a time and a failed post stops the rest (src/chat/providers/slack/turn.ts:848-850), so the run's later outcomes wait for the failed one's retry. Core delivers each Destination's stream on its own: deliverConversation goes on to the next stream unless another delivery holds it (src/delivery/deliver.ts:169-183), and a stream whose post must wait publishes its own retry (deliver.ts:300). parity/automation-run.test.ts:223 asserts each engine's side (:244).",
     "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\"."
   },
   {
@@ -4301,8 +4282,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/file-tools.test.ts checks on both engines that sendFiles in a detached Conversation's Turn stores the file (attachment_refs), uploads nothing to Slack, and posts nothing to the thread. The refusal when nothing is stored has no parity case: the fixture always has attachment storage."
+    "note": "The parity test in tests/integration/parity/file-tools.test.ts checks on both engines that sendFiles in a detached Conversation's Turn stores the file (attachment_refs), uploads nothing to Slack, and posts nothing to the thread. The refusal when nothing is stored has no parity case: the fixture always has attachment storage. Parity case: parity/file-tools.test.ts:198, with shared asserts on both engines."
   },
   {
     "id": "delivery:slack-thread-claim-on-new-thread",
@@ -4336,8 +4316,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread. The case of a reply into a thread that another Conversation owns has no parity case."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread. The case of a reply into a thread that another Conversation owns has no parity case. Parity case: parity/automation-run.test.ts:149, with shared asserts on both engines."
   },
   {
     "id": "delivery:subscribed-event-auth-failure-reply",
@@ -4380,8 +4359,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "intended-difference",
-    "note": "Core writes the reply message only when the Turn ends. The parity case checks a web-only Conversation: the person message keeps the id that the API returns, and the reply has meta.source web (src/delivery/compat__turn-ended.ts:compatReplyEvents, as main's conversation-turn.ts commitAssistantMessage). A web Turn in a Slack-located Conversation stays main-only."
+    "note": "Core writes the reply message only when the Turn ends. The parity case checks a web-only Conversation: the person message keeps the id that the API returns, and the reply has meta.source web (src/delivery/compat__turn-ended.ts:compatReplyEvents, as main's conversation-turn.ts commitAssistantMessage). A web Turn in a Slack-located Conversation stays main-only. Parity case: parity/delivery.test.ts:251, with shared asserts on both engines."
   },
   {
     "id": "delivery:plugin-session-tasks-after-turn",
@@ -4549,8 +4527,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity tests in tests/integration/parity/automation-run.test.ts check on both engines the outcome Destinations (one post each, in order) and the reply attribution (the post's footer and fallback text). The dispatch skill reaches core as the input's automationSkill (tests/integration/turn-automation-run.test.ts). The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
+    "note": "The parity tests in tests/integration/parity/automation-run.test.ts check on both engines the outcome Destinations (one post each, in order) and the reply attribution (the post's footer and fallback text). The dispatch skill reaches core as the input's automationSkill (tests/integration/turn-automation-run.test.ts). The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core. Parity case: parity/automation-run.test.ts:194, with shared asserts on both engines."
   },
   {
     "id": "intake:automation-run-owns-its-thread",
@@ -4791,8 +4768,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/intake-watch-events.test.ts checks on both engines the visible Message of a Watch Event's Turn: the system event author and the Event's type, namespace, identifier, Watch id and trusted summary. Core writes main's meta with src/turn-steps/compat__event-message.ts. Main saves one Message per Event batch and lists its Events; core saves one per input, so a batch of several Events still differs."
+    "note": "Shared asserts on both engines in parity/intake-watch-events.test.ts:149 for one Watch Event: the system event author and the Event's type, namespace, identifier, Watch id and trusted summary (core writes main's meta with src/turn-steps/compat__event-message.ts). What still differs, with no parity case: main saves one Message per Event batch and lists its Events; core saves one per input, so a batch of several Events gets several Messages.",
+    "coreFlag": "likely-core-gap"
   },
   {
     "id": "intake:github-activity-publishes-events",
@@ -4960,8 +4937,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a dashboard submit closes a Slack thread's item, adds the answer to that Conversation as the person's web Message with the reviewItemChanges meta, and starts a Turn that gets the <question-answer>. Core now writes the meta too, so the known-core-gap flag is stale. Several assignees, several linked Conversations, the skip of the Conversation that made it, and the event fallback have no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a dashboard submit closes a Slack thread's item, adds the answer to that Conversation as the person's web Message with the reviewItemChanges meta, and starts a Turn that gets the <question-answer>. Several assignees, several linked Conversations, the skip of the Conversation that made it, and the event fallback have no parity case. Parity case: parity/inbox-asks.test.ts:485, with shared asserts on both engines."
   },
   {
     "id": "intake:inbox-change-fanout",
@@ -5330,8 +5306,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/intake.test.ts checks on both engines that a mention from a bot user in allowedBotUserIds starts a Turn and gets a reply, and that another bot's mention is dropped. That such a Turn cannot wait for an authorization is checked by the switchable eval only.",
+    "note": "The parity test in tests/integration/parity/intake.test.ts checks on both engines that a mention from a bot user in allowedBotUserIds starts a Turn and gets a reply, and that another bot's mention is dropped. That such a Turn cannot wait for an authorization is checked by the switchable eval only. Parity case: parity/intake.test.ts:473, with shared asserts on both engines.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. A mention from a bot in slack.allowedBotUserIds starts a Turn (getsentry/junior#2279); every other app post follows design/slack.md. Cutover blocker: on core the post gets no author Identity, because bindSlackAuthorIdentity skips isBot authors, so turn-steps/ingress.ts throws and Slack retries the 503. Fix it in Slack ingress (chat/ingress/slack-webhook.ts), which owns the allowlist; core and turn-steps/ingress.ts stay Slack-neutral."
   },
   {
@@ -5542,8 +5517,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a choice click on a Slack card closes the item and adds the answer as the person's input in the card's thread, which starts a Turn. A submitted form and a second click have no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a choice click on a Slack card closes the item and adds the answer as the person's input in the card's thread, which starts a Turn. A submitted form and a second click have no parity case. Parity case: parity/inbox-asks.test.ts:132, with shared asserts on both engines."
   },
   {
     "id": "intake:slack-card-click-in-shared-channel",
@@ -5831,8 +5805,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Covered on both engines in input-files.test.ts: a file over the file limit is refused with main's note and no download, and a file over the eager limit is recorded with an attachment_id and no download. The stream-once-and-reuse part for a large file is not driven through intake here (main's case is a resolveUserAttachments component test, which both engines share)."
+    "note": "Covered on both engines in input-files.test.ts: a file over the file limit is refused with main's note and no download, and a file over the eager limit is recorded with an attachment_id and no download. The stream-once-and-reuse part for a large file is not driven through intake here (main's case is a resolveUserAttachments component test, which both engines share). Parity case: parity/input-files.test.ts:136, with shared asserts on both engines."
   },
   {
     "id": "intake:slack-input-content",
@@ -6929,8 +6902,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity tests in tests/integration/parity/intake-web.test.ts check on both engines that a dashboard reply closes the open question that the decision model matches and moves the viewer's read position past the reply, also when the queue wake after the save fails. Core found a saved message only in main's mailbox; packages/junior/src/api/conversations/compat__web-message-saved.ts now reads the core input on core."
+    "note": "The parity tests in tests/integration/parity/intake-web.test.ts check on both engines that a dashboard reply closes the open question that the decision model matches and moves the viewer's read position past the reply, also when the queue wake after the save fails. Core found a saved message only in main's mailbox; packages/junior/src/api/conversations/compat__web-message-saved.ts now reads the core input on core. Parity case: parity/intake-web.test.ts:335, with shared asserts on both engines."
   },
   {
     "id": "intake:web-source-privacy",
@@ -7121,8 +7093,7 @@
       }
     ],
     "mergedIds": ["tools-guardian:ask-retry-continuation"],
-    "coreFlag": "likely-core-gap",
-    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), but it continues after a text stop only for a gated Turn's answer (src/turn-steps/tools.ts:607-609). Main's continuation (actionConfirmationRetryMessages) runs only in src/chat/agent/index.ts:1653-1655. Proving case: forced ask and a model that stops silently; assert one question reply. No parity case yet."
+    "note": "Shared asserts on both engines in parity/action-confirmation.test.ts:22: after a Guardian ask that the model answers with nothing or with noReply, the Turn goes on once and posts the question, and it goes on only once."
   },
   {
     "id": "model-prompt:active-compaction-between-model-calls",
@@ -7169,8 +7140,7 @@
     ],
     "entryPoints": ["first Turn by a person (Slack or web)"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "Covered on both engines in model-prompt-context.test.ts: the Slack profile's full_name, user_name and user_id, and a dashboard person's name and id. Core now maps the Slack profile fields. System actors are not exercised."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the Slack profile's full_name, user_name and user_id, and a dashboard person's name and id. Core now maps the Slack profile fields. System actors are not exercised. Parity case: parity/model-prompt-context.test.ts:99, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:agents-md-context",
@@ -7227,8 +7197,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-context.test.ts: the Slack profile timezone, and no block for a dashboard person with no timezone. The linked-profile and saved-timezone fallbacks are not exercised."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the Slack profile timezone, and no block for a dashboard person with no timezone. The linked-profile and saved-timezone fallbacks are not exercised. Parity case: parity/model-prompt-context.test.ts:112, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:attachment-prompt-parts",
@@ -7275,8 +7244,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill with its name, description and sandbox SKILL.md location, and no manual-only skill. A Turn with an only tool list stays main-only."
+    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill with its name, description and sandbox SKILL.md location, and no manual-only skill. A Turn with an only tool list stays main-only. Parity case: parity/skills.test.ts:103, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:background-job-stale-history",
@@ -7703,8 +7671,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in quiet-events.test.ts: a quiet Watch Event's note appears in the next Turn's <conversation-notes> and not in the Turn after. The cap of 20 notes stays main-only."
+    "note": "Covered on both engines in quiet-events.test.ts: a quiet Watch Event's note appears in the next Turn's <conversation-notes> and not in the Turn after. The cap of 20 notes stays main-only. Parity case: parity/quiet-events.test.ts:136, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:cut-off-output-not-delivered",
@@ -7845,8 +7812,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core compacts (src/turn-steps/compaction.ts:48), but it fails an empty reply with empty_output and no continuation (src/core/turn/step.ts:292-301). Main's nextEmptyOutputContinuation runs only in src/chat/agent/index.ts:1677. No parity case yet."
+    "note": "Shared asserts on both engines in parity/compaction.test.ts:285: after an empty reply in a compacted history, the Turn tries once more with the summary and posts the answer, and it tries only once."
   },
   {
     "id": "model-prompt:failed-turn-input-kept",
@@ -7901,8 +7867,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-notes.test.ts: the next Turn's conversation notes say the previous Turn failed, with its event id, and the Turn after gets no new note."
+    "note": "Covered on both engines in model-prompt-notes.test.ts: the next Turn's conversation notes say the previous Turn failed, with its event id, and the Turn after gets no new note. Parity case: parity/model-prompt-notes.test.ts:57, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:gated-answer-past-limit",
@@ -7948,8 +7913,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run. A run's stray text is neither posted nor stored on either engine (tests/integration/parity/automation-run.test.ts). Not proven on core: the resumed slice."
+    "note": "Core Turns have main's answer tools since getsentry/junior#4956, and a reply, noReply or reportBlocked call ends a core run. A run's stray text is neither posted nor stored on either engine (tests/integration/parity/automation-run.test.ts). Not proven on core: the resumed slice. Parity case: parity/automation-run.test.ts:303, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:assistant-thinking-level",
@@ -8231,8 +8195,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-context.test.ts: escaped Slack text that tries to close the tag, with author and slack_ts, and a dashboard message with its author."
+    "note": "Covered on both engines in model-prompt-context.test.ts: escaped Slack text that tries to close the tag, with author and slack_ts, and a dashboard message with its author. Parity case: parity/model-prompt-context.test.ts:121, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:platform-prompt-choice",
@@ -8259,8 +8222,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-context.test.ts for conversation-mode Turns: Slack prompt for a mention, local prompt for a dashboard message. The Slack-Location-without-Delivery and child-agent rules are not exercised."
+    "note": "Covered on both engines in model-prompt-context.test.ts for conversation-mode Turns: Slack prompt for a mention, local prompt for a dashboard message. The Slack-Location-without-Delivery and child-agent rules are not exercised. Parity case: parity/model-prompt-context.test.ts:146, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:plugin-system-prompt-contributions",
@@ -8301,8 +8263,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: two plugins' contributions in <plugin-context>, first in the runtime context block."
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: two plugins' contributions in <plugin-context>, first in the runtime context block. Parity case: parity/model-prompt-plugin-context.test.ts:86, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:plugin-user-prompt-failure-placeholder",
@@ -8329,8 +8290,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-plugin-context.test.ts for a hook that throws. The shared budget overflow is not exercised."
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts for a hook that throws. The shared budget overflow is not exercised. Parity case: parity/model-prompt-plugin-context.test.ts:96, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:plugin-user-prompt-when-run",
@@ -8371,8 +8331,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: the hooks run once for each Turn's new prompt and not for the tool step. A resumed Turn with no saved prompt is not exercised."
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: the hooks run once for each Turn's new prompt and not for the tool step. A resumed Turn with no saved prompt is not exercised. Parity case: parity/model-prompt-plugin-context.test.ts:108, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:prepared-summary-swap",
@@ -8447,8 +8406,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-modes.test.ts: a root gets the conversation mode, and a Thread the thread mode with one system prompt for its agent and person Turns. Task, Automation and Lead modes are not exercised here."
+    "note": "Covered on both engines in model-prompt-modes.test.ts: a root gets the conversation mode, and a Thread the thread mode with one system prompt for its agent and person Turns. Task, Automation and Lead modes are not exercised here. Parity case: parity/model-prompt-modes.test.ts:78, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:prompt-not-duplicated-on-redelivery",
@@ -8516,12 +8474,11 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": [
       "turn-lifecycle:model-failure-safe-reply",
       "delivery:failure-notice-model-failure"
     ],
-    "note": "Covered on both engines in turn-rows.test.ts: a non-retryable model failure posts the failure reply with a Sentry event reference and no provider text, and the next message gets a normal answer. Retries running out stay covered by core-only turn-model-retry.test.ts."
+    "note": "Covered on both engines in turn-rows.test.ts: a non-retryable model failure posts the failure reply with a Sentry event reference and no provider text, and the next message gets a normal answer. Retries running out stay covered by core-only turn-model-retry.test.ts. Parity case: parity/turn-rows.test.ts:218, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:provider-retry-backoff",
@@ -8584,7 +8541,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core releases the Turn with `not_before` and retries in a fresh invocation instead of sleeping in-process, so a retry gets its own time limit. The person gets the same reply.",
-    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. The parity case asserts each engine's side. Consequence: the retry runs in a new wake, so core's action review counts rejections from 0 there (tools-guardian:deny-limit-resume), where main keeps counting in the same gate; the case in parity/mcp.test.ts pins each engine's side."
+    "note": "Main retries a failed provider request in the same slice, before the deadline that the first request started (src/chat/agent/index.ts:1600-1735). Core releases the Turn with not_before after a failed model request (src/core/turn/advance.ts:runClaimedStep, retry branch), and the next advanceConversation call gets its own time limit. Both engines post the same reply. parity/continuation.test.ts:195 asserts each engine's side (:222). Consequence: the retry runs in a new wake, so core's action review counts rejections from 0 there (tools-guardian:deny-limit-resume), where main keeps counting in the same gate; the case in parity/mcp.test.ts pins each engine's side."
   },
   {
     "id": "model-prompt:reference-files-block",
@@ -8698,8 +8655,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in child-agent-spawns.test.ts: a child started with reasoning_level low asks for effort low on its first Turn and on a later Turn, and the root Turn keeps the default high. Core fix: turn-steps/prompt.ts turnModelSettings reads the Conversation's stored agent config, as main's child-agents/parent-message.ts childAgentTurnOptions does."
+    "note": "Covered on both engines in child-agent-spawns.test.ts: a child started with reasoning_level low asks for effort low on its first Turn and on a later Turn, and the root Turn keeps the default high. Core fix: turn-steps/prompt.ts turnModelSettings reads the Conversation's stored agent config, as main's child-agents/parent-message.ts childAgentTurnOptions does. Parity case: parity/child-agent-spawns.test.ts:235, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:running-summary-defer-or-wait",
@@ -8786,8 +8742,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-modes.test.ts for a parent-agent-task part. Other runtime input kinds, data tags and the Inbox dismiss are not exercised here."
+    "note": "Covered on both engines in model-prompt-modes.test.ts for a parent-agent-task part. Other runtime input kinds, data tags and the Inbox dismiss are not exercised here. Parity case: parity/model-prompt-modes.test.ts:103, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:session-affinity",
@@ -8987,9 +8942,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:stable-tool-list-per-conversation"],
-    "note": "Covered on both engines in model-prompt-context.test.ts: the same system prompt and tools in two Turns, and the first Turn's messages as an unchanged prefix (cache marks left out)."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the same system prompt and tools in two Turns, and the first Turn's messages as an unchanged prefix (cache marks left out). Parity case: parity/model-prompt-context.test.ts:134, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:todo-changes-in-prompt",
@@ -9017,8 +8971,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in todos-tool.test.ts: a person's Done on their To-do item reaches the agent once, as the To-do delta in the next Turn's context, and not in the Turn after. Child-agent changes stay main-only."
+    "note": "Covered on both engines in todos-tool.test.ts: a person's Done on their To-do item reaches the agent once, as the To-do delta in the next Turn's context, and not in the Turn after. Child-agent changes stay main-only. Parity case: parity/todos-tool.test.ts:141, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:tool-wait-warming",
@@ -9061,8 +9014,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (disabled-tools, asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (disabled-tools, asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here. Parity case: parity/model-prompt-context.test.ts:52, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
@@ -9122,8 +9074,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-modes.test.ts for a Thread: an agent's and a person's Turn, and no <turn-input> in a root. The automation mode is not exercised."
+    "note": "Covered on both engines in model-prompt-modes.test.ts for a Thread: an agent's and a person's Turn, and no <turn-input> in a root. The automation mode is not exercised. Parity case: parity/model-prompt-modes.test.ts:89, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:turn-limit-stop",
@@ -9605,8 +9556,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in automation-destination.test.ts: a Slack thread's Automation delivers to its channel with no thread, and a web Conversation gets main's no-Location error without a destination and the no-linked-Slack error with one. Delivery to a DM and to a named channel Junior is not in stay main-only."
+    "note": "Covered on both engines in automation-destination.test.ts: a Slack thread's Automation delivers to its channel with no thread, and a web Conversation gets main's no-Location error without a destination and the no-linked-Slack error with one. Delivery to a DM and to a named channel Junior is not in stay main-only. Parity case: parity/automation-destination.test.ts:67, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-create-event-automation",
@@ -10125,8 +10075,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in automation-tools.test.ts: pause, resume, reschedule and delete change the one Automation, and a bad trigger is refused. A valid trigger-type change and a completed one-off are not exercised."
+    "note": "Covered on both engines in automation-tools.test.ts: pause, resume, reschedule and delete change the one Automation, and a bad trigger is refused. A valid trigger-type change and a completed one-off are not exercised. Parity case: parity/automation-tools.test.ts:124, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-move-destination",
@@ -10175,8 +10124,7 @@
     ],
     "entryPoints": ["run reply delivery"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's Slack post names the Automation in its footer and fallback text. Core carries the dispatch's replyAttribution on the run's input and sends it with the Turn's replies (src/turn-steps/turn-ended.ts)."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's Slack post names the Automation in its footer and fallback text. Core carries the dispatch's replyAttribution on the run's input and sends it with the Turn's replies (src/turn-steps/turn-ended.ts). Parity case: parity/automation-run.test.ts:116, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-blocked-pauses-and-tells-creator",
@@ -10215,8 +10163,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in automation-run.test.ts: a run's reportBlocked blocks the Automation, DMs only its creator once (also after another heartbeat), adds one open Automation alert to their Inbox, and posts nothing to the Destination. The missing-authorization block stays main-only."
+    "note": "Covered on both engines in automation-run.test.ts: a run's reportBlocked blocks the Automation, DMs only its creator once (also after another heartbeat), adds one open Automation alert to their Inbox, and posts nothing to the Destination. The missing-authorization block stays main-only. Parity case: parity/automation-run.test.ts:459, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-reply-completes",
@@ -10324,8 +10271,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread. Parity case: parity/automation-run.test.ts:148, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-now",
@@ -10353,8 +10299,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in automation-tools.test.ts: a paused Automation is refused and an active one runs now with its schedule kept. Event and creator-credential Automations are not exercised."
+    "note": "Covered on both engines in automation-tools.test.ts: a paused Automation is refused and an active one runs now with its schedule kept. Event and creator-credential Automations are not exercised. Parity case: parity/automation-tools.test.ts:181, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-posts-only-its-outcome",
@@ -10450,12 +10395,11 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": [
       "delivery:automation-run-posts-only-reply",
       "delivery:dispatch-outcomes-each-destination"
     ],
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a run's reply posts once to each outcome Destination in the outcomes' order; the noReply and reportBlocked cases there check that a run without a reply posts nothing. Core keeps the outcomes as the input's answer Destinations and delivers their streams in that order (src/delivery/deliver.ts streamOrder)."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a run's reply posts once to each outcome Destination in the outcomes' order; the noReply and reportBlocked cases there check that a run without a reply posts nothing. Core keeps the outcomes as the input's answer Destinations and delivers their streams in that order (src/delivery/deliver.ts streamOrder). Parity case: parity/automation-run.test.ts:193, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-settlement-failures",
@@ -10624,8 +10568,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in automation-tools.test.ts: a structured weekly schedule, and the errors for a malformed date, an hourly frequency and weekly without weekdays. Relative one-offs and removed top-level fields are not exercised."
+    "note": "Covered on both engines in automation-tools.test.ts: a structured weekly schedule, and the errors for a malformed date, an hourly frequency and weekly without weekdays. Relative one-offs and removed top-level fields are not exercised. Parity case: parity/automation-tools.test.ts:77, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-skill-run",
@@ -10688,8 +10631,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in automation-destination.test.ts: createAutomation saves one automation Annotation keyed by the Automation id, which the Conversation detail returns. The live card read stays main-only."
+    "note": "Covered on both engines in automation-destination.test.ts: createAutomation saves one automation Annotation keyed by the Automation id, which the Conversation detail returns. The live card read stays main-only. Parity case: parity/automation-destination.test.ts:95, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-tools-need-person-turn",
@@ -10710,8 +10652,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's model request lists the Automation tools as disabled with 'It needs a Turn that a person started.', and that a call to one in the run returns that refusal."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's model request lists the Automation tools as disabled with 'It needs a Turn that a person started.', and that a call to one in the run returns that refusal. Parity case: parity/automation-run.test.ts:251, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-agent-change-refusals",
@@ -10778,8 +10719,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity tests in tests/integration/parity/inbox-asks.test.ts check on both engines that the agent closes an item with its reason and closed_by agent, that a repeat of that close changes nothing, and that an agent close after a person's close reports already_closed and keeps the person's close. The message to other linked Conversations has no parity case."
+    "note": "The parity tests in tests/integration/parity/inbox-asks.test.ts check on both engines that the agent closes an item with its reason and closed_by agent, that a repeat of that close changes nothing, and that an agent close after a person's close reports already_closed and keeps the person's close. The message to other linked Conversations has no parity case. Parity case: parity/inbox-asks.test.ts:263, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-answer-reaches-model-as-question-answer",
@@ -10807,8 +10747,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a Slack card answer reaches the model as a <question-answer> part with the askUserQuestion call id. Batched answers and a dismiss have no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a Slack card answer reaches the model as a <question-answer> part with the askUserQuestion call id. Batched answers and a dismiss have no parity case. Parity case: parity/inbox-asks.test.ts:133, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-answer-resumes-work",
@@ -10852,8 +10791,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a Slack card answer closes the item and starts a Turn that continues the work in the thread. A dashboard answer and several linked Conversations have no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a Slack card answer closes the item and starts a Turn that continues the work in the thread. A dashboard answer and several linked Conversations have no parity case. Parity case: parity/inbox-asks.test.ts:134, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-answer-retry-sends-once",
@@ -10874,8 +10812,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in inbox-asks.test.ts: the same person's retried dashboard answer succeeds and adds no second answer Message and no second Turn. The Slack card click's firstCloseOnly path stays covered by intake:slack-card-answer."
+    "note": "Covered on both engines in inbox-asks.test.ts: the same person's retried dashboard answer succeeds and adds no second answer Message and no second Turn. The Slack card click's firstCloseOnly path stays covered by intake:slack-card-answer. Parity case: parity/inbox-asks.test.ts:451, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-ask-creates-open-action-item",
@@ -10912,8 +10849,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that askUserQuestion in a root Slack Turn adds one open action item owned by the Conversation, public like its channel, and that the tool result says no answer exists yet. A private Conversation's item has no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that askUserQuestion in a root Slack Turn adds one open action item owned by the Conversation, public like its channel, and that the tool result says no answer exists yet. A private Conversation's item has no parity case. Parity case: parity/inbox-asks.test.ts:60, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-ask-default-assignees",
@@ -10941,8 +10877,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask with no assignees goes to the Turn person's User. The Automation creator, Participant and unlinked Slack Actor fallbacks have no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask with no assignees goes to the Turn person's User. The Automation creator, Participant and unlinked Slack Actor fallbacks have no parity case. Parity case: parity/inbox-asks.test.ts:61, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-ask-ends-turn-without-guessing",
@@ -11013,8 +10948,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a '(Recommended)' choice is stored first and marked recommended, and that the Slack card shows it as the primary button. Whether the model puts it first is the eval's job (asking.eval.ts)."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a '(Recommended)' choice is stored first and marked recommended, and that the Slack card shows it as the primary button. Whether the model puts it first is the eval's job (asking.eval.ts). Parity case: parity/inbox-asks.test.ts:92, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-ask-refused-without-any-assignee",
@@ -11026,8 +10960,7 @@
     ],
     "entryPoints": ["askUserQuestion tool in an Event/Automation Turn"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that askUserQuestion in a run whose creator has no User returns the set-assignees tool error and adds no item."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that askUserQuestion in a run whose creator has no User returns the set-assignees tool error and adds no item. Parity case: parity/automation-run.test.ts:558, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-ask-replay-adds-no-second-item",
@@ -11061,8 +10994,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a Scheduled automation run's askUserQuestion with no assignees assigns the creator, puts the open item on the run's Conversation, and the run completes on noReply. Whether the agent chooses to ask is the eval's job (asking.eval.ts)."
+    "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that a Scheduled automation run's askUserQuestion with no assignees assigns the creator, puts the open item on the run's Conversation, and the run completes on noReply. Whether the agent chooses to ask is the eval's job (asking.eval.ts). Parity case: parity/automation-run.test.ts:500, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-child-agent-cannot-use-inbox",
@@ -11151,8 +11083,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that the next Turn's runtime context has the dismiss as a <conversation-notes> line that says the item is closed with no answer. Whether the agent then treats it as closed is the eval's job (items.eval.ts)."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that the next Turn's runtime context has the dismiss as a <conversation-notes> line that says the item is closed with no answer. Whether the agent then treats it as closed is the eval's job (items.eval.ts). Parity case: parity/inbox-asks.test.ts:331, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-dismiss-records-note-no-turn",
@@ -11242,9 +11173,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:slack-inbox-item-card-detached"],
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask in a timer Event Turn of a detached Conversation adds the open item and posts no card to the thread. The card after the thread attaches again has no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask in a timer Event Turn of a detached Conversation adds the open item and posts no card to the thread. The card after the thread attaches again has no parity case. Parity case: parity/inbox-asks.test.ts:427, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-no-item-for-non-blocking-scope-choice",
@@ -11329,8 +11259,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in reply-push.test.ts: a web Turn's ask pushes once to its assignee, and after the person's typed reply answers it, the next push closes the ask's push. A changed plugin ask's second push stays main-only."
+    "note": "Covered on both engines in reply-push.test.ts: a web Turn's ask pushes once to its assignee, and after the person's typed reply answers it, the next push closes the ask's push. A changed plugin ask's second push stays main-only. Parity case: parity/reply-push.test.ts:102, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-push-waits-for-slack",
@@ -11371,8 +11300,7 @@
     ],
     "entryPoints": ["searchInboxItems tool"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that searchInboxItems in a later Turn returns the open item of the thread with the id that updateInboxItem then closes."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that searchInboxItems in a later Turn returns the open item of the thread with the id that updateInboxItem then closes. Parity case: parity/inbox-asks.test.ts:261, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-slack-card-per-linked-thread",
@@ -11441,9 +11369,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:slack-inbox-item-card-posted"],
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask posts one card in its Slack thread with the question's choices and the actions Dismiss, the choices, then Other. The fixture has no dashboard URL, so the card has no Snooze. Related links, several linked threads and the Slack size limits have no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that an ask posts one card in its Slack thread with the question's choices and the actions Dismiss, the choices, then Other. The fixture has no dashboard URL, so the card has no Snooze. Related links, several linked threads and the Slack size limits have no parity case. Parity case: parity/inbox-asks.test.ts:93, with shared asserts on both engines."
   },
   {
     "id": "product-features:inbox-snooze-resolve-marks-todo-done",
@@ -11580,8 +11507,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a later Turn closes the open item by the id it found, and adds no item. A later Automation run that is shown its earlier runs' questions has no parity case."
+    "note": "The parity test in tests/integration/parity/inbox-asks.test.ts checks on both engines that a later Turn closes the open item by the id it found, and adds no item. A later Automation run that is shown its earlier runs' questions has no parity case. Parity case: parity/inbox-asks.test.ts:262, with shared asserts on both engines."
   },
   {
     "id": "product-features:memory-auto-recall",
@@ -11968,8 +11894,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in space-tools.test.ts: a web Turn's listSpaces returns the public Space with member true for its creator (also with membership member) and false for another person, and leaves out a private Space outside it. The no-linked-User error stays main-only."
+    "note": "Covered on both engines in space-tools.test.ts: a web Turn's listSpaces returns the public Space with member true for its creator (also with membership member) and false for another person, and leaves out a private Space outside it. The no-linked-User error stays main-only. Parity case: parity/space-tools.test.ts:54, with shared asserts on both engines."
   },
   {
     "id": "product-features:space-move-conversation-tool",
@@ -12012,8 +11937,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in space-tools.test.ts: a web Turn moves its Conversation into a public Space and out again, gets main's error for a private Space, and another person who is not in the Space gets 'Join the Space to add work to it.'. Moving child agents along and moves between Spaces stay main-only."
+    "note": "Covered on both engines in space-tools.test.ts: a web Turn moves its Conversation into a public Space and out again, gets main's error for a private Space, and another person who is not in the Space gets 'Join the Space to add work to it.'. Moving child agents along and moves between Spaces stay main-only. Parity case: parity/space-tools.test.ts:84, with shared asserts on both engines."
   },
   {
     "id": "product-features:space-move-drops-slack-location",
@@ -12130,8 +12054,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in todos-tool.test.ts: the delta of another person's change, and the review of every open To-do after three inputs that did not show them. The 8,000-character message split stays main-only."
+    "note": "Covered on both engines in todos-tool.test.ts: the delta of another person's change, and the review of every open To-do after three inputs that did not show them. The 8,000-character message split stays main-only. Parity case: parity/todos-tool.test.ts:191, with shared asserts on both engines."
   },
   {
     "id": "product-features:todos-item-follows-agent-changes",
@@ -12159,8 +12082,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in todos-tool.test.ts: when the agent drops the person's To-do, its Inbox item closes. Moves to another person and the push stay main-only."
+    "note": "Covered on both engines in todos-tool.test.ts: when the agent drops the person's To-do, its Inbox item closes. Moves to another person and the push stay main-only. Parity case: parity/todos-tool.test.ts:226, with shared asserts on both engines."
   },
   {
     "id": "product-features:todos-load-failure-told",
@@ -12173,8 +12095,7 @@
     ],
     "entryPoints": ["plugin userPrompt hook failure"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: a plugin context hook that throws gives the agent 'The context of this plugin could not load for this Turn.' instead of no context. To-dos reach the Turn through the same plugin hook (src/chat/todos/registration.ts), so a To-do load failure takes this path; a failing To-do store is not driven."
+    "note": "Covered on both engines in model-prompt-plugin-context.test.ts: a plugin context hook that throws gives the agent 'The context of this plugin could not load for this Turn.' instead of no context. To-dos reach the Turn through the same plugin hook (src/chat/todos/registration.ts), so a To-do load failure takes this path; a failing To-do store is not driven. Parity case: parity/model-prompt-plugin-context.test.ts:97, with shared asserts on both engines."
   },
   {
     "id": "product-features:todos-only-for-work-outliving-turn",
@@ -12260,8 +12181,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in todos-tool.test.ts: the person's To-do adds one open private action item in their Inbox and none in the starter's. Private-Space membership and the wait on that person stay main-only."
+    "note": "Covered on both engines in todos-tool.test.ts: the person's To-do adds one open private action item in their Inbox and none in the starter's. Private-Space membership and the wait on that person stay main-only. Parity case: parity/todos-tool.test.ts:133, with shared asserts on both engines."
   },
   {
     "id": "product-features:todos-tool-input-refusals",
@@ -12317,8 +12237,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in todos-tool.test.ts: a web Turn adds a To-do for itself and one for another person, and the next Turn updates each by id with its assignee kept. Child-agent assignees and compaction stay main-only."
+    "note": "Covered on both engines in todos-tool.test.ts: a web Turn adds a To-do for itself and one for another person, and the next Turn updates each by id with its assignee kept. Child-agent assignees and compaction stay main-only. Parity case: parity/todos-tool.test.ts:115, with shared asserts on both engines."
   },
   {
     "id": "product-features:user-customization-dashboard",
@@ -12365,8 +12284,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in automation-tools.test.ts: a person's dashboard Turn saves their own customization. Child agents and unlinked people are not exercised."
+    "note": "Covered on both engines in automation-tools.test.ts: a person's dashboard Turn saves their own customization. Child agents and unlinked people are not exercised. Parity case: parity/automation-tools.test.ts:215, with shared asserts on both engines."
   },
   {
     "id": "product-features:space-instructions-in-turn",
@@ -12529,8 +12447,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that an allowed Slack bot's Turn gets the 'cannot start an authorization flow' tool error from searchMcpTools, no one gets a sign-in link, and the model's answer posts. An Automation run that needs a sign-in (main blocks the dispatch at src/chat/agent-dispatch/work.ts:403-432) has no parity case."
+    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that an allowed Slack bot's Turn gets the 'cannot start an authorization flow' tool error from searchMcpTools, no one gets a sign-in link, and the model's answer posts. An Automation run that needs a sign-in (main blocks the dispatch at src/chat/agent-dispatch/work.ts:403-432) has no parity case. Parity case: parity/mcp-auth.test.ts:589, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:auto-select-skill",
@@ -12685,8 +12602,7 @@
     ],
     "entryPoints": ["any tool call"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a beforeToolExecute deny gives main's policy text and a redirect gives its message, and the tool does not run. A non-object replacement and the Sentry exception are not checked."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a beforeToolExecute deny gives main's policy text and a redirect gives its message, and the tool does not run. A non-object replacement and the Sentry exception are not checked. Parity case: parity/plugin-tool-hooks.test.ts:124, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:before-tool-execute-replace-input",
@@ -12707,8 +12623,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that the tool runs with the input that a beforeToolExecute hook replaced. Hook order across plugins and hook env are not checked here; core-only cases in tests/integration/turn-plugin-tools.test.ts cover the review side."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that the tool runs with the input that a beforeToolExecute hook replaced. Hook order across plugins and hook env are not checked here; core-only cases in tests/integration/turn-plugin-tools.test.ts cover the review side. Parity case: parity/plugin-tool-hooks.test.ts:148, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:brief-is-instruction",
@@ -12830,8 +12745,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools finds none of reply, noReply, reportBlocked, messageAgent, codemode or executeTool in the catalog."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools finds none of reply, noReply, reportBlocked, messageAgent, codemode or executeTool in the catalog. Parity case: parity/tool-catalog.test.ts:142, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:chained-skill-loadable",
@@ -12854,8 +12768,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a manual-only skill that a loaded skill names as $name in SKILL.md is listed in loadable_skills and loads in the same Turn."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a manual-only skill that a loaded skill names as $name in SKILL.md is listed in loadable_skills and loads in the same Turn. Parity case: parity/skills.test.ts:220, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:codemode-auth-pause",
@@ -12889,8 +12802,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/codemode.test.ts checks on both engines that a script drain of 11 calls fails all 11 with main's 'Too many tool calls at once (11)' error, and none runs."
+    "note": "The parity test in tests/integration/parity/codemode.test.ts checks on both engines that a script drain of 11 calls fails all 11 with main's 'Too many tool calls at once (11)' error, and none runs. Parity case: parity/codemode.test.ts:138, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:codemode-deadline-and-abort",
@@ -12936,8 +12848,7 @@
     ],
     "entryPoints": ["codemode"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/codemode.test.ts checks on both engines that a call to an undeclared tools.<name> fails with main's message that names the close script tool. The error code is not checked."
+    "note": "The parity test in tests/integration/parity/codemode.test.ts checks on both engines that a call to an undeclared tools.<name> fails with main's message that names the close script tool. The error code is not checked. Parity case: parity/codemode.test.ts:154, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:codemode-model-only-refused",
@@ -13317,7 +13228,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "Intended difference. After a stop cuts off a running bash call, main's next Turn has no trace of the call: the stop abandons the Turn record that holds the stopped step (src/chat/task-execution/turn-cancel.ts:62, abandonTurnRecord at src/chat/task-execution/turn-cursor.ts:1286), and only the Conversation's earlier messages are saved (turn-cancel.ts:85). Core's next Turn keeps the bash call with an is_error result: 'The previous Turn ended before this call's result was saved. It may or may not have run. Check its effect before you call it again.' (src/core/turn/step.ts:705, danglingRun at step.ts:787). Parity test: tests/integration/parity/bash-tool.test.ts asserts each engine's side.",
+    "note": "Intended difference. After a stop cuts off a running bash call, main's next Turn has no trace of the call: the stop abandons the Turn record that holds the stopped step (src/chat/task-execution/turn-cancel.ts:62, abandonTurnRecord at src/chat/task-execution/turn-cursor.ts:1286), and only the Conversation's earlier messages are saved (turn-cancel.ts:85). Core's next Turn keeps the bash call with an is_error result: 'The previous Turn ended before this call's result was saved. It may or may not have run. Check its effect before you call it again.' (src/core/turn/step.ts:705, danglingRun at step.ts:787). parity/bash-tool.test.ts:172 asserts each engine's side (CUT_OFF_CALL_HISTORY[engine], :218).",
     "decision": "Decided 2026-12-04 (Thomas Jiang): \"Keep core's\"."
   },
   {
@@ -13443,8 +13354,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a disabled tool stays in the model tool list, and a direct, executeTool or script call to it fails with main's disabled message without running."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a disabled tool stays in the model tool list, and a direct, executeTool or script call to it fails with main's disabled message without running. Parity case: parity/plugin-tool-hooks.test.ts:174, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:dollar-invoke-loads-skill",
@@ -13468,8 +13378,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that $name in the person's message makes a manual-only skill loadable in that Turn. That the model calls loadSkill on its own is model behavior, left to evals; the older /name form is not checked."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that $name in the person's message makes a manual-only skill loadable in that Turn. That the model calls loadSkill on its own is model behavior, left to evals; the older /name form is not checked. Parity case: parity/skills.test.ts:161, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:egress-tool-routing-denial",
@@ -13553,8 +13462,7 @@
     ],
     "entryPoints": ["executeTool"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool arguments that miss the catalog tool's schema, or that are not an object, fail with main's tool input error. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool arguments that miss the catalog tool's schema, or that are not an object, fail with main's tool input error. Core ran Pi's envelope validation first for a non-object; packages/junior/src/turn-steps/tools.ts now gives executeTool main's own parse as its prepareArguments. Parity case: parity/tool-catalog.test.ts:74, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:execute-tool-runs-catalog",
@@ -13582,8 +13490,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool runs searchInboxItems by its exact name and returns its result."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool runs searchInboxItems by its exact name and returns its result. Parity case: parity/tool-catalog.test.ts:47, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:execute-tool-unknown-name",
@@ -13597,8 +13504,7 @@
     ],
     "entryPoints": ["executeTool"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool with a near-miss name returns main's error that names the close tool and the next call."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that executeTool with a near-miss name returns main's error that names the close tool and the next call. Parity case: parity/tool-catalog.test.ts:61, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:exposure-routing",
@@ -13621,8 +13527,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in tool-exposure.test.ts: a catalog tool called directly gets main's 'catalog tool, not in your tool list' error that names executeTool, a direct tool runs, and arguments that fail the schema get main's error. Code Mode-only and hidden exposures stay main-only."
+    "note": "Covered on both engines in tool-exposure.test.ts: a catalog tool called directly gets main's 'catalog tool, not in your tool list' error that names executeTool, a direct tool runs, and arguments that fail the schema get main's error. Code Mode-only and hidden exposures stay main-only. Parity case: parity/tool-exposure.test.ts:51, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:facts-from-junior",
@@ -14011,8 +13916,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that loadSkill returns main's name, description, skill_dir, working_directory, location, path_resolution, instructions and loadable_skills."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that loadSkill returns main's name, description, skill_dir, working_directory, location, path_resolution, instructions and loadable_skills. Parity case: parity/skills.test.ts:200, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:loaded-manual-skill-persists",
@@ -14035,8 +13939,7 @@
         "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a manual-only skill loaded once stays loadable in a later Turn with no $name."
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core records the load with main's recordLoadedSkill and reads loadConversationSkillNames (src/turn-steps/tools.ts, src/turn-steps/skills.ts). Core case: tests/integration/turn-skills.test.ts 'loads a manual-only skill only after a person invokes it, then for the rest of the Conversation' (a later Turn without $name loads it)."
+    "note": "core records the load with main's recordLoadedSkill and reads loadConversationSkillNames (src/turn-steps/tools.ts, src/turn-steps/skills.ts). Core case: tests/integration/turn-skills.test.ts 'loads a manual-only skill only after a person invokes it, then for the rest of the Conversation' (a later Turn without $name loads it). Parity case: parity/skills.test.ts:238, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:manual-only-hidden",
@@ -14060,8 +13963,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a disable-model-invocation skill is left out of <available-skills> and that loadSkill refuses it with main's unknown-skill error. The Codex openai.yaml policy is not checked."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a disable-model-invocation skill is left out of <available-skills> and that loadSkill refuses it with main's unknown-skill error. The Codex openai.yaml policy is not checked. Parity case: parity/skills.test.ts:89, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:mcp-allowed-tools-filter",
@@ -14107,7 +14009,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "Main ends the waiting Turn and answers the new message in a new Turn; the late sign-in resumes the old Turn, which sees the drop and only confirms the connection. Core answers the new message in the woken Turn, reuses its link, and a late sign-in only saves the grant. The parity case asserts each engine's side.",
+    "note": "Main ends the waiting Turn and answers the new message in a new Turn; the late sign-in resumes the old Turn, which sees the drop and only confirms the connection. Core answers the new message in the woken Turn, reuses its link, and a late sign-in only saves the grant. parity/mcp-auth-newer-request.test.ts:70 asserts each engine's side (:92-132).",
     "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
@@ -14188,8 +14090,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that after one person signs in to an MCP provider, another person who uses it gets their own sign-in link and their Turn waits. Core Turns now have MCP sign-in, so the note is stale."
+    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that after one person signs in to an MCP provider, another person who uses it gets their own sign-in link and their Turn waits. Parity case: parity/mcp-auth.test.ts:673, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:mcp-pending-provider-not-restored",
@@ -14210,7 +14111,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "On core a new message joins a Turn that waits for its tool-call sign-in, which answers it, so no Turn restores the pending provider. Main ends the waiting Turn with no reply and answers in a new Turn that skips it (`chat/agent/tools.ts:687-699`). The parity case asserts each engine's side. Thomas Jiang, 2026-12-03: \"Separate for early waits\". So a Turn that waits before its request takes no input: the new message runs as its own Turn, which skips the pending provider and answers, as on main (`parity/mcp-auth.test.ts`, tools-guardian:mcp-restore-connected-providers).",
+    "note": "On core a new message joins a Turn that waits for its tool-call sign-in, which answers it, so no Turn restores the pending provider. Main ends the waiting Turn with no reply and answers in a new Turn that skips it (`chat/agent/tools.ts:687-699`). parity/mcp-auth-newer-request.test.ts:144 asserts each engine's side (:171-174). Thomas Jiang, 2026-12-03: \"Separate for early waits\". So a Turn that waits before its request takes no input: the new message runs as its own Turn, which skips the pending provider and answers, as on main (`parity/mcp-auth.test.ts`, tools-guardian:mcp-restore-connected-providers).",
     "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
@@ -14242,7 +14143,9 @@
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools (connectedMcpProviders loop)"
     ],
     "entryPoints": ["Turn start"],
-    "mainCases": []
+    "mainCases": [],
+    "note": "Shared asserts on both engines in parity/mcp-auth.test.ts:379 (cases :380 and :412) and parity/mcp.test.ts:279. What differs: parity/mcp-auth.test.ts:453 asserts each engine's side (:477-478). On both engines no Turn answers a message that waited for a sign-in whose link expired, and later requests leave it out. Main's next Turn sends no new link; core ends the wait at its wait_until, so the next Turn asks again with a new link (3 links on core, 2 on main). No decision records this.",
+    "coreFlag": "known-core-gap"
   },
   {
     "id": "tools-guardian:mcp-service-account-missing",
@@ -14269,8 +14172,7 @@
     ],
     "entryPoints": ["model tool call"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that a direct call to a catalog tool gets main's error that says to call executeTool. A name that is neither a direct nor a catalog tool has no parity case."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that a direct call to a catalog tool gets main's error that says to call executeTool. A name that is neither a direct nor a catalog tool has no parity case. Parity case: parity/tool-catalog.test.ts:95, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:no-mcp-tools-without-providers",
@@ -14367,8 +14269,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in skills.test.ts: a parent agent's task that names a manual-only skill with $ does not let the child load it. Event text, agent results and plugin dispatches stay main-only."
+    "note": "Covered on both engines in skills.test.ts: a parent agent's task that names a manual-only skill with $ does not let the child load it. Event text, agent results and plugin dispatches stay main-only. Parity case: parity/skills.test.ts:125, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:operation-key-dedupe",
@@ -14569,8 +14470,7 @@
     ],
     "entryPoints": ["loadSkill"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that 'Use the <name> skill' without $ leaves a manual-only skill unloadable."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that 'Use the <name> skill' without $ leaves a manual-only skill unloadable. Parity case: parity/skills.test.ts:146, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:plugin-disabled-tools",
@@ -14582,8 +14482,7 @@
     ],
     "entryPoints": ["createTools"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a tool that the disabledTools hook names is refused with its reason and does not run. An unknown name failing tool setup has no parity case."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that a tool that the disabledTools hook names is refused with its reason and does not run. An unknown name failing tool setup has no parity case. Parity case: parity/plugin-tool-hooks.test.ts:162, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:plugin-oauth-pause-from-sandbox",
@@ -14642,8 +14541,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that plugin tools are named <plugin>_<tool>, that a tool with no exposure is left out of the model list and found by searchTools with the plugin as its source, and that executeTool runs it. The 'only' tool list and a name collision have no parity case."
+    "note": "The parity test in tests/integration/parity/plugin-tool-hooks.test.ts checks on both engines that plugin tools are named <plugin>_<tool>, that a tool with no exposure is left out of the model list and found by searchTools with the plugin as its source, and that executeTool runs it. The 'only' tool list and a name collision have no parity case. Parity case: parity/plugin-tool-hooks.test.ts:197, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:policy-any-credential",
@@ -15030,8 +14928,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in tool-exposure.test.ts: a Slack channel Turn and a web Turn each list viewImage and sendFiles as direct tools and no imageGenerate, createPreview, addReaction or canvas create. Runs with other capabilities stay main-only."
+    "note": "Covered on both engines in tool-exposure.test.ts: a Slack channel Turn and a web Turn each list viewImage and sendFiles as direct tools and no imageGenerate, createPreview, addReaction or canvas create. Runs with other capabilities stay main-only. Parity case: parity/tool-exposure.test.ts:69, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:same-outcome",
@@ -15115,8 +15012,7 @@
     ],
     "entryPoints": ["bash", "readFile"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that the Sandbox holds a copy of every discovered skill under /vercel/sandbox/skills/<name>, manual-only ones too."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that the Sandbox holds a copy of every discovered skill under /vercel/sandbox/skills/<name>, manual-only ones too. Parity case: parity/skills.test.ts:250, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:sandbox-lazy-boot",
@@ -15203,8 +15099,7 @@
     ],
     "entryPoints": ["searchTools"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools with only a source lists its tools by name and params, and that an unknown source returns no tools and the list of sources."
+    "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools with only a source lists its tools by name and params, and that an unknown source returns no tools and the list of sources. Parity case: parity/tool-catalog.test.ts:103, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:search-tools-ranked",
@@ -15248,8 +15143,7 @@
         "note": "The parity test in tests/integration/parity/tool-catalog.test.ts checks on both engines that searchTools returns the best match first with its input_schema and the rest with params only."
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core lists main's createSearchToolsTool, with its rerank billed to the Conversation and Turn (src/turn-steps/tools.ts). No core case yet; the ranking is main's code."
+    "note": "Shared asserts on both engines in parity/tool-catalog.test.ts:123: searchTools gives the best match its full input_schema and the rest only params. Core lists main's createSearchToolsTool, with its rerank billed to the Conversation and Turn (src/turn-steps/tools.ts). A query that no tool fits is not checked."
   },
   {
     "id": "tools-guardian:send-files-bad-input",
@@ -15281,8 +15175,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/file-tools.test.ts checks on both engines that sendFiles with a missing path fails with main's read error and an empty list fails as tool input, with no Slack file call."
+    "note": "The parity test in tests/integration/parity/file-tools.test.ts checks on both engines that sendFiles with a missing path fails with main's read error and an empty list fails as tool input, with no Slack file call. Parity case: parity/file-tools.test.ts:166, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:send-files-idempotent",
@@ -15369,8 +15262,7 @@
     ],
     "entryPoints": ["setConfiguration", "slackPublicSearch", "addReaction"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in tool-results.test.ts for setConfiguration in a web Conversation. The slackPublicSearch and addReaction parts are not exercised."
+    "note": "Covered on both engines in tool-results.test.ts for setConfiguration in a web Conversation. The slackPublicSearch and addReaction parts are not exercised. Parity case: parity/tool-results.test.ts:146, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:slack-public-search",
@@ -15419,7 +15311,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "\"Keep core's\" (Thomas Jiang, 2026-12-04)",
-    "note": "Main reads the token once, from the message that started the run (src/chat/providers/slack/turn.ts:344, after src/chat/task-execution/slack-work.ts:407-412); a steering message that joins the run later (slack-work.ts:466) does not change it. Core opens the token of the Turn's requester, its newest instruction input (src/turn-steps/requester.ts:151-155, src/turn-steps/tool-context.ts:141), so a steering message that joins the Turn brings a fresher token. The parity case asserts each engine's side."
+    "note": "Main reads the token once, from the message that started the run (src/chat/providers/slack/turn.ts:344, after src/chat/task-execution/slack-work.ts:407-412); a steering message that joins the run later (slack-work.ts:466) does not change it. Core opens the token of the Turn's requester, its newest instruction input (src/turn-steps/requester.ts:151-155, src/turn-steps/tool-context.ts:141), so a steering message that joins the Turn brings a fresher token. parity/slack-public-search.test.ts:114 asserts each engine's side (:142)."
   },
   {
     "id": "tools-guardian:set-configuration-in-slack",
@@ -15631,8 +15523,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in tool-execution-started.test.ts: a call to a name outside the tool list, a valid call and a call whose arguments fail the schema each write tool_execution_started and then tool_result. Core wrote no start for the two refused calls; afterCall now gets rejected from core's checks and writes the start, as main writes one on pi's tool_execution_start (chat/agent/index.ts:1352). main's durationMs in the result message stays main-only."
+    "note": "Covered on both engines in tool-execution-started.test.ts: a call to a name outside the tool list, a valid call and a call whose arguments fail the schema each write tool_execution_started and then tool_result. Core wrote no start for the two refused calls; afterCall now gets rejected from core's checks and writes the start, as main writes one on pi's tool_execution_start (chat/agent/index.ts:1352). main's durationMs in the result message stays main-only. Parity case: parity/tool-execution-started.test.ts:93, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:tool-execution-started",
@@ -15778,8 +15669,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in tool-list.test.ts: the <disabled-tools> block of a Slack person Turn, a child agent's Turn and a web Turn, with each reason. Customization, subscription and Space-move limits by sender stay main-only."
+    "note": "Covered on both engines in tool-list.test.ts: the <disabled-tools> block of a Slack person Turn, a child agent's Turn and a web Turn, with each reason. Customization, subscription and Space-move limits by sender stay main-only. Parity case: parity/tool-list.test.ts:47, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:two-manual-skills",
@@ -15800,8 +15690,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in skills.test.ts: both manual-only skills load in the one Turn. Whether the reply follows both is model behavior for evals."
+    "note": "Covered on both engines in skills.test.ts: both manual-only skills load in the one Turn. Whether the reply follows both is model behavior for evals. Parity case: parity/skills.test.ts:176, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:unlink-reprompts",
@@ -15927,8 +15816,7 @@
     ],
     "entryPoints": ["webFetch"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in tool-results.test.ts: a private IPv4 address and a file URL. Redirect limits are not exercised."
+    "note": "Covered on both engines in tool-results.test.ts: a private IPv4 address and a file URL. Redirect limits are not exercised. Parity case: parity/tool-results.test.ts:128, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:web-search",
@@ -16217,7 +16105,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "note": "Shared asserts on both engines in parity/automated-turn-limit-holds.test.ts:158: a root whose Delivery is paused still holds at the limit, records one limit notice and posts none to Slack. The child-agent, non-Slack and detached cases are not checked."
   },
   {
     "id": "turn-lifecycle:automated-turn-limit-reset",
@@ -16247,9 +16135,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:automated-turn-limit-reset-by-parent"],
-    "note": "[agent-teams:automated-turn-limit-reset-by-parent] Automated-turn limit lives in main's worker (src/chat/task-execution/conversation-turn.ts:782-800); not in src/turn-steps (inferred)."
+    "note": "[agent-teams:automated-turn-limit-reset-by-parent] Shared asserts on both engines in parity/automated-turn-limit.test.ts:93: a person's message ends the hold, its Turn reads the held Event, and the count starts again. The reset by a parent agent's task and by waiting person input are not checked here."
   },
   {
     "id": "turn-lifecycle:automated-turn-limit-stop",
@@ -16351,8 +16238,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in queued-messages.test.ts: the snapshot cut, the running Turn going on, and the 404. Core had no cancel: compat__cancel-pending.ts now drops the person inputs that no attempt claimed (dropUnclaimedInputsWhere) and clears their Slack receipts. The Slack receipt and Event parts are not exercised."
+    "note": "Covered on both engines in queued-messages.test.ts: the snapshot cut, the running Turn going on, and the 404. Core had no cancel: compat__cancel-pending.ts now drops the person inputs that no attempt claimed (dropUnclaimedInputsWhere) and clears their Slack receipts. The Slack receipt and Event parts are not exercised. Parity case: parity/dashboard-steering.test.ts:110 and parity/queued-messages.test.ts:192, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:dashboard-author-steers",
@@ -16444,8 +16330,7 @@
     ],
     "entryPoints": ["POST /api/conversations/:id/messages"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in dashboard-steering.test.ts. Core superseded the running Turn for another person's web interrupt; as decided, core now saves a web interrupt as the new steer delivery (src/core/turn/place.ts assignTurn), which joins only its group's running Turn and otherwise waits. Transcript order now matches main: a queued Turn is not claimed while an earlier Turn of its Conversation has ended and its Turn-ended work is not done (src/core/turn/state.ts endWorkPending), so the reply and the end event come before the next Turn's input. The work's last try writes main's turn_failed delivery_failed, as main ends a Turn whose reply did not post (src/chat/providers/slack/turn.ts:900-912); turn-delivery.test.ts covers it, and turn-sweep.test.ts covers a lost Turn-ended message. For an Automation run, the work is done only once the run's answer consumer writes main's end, and its last try writes that end itself (turn-automation-run.test.ts). That last try fails the Turn's replies that are still pending (src/delivery/abandon-replies.ts), recorded as refused with no notice, so none posts after the next Turn's input and the next prompt leaves them out, as main never records a reply that it did not post; turn-delivery.test.ts covers it on core, and delivery-refused-reply.test.ts covers the prompt on both engines. Limit: the try waits for each stream's sender lock, a Postgres transaction lock, so a send in flight settles first; a post that a sender's process handed to Slack just before it died can still land late.",
+    "note": "Covered on both engines in dashboard-steering.test.ts. Core superseded the running Turn for another person's web interrupt; as decided, core now saves a web interrupt as the new steer delivery (src/core/turn/place.ts assignTurn), which joins only its group's running Turn and otherwise waits. Transcript order now matches main: a queued Turn is not claimed while an earlier Turn of its Conversation has ended and its Turn-ended work is not done (src/core/turn/state.ts endWorkPending), so the reply and the end event come before the next Turn's input. The work's last try writes main's turn_failed delivery_failed, as main ends a Turn whose reply did not post (src/chat/providers/slack/turn.ts:900-912); turn-delivery.test.ts covers it, and turn-sweep.test.ts covers a lost Turn-ended message. For an Automation run, the work is done only once the run's answer consumer writes main's end, and its last try writes that end itself (turn-automation-run.test.ts). That last try fails the Turn's replies that are still pending (src/delivery/abandon-replies.ts), recorded as refused with no notice, so none posts after the next Turn's input and the next prompt leaves them out, as main never records a reply that it did not post; turn-delivery.test.ts covers it on core, and delivery-refused-reply.test.ts covers the prompt on both engines. Limit: the try waits for each stream's sender lock, a Postgres transaction lock, so a send in flight settles first; a post that a sender's process handed to Slack just before it died can still land late. Parity case: parity/dashboard-steering.test.ts:148, with shared asserts on both engines.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
   },
   {
@@ -16467,8 +16352,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in queued-messages.test.ts, which also checks that the transcript does not show the returned text. Main's running worker drops the stopped waiting messages without running them (src/chat/task-execution/state.ts:2173 completeConversationStop), so core writes no stopped-Turn rows when a stopped Turn had started (src/turn-steps/compat__stopped-turn.ts)."
+    "note": "Covered on both engines in queued-messages.test.ts, which also checks that the transcript does not show the returned text. Main's running worker drops the stopped waiting messages without running them (src/chat/task-execution/state.ts:2173 completeConversationStop), so core writes no stopped-Turn rows when a stopped Turn had started (src/turn-steps/compat__stopped-turn.ts). Parity case: parity/queued-messages.test.ts:308, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:deadline-during-accept",
@@ -16586,8 +16470,7 @@
     ],
     "entryPoints": ["Edit queued message"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in queued-messages.test.ts: the pending text for the composer, and the cancel by id leaves the original unread."
+    "note": "Covered on both engines in queued-messages.test.ts: the pending text for the composer, and the cancel by id leaves the original unread. Parity case: parity/queued-messages.test.ts:271, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:event-burst-window",
@@ -16616,9 +16499,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Covered on both engines in turn-lifecycle.test.ts: three timers that fire together wait 30 s plus 5 s for each extra Event (no Turn at 31 s), then run in one Turn. Core's placement (src/turn-steps/placement-rules.ts) now uses main's window from getEventBatchDelayMs (eventBatchWaitMs in src/chat/task-execution/mailbox-turn.ts). Child results on core are not batched (agent-teams:result-done-final-text)."
+    "note": "Covered on both engines in turn-lifecycle.test.ts: three timers that fire together wait 30 s plus 5 s for each extra Event (no Turn at 31 s), then run in one Turn. Core's placement (src/turn-steps/placement-rules.ts) now uses main's window from getEventBatchDelayMs (eventBatchWaitMs in src/chat/task-execution/mailbox-turn.ts). Child results on core are not batched (agent-teams:result-done-final-text). Parity case: parity/turn-lifecycle.test.ts:263, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",
@@ -16754,8 +16636,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in model-prompt-notes.test.ts (same case as model-prompt:failed-turn-note)."
+    "note": "Covered on both engines in model-prompt-notes.test.ts (same case as model-prompt:failed-turn-note). Parity case: parity/model-prompt-notes.test.ts:49, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:final-attempt-fails-turn",
@@ -16883,7 +16764,7 @@
     "mainCases": [],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-12-02 (Thomas Jiang): \"we're focused on core\", so core bounds its own held input instead of waiting on getsentry/junior#4554, which targets main. Core follows #4554's direction: the host keeps each held Event as a Conversation note keyed held_input:<inputId>, rule first, and drops the input. Main is not changed.",
-    "note": "The parity case asserts each engine's side: main's next Turn gets a long held Event in full, core's gets it as a note cut at 500 characters."
+    "note": "parity/automated-turn-limit.test.ts:122 asserts each engine's side (:139-141): main's next Turn gets a long held Event in full, core's gets it as a note cut at 500 characters."
   },
   {
     "id": "turn-lifecycle:input-handled-rows",
@@ -16981,8 +16862,7 @@
     ],
     "entryPoints": ["env JUNIOR_CONVERSATION_WORK_ENABLED"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in kill-switch.test.ts: with JUNIOR_CONVERSATION_WORK_ENABLED=false a mention runs no Turn and posts nothing. Core read no switch; its wake consumer now acknowledges the wake without a Turn, as main's queue callback skips it (chat/task-execution/vercel-callback.ts skip), and the heartbeat skips sweepTurns, as main's recoverConversationWork does (heartbeat.ts:46). The sweep skip has no case."
+    "note": "Shared asserts on both engines in parity/kill-switch.test.ts:21: with JUNIOR_CONVERSATION_WORK_ENABLED=false a mention runs no Turn and posts nothing. The case at parity/kill-switch.test.ts:37 runs on core only, because only core's heartbeat sweep sends wakes: the sweep sends none while work is off, as main's heartbeat skips its recovery (heartbeat.ts:46). This is not a behavior difference."
   },
   {
     "id": "turn-lifecycle:lease-check-in",
@@ -17122,7 +17002,9 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines. Failed run: delivery.test.ts, the next message runs in its own Turn and its thread context shows the failed message. Early (before-request) wait: mcp-auth.test.ts 'answers a Turn that comes while another waits on its restored provider', where on both engines the new input runs as its own Turn (Thomas: 'Separate for early waits', #5174). Stopped run: mcp-auth.test.ts turn-lifecycle:stop-ends-sign-in-wait. Intended difference for a tool-call sign-in wait: main ends the waiting Turn and starts a new one; core joins the input to the waiting Turn and wakes it (Thomas's join-and-wake decision for tool-call waits), pinned per engine in mcp-auth-newer-request.test.ts."
+    "note": "Covered on both engines. Failed run: delivery.test.ts, the next message runs in its own Turn and its thread context shows the failed message. Early (before-request) wait: mcp-auth.test.ts 'answers a Turn that comes while another waits on its restored provider', where on both engines the new input runs as its own Turn (Thomas: 'Separate for early waits', #5174). Stopped run: mcp-auth.test.ts turn-lifecycle:stop-ends-sign-in-wait. Intended difference for a tool-call sign-in wait: main ends the waiting Turn and starts a new one; core joins the input to the waiting Turn and wakes it (Thomas's join-and-wake decision for tool-call waits), pinned per engine in mcp-auth-newer-request.test.ts.",
+    "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs.",
+    "coreFlag": "intended-difference"
   },
   {
     "id": "turn-lifecycle:one-turn-at-a-time",
@@ -17313,9 +17195,9 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in queued-messages.test.ts, with the pending reader fix in compat__pending-input.ts. MCP getConversation reads the same function.",
-    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
+    "note": "Covered on both engines in parity/queued-messages.test.ts:85, with the pending reader fix in compat__pending-input.ts; MCP getConversation reads the same function. What differs (parity/queued-messages.test.ts:153): a waiting Slack thread message lists main's raw text with the bot's mention and a mentions entry, and core's text without the mention, as both transcripts show it. The decision on this row covers steering, not this text, so the difference has no decision.",
+    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this.",
+    "coreFlag": "known-core-gap"
   },
   {
     "id": "turn-lifecycle:person-input-before-events",
@@ -17336,8 +17218,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in turn-lifecycle.test.ts: while a Turn runs, a timer fires and then another person mentions Junior in the thread; after the Turn ends, the person's Turn runs and replies before the timer's Turn, which runs after the Event window."
+    "note": "Covered on both engines in turn-lifecycle.test.ts: while a Turn runs, a timer fires and then another person mentions Junior in the thread; after the Turn ends, the person's Turn runs and replies before the timer's Turn, which runs after the Event window. Parity case: parity/turn-lifecycle.test.ts:194, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:person-input-ends-stop",
@@ -17391,9 +17272,8 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": ["intake:person-input-skips-event-delay"],
-    "note": "Covered on both engines in turn-lifecycle.test.ts: a person's thread mention sent while a timer waits out its Event delay runs and replies at once; the timer's Turn runs only after the delay. The known-gap flag predates this check; core matches main here."
+    "note": "Covered on both engines in turn-lifecycle.test.ts: a person's thread mention sent while a timer waits out its Event delay runs and replies at once; the timer's Turn runs only after the delay. Parity case: parity/turn-lifecycle.test.ts:231, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:queue-message-signature",
@@ -17490,7 +17370,8 @@
       }
     ],
     "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and decides the `!!` reply with the passive decision. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision, so where main's decision would skip it, main answers neither message and core answers both.",
-    "decision": "Decided 2026-12-03 (Thomas Jiang): \"Keep core's\" for another person's `!!` reply that main's decision skips."
+    "decision": "Decided 2026-12-03 (Thomas Jiang): \"Keep core's\" for another person's `!!` reply that main's decision skips.",
+    "coreFlag": "intended-difference"
   },
   {
     "id": "turn-lifecycle:slack-batch-same-owner",
@@ -17713,7 +17594,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-12-03 (Thomas Jiang): intended difference. Core has no slices. Its per-step attempt limit (`attempts_exhausted`) and the tool-call and cost limits guard against a runaway Turn, so it records no slice-limit failure.",
-    "note": "Main fails a Turn that has used its last slice (src/chat/task-execution/checkpoint.ts:362-372). On core the time limit cuts off each try of the step, and the last cut-off try fails the Turn with attempts_exhausted and the time_limit reason (src/core/turn/advance.ts:runClaimedStep). Both engines post main's execution-limit note (src/chat/services/turn-limit.ts:110-119), and main's readers see agent_run_failed with no reason on both. The request counts differ, and the parity case asserts each engine's count."
+    "note": "Main fails a Turn that has used its last slice (src/chat/task-execution/checkpoint.ts:362-372). On core the time limit cuts off each try of the step, and the last cut-off try fails the Turn with attempts_exhausted and the time_limit reason (src/core/turn/advance.ts:runClaimedStep). Both engines post main's execution-limit note (src/chat/services/turn-limit.ts:110-119), and main's readers see agent_run_failed with no reason on both. The request counts differ, and parity/continuation.test.ts:332 asserts each engine's count (:341)."
   },
   {
     "id": "turn-lifecycle:soft-deadline-completion",
@@ -18003,9 +17884,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:thread-stop-ends-sign-in-wait"],
-    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts (also under tools-guardian:mcp-auth-stop-ignores-late-authorization) checks on both engines that a stop ends a Turn that waits for an MCP sign-in, so the later sign-in runs nothing. The case where a worker already resumed the Turn before the stop has no parity case."
+    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts (also under tools-guardian:mcp-auth-stop-ignores-late-authorization) checks on both engines that a stop ends a Turn that waits for an MCP sign-in, so the later sign-in runs nothing. The case where a worker already resumed the Turn before the stop has no parity case. Parity case: parity/mcp-auth.test.ts:347, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:stop-holds-automated-input",
@@ -18193,7 +18073,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "Decided 2026-11-28 (Thomas Jiang): a stop applies by sent time, as the docs say. Core drops person input sent at or before the stop, however late it arrives. Main still runs it and is not changed.",
-    "note": "Conflicts with packages/docs/src/content/docs/start-here/using-junior.md:72; main documents it as a known gap. The parity case asserts each engine's side: main runs the mention, core drops it."
+    "note": "Conflicts with packages/docs/src/content/docs/start-here/using-junior.md:72; main documents it as a known gap. parity/turn-lifecycle.test.ts:399 and parity/slack-receipts.test.ts:292 assert each engine's side (:446 and :308): main runs the mention, core drops it."
   },
   {
     "id": "turn-lifecycle:stop-dropped-input-clears-receipt",
@@ -18209,7 +18089,7 @@
     "mainCases": [],
     "coreFlag": "intended-difference",
     "decision": "Follows turn-lifecycle:stop-sent-before-received-after (Decided 2026-11-28, Thomas Jiang): core drops that input, so it clears its receipt. Main runs the input, and its receipt settles with the Turn.",
-    "note": "Added with getsentry/junior#4992, which clears the receipts of input that placement drops."
+    "note": "Added with getsentry/junior#4992, which clears the receipts of input that placement drops. parity/slack-receipts.test.ts:293 asserts each engine's side (:308): main runs the late mention and its receipt shows completed; core drops it and clears its receipt."
   },
   {
     "id": "turn-lifecycle:supersede-clears-connect-prompt",
@@ -18222,7 +18102,8 @@
     "entryPoints": ["dashboard message"],
     "mainCases": [],
     "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs.",
-    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt. The Turn counts differ by that decision: main runs 2 Turns (the superseded one and the new one), core runs 1 (the woken Turn); mcp-auth-newer-request.test.ts asserts each engine's side."
+    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt. The Turn counts differ by that decision: main runs 2 Turns (the superseded one and the new one), core runs 1 (the woken Turn); parity/mcp-auth-newer-request.test.ts:145 asserts each engine's side (:171-174).",
+    "coreFlag": "intended-difference"
   },
   {
     "id": "turn-lifecycle:thinking-indicator",
@@ -18486,7 +18367,7 @@
     ],
     "coreFlag": "intended-difference",
     "decision": "\"Intended difference\" (Thomas Jiang, 2026-12-03).",
-    "note": "Main waits for the aborted call to end. A plugin or MCP call that throws after the abort gets {aborted: true, target} (src/chat/tool-support/pi-tool-adapter.ts:482-506), which becomes {target, timed_out: true} (src/chat/tool-support/timed-out-tool-result.ts:16-43). Core stops waiting at the deadline and does not see how the call ends after the abort, so its timed-out plugin or MCP result is {timed_out: true} with no target. The parity case asserts each engine's side."
+    "note": "Main waits for the aborted call to end. A plugin or MCP call that throws after the abort gets {aborted: true, target} (src/chat/tool-support/pi-tool-adapter.ts:482-506), which becomes {target, timed_out: true} (src/chat/tool-support/timed-out-tool-result.ts:16-43). Core stops waiting at the deadline and does not see how the call ends after the abort, so its timed-out plugin or MCP result is {timed_out: true} with no target. parity/continuation.test.ts:228 asserts each engine's side (:250-252)."
   },
   {
     "id": "turn-lifecycle:turn-end-outcomes",
@@ -18515,8 +18396,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in turn-rows.test.ts: a reply ends as success, noReply as no_reply, a model failure as turn_failed model_execution_failed, and a child's reportBlocked as blocked; dashboard-stop.test.ts covers cancelled. Core wrote no_reply for a blocked Turn; compat__turn-ended.ts now reads the Turn's answer, as main's conversation-turn.ts:833 does."
+    "note": "Covered on both engines in turn-rows.test.ts: a reply ends as success, noReply as no_reply, a model failure as turn_failed model_execution_failed, and a child's reportBlocked as blocked; dashboard-stop.test.ts covers cancelled. Core wrote no_reply for a blocked Turn; compat__turn-ended.ts now reads the Turn's answer, as main's conversation-turn.ts:833 does. Parity case: parity/turn-rows.test.ts:161, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:turn-ends-once",
@@ -18732,8 +18612,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Covered on both engines in worker-lost.test.ts: every worker dies, and the Turn fails once with one internal-error notice and no turn_completed. Main fails after one lost-worker resume (checkpoint.ts MAX_LOST_WORKER_RESUMES); core fails the Turn attempts_exhausted after its last attempt and posts main's notice (src/turn-steps/failure-notice.ts). The 'keeps its committed history' part is not asserted."
+    "note": "Covered on both engines in worker-lost.test.ts: every worker dies, and the Turn fails once with one internal-error notice and no turn_completed. Main fails after one lost-worker resume (checkpoint.ts MAX_LOST_WORKER_RESUMES); core fails the Turn attempts_exhausted after its last attempt and posts main's notice (src/turn-steps/failure-notice.ts). The 'keeps its committed history' part is not asserted. Parity case: parity/worker-lost.test.ts:70, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:yielded-turn-resumes-first",
