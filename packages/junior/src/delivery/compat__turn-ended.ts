@@ -371,7 +371,10 @@ export async function compat__writeTurnEnded(
           endedAt.getTime(),
           replied,
           blocked,
-          pending ? {} : await findReplyFailure({ executor }, turn),
+          // Only the `fail` try gets here with a row pending. Its replies
+          // that gave up recorded their failure (abandon-replies.ts), and a
+          // row still pending is an agent update's, which is no reply.
+          await findReplyFailure({ executor }, turn),
         ),
       ],
     ),

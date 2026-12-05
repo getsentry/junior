@@ -13,6 +13,8 @@ import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
+import { deliveryStreamLockKey } from "@/delivery/retry";
+import { watchDestination, watchDestinationKey } from "@/delivery/destination";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { juniorConversationBindings, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
@@ -85,14 +87,14 @@ async function allSent(
 }
 
 /**
- * Holds the delivery lock of the Conversation's stream to `destination`, as
- * a delivery that is still sending does, until the returned function is
+ * Holds the delivery lock of the Conversation's stream to `destinationKey`,
+ * as a delivery that is still sending does, until the returned function is
  * called.
  */
-async function holdDeliveryLock(
+async function holdStreamLock(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
-  destination: Destination,
+  destinationKey: string,
 ): Promise<() => Promise<void>> {
   let release!: () => void;
   const released = new Promise<void>((resolve) => {
@@ -103,7 +105,7 @@ async function holdDeliveryLock(
     held = resolve;
   });
   const holder = executor.withLock(
-    `junior:delivery:${conversationId}:${exactDestinationKey(destination)}`,
+    deliveryStreamLockKey({ conversationId, destinationKey }),
     async () => {
       held();
       await released;
@@ -114,6 +116,19 @@ async function holdDeliveryLock(
     release();
     await holder;
   };
+}
+
+/** Holds the delivery lock of the Conversation's stream to `destination`. */
+function holdDeliveryLock(
+  engineCtx: Pick<EngineContext, "executor">,
+  conversationId: string,
+  destination: Destination,
+): Promise<() => Promise<void>> {
+  return holdStreamLock(
+    engineCtx,
+    conversationId,
+    exactDestinationKey(destination),
+  );
 }
 
 const lockWaitsSchema = z.object({
@@ -771,6 +786,54 @@ describe("Turn delivery", () => {
     const prompt = JSON.stringify((await modelCalls()).at(-1)?.messages);
     expect(prompt).toContain("And how many failed?");
     expect(prompt).not.toContain("Three.");
+  });
+
+  it("ends a Turn completed on its end work's last try when only an agent update waits", async () => {
+    const { engineCtx, conversationId, destination, queue } = harness;
+    const watch = watchDestination("watch-1");
+    const watchKey = watchDestinationKey("watch-1");
+    // The reply waits until the agent update to a Watch, which is no reply,
+    // is written. That update stays pending: another delivery holds its
+    // stream.
+    const releaseReply = await holdDeliveryLock(
+      engineCtx,
+      conversationId,
+      destination,
+    );
+    const release = await holdStreamLock(engineCtx, conversationId, watchKey);
+    const { turnId } = await sendForReply("Three.");
+    await harness.runUntilIdle();
+    const [replyRow] = await readOutbox(engineCtx, conversationId);
+    await engineCtx.executor.db().insert(juniorTurnOutbox).values({
+      id: randomUUID(),
+      conversationId,
+      turnId,
+      eventSeq: replyRow!.eventSeq,
+      destination: watch,
+      destinationKey: watchKey,
+      state: "pending",
+    });
+    await releaseReply();
+    await runAfterBackoff();
+    expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
+    while ((await harness.turn(turnId))?.endHandleAttempts !== 26) {
+      await harness.advanceTime(10);
+      await queue.runUntilIdle(TURN_ENDED_TOPIC);
+    }
+    await harness.advanceTime(10);
+    const lastTry = queue.runUntilIdle(TURN_ENDED_TOPIC);
+    await waitForAdvisoryLockWait(engineCtx);
+    await release();
+    await lastTry;
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandledAt: expect.any(Date),
+    });
+    expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
+    // Compat: main's end of a Turn that posted its reply.
+    await expect(compatReplyEvents(harness)).resolves.toContainEqual(
+      expect.objectContaining({ type: "turn_completed", turnId }),
+    );
   });
 
   it("fails a reply after its fifth retryable failure, then posts the next Turn's reply", async () => {
