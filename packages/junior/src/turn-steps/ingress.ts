@@ -73,7 +73,12 @@ import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
-import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
+import {
+  appendInput,
+  wakeForInput,
+  writeExclusiveInput,
+  writeInput,
+} from "@/core/turn/schedule";
 import {
   compat__isExplicitSlackMention,
   compat__slackMessageMeta,
@@ -736,9 +741,25 @@ async function appendAcceptedInput(
   input: Awaited<ReturnType<typeof coreInput>>,
   showsWorking: boolean,
 ): Promise<boolean> {
-  const { duplicate } = await engine.executor.transaction(async () => {
-    const written = await writeInput(engine, input);
-    if (!written.duplicate && showsWorking) {
+  const written = await writeAcceptedInput(engine, input, showsWorking, (i) =>
+    writeInput(engine, i).then(({ duplicate }) =>
+      duplicate ? "duplicate" : "written",
+    ),
+  );
+  await wakeForInput(engine, input);
+  return written === "duplicate";
+}
+
+// `write`'s input, and `working` in its commit when it was written.
+async function writeAcceptedInput<R extends string>(
+  engine: ReturnType<typeof createEngineContext>,
+  input: Awaited<ReturnType<typeof coreInput>>,
+  showsWorking: boolean,
+  write: (input: Awaited<ReturnType<typeof coreInput>>) => Promise<R>,
+): Promise<R> {
+  return await engine.executor.transaction(async () => {
+    const written = await write(input);
+    if (written === "written" && showsWorking) {
       await setConversationStatus(
         engine.executor.db(),
         [input.conversationId],
@@ -747,8 +768,40 @@ async function appendAcceptedInput(
     }
     return written;
   });
+}
+
+/**
+ * Appends a mailbox message as a core input only when its Conversation has
+ * no open work, as main's exclusive send refuses one while work is runnable
+ * (chat/task-execution/state.ts:1352). An ACP prompt sends this way.
+ */
+export async function appendExclusiveCoreInboundMessage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  message: InboundMessage,
+  deps: CoreIngressDeps,
+): Promise<AppendInboundMessageResult | { status: "active" }> {
+  const engine = createEngineContext(app);
+  const facts = await inputFacts(app, message, {
+    ...deps,
+    botUserName: app.config.bot.userName,
+    engine,
+  });
+  const input = await coreInput(app, message, facts);
+  const written = await writeAcceptedInput(
+    engine,
+    input,
+    showsWorkingWhenAccepted(message.source),
+    (i) => writeExclusiveInput(engine, i),
+  );
+  if (written === "active") return { status: "active" };
   await wakeForInput(engine, input);
-  return duplicate;
+  return {
+    status: written === "written" ? "appended" : "duplicate",
+    answered: false,
+  };
 }
 
 /**

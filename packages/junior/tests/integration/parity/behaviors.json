@@ -15736,7 +15736,7 @@
       "packages/junior/src/api/acp/conversations.ts:prompt",
       "packages/junior/src/api/acp/route.ts:313",
       "packages/junior/src/api/acp/conversations.ts:prompt (exclusive: true, getAuthPausedConversationTurnId)",
-      "packages/junior/src/chat/task-execution/store.ts:appendAndEnqueueExclusiveInboundMessage ('Core has no exclusive input')"
+      "packages/junior/src/turn-steps/ingress.ts:appendExclusiveCoreInboundMessage"
     ],
     "entryPoints": ["ACP session/prompt", "/api/acp session/prompt"],
     "mainCases": [
@@ -15753,11 +15753,16 @@
         "line": 398,
         "name": "rejects another prompt and cancels while the Turn is auth-paused",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/acp-prompts.test.ts",
+        "line": 31,
+        "name": "refuses a second prompt while the first one's work is open",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "mergedIds": ["intake:acp-one-active-prompt"],
-    "note": "On core the exclusive send joins or waits like any other input (src/chat/task-execution/store.ts:403 'Core has no exclusive input'). Stated in the #4622 body but not in its 'Not handled' list. [intake:acp-one-active-prompt] The issue body says 'Core has no exclusive input, so an exclusive send joins or waits like any other', but does not list the lost refusal under 'Not handled on core yet'. On core the second prompt is accepted."
+    "mergedIds": ["intake:acp-one-active-prompt"]
   },
   {
     "id": "turn-lifecycle:acp-waits-for-turn-end",

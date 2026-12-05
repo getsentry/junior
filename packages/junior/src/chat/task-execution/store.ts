@@ -6,7 +6,10 @@ import type { ConversationStore } from "@/chat/conversations/store";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
-import { appendCoreInboundMessage } from "@/turn-steps/ingress";
+import {
+  appendCoreInboundMessage,
+  appendExclusiveCoreInboundMessage,
+} from "@/turn-steps/ingress";
 import {
   CONVERSATION_QUEUE_SCHEMA_VERSION,
   type ConversationWorkQueue,
@@ -475,9 +478,8 @@ export async function appendAndEnqueueExclusiveInboundMessage(
     state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
-  // Core has no exclusive input: the message joins or waits like any other.
   if (app.config.turnEngine === "core") {
-    return await appendCoreInboundMessage(app, args.message, {
+    return await appendExclusiveCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
     });
   }

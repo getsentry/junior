@@ -29,11 +29,13 @@ import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
+  findOpenInputKeys,
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
   findUnreadInputs,
   findUnreadInputsWhere,
   findWaitingInputs,
+  hasInput,
   payloadWithoutTurnScoped,
   type SourcedUnreadInput,
   type TurnInput,
@@ -108,6 +110,27 @@ export async function writeInput(
     })
     .returning({ id: juniorTurnInbox.id });
   return { duplicate: inserted.length === 0 };
+}
+
+/**
+ * Stores an input as `writeInput` does, but only when its Conversation has
+ * no open work: no Turn that is queued, running or waiting, and no input
+ * that waits. A known idempotency key writes nothing. The Conversation lock
+ * keeps two such writes from both finding no open work.
+ */
+export async function writeExclusiveInput(
+  { executor }: Pick<EngineContext, "executor">,
+  input: TurnInput & { delivery: MailboxDelivery },
+): Promise<"written" | "duplicate" | "active"> {
+  return await executor.transaction(() =>
+    withConversationEventLock(executor, input.conversationId, async () => {
+      if (await hasInput({ executor }, input)) return "duplicate";
+      const open = await findOpenInputKeys({ executor }, input.conversationId);
+      if (open.length > 0) return "active";
+      await writeInput({ executor }, input);
+      return "written";
+    }),
+  );
 }
 
 /**
