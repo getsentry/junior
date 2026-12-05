@@ -319,6 +319,7 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
+  let externallyShared = false;
   const slackTsLabels = createSlackTsLabels();
   const slackTs = slackTsLabels.ts;
 
@@ -344,6 +345,7 @@ export async function createEngineFixture({
       type: "event_callback",
       event_id: eventId,
       event_time: Math.floor(Date.now() / 1000),
+      ...(externallyShared ? { is_ext_shared_channel: true } : undefined),
       event,
     });
     const headers = new Headers(signed.headers);
@@ -793,6 +795,10 @@ export async function createEngineFixture({
       await linkSlackUser(deployed.context, WEB_VIEWER_EMAIL, TEST_USER_ID);
     },
     /** A person presses Slack's native stop button in a thread. */
+    /** The test channel is now shared with another organization. */
+    shareChannelExternally: () => {
+      externallyShared = true;
+    },
     stopButton: async (args: { eventTs: string; threadTs: string }) =>
       await postSlackEvent({
         type: "agent_session_stopped",

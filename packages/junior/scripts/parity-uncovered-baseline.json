@@ -31,7 +31,6 @@
   "intake:github-activity-publishes-events",
   "intake:inbox-change-fanout",
   "intake:plugin-dispatch-input",
-  "intake:slack-card-click-in-shared-channel",
   "intake:timer-creator-credentials",
   "model-prompt:attachment-prompt-parts",
   "model-prompt:background-job-stale-history",

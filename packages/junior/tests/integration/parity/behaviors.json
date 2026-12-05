@@ -5510,7 +5510,7 @@
     ],
     "entryPoints": ["Slack block_actions in an externally shared channel"],
     "mainCases": [],
-    "note": "Current behavior, recorded as a design Gap. A parity case pins today's behavior."
+    "note": "Current behavior, recorded as a design Gap. Pinned on both engines in inbox-asks.test.ts: after the channel becomes shared with another organization, a thread mention starts no Turn, but a click on the Inbox card closes the item, gives the answer to a new Turn, and posts its reply in the thread."
   },
   {
     "id": "intake:slack-channel-created-autojoin",
