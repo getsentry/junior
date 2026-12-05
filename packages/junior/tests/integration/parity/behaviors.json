@@ -7702,10 +7702,22 @@
         "line": 204,
         "name": "when a steered mention arrives in a step that $step and compacts the context, the next model call gets it once",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 288,
+        "name": "tries once more after an empty reply in a compacted history",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 302,
+        "name": "tries only once",
+        "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/core/turn/step.ts:requestModel fails the Turn with empty_output on an empty stopReason 'stop' reply, with no continuation; core also never compacts."
+    ]
   },
   {
     "id": "model-prompt:failed-turn-input-kept",

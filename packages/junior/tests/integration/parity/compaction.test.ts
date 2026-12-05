@@ -282,6 +282,36 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("model-prompt:empty-output-continuation", () => {
+    // The emulator sends no reply without an event, so a space stands for
+    // an empty reply.
+    it("tries once more after an empty reply in a compacted history", async () => {
+      const { fixture, prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        " ",
+        ANSWER,
+      );
+
+      expect(prompts).toHaveLength(4);
+      expect(textsOf(prompts[3]!)).toContain(SUMMARY);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
+    });
+
+    it("tries only once", async () => {
+      const { prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        " ",
+        " ",
+      );
+
+      expect(prompts).toHaveLength(4);
+    });
+  });
+
   describe("model-prompt:active-compaction-between-model-calls", () => {
     it("summarizes between model calls and keeps the instruction once", async () => {
       const { fixture, mention, compactions } = await startConversation(

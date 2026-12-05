@@ -1,7 +1,8 @@
-// Main's continuation after a run that ends with nothing anyone sees, as
-// core's `onSilentEnd`. It wraps main's own rule: one more try after an
-// action review asked to confirm (chat/agent/index.ts:1647). Main allows it
-// once per run with a flag. Core reads it from the Turn's facts instead.
+// Main's continuations after a run that ends with nothing anyone sees, as
+// core's `onSilentEnd`. Each wraps main's own rule: one more try after an
+// action review asked to confirm (chat/agent/index.ts:1647), and after empty
+// output in a compacted history (index.ts:1676). Main allows each once per
+// run with a flag. Core reads it from the Turn's facts instead.
 import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmation-retry";
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
@@ -10,6 +11,7 @@ import {
   isToolResultMessage,
   normalizeToolNameFromResult,
 } from "@/chat/pi/transcript";
+import { nextEmptyOutputContinuation } from "@/chat/services/empty-output-continuation";
 import type { StepTools } from "@/core/tool";
 
 /**
@@ -25,7 +27,12 @@ export function silentEndContinuation(turn: {
     if (last?.role === "assistant") {
       return (
         turn.attempts === 1 &&
-        actionConfirmationRetryMessages(messages) !== undefined
+        (actionConfirmationRetryMessages(messages) !== undefined ||
+          nextEmptyOutputContinuation({
+            attempt: 0,
+            lastAssistant: last,
+            messages,
+          }).kind === "retry")
       );
     }
     return (
