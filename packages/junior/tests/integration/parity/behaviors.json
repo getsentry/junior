@@ -4872,8 +4872,9 @@
         "path": "main-only"
       }
     ],
-    "note": "Shared asserts on both engines in parity/intake-watch-events.test.ts:149 for one Watch Event: the system event author and the Event's type, namespace, identifier, Watch id and trusted summary (core writes main's meta with src/turn-steps/compat__event-message.ts). What still differs, with no parity case: main saves one Message per Event batch and lists its Events; core saves one per input, so a batch of several Events gets several Messages.",
-    "coreFlag": "likely-core-gap"
+    "note": "Shared asserts on both engines in parity/intake-watch-events.test.ts:149 for one Watch Event: the system event author and the Event's type, namespace, identifier, Watch id and trusted summary (core writes main's meta with src/turn-steps/compat__event-message.ts). For a batch of several Events, main saves one Message that lists them (src/chat/events/notification.ts eventBatchMessageMeta); core saves one Message per Event, with the same fields.",
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\", answering: \"When several Watch events land in one Turn, main's dashboard transcript shows one row listing them all. Core shows one row per event, with the same fields. Keep core's, or match main?\""
   },
   {
     "id": "intake:github-activity-publishes-events",
@@ -13372,34 +13373,6 @@
     "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
   },
   {
-    "id": "tools-guardian:core-review-unavailable-per-call",
-    "domain": "tools-guardian",
-    "area": "guardian",
-    "behavior": "On core, a call that needs review returns 'Required action review is unavailable; the action was not executed.' and does not run, while other calls of the same batch run and the Turn completes.",
-    "sources": [
-      "packages/junior/src/turn-steps/tool-hooks.ts:turnToolHooks.beforeBatch"
-    ],
-    "entryPoints": ["reviewed tool"],
-    "mainCases": [
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 664,
-        "name": "escalates unavailable Guardian review to the run boundary",
-        "path": "switchable",
-        "note": "core-only test: stand-in 'send' tool"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 660,
-        "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
-        "path": "switchable"
-      }
-    ],
-    "note": "Parity case: parity/mcp.test.ts:660. The per-call result that this row names is gone from core: as on main (src/chat/agent/index.ts:791 onFatalToolError), core gives the call a preempted result and fails the Turn after the batch (src/turn-steps/tool-hooks.ts:111). The other call of the batch runs on both. See tools-guardian:review-unavailable-fails-closed."
-  },
-  {
     "id": "tools-guardian:create-preview",
     "domain": "tools-guardian",
     "area": "sandbox-tools",
@@ -15063,7 +15036,9 @@
         "note": "core-only test"
       }
     ],
-    "note": "main has no equivalent: a crashed main slice replays per its checkpoint/resume (turn-lifecycle). Flagged for comparison; not one of the task's intended differences, so treat as an engine difference to decide"
+    "note": "Main reruns a lost step's calls from its checkpoint, so a call that is not safe to repeat runs again with no warning. Core does not run it again: the model gets a result that says the call may have run (src/core/turn/step.ts checkToolCall, replay_skipped; replay from idempotentHint in src/turn-steps/tools.ts). The cases in advance-turn-tools.test.ts run on core only.",
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\", answering: \"If a worker dies in the middle of a tool call that isn't safe to repeat (like bash or posting a message), main reruns it with no warning… Core doesn't rerun it. It tells the model the call \\\"may have run\\\", so the model checks first. Keep core's, or match main?\""
   },
   {
     "id": "tools-guardian:report-progress-status",
@@ -15177,7 +15152,7 @@
     "id": "tools-guardian:review-unavailable-fails-closed",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "When review cannot run (no Actor, empty intent, credential/Actor mismatch, Guardian model error, proposal over 192,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference.",
+    "behavior": "When review cannot run (no Actor, empty intent, credential/Actor mismatch, Guardian model error, proposal over 192,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference. Other calls of the same batch still run before the Run ends.",
     "sources": [
       "packages/junior/src/chat/guardian/gate.ts:assertAuthoritativeContext/unavailableStep/settle (onFatal)",
       "packages/junior/src/chat/agent/index.ts onFatalToolError → agent.abort()",
@@ -15200,9 +15175,16 @@
         "line": 103,
         "name": "when the Guardian model is down ($fault), tell the person that the upstream provider failed and do not run the call",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp.test.ts",
+        "line": 660,
+        "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
+        "path": "switchable"
       }
     ],
-    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts). The Turn's end reason keeps the kind, so the failure notice words it as main does (src/chat/services/provider-error.ts PROVIDER_ERROR_MESSAGES; tests/integration/parity/mcp.test.ts)"
+    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts). The Turn's end reason keeps the kind, so the failure notice words it as main does (src/chat/services/provider-error.ts PROVIDER_ERROR_MESSAGES; tests/integration/parity/mcp.test.ts). In a batch, both engines run the other calls, give the unreviewable call a preempted result, and fail the Turn after the batch (main: src/chat/agent/index.ts:791 onFatalToolError; core: src/turn-steps/tool-hooks.ts:111), as the parity case in parity/mcp.test.ts shows."
   },
   {
     "id": "tools-guardian:reviewed-tools-sequential",

@@ -656,7 +656,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
-  describe("tools-guardian:core-review-unavailable-per-call", () => {
+  describe("tools-guardian:review-unavailable-fails-closed", () => {
     it("runs the other call of the batch, and fails the Turn, when one call cannot be reviewed", async () => {
       const reruns = serveCiMcp();
       const fixture = await createEngineFixture({
