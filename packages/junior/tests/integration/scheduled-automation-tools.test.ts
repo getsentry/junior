@@ -3,9 +3,12 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
-import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
+import {
+  deleteAutomationOperation,
+  runAutomationNowOperation,
+} from "@/api/automations/operations";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   automationToolContext,
@@ -121,7 +124,7 @@ function createContext(
     source?: SlackSource;
     teamId?: string;
   } = {},
-): AutomationToolContext {
+): AutomationToolContext & { runtime: ToolRuntimeContext } {
   const {
     actor: actorOverride,
     channelId = "C123",
@@ -166,20 +169,19 @@ function createContext(
     actor,
     userText: "schedule this weekly",
     turnTools: rootTurnTools,
+    resolveActorIdentity: async () => ({
+      identity: await storeSlackIdentity(
+        appContext,
+        actor.teamId,
+        actor.userId,
+      ),
+      ...(user ? { user } : undefined),
+    }),
   } as ToolRuntimeContext;
   return {
     ...automationToolContext(runtime),
+    runtime,
     now: () => Date.parse("2026-05-24T12:00:00.000Z"),
-    users: {
-      resolveActor: async () => ({
-        identity: await storeSlackIdentity(
-          appContext,
-          actor.teamId,
-          actor.userId,
-        ),
-        ...(user ? { user } : undefined),
-      }),
-    },
     ...contextOverrides,
   };
 }
@@ -315,15 +317,13 @@ describe("Scheduled automation tools", () => {
       createContext(testApp()),
       NO_EVENTS,
     );
-    const deleteTool = createDeleteAutomationTool(
-      testApp(),
-      createContext(testApp()),
-      NO_EVENTS,
+    const deleteTool = createAgentOperationTool(
+      deleteAutomationOperation,
+      createContext(testApp()).runtime,
     );
-    const runNowTool = createRunAutomationNowTool(
-      testApp(),
-      createContext(testApp()),
-      NO_EVENTS,
+    const runNowTool = createAgentOperationTool(
+      runAutomationNowOperation,
+      createContext(testApp()).runtime,
     );
     const listTool = createSearchAutomationsTool(
       testApp(),
@@ -1017,17 +1017,15 @@ describe("Scheduled automation tools", () => {
     });
 
     const deleted = await executeTool(
-      createDeleteAutomationTool(testApp(), context, NO_EVENTS),
+      createAgentOperationTool(deleteAutomationOperation, context.runtime),
       {
         automation_id: taskId,
       },
     );
     expect(deleted).not.toHaveProperty("cards");
     expect(deleted).toMatchObject({
-      automation: {
-        id: taskId,
-        status: "deleted",
-      },
+      automation_id: taskId,
+      deleted: true,
       removedCards: [{ plugin: "junior", key: taskId }],
     });
     expect(deleted).not.toHaveProperty("objectCards");
@@ -1213,13 +1211,17 @@ describe("Scheduled automation tools", () => {
     });
     await expect(
       executeTool(
-        createRunAutomationNowTool(testApp(), creatorElsewhere, NO_EVENTS),
+        createAgentOperationTool(
+          runAutomationNowOperation,
+          creatorElsewhere.runtime,
+        ),
         {
           automation_id: automationId,
         },
       ),
-    ).resolves.toMatchObject({
-      automation: { id: automationId, run_now_at: expect.any(String) },
+    ).resolves.toMatchObject({ automation: { id: automationId } });
+    await expect(readScheduledAutomation(automationId)).resolves.toMatchObject({
+      runNowAtMs: expect.any(Number),
     });
 
     // Anyone in the workspace can find and manage a public-channel task.
@@ -1236,7 +1238,10 @@ describe("Scheduled automation tools", () => {
     // Only the creator can start work with the creator's credentials.
     await expect(
       executeTool(
-        createRunAutomationNowTool(testApp(), readerElsewhere, NO_EVENTS),
+        createAgentOperationTool(
+          runAutomationNowOperation,
+          readerElsewhere.runtime,
+        ),
         {
           automation_id: automationId,
         },
@@ -1319,23 +1324,28 @@ describe("Scheduled automation tools", () => {
     }
     await expect(
       executeTool(
-        createRunAutomationNowTool(testApp(), readerElsewhere, NO_EVENTS),
+        createAgentOperationTool(
+          runAutomationNowOperation,
+          readerElsewhere.runtime,
+        ),
         {
           automation_id: automationId,
         },
       ),
-    ).resolves.toMatchObject({
-      automation: { run_now_at: expect.any(String) },
-    });
+    ).resolves.toMatchObject({ automation: { id: automationId } });
     await expect(
       executeTool(
-        createDeleteAutomationTool(testApp(), readerElsewhere, NO_EVENTS),
+        createAgentOperationTool(
+          deleteAutomationOperation,
+          readerElsewhere.runtime,
+        ),
         {
           automation_id: automationId,
         },
       ),
     ).resolves.toMatchObject({
-      automation: { id: automationId, status: "deleted" },
+      automation_id: automationId,
+      deleted: true,
     });
   });
 
@@ -1373,15 +1383,15 @@ describe("Scheduled automation tools", () => {
     });
 
     const deleted = await executeTool(
-      createDeleteAutomationTool(
-        testApp(),
-        createContext(testApp(), { channelId: "DDM" }),
-        NO_EVENTS,
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        createContext(testApp(), { channelId: "DDM" }).runtime,
       ),
       { automation_id: taskId },
     );
     expect(deleted).toMatchObject({
-      automation: { id: taskId, status: "deleted" },
+      automation_id: taskId,
+      deleted: true,
     });
   });
 
@@ -1404,20 +1414,22 @@ describe("Scheduled automation tools", () => {
       }),
     ).rejects.toThrow(noAccess);
     await expect(
-      executeTool(createDeleteAutomationTool(testApp(), bob, NO_EVENTS), {
-        automation_id: created.automation.id,
-      }),
+      executeTool(
+        createAgentOperationTool(deleteAutomationOperation, bob.runtime),
+        {
+          automation_id: created.automation.id,
+        },
+      ),
     ).rejects.toThrow(noAccess);
     await expect(
       executeTool(
-        createDeleteAutomationTool(
-          testApp(),
-          createContext(testApp(), { channelId: "DBOB" }),
-          NO_EVENTS,
+        createAgentOperationTool(
+          deleteAutomationOperation,
+          createContext(testApp(), { channelId: "DBOB" }).runtime,
         ),
         { automation_id: created.automation.id },
       ),
-    ).resolves.toMatchObject({ automation: { status: "deleted" } });
+    ).resolves.toMatchObject({ deleted: true });
   });
 
   it("allows another actor to manage tasks in the same Slack destination", async () => {
@@ -1476,7 +1488,7 @@ describe("Scheduled automation tools", () => {
       },
     );
     const deleted = await executeTool(
-      createDeleteAutomationTool(testApp(), otherActor, NO_EVENTS),
+      createAgentOperationTool(deleteAutomationOperation, otherActor.runtime),
       {
         automation_id: created.automation.id,
       },
@@ -1492,10 +1504,8 @@ describe("Scheduled automation tools", () => {
       },
     });
     expect(deleted).toMatchObject({
-      automation: {
-        id: created.automation.id,
-        status: "deleted",
-      },
+      automation_id: created.automation.id,
+      deleted: true,
     });
     await expect(
       readScheduledAutomation(created.automation.id),
@@ -1587,7 +1597,7 @@ describe("Scheduled automation tools", () => {
     });
     await expect(
       executeTool(
-        createRunAutomationNowTool(testApp(), otherActor, NO_EVENTS),
+        createAgentOperationTool(runAutomationNowOperation, otherActor.runtime),
         {
           automation_id: automationId,
         },
@@ -1618,13 +1628,15 @@ describe("Scheduled automation tools", () => {
     });
     await expect(
       executeTool(
-        createRunAutomationNowTool(testApp(), otherActor, NO_EVENTS),
+        createAgentOperationTool(runAutomationNowOperation, otherActor.runtime),
         {
           automation_id: automationId,
         },
       ),
-    ).resolves.toMatchObject({
-      automation: { credential_mode: "system", run_now_at: expect.any(String) },
+    ).resolves.toMatchObject({ automation: { id: automationId } });
+    await expect(readScheduledAutomation(automationId)).resolves.toMatchObject({
+      credentialMode: "system",
+      runNowAtMs: expect.any(Number),
     });
   });
 
@@ -2009,7 +2021,7 @@ describe("Scheduled automation tools", () => {
 
     const beforeMs = Date.now();
     const result = await executeTool(
-      createRunAutomationNowTool(testApp(), context, NO_EVENTS),
+      createAgentOperationTool(runAutomationNowOperation, context.runtime),
       {
         automation_id: created.automation.id,
       },
@@ -2020,7 +2032,6 @@ describe("Scheduled automation tools", () => {
       automation: {
         id: created.automation.id,
         status: "active",
-        next_run_at: "2026-06-01T16:00:00.000Z",
       },
     });
     const due = await readScheduledAutomation(created.automation.id);
@@ -2063,9 +2074,12 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createRunAutomationNowTool(testApp(), context, NO_EVENTS), {
-        automation_id: created.automation.id,
-      }),
+      executeTool(
+        createAgentOperationTool(runAutomationNowOperation, context.runtime),
+        {
+          automation_id: created.automation.id,
+        },
+      ),
     ).rejects.toThrow(
       "Scheduled automation must be active before it can be run now.",
     );
@@ -2084,7 +2098,7 @@ describe("Scheduled automation tools", () => {
     };
 
     await executeTool(
-      createDeleteAutomationTool(testApp(), context, NO_EVENTS),
+      createAgentOperationTool(deleteAutomationOperation, context.runtime),
       {
         automation_id: created.automation.id,
       },
@@ -2826,15 +2840,13 @@ describe("Scheduled automation tool execution modes", () => {
       context,
       NO_EVENTS,
     );
-    const deleteTool = createDeleteAutomationTool(
-      testApp(),
-      context,
-      NO_EVENTS,
+    const deleteTool = createAgentOperationTool(
+      deleteAutomationOperation,
+      context.runtime,
     );
-    const runNowTool = createRunAutomationNowTool(
-      testApp(),
-      context,
-      NO_EVENTS,
+    const runNowTool = createAgentOperationTool(
+      runAutomationNowOperation,
+      context.runtime,
     );
 
     // Write tools must force sequential execution so a same-turn

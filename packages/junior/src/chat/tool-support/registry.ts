@@ -12,17 +12,19 @@
  * MCP tools, the `codemode` declarations and the `searchTools` sources are
  * also built by each run, outside `createTools`.
  */
-import { listAutomationVersionsOperation } from "@/api/automations/operations";
+import {
+  deleteAutomationOperation,
+  listAutomationVersionsOperation,
+  runAutomationNowOperation,
+} from "@/api/automations/operations";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
-import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
 import { activateAutomationVersionToolDefinition } from "@/chat/automations/tools/activate-version";
 import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
-import { runAutomationNowToolDefinition } from "@/chat/automations/tools/run-now";
 import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
 import {
   promptModeTurnTools,
@@ -187,8 +189,12 @@ const CORE_TOOLS = {
   createAutomation: RUN_BUILT,
   searchAutomations: always(searchAutomationsToolDefinition),
   updateAutomation: RUN_BUILT,
-  deleteAutomation: always(deleteAutomationToolDefinition),
-  runAutomationNow: always(runAutomationNowToolDefinition),
+  deleteAutomation: always(
+    agentOperationToolDefinition(deleteAutomationOperation),
+  ),
+  runAutomationNow: always(
+    agentOperationToolDefinition(runAutomationNowOperation),
+  ),
   listAutomationRuns: always(listAutomationRunsToolDefinition),
   listAutomationVersions: always(
     agentOperationToolDefinition(listAutomationVersionsOperation),

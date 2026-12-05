@@ -541,7 +541,7 @@ export async function runAutomationNow(
 /** Queue one scheduled Automation that the viewer can manage to run now. */
 export async function runViewerAutomationNow(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  user: AutomationViewer,
   id: string,
 ): Promise<AutomationEdit> {
   const next = await runAutomationNow(
@@ -575,7 +575,7 @@ export async function takeViewerAutomationAlertStep(
 /** Delete one Automation from the dashboard. */
 export async function deleteViewerTask(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  user: AutomationViewer,
   id: string,
 ): Promise<void> {
   if (

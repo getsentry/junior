@@ -55,6 +55,8 @@ export function agentOperationToolDefinition<
   return zodToolDefinition({
     exposure: agent.exposure,
     source: agent.source,
+    approvalMode: agent.approvalMode,
+    executionMode: agent.executionMode,
     annotations: { ...operation.annotations, openWorldHint: false },
     description: agent.description ?? operation.description,
     inputSchema: agent.input?.schema ?? operation.input,
@@ -83,8 +85,14 @@ export function createAgentOperationTool<
   context: ToolRuntimeContext,
 ) {
   const agent = requireAgent(operation);
+  const { guardian } = agent;
   return zodTool({
     ...agentOperationToolDefinition(operation),
+    ...(guardian
+      ? {
+          guardian: (input: z.output<TAgentInput>) => guardian(input, context),
+        }
+      : undefined),
     async execute(input) {
       const viewer = await agent.viewer(context);
       const services = {

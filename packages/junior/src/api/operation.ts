@@ -109,6 +109,15 @@ export interface AgentOverrides<
   source?: AnyToolDefinition["source"];
   /** The viewer that the Turn acts as. Throws a repairable error when none. */
   viewer(context: ToolRuntimeContext): Promise<TViewer>;
+  /** `review` sends each call to Guardian before it runs. */
+  approvalMode?: AnyToolDefinition["approvalMode"];
+  /** `sequential` runs the call alone in its step. */
+  executionMode?: AnyToolDefinition["executionMode"];
+  /** Describe one call for Guardian from stored records. */
+  guardian?(
+    input: z.output<TOverrideInput>,
+    context: ToolRuntimeContext,
+  ): ReturnType<NonNullable<AnyToolDefinition["guardian"]>>;
 }
 
 /**

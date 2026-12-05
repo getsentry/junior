@@ -1,7 +1,10 @@
+import {
+  deleteAutomationOperation,
+  runAutomationNowOperation,
+} from "@/api/automations/operations";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import {
@@ -123,10 +126,9 @@ describe("event automation management", () => {
     // Only a matching event starts an event automation.
     await expect(
       execute(
-        createRunAutomationNowTool(
-          appContext,
-          automationToolContext(context(appContext, "U999", "COTHER")),
-          buildEventCatalog(appContext),
+        createAgentOperationTool(
+          runAutomationNowOperation,
+          context(appContext, "U999", "COTHER"),
         ),
         { automation_id: created.automation.id },
       ),
@@ -164,10 +166,9 @@ describe("event automation management", () => {
       automation: { status: "active" },
     });
     await execute(
-      createDeleteAutomationTool(
-        appContext,
-        automationToolContext(context(appContext, "U999", "COTHER")),
-        buildEventCatalog(appContext),
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        context(appContext, "U999", "COTHER"),
       ),
       { automation_id: created.automation.id },
     );
@@ -500,10 +501,9 @@ describe("event automation management", () => {
     );
 
     const deleted = await execute(
-      createDeleteAutomationTool(
-        appContext,
-        automationToolContext(context(appContext, "U999")),
-        buildEventCatalog(appContext),
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        context(appContext, "U999"),
       ),
       {
         automation_id: created.automation.id,

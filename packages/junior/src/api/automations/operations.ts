@@ -22,9 +22,16 @@ import {
 import { automationResultFields } from "@/chat/automations/result";
 import { AutomationConflictError } from "@/chat/automations/revision";
 import { automationTaskSchema } from "@/chat/automations/task";
-import { automationToolViewer } from "@/chat/automations/tool-access";
+import {
+  automationToolContext,
+  automationToolViewer,
+  requireToolAutomation,
+  requireToolCaller,
+} from "@/chat/automations/tool-access";
+import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
 import type { AutomationViewer } from "@/chat/automations/creator";
+import { removedCardSchema } from "@/chat/conversations/cards";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { jsonResponse } from "../http";
 import { defineOperation } from "../operation";
@@ -43,6 +50,27 @@ import {
 // The route param, which MCP takes as an input field.
 const automationIdInput = {
   id: z.string().min(1).describe("Automation id, from searchAutomations."),
+};
+
+// The agent tools name the Automation `automation_id`.
+function agentAutomationInput(description: string) {
+  return {
+    schema: z
+      .object({ automation_id: z.string().min(1).describe(description) })
+      .strict(),
+    toInput: ({ automation_id }: { automation_id: string }) => ({
+      id: automation_id,
+    }),
+  };
+}
+
+// The agent tools that change an Automation go through Guardian one at a time.
+const agentAutomationWrite = {
+  exposure: "deferred" as const,
+  source: AUTOMATIONS_TOOL_SOURCE,
+  viewer: automationToolViewer,
+  approvalMode: "review" as const,
+  executionMode: "sequential" as const,
 };
 
 const writeAnnotations = {
@@ -165,10 +193,54 @@ export const runAutomationNowOperation = defineOperation({
   input: z.object(automationIdInput).strict(),
   output: automationEditSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: (viewer, { id }, { app }) =>
+  run: (viewer: AutomationViewer, { id }, { app }) =>
     mapAutomationErrors(() => runViewerAutomationNow(app, viewer, id)),
   api: { method: "POST", path: "/api/automations/:id/run" },
   mcp: { title: "Run automation now", scope: "automations:write" },
+  agent: {
+    ...agentAutomationWrite,
+    description:
+      "Queue an existing active scheduled automation to run as soon as possible, without changing its schedule. Use when the user asks to run it now. Anyone who can manage the automation can run it. When it uses its creator's credentials, only the creator can run it now. Event automations run only when a matching event arrives, so they cannot run now.",
+    input: agentAutomationInput(
+      "ID of the active scheduled automation to run now, from searchAutomations or its dashboard URL.",
+    ),
+    output: {
+      schema: z
+        .object({
+          automation: z
+            .object({
+              id: z.string(),
+              title: z.string().nullable(),
+              status: z.string(),
+            })
+            .strict(),
+        })
+        .strict(),
+      toOutput: ({ id, title, status }) => ({
+        automation: { id, title, status },
+      }),
+    },
+    // A run delivers where the stored Automation says. One that the caller
+    // cannot reach gets no facts, and the call itself fails.
+    guardian: async ({ automation_id }, context) => {
+      const current = await requireToolCaller(automationToolContext(context))
+        .then((caller) =>
+          requireToolAutomation(context.app, caller, automation_id),
+        )
+        .catch((error: unknown) => {
+          if (error instanceof ToolInputError) return undefined;
+          throw error;
+        });
+      return current?.kind === "scheduled"
+        ? {
+            target: await storedAutomationDeliveryTarget(
+              context.app,
+              current.task,
+            ),
+          }
+        : undefined;
+    },
+  },
 });
 
 /** Delete one Automation. */
@@ -179,12 +251,40 @@ export const deleteAutomationOperation = defineOperation({
   input: z.object(automationIdInput).strict(),
   output: z.object({ id: z.string(), deleted: z.literal(true) }).strict(),
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: async (viewer, { id }, { app }) => {
+  run: async (viewer: AutomationViewer, { id }, { app }) => {
     await mapAutomationErrors(() => deleteViewerTask(app, viewer, id));
     return { id, deleted: true as const };
   },
   api: { method: "DELETE", path: "/api/automations/:id" },
   mcp: { title: "Delete automation", scope: "automations:manage" },
+  agent: {
+    ...agentAutomationWrite,
+    description:
+      "Delete one scheduled or event automation. Anyone in the workspace can delete an automation in a public channel. Automations in private channels and DMs can be deleted from there or by their creator.",
+    input: agentAutomationInput(
+      "ID of the automation to delete, from searchAutomations or its dashboard URL.",
+    ),
+    output: {
+      schema: z
+        .object({
+          automation_id: z.string(),
+          deleted: z.literal(true),
+          removedCards: z.array(removedCardSchema),
+        })
+        .strict(),
+      // Linked work keeps the Automation. The reply shows no card for it,
+      // because no card shows that the Automation is deleted.
+      toOutput: ({ id }) => ({
+        automation_id: id,
+        deleted: true as const,
+        removedCards: [{ plugin: "junior", key: id }],
+      }),
+    },
+    // Only people in this organization see an Automation.
+    guardian: ({ automation_id }) => ({
+      target: { ref: `Automation ${automation_id}`, audience: "internal" },
+    }),
+  },
 });
 
 /** List a page of the runs of one Automation. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
+import { deleteAutomationOperation } from "@/api/automations/operations";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
@@ -50,7 +51,10 @@ describe("core tool Guardian facts", () => {
     ],
     [
       "deleteAutomation",
-      deleteAutomationToolDefinition.guardian?.({ automation_id: "a1" }),
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        {} as never,
+      ).guardian?.({ automation_id: "a1" }),
       { ref: "Automation a1", audience: "internal" },
     ],
     [
