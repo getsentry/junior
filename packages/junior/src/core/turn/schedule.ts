@@ -14,8 +14,8 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { appendAgentHistory } from "@/core/history/write";
-import type { PromptMessage } from "@/core/prompt/assemble";
+import { appendTurnHistory } from "@/core/history/write";
+import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
@@ -349,10 +349,16 @@ export async function endFailedTurn(
         return false;
       }
       if (prompt.length > 0 || messages.length > 0) {
-        await appendAgentHistory(executor, lease.conversationId, lease.turnId, [
-          ...promptHistoryEntries(lease, prompt),
-          ...stepHistoryEntries(lease, messages),
-        ]);
+        await appendTurnHistory(
+          executor,
+          lease.conversationId,
+          lease.turnId,
+          [
+            ...promptHistoryEntries(lease, prompt),
+            ...stepHistoryEntries(lease, messages),
+          ],
+          promptHostEvents(prompt),
+        );
       }
       const leftovers = (
         await findUnreadInputs({ executor }, lease.turnId)

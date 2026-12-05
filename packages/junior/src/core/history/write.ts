@@ -85,6 +85,22 @@ export async function appendHostEvents(
 }
 
 /**
+ * Appends a Turn's agent history items, then the host events of its prompt,
+ * as one write. Every commit that stores a prompt uses it, so the events go
+ * wherever the prompt goes. Call it under `withConversationEventLock`.
+ */
+export async function appendTurnHistory(
+  executor: JuniorSqlDatabase,
+  conversationId: string,
+  turnId: string,
+  items: readonly NewAgentHistoryItem[],
+  events: readonly HostEvent[],
+): Promise<void> {
+  await appendAgentHistory(executor, conversationId, turnId, items);
+  await appendHostEvents(executor, conversationId, turnId, events);
+}
+
+/**
  * Stores a History replacement that one Turn writes, as the first event of
  * the version after `cursor`'s. Call it under `withConversationEventLock`,
  * with the cursor read under the same lock.

@@ -26,6 +26,7 @@ import {
   releaseTurn,
 } from "@/core/turn/state";
 import {
+  juniorConversationEvents,
   juniorConversations,
   juniorIdentities,
   juniorTurnInbox,
@@ -626,6 +627,47 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(first!.turnId).not.toBe(failed.turnId);
     expect(second!.turnId).toBe(first!.turnId);
     expect(other!.turnId).toBeNull();
+  });
+
+  it("keeps a failed Turn's prompt with its fragments' host events", async () => {
+    const failed = await place("event-1");
+    const claimed = await claim(failed.turnId);
+    const event = {
+      type: "host_note",
+      schemaVersion: 1,
+      payload: { text: "Shown." },
+      idempotencyKey: "note:shown",
+      createdAtMs: 1_000,
+    };
+
+    await endFailedTurn(
+      engineCtx,
+      claimed,
+      "overloaded",
+      { failureCode: "model_failed" },
+      {
+        prompt: [
+          {
+            source: "fragment",
+            fragment: "note",
+            message: {
+              role: "user",
+              content: [{ type: "text", text: "Shown." }],
+              timestamp: 1_000,
+            },
+            events: [event],
+          },
+        ],
+        messages: [],
+      },
+    );
+
+    const rows = await fixture.sql
+      .db()
+      .select({ payload: juniorConversationEvents.payload })
+      .from(juniorConversationEvents)
+      .where(eq(juniorConversationEvents.type, "host_note"));
+    expect(rows).toEqual([{ payload: event.payload }]);
   });
 
   it("returns nothing for a completed Turn", async () => {

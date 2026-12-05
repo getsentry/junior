@@ -1,7 +1,7 @@
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";
-import { appendAgentHistory, appendHostEvents } from "@/core/history/write";
-import type { PromptMessage } from "@/core/prompt/assemble";
+import { appendTurnHistory } from "@/core/history/write";
+import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import {
   clearStaleReplyMeasure,
   holdsLease,
@@ -25,19 +25,12 @@ export async function savePrompt(
       if (!(await holdsLease({ executor }, turn))) {
         return false;
       }
-      await appendAgentHistory(
+      await appendTurnHistory(
         executor,
         turn.conversationId,
         turn.turnId,
         promptHistoryEntries(turn, prompt),
-      );
-      await appendHostEvents(
-        executor,
-        turn.conversationId,
-        turn.turnId,
-        prompt.flatMap((entry) =>
-          entry.source === "fragment" ? entry.events : [],
-        ),
+        promptHostEvents(prompt),
       );
       // The History now holds more than a stale reply's request measured.
       // The step's compaction check ran before this save.

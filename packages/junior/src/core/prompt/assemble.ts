@@ -174,6 +174,13 @@ function inFragment<T>(name: string, run: () => T): T {
   }
 }
 
+/** The host events that a prompt's fragments store with their messages. */
+export function promptHostEvents(prompt: PromptMessage[]): HostEvent[] {
+  return prompt.flatMap((entry) =>
+    entry.source === "fragment" ? entry.events : [],
+  );
+}
+
 // A fragment gives a message, several messages, or one message with events.
 function fragmentEntries(
   output: FragmentMessage | FragmentMessage[] | FragmentWithEvents,
