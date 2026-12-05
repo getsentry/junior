@@ -54,8 +54,9 @@ async function rootWithWorker(
     childId: string;
     fixture: Awaited<ReturnType<typeof createEngineFixture>>;
   }) => Promise<void>,
+  options: { flippable?: true } = {},
 ) {
-  const fixture = await createEngineFixture({ engine });
+  const fixture = await createEngineFixture({ engine, ...options });
   const held = heldReply(calls(listAgents));
   // The root's request after its To-do call waits too, so the To-do exists
   // before the stop. A stop before it would leave it open on each engine.
@@ -194,6 +195,59 @@ describe.each(ENGINES)(
             status: "dropped",
           }),
         ]);
+      });
+    });
+
+    describe("agent-teams:child-stop-across-flip", () => {
+      it("reports a person's stop that reaches the new engine to the parent once, and drops its To-do", async () => {
+        const { prompts, todos } = await rootWithWorker(
+          engine,
+          async ({ childId, fixture }) => {
+            fixture.flipEngine();
+            await fixture.webRequest(
+              `/api/conversations/${encodeURIComponent(childId)}/stop`,
+              { method: "POST" },
+            );
+          },
+          { flippable: true },
+        );
+
+        const results = agentResults(prompts);
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatch(/status="stopped"/);
+        expect(promptWith(prompts, "WORKER-DONE")).toBeUndefined();
+        expect(todos).toEqual([
+          expect.objectContaining({
+            title: "Check the deploy",
+            status: "dropped",
+          }),
+        ]);
+      });
+
+      it("drops an idle child's waiting reply when the stop comes after a flip", async () => {
+        const fixture = await createEngineFixture({ engine, flippable: true });
+        fixture.model.replyIn("TASK-QUICK", "QUICK-REPLY", ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-QUICK.", name: "quick" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.webMessage({ text: PERSON_TEXT });
+        // The reply waits out the Event window in the old engine's input.
+        await fixture.drain();
+        const childId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id;
+
+        fixture.flipEngine();
+        await fixture.webRequest(
+          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          { method: "POST" },
+        );
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        expect(agentResults(fixture.model.agentPrompts())).toEqual([]);
       });
     });
 

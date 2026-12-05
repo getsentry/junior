@@ -1,14 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
 describe("deployment commit SHA", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it("returns version from VERCEL_GIT_COMMIT_SHA", () => {
     const configured = useConfig(testApp(), {
       deployment: { commitSha: "abc123" },
@@ -17,14 +13,20 @@ describe("deployment commit SHA", () => {
   });
 
   it("omits version when VERCEL_GIT_COMMIT_SHA is missing", () => {
-    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", undefined);
-    const configured = useConfig(testApp());
+    const configured = useConfig(
+      testApp(),
+      {},
+      { VERCEL_GIT_COMMIT_SHA: undefined },
+    );
     expect(configured.config.deployment.commitSha).toBeUndefined();
   });
 
   it("treats blank VERCEL_GIT_COMMIT_SHA as missing", () => {
-    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "   ");
-    const configured = useConfig(testApp());
+    const configured = useConfig(
+      testApp(),
+      {},
+      { VERCEL_GIT_COMMIT_SHA: "   " },
+    );
     expect(configured.config.deployment.commitSha).toBeUndefined();
   });
 });

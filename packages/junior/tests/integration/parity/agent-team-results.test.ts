@@ -427,5 +427,34 @@ describe.each(ENGINES)(
         });
       });
     });
+
+    describe("agent-teams:child-stop-across-flip", () => {
+      it("ends a stopped child's markers as aborted when the stop comes after a flip", async () => {
+        const child = heldReply(calls(listAgents));
+        const { fixture, run } = await delegate(
+          { engine, flippable: true },
+          calls(startAgent({ task: "TASK-HALT.", name: "halt" })),
+          calls(
+            executeTool("stopAgent", (prompt) => {
+              fixture.flipEngine();
+              return { conversation_id: startedChild(prompt) };
+            }),
+          ),
+          {
+            text: () => {
+              fixture.model.releaseHeld();
+              return "Stopped.";
+            },
+          },
+        );
+        fixture.model.replyIn("TASK-HALT", child.step, ...SPARE_STEPS);
+
+        await run();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        expect(await markerOutcomes(fixture)).toEqual({ halt: [["aborted"]] });
+      });
+    });
   },
 );

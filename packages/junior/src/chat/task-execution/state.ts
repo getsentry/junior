@@ -255,6 +255,15 @@ export type WriteWhileOtherEngineIdle = (
   write: () => Promise<void>,
 ) => Promise<boolean>;
 
+/**
+ * Run the save of an inbound message only while the other Turn engine has
+ * not saved it. It runs under the mailbox lock, which core takes to save
+ * input too (`compat__withMainSavedKeys`).
+ */
+export type SaveUnlessOtherEngineSaved = <T>(
+  save: () => Promise<T>,
+) => Promise<T | "saved_by_other_engine">;
+
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
   /** Core ingress answered the message itself, and started no Turn. */
@@ -1243,6 +1252,20 @@ export async function getConversation(args: {
   return await readConversation(state, args.conversationId);
 }
 
+/**
+ * Run `callback` under a Conversation's mailbox lock with the inbound
+ * message ids that its mailbox saved. Every append writes them under it.
+ */
+export async function withSavedInboundMessageIds<T>(
+  args: { conversationId: string; state: StateAdapter },
+  callback: (saved: ReadonlySet<string>) => Promise<T>,
+): Promise<T> {
+  return await withConversationMutation(args, async (state) => {
+    const current = await readConversation(state, args.conversationId);
+    return await callback(new Set(current?.execution.inboundMessageIds));
+  });
+}
+
 /** Return a persisted conversation work record, if one exists. */
 export async function getConversationWorkState(args: {
   conversationId: string;
@@ -1324,6 +1347,7 @@ async function appendInboundMessageWithAdmission(args: {
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
   state: StateAdapter;
+  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendExclusiveInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(
@@ -1367,82 +1391,99 @@ async function appendInboundMessageWithAdmission(args: {
       if (args.exclusive && hasRunnableWork(current)) {
         return { status: "active" };
       }
-      const text = args.renderText
-        ? await args.renderText(
-            current.execution.inboundMessageIds,
-            current.execution.messageSenders ?? {},
-          )
-        : args.message.input.text;
-      if (text === undefined) {
-        // Record the id, so a repeat append of the dropped message is a
-        // duplicate too.
-        await writeConversation(
-          state,
-          lock,
-          withExecutionUpdate(
-            current,
-            {
-              ...current.execution,
-              inboundMessageIds: [
-                ...current.execution.inboundMessageIds,
-                args.message.inboundMessageId,
-              ],
-              messageSenders: withMessageSenders(
-                current.execution.messageSenders,
-                [args.message],
-              ),
-            },
-            nowMs,
-          ),
-        );
-        return { status: "duplicate", answered: false };
-      }
-      const message: InboundMessage = {
-        ...args.message,
-        input: { ...args.message.input, text },
-      };
-
-      let status: ExecutionStatus;
-      if (current.execution.lease) {
-        status = current.execution.status === "running" ? "running" : "paused";
-      } else if (
-        current.execution.status === "paused" &&
-        // Input that cannot start its own attempt waits for the yielded Turn.
-        !isAttemptInterrupt(args.message, current)
-      ) {
-        status = "paused";
-      } else {
-        status = "pending";
-      }
-      const next: ConversationExecutionState = {
-        ...current,
-        destination: current.destination ?? args.message.destination,
-        source: current.source ?? args.message.source,
-        lastActivityAtMs: nowMs,
-      };
-      await writeConversation(
-        state,
-        lock,
-        withExecutionUpdate(
-          next,
-          {
-            ...current.execution,
-            status,
-            inboundMessageIds: [
-              ...current.execution.inboundMessageIds,
-              args.message.inboundMessageId,
-            ],
-            pendingMessages: [
-              ...current.execution.pendingMessages,
-              message,
-            ].sort(compareMessages),
-          },
-          nowMs,
-        ),
+      // A Slack retry can reach the other engine's deployment after a flip.
+      const saved = await args.unlessOtherEngineSaved(() =>
+        appendNewInboundMessage(args, state, lock, current, nowMs),
       );
-      return { status: "appended", answered: false };
+      return saved === "saved_by_other_engine"
+        ? { status: "duplicate", answered: false }
+        : saved;
     },
   );
+}
+
+async function appendNewInboundMessage(
+  args: {
+    message: InboundMessage;
+    renderText?: RenderInboundText | undefined;
+  },
+  state: StateAdapter,
+  lock: Lock,
+  current: ConversationExecutionState,
+  nowMs: number,
+): Promise<AppendInboundMessageResult> {
+  const text = args.renderText
+    ? await args.renderText(
+        current.execution.inboundMessageIds,
+        current.execution.messageSenders ?? {},
+      )
+    : args.message.input.text;
+  if (text === undefined) {
+    // Record the id, so a repeat append of the dropped message is a
+    // duplicate too.
+    await writeConversation(
+      state,
+      lock,
+      withExecutionUpdate(
+        current,
+        {
+          ...current.execution,
+          inboundMessageIds: [
+            ...current.execution.inboundMessageIds,
+            args.message.inboundMessageId,
+          ],
+          messageSenders: withMessageSenders(current.execution.messageSenders, [
+            args.message,
+          ]),
+        },
+        nowMs,
+      ),
+    );
+    return { status: "duplicate", answered: false };
+  }
+  const message: InboundMessage = {
+    ...args.message,
+    input: { ...args.message.input, text },
+  };
+
+  let status: ExecutionStatus;
+  if (current.execution.lease) {
+    status = current.execution.status === "running" ? "running" : "paused";
+  } else if (
+    current.execution.status === "paused" &&
+    // Input that cannot start its own attempt waits for the yielded Turn.
+    !isAttemptInterrupt(args.message, current)
+  ) {
+    status = "paused";
+  } else {
+    status = "pending";
+  }
+  const next: ConversationExecutionState = {
+    ...current,
+    destination: current.destination ?? args.message.destination,
+    source: current.source ?? args.message.source,
+    lastActivityAtMs: nowMs,
+  };
+  await writeConversation(
+    state,
+    lock,
+    withExecutionUpdate(
+      next,
+      {
+        ...current.execution,
+        status,
+        inboundMessageIds: [
+          ...current.execution.inboundMessageIds,
+          args.message.inboundMessageId,
+        ],
+        pendingMessages: [...current.execution.pendingMessages, message].sort(
+          compareMessages,
+        ),
+      },
+      nowMs,
+    ),
+  );
+  return { status: "appended", answered: false };
 }
 
 /**
@@ -1472,6 +1513,7 @@ export async function appendInboundMessage(args: {
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
   state: StateAdapter;
+  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendInboundMessageResult> {
   const result = await appendInboundMessageWithAdmission({
     ...args,
@@ -1605,6 +1647,7 @@ export async function appendExclusiveInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
   state: StateAdapter;
+  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendExclusiveInboundMessageResult> {
   return await appendInboundMessageWithAdmission({
     ...args,

@@ -158,7 +158,7 @@ async function withLocalChatContext<T>(
     },
   };
   return await withCliAppContext(
-    { config, pluginSet: resolvedPluginSet },
+    { config, env: process.env, pluginSet: resolvedPluginSet },
     async (context) => {
       if (resolvedPluginSet || pluginCatalogConfigFromEnv()) {
         const registrations = resolvedPluginSet?.registrations ?? [];

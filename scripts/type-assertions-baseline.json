@@ -194,6 +194,5 @@
   "packages/junior/src/db/postgres-json.ts": 3,
   "packages/junior/src/db/postgres.ts": 3,
   "packages/junior/src/handlers/oauth-callback.ts": 1,
-  "packages/junior/src/nitro.ts": 1,
   "packages/junior/src/plugin-module.ts": 5
 }

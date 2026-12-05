@@ -20,7 +20,7 @@ import {
   conversationQueueMessage,
   inboundMessage,
 } from "../../fixtures/conversation-work";
-import { useConfig } from "../../fixtures/config";
+import { patchConfig, useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { freeLocalPort } from "../../fixtures/local-port";
 import { useDatabase } from "../../fixtures/sql";
@@ -92,7 +92,6 @@ describe("conversation work queue consumer", () => {
   afterEach(async () => {
     await server?.close();
     server = undefined;
-    vi.unstubAllEnvs();
   });
 
   it("acks unsigned messages, runs signed ones, and retries when the secret is missing", async () => {
@@ -130,8 +129,9 @@ describe("conversation work queue consumer", () => {
 
     // Without the secret, the message cannot be checked, so it is pushed
     // again and does not run.
-    vi.stubEnv("JUNIOR_SECRET", undefined);
-    configured = useConfig(configured, { queue });
+    configured = patchConfig(configured, {
+      secrets: { ...configured.config.secrets, juniorSecret: undefined },
+    });
     const pushesBefore = consumer.pushes();
     await consumer.send({
       ...conversationQueueMessage(),

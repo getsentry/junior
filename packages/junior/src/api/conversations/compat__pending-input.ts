@@ -1,7 +1,8 @@
 // Compat: exists only so main's readers keep working; delete the mailbox
-// branch once they read `junior_turns`. The pending messages are the person
+// read once they read `junior_turns`. The pending messages are the person
 // messages that no Turn has read: main's mailbox holds them, and core's are
-// the inputs that no history event has read.
+// the inputs that no history event has read. Both engines can hold some
+// after a flip of the configured engine.
 import type { AppContext } from "@/app/context-types";
 import {
   getConversation,
@@ -15,12 +16,12 @@ export async function compat__pendingInboundMessages(
   app: Pick<AppContext, "config" | "sql" | "state">,
   conversationId: string,
 ): Promise<InboundMessage[]> {
-  if (app.config.turnEngine === "core") {
-    return compat__personInputMessages(
+  const work = await getConversation({ state: app.state, conversationId });
+  return [
+    ...(work?.execution.pendingMessages ?? []),
+    ...compat__personInputMessages(
       conversationId,
       await findUnreadInputsWhere({ executor: app.sql }, conversationId),
-    );
-  }
-  const work = await getConversation({ state: app.state, conversationId });
-  return work?.execution.pendingMessages ?? [];
+    ),
+  ];
 }

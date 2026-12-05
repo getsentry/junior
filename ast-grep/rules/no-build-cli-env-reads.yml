@@ -1,0 +1,15 @@
+id: no-build-cli-env-reads
+language: TypeScript
+severity: error
+message: "Do not read process.env in build or CLI code that takes an env. The entry, juniorNitro() in src/nitro.ts or the CLI handler in src/cli/main.ts, reads process.env once and passes it in."
+files:
+  - packages/junior/src/build/**/*.ts
+  - packages/junior/src/cli/admin.ts
+  - packages/junior/src/cli/context.ts
+  - packages/junior/src/cli/upgrade.ts
+  - packages/junior/src/cli/upgrade/**/*.ts
+ignores:
+  # The dev queue server shares its URL with the app workers through process.env.
+  - packages/junior/src/build/dev-queue.ts
+rule:
+  pattern: process.env
