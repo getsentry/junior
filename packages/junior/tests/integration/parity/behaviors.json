@@ -17781,7 +17781,8 @@
     ],
     "entryPoints": ["dashboard message"],
     "mainCases": [],
-    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt."
+    "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs.",
+    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt. The Turn counts differ by that decision: main runs 2 Turns (the superseded one and the new one), core runs 1 (the woken Turn); mcp-auth-newer-request.test.ts asserts each engine's side."
   },
   {
     "id": "turn-lifecycle:thinking-indicator",
