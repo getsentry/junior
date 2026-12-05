@@ -109,7 +109,7 @@ export function compat__inputMessageEvent(
         ? { meta: { author: parentMessageAuthor(sender) } }
         : {
             ...(meta ? { meta } : undefined),
-            ...(payload.authorIsBot
+            ...(payload.authorIsBot || !input.actorIdentityId
               ? undefined
               : { authorIdentityId: input.actorIdentityId }),
           }),

@@ -1,0 +1,36 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c9e10369-bf12-49f9-b192-3fc3bebe778c",
+  "prevIds": ["798744f7-2df7-4f0a-aea4-4f34b91fba7c"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turn_inbox",
+        "actor_identity_id"
+      ],
+      "writes": [
+        "s|colprop|public.junior_turn_inbox.actor_identity_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.actor_identity_id"
+      ],
+      "sqlHash": "891804b45172d5e5"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_turn_inbox\",\"actor_identity_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

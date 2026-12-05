@@ -172,8 +172,10 @@ async function promptHookContext(
     source: requester.source,
     destination,
     actor: requester.payload.actor,
-    resolveActorIdentity: () =>
-      readIdentityByIdFromSql(app, executor.db(), requester.actorIdentityId),
+    resolveActorIdentity: async () =>
+      requester.actorIdentityId
+        ? readIdentityByIdFromSql(app, executor.db(), requester.actorIdentityId)
+        : undefined,
     userText: requestText(inputs),
   };
   return { context, location };

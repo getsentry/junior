@@ -40,8 +40,11 @@ import type {
  */
 export type TurnInput = {
   conversationId: string;
-  /** Who sent the input. Core stores it and does not read it. */
-  actorIdentityId: string;
+  /**
+   * Who sent the input, or null when the sender has no Identity. Core stores
+   * it and does not read it.
+   */
+  actorIdentityId: string | null;
   /** Where the input came from. Core stores it and does not read it. */
   source: TurnSource;
   /**
@@ -328,7 +331,7 @@ export async function findTurnSource(
 
 /**
  * Finds who a Turn acts for: the sender of its first input. Undefined when
- * the Turn has no input.
+ * the Turn has no input, or its sender has no Identity.
  */
 export async function findTurnActor(
   { executor }: Pick<EngineContext, "executor">,
@@ -341,7 +344,7 @@ export async function findTurnActor(
     .where(eq(juniorTurnInbox.turnId, turnId))
     .orderBy(...firstPlacedInput)
     .limit(1);
-  return input?.actorIdentityId;
+  return input?.actorIdentityId ?? undefined;
 }
 
 /** An input of a Turn, whether the history has read it or not. */

@@ -34,7 +34,7 @@ export function compat__personInputMessages(
       delivery: input.delivery === "steer" ? "interrupt" : input.delivery,
       inboundMessageId: input.idempotencyKey,
       input: {
-        authorIdentityId: input.actorIdentityId,
+        authorIdentityId: input.actorIdentityId ?? undefined,
         text,
         ...(storedAttachments ? { attachments: storedAttachments } : undefined),
       },

@@ -7,7 +7,12 @@ import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
-import { appendCoreInboundMessage } from "@/turn-steps/ingress";
+import { eq } from "drizzle-orm";
+import { juniorTurnInbox } from "@/db/schema";
+import {
+  appendCoreInboundMessage,
+  appendCoreInboundMessages,
+} from "@/turn-steps/ingress";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createSlackAdapterFixture } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -20,6 +25,37 @@ import { mswServer } from "../msw/server";
 const testApp = useAppContext();
 
 let harness: TurnHarness;
+
+// A bot's Slack mention at `ts` in the harness thread, as intake builds it.
+// Intake binds no author Identity unless it sets one.
+function botMention(ts: string, text: string): InboundMessage {
+  const { teamId, channelId, threadTs } = harness.location;
+  const message = createTestMessage({
+    id: ts,
+    text,
+    threadId: `slack:${channelId}:${threadTs}`,
+    author: { userId: "UBOT", isBot: true },
+    isMention: true,
+    raw: { channel: channelId, ts, thread_ts: threadTs, bot_id: "BBOT" },
+  });
+  const thread = new ThreadImpl({
+    adapter: createSlackAdapterFixture(),
+    stateAdapter: testApp().state,
+    id: `slack:${channelId}:${threadTs}`,
+    channelId,
+    currentMessage: message,
+    initialMessage: message,
+    isDM: false,
+  });
+  return buildSlackInboundMessage(testApp(), {
+    conversationId: harness.conversationId,
+    installation: { teamId },
+    message,
+    receivedAtMs: Date.now(),
+    route: "mention",
+    thread,
+  });
+}
 
 describe("advanceTurn with a Slack bot's input", () => {
   beforeEach(async () => {
@@ -100,5 +136,43 @@ describe("advanceTurn with a Slack bot's input", () => {
         { author: "assistant", text: "Done." },
       ],
     });
+  });
+  // turn-lifecycle:unknown-author-own-turn. Main's mailbox gives input with
+  // no known author its own attempt (attempt-selection.ts:hasSameOwner).
+  it("gives each bot message with no author Identity its own Turn", async () => {
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "First." }),
+      createAssistantMessage({ type: "text", text: "Second." }),
+    ]);
+    mswServer.use(
+      http.post("https://slack.com/api/conversations.replies", () =>
+        HttpResponse.json(conversationsRepliesPage({ messages: [] })),
+      ),
+    );
+    const { threadTs } = harness.location;
+    if (!threadTs) throw new Error("The harness thread has no ts");
+    const later = `${Number(threadTs) + 1}.000100`;
+
+    await appendCoreInboundMessages(
+      harness.withAppQueue(testApp()),
+      [botMention(threadTs, "Run the check."), botMention(later, "And this.")],
+      { conversationStore: testApp().stores.conversations },
+    );
+    await harness.runUntilIdle();
+
+    const inputs = await testApp()
+      .sql.db()
+      .select({
+        actorIdentityId: juniorTurnInbox.actorIdentityId,
+        turnId: juniorTurnInbox.turnId,
+      })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    expect(inputs.map((input) => input.actorIdentityId)).toEqual([null, null]);
+    expect(new Set(inputs.map((input) => input.turnId)).size).toBe(2);
+    const replies = (await harness.history()).filter(
+      (message) => message.role === "assistant",
+    );
+    expect(replies).toHaveLength(2);
   });
 });
