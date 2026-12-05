@@ -186,7 +186,7 @@ export async function runServiceAccount(
     return 1;
   }
   return await withCliAppContext(
-    { pluginSet: options.pluginSet },
+    { env: process.env, pluginSet: options.pluginSet },
     async (context) => {
       const plugin = requireServiceAccountPlugin(context.catalog, name.trim());
       return plugin ? await run(context, plugin) : 1;

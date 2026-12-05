@@ -1,7 +1,7 @@
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { defineJuniorPlugins } from "@/plugins";
@@ -271,7 +271,7 @@ WHERE table_name = 'junior_github_pull_requests'
   it("reports core and nonempty plugin migration journals", async () => {
     // Upgrade opens its own connection to `DATABASE_URL`.
     const fixture = await createEmptyJuniorPostgresFixture();
-    vi.stubEnv("DATABASE_URL", fixture.connectionString);
+    const env = { ...process.env, DATABASE_URL: fixture.connectionString };
 
     try {
       const coreMigrationCount = readMigrationFiles({
@@ -300,7 +300,7 @@ WHERE table_name = 'junior_github_pull_requests'
       ]);
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
 
-      await runUpgrade(io, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: applied ${coreMigrationCount} migrations (${coreMigrationCount} total)`,
@@ -322,7 +322,7 @@ WHERE setdatabase = 0
       expect(heads?.definition).toContain("'github:pull_request'");
 
       lines.length = 0;
-      await runUpgrade(io, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: up to date (${coreMigrationCount} migrations)`,
@@ -335,7 +335,7 @@ WHERE setdatabase = 0
         "ALTER ROLE CURRENT_USER SET jit_above_cost = 20000000",
       );
       lines.length = 0;
-      await runUpgrade(io, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines.at(-1)).toBe(
         "Set jit_above_cost to 10000000 for the app's role.",
       );
