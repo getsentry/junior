@@ -143,7 +143,7 @@ public final class AppModel {
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
   func refreshInboxCount() async {
-    if let list = try? await call("searchInboxItems", ["limit": 50], as: InboxItemList.self) {
+    if let list = try? await call("searchInboxItems", ["limit": 50, "sort": "waiting"], as: InboxItemList.self) {
       inboxCount = list.items.filter(\.needsViewer).count
     }
   }

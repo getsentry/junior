@@ -26,15 +26,18 @@ public final class InboxModel {
     let ticket = startedLoads
     loading = items.isEmpty
     defer { loading = false }
-    var arguments: [String: JSONValue] = ["limit": 50]
+    // `waiting` puts what waits on the viewer first, newest first, so the
+    // one page holds what needs them. The default pages oldest first.
+    var arguments: [String: JSONValue] = ["limit": 50, "sort": "waiting"]
     let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
     if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
     do {
       let list = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
-      items = list.items
-      truncated = list.truncated
+      // A search also returns archived matches; the app lists open items.
+      items = list.items.filter { $0.status == "open" }
+      truncated = list.nextCursor != nil
       error = nil
     } catch let error as JuniorAPIError {
       self.error = error

@@ -351,7 +351,7 @@ public actor DemoServer {
   private func searchInboxItems(_ arguments: JSONObject) -> JSONValue {
     let words = arguments.text("q")?.lowercased()
     let conversationId = arguments.text("conversationId")
-    let limit = min(max(arguments.integer("limit") ?? 20, 1), 50)
+    let limit = min(max(arguments.integer("limit") ?? 50, 1), 100)
     let items = inboxItems.filter { item in
       guard item["status"]?.string == "open" else { return false }
       if let words {
@@ -364,9 +364,12 @@ public actor DemoServer {
       return true
     }
     .sorted { parsedDate($0["updatedAt"]) > parsedDate($1["updatedAt"]) }
-    return .object([
-      "items": .array(items.prefix(limit).map { JSONValue.object($0) }), "truncated": .bool(items.count > limit),
-    ])
+    // The cursor is the offset of the next page.
+    let offset = min(max(Int(arguments.text("cursor") ?? "") ?? 0, 0), items.count)
+    let end = min(offset + limit, items.count)
+    var result: JSONObject = ["items": .array(items[offset..<end].map { JSONValue.object($0) })]
+    if end < items.count { result["nextCursor"] = .string(String(end)) }
+    return .object(result)
   }
 
   /// `attention`: blocked, unable to run, or a problem in the last run.
