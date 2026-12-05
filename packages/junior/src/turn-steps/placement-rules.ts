@@ -23,7 +23,10 @@ import type {
 } from "@/core/turn/place";
 import { juniorConversations } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
-import { compat__holdWhileMainRuns } from "./compat__main-exclusion";
+import {
+  compat__holdWhileMainRuns,
+  type MainTurnsApp,
+} from "./compat__main-exclusion";
 import { compat__writeHeldInputs } from "./compat__held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
@@ -158,7 +161,7 @@ export function decidePlacement({
 
 /** Build the placement rules that the host gives core. */
 export function createTurnPlacementRules(
-  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
+  app: MainTurnsApp & Pick<AppContext, "slackAdapter">,
 ): PlacementRules {
   return {
     async decide(conversationId, inputs, context) {
@@ -186,6 +189,7 @@ export function createTurnPlacementRules(
         decisions: await compat__holdWhileMainRuns(
           app,
           conversationId,
+          inputs,
           decisions,
           context.nowMs,
         ),

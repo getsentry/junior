@@ -3,18 +3,11 @@ import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { publishEndedTurns } from "@/core/turn/ended";
-import {
-  dropUnreadInputs,
-  findWaitingInputs,
-  hasInput,
-} from "@/core/turn/inbox";
+import { dropUnreadInputs, findWaitingInputs } from "@/core/turn/inbox";
 import { endTurns, findOpenTurns, SUPERSEDED_END } from "@/core/turn/state";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
-import type {
-  SaveUnlessOtherEngineSaved,
-  WriteWhileOtherEngineIdle,
-} from "@/chat/task-execution/state";
+import type { WriteWhileOtherEngineIdle } from "@/chat/task-execution/state";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { logException } from "@/chat/logging";
 

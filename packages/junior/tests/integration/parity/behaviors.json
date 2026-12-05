@@ -355,7 +355,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 208,
+        "line": 200,
         "name": "sends a team's new tasks, messages and results to the new engine, and starts no old-engine Turn",
         "path": "switchable"
       }
@@ -17104,19 +17104,20 @@
       "packages/junior/src/chat/task-execution/conversation-turn.ts:603 (a new mailbox Turn supersedes every other open mailbox Turn)",
       "packages/junior/src/chat/task-execution/supersede-turns.ts:32 (supersedeOpenMailboxTurns)",
       "packages/junior/src/chat/task-execution/supersede-turns.ts:105 (a superseded auth-paused Turn drops the dashboard connect prompt)",
-      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts"
+      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts",
+      "packages/junior/src/turn-steps/compat__main-exclusion.ts"
     ],
     "entryPoints": ["a change of JUNIOR_TURN_ENGINE", "dashboard message"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 149,
+        "line": 148,
         "name": "ends the old engine's sign-in wait at a person's new message, and the new engine answers it",
         "path": "switchable"
       }
     ],
-    "note": "A core Turn that waits holds the Conversation, so main deferred a person's input until the wait ended, up to a day for a sign-in. Main now ends those waits under the Conversation lock before it writes its lease. The parity case runs with each engine as the old one; main's run fails until core ends main's open mailbox Turns too."
+    "note": "A core Turn that waits holds the Conversation, so main deferred a person's input until the wait ended, up to a day for a sign-in. Main now ends those waits under the Conversation lock before it writes its lease. A main web Turn paused for a sign-in holds no lease, so core ran beside it and left it open with its connect prompt; core now ends main's open mailbox Turns under the same lock before it places a person's input. A main Slack Turn paused for a sign-in stays open, as on main, where the same person's new message does not end it. The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:stop-across-flip",

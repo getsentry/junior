@@ -145,63 +145,55 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:sign-in-wait-across-flip", () => {
-      // Main's run fails until core ends main's sign-in wait too.
-      it(
-        "ends the old engine's sign-in wait at a person's new message, and the new engine answers it",
-        { fails: engine === "main" },
-        async () => {
-          vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
-          const fixture = await createEngineFixture({
-            engine,
-            flippable: true,
-            plugins: [budgetPlugin],
-          });
-          fixture.model.reply(searchBudget, "IT-IS-42");
-          const id = await fixture.webMessage({
-            text: "/eval-auth Look up the budget.",
-          });
-          await fixture.drain();
-          const authorization = async () =>
-            conversationPendingMessagesReportSchema.parse(
-              await (
-                await fixture.webRequest(
-                  `/api/conversations/${encodeURIComponent(id)}/pending-messages`,
-                  { method: "GET" },
-                )
-              ).json(),
-            ).authorization;
-          expect(await authorization()).toBeTruthy();
+      it("ends the old engine's sign-in wait at a person's new message, and the new engine answers it", async () => {
+        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+        const fixture = await createEngineFixture({
+          engine,
+          flippable: true,
+          plugins: [budgetPlugin],
+        });
+        fixture.model.reply(searchBudget, "IT-IS-42");
+        const id = await fixture.webMessage({
+          text: "/eval-auth Look up the budget.",
+        });
+        await fixture.drain();
+        const authorization = async () =>
+          conversationPendingMessagesReportSchema.parse(
+            await (
+              await fixture.webRequest(
+                `/api/conversations/${encodeURIComponent(id)}/pending-messages`,
+                { method: "GET" },
+              )
+            ).json(),
+          ).authorization;
+        expect(await authorization()).toBeTruthy();
 
-          fixture.flipEngine();
-          const before = await startedTurns();
-          await fixture.webMessage({
-            text: "Never mind. What is 17 + 25?",
-            conversationId: id,
-          });
-          await fixture.drain();
+        fixture.flipEngine();
+        const before = await startedTurns();
+        await fixture.webMessage({
+          text: "Never mind. What is 17 + 25?",
+          conversationId: id,
+        });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(2);
-          const after = (await startedTurns()).filter(
-            (turn) => !before.some((each) => each.turnId === turn.turnId),
-          );
-          expect(after.map((turn) => turn.engine)).toEqual([
-            engine === "core" ? "main" : "core",
-          ]);
-          // The waiting Turn ends with no reply, as main's own new input ends
-          // it, and the new engine's Turn answers.
-          const ended = (await fixture.events(id))
-            .filter((event) => event.type === "turn_completed")
-            .map((event) => [
-              event.payload["turnId"],
-              event.payload["outcome"],
-            ]);
-          expect(ended).toEqual([
-            [before[0]!.turnId, "cancelled"],
-            [after[0]!.turnId, "success"],
-          ]);
-          expect(await authorization()).toBeFalsy();
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(2);
+        const after = (await startedTurns()).filter(
+          (turn) => !before.some((each) => each.turnId === turn.turnId),
+        );
+        expect(after.map((turn) => turn.engine)).toEqual([
+          engine === "core" ? "main" : "core",
+        ]);
+        // The waiting Turn ends with no reply, as main's own new input ends
+        // it, and the new engine's Turn answers.
+        const ended = (await fixture.events(id))
+          .filter((event) => event.type === "turn_completed")
+          .map((event) => [event.payload["turnId"], event.payload["outcome"]]);
+        expect(ended).toEqual([
+          [before[0]!.turnId, "cancelled"],
+          [after[0]!.turnId, "success"],
+        ]);
+        expect(await authorization()).toBeFalsy();
+      });
     });
 
     describe("agent-teams:team-across-flip", () => {
