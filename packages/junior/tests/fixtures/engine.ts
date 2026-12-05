@@ -49,6 +49,7 @@ import {
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { watchCoreQueueDelays } from "./core-queue-delays";
+import { readUnindexedEventTypes } from "./event-search";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
@@ -992,5 +993,8 @@ export async function createEngineFixture({
         .from(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, conversationId))
         .orderBy(asc(juniorConversationEvents.seq)),
+    /** Types of a Conversation's searchable events that have no lexemes. */
+    unindexedEvents: (conversationId: string) =>
+      readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
   };
 }

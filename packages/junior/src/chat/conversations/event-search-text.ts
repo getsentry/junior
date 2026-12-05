@@ -9,17 +9,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { juniorConversationEvents } from "@/db/schema";
 import { RUNTIME_CONTEXT_TEXT_STARTS } from "@/chat/pi/transcript";
-import type { KnownConversationEventType } from "./history";
 import { storedMessageJson } from "./sql/message-json";
-
-/** Event types that have searchable text. Other events never match a query. */
-export const SEARCHABLE_EVENT_TYPES = [
-  "message",
-  "message_updated",
-  "user_message",
-  "assistant_message",
-  "tool_result",
-] as const satisfies readonly KnownConversationEventType[];
 
 const EXCERPT_CHARS = 400;
 const EXCERPT_LEAD_CHARS = 120;

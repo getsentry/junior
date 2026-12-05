@@ -1,21 +1,18 @@
 /**
  * Stored full-text lexemes of searchable events, so keyword search reads
  * them instead of parsing every event on each query. The event search task
- * stores them after each completed Turn, newest events first, and the
- * heartbeat backfill stores the rest in recently active Conversations.
- * Keyword search computes the lexemes of an event with no stored row, so old
- * history and apps without the task stay searchable.
+ * stores them after events are written, from its watermark up. Keyword search
+ * computes the lexemes of an event with no stored row, so old history stays
+ * searchable.
  */
-import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
-import {
-  eventSearchTextSql,
-  SEARCHABLE_EVENT_TYPES,
-} from "./event-search-text";
+import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-watermark";
+import { eventSearchTextSql } from "./event-search-text";
 
 // Characters of one event that keyword search and excerpts read. The
 // tsvector of this much text stays far below the 1 MB Postgres limit.
@@ -56,14 +53,17 @@ export function searchedEventTextSql(): SQL<string | null> {
 }
 
 /**
- * Store the lexemes of the newest searchable events of one Conversation that
- * have none, at most `maxEvents`. Return how many it stored. Retries are
- * safe: a stored row is kept.
+ * Store the lexemes of the oldest searchable events of one Conversation after
+ * `afterSeq` that have none, at most `maxEvents`. Return how many it stored.
+ * Retries are safe: a stored row is kept.
  */
 export async function storeConversationEventLexemes(
   db: JuniorDatabase,
   conversationId: string,
-  maxEvents = DEFAULT_MAX_LEXEME_EVENTS,
+  {
+    afterSeq = -1,
+    maxEvents = DEFAULT_MAX_LEXEME_EVENTS,
+  }: { afterSeq?: number; maxEvents?: number } = {},
 ): Promise<number> {
   const events = juniorConversationEvents;
   const stored = juniorConversationEventLexemes;
@@ -83,11 +83,12 @@ export async function storeConversationEventLexemes(
     .where(
       and(
         eq(events.conversationId, conversationId),
+        gt(events.seq, afterSeq),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         isNull(stored.seq),
       ),
     )
-    .orderBy(desc(events.seq))
+    .orderBy(asc(events.seq))
     .limit(maxEvents);
   if (unstored.length === 0) return 0;
   const rows = await db

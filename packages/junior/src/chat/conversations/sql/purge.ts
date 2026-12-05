@@ -37,6 +37,7 @@ import {
 } from "@/db/schema";
 import { touchConversationDetail } from "./detail-version";
 import { withConversationEventLock } from "@/conversation-events/lock";
+import { PURGED_SEARCH_WATERMARK } from "@/conversation-events/search-watermark";
 import { deleteMessageLinks } from "./message-links";
 import { withConversationMutationLock } from "./store";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
@@ -384,6 +385,8 @@ export async function purgeConversationTree(
             .update(juniorConversations)
             .set({
               transcriptPurgedAt: new Date(args.nowMs),
+              // The next event starts again at seq 0.
+              ...PURGED_SEARCH_WATERMARK,
               ...(scrubMetadata
                 ? {
                     title: null,

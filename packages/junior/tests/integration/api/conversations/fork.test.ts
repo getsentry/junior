@@ -23,6 +23,8 @@ import { MEMORY_REGISTRATION_NAME } from "@/chat/memory/registration";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";
+import { runEventSearchHeartbeat } from "../../../fixtures/conversation-work";
+import { readUnindexedEventTypes } from "../../../fixtures/event-search";
 
 const testApp = useAppContext();
 
@@ -259,6 +261,11 @@ describe("Quick question forks", () => {
     expect(
       (await events.loadHistory(forkId)).map((event) => event.data.type),
     ).toEqual(["history_base", "user_message"]);
+    // The event search index takes in the fork's note.
+    const unindexed = () => readUnindexedEventTypes(testApp().sql.db(), forkId);
+    await expect(unindexed()).resolves.toEqual(["user_message"]);
+    await runEventSearchHeartbeat(testApp());
+    await expect(unindexed()).resolves.toEqual([]);
     const projection = await openConversationProjection(testApp(), {
       conversationId: forkId,
     });

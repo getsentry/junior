@@ -234,8 +234,6 @@
     "packages/junior/src/chat/codemode/telemetry.ts": 1,
     "packages/junior/src/chat/conversations/embedding-backfill.ts": 8,
     "packages/junior/src/chat/conversations/embedding.ts": 6,
-    "packages/junior/src/chat/conversations/event-embedding.ts": 4,
-    "packages/junior/src/chat/conversations/event-lexemes.ts": 1,
     "packages/junior/src/chat/conversations/history.ts": 1,
     "packages/junior/src/chat/conversations/legacy-web-actor-id.ts": 1,
     "packages/junior/src/chat/conversations/message-links.ts": 2,
