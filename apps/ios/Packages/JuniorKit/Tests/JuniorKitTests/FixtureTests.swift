@@ -96,20 +96,10 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     }
   }
 
-  @Test func groupsEventsAcrossHistoryAndLivePages() throws {
+  @Test func hidesEventMessages() throws {
     let state = try fixture("getConversation-after", as: ConversationState.self)
     let messages = try #require(state.messages)
-    let liveEvent = try #require(messages.last)
-    let earlier = Array(messages.dropLast())
-    let rows = transcriptRows(mergeMessages([liveEvent], earlier))
-    #expect(rows.map(\.id) == [12, 16, 17, 19, 20])
-    guard case .eventRun(let events) = rows.last else {
-      Issue.record("Expected one run across the page boundary")
-      return
-    }
-    #expect(events.map(\.seq) == [20, 21])
-    #expect(events.last?.eventSummaries == ["New review comment on getsentry/getsentry#21572."])
-    #expect(transcriptRows(mergeMessages(earlier, [liveEvent])).map(\.id) == rows.map(\.id))
+    #expect(shownMessages(messages).map(\.seq) == [12, 16, 17, 19])
   }
 
   @Test func mergesPagesAndDropsReadPending() throws {

@@ -122,17 +122,18 @@ final class ConversationModel {
     }
   }
 
-  private(set) var rows: [TranscriptRow] = []
+  /// The messages that the transcript shows, without Events.
+  private(set) var shown: [MCPMessage] = []
 
   /// Parsed Markdown per message, so polls do not re-parse every row.
   private(set) var messageBlocks: [Int: [MarkdownBlock]] = [:]
   @ObservationIgnored private var parsedByText: [String: [MarkdownBlock]] = [:]
 
   private func rebuild() {
-    rows = transcriptRows(messages)
+    shown = shownMessages(messages)
     var blocks: [Int: [MarkdownBlock]] = [:]
     var kept: [String: [MarkdownBlock]] = [:]
-    for case .message(let message) in rows where !message.text.isEmpty {
+    for message in shown where !message.text.isEmpty {
       let parsed = parsedByText[message.text] ?? parseMarkdown(message.text)
       kept[message.text] = parsed
       blocks[message.seq] = parsed
@@ -214,7 +215,7 @@ final class ConversationModel {
   /// The transcript as Markdown, for "Copy as Markdown".
   func markdown(agentName: String) -> String {
     var lines = ["# \(conversation?.title ?? "Conversation")", ""]
-    for message in messages {
+    for message in shown {
       lines.append("**\(message.isAssistant ? agentName : message.author ?? "User")**")
       lines.append("")
       lines.append(message.text)

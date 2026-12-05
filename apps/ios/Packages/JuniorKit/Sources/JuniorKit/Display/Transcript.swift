@@ -1,22 +1,9 @@
 import Foundation
 
-/// Group the merged transcript without moving Events past chat messages.
-public func transcriptRows(_ messages: [MCPMessage]) -> [TranscriptRow] {
-  var rows: [TranscriptRow] = []
-  var events: [MCPMessage] = []
-  for message in messages {
-    if let summaries = message.eventSummaries, !summaries.isEmpty {
-      events.append(message)
-    } else {
-      if !events.isEmpty {
-        rows.append(.eventRun(events))
-        events = []
-      }
-      rows.append(.message(message))
-    }
-  }
-  if !events.isEmpty { rows.append(.eventRun(events)) }
-  return rows
+/// The messages that the transcript shows. Event messages are Turn input,
+/// like tool calls, so they stay in the dashboard.
+public func shownMessages(_ messages: [MCPMessage]) -> [MCPMessage] {
+  messages.filter { $0.eventSummaries == nil }
 }
 
 /// Merge pages of messages into one transcript, oldest first. Pages overlap

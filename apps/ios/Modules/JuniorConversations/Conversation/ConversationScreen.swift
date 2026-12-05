@@ -13,8 +13,6 @@ public struct ConversationScreen: View {
   @State private var showDetails = false
   @State private var shareURL: URL?
   @State private var renaming: MCPConversation?
-  @State private var openEventRuns: Set<Int> = []
-  @State private var openEventDetails: Set<Int> = []
   @State private var atBottom = true
   @State private var width: CGFloat = 0
 
@@ -163,18 +161,12 @@ public struct ConversationScreen: View {
             if model.olderCursor != nil {
               EarlierButton(loading: model.loadingEarlier) { Task { await model.loadEarlier(app) } }
             }
-            if model.messages.isEmpty, model.conversation?.turnActive != true {
+            if model.shown.isEmpty, model.conversation?.turnActive != true {
               Text("No messages yet.").type(.sm).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
             }
-            ForEach(model.rows) { row in
-              switch row {
-              case .message(let message):
-                MessageRow(message: message, blocks: model.messageBlocks[message.seq])
-              case .eventRun(let messages):
-                EventRunRow(
-                  messages: messages, showsTimestamps: width >= 768,
-                  openRuns: $openEventRuns, openDetails: $openEventDetails)
-              }
+            ForEach(model.shown) { message in
+              MessageRow(message: message, blocks: model.messageBlocks[message.seq])
+                .id(message.seq)
             }
             if model.conversation?.turnActive == true {
               WorkingRow()
@@ -196,7 +188,7 @@ public struct ConversationScreen: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .onAppear { scrollToBottom(proxy, animated: false) }
-        .onChange(of: model.messages.last?.seq) { old, _ in
+        .onChange(of: model.shown.last?.seq) { old, _ in
           // Follow new messages only for a reader at the end, not one reading back.
           if old == nil || atBottom { scrollToBottom(proxy, animated: old != nil) }
         }
