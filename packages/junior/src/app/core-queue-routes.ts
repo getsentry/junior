@@ -42,7 +42,10 @@ export function mountCoreQueueRoutes(
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
     sendPluginTask: SendPluginTask;
-    /** Main's queue, which a core Turn's end wakes when main work waited. */
+    /**
+     * Main's queue, which a core Turn's end wakes when main work waited, and
+     * which wakes main for the agent inputs that its intake takes.
+     */
     conversationWorkQueue: ConversationWorkQueue;
   },
 ): void {
@@ -63,6 +66,7 @@ export function mountCoreQueueRoutes(
     context,
     engineCtx,
     delivery,
+    args.conversationWorkQueue,
   );
   const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const slackPassiveRoutes = slackPassiveRouteConsumer(context, engineCtx);
@@ -71,6 +75,7 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
     chatConfig.bot.userName,
+    args.conversationWorkQueue,
   );
   const assistantThreadTitles = assistantThreadTitleConsumer(
     context,
@@ -90,7 +95,12 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         tools: createTurnTools(
-          { executor: engineCtx.executor, app: context, attachmentStorage },
+          {
+            executor: engineCtx.executor,
+            app: context,
+            attachmentStorage,
+            compat__mainWorkQueue: args.conversationWorkQueue,
+          },
           chatConfig.bot,
         ),
       }),

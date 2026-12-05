@@ -142,7 +142,14 @@ export async function runCoreEnginePrompt(
       app,
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
-      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
+      tools: createTurnTools(
+        {
+          executor: engineCtx.executor,
+          app,
+          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+        },
+        config.bot,
+      ),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the

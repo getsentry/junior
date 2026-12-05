@@ -335,6 +335,34 @@
     "note": "The parity cases run with each engine as the old one."
   },
   {
+    "id": "agent-teams:team-across-flip",
+    "domain": "agent-teams",
+    "area": "spawn",
+    "behavior": "After the configured engine changes, an agent team's open Turns run on in the old engine, and each new task, message to a child, and child update that they send goes to the configured engine's intake. The team's next Turns run on the new engine, each after the old engine's open Turn of its Conversation ends.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/store.ts:456 (appendAndEnqueueInboundMessage appends to the configured engine)",
+      "packages/junior/src/chat/child-agents/result.ts:367 (a child's update goes through enqueueAutomatedInput, so main's intake of it follows the configured engine)",
+      "packages/junior/src/chat/child-agents/create.ts:191 (a task or message to a child goes to main's mailbox, or a core Turn inbox)",
+      "packages/junior/src/turn-steps/compat__agent-intake.ts"
+    ],
+    "entryPoints": [
+      "startAgent",
+      "messageAgent",
+      "a child's update to its parent",
+      "a change of JUNIOR_TURN_ENGINE"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
+        "line": 119,
+        "name": "sends a team's new tasks, messages and results to the new engine, and starts no old-engine Turn",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main sent a task or message to a child to its own mailbox whatever the configured engine was, and core sent each agent input to its own inbox, so a team kept running on the old engine after a flip. Each binding now calls the configured engine's intake at each call. The parity case runs with each engine as the old one: a root Turn's held step sends a message to a running child and starts a second child after the flip, and the child's update comes after the flip too."
+  },
+  {
     "id": "agent-teams:child-turn-tool-list",
     "domain": "agent-teams",
     "area": "child turn rules",
@@ -17060,7 +17088,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 26,
+        "line": 59,
         "name": "starts the new engine's Turn only after the old engine's Turn ends",
         "path": "switchable"
       }

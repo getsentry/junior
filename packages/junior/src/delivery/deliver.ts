@@ -48,6 +48,7 @@ import {
   juniorTurnOutbox,
   juniorTurns,
 } from "@/db/schema";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 // What delivery reads, and what it writes to another Conversation's inbox
@@ -151,6 +152,7 @@ export async function deliverConversation(
   conversationId: string,
   delivery: Delivery,
   botName: string,
+  compat__mainWorkQueue: ConversationWorkQueue,
 ): Promise<void> {
   const pending = await executor
     .db()
@@ -175,6 +177,7 @@ export async function deliverConversation(
       { conversationId, destinationKey },
       delivery,
       botName,
+      compat__mainWorkQueue,
     );
     // The holder sends this stream, then the streams after it, so a later
     // stream does not post first. The retry message sends what it missed.
@@ -233,9 +236,17 @@ export function deliveryRetryConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
   botName: string,
+  compat__mainWorkQueue: ConversationWorkQueue,
 ): QueueConsumer {
   return readDeliveryRetryMessages(engineCtx, ({ conversationId }) =>
-    deliverConversation(app, engineCtx, conversationId, delivery, botName),
+    deliverConversation(
+      app,
+      engineCtx,
+      conversationId,
+      delivery,
+      botName,
+      compat__mainWorkQueue,
+    ),
   );
 }
 
@@ -259,13 +270,21 @@ async function deliverStream(
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
+  compat__mainWorkQueue: ConversationWorkQueue,
 ): Promise<boolean> {
   const settledTurnIds = new Set<string>();
   let held = false;
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
     const next = await executor.transaction(() =>
-      sendNextRow(app, { executor, state }, stream, delivery, botName),
+      sendNextRow(
+        app,
+        { executor, state },
+        stream,
+        delivery,
+        botName,
+        compat__mainWorkQueue,
+      ),
     );
     if (next.kind === "watch") {
       // oxlint-disable-next-line no-await-in-loop -- After the pick's commit.
@@ -357,6 +376,7 @@ async function sendNextRow(
   { conversationId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
   botName: string,
+  compat__mainWorkQueue: ConversationWorkQueue,
 ): Promise<NextRow> {
   const db = executor.db();
   const lock = tryLockResultSchema.parse(
@@ -423,6 +443,7 @@ async function sendNextRow(
       app,
       { executor },
       { ...row, conversationId },
+      compat__mainWorkQueue,
     );
   }
   // As main, a detached Conversation gets no Event Turn reply, now or after
@@ -590,6 +611,7 @@ async function sendToConversation(
   app: DeliveryApp,
   { executor }: Pick<HostEngineContext, "executor">,
   row: { id: string; conversationId: string; eventSeq: number; turnId: string },
+  compat__mainWorkQueue: ConversationWorkQueue,
 ): Promise<NextRow> {
   const db = executor.db();
   const [event] = await db
@@ -605,11 +627,15 @@ async function sendToConversation(
       ),
     );
   const result = event
-    ? await deliverToConversation(app, {
-        conversationId: row.conversationId,
-        turnId: row.turnId,
-        event: { ...event.payload, type: event.type },
-      })
+    ? await deliverToConversation(
+        app,
+        {
+          conversationId: row.conversationId,
+          turnId: row.turnId,
+          event: { ...event.payload, type: event.type },
+        },
+        compat__mainWorkQueue,
+      )
     : ({ state: "failed", error: "The event is not an agent update" } as const);
   const now = new Date();
   await db
@@ -625,7 +651,9 @@ async function sendToConversation(
   return {
     kind: "settled",
     turnId: row.turnId,
-    ...(result.state === "sent" ? { wake: result.wake } : undefined),
+    ...(result.state === "sent" && result.wake
+      ? { wake: result.wake }
+      : undefined),
   };
 }
 

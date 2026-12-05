@@ -12,7 +12,6 @@ import {
   resolveToolRuntimeRoute,
 } from "@/chat/agent/tools";
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
-import type { ChildTurnInbox } from "@/chat/child-agents/create";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
@@ -32,10 +31,10 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
 import {
-  appendCoreAgentInput,
-  wakeCoreInput,
-  writeCoreParentMessage,
-} from "./ingress";
+  compat__coreChildInbox,
+  compat__onConfiguredEngine,
+} from "./compat__agent-intake";
+import { appendCoreAgentInput } from "./ingress";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -55,6 +54,12 @@ const NO_WORK_QUEUE: ConversationWorkQueue = {
   },
 };
 
+/** What a core Turn's tools read: the Turn context, and main's work queue. */
+export type TurnToolDeps = TurnContextDeps & {
+  /** Compat: main's queue, which wakes main for the agent inputs it takes. */
+  compat__mainWorkQueue: ConversationWorkQueue;
+};
+
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,
  * with the behavior that main gives the Turn and the Turn's Destination. It
@@ -62,7 +67,7 @@ const NO_WORK_QUEUE: ConversationWorkQueue = {
  * and credentials.
  */
 export async function buildTurnToolContext(
-  deps: TurnContextDeps,
+  deps: TurnToolDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
@@ -195,8 +200,9 @@ function requesterSlackActionToken(
 // As main, a child's task or message goes to its inbox under the parent
 // lock, and the child wakes after the lock commits. A message to the parent
 // or to a top-level agent reaches the target's inbox at once, as on main.
+// Compat: while the configured engine is main, each goes to main's mailbox.
 function agentToolsFor(
-  deps: TurnContextDeps,
+  deps: TurnToolDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   requester: TurnRequester["requester"],
   credentialContext: TurnRequester["credentialContext"],
@@ -210,22 +216,26 @@ function agentToolsFor(
     credentialContext,
     turnId: turn.turnId,
   };
-  const turnInbox: ChildTurnInbox = {
-    write: async (message) => await writeCoreParentMessage(deps.app, message),
-    wake: async (message) => await wakeCoreInput(deps.app, message),
-  };
+  const turnInbox = compat__coreChildInbox(deps.app);
+  const queue = deps.compat__mainWorkQueue;
   const spawn = canStartChildAgents(agents, maxAgentDepth)
-    ? bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox })
+    ? compat__onConfiguredEngine(deps.app, {
+        core: bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox }),
+        main: bindSpawnAgent(deps.app, run, { maxAgentDepth, queue }),
+      })
     : undefined;
   const messageAgent = canMessageAgents(agents, maxAgentDepth)
-    ? bindMessageAgent(deps.app, run, {
-        agentInbox: async (message, childActor) =>
-          await appendCoreAgentInput(deps.app, message, {
-            childActor,
-            senderTurnId: turn.turnId,
-          }),
-        queue: NO_WORK_QUEUE,
-        turnInbox,
+    ? compat__onConfiguredEngine(deps.app, {
+        core: bindMessageAgent(deps.app, run, {
+          agentInbox: async (message, childActor) =>
+            await appendCoreAgentInput(deps.app, message, {
+              childActor,
+              senderTurnId: turn.turnId,
+            }),
+          queue: NO_WORK_QUEUE,
+          turnInbox,
+        }),
+        main: bindMessageAgent(deps.app, run, { queue }),
       })
     : undefined;
   return {

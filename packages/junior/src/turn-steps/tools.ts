@@ -78,7 +78,7 @@ import {
   openMcpSignIn,
   withMcpAuthGate,
 } from "./mcp-sign-in";
-import { buildTurnToolContext } from "./tool-context";
+import { buildTurnToolContext, type TurnToolDeps } from "./tool-context";
 import {
   recordToolStart,
   turnToolHooks,
@@ -89,7 +89,6 @@ import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
 import { silentEndContinuation } from "./silent-end";
-import type { TurnContextDeps } from "./turn-context";
 
 // The history stores a tool's details as JSON text, which drops undefined
 // fields. Main's tools leave optional fields undefined, so the details take
@@ -262,7 +261,7 @@ const SANDBOX_TOOL_NAMES = new Set([
 
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
-  deps: TurnContextDeps,
+  deps: TurnToolDeps,
   limits: TurnLimits,
 ): TurnToolsBuilder {
   return (turn, _inputs, wake, client) =>
@@ -275,7 +274,7 @@ export function createTurnTools(
  * sandbox.
  */
 async function turnTools(
-  deps: TurnContextDeps,
+  deps: TurnToolDeps,
   turn: ClaimedTurn,
   wake: StepWake,
   limits: TurnLimits,

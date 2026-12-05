@@ -86,7 +86,14 @@ export const ONE_STEP_LEASE_MS =
 /** The host's step tools, as the app builds them, with the app's limits. */
 export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
   const app = appContext;
-  return createTurnTools({ executor: appContext.sql, app }, app.config.bot);
+  return createTurnTools(
+    {
+      executor: appContext.sql,
+      app,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+    },
+    app.config.bot,
+  );
 }
 
 /** The Actor that sends a harness's inputs unless a test names another. */
@@ -373,7 +380,12 @@ export async function createTurnHarness(
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    automationTurnEndedConsumer(app, engineCtx, recording.delivery),
+    automationTurnEndedConsumer(
+      app,
+      engineCtx,
+      recording.delivery,
+      createVercelConversationWorkQueue(app),
+    ),
     "automations",
   );
   queue.mount(
@@ -388,6 +400,7 @@ export async function createTurnHarness(
       engineCtx,
       recording.delivery,
       app.config.bot.userName,
+      createVercelConversationWorkQueue(app),
     ),
   );
 

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
 import { juniorConversations } from "@/db/schema";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import {
@@ -163,7 +164,11 @@ describe("main's answer tools on core Turns", () => {
     const app = testApp();
     await automationHarness(
       createTurnTools(
-        { executor: testApp().sql, app },
+        {
+          executor: testApp().sql,
+          app,
+          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+        },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );
@@ -197,7 +202,11 @@ describe("main's answer tools on core Turns", () => {
     const app = testApp();
     await automationHarness(
       createTurnTools(
-        { executor: testApp().sql, app },
+        {
+          executor: testApp().sql,
+          app,
+          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+        },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );

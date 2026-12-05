@@ -127,6 +127,7 @@ export function turnEndedConsumer(
             message.conversationId,
             delivery,
             bot.userName,
+            conversationWorkQueue,
           );
           await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
           noticed = true;
