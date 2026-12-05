@@ -21,6 +21,7 @@ function baseContext(
     },
     db: {},
     log: {
+      feedback() {},
       error() {},
       info() {},
       warn() {},
@@ -68,6 +69,7 @@ describe("linear afterMcpTool annotations", () => {
           },
         },
         log: {
+          feedback() {},
           error() {},
           info() {},
           warn,
