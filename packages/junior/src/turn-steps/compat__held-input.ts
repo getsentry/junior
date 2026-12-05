@@ -4,14 +4,12 @@
 // that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
 import * as z from "zod";
-import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
 import type { HostEngineContext } from "./engine-context";
-import { inputSource } from "./input-source";
 
 const heldMessageMetaSchema = z.record(z.string(), z.unknown());
 
@@ -59,30 +57,9 @@ export async function compat__writeHeldInputs(
           text: normalizeConversationText(payload.text),
           authorIdentityId: row.actorIdentityId,
           // Only Events are held, and ingress gives each one main's meta.
-          meta: payload.compat__heldMessageMeta
-            ? heldMessageMetaSchema.parse(payload.compat__heldMessageMeta)
-            : legacyHeldMessageMeta(row.source),
+          meta: heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
         },
       };
     }),
   );
-}
-
-// The meta of an Event that ingress saved before it stored main's meta, as
-// core wrote it then. Delete it once no such inbox row waits.
-function legacyHeldMessageMeta(
-  rowSource: Parameters<typeof inputSource>[0],
-): Record<string, unknown> {
-  const source = inputSource(rowSource);
-  return {
-    replied: false,
-    skippedReason: STOPPED_CONVERSATION_SKIP_REASON,
-    ...(source.kind === "event"
-      ? {
-          eventType: source.eventType,
-          eventNamespace: source.namespace,
-          eventIdentifier: source.identifier,
-        }
-      : undefined),
-  };
 }
