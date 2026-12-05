@@ -17758,10 +17758,17 @@
         "line": 2144,
         "name": "observes a remote stop and removes older human mailbox work",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
+        "line": 127,
+        "name": "drops all waiting person input, also input sent after the stop time",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "A Slack stop passes its message's sent time as the cutoff on both engines (src/chat/conversations/stop.ts:87-104), and core keeps person input sent after it (src/chat/conversations/session-stop.ts:250-258). A dashboard or ACP stop passes no cutoff (src/api/conversations/stop.ts:57-61; src/api/acp/conversations.ts:176-181): main then drops all waiting person input (src/chat/task-execution/state.ts:2136-2139), and core drops input sent at or before the stop time and keeps later input on purpose (session-stop.ts:250-252). No parity case yet. Core's comment calls the kept later input intended, but no decision records it, so it stays a known gap until one does."
+    "note": "A Slack stop passes its message's sent time as the cutoff on both engines (src/chat/conversations/stop.ts:87-104), and both keep person input sent after it (main: src/chat/task-execution/state.ts:2215-2220; core: stopTurns in src/core/turn/schedule.ts:627-630). A dashboard, MCP or ACP stop passes no cutoff (src/api/conversations/stop.ts:57-61; src/api/acp/conversations.ts:176-181), and both engines then drop all waiting person input, as main does (state.ts:2215-2220). Decided 2026-12-05 (Thomas Jiang): \"Match main\"; core no longer falls back to the stop time as its cutoff (src/chat/conversations/session-stop.ts:282). The parity case sends a dashboard input after the stop's time and checks on both engines that the stop drops it and no Turn runs it. Falling back to the stop time again fails the core side.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". A dashboard or ACP stop drops all waiting person input on core too."
   },
   {
     "id": "turn-lifecycle:stop-dedupe",
