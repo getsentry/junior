@@ -71,6 +71,8 @@ async function abandonStream(
       })
       .from(juniorTurnOutbox)
       .where(pendingRows(turn, destinationKey))
+      // Settled replies append their messages in this order.
+      .orderBy(asc(juniorTurnOutbox.eventSeq))
   ).filter((row) => destinationSchema.safeParse(row.destination).success);
   if (rows.length === 0) return;
   const now = new Date();
