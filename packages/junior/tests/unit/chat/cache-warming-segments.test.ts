@@ -502,7 +502,9 @@ describe("cache warming gap segments", () => {
         definitionsKey,
       );
       await (
-        await recorder.wrap(modelStreamFor(testApp()))(model, imageContext, {})
+        await recorder.wrap(modelStreamFor(testApp()))(model, imageContext, {
+          apiKey: "test-gateway-key",
+        })
       ).result();
       await recorder.record(finalReply);
       const warmup = scheduledWarmup(testApp());
