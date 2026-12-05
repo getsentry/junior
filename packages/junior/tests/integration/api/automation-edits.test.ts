@@ -322,6 +322,10 @@ describe("Automation edit API", () => {
         expect(await executions.json()).toMatchObject({
           executions: [{ executionId: "retained-run", status: "completed" }],
         });
+        const runs = await app.request(`${url}/runs?limit=1`);
+        expect(await runs.json()).toEqual({
+          runs: [expect.objectContaining({ executionId: "retained-run" })],
+        });
         // Each saved definition change is a version. Rejected saves add none.
         const versionsResponse = await app.request(`${url}/versions`, {
           headers: { "test-viewer": "reader@example.com" },
