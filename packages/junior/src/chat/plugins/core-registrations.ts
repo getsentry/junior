@@ -11,6 +11,10 @@ import {
 } from "@/chat/conversations/event-embedding";
 import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
 import {
+  INJECTION_SCAN_REGISTRATION_NAME,
+  injectionScanRegistration,
+} from "@/chat/injection-scan/registration";
+import {
   createMemoryRegistration,
   MEMORY_REGISTRATION_NAME,
   memoryRegistration,
@@ -34,6 +38,7 @@ import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 // The name of every core registration, whatever the config enables.
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   EVENT_SEARCH_REGISTRATION_NAME,
+  INJECTION_SCAN_REGISTRATION_NAME,
   MEMORY_REGISTRATION_NAME,
   NOTIFICATIONS_REGISTRATION_NAME,
   RELATED_CONVERSATIONS_REGISTRATION_NAME,
@@ -63,10 +68,10 @@ export function apiRoutePrefix(name: string): string {
 }
 
 /**
- * Return enabled core registrations: event search, Memory, related
- * Conversations, Space instructions, To-dos, and reply notifications. Event
- * search always stores lexemes, which cost no provider call. It embeds events
- * only when event embeddings are enabled.
+ * Return enabled core registrations: event search, the injection scan,
+ * Memory, related Conversations, Space instructions, To-dos, and reply
+ * notifications. Event search always stores lexemes, which cost no provider
+ * call. It embeds events only when event embeddings are enabled.
  */
 export function coreRegistrations(
   app: Pick<
@@ -78,6 +83,7 @@ export function coreRegistrations(
     eventSearchTaskRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
     }),
+    injectionScanRegistration,
     memoryRegistration(app),
     relatedConversationsRegistration(app),
     spaceInstructionsRegistration(app),

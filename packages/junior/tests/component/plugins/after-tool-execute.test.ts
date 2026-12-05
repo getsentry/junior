@@ -90,7 +90,7 @@ function editTool(
 }
 
 describe("afterToolExecute plugin hooks", () => {
-  it("checks the finished call against the active Workspace and nudges the agent", async () => {
+  it("checks the finished call and its result against the active Workspace and nudges the agent", async () => {
     await insertWorkspace();
     const seen: unknown[] = [];
     const created = await createTestApp({
@@ -103,7 +103,11 @@ describe("afterToolExecute plugin hooks", () => {
           },
           hooks: {
             async afterToolExecute(ctx) {
-              seen.push({ tool: ctx.tool, workspace: ctx.workspace });
+              seen.push({
+                result: ctx.result,
+                tool: ctx.tool,
+                workspace: ctx.workspace,
+              });
               const repo = ctx.workspace?.repos[0];
               if (!repo) return;
               const diff = await ctx.sandbox.run({
@@ -130,6 +134,7 @@ describe("afterToolExecute plugin hooks", () => {
     expect(execute).toHaveBeenCalledOnce();
     expect(seen).toEqual([
       {
+        result: { text: '{"ok":true}' },
         tool: { input: { path: "evals/a.eval.ts" }, name: "editFile" },
         workspace: {
           name: "junior",
