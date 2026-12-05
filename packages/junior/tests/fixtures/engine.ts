@@ -600,9 +600,9 @@ export async function createEngineFixture({
     disconnectServiceAccount: async (provider: string) => {
       await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
     },
-    /** The queue refuses the next wake that the app sends. */
+    /** The configured engine's queue refuses the next wake the app sends. */
     failNextWake: () => {
-      if (!turnQueue) {
+      if (!turnQueue || deployed.context.config.turnEngine === "main") {
         workQueue.rejectNextSend();
         return;
       }

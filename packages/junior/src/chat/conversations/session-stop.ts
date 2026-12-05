@@ -212,18 +212,47 @@ export async function stopConversationTree(
   return await mapBounded(conversationIds, async (conversationId) => {
     await holdPendingInput(app, conversationId, options);
     await cancelSignInWait(app, conversationId, options.state);
-    if (app.config.turnEngine === "core") {
-      return await stopCoreTurns(app, conversationId, options);
-    }
-    return await stopConversationWork(app, {
+    // Both engines: after a flip of the configured engine, the old one's
+    // work runs on (`compat__whileCoreIdle`), and the stop must end it.
+    const onStopSaved = once(options.onStopSaved);
+    const main = await stopConversationWork(app, {
       conversationId,
       conversationStore: options.conversationStore,
       nowMs: options.nowMs,
-      onStopSaved: options.onStopSaved,
+      onStopSaved,
       sentAtOrBeforeMs: options.sentAtOrBeforeMs,
       state: options.state ?? app.state,
     });
+    const core = await stopCoreTurns(app, conversationId, {
+      ...options,
+      onStopSaved,
+    });
+    return bothStops(main, core);
   });
+}
+
+function once(callback: (() => void) | undefined): () => void {
+  let called = false;
+  return () => {
+    if (called) return;
+    called = true;
+    callback?.();
+  };
+}
+
+// One engine at a time runs a Conversation, so at most one stop finds work.
+// A main Run and core input that it holds can both, so both report.
+function bothStops(
+  main: StopConversationWorkResult,
+  core: StopConversationWorkResult,
+): StopConversationWorkResult {
+  if (main.status === "no_work") return core;
+  if (core.status === "no_work") return main;
+  return {
+    status: "requested",
+    runId: main.runId,
+    pendingMessages: [...main.pendingMessages, ...core.pendingMessages],
+  };
 }
 
 /**

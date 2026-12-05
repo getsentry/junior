@@ -7,6 +7,7 @@ import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   compat__coreTurnOpen,
+  compat__unlessCoreSaved,
   compat__whileCoreIdle,
 } from "./compat__core-exclusion";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
@@ -256,7 +257,7 @@ export async function ensureConversationWake(
 
 /** Persist one inbound message idempotently in its conversation mailbox. */
 export async function appendInboundMessage(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   args: {
     message: InboundMessage;
     conversationStore?: ConversationStore;
@@ -264,7 +265,10 @@ export async function appendInboundMessage(
     state: StateAdapter;
   },
 ) {
-  const result = await workState.appendInboundMessage(args);
+  const result = await workState.appendInboundMessage({
+    ...args,
+    unlessOtherEngineSaved: unlessCoreSaved(app, args.message),
+  });
   await recordExecutionMetadata(app, {
     conversationId: args.message.conversationId,
     conversationStore: args.conversationStore,
@@ -380,9 +384,21 @@ async function enqueueAfterAppend(
   };
 }
 
+function unlessCoreSaved(
+  app: Pick<AppContext, "sql">,
+  message: InboundMessage,
+) {
+  return compat__unlessCoreSaved(
+    app,
+    message.conversationId,
+    message.inboundMessageId,
+  );
+}
+
 /**
- * Whether the Turn engine that runs the Conversation saved this inbound
- * message, as `appendAndEnqueueInboundMessage` saves it.
+ * Whether either Turn engine saved this inbound message, as
+ * `appendAndEnqueueInboundMessage` saves it. After a flip of the configured
+ * engine, a retry can reach the engine that did not save it.
  */
 export async function isInboundMessageSaved(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
@@ -394,22 +410,20 @@ export async function isInboundMessageSaved(
     state: StateAdapter;
   },
 ): Promise<boolean> {
-  if (app.config.turnEngine === "core") {
-    // Core ingress answers some requests with no input, as handled Messages.
-    return (
-      (await hasInput(createEngineContext(app), {
-        conversationId: args.conversationId,
-        idempotencyKey: args.inboundMessageId,
-      })) ||
-      (await compat__isMessageHandled(app, args.conversationId, args.messageId))
-    );
-  }
   const work = await getConversationWorkState({
     conversationId: args.conversationId,
     state: args.state,
   });
+  if (work?.execution.inboundMessageIds.includes(args.inboundMessageId)) {
+    return true;
+  }
+  // Core ingress answers some requests with no input, as handled Messages.
   return (
-    work?.execution.inboundMessageIds.includes(args.inboundMessageId) === true
+    (await hasInput(createEngineContext(app), {
+      conversationId: args.conversationId,
+      idempotencyKey: args.inboundMessageId,
+    })) ||
+    (await compat__isMessageHandled(app, args.conversationId, args.messageId))
   );
 }
 
@@ -454,6 +468,7 @@ export async function appendAndEnqueueInboundMessage(
       nowMs,
       renderText: args.renderText,
       state: args.state,
+      unlessOtherEngineSaved: unlessCoreSaved(app, args.message),
     }),
     nowMs,
   });
@@ -493,6 +508,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
       message: args.message,
       nowMs,
       state: args.state,
+      unlessOtherEngineSaved: unlessCoreSaved(app, args.message),
     }),
     nowMs,
   });

@@ -1,7 +1,8 @@
 // Compat: exists only so main's readers keep working; delete the mailbox
-// branch once they read `junior_turns`. A participant's cancel drops queued
+// cancel once they read `junior_turns`. A participant's cancel drops queued
 // person messages: main's from its mailbox, core's as the inputs that no
-// attempt claimed, so the running Turn goes on without them.
+// attempt claimed, so the running Turn goes on without them. Both engines
+// can hold some after a flip of the configured engine.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
@@ -30,13 +31,35 @@ export async function compat__cancelPendingMessages(
   cancelledInboundMessageIds: string[];
   cancelledMessages: InboundMessage[];
 }> {
-  if (app.config.turnEngine !== "core") {
-    return await cancelHumanFacingPendingMessages(app, {
-      ...args,
-      state: app.state,
-      conversationStore: app.stores.conversations,
-    });
-  }
+  const main = await cancelHumanFacingPendingMessages(app, {
+    ...args,
+    state: app.state,
+    conversationStore: app.stores.conversations,
+  });
+  const core = await cancelCoreInputs(app, args);
+  return {
+    cancelledInboundMessageIds: [
+      ...main.cancelledInboundMessageIds,
+      ...core.cancelledInboundMessageIds,
+    ],
+    cancelledMessages: [...main.cancelledMessages, ...core.cancelledMessages],
+  };
+}
+
+async function cancelCoreInputs(
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
+  args: {
+    conversationId: string;
+    inboundMessageIds?: readonly string[];
+    receivedBeforeMs?: number;
+  },
+): Promise<{
+  cancelledInboundMessageIds: string[];
+  cancelledMessages: InboundMessage[];
+}> {
   const dropped = await dropUnclaimedInputsWhere(
     createEngineContext(app),
     args.conversationId,
