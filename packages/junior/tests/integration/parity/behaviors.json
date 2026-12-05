@@ -3319,7 +3319,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/fork.test.ts",
-        "line": 204,
+        "line": 221,
         "name": "forks a delivered reply once and preserves its old history version",
         "path": "main-only"
       },
@@ -3335,6 +3335,26 @@
         "file": "packages/junior-evals/evals/integration/conversation/forks.eval.ts",
         "line": 41,
         "name": "when a Quick question asks about a private Slack thread reply, it continues from that reply",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
+    "id": "delivery:reader-fork-source-prompt-cache",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "While a Quick question reads its source's history, its model requests use its source's session and start with its source's cached prefix: completed sign-in notes, and for a Slack source the Slack tools (disabled) and Slack system prompt, with a section that says it replies on the web.",
+    "sources": [
+      "packages/junior/src/chat/conversations/fork-prompt.ts:loadForkPromptLocation",
+      "packages/junior/src/core/history/base.ts:loadModelSession"
+    ],
+    "entryPoints": ["Quick question"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-forks.test.ts",
+        "line": 102,
+        "name": "sends a Quick question of a Slack thread with its source's cached prefix and session",
         "path": "switchable"
       }
     ]

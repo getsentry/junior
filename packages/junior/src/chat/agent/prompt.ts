@@ -13,7 +13,7 @@ import {
   renderSystemMessageUpdate,
   type SystemMessage,
 } from "@earendil-works/pi-ai";
-import type { Platform } from "@sentry/junior-plugin-api";
+import type { Platform, SlackLocation } from "@sentry/junior-plugin-api";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import {
@@ -670,6 +670,8 @@ export async function assemblePrompt(
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
     botName: string;
+    /** From `loadForkPromptLocation`: the Turn gets Slack's system prompt. */
+    forkPromptLocation?: SlackLocation | undefined;
     currentActor?: Actor | undefined;
     availableSkills: SkillMetadata[];
     configurationValues: Record<string, unknown>;
@@ -730,7 +732,9 @@ export async function assemblePrompt(
     shouldPromptAgent &&
     !replayedPrompt &&
     !hasRuntimeTurnContext(promptHistoryMessages);
-  const platform = promptPlatform(args.run, args.promptMode);
+  const platform = args.forkPromptLocation
+    ? "slack"
+    : promptPlatform(args.run, args.promptMode);
   const baseInstructions = await buildDeploymentSystemPrompt(
     app,
     platform,
@@ -759,6 +763,7 @@ export async function assemblePrompt(
           scriptTools: args.scriptTools,
           toolGuidance: args.toolGuidance,
           workspaces: workspaces ?? [],
+          repliesOnWeb: Boolean(args.forkPromptLocation),
         }),
         trimmedPrompt.promptTimestamp ?? Date.now(),
       )

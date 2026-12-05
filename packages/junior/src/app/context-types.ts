@@ -100,6 +100,8 @@ export interface AppContext {
     ClaimedTurn,
     ToolPlan & {
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
+      /** A Quick question with its Slack source's system prompt. */
+      repliesOnWeb: boolean;
       sandbox: Pick<
         AgentSandbox,
         "captureRepositoryInstructions" | "sandboxRef"

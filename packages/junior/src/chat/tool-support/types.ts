@@ -14,6 +14,7 @@ import type {
   PluginDispatchSource,
   PluginEgress,
   SlackDestination,
+  SlackLocation,
   SlackSource,
   Source,
   ScheduledAutomationSource,
@@ -105,6 +106,11 @@ interface BaseToolRuntimeContext {
   parentConversationId?: string;
   /** Location associated with this Conversation. */
   location?: Location;
+  /**
+   * The source's Slack Location when a Quick question gets its source's
+   * tools (`loadForkPromptLocation`). It lists their Slack tools, disabled.
+   */
+  forkPromptLocation?: SlackLocation | undefined;
   // TODO(dcramer): Remove locationId after memory and plugin contexts read
   // Location directly.
   /** Legacy Location identity used by memory and plugin contexts. */

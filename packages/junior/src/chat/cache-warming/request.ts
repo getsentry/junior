@@ -15,6 +15,7 @@ import type {
 import { completeText } from "@/chat/core-model";
 import { captureMessage, metrics } from "@/chat/sentry";
 import { getStateValues } from "@/chat/state/adapter";
+import { loadModelSession } from "@/core/history/base";
 import {
   MINUTE_MS,
   WARMUP_MARGIN_MS,
@@ -255,7 +256,7 @@ async function countOutcome(
 export async function sendWarmup(
   app: Pick<
     AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
+    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
   >,
   state: ConnectedState,
   params: {
@@ -285,7 +286,7 @@ export async function sendWarmup(
     operation: "cache_warmup",
     cost: { conversationId },
     // Use the agent's gateway session, so the warmup reaches the same cache.
-    sessionId: conversationId,
+    sessionId: await loadModelSession(app.sql, conversationId),
   }).catch(async (error: unknown) => {
     if (warmupFailureCountsAsMiss(error)) {
       await countOutcome(state, modelId, true);

@@ -23,6 +23,7 @@ import type {
   PluginDispatchSource,
   EventSource,
   ScheduledAutomationSource,
+  SlackLocation,
 } from "@sentry/junior-plugin-api";
 import type { FileUpload } from "chat";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
@@ -238,6 +239,8 @@ interface ToolWiringArgs {
   conversationPrivacy?: ConversationPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
+  /** From `loadForkPromptLocation`. */
+  forkPromptLocation?: SlackLocation | undefined;
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];
   invokedSkillNames: readonly string[];
@@ -533,6 +536,7 @@ export async function wireAgentTools(
       : undefined),
     conversationPrivacy: args.conversationPrivacy,
     spaceId: args.spaceId,
+    forkPromptLocation: args.forkPromptLocation,
     userText: args.userInput,
     configuration: args.configurationValues,
     locationConfiguration: args.run.environment?.locationConfiguration,

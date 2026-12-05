@@ -35,6 +35,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
+import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
 import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
@@ -216,7 +217,14 @@ export function turnPromptLayout(
       { source },
     );
     const mode = behavior.promptMode;
-    return layouts[turnPromptPlatform(location, mode)][mode];
+    const forkLocation = await loadForkPromptLocation(
+      executor,
+      turn.conversationId,
+      mode,
+    );
+    return layouts[forkLocation ? "slack" : turnPromptPlatform(location, mode)][
+      mode
+    ];
   };
 }
 

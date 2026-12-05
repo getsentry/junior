@@ -51,7 +51,6 @@ export function turnCompaction(
           summarizeContext((appended, maxTokens) =>
             sendSummaryRequest(
               deps.client,
-              turn,
               request,
               [...messages, ...appended],
               maxTokens,
@@ -131,7 +130,6 @@ function compactionArgs(
 // summary ask, so the provider can read its cached prefix.
 async function sendSummaryRequest(
   client: ModelClient,
-  turn: ClaimedTurn,
   request: CompactionRequest,
   messages: PiMessage[],
   maxTokens: number,
@@ -141,7 +139,7 @@ async function sendSummaryRequest(
   const reply = await client.complete(
     {
       model: request.model,
-      session: turn.conversationId,
+      session: request.session,
       context: { ...folded, tools: request.tools },
       maxOutputTokens: maxTokens,
       spanAttributes: { "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME },
