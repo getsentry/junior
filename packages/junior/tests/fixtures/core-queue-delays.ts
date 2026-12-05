@@ -3,7 +3,8 @@
  * fixtures that wait until a whole app is idle: the parity engine fixture and
  * the eval agent fixture. A delayed send comes back when it is due. A message
  * whose consumer asked to retry it, such as a Slack receipt that waits for its
- * Turn's replies, comes back when its lease ends.
+ * Turn's replies, comes back when its lease ends. A retry comes back at once,
+ * but not before a delayed send that is due before its lease would end.
  */
 import type { LocalVercelQueueServer } from "@/chat/queue/local-server";
 import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
@@ -24,8 +25,11 @@ export function watchCoreQueueDelays(
 ) {
   let dueAtMs = 0;
   let failedPushes = 0;
+  // When each delayed send is due.
+  const sendDueAtMs: number[] = [];
   // The app sets a lease's end with PATCH and acks its message with DELETE.
-  const retryLeases = new Set<string>();
+  // Each retry's lease, with when it would end.
+  const retryLeases = new Map<string, number>();
   const note = ({ request }: { request: Request }) => {
     if (!request.url.startsWith(turnQueue.url.origin)) return;
     if (options.ignore?.(request)) return;
@@ -35,7 +39,17 @@ export function watchCoreQueueDelays(
       request.method === "PATCH" &&
       !request.headers.has(RETRY_NOW)
     ) {
-      retryLeases.add(lease);
+      retryLeases.set(lease, Date.now());
+      void request
+        .clone()
+        .json()
+        .then((body: { visibilityTimeoutSeconds?: number }) => {
+          if (!retryLeases.has(lease)) return;
+          retryLeases.set(
+            lease,
+            Date.now() + (body.visibilityTimeoutSeconds ?? 0) * 1000,
+          );
+        });
     }
     if (lease && request.method === "DELETE") retryLeases.delete(lease);
     if (lease) return;
@@ -46,7 +60,20 @@ export function watchCoreQueueDelays(
     ) {
       return;
     }
-    dueAtMs = Math.max(dueAtMs, Date.now() + wakeDelaySeconds(request) * 1000);
+    const due = Date.now() + wakeDelaySeconds(request) * 1000;
+    sendDueAtMs.push(due);
+    dueAtMs = Math.max(dueAtMs, due);
+  };
+  // The leases that end no later than the next delayed send that is not due.
+  const retriesBeforeNextSend = () => {
+    const now = Date.now();
+    const nextSend = Math.min(
+      ...sendDueAtMs.filter((due) => due > now),
+      Number.POSITIVE_INFINITY,
+    );
+    return [...retryLeases].flatMap(([lease, endsAtMs]) =>
+      endsAtMs <= nextSend ? [lease] : [],
+    );
   };
   // The lease of each received message, by message id, so a push whose
   // handler threw can bring its message back. Its lease holds the message
@@ -85,7 +112,7 @@ export function watchCoreQueueDelays(
     pushFailed: async (messageId: string) => {
       const lease = await receivedLeases.get(messageId);
       if (lease) {
-        retryLeases.add(lease);
+        retryLeases.set(lease, 0);
         failedPushes += 1;
       }
     },
@@ -94,15 +121,19 @@ export function watchCoreQueueDelays(
      * again only after its visibility timeout.
      */
     failedPushes: () => failedPushes,
-    /** Whether a message waits for its retry's lease to end. */
-    hasRetries: () => retryLeases.size > 0,
     /**
-     * End each retry's lease, so its message comes back now. A retry's
-     * backoff is not behavior.
+     * Whether a message waits for its retry's lease to end, and no delayed
+     * send is due before then.
+     */
+    hasRetries: () => retriesBeforeNextSend().length > 0,
+    /**
+     * End each retry's lease that would end before the next delayed send, so
+     * its message comes back now. A retry's backoff is not behavior, but its
+     * order with a delayed send is.
      */
     retryNow: async () => {
-      const leases = [...retryLeases];
-      retryLeases.clear();
+      const leases = retriesBeforeNextSend();
+      for (const lease of leases) retryLeases.delete(lease);
       for (const lease of leases) {
         // A lease that ended meanwhile answers 409, and has nothing to retry.
         await fetch(new URL(`${lease}/visibility`, turnQueue.url.origin), {
