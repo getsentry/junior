@@ -406,6 +406,7 @@ describe("dashboard routes", () => {
       "/api/locations",
       "/api/locations/destination-1",
       "/api/plugin-reports",
+      "/api/openapi.json",
       "/api/conversations/slack%3AC1%3A123",
       "/api/config",
       "/api/me",
