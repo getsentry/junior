@@ -1116,7 +1116,7 @@
     "packages/junior/tests/integration/inbox-item-subject-migration.test.ts": 1,
     "packages/junior/tests/integration/plugin-started-tasks.test.ts": 1,
     "packages/junior/tests/integration/pull-request-attribution.test.ts": 1,
-    "packages/junior/tests/integration/sandbox-egress-proxy.test.ts": 6,
+    "packages/junior/tests/integration/sandbox-egress-proxy.test.ts": 5,
     "packages/junior/tests/integration/slack-thread-read.test.ts": 1,
     "packages/junior/tests/integration/slack/channel-message-automations.test.ts": 2,
     "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts": 4,

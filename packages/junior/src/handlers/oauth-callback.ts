@@ -28,6 +28,7 @@ import {
   parseOAuthTokenResponse,
 } from "@/chat/plugins/auth/oauth-request";
 import { resolvePluginOAuthAccount } from "@/chat/plugins/credential-hooks";
+import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
@@ -308,8 +309,8 @@ export async function GET(
 
   await stateAdapter.delete(stateKey);
 
-  const clientId = process.env[providerConfig.clientIdEnv]?.trim();
-  const clientSecret = process.env[providerConfig.clientSecretEnv]?.trim();
+  const clientId = pluginEnvValue(app, providerConfig.clientIdEnv);
+  const clientSecret = pluginEnvValue(app, providerConfig.clientSecretEnv);
   if (!clientId || !clientSecret) {
     return htmlErrorResponse(
       options.botName,

@@ -10,6 +10,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
+import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logException, logWarn } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import { showStepStatus } from "@/chat/providers/slack/turn-status";
@@ -59,11 +60,20 @@ const MAX_ATTEMPTS = 4;
 export function createGatewayModelClient(
   app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
 ): ModelClient {
+  const send = modelStreamFor(app);
+  // Main fits each image of every request (chat/agent/index.ts:1210), so an
+  // image over the provider's limits in history fails no request.
+  const fitImages = createContextImageFitter();
   return modelClient({
     spans: gatewayModelSpans,
     apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
-    send: modelStreamFor(app),
+    send: async (model, context, options) =>
+      send(
+        model,
+        { ...context, messages: await fitImages(context.messages) },
+        options,
+      ),
     tracer: engineTracer,
   });
 }

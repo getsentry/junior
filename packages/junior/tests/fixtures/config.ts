@@ -17,14 +17,12 @@ export function useConfig(
   options: ConfigInput = {},
   env: Env = {},
 ): AppContext {
-  const resolvedEnv = { ...process.env, ...env };
   return withConfig(
     app,
     loadConfig({
-      env: resolvedEnv,
+      env: { ...process.env, ...env },
       options: { experimental: SUITE_EXPERIMENTAL, ...options },
     }),
-    resolvedEnv,
   );
 }
 
@@ -36,19 +34,14 @@ export function patchConfig(
   app: AppContext,
   patch: Partial<ChatConfig>,
 ): AppContext {
-  return withConfig(app, { ...app.config, ...patch }, app.env);
+  return withConfig(app, { ...app.config, ...patch });
 }
 
 // The queue provider holds no connection, so it follows the new config.
-function withConfig(
-  app: AppContext,
-  config: ChatConfig,
-  env: Readonly<Env>,
-): AppContext {
+function withConfig(app: AppContext, config: ChatConfig): AppContext {
   return {
     ...app,
     config,
-    env,
     queue: createQueueProvider(config),
     // The context that this one configures owns its services and closes them.
     close: async () => {},

@@ -143,7 +143,7 @@ export async function finalizeMcpAuthorization(
     mcp.oauthClient,
   );
   const headers = mcp.headers
-    ? resolvePluginHeaderEnvRefs(provider, mcp.headers, "MCP header")
+    ? resolvePluginHeaderEnvRefs(app, provider, mcp.headers, "MCP header")
     : undefined;
   let providerStatus: number | undefined;
   const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {

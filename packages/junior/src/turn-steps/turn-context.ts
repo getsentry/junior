@@ -8,6 +8,11 @@ import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
+import {
+  getDispatchIdForConversation,
+  getDispatchRecord,
+} from "@/chat/agent-dispatch/store";
+import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 import { listReferenceFiles } from "@/chat/discovery";
 import {
   loadAskerTimezone,
@@ -26,6 +31,7 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { readConversationSpace } from "@/chat/spaces/configuration";
 import {
   resolveSlackConversationContext,
   type SlackConversationContext,
@@ -232,6 +238,8 @@ async function loadTurnContext(
     userCustomization,
     askerTimezone,
     configuration,
+    dispatch,
+    space,
   ] = await Promise.all([
     getPluginUserPromptContributions(deps.app, {
       context,
@@ -250,6 +258,12 @@ async function loadTurnContext(
           context.destination,
         )
       : undefined,
+    includeSessionContext
+      ? loadDispatch(deps.app, ctx.turn.conversationId, requester)
+      : undefined,
+    includeSessionContext
+      ? readConversationSpace(deps.app, ctx.turn.conversationId)
+      : undefined,
   ]);
   const text = buildTurnContextPrompt({
     askerTimezone,
@@ -267,6 +281,8 @@ async function loadTurnContext(
     actor: isUserActor(actor) ? actor : undefined,
     referenceFiles: listReferenceFiles(deps.app.paths.home),
     turnInput: behavior.sender,
+    dispatch,
+    space,
   });
   // The same contexts, in the same order, as main's prompt stores.
   const contexts = [
@@ -278,6 +294,35 @@ async function loadTurnContext(
     ),
   ];
   return { text, contexts };
+}
+
+// As main's `<dispatch>` block (chat/agent/prompt.ts:780), a Turn that a
+// dispatch requested, such as an Automation run, shows the dispatch record's
+// routing, Source and Destination.
+async function loadDispatch(
+  app: Pick<AppContext, "state">,
+  conversationId: string,
+  { requester }: TurnRequester,
+) {
+  const kind = requester.source.kind;
+  if (
+    kind !== "scheduled_automation" &&
+    kind !== "event_automation" &&
+    kind !== "plugin_dispatch"
+  ) {
+    return undefined;
+  }
+  const dispatchId = getDispatchIdForConversation(conversationId);
+  const record = dispatchId
+    ? await getDispatchRecord(app, dispatchId)
+    : undefined;
+  return record
+    ? {
+        ...buildDispatchRoutingContext(record).dispatch,
+        destination: record.destination,
+        source: record.source,
+      }
+    : undefined;
 }
 
 /**
