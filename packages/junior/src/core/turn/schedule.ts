@@ -359,6 +359,37 @@ export async function dropWaitingInputsWhere(
 }
 
 /**
+ * Marks a Conversation's waiting deferred inputs that `where` matches as
+ * `steer`, under its lock, so the placement at the running Turn's next step
+ * joins them to their author's Turn. Returns their idempotency keys.
+ */
+export async function steerWaitingInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<string[]> {
+  const steered = await executor.transaction(() =>
+    withConversationEventLock(executor, conversationId, async () =>
+      executor
+        .db()
+        .update(juniorTurnInbox)
+        .set({ delivery: "steer" })
+        .where(
+          and(
+            eq(juniorTurnInbox.conversationId, conversationId),
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+            eq(juniorTurnInbox.delivery, "defer"),
+            where,
+          ),
+        )
+        .returning({ idempotencyKey: juniorTurnInbox.idempotencyKey }),
+    ),
+  );
+  return steered.map((row) => row.idempotencyKey);
+}
+
+/**
  * Drops a Conversation's inputs that `where` matches and that no attempt
  * claimed, under its lock: each one that waits, or that an open Turn took
  * and has not claimed. It takes them off their Turn, so that Turn goes on

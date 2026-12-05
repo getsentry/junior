@@ -6,7 +6,6 @@ import * as z from "zod";
 import { steerConversationPendingMessagesResponseSchema } from "@/api/schema";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   OTHER_WEB_VIEWER_EMAIL,
@@ -164,41 +163,37 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("turn-lifecycle:steer-queued", () => {
-    it(
-      "lets only the author steer a queued message into the running Turn",
-      coreGap(engine),
-      async () => {
-        const { call, conversationId, fixture, release } =
-          await runningConversation(engine);
-        const { messageId } = accepted.parse(
-          (
-            await call("sendMessage", {
-              conversationId,
-              message: "MCP-STEERED",
-            })
-          ).structuredContent,
+    it("lets only the author steer a queued message into the running Turn", async () => {
+      const { call, conversationId, fixture, release } =
+        await runningConversation(engine);
+      const { messageId } = accepted.parse(
+        (
+          await call("sendMessage", {
+            conversationId,
+            message: "MCP-STEERED",
+          })
+        ).structuredContent,
+      );
+      const steer = (viewerEmail: string) =>
+        fixture.webRequest(
+          `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages/steer`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ inboundMessageIds: [messageId] }),
+          },
+          viewerEmail,
         );
-        const steer = (viewerEmail: string) =>
-          fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages/steer`,
-            {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ inboundMessageIds: [messageId] }),
-            },
-            viewerEmail,
-          );
 
-        await expect(steer(OTHER_WEB_VIEWER_EMAIL)).rejects.toThrow(/403/);
-        const steered = steerConversationPendingMessagesResponseSchema.parse(
-          await (await steer(MCP_TEST_VIEWER)).json(),
-        );
-        release();
-        await fixture.drain();
+      await expect(steer(OTHER_WEB_VIEWER_EMAIL)).rejects.toThrow(/403/);
+      const steered = steerConversationPendingMessagesResponseSchema.parse(
+        await (await steer(MCP_TEST_VIEWER)).json(),
+      );
+      release();
+      await fixture.drain();
 
-        expect(steered.steeredInboundMessageIds).toEqual([messageId]);
-        expect(promptsWith(fixture, "MCP-STEERED")).toEqual([false, true]);
-      },
-    );
+      expect(steered.steeredInboundMessageIds).toEqual([messageId]);
+      expect(promptsWith(fixture, "MCP-STEERED")).toEqual([false, true]);
+    });
   });
 });

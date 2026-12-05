@@ -17662,7 +17662,8 @@
     "sources": [
       "packages/junior/src/api/conversations/steer-pending-messages.ts:steerConversationPendingMessagesForViewer",
       "packages/junior/src/chat/task-execution/state.ts:steerWebPendingMessages",
-      ".agents/skills/verify-junior/features/composer.md#steer"
+      ".agents/skills/verify-junior/features/composer.md#steer",
+      "packages/junior/src/api/conversations/compat__steer-pending.ts:compat__steerPendingMessages"
     ],
     "entryPoints": ["Steer queued message"],
     "mainCases": [
@@ -17679,10 +17680,16 @@
         "line": 1786,
         "name": "drains interrupt delivery while defer delivery stays queued",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-intake.test.ts",
+        "line": 166,
+        "name": "lets only the author steer a queued message into the running Turn",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "mcp-intake.test.ts proves it on main: a stranger gets 403, and the author's steer brings the queued message into the running Turn's next step. Core steers nothing: steerConversationPendingMessagesForViewer (src/api/conversations/steer-pending-messages.ts:41) calls steerWebPendingMessages, which changes only main's mailbox (src/chat/task-execution/state.ts:2527-2539), so the message waits for the next Turn. Not exercised: a steer that starts the next Turn ahead of deferred input."
+    "note": "The steer route calls compat__steerPendingMessages (src/api/conversations/steer-pending-messages.ts). It steers main's mailbox as before (src/chat/task-execution/state.ts:2554-2597) and marks the author's waiting deferred core web inputs as steer (steerWaitingInputsWhere in src/core/turn/schedule.ts). The placement at the running Turn's next step joins them to the author's Turn, or a later placement starts the next Turn with them, as main's interrupt does. Parity case: mcp-intake.test.ts proves on both engines that a stranger gets 403 and the author's steer brings the queued message into the running Turn's next step. Skipping the core steer fails the core side. Not exercised: a steer that starts the next Turn ahead of deferred input."
   },
   {
     "id": "turn-lifecycle:steering-not-replayed",
