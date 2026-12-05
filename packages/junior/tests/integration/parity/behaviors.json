@@ -14645,7 +14645,7 @@
         "path": "switchable"
       }
     ],
-    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts)"
+    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts). The Turn's end reason keeps the kind, so the failure notice words it as main does (src/chat/services/provider-error.ts PROVIDER_ERROR_MESSAGES; tests/integration/parity/mcp.test.ts)"
   },
   {
     "id": "tools-guardian:reviewed-tools-sequential",

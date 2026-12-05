@@ -7,6 +7,7 @@ import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { logException } from "@/chat/logging";
 import {
   createProviderError,
+  isProviderErrorKind,
   type ProviderErrorKind,
 } from "@/chat/services/provider-error";
 import {
@@ -95,9 +96,9 @@ function failureNoticeText(
     return buildTurnLimitResponse(app, eventId);
   }
   if (reason === "action_review_unavailable") {
-    // The stored reason keeps no provider kind, so the wording is generic.
+    // The review stores its provider error's kind as the end reason.
     const providerError = createProviderError(new Error(reason), {
-      kind: "unknown",
+      kind: isProviderErrorKind(turn.endReason) ? turn.endReason : "unknown",
       modelId: bot.guardianModelId,
     });
     return (

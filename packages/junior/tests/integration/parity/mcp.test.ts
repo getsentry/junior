@@ -554,6 +554,8 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       // The person learns that the review model failed, with a reference.
       const [reply] = fixture.slackPosts(THREAD_TS);
       expect(reply).toContain("used for action review");
+      // Main words the provider error's kind: a 400 is an invalid request.
+      expect(reply).toContain("rejected this request as invalid");
       expect(reply).toMatch(/event_id=\w+/);
 
       // The next Turn sees that the host preempted the call, as on main.
