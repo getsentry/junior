@@ -15,6 +15,8 @@ export type RecordTurnEnd = (
 export type EngineLogEvent =
   | "agent.turn.provider.retrying"
   | "agent.turn.refusal_fallback"
+  | "conversation.work.lease_expired.requeued"
+  | "conversation.work.pending.requeued"
   | "turn.ended.queue_message.rejected"
   | "turn.lease_check.failed"
   | "turn.release.failed"
@@ -27,6 +29,7 @@ export type EngineLogEvent =
 
 /** Where core records its log events. The host writes them. */
 export interface EngineLogger {
+  info(event: EngineLogEvent, attributes?: Record<string, unknown>): void;
   warn(event: EngineLogEvent, attributes?: Record<string, unknown>): void;
   exception(
     error: unknown,

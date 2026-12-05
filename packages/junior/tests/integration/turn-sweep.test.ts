@@ -22,8 +22,24 @@ import {
 } from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
+import { useLogRecords } from "../fixtures/logging";
 
 const testApp = useAppContext();
+const records = useLogRecords();
+
+/** The Turns that each of main's requeue events names, by event. */
+function mainRequeues() {
+  const events = [
+    "conversation.work.pending.requeued",
+    "conversation.work.lease_expired.requeued",
+  ];
+  return records
+    .filter((record) => events.includes(record.eventName))
+    .map((record) => ({
+      event: record.eventName,
+      turnId: record.attributes["app.turn.id"],
+    }));
+}
 
 type SweptMessages = {
   wakes: number;
@@ -244,11 +260,16 @@ describe("Turn sweep", () => {
     });
 
     await ageReplies(10);
+    expect(mainRequeues()).toEqual([]);
     await expect(sweep([])).resolves.toEqual({
       wakes: 1,
       ends: [],
       retries: [],
     });
+    // Main's name for work that waited with no wake (heartbeat.ts:151).
+    expect(mainRequeues()).toEqual([
+      { event: "conversation.work.pending.requeued", turnId: undefined },
+    ]);
     await harness.runUntilIdle();
 
     expect(harness.sends()).toEqual([
@@ -319,6 +340,9 @@ describe("Turn sweep", () => {
       ends: [],
       retries: [],
     });
+    expect(mainRequeues()).toEqual([
+      { event: "conversation.work.pending.requeued", turnId: turn.id },
+    ]);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turn.id)).resolves.toMatchObject({
@@ -338,6 +362,10 @@ describe("Turn sweep", () => {
       ends: [],
       retries: [],
     });
+    // Main's name for a lease that expired (heartbeat.ts:129).
+    expect(mainRequeues()).toEqual([
+      { event: "conversation.work.lease_expired.requeued", turnId },
+    ]);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({

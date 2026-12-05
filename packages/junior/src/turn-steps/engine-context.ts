@@ -1,6 +1,6 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { logException, logWarn } from "@/chat/logging";
+import { logException, logInfo, logWarn } from "@/chat/logging";
 import type {
   EngineContext,
   EngineLogger,
@@ -29,6 +29,7 @@ export type HostEngineContext = EngineContext & {
 
 /** Writes core's log events with main's logger. */
 export const engineLogger: EngineLogger = {
+  info: (event, attributes) => logInfo(event, attributes),
   warn: (event, attributes) => logWarn(event, attributes),
   exception: (error, event, attributes) => {
     logException(error, event, attributes);
@@ -62,7 +63,10 @@ export function createEngineContext(
     };
   } = {},
 ): HostEngineContext {
-  const telemetry = turnEndTelemetry({ executor: app.sql }, app.config.bot);
+  const telemetry = turnEndTelemetry(
+    { executor: app.sql, app },
+    app.config.bot,
+  );
   return {
     executor: app.sql,
     queue: app.queue,

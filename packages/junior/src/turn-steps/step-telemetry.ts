@@ -39,6 +39,7 @@ import type { StepFacts } from "@/core/turn/step";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { conversationPrivacy } from "./prompt";
 import { findTurnRequester } from "./requester";
+import { logTurnStarted } from "./turn-logs";
 
 /** Main's span for each part of a step that core names. */
 const SECTION_SPANS: Record<StepSection, string> = {
@@ -102,7 +103,10 @@ export function stepTelemetry(
               : undefined),
             assistantUserName: bot.userName,
           },
-          () => run(),
+          () => {
+            logTurnStarted(deps.app, turn, found?.requester);
+            return run();
+          },
           {
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.agent.model": bot.modelId,
