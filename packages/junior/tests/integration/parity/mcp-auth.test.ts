@@ -706,6 +706,14 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       // Main's new Turn sends its own link. Core's woken Turn does too,
       // though the first link's attempt is still open.
       expect(links()).toHaveLength(2);
+      // As main's new Turn, the message that wakes core's waiting Turn gets
+      // its own Turn context and names its author.
+      expect(messageTexts(fixture.model.agentPrompts()[1]!).slice(-2)).toEqual([
+        expect.stringMatching(/^<runtime-turn-context>/),
+        expect.stringMatching(
+          /^<current-instruction author_id="U0TEST" author_name="Test User" slack_ts="[\d.]+">\nTry the budget again\.\n<\/current-instruction>$/,
+        ),
+      ]);
       await approveLatest();
       expect(links()).toHaveLength(2);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);

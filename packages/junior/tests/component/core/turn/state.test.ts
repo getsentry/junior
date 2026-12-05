@@ -154,6 +154,7 @@ describe("Turn state", () => {
         leaseEpoch: 1,
         attempts: 1,
         resumedFrom: [],
+        resumed: false,
         tookOverExpiredLease: false,
         staleReplyInputTokens: null,
       },
@@ -181,6 +182,7 @@ describe("Turn state", () => {
       leaseEpoch: 2,
       attempts: 2,
       resumedFrom: [],
+      resumed: false,
       tookOverExpiredLease: true,
       staleReplyInputTokens: null,
     });
@@ -392,6 +394,7 @@ describe("Turn state", () => {
       leaseEpoch: 2,
       attempts: 1,
       resumedFrom: [],
+      resumed: false,
       tookOverExpiredLease: false,
       staleReplyInputTokens: null,
     });
