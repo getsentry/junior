@@ -10,8 +10,14 @@ import {
   setSpanAttributes,
   withLogContext,
 } from "@/chat/logging";
-import { saveHeldInput } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import {
+  holdPendingInput,
+  saveHeldInput,
+} from "@/chat/conversations/session-stop";
+import {
+  getConversationStoppedAtMs,
+  isHoldingAutomatedInput,
+} from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
@@ -600,6 +606,19 @@ async function processConversationWorkInContext(
       // A stop can take Event input between this read and the claim. Then
       // select again, so the Turn never runs input that the stop held.
       if (attemptMessageIds.length > 0) {
+        // A stop saves its hold before it takes the mailbox lock, so this
+        // claim can win that lock first. Hold the Events here then: the
+        // claim below sees them gone or held and starts no Turn on them.
+        if (
+          attemptMessages.some((message) => message.source === "event") &&
+          (await isHoldingAutomatedInput(app, conversationId))
+        ) {
+          await holdPendingInput(app, conversationId, {
+            conversationStore: options.conversationStore,
+            nowMs: now(options),
+            state: options.state,
+          });
+        }
         const claim = await claimConversationAttempt({
           conversationId,
           inboundMessageIds: attemptMessageIds,
