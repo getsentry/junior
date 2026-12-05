@@ -2,7 +2,7 @@
 // and its hidden fork goes on from that reply, on each engine.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { messageTexts } from "../../fixtures/ai-gateway";
+import { type AgentPrompt, messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
@@ -28,6 +28,19 @@ async function fork(fixture: Fixture, conversationId: string, text: string) {
     },
   );
   return ((await response.json()) as { conversationId: string }).conversationId;
+}
+
+// The provider caches a request prefix of tools, system prompt, and
+// messages. Pi moves its cache breakpoint on each request, so leave it out.
+function cachedPrefix(prompt: AgentPrompt, messageCount: number): string {
+  return JSON.stringify(
+    {
+      tools: prompt.tools,
+      system: prompt.system,
+      messages: prompt.messages.slice(0, messageCount),
+    },
+    (key, value: unknown) => (key === "cache_control" ? undefined : value),
+  );
 }
 
 describe.each(ENGINES)(
@@ -82,6 +95,34 @@ describe.each(ENGINES)(
               type === "message" && payload["text"] === "NESTED-ANSWER",
           ),
         ).toHaveLength(1);
+      });
+    });
+
+    describe("delivery:reader-fork-source-prompt-cache", () => {
+      it("sends a Quick question of a Slack thread with its source's cached prefix and session", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.replyIn("CHANGE-IT", "CODENAME-BIRCH");
+        fixture.model.reply("CODENAME-MAPLE");
+        await fixture.mention({ text: "SET-MAPLE", ts: "100" });
+        await fixture.drain();
+        const sourceId = fixture.conversationId("100");
+        const [source] = fixture.model.agentPrompts();
+
+        const forkId = await fork(fixture, sourceId, "CODENAME-MAPLE");
+        await fixture.webMessage({ text: "CHANGE-IT", conversationId: forkId });
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        const forkIndex = prompts.findIndex((prompt) =>
+          messageTexts(prompt).some((text) => text.includes("CHANGE-IT")),
+        );
+        expect(forkIndex).toBeGreaterThan(0);
+        expect(cachedPrefix(prompts[forkIndex]!, source!.messages.length)).toBe(
+          cachedPrefix(source!, source!.messages.length),
+        );
+        expect(fixture.model.agentSessions()[forkIndex]).toBe(
+          fixture.model.agentSessions()[0],
+        );
       });
     });
   },

@@ -38,7 +38,8 @@ export class HistoryBaseMissingError extends Error {
   }
 }
 
-function baseFromRow(row: EventRow): HistoryBase {
+/** The History base that a `history_base` row stores. */
+export function historyBaseFromRow(row: EventRow): HistoryBase {
   const { type: _, ...base } = historyBaseDataSchema.parse({
     ...row.payload,
     type: row.type,
@@ -81,25 +82,27 @@ export async function appendHistoryBase(
 }
 
 /**
- * Add the source rows of the History base in `rows` of one History version.
- * They take the version and Conversation of the base row and no Turn. Throws
+ * Add the source rows of the History base in `rows` of one History version,
+ * with the source rows of `hostTypes` that the host's model history reads.
+ * They take the base row's version and Conversation and no Turn. Throws
  * `HistoryBaseMissingError` when the source rows are gone, such as after a
  * purge of the source, so a fork never runs with part of its context.
  */
 export async function withHistoryBaseRows(
   executor: JuniorSqlDatabase,
   rows: EventRow[],
+  hostTypes: readonly string[] = [],
 ): Promise<EventRow[]> {
   const baseRow = rows.find((row) => row.type === HISTORY_BASE_TYPE);
   if (!baseRow) return rows;
-  const inherited = (await loadBaseRows(executor, baseFromRow(baseRow))).map(
-    (source): EventRow => ({
-      ...source,
-      conversationId: baseRow.conversationId,
-      historyVersion: baseRow.historyVersion,
-      turnId: null,
-    }),
-  );
+  const inherited = (
+    await loadBaseRows(executor, historyBaseFromRow(baseRow), hostTypes)
+  ).map((source): EventRow => ({
+    ...source,
+    conversationId: baseRow.conversationId,
+    historyVersion: baseRow.historyVersion,
+    turnId: null,
+  }));
   return [...rows, ...inherited].sort((a, b) => a.seq - b.seq);
 }
 
@@ -129,15 +132,22 @@ async function selectSourceRows(
 async function loadBaseRows(
   executor: JuniorSqlDatabase,
   base: HistoryBase,
+  hostTypes: readonly string[],
 ): Promise<EventRow[]> {
-  const rows = await selectSourceRows(executor, base, BASE_TYPES);
-  // The base ends at one of these rows, so a missing last row means the
-  // source rows were deleted.
-  if (rows.at(-1)?.seq !== base.throughSeq) {
+  const rows = await selectSourceRows(executor, base, [
+    ...BASE_TYPES,
+    ...hostTypes,
+  ]);
+  // The base ends at an agent history row or a base row, so a missing last
+  // one means the source rows were deleted.
+  if (
+    rows.filter((row) => BASE_TYPES.includes(row.type)).at(-1)?.seq !==
+    base.throughSeq
+  ) {
     throw new HistoryBaseMissingError(base);
   }
   // The fork keeps only its own base row.
-  return (await withHistoryBaseRows(executor, rows)).filter(
+  return (await withHistoryBaseRows(executor, rows, hostTypes)).filter(
     (row) => row.type !== HISTORY_BASE_TYPE,
   );
 }
@@ -163,12 +173,67 @@ export async function loadHistoryBaseRowsOfTypes(
     ? [
         ...(await loadHistoryBaseRowsOfTypes(
           executor,
-          baseFromRow(nested),
+          historyBaseFromRow(nested),
           types,
         )),
         ...own,
       ]
     : own;
+}
+
+/**
+ * The model session of a fork with `base`: the session of its source at the
+ * base. The inherited history is the cached prompt prefix of that session,
+ * so the fork's model requests go to the same AI Gateway session.
+ */
+export async function historyBaseSession(
+  executor: JuniorSqlDatabase,
+  base: HistoryBase,
+): Promise<string> {
+  const e = juniorConversationEvents;
+  // The source reads its own base at the fork point when that History
+  // version holds it.
+  const [sourceBase] = await executor
+    .db()
+    .select()
+    .from(e)
+    .where(
+      and(
+        eq(e.conversationId, base.sourceConversationId),
+        eq(e.type, HISTORY_BASE_TYPE),
+        eq(e.historyVersion, base.historyVersion),
+        lte(e.seq, base.throughSeq),
+      ),
+    )
+    .limit(1);
+  return sourceBase
+    ? await historyBaseSession(executor, historyBaseFromRow(sourceBase))
+    : base.sourceConversationId;
+}
+
+/**
+ * The model session of a Conversation: its History base's session while
+ * its current History version reads the base, else its own id. After a
+ * History replacement of its own, the fork's prompt is its own.
+ */
+export async function loadModelSession(
+  executor: JuniorSqlDatabase,
+  conversationId: string,
+): Promise<string> {
+  const e = juniorConversationEvents;
+  const [baseRow] = await executor
+    .db()
+    .select()
+    .from(e)
+    .where(
+      and(eq(e.conversationId, conversationId), eq(e.type, HISTORY_BASE_TYPE)),
+    )
+    .limit(1);
+  if (!baseRow) return conversationId;
+  const { historyVersion } = await readEventCursor(executor, conversationId);
+  return baseRow.historyVersion === historyVersion
+    ? await historyBaseSession(executor, historyBaseFromRow(baseRow))
+    : conversationId;
 }
 
 /**
@@ -191,7 +256,7 @@ export async function loadHistoryBaseRow(
       and(eq(e.conversationId, conversationId), eq(e.type, HISTORY_BASE_TYPE)),
     )
     .limit(1);
-  const base = baseRow ? baseFromRow(baseRow) : undefined;
+  const base = baseRow ? historyBaseFromRow(baseRow) : undefined;
   if (!base || base.throughSeq < seq) return undefined;
   const [row] = await executor
     .db()

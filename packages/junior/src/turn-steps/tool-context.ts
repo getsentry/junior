@@ -3,6 +3,7 @@
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
+import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
@@ -71,15 +72,28 @@ export async function buildTurnToolContext(
   destination: Destination;
 }> {
   const destinationRead = readTurnDestination(deps, turn);
-  const [{ destination, location }, conversation, space, configuration] =
-    await Promise.all([
-      destinationRead,
-      readTurnConversation(deps, turn, requester),
-      readConversationSpace(deps.app, turn.conversationId),
-      destinationRead.then(({ destination }) =>
-        resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+  const conversationRead = readTurnConversation(deps, turn, requester);
+  const [
+    { destination, location },
+    conversation,
+    space,
+    configuration,
+    forkPromptLocation,
+  ] = await Promise.all([
+    destinationRead,
+    conversationRead,
+    readConversationSpace(deps.app, turn.conversationId),
+    destinationRead.then(({ destination }) =>
+      resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+    ),
+    conversationRead.then(({ behavior }) =>
+      loadForkPromptLocation(
+        deps.executor,
+        turn.conversationId,
+        behavior.promptMode,
       ),
-    ]);
+    ),
+  ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
@@ -95,6 +109,7 @@ export async function buildTurnToolContext(
       visibility: conversation.visibility,
     }),
     spaceId: space?.id,
+    forkPromptLocation,
     // As on main, a Slack Destination's channel or DM has a configuration.
     ...(destination.platform === "slack"
       ? {

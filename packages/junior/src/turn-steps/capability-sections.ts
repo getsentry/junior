@@ -30,6 +30,7 @@ export function capabilitySectionsFragment(
           scriptTools: renderScriptTools(plan?.scriptTools ?? {}),
           toolGuidance: plan?.toolGuidance ?? [],
           workspaces: [],
+          repliesOnWeb: plan?.repliesOnWeb ?? false,
         });
       },
       { timeoutMs: CAPABILITY_SECTIONS_TIMEOUT_MS },
