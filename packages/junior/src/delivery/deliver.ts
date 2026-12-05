@@ -33,6 +33,7 @@ import {
   watchDestinationSchema,
 } from "@/delivery/destination";
 import {
+  deliveryStreamLockKey,
   publishDeliveryRetry,
   readDeliveryRetryMessages,
   type DeliveryStream,
@@ -360,7 +361,7 @@ async function sendNextRow(
   const db = executor.db();
   const lock = tryLockResultSchema.parse(
     await db.execute(
-      sql`select pg_try_advisory_xact_lock(hashtext(${`junior:delivery:${conversationId}:${destinationKey}`})) as locked`,
+      sql`select pg_try_advisory_xact_lock(hashtext(${deliveryStreamLockKey({ conversationId, destinationKey })})) as locked`,
     ),
   );
   if (!lock.rows[0].locked) {

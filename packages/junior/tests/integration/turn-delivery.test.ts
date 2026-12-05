@@ -3,7 +3,8 @@ import {
   exactDestinationKey,
   type Destination,
 } from "@sentry/junior-plugin-api";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { publishTurnEnded } from "@/core/turn/ended";
@@ -113,6 +114,28 @@ async function holdDeliveryLock(
     release();
     await holder;
   };
+}
+
+const lockWaitsSchema = z.object({
+  rows: z.array(z.object({ waiting: z.number() })).length(1),
+});
+
+/** Resolves once a transaction waits for an advisory lock. */
+async function waitForAdvisoryLockWait({
+  executor,
+}: Pick<EngineContext, "executor">) {
+  for (let polls = 0; polls < 200; polls += 1) {
+    const { rows } = lockWaitsSchema.parse(
+      await executor
+        .db()
+        .execute(
+          sql`select count(*)::int as waiting from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
+        ),
+    );
+    if (rows[0]!.waiting > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error("No transaction waits for an advisory lock");
 }
 
 /**
@@ -685,7 +708,7 @@ describe("Turn delivery", () => {
     expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
   });
 
-  it("starts the next Turn after the last try of the previous Turn's end work, and ends that Turn failed to deliver", async () => {
+  it("starts the next Turn after the last try of the previous Turn's end work, and never sends that Turn's reply", async () => {
     const { engineCtx, conversationId, destination, queue } = harness;
     // The reply stays pending: another delivery holds its stream.
     const release = await holdDeliveryLock(
@@ -704,16 +727,33 @@ describe("Turn delivery", () => {
     });
 
     // Each try finds the reply pending and checks back 10 s later.
-    for (let tries = 1; tries < 60; tries += 1) {
-      if ((await harness.turn(turnId)).endHandledAt) break;
+    for (let tries = 1; tries < 26; tries += 1) {
       await harness.advanceTime(10);
       await queue.runUntilIdle(TURN_ENDED_TOPIC);
     }
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandleAttempts: 26,
+      endHandledAt: null,
+    });
+    // The last try waits for the stream's sender, which then lets go with
+    // the reply still pending.
+    await harness.advanceTime(10);
+    const lastTry = queue.runUntilIdle(TURN_ENDED_TOPIC);
+    await waitForAdvisoryLockWait(engineCtx);
+    await release();
+    await lastTry;
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       endHandleAttempts: 27,
       endHandledAt: expect.any(Date),
     });
+    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+      expect.objectContaining({
+        turnId,
+        state: "failed",
+        error: "The Turn's end work gave up",
+      }),
+    ]);
     // Compat: main's end of a Turn whose reply did not post.
     await expect(compatReplyEvents(harness)).resolves.toEqual([
       expect.objectContaining({
@@ -722,11 +762,15 @@ describe("Turn delivery", () => {
         failureCode: "delivery_failed",
       }),
     ]);
-    await harness.runUntilIdle();
+    await runAfterBackoff();
     await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
       state: "completed",
     });
-    await release();
+    // The reply that never went out is neither sent nor in the next prompt.
+    expect(harness.sends()).toEqual([{ text: "None.", destination }]);
+    const prompt = JSON.stringify((await modelCalls()).at(-1)?.messages);
+    expect(prompt).toContain("And how many failed?");
+    expect(prompt).not.toContain("Three.");
   });
 
   it("fails a reply after its fifth retryable failure, then posts the next Turn's reply", async () => {

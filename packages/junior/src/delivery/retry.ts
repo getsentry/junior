@@ -27,6 +27,14 @@ const deliveryRetryMessageSchema = z
 /** One stream of replies: a Conversation's replies to one Destination. */
 export type DeliveryStream = { conversationId: string; destinationKey: string };
 
+/** The advisory lock that one sender of a stream holds while it sends. */
+export function deliveryStreamLockKey({
+  conversationId,
+  destinationKey,
+}: DeliveryStream): string {
+  return `junior:delivery:${conversationId}:${destinationKey}`;
+}
+
 const deliveryRetryTopic = signedTopic<DeliveryStream>({
   topic: DELIVERY_RETRY_TOPIC,
   sign: {
