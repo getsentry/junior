@@ -86,8 +86,10 @@ test.describe("new UI", () => {
       /Bravo pin/,
       /Charlie pin/,
     ]);
-    // Every row shows, so there is nothing to expand.
-    await expect(page.getByRole("button", { name: "Show all" })).toHaveCount(0);
+    // No idle root is left to add.
+    await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(
+      0,
+    );
     const save = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&

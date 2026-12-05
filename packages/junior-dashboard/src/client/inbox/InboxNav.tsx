@@ -198,8 +198,7 @@ export function InboxNav(props: {
   );
   const [expanded, setExpanded] = useInFlightExpanded();
   const inFlightId = useId();
-  const hidden = data.inFlight.length > data.inFlightCollapsed.length;
-  const rows = expanded ? data.inFlight : data.inFlightCollapsed;
+  const rows = expanded ? [...data.inFlight, ...data.idleRows] : data.inFlight;
   return (
     <nav
       aria-label="Primary"
@@ -244,15 +243,20 @@ export function InboxNav(props: {
               ))}
             </ul>
           </PinnedConversationOrder>
-          {hidden ? (
+          {data.idleRows.length > 0 ? (
+            // A row of its own, so its text starts where an unpinned
+            // title does.
             <button
               aria-controls={inFlightId}
               aria-expanded={expanded}
-              className="mt-1 ml-10 cursor-pointer border-0 bg-transparent p-0 font-sans text-xs text-dashboard-text-muted hover:text-dashboard-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
+              className={cn(
+                "mt-0.5 flex w-full cursor-pointer items-center rounded-lg border-0 bg-transparent px-3 text-left font-sans text-sm text-dashboard-text-muted transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
+                props.phone ? "h-11" : "h-8",
+              )}
               onClick={() => setExpanded(!expanded)}
               type="button"
             >
-              {expanded ? "Show fewer" : "Show all"}
+              {expanded ? "Show fewer" : "Show more"}
             </button>
           ) : null}
         </>
