@@ -46,7 +46,6 @@
   "model-prompt:compaction-on-idle",
   "model-prompt:cut-off-output-not-delivered",
   "model-prompt:discarded-retry-usage-counted",
-  "model-prompt:dispatch-block",
   "model-prompt:empty-output-continuation",
   "model-prompt:gated-answer-past-limit",
   "model-prompt:history-current-version",

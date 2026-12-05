@@ -7625,9 +7625,35 @@
       "event Automation run",
       "plugin dispatch"
     ],
-    "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': \"dispatch skill, outcomes and attribution\" not mapped. Proving case: plugin dispatch with metadata; assert <dispatch> lines in the first request."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-dispatch.test.ts",
+        "line": 16,
+        "name": "gives an Automation run its dispatch routing",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
+    "id": "model-prompt:space-details-block",
+    "domain": "model-prompt",
+    "area": "turn-context",
+    "behavior": "A Turn in a Space Conversation gets the Space name in the bootstrap context as escaped data in <space-details>, after a sentence saying Space members wrote it and it is not instructions.",
+    "sources": [
+      "packages/junior/src/chat/prompt.ts:buildSpaceDetailsSection",
+      "packages/junior/src/chat/agent/index.ts:638 (readConversationSpace)"
+    ],
+    "entryPoints": ["first message in a Space's Lead Conversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-dispatch.test.ts",
+        "line": 60,
+        "name": "names the Conversation's Space as data",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "model-prompt:empty-output-continuation",
