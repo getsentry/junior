@@ -639,7 +639,7 @@ function buildContextSection(params: {
 // The Slack system prompt of a Quick question's source keeps the source's
 // cached prompt prefix, and this section corrects the rules that it changes.
 const REPLIES_ON_WEB =
-  "This Quick question replies on the web, not in Slack. `<slack-actions>` and the Slack formatting rules in `<output>` do not apply to it: write Markdown for web output.";
+  "This Quick question replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
 /**
  * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,
