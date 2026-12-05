@@ -606,9 +606,9 @@ type CommittableStep = Exclude<
 /**
  * Commits a step in one transaction: appends the prompt's new messages and
  * read inputs, the step's messages, then `afterReply`, adds an outbox row per
- * new reply, and releases the lease. A continuing Turn queues again. A
- * `stale` final reply is not committed. Undefined, with no write, when the
- * lease is lost or the step is already committed.
+ * new reply and the `discarded` usage, and releases the lease. A continuing
+ * Turn queues again. A `stale` final reply is not committed. Undefined, with
+ * no write, when the lease is lost or the step is already committed.
  */
 export async function commitStep(
   {
@@ -619,6 +619,7 @@ export async function commitStep(
   step: CommittableStep,
   prompt: PromptMessage[],
   afterReply: UserMessage[],
+  discarded?: AgentTurnUsage,
 ): Promise<
   | "continue"
   | "completed"
@@ -640,6 +641,10 @@ export async function commitStep(
   };
   return executor.transaction(() =>
     withConversationEventLock(executor, turn.conversationId, async () => {
+      const next = {
+        ...nextStep,
+        ...(await discardedUsageUpdate({ executor }, turn, discarded)),
+      };
       const outcome = await commitOutcome(
         { executor },
         turn.turnId,
@@ -655,7 +660,7 @@ export async function commitStep(
           ? step.wait
           : undefined;
       if (outcome === "stale") {
-        return (await requeueStep({ executor }, turn, step))
+        return (await requeueStep({ executor }, turn, step, discarded))
           ? outcome
           : undefined;
       }
@@ -670,7 +675,7 @@ export async function commitStep(
               { executor },
               fence,
               outcome === "completed" ? { state: "completed" } : SUPERSEDED_END,
-              nextStep,
+              next,
               [],
             )
           : await executor
@@ -679,7 +684,7 @@ export async function commitStep(
               .set(
                 wait
                   ? {
-                      ...nextStep,
+                      ...next,
                       state: "waiting",
                       waitReasons: wait.reasons,
                       // On the database clock, which `waitExpired` compares
@@ -691,7 +696,7 @@ export async function commitStep(
                           : "tool_call",
                     }
                   : {
-                      ...nextStep,
+                      ...next,
                       state: "queued",
                       resumedWaitReasons: cleared.length ? cleared : null,
                     },
@@ -808,6 +813,7 @@ async function requeueStep(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   step: CommittableStep,
+  discarded: AgentTurnUsage | undefined,
 ): Promise<boolean> {
   const rows = await executor
     .db()
@@ -816,7 +822,10 @@ async function requeueStep(
       ...(await discardedUsageUpdate(
         { executor },
         turn,
-        extractGenAiUsageSummary(finalReplyOf(step)),
+        addAgentTurnUsage(
+          discarded,
+          extractGenAiUsageSummary(finalReplyOf(step)),
+        ),
       )),
       staleReplyInputTokens: measuredInputTokens(finalReplyOf(step)),
       state: "queued",

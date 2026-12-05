@@ -11,6 +11,7 @@ import { createSqlConversationEventStore } from "@/chat/conversations/sql/histor
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
@@ -333,6 +334,24 @@ describe("Turn state", () => {
         .from(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID)),
     ).resolves.toEqual([{ turnId }, { turnId }]);
+  });
+
+  it("adds a step's discarded usage to the Turn in its commit", async () => {
+    const claimed = (await claim())!;
+    const messages = [toolCallReply(), toolResult()];
+
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages },
+      [],
+      [],
+      { inputTokens: 100, outputTokens: 5 },
+    );
+
+    await expect(findDiscardedUsage(engineCtx, turnId)).resolves.toMatchObject({
+      tokens: { inputTokens: 100, outputTokens: 5 },
+    });
   });
 
   it("lets a new claim take the next step at once, and fences out the old lease", async () => {

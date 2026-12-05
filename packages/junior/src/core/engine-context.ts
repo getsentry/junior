@@ -15,6 +15,7 @@ export type RecordTurnEnd = (
 export type EngineLogEvent =
   | "agent.turn.empty_output.retrying"
   | "agent.turn.provider.retrying"
+  | "agent.turn.refusal_fallback"
   | "turn.ended.queue_message.rejected"
   | "turn.lease_check.failed"
   | "turn.release.failed"

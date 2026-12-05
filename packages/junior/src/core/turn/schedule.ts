@@ -21,8 +21,16 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import type { ToolResultMessage } from "@earendil-works/pi-ai";
-import type { AgentTurnUsage } from "@/chat/usage";
+import type {
+  AssistantMessage,
+  ToolResultMessage,
+} from "@earendil-works/pi-ai";
+import {
+  agentTurnCostUsd,
+  agentTurnTotalTokens,
+  type AgentTurnUsage,
+  extractGenAiUsageSummary,
+} from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { appendTurnHistory } from "@/core/history/write";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
@@ -684,4 +692,19 @@ export async function reconcileTurn(
   if (turn.endedAt) {
     await publishEndedTurns(ctx, turn.conversationId);
   }
+}
+
+/**
+ * The usage of a dropped reply, which the provider may have billed, such as
+ * a stream that failed after its input tokens were counted. Undefined for an
+ * error response, which has a usage of zeros.
+ */
+export function billedUsage(
+  reply: AssistantMessage,
+): AgentTurnUsage | undefined {
+  const usage = extractGenAiUsageSummary(reply);
+  return (agentTurnTotalTokens(usage) ?? 0) > 0 ||
+    (agentTurnCostUsd(usage) ?? 0) > 0
+    ? usage
+    : undefined;
 }

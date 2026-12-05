@@ -226,6 +226,7 @@ export function turnModelSettings({
         ?.reasoningLevel ?? bot.reasoningLevel,
     recordContent:
       (await conversationPrivacy(executor, turn.conversationId)) === "public",
+    refusalFallbackId: bot.refusalFallbackModelId ?? null,
   });
 }
 

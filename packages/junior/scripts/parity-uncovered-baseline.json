@@ -53,7 +53,6 @@
   "model-prompt:output-contract-rules",
   "model-prompt:over-input-limit-request-still-sent",
   "model-prompt:reference-files-block",
-  "model-prompt:refusal-fallback-model",
   "model-prompt:soul-world-defaults",
   "model-prompt:tool-wait-warming",
   "model-prompt:turn-contexts-recorded-and-replayed",

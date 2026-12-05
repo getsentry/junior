@@ -160,6 +160,8 @@ export async function runStep<T, R extends StepRequest<T>>(
   result: StepResult;
   newMessages: T[];
   afterReply: UserMessage[];
+  /** The refused reply that the step dropped for its fallback model. */
+  refused: AssistantMessage | undefined;
 }> {
   const pending = collectPendingToolCalls(input.history);
   if (pending.calls.length > 0) {
@@ -171,6 +173,7 @@ export async function runStep<T, R extends StepRequest<T>>(
       result,
       newMessages: [],
       afterReply: await afterBatch(result, input),
+      refused: undefined,
     };
   }
   const request = await input.request();
@@ -179,6 +182,7 @@ export async function runStep<T, R extends StepRequest<T>>(
       result: { outcome: "waiting_before_request", wait: request.wait },
       newMessages: [],
       afterReply: [],
+      refused: undefined,
     };
   }
   if (request.messages.at(-1)?.role === "assistant") {
@@ -192,17 +196,48 @@ export async function runStep<T, R extends StepRequest<T>>(
         result: { outcome: "compacted", replacement },
         newMessages: [],
         afterReply: [],
+        refused: undefined,
       };
     }
   }
   if (input.save && request.newMessages.length > 0) {
     await input.save(request.newMessages);
   }
-  const result = await requestModel(request, input);
+  const { result, refused } = await requestWithFallback(request, input);
   return {
     result,
     newMessages: request.newMessages,
     afterReply: await afterTextReply(result, request.messages, input),
+    refused,
+  };
+}
+
+// As main (chat/agent/index.ts:1703), a refused request gets one more try on
+// the refusal fallback model, and the refused reply is dropped.
+async function requestWithFallback(
+  request: StepRequest<unknown>,
+  input: Parameters<typeof requestModel>[1] & Pick<StepInput<unknown>, "log">,
+): Promise<{ result: StepResult; refused: AssistantMessage | undefined }> {
+  const result = await requestModel(request, input);
+  const fallbackId = request.model.refusalFallbackId;
+  if (
+    result.outcome !== "failed" ||
+    result.failure.kind !== "content_policy" ||
+    !fallbackId ||
+    input.signal.aborted
+  ) {
+    return { result, refused: undefined };
+  }
+  input.log.warn("agent.turn.refusal_fallback", {
+    "gen_ai.request.model": request.model.id,
+    "app.ai.refusal_fallback.model": fallbackId,
+  });
+  return {
+    result: await requestModel(
+      { ...request, model: { ...request.model, id: fallbackId } },
+      input,
+    ),
+    refused: result.reply,
   };
 }
 

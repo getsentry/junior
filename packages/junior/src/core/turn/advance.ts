@@ -13,12 +13,7 @@
 // the next Turn. A Turn that waits gets the wake that its stored state calls
 // for.
 import { toToolDeclaration, type Tool } from "@earendil-works/pi-ai";
-import {
-  agentTurnCostUsd,
-  agentTurnTotalTokens,
-  type AgentTurnUsage,
-  extractGenAiUsageSummary,
-} from "@/chat/usage";
+import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
@@ -46,6 +41,7 @@ import {
 } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import {
+  billedUsage,
   endFailedTurn,
   placeInputs,
   reconcileTurn,
@@ -637,7 +633,8 @@ async function runClaimedStep(
     }
     return "lease_lost";
   }
-  const { result, newMessages, afterReply } = step.value;
+  const { result, newMessages, afterReply, refused } = step.value;
+  const discarded = refused && billedUsage(refused);
   switch (result.outcome) {
     case "compacted": {
       const committed = await commitCompaction(
@@ -662,6 +659,7 @@ async function runClaimedStep(
         result,
         newMessages,
         afterReply,
+        discarded,
       );
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
@@ -686,15 +684,7 @@ async function runClaimedStep(
     }
     case "retry":
     case "failed": {
-      // The failed reply is dropped, but the provider may have billed it,
-      // such as a stream that failed after its input tokens were counted.
-      // An error response has a usage of zeros, and it adds nothing.
-      const usage = extractGenAiUsageSummary(result.reply);
-      const discarded =
-        (agentTurnTotalTokens(usage) ?? 0) > 0 ||
-        (agentTurnCostUsd(usage) ?? 0) > 0
-          ? usage
-          : undefined;
+      const dropped = addAgentTurnUsage(discarded, billedUsage(result.reply));
       // The host's retry of an empty reply runs at once, as main continues
       // its run (chat/agent/index.ts:1647).
       const delayMs =
@@ -706,7 +696,7 @@ async function runClaimedStep(
       if (delayMs !== undefined) {
         const retried = await retryStep(ctx, claim, {
           delayMs,
-          discarded,
+          discarded: dropped,
         });
         if (retried !== "queued") {
           return retried ?? "lease_lost";
@@ -731,7 +721,7 @@ async function runClaimedStep(
         captureFailure,
       );
       return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
-        discarded,
+        discarded: dropped,
         prompt: [],
         messages: [],
       }))

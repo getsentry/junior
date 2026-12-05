@@ -26,7 +26,7 @@ import {
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
-import { useAppContext } from "../fixtures/app-context";
+import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
@@ -108,6 +108,32 @@ describe("advanceTurn after a failed model request", () => {
     });
     expect(turn?.endReason).toHaveLength(240);
     expect(turn?.endReason).toBe(`${message.slice(0, 239)}…`);
+  });
+
+  it("answers a refused request on the refusal fallback model, and counts the refused reply as discarded", async () => {
+    await harness.close();
+    harness = await createTurnHarness(
+      createTestAppContext({
+        env: { AI_REFUSAL_FALLBACK_MODEL: "openai/gpt-6-astra" },
+      }),
+    );
+    await setModelReplies([
+      { reply: [{ type: "text", text: "I can't help." }], finish: "refusal" },
+      createAssistantMessage({ type: "text", text: "Three Turns." }),
+    ]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+
+    await harness.runWake();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect((await modelCalls()).map((call) => call.model)).toEqual([
+      "anthropic/claude-opus-5.5",
+      "openai/gpt-6-astra",
+    ]);
+    const discarded = await findDiscardedUsage(harness.engineCtx, turnId);
+    expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
   });
 
   it("fails the Turn when the reply hits the output token limit, and writes none of its text", async () => {

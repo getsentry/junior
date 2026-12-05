@@ -8469,9 +8469,16 @@
       "packages/docs/src/content/docs/reference/config-and-env.md:41"
     ],
     "entryPoints": ["provider safety block with fallback configured"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Unit only (tests/unit/services/provider-retry.test.ts). Core maps a refusal to content_policy, not retryable (core/model/failure.ts:classifyFailure), and packages/junior/src/core/turn/advance.ts:advanceTurn ends the Turn. Proving case: emulator refusal + fallback model configured; reply comes from the fallback model."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/refusal.test.ts",
+        "line": 19,
+        "name": "answers on the fallback model, and the next Turn starts on the main model",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core tries only the refused request on the fallback model (core/turn/step.ts:requestWithFallback), and later steps of the Turn go back to the main model. Main keeps the fallback model for the rest of its run slice (chat/agent/index.ts:1713). The case pins one refused request only."
   },
   {
     "id": "model-prompt:refusal-without-fallback",
@@ -8489,6 +8496,13 @@
         "file": "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts",
         "line": 390,
         "name": "when the model provider rejects a request, Junior posts a safe failure reply and answers the next message",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/refusal.test.ts",
+        "line": 47,
+        "name": "ends the Turn with a content policy note and no second request",
         "path": "switchable"
       }
     ],

@@ -39,6 +39,8 @@ export type ModelSettings = {
   reasoning: ThinkingLevel | "none";
   /** True when the request's span may record message content. */
   recordContent: boolean;
+  /** The model that a refused Turn request tries once more on. */
+  refusalFallbackId: string | null;
 };
 
 /** One model request. */
