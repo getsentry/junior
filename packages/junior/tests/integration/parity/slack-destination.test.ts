@@ -1,7 +1,7 @@
 // A Slack thread's input must keep the Conversation's Destination: input
 // for the same channel and thread from another workspace is rejected.
 import { describe, expect, it } from "vitest";
-import { coreGap, createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -55,43 +55,35 @@ describe.each(ENGINES)(
   { timeout: 60_000 },
   (engine) => {
     describe("turn-lifecycle:destination-mismatch-rejected", () => {
-      it(
-        "rejects a mention for the thread from another workspace and runs on",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({ engine });
-          fixture.model.reply("FIRST", "LATER");
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+      it("rejects a mention for the thread from another workspace and runs on", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("FIRST", "LATER");
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
 
-          // Slack retries a failed delivery, so nothing is lost.
-          const response = await otherTeamMention(fixture, "OTHER-TEAM");
-          await fixture.drain();
-          await fixture.mention({
-            text: "and the logs",
-            ts: LATER_TS,
-            threadTs: THREAD_TS,
-          });
-          await fixture.drain();
+        // Slack retries a failed delivery, so nothing is lost.
+        const response = await otherTeamMention(fixture, "OTHER-TEAM");
+        await fixture.drain();
+        await fixture.mention({
+          text: "and the logs",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
 
-          expect(response.status).toBe(503);
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
-          expect(
-            events.filter(
-              (event) =>
-                event.type === "message" &&
-                event.payload["text"] === "OTHER-TEAM",
-            ),
-          ).toEqual([]);
-          expect(events.map((event) => event.type)).not.toContain(
-            "turn_failed",
-          );
-          expect(fixture.model.agentRequests()).toBe(2);
-          expect(fixture.slackPosts(THREAD_TS)).toEqual(["FIRST", "LATER"]);
-        },
-      );
+        expect(response.status).toBe(503);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(
+          events.filter(
+            (event) =>
+              event.type === "message" &&
+              event.payload["text"] === "OTHER-TEAM",
+          ),
+        ).toEqual([]);
+        expect(events.map((event) => event.type)).not.toContain("turn_failed");
+        expect(fixture.model.agentRequests()).toBe(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["FIRST", "LATER"]);
+      });
     });
   },
 );

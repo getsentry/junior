@@ -2,9 +2,12 @@ import type { StateAdapter } from "chat";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelConversation } from "./listed";
+import {
+  assertConversationTakesDestination,
+  keepsStoredDestination,
+} from "../destination-rule";
 import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { sameDestination } from "@/chat/destination";
 import { recordConversationParticipant } from "./participants";
 import {
   readConversationRunMetrics,
@@ -240,31 +243,6 @@ function emptyConversation(args: {
   };
 }
 
-function assertSameConversationDestination(args: {
-  conversationId: string;
-  current: Destination | undefined;
-  next: Destination;
-}): void {
-  if (!args.current || sameDestination(args.current, args.next)) {
-    return;
-  }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
-}
-
-/**
- * Return whether a write keeps the stored Destination, whatever Destination
- * it names. A child stores its parent's. A local one is final: Slack input
- * in a thread that moved into a Space, or left one, does not reconnect it.
- */
-function keepsStoredDestination(existing: Conversation | undefined): boolean {
-  return (
-    existing !== undefined &&
-    (!isTopLevel(existing) || existing.destination?.platform === "local")
-  );
-}
-
 export class SqlStore implements ConversationStore {
   private readonly executor: JuniorSqlDatabase;
   /** The state whose identity cache Identity writes clear. */
@@ -396,12 +374,8 @@ export class SqlStore implements ConversationStore {
     await this.withConversationMutation(args.conversationId, async () => {
       const stored = await this.readConversationRow(args.conversationId);
       const existing = stored ? conversationFromRow(stored) : undefined;
-      if (existing && args.destination && !keepsStoredDestination(existing)) {
-        assertSameConversationDestination({
-          conversationId: args.conversationId,
-          current: existing.destination,
-          next: args.destination,
-        });
+      if (args.destination) {
+        assertConversationTakesDestination(existing, args.destination);
       }
       const current =
         existing ??

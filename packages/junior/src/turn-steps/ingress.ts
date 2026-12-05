@@ -28,6 +28,7 @@ import {
 } from "@/chat/child-agents/parent-message-input";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
+import { assertConversationTakesDestination } from "@/chat/conversations/destination-rule";
 import {
   deliversToLocation,
   isTopLevel,
@@ -157,6 +158,15 @@ async function slackFacts(
   if (destination?.platform !== "slack" || !authorId) {
     throw new Error("Slack input requires a Slack Destination and an author");
   }
+  // As main's mailbox (chat/task-execution/state.ts:1359): a thread of
+  // another workspace's channel is rejected before it is stored, so Slack
+  // retries it, instead of failing each Turn.
+  assertConversationTakesDestination(
+    await app.stores.conversations.get({
+      conversationId: message.conversationId,
+    }),
+    destination,
+  );
   // The Slack message as ingress saved it, with the event's raw fields.
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");

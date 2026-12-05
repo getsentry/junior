@@ -16733,8 +16733,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Reached by a Slack event for the same channel and thread whose envelope team_id is another workspace (slack-destination.test.ts:58, coreGap). Main rejects it at append (src/chat/task-execution/state.ts:1359) and the webhook returns 503 (src/chat/ingress/slack-webhook.ts:777). Core's ingress has no check (src/turn-steps/ingress.ts:706 appendCoreInboundMessage): it acks 200, stores the input, and its Turn fails on each try at src/turn-steps/slack-activity.ts:53, where the shared store throws (src/chat/conversations/sql/store.ts:243)."
+    "note": "Reached by a Slack event for the same channel and thread whose envelope team_id is another workspace (slack-destination.test.ts:58), with shared asserts on both engines. Main rejects it at append (src/chat/task-execution/state.ts:1359) and the webhook returns 503 (src/chat/ingress/slack-webhook.ts:777). Core's Slack ingress runs the store's Destination check before it writes the input (src/turn-steps/ingress.ts slackFacts, assertConversationTakesDestination in src/chat/conversations/destination-rule.ts), so the webhook also returns 503 and Slack retries."
   },
   {
     "id": "turn-lifecycle:duplicate-input-once",
