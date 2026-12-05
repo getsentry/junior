@@ -117,6 +117,7 @@ export function turnEndedConsumer(
       engineCtx,
       async (message, _metadata, { finalAttempt }) => {
         let failed: { error: unknown } | undefined;
+        let noticed = false;
         try {
           await recordTurnMetrics(engineCtx, message);
           await recordFailureNotice(app, engineCtx, message);
@@ -128,6 +129,7 @@ export function turnEndedConsumer(
             bot.userName,
           );
           await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
+          noticed = true;
         } catch (error) {
           // The last try still writes main's end, so the next Turn's input
           // comes after it.
@@ -139,6 +141,16 @@ export function turnEndedConsumer(
         // The next Turn starts after this try, so no reply may go out later.
         if (finalAttempt) {
           await abandonPendingReplies(engineCtx, message, bot.userName);
+          // The notice waits for the replies, which the abandon settled.
+          if (!noticed) {
+            await noticeAutomatedTurnLimit(
+              app,
+              engineCtx,
+              message.turnId,
+            ).catch((error: unknown) => {
+              failed ??= { error };
+            });
+          }
         }
         // Compat: main's end event comes after the replies it delivered. A
         // run's answer consumer writes it once it records the answer's rows,
