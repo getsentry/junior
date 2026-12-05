@@ -12,6 +12,7 @@ import { listReferenceFiles } from "@/chat/discovery";
 import {
   loadAskerTimezone,
   loadUserCustomization,
+  userCustomizationTurnContext,
   type PromptHookContext,
 } from "@/chat/agent/prompt";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
@@ -267,9 +268,15 @@ async function loadTurnContext(
     referenceFiles: listReferenceFiles(deps.app.paths.home),
     turnInput: behavior.sender,
   });
-  const contexts = pluginPromptContributions.flatMap((contribution) =>
-    contribution.context ? [contribution.context] : [],
-  );
+  // The same contexts, in the same order, as main's prompt stores.
+  const contexts = [
+    ...(userCustomization
+      ? [userCustomizationTurnContext(userCustomization)]
+      : []),
+    ...pluginPromptContributions.flatMap((contribution) =>
+      contribution.context ? [contribution.context] : [],
+    ),
+  ];
   return { text, contexts };
 }
 

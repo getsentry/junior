@@ -495,9 +495,11 @@ export async function loadAskerTimezone(
   });
 }
 
-// Record the customization with the Turn input, so the dashboard can show it
-// beside plugin context such as recalled memories.
-function userCustomizationTurnContext(text: string): PluginTurnContext {
+/**
+ * Record the customization with the Turn input, so the dashboard can show it
+ * beside plugin context such as recalled memories.
+ */
+export function userCustomizationTurnContext(text: string): PluginTurnContext {
   return {
     pluginName: "junior",
     kind: "user_customization",

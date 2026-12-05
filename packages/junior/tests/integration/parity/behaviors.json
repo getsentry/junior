@@ -8869,10 +8869,16 @@
       "packages/junior/src/chat/agent/prompt.ts:loadUserCustomization / userCustomizationTurnContext"
     ],
     "entryPoints": ["Turn by a person who saved customization", "Turn prompt"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "mergedIds": ["product-features:user-customization-in-prompt"],
-    "note": "Existing tests cover the tool and API only (integration/user-customization-tool.test.ts, api/user-customization/routes.test.ts). Core now loads it with main's loadUserCustomization for a user actor (packages/junior/src/turn-steps/turn-context.ts), but no case proves it on core. Proving case: two people in one thread with different texts; each Turn's request has only the asker's."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/user-customization.test.ts",
+        "line": 16,
+        "name": "gives each person only their own text, and stores it for the dashboard",
+        "path": "switchable"
+      }
+    ],
+    "mergedIds": ["product-features:user-customization-in-prompt"]
   },
   {
     "id": "model-prompt:workspaces-section",
