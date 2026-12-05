@@ -499,6 +499,7 @@ describe("remote MCP HTTP", () => {
       "getConversation",
       "getInboxItem",
       "leaveConversation",
+      "listAutomationRuns",
       "listAutomationVersions",
       "listConversationMessages",
       "markConversationRead",
