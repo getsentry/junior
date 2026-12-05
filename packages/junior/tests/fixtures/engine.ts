@@ -116,6 +116,7 @@ export async function createEngineFixture({
   engine,
   experimental,
   limits,
+  memory = { disableRecall: true, disableExtraction: true },
   plugins,
   skills,
 }: {
@@ -132,6 +133,11 @@ export async function createEngineFixture({
   /** Experimental features to turn on, such as `passive-routing`. */
   experimental?: Partial<Record<ExperimentalFeature, boolean>>;
   limits?: RuntimeLimits;
+  /**
+   * Memory settings. Recall and extraction are off by default, because they
+   * call the model on their own.
+   */
+  memory?: { disableRecall: boolean; disableExtraction: boolean };
   plugins?: PluginRegistration[];
   /** Skills that the app's skill directory holds, besides the built-in ones. */
   skills?: TestSkill[];
@@ -210,9 +216,7 @@ export async function createEngineFixture({
           ? `http://127.0.0.1:${await freeLocalPort()}`
           : undefined,
     },
-    // Recall and extraction call the model on their own; no parity test
-    // covers them yet.
-    memory: { disableRecall: true, disableExtraction: true },
+    memory,
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
