@@ -669,7 +669,7 @@ async function gitHubPullRequestStructuredResult(
       ...watch,
       resource: base.subscribable,
     });
-    // Quiet Events stay suggested, so the agent can still watch a merge
+    // Quiet Events stay suggested, so the agent can still watch a close
     // when a person asks to hear about it.
     const data = gitHubPullRequestToolResult(
       input,
