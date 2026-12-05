@@ -363,8 +363,5 @@ for, asks (`unrequested`).
   listed tool does.
 - `review-by-default`, `same-outcome`: some core tools with side effects,
   and outbound network, are not reviewed.
-- `placeholders`: Guardian is not told about the placeholders of the
-  GitHub, Vercel, and Datadog plugins, so it can deny a normal call to
-  their APIs as a secret leak.
 - `replayable`: a decision in the Conversation's event log does not keep
   its rule or reason, and evals do not run the real evidence path.
