@@ -19,7 +19,7 @@ export const automationCreateSchema = z
       .min(1)
       .max(200)
       .describe(
-        "A unique key that you choose for this create, such as a UUID. Sending the same key again returns the automation that it created, so a retry never creates a second one.",
+        "A unique key that you choose for this create, such as a UUID. Sending the same key again returns the automation that it created, so a retry never creates a second one. Use a new key after you delete that automation.",
       ),
     destination: z
       .string()

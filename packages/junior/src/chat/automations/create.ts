@@ -118,6 +118,12 @@ async function readReplayedAutomation(
   const db = app.sql.db();
   if (kind === "scheduled") {
     const task = await readScheduledAutomation(db, id);
+    // createScheduledAutomation keeps a deleted row, so it cannot come back.
+    if (task?.status === "deleted") {
+      throw new ToolInputError(
+        "The automation that this request created was deleted. To create another one, send a new request.",
+      );
+    }
     return task ? { kind, task, ownedByViewer: true } : undefined;
   }
   const task = await getEventAutomation(db, id);

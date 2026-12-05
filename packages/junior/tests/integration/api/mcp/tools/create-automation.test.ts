@@ -32,9 +32,13 @@ describe("createAutomation MCP tool", () => {
       email: MCP_TEST_VIEWER,
       slackUserId: "U123",
     });
-    const call = await connectMcpTools(MCP_TEST_VIEWER, "automations:write");
+    const call = await connectMcpTools(
+      MCP_TEST_VIEWER,
+      "automations:write automations:manage",
+    );
     // Each call checks the channel again.
     const channel = conversationsInfoOk({ channelId: "C123", isMember: true });
+    queueSlackApiResponse("conversations.info", { body: channel });
     queueSlackApiResponse("conversations.info", { body: channel });
     queueSlackApiResponse("conversations.info", { body: channel });
 
@@ -62,6 +66,22 @@ describe("createAutomation MCP tool", () => {
         (task) => task.id,
       ),
     ).toEqual([id]);
+
+    // A deleted Automation does not come back with its key.
+    await call("deleteAutomation", { id });
+    const afterDelete = await call("createAutomation", {
+      ...digest,
+      idempotencyKey: "digest-1",
+    });
+    expect(afterDelete).toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "The automation that this request created was deleted. To create another one, send a new request.",
+        },
+      ],
+    });
   });
 
   it("rejects a Destination that is not a public channel, a missing field, and a viewer with no Slack account", async () => {

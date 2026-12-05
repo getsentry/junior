@@ -92,7 +92,7 @@ Archive and rename apply to everyone in the Conversation. A rename changes only 
 
 `getAutomation` returns the Automation, its `settings`, and its newest runs. `updateAutomation`, `setAutomationLifecycle`, and `activateAutomationVersion` need the `kind` and `revision` of `settings`, and return the new settings. A change fails when the Automation changed after you read it: read it again first. `updateAutomation` changes only the fields that you pass. A new `trigger` replaces the saved trigger and its filters. Anyone who can see an Automation in a public channel can change it. Only its creator can turn on creator credentials, and a change by someone else switches it to Junior's own access. These tools cannot move an Automation to another channel: ask Junior in Slack.
 
-`createAutomation` makes you the creator of a scheduled or event Automation. Its `destination` must be a public Slack channel that Junior is in. To create an Automation in a private channel or a DM, ask Junior there. `outcomes` with `current_conversation` post to that channel. Pass a new `idempotencyKey` for each Automation. A retry with the same key returns the Automation that the first call created.
+`createAutomation` makes you the creator of a scheduled or event Automation. Its `destination` must be a public Slack channel that Junior is in. To create an Automation in a private channel or a DM, ask Junior there. `outcomes` with `current_conversation` post to that channel. Pass a new `idempotencyKey` for each Automation. A retry with the same key returns the Automation that the first call created. After you delete a scheduled Automation, its key cannot create another one: use a new key.
 
 ## Access and tokens
 
