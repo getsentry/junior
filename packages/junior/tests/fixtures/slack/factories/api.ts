@@ -371,6 +371,8 @@ export function conversationsInfoOk(
     isMpim?: boolean;
     isGroup?: boolean;
     isMember?: boolean;
+    /** Shared with another organization (Slack Connect). */
+    isExtShared?: boolean;
   } = {},
 ): {
   ok: true;
@@ -382,6 +384,7 @@ export function conversationsInfoOk(
     is_im: boolean;
     is_mpim: boolean;
     is_group: boolean;
+    is_ext_shared?: boolean;
     is_member?: boolean;
   };
 } {
@@ -398,6 +401,7 @@ export function conversationsInfoOk(
       is_im: isIm,
       is_mpim: isMpim,
       is_group: isGroup,
+      ...(input.isExtShared ? { is_ext_shared: true } : undefined),
       ...(typeof input.isMember === "boolean"
         ? { is_member: input.isMember }
         : undefined),

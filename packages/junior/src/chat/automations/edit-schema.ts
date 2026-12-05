@@ -3,10 +3,22 @@ import {
   eventAutomationTriggerSchema,
   EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH,
 } from "@/chat/event-automations/types";
-import { taskOutcomeSchema } from "@sentry/junior-plugin-api";
+import {
+  eventMatchSchema,
+  eventTypeSchema,
+  slackDestinationSchema,
+  taskOutcomeSchema,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { automationTaskSchema, automationTaskTextSchema } from "./task";
+
+/** A saved outcome that an edit keeps. It cannot name a new Destination. */
+const retainedOutcomeSchema = taskOutcomeSchema.extend({
+  destination: slackDestinationSchema.describe(
+    "Saved Destination of the message. Copy it from settings.outcomes to keep the message.",
+  ),
+});
 
 export const automationTitleSchema = z.string().trim().min(1).max(60);
 
@@ -48,7 +60,7 @@ export const automationEditFieldsSchema = z.object({
     ),
   // A retained outcome can be kept or reordered, but cannot grant a new Destination.
   outcomes: z
-    .array(z.union([taskOutcomeInputSchema, taskOutcomeSchema]))
+    .array(z.union([taskOutcomeInputSchema, retainedOutcomeSchema]))
     .max(5)
     .optional()
     .describe(
@@ -62,16 +74,53 @@ const scheduleEditSchema = scheduleIntentSchema
   .optional()
   .describe("New schedule. Only for a scheduled Automation.");
 
-const eventTriggerEditSchema = eventAutomationTriggerSchema
-  .safeExtend({
-    identifier: z
-      .string()
-      .trim()
-      .min(1)
-      .max(EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH)
-      .optional(),
-    label: z.string().trim().min(1).max(500),
-  })
+/** A whole event trigger, with the descriptions that MCP clients read. */
+export const eventTriggerInputSchema = eventAutomationTriggerSchema.safeExtend({
+  namespace: z
+    .string()
+    .min(1)
+    .describe("Plugin namespace of the events, such as github."),
+  events: z
+    .array(eventTypeSchema)
+    .min(1)
+    .describe("Event types that start a run."),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .describe(
+      "Short label of what the trigger watches, such as GitHub PR getsentry/junior#123.",
+    ),
+  match: eventMatchSchema
+    .optional()
+    .describe(
+      "Filters that select events, keyed by the match fields of the namespace. A list matches any one entry.",
+    ),
+  exclude: eventMatchSchema
+    .optional()
+    .describe(
+      "Filters that skip events that match selects, with the same keys. Any one skips the event.",
+    ),
+  resourceType: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Resource type of the one resource to run for, such as pull_request. Set it with identifier.",
+    ),
+  identifier: z
+    .string()
+    .trim()
+    .min(1)
+    .max(EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH)
+    .optional()
+    .describe(
+      "ID of the one resource to run for, such as getsentry/junior#123. Set it with resourceType.",
+    ),
+});
+
+const eventTriggerEditSchema = eventTriggerInputSchema
   .optional()
   .describe(
     "New event trigger, replacing the saved one with its match and exclude filters. Set resourceType and identifier for one resource, or leave out both for every resource. Only for an event Automation.",

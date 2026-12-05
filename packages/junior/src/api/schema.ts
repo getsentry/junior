@@ -104,6 +104,7 @@ export {
   conversationTurnFailureCodeSchema,
   conversationTurnFailureReasonSchema,
   conversationSummaryReportSchema,
+  isEventMessage,
 } from "./schema/conversation";
 export {
   forkConversationBodySchema,

@@ -23,15 +23,22 @@ export const automationTaskSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("instruction"),
-      instruction: automationTaskTextSchema,
+      instruction: automationTaskTextSchema.describe(
+        "What each run does, in plain words.",
+      ),
     })
     .strict(),
   z
     .object({
       kind: z.literal("skill"),
-      skill: automationSkillNameSchema,
-      /** Absent when the skill needs nothing more. */
-      context: automationTaskTextSchema.optional(),
+      skill: automationSkillNameSchema.describe(
+        "Name of the installed skill that each run invokes.",
+      ),
+      context: automationTaskTextSchema
+        .optional()
+        .describe(
+          "What the skill needs beyond its own steps. Absent when it needs nothing more.",
+        ),
     })
     .strict(),
 ]);

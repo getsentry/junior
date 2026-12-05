@@ -13,7 +13,7 @@ related:
 
 Junior has a remote MCP server at `/api/mcp`. An MCP client, such as Claude Code, can use it to read your Junior Conversations, Inbox items, and Automations. The client signs in through your Junior dashboard with Google. It can see only the Conversations that you started or take part in.
 
-Only the `conversations:write` scope starts agent work. With it, a client can start a Conversation and send messages as you. No tool answers an Inbox item or runs an Automation.
+Only the `:write` scopes start agent work. With `conversations:write`, a client can start a Conversation and send messages as you. With `automations:write`, it can create an Automation and run one now. No tool answers an Inbox item.
 
 ## Before you start
 
@@ -78,7 +78,7 @@ A client gets only the tools of the scopes that you allow. A client that does no
 | `inbox_items:read` | `searchInboxItems`, `getInboxItem` | Read the Inbox items that you can see. |
 | `automations:read`     | `searchAutomations`, `getAutomation`, `listAutomationVersions` | Read the Automations that you can see, their settings, runs, and versions. |
 | `automations:manage`   | `updateAutomation`, `setAutomationLifecycle`, `deleteAutomation`, `activateAutomationVersion` | Edit, pause, resume, or delete an Automation that you can see, or restore one of its versions. |
-| `automations:write`    | `runAutomationNow` | Run a scheduled Automation now. Junior starts a run for it. |
+| `automations:write`    | `createAutomation`, `runAutomationNow` | Create an Automation in a public channel, or run a scheduled Automation now. Each run starts agent work. |
 
 Junior also accepts `review_items:read`, the old name of `inbox_items:read`, so clients and grants from before the rename keep working.
 
@@ -90,7 +90,9 @@ Archive and rename apply to everyone in the Conversation. A rename changes only 
 
 `stopConversation` stops the running Turn and drops the messages that wait for it. `cancelQueuedMessages` drops the waiting messages and lets the running Turn continue. Neither tool starts a new Turn. Inbox item and Automation results include a dashboard link. Answer an Inbox item there.
 
-`getAutomation` returns the Automation, its `settings`, and its newest runs. `updateAutomation`, `setAutomationLifecycle`, and `activateAutomationVersion` need the `kind` and `revision` of `settings`, and return the new settings. A change fails when the Automation changed after you read it: read it again first. `updateAutomation` changes only the fields that you pass. A new `trigger` replaces the saved trigger and its filters. Anyone who can see an Automation in a public channel can change it. Only its creator can turn on creator credentials, and a change by someone else switches it to Junior's own access. These tools cannot create an Automation or move it to another channel: ask Junior in Slack.
+`getAutomation` returns the Automation, its `settings`, and its newest runs. `updateAutomation`, `setAutomationLifecycle`, and `activateAutomationVersion` need the `kind` and `revision` of `settings`, and return the new settings. A change fails when the Automation changed after you read it: read it again first. `updateAutomation` changes only the fields that you pass. A new `trigger` replaces the saved trigger and its filters. Anyone who can see an Automation in a public channel can change it. Only its creator can turn on creator credentials, and a change by someone else switches it to Junior's own access. These tools cannot move an Automation to another channel: ask Junior in Slack.
+
+`createAutomation` makes you the creator of a scheduled or event Automation. Its `destination` must be a public Slack channel that Junior is in. To create an Automation in a private channel or a DM, ask Junior there. `outcomes` with `current_conversation` post to that channel. Pass a new `idempotencyKey` for each Automation. A retry with the same key returns the Automation that the first call created. After you delete a scheduled Automation, its key cannot create another one: use a new key.
 
 ## Access and tokens
 

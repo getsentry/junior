@@ -208,6 +208,13 @@ async function updateEvent(
       }
     : task;
   const trigger = input.trigger?.type === "event" ? input.trigger : undefined;
+  const namespace = trigger?.namespace ?? task.trigger.namespace;
+  const sameNamespace = namespace === task.trigger.namespace;
+  if (trigger && !sameNamespace && (!trigger.label || !trigger.events)) {
+    throw new ToolInputError(
+      "A trigger with a new namespace needs label and events too. Set them, or leave out namespace to keep the saved one.",
+    );
+  }
   const next = await editEventAutomation(
     app,
     base,
@@ -219,8 +226,10 @@ async function updateEvent(
       // new trigger.
       trigger: trigger
         ? {
-            ...trigger,
-            ...(trigger.namespace === task.trigger.namespace
+            namespace,
+            label: trigger.label ?? task.trigger.label,
+            events: trigger.events ?? task.trigger.events,
+            ...(sameNamespace
               ? {
                   identifier: task.trigger.identifier,
                   resourceType: task.trigger.resourceType,
@@ -228,12 +237,12 @@ async function updateEvent(
               : undefined),
             match: changedEventMatch(
               task.trigger.match,
-              trigger.namespace === task.trigger.namespace,
+              sameNamespace,
               trigger.match ? declaredEventKeys(trigger.match) : undefined,
             ),
             exclude: changedEventMatch(
               task.trigger.exclude,
-              trigger.namespace === task.trigger.namespace,
+              sameNamespace,
               trigger.exclude ? declaredEventKeys(trigger.exclude) : undefined,
             ),
           }
@@ -314,7 +323,7 @@ export function createUpdateAutomationTool(
       trigger: trigger
         .nullable()
         .describe(
-          "Replacement trigger of the same type. For an event trigger, match changes only the filters that it names. Omit or use null to keep the trigger.",
+          "Trigger changes, of the same type. A schedule replaces the saved one. An event trigger changes only the fields and filters that it names. Omit or use null to keep the trigger.",
         )
         .optional(),
       outcomes: z

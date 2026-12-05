@@ -42,8 +42,6 @@ import {
   type EventMailboxMetadata,
 } from "@/chat/events/mailbox-metadata";
 
-export const EVENT_WAIT_MS = 30_000;
-
 export interface EventNotification {
   objectType?: ObjectType;
   eventKey: string;
@@ -476,7 +474,7 @@ export async function enqueueEventNotification(
       }),
     }),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

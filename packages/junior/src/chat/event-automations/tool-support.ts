@@ -56,14 +56,33 @@ export const compactEventAutomationResultSchema = z
   })
   .strict();
 
+/** Build the namespace, label, and events fields of an event trigger. */
+function eventTriggerSourceFields(catalog: EventCatalog) {
+  const plugins = automationEventCatalog(catalog);
+  return {
+    namespace: eventNamespaceSchema(plugins).describe(
+      "Plugin namespace of the events, from searchEventTypes.",
+    ),
+    label: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      .describe(
+        "Short label of what the trigger watches, such as GitHub PR getsentry/junior#123.",
+      ),
+    events: z
+      .array(registeredEventTypeSchema(plugins))
+      .min(1)
+      .describe("Event types that start a run, from searchEventTypes."),
+  };
+}
+
 /** Build the validated event trigger accepted by event-automation tools. */
 export function registeredEventAutomationTriggerSchema(catalog: EventCatalog) {
-  const plugins = automationEventCatalog(catalog);
   return z
     .object({
-      namespace: eventNamespaceSchema(plugins),
-      label: z.string().trim().min(1).max(500),
-      events: z.array(registeredEventTypeSchema(plugins)).min(1),
+      ...eventTriggerSourceFields(catalog),
       match: registeredEventMatchSchema().describe(
         "Filters that select the events, from the match_fields of the namespace. Use the match of a subscribable tool result to select one resource, such as { repo, pull_request } for one pull request. Leave it out to run for every resource, when the reach of each event allows that. A single value must equal the event data. A list means the event value may be any one entry. For a field with list: true, the event value is a list, and it matches when it includes the value or any entry.",
       ),
@@ -91,11 +110,28 @@ const eventMatchChangesSchema = z
     "Filter changes, from the match_fields of the namespace. A value sets the filter, null removes it, and a filter that is left out keeps its saved value. When the namespace changes, the saved filters are dropped.",
   );
 
-/** Build the event trigger that the update tool accepts. */
+/**
+ * Build the event trigger that the update tool accepts. Each field that is
+ * left out keeps its saved value, so a filter change sends only the filter.
+ */
 export function registeredEventAutomationTriggerChangesSchema(
   catalog: EventCatalog,
 ) {
+  const { namespace, label, events } = eventTriggerSourceFields(catalog);
   return registeredEventAutomationTriggerSchema(catalog).extend({
+    namespace: namespace
+      .describe(
+        "Plugin namespace of the events. Omit to keep the saved namespace. A new namespace also needs label and events, and drops the saved filters.",
+      )
+      .optional(),
+    label: label
+      .describe("Short label of the trigger. Omit to keep the saved label.")
+      .optional(),
+    events: events
+      .describe(
+        "Event types that start a run. They replace the saved list. Omit to keep the saved events.",
+      )
+      .optional(),
     match: eventMatchChangesSchema,
     exclude: eventMatchChangesSchema.describe(
       "Exclude filter changes, keyed like match. A value sets the filter, null removes it, and one left out keeps its saved value. Any one skips the event, such as to filter out one alert rule or project.",

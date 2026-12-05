@@ -16020,16 +16020,16 @@
     "area": "grouping-and-batching",
     "behavior": "A burst of Events waits before its Turn starts: 30 s from the first Event, plus 5 s per extra Event, at most 60 s; Events in that window share one Turn.",
     "sources": [
-      "packages/junior/src/chat/task-execution/mailbox-turn.ts:getEventBatchDelayMs (EVENT_WAIT_MS=30_000, +5_000/extra, max 60_000)",
+      "packages/junior/src/chat/task-execution/mailbox-turn.ts:getEventBatchDelayMs (bot.eventWaitMs=30_000, +5_000/extra, max 60_000)",
       "packages/junior/src/chat/task-execution/conversation-turn.ts:createConversationTurnWorker (status 'deferred')",
-      "packages/junior/src/chat/events/notification.ts:39 EVENT_WAIT_MS",
-      "packages/junior/src/chat/events/notification.ts (EVENT_WAIT_MS = 30_000, queueDelayMs)",
-      "packages/junior/src/turn-steps/placement-rules.ts:decidePlacement (hold until EVENT_WAIT_MS)"
+      "packages/junior/src/config/bot.ts DEFAULT_EVENT_WAIT_MS",
+      "packages/junior/src/chat/events/notification.ts (queueDelayMs: bot.eventWaitMs)",
+      "packages/junior/src/turn-steps/placement-rules.ts:decidePlacement (hold until eventWaitMs)"
     ],
     "entryPoints": [
       "Watch Events",
       "child results",
-      "inbox answers (queueDelayMs EVENT_WAIT_MS)",
+      "inbox answers (queueDelayMs bot.eventWaitMs)",
       "EventPublisher.publish"
     ],
     "mainCases": [
@@ -16043,7 +16043,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there. A child's result starts no parent Turn on core, even after EVENT_WAIT_MS (agent-teams:result-done-final-text), so core does not batch child results."
+    "note": "Core's placement rules hold Events until a fixed eventWaitMs after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there. A child's result starts no parent Turn on core, even after eventWaitMs (agent-teams:result-done-final-text), so core does not batch child results."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",

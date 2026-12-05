@@ -96,6 +96,14 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     }
   }
 
+  @Test func foldsEventRunsIntoOneRow() throws {
+    let state = try fixture("getConversation-after", as: ConversationState.self)
+    let messages = try #require(state.messages)
+    let rows = transcriptRows(messages)
+    #expect(rows.map(\.id) == [12, 16, 17, 19, 20])
+    #expect(rows.last == .events(seq: 20, count: 2))
+  }
+
   @Test func mergesPagesAndDropsReadPending() throws {
     func message(_ seq: Int, _ id: String, _ text: String) -> MCPMessage {
       MCPMessage(

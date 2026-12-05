@@ -4,8 +4,13 @@ import { spaceRefSchema } from "./space";
 /** Body of `PUT /api/conversations/:conversationId/space`. */
 export const setConversationSpaceBodySchema = z
   .object({
-    /** The Space to put the root in, or null to make it a one-off. */
-    spaceId: z.string().uuid().nullable(),
+    spaceId: z
+      .string()
+      .uuid()
+      .nullable()
+      .describe(
+        "ID of the Space to put the conversation in, or null to take it out of its Space.",
+      ),
   })
   .strict();
 

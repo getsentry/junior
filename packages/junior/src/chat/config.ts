@@ -56,6 +56,11 @@ export interface RuntimeLimits {
     /** Window length in ms. The default, 60000, is one minute. */
     windowMs?: number;
   };
+  /**
+   * How long, in ms, an event waits for more events before it wakes its
+   * agent. The default is 30000. 0 wakes it at once.
+   */
+  eventWaitMs?: number;
   /** Run slices one turn may use. */
   maxSlicesPerTurn?: number;
   /** Tool calls one turn may make. */
