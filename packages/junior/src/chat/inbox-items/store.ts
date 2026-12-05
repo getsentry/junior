@@ -54,7 +54,7 @@ import {
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
 import { readItemLinks, type ItemLinks } from "./item-links";
-import { readItemUsers } from "./item-users";
+import { readItemUsers, readUsersOfItem } from "./item-users";
 import { automationSearchDocument } from "@/db/schema/automations";
 import { codeChangeSearchDocument } from "@/db/schema/code";
 import { todoSearchDocument } from "@/db/schema/todos";
@@ -248,22 +248,25 @@ function selectItemRows(db: JuniorDatabase) {
   );
 }
 
+// The links and the Users of the items, when they were read beside the rows.
+type ItemReads = { links: ItemLinks; users: Map<string, InboxItemAssignee> };
+
 /**
  * Build items from their rows. A caller that knows the item ids before it
- * reads the rows passes `links`, read beside the rows.
+ * reads the rows passes `reads`, read beside the rows.
  */
 async function hydrate(
   db: JuniorDatabase,
   itemRows: readonly ItemRow[],
-  links?: ItemLinks,
+  reads?: ItemReads,
 ): Promise<InboxItem[]> {
   if (itemRows.length === 0) return [];
   const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
   const readLinkUsers = async () => {
     const [assigneeRows, conversationRows] =
-      links ?? (await readItemLinks(db, ids));
-    const users = await readItemUsers(db, [
+      reads?.links ?? (await readItemLinks(db, ids));
+    const userIds = [
       ...assigneeRows.map((row) => row.userId),
       ...rows.flatMap((row) =>
         row.closedByUserId ? [row.closedByUserId] : [],
@@ -271,7 +274,15 @@ async function hydrate(
       ...itemRows.flatMap(({ question }) =>
         question?.answeredByUserId ? [question.answeredByUserId] : [],
       ),
-    ]);
+    ];
+    // A change between the reads beside each other can name a User that
+    // the Users read missed, so read only those.
+    const known = reads?.users ?? new Map<string, InboxItemAssignee>();
+    const missed = await readItemUsers(
+      db,
+      userIds.filter((id) => !known.has(id)),
+    );
+    const users = new Map([...known, ...missed]);
     return { assigneeRows, conversationRows, users };
   };
   const [{ assigneeRows, conversationRows, users }, heads] = await Promise.all([
@@ -396,11 +407,12 @@ export async function getInboxItem(
   db: JuniorDatabase,
   id: string,
 ): Promise<InboxItem | undefined> {
-  const [rows, links] = await Promise.all([
+  const [rows, links, users] = await Promise.all([
     selectItemRows(db).where(eq(juniorInboxItems.id, id)),
     readItemLinks(db, [id]),
+    readUsersOfItem(db, id),
   ]);
-  return (await hydrate(db, rows, links))[0];
+  return (await hydrate(db, rows, { links, users }))[0];
 }
 
 /**

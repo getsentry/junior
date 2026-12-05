@@ -589,7 +589,7 @@ describe("inbox item actions API", () => {
           action: "submit",
           answer: { values: { decision: ["Approve"] } },
         }),
-      { statements: 23, serialRounds: 20 },
+      { statements: 23, serialRounds: 18 },
     );
     expect(submitted.status).toBe(200);
     // The item check beside the card rows, the card thread, and the push.
