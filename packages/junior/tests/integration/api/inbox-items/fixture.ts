@@ -3,6 +3,8 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import type { AppContext } from "@/app/context";
+import { createInboxItemRoutes } from "@/api/inbox-items/routes";
+import type { ShowInboxItem } from "@/chat/inbox-items/changes";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { insertInboxItem } from "@/chat/inbox-items/store";
 import type { UserInputRequest } from "@/chat/inbox-items/user-input-request";
@@ -79,19 +81,31 @@ export function inboxItemsApi(
   appContext: AppContext,
   fixture: ConversationFixture,
   viewer: User,
+  options: { show?: ShowInboxItem } = {},
 ) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route(
-    "/",
-    createJuniorApi({
-      app: appContext,
-      conversationWorkQueue: fixture.queue,
-    }),
-  );
+  if (options.show) {
+    // The Inbox routes alone, with the caller's show of each changed item.
+    app.route(
+      "/api/inbox-items",
+      createInboxItemRoutes({
+        app: appContext,
+        delivery: { queue: fixture.queue, show: options.show },
+      }),
+    );
+  } else {
+    app.route(
+      "/",
+      createJuniorApi({
+        app: appContext,
+        conversationWorkQueue: fixture.queue,
+      }),
+    );
+  }
   return {
     act: (id: string, body: unknown) =>
       app.request(`http://localhost/api/inbox-items/${id}/actions`, {
