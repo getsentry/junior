@@ -41,6 +41,7 @@ import {
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
   findUnreadInputs,
+  markInputsAttempted,
   findUnreadInputsWhere,
   findWaitingInputs,
   hasInput,
@@ -412,7 +413,7 @@ export async function dropUnclaimedInputsWhere(
         );
       return {
         inputs: found,
-        emptied: await cancelEmptyUnstartedTurns({ executor }, found),
+        emptied: await cancelEmptyTurns({ executor }, found),
       };
     }),
   );
@@ -432,17 +433,44 @@ export async function dropUnclaimedInputsWhere(
   return inputs;
 }
 
+/**
+ * Finds the Turn's unread inputs and records the attempt under the
+ * Conversation lock, so a drop of unclaimed inputs
+ * (`dropUnclaimedInputsWhere`) comes wholly before or after. Undefined when
+ * the lease no longer holds, such as after that drop cancelled the Turn.
+ */
+export async function takeUnreadInputs(
+  { executor }: Pick<EngineContext, "executor">,
+  claim: TurnLease & { conversationId: string },
+): Promise<UnreadInput[] | undefined> {
+  return await executor.transaction(() =>
+    withConversationEventLock(executor, claim.conversationId, async () => {
+      if (!(await holdsLease({ executor }, claim))) {
+        return undefined;
+      }
+      const unread = await findUnreadInputs({ executor }, claim.turnId);
+      await markInputsAttempted(
+        { executor },
+        unread.map((input) => input.inputId),
+      );
+      return unread;
+    }),
+  );
+}
+
 // The end of a Turn whose every input a participant cancelled before it
-// started. Core stores the reason and does not read it.
+// read one. Core stores the reason and does not read it.
 const INPUTS_CANCELLED_END = {
   state: "cancelled",
   endReason: "inputs_cancelled",
 } as const satisfies TurnEnd;
 
-// Cancels each Turn that held one of `dropped`, never started and now keeps
-// no input, so no attempt runs it with nothing to read. Call it under the
-// Conversation lock.
-async function cancelEmptyUnstartedTurns(
+// Cancels each Turn that held one of `dropped`, read no input and now keeps
+// none, so no attempt runs it with nothing to read: a queued Turn, or one
+// that an attempt claimed and has not taken inputs for
+// (`takeUnreadInputs`). The cancel ends that attempt's lease. Call it under
+// the Conversation lock.
+async function cancelEmptyTurns(
   { executor }: Pick<EngineContext, "executor">,
   dropped: readonly SourcedUnreadInput[],
 ): Promise<string[]> {
@@ -464,12 +492,15 @@ async function cancelEmptyUnstartedTurns(
     { executor },
     and(
       inArray(juniorTurns.id, turnIds),
-      eq(juniorTurns.state, "queued"),
-      isNull(juniorTurns.startedAt),
+      inArray(juniorTurns.state, ["queued", "running"]),
       notExists(kept),
     ),
     INPUTS_CANCELLED_END,
-    {},
+    {
+      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
+      leaseOwner: null,
+      leaseExpiresAt: null,
+    },
     [],
   );
 }

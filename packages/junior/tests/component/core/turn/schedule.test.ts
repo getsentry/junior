@@ -357,7 +357,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
   });
 
-  it("drops the unclaimed inputs of a queued Turn and cancels it when none stays", async () => {
+  it("drops the unclaimed inputs of a queued or claimed Turn and cancels it when none stays", async () => {
     const first = await place("event-1");
     await place("event-2");
 
@@ -374,7 +374,12 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(readTurns()).resolves.toEqual([
       { id: first.turnId, state: "cancelled", priority: 1 },
     ]);
-    expect(ended).toEqual([first.turnId]);
+    // A claimed Turn whose attempt has not taken its inputs yet.
+    const second = await place("event-3");
+    const running = await claim(second.turnId);
+    await dropUnclaimedInputsWhere(engineCtx, CONVERSATION_ID, undefined);
+    await expect(holdsLease(engineCtx, running)).resolves.toBe(false);
+    expect(ended).toEqual([first.turnId, second.turnId]);
   });
 
   it("joins an interrupt from the same Actor and Source to the started Turn", async () => {

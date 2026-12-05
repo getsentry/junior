@@ -34,8 +34,6 @@ import {
 } from "@/core/turn/failure";
 import {
   findTurnInputs,
-  findUnreadInputs,
-  markInputsAttempted,
   type TurnInputRecord,
   type UnreadInput,
 } from "@/core/turn/inbox";
@@ -45,6 +43,7 @@ import {
   endFailedTurn,
   placeInputs,
   reconcileTurn,
+  takeUnreadInputs,
 } from "@/core/turn/schedule";
 import {
   claimTurn,
@@ -380,11 +379,10 @@ export async function runNextStep(
         // An attempt takes the inputs that are unread when it claims the
         // Turn. Its model request saves them before the model call, and a
         // failed Turn moves only inputs that came after its last claim.
-        const unread = await findUnreadInputs({ executor }, claim.turnId);
-        await markInputsAttempted(
-          { executor },
-          unread.map((input) => input.inputId),
-        );
+        const unread = await takeUnreadInputs({ executor }, claim);
+        if (!unread) {
+          return "lease_lost";
+        }
         if (claim.attempts > options.maxAttempts) {
           return (await endFailedTurn(
             ctx,
