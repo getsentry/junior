@@ -14,6 +14,7 @@ import {
   type EventTriggerDescription,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { nextCursorSchema } from "./page";
 import {
   automationSkillNameSchema,
   automationTaskSchema,
@@ -273,11 +274,19 @@ export const automationExecutionListSchema = z
   })
   .strict();
 
-/** Runs of one Automation, newest first, without chart buckets. */
+/** A page of the runs of one Automation, newest first. */
 export const automationRunHistorySchema = z
   .object({
     runs: z.array(automationExecutionSchema),
-    truncated: z.boolean().describe("True when older runs exist."),
+    nextCursor: nextCursorSchema,
+  })
+  .strict();
+
+/** The position after the last run of a page of one Automation's runs. */
+export const automationRunCursorSchema = z
+  .object({
+    executedAtMs: z.number().int(),
+    executionId: z.string().min(1),
   })
   .strict();
 

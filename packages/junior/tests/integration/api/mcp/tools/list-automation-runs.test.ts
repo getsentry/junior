@@ -11,7 +11,7 @@ import { useAppContext } from "../../../../fixtures/app-context";
 const testApp = useAppContext();
 
 describe("listAutomationRuns MCP tool", () => {
-  it("lists the runs of one Automation, newest first", async () => {
+  it("pages the runs of one Automation, newest first", async () => {
     await seedMcpAutomation(testApp(), {
       email: MCP_TEST_VIEWER,
       id: "sched_viewer_digest",
@@ -32,16 +32,22 @@ describe("listAutomationRuns MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("listAutomationRuns", {
+    const first = await call("listAutomationRuns", {
       id: "sched_viewer_digest",
+      limit: 1,
+    });
+    expect(first.structuredContent).toMatchObject({
+      runs: [{ executionId: "run-1", status: "failed" }],
+      nextCursor: expect.any(String),
     });
 
-    expect(result.structuredContent).toMatchObject({
-      runs: [
-        { executionId: "run-1", status: "failed" },
-        { executionId: "run-0", status: "completed" },
-      ],
-      truncated: false,
+    const second = await call("listAutomationRuns", {
+      id: "sched_viewer_digest",
+      cursor: (first.structuredContent as { nextCursor: string }).nextCursor,
+      limit: 1,
+    });
+    expect(second.structuredContent).toEqual({
+      runs: [expect.objectContaining({ executionId: "run-0" })],
     });
   });
 

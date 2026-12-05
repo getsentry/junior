@@ -28,8 +28,8 @@ type ApiOperationOutput = z.ZodType<
 >;
 
 /**
- * One operation that a viewer can run. `input` holds the route params and
- * the request body as one object. Its field descriptions are the MCP tool
+ * One operation that a viewer can run. `input` holds the route params, the
+ * query, and the request body as one object. Its field descriptions are the MCP tool
  * docs. `output` is an object, or a union of objects that MCP lists with no
  * output schema. `run` reports a client error with `throwApiError`.
  */
@@ -76,7 +76,7 @@ async function readJsonBody(
 
 /**
  * Serve an operation as a REST handler after `requireViewer`. Route params
- * win over body fields of the same name.
+ * win over body fields, and body fields win over query fields.
  */
 export function apiOperationHandler<
   TInput extends z.ZodObject,
@@ -87,7 +87,7 @@ export function apiOperationHandler<
     // A body that is not an object fails the input schema as it is.
     const input = operation.input.safeParse(
       typeof body === "object" && body !== null && !Array.isArray(body)
-        ? { ...body, ...context.req.param() }
+        ? { ...context.req.query(), ...body, ...context.req.param() }
         : body,
     );
     if (!input.success) {

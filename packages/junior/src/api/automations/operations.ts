@@ -11,6 +11,8 @@ import {
 } from "@/chat/automations/edit";
 import { AutomationEditError } from "@/chat/automations/edit-rules";
 import { automationCreateSchema } from "@/chat/automations/create-schema";
+import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
+import { pageInputFields } from "@/api/schema/page";
 import { readAutomationExecutions } from "@/chat/automations/execution-stats";
 import {
   readViewerAutomationVersions,
@@ -25,6 +27,7 @@ import {
   automationEditErrorSchema,
   automationEditSchema,
   automationLifecycleSchema,
+  automationRunCursorSchema,
   automationRunHistorySchema,
   automationUpdateSchema,
   automationVersionActivateSchema,
@@ -178,33 +181,52 @@ export const deleteAutomationOperation = defineApiOperation({
   },
 });
 
-const RUN_LIMIT = 100;
-
-/** List the runs of one Automation. */
+/** List a page of the runs of one Automation. */
 export const listAutomationRunsOperation = defineApiOperation({
   name: "listAutomationRuns",
   title: "List automation runs",
-  description: `List the runs of an automation, newest first, up to ${RUN_LIMIT}, with the status, error, and conversation of each run. Pass a conversationId to getConversation to read what the run did.`,
+  description:
+    "List the runs of an automation, newest first, with the status, error, and conversation of each run. Pass a conversationId to getConversation to read what the run did.",
   scope: "automations:read",
-  input: z.object(automationIdInput).strict(),
+  input: z
+    .object({
+      ...automationIdInput,
+      ...pageInputFields({ default: 25, max: 100 }),
+    })
+    .strict(),
   output: automationRunHistorySchema,
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
     readOnlyHint: true,
   },
-  run: (viewer, { id }, { app }) =>
+  run: (viewer, { id, cursor, limit }, { app }) =>
     mapAutomationErrors(async () => {
       if (!(await resolveViewerTaskCandidate(app, viewer, id))) {
         throw new ViewerTaskNotFoundError();
       }
       const runs = await readAutomationExecutions(app, {
         automationId: id,
-        limit: RUN_LIMIT + 1,
+        limit: limit + 1,
+        before: cursor
+          ? decodePageCursor(
+              automationRunCursorSchema,
+              cursor,
+              "Invalid automation run cursor.",
+            )
+          : undefined,
       });
+      const page = runs.slice(0, limit);
+      const last = page.at(-1);
       return {
-        runs: runs.slice(0, RUN_LIMIT),
-        truncated: runs.length > RUN_LIMIT,
+        runs: page,
+        nextCursor:
+          runs.length > limit && last
+            ? encodePageCursor(automationRunCursorSchema, {
+                executedAtMs: Date.parse(last.executedAt),
+                executionId: last.executionId,
+              })
+            : undefined,
       };
     }),
 });
