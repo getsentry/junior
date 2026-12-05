@@ -143,11 +143,13 @@ export const mcpMessageSchema = z
     author: z.string().optional(),
     text: z.string(),
     attachments: mcpAttachmentsSchema,
-    event: z
-      .literal(true)
+    events: z
+      .number()
+      .int()
+      .positive()
       .optional()
       .describe(
-        "Set on a Message that an Event delivered, such as a Watch Event. Its text is input for the agent, not chat.",
+        "How many Events delivered this Message, such as Watch Events. Its text is input for the agent, not chat. Omitted for chat messages.",
       ),
   })
   .strict();
@@ -178,7 +180,9 @@ export function mcpMessages(
         ...(author ? { author } : undefined),
         text,
         ...(attachments ? { attachments } : undefined),
-        ...(isEventMessage(data) ? { event: true as const } : undefined),
+        ...(isEventMessage(data)
+          ? { events: data.events?.length || 1 }
+          : undefined),
       },
     ];
   });

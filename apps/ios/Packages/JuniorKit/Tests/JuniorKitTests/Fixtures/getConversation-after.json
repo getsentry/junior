@@ -47,7 +47,7 @@
       "createdAt": "2026-08-07T07:01:10.000Z",
       "role": "user",
       "text": "The reviewer needs access to the dashboard repository.",
-      "event": true
+      "events": 1
     },
     {
       "seq": 21,
@@ -55,7 +55,7 @@
       "createdAt": "2026-08-07T07:01:20.000Z",
       "role": "user",
       "text": "Can the empty state reuse the loading skeleton?",
-      "event": true
+      "events": 1
     }
   ],
   "pendingMessages": [],

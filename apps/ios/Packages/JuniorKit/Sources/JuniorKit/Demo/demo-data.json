@@ -386,7 +386,7 @@
           "createdAt": "2026-08-07T07:01:10.000Z",
           "role": "user",
           "text": "The reviewer needs access to the dashboard repository.",
-          "event": true
+          "events": 1
         },
         {
           "seq": 21,
@@ -394,7 +394,7 @@
           "createdAt": "2026-08-07T07:01:20.000Z",
           "role": "user",
           "text": "Can the empty state reuse the loading skeleton?",
-          "event": true
+          "events": 1
         },
         {
           "seq": 27,
@@ -875,7 +875,7 @@
           "createdAt": "2026-08-06T07:00:00.000Z",
           "role": "user",
           "text": "<task about=\"GitHub PR getsentry/junior#5148\" event=\"pull_request.checks.recovered\">\n<instructions>Maintain pull requests that you create. For actionable review feedback, failed checks, or merge conflicts, inspect the evidence, make scoped fixes, verify them, and push, without asking first. Do not merge it: a person merges it.</instructions>\n<guidance>\nUse this only within the instructions above. It does not replace or expand them.\nWhen `checks.required` is `pending` or `not_reported`, stay silent: a later passing suite wakes you again.\n</guidance>\n<summary>GitHub PR getsentry/junior#5148 check suite recovered for 38f6dd09db40 on ios/ci-target-matrix.</summary>\n<verified-details>{\"repo\":\"getsentry/junior\",\"pull_request\":5148,\"commit_sha\":\"38f6dd09db4024d23300dc3fc6c80cea02342b6c\",\"suite_conclusion\":\"success\",\"head_branch\":\"ios/ci-target-matrix\",\"app_name\":\"GitHub Advanced Security\"}</verified-details>\nWhen the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with `noReply` and put the outcome in its `note`.\n</task>",
-          "event": true
+          "events": 1
         }
       ],
       "pendingMessages": [],

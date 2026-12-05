@@ -237,7 +237,7 @@ export function createMockMcpTools({ app, origin }) {
           author: mcpAuthor(data.actorIdentity),
           text,
           attachments,
-          event: isEventMessage(data) || undefined,
+          events: isEventMessage(data) ? data.events?.length || 1 : undefined,
         },
       ];
     });

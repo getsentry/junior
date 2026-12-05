@@ -106,7 +106,7 @@ runs an older Junior rejects the app's client ID.
 
 ## Not in the public API
 
-MCP has Messages but no tool calls. The app hides Event messages, which MCP
-marks with `event`: like tool calls, they stay in the dashboard. The
-app opens at the latest message. MCP has no attachment downloads, no spend, and
+MCP has Messages but no tool calls. Like tool calls, Event messages, which MCP
+marks with `events`, show only in the dashboard: each run of them is one link
+there. The app opens at the latest message. MCP has no attachment downloads, no spend, and
 no way to answer an Inbox item or change an Automation; those open on the web.

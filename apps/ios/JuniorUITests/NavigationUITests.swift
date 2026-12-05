@@ -150,11 +150,10 @@ final class NavigationUITests: XCTestCase {
     app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
-  func testHidesEvents() {
+  func testLinksEventsToTheWeb() {
     let app = launch(open: "/conversations/internal%3Awatch-event-qa")
-    XCTAssertTrue(message(app, containing: "I watch its checks").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["View 1 event on the web"].waitForExistence(timeout: 10))
     XCTAssertFalse(message(app, containing: "Maintain pull requests that you create").exists)
-    XCTAssertFalse(message(app, containing: "check suite recovered").exists)
   }
 
   func testSendMessage() {

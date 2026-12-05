@@ -193,9 +193,9 @@ describe("getConversation MCP tool", () => {
       limit: 5,
     });
     const { messages } = newer.structuredContent as { messages: McpMessage[] };
-    expect(messages.map(({ text, event }) => [text, event])).toEqual([
-      ["Check output: the relay is down.", true],
-      ["Two checks completed.", true],
+    expect(messages.map(({ text, events }) => [text, events])).toEqual([
+      ["Check output: the relay is down.", 1],
+      ["Two checks completed.", 2],
       ["I found the bad deploy.", undefined],
       ["Roll it back.", undefined],
       ["The rollback is done.", undefined],
