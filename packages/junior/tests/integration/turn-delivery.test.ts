@@ -41,6 +41,7 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const testApp = useAppContext();
 
@@ -795,7 +796,12 @@ describe("Turn delivery with a test step", () => {
     recording = createRecordingDelivery();
     engine.queue.mount(
       TURN_ENDED_TOPIC,
-      turnEndedConsumer(engine.engineCtx, recording.delivery, testApp()),
+      turnEndedConsumer(
+        engine.engineCtx,
+        recording.delivery,
+        testApp(),
+        createVercelConversationWorkQueue(testApp()),
+      ),
     );
   });
 

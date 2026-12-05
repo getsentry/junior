@@ -52,9 +52,11 @@ import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createEngineHolds } from "./engine-holds";
+import { createSlackButtons } from "./engine-slack-buttons";
 import { createSlackHistory } from "./engine-slack-history";
 import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
+import { linkSlackUser } from "./slack-user";
 import { createSlackTsLabels } from "./slack-ts-labels";
 import { authTestOk } from "./slack/factories/api";
 import {
@@ -116,6 +118,7 @@ export async function createEngineFixture({
   dashboardUrl,
   engine,
   experimental,
+  flippable,
   limits,
   memory = { disableRecall: true, disableExtraction: true },
   plugins,
@@ -133,6 +136,11 @@ export async function createEngineFixture({
   engine: Engine;
   /** Experimental features to turn on, such as `passive-routing`. */
   experimental?: Partial<Record<ExperimentalFeature, boolean>>;
+  /**
+   * Runs core's queue on main too, so `flipEngine` can switch the engine
+   * that new inputs go to while the other engine's work runs on.
+   */
+  flippable?: true;
   limits?: RuntimeLimits;
   /**
    * Memory settings. Recall and extraction are off by default, because they
@@ -213,7 +221,7 @@ export async function createEngineFixture({
     // Core's Turn queue is a local queue server on this port.
     queue: {
       apiUrl:
-        engine === "core"
+        engine === "core" || flippable
           ? `http://127.0.0.1:${await freeLocalPort()}`
           : undefined,
     },
@@ -245,6 +253,7 @@ export async function createEngineFixture({
   let corePushGate: Promise<void> | undefined;
   const holds = createEngineHolds({ core: engine === "core" });
   const turnQueue = await startCoreTurnQueue(deployed.context, {
+    run: engine === "core" || flippable === true,
     // A dead worker's push gets no retry: the sweep finds its Turn.
     // A push whose handler threw holds its message until the lease ends,
     // and the real queue then redelivers it, so the drain brings it back.
@@ -300,6 +309,12 @@ export async function createEngineFixture({
   const slackTs = slackTsLabels.ts;
 
   const slackHistory = createSlackHistory();
+  const slackButtons = createSlackButtons({
+    request: (request) => deployed.app.request(request),
+    slack,
+    slackTeamId: SLACK_TEAM_ID,
+    slackTs,
+  });
 
   const postSlackEvent = async (
     event: Record<string, unknown>,
@@ -517,6 +532,16 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /**
+     * The deploy flips `JUNIOR_TURN_ENGINE`: new inputs go to the other
+     * engine, and work that the old one has runs on, as queue sends stay on
+     * the deployment that sent them. Needs `flippable` on main.
+     */
+    flipEngine: () => {
+      if (!turnQueue) throw new Error("flipEngine needs `flippable`");
+      const config = deployed.context.config;
+      config.turnEngine = config.turnEngine === "core" ? "main" : "core";
+    },
     /**
      * How many core wakes threw, so the real queue delivers them again only
      * after their visibility timeout. A main delivery that throws fails
@@ -739,51 +764,10 @@ export async function createEngineFixture({
     /** Another app posts `text` in the channel, with no event to Junior. */
     appMessage: (args: { text: string; ts: string }) =>
       slackHistory.appMessage({ text: args.text, ts: slackTs(args.ts) }),
-    /** A person presses a button of Junior's latest card in a thread. */
-    pressSlackButton: async (args: { actionId: string; threadTs: string }) => {
-      const value = slackApiOutbox
-        .messages()
-        .filter((call) => call.params["thread_ts"] === slackTs(args.threadTs))
-        .flatMap((call) => {
-          const blocks = call.params["blocks"];
-          const parsed = (
-            typeof blocks === "string" ? JSON.parse(blocks) : (blocks ?? [])
-          ) as Array<{
-            elements?: Array<{ action_id?: string; value?: string }>;
-          }>;
-          return parsed.flatMap((block) => block.elements ?? []);
-        })
-        .filter((element) => element.action_id === args.actionId)
-        .at(-1)?.value;
-      if (!value) throw new Error(`No card in the thread has ${args.actionId}`);
-      const response = await deployed.app.request(
-        slack.form(
-          new URLSearchParams({
-            payload: JSON.stringify({
-              type: "block_actions",
-              team: { id: SLACK_TEAM_ID },
-              trigger_id: "trigger-parity",
-              user: { id: TEST_USER_ID, team_id: SLACK_TEAM_ID },
-              channel: { id: TEST_CHANNEL_ID },
-              message: {
-                ts: slackTs("card"),
-                thread_ts: slackTs(args.threadTs),
-              },
-              actions: [
-                {
-                  action_id: args.actionId,
-                  action_ts: slackTs("press"),
-                  type: "button",
-                  value,
-                },
-              ],
-            }),
-          }),
-        ),
-      );
-      if (response.status !== 200) {
-        throw new Error(`Slack webhook returned ${response.status}`);
-      }
+    ...slackButtons,
+    /** The Slack test user signs in to the dashboard as the web viewer. */
+    linkSlackUser: async () => {
+      await linkSlackUser(deployed.context, WEB_VIEWER_EMAIL, TEST_USER_ID);
     },
     /** A person presses Slack's native stop button in a thread. */
     stopButton: async (args: { eventTs: string; threadTs: string }) =>
@@ -849,6 +833,24 @@ export async function createEngineFixture({
         workQueue.release();
         corePushGate = undefined;
         open();
+      }
+    },
+    /**
+     * Runs `send`, then waits for the work that it starts, while work that
+     * was running before, such as a Turn at a held model request, goes on.
+     */
+    settleNewWork: async (send: () => Promise<unknown>) => {
+      const before = new Set([...workQueue.started(), ...background]);
+      await send();
+      for (;;) {
+        // Let work that a finished delivery started reach a queue. A wake
+        // that waits for its delay is not work yet.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const started = [...workQueue.started(), ...background].filter(
+          (work) => !before.has(work),
+        );
+        if (started.length === 0) break;
+        await Promise.allSettled(started);
       }
     },
     /** Core's Turn wakes wait while `send` runs and the passive route runs. */

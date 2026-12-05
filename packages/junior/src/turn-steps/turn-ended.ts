@@ -28,6 +28,8 @@ import { findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import { compat__afterCoreTurnEnds } from "./compat__main-exclusion";
 
 /**
  * Creates the Delivery of this deployment. It sends replies to Slack
@@ -97,8 +99,16 @@ export function turnEndedConsumer(
   delivery: Delivery,
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
+  conversationWorkQueue: ConversationWorkQueue,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
@@ -147,6 +157,8 @@ export function turnEndedConsumer(
           );
         }
         await endOpenSignIns(engineCtx, message);
+        // Compat: main work that waited for this Turn runs after its replies.
+        await compat__afterCoreTurnEnds(app, conversationWorkQueue, message);
         if (failed) {
           throw failed.error;
         }

@@ -5585,10 +5585,16 @@
         "line": 409,
         "name": "lets someone outside a public conversation move it",
         "path": "engine-neutral"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-continue-here.test.ts",
+        "line": 21,
+        "name": "moves the Conversation into the thread when its running Turn ends",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The deferred move runs 'after the Run that held its Conversation ended' (task-execution/store.ts:runDeferredMove, after completeConversationWork), and only main's Run holds it (state.ts:isHeldByRun). A running core Turn is not seen as a holder, and nothing on core runs the deferred click. This needs the same cross-engine hold as one-engine-per-Conversation, so it lands with that slice."
+    "note": "The parity case checks on both engines that a Continue here click while a Turn runs tells the clicker the move waits, posts nothing in the thread, and moves the Conversation when the Turn ends. Main defers the click while isHeldByRun (state.ts deferConversationMove) and runs it after its Run ends (task-execution/store.ts:818). On core the busy check and the move see an open core Turn (chat/slack/continue-in-slack.ts:222 and the move), the click waits while a core Turn is open, and the Turn's end work runs it (turn-steps/compat__main-exclusion.ts). A thread taken while the move waited and two racing moves stay main-only cases."
   },
   {
     "id": "intake:slack-dashboard-link-unfurl",
@@ -16724,6 +16730,30 @@
       }
     ],
     "note": "Core equivalent: claimTurn gives one Turn per Conversation (core-only test tests/component/core/turn/state.test.ts:133)."
+  },
+  {
+    "id": "turn-lifecycle:engine-exclusive-across-flip",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "One Turn engine runs a Conversation at a time, also when the configured engine changes while work is in flight. The old engine's work runs on, and the Conversation's next input goes to the new engine, which starts nothing until the old engine's Turn ends, and then runs it once.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:1936 (startConversationWork writes its lease only through whileOtherEngineIdle)",
+      "packages/junior/src/chat/task-execution/state.ts:1778 (isHeldByRun)",
+      "packages/junior/src/chat/task-execution/worker.ts:397 (a held or deferred Conversation re-nudges after CONVERSATION_WORK_DEFER_DELAY_MS, worker.ts:56)",
+      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts",
+      "packages/junior/src/turn-steps/compat__main-exclusion.ts"
+    ],
+    "entryPoints": ["a change of JUNIOR_TURN_ENGINE"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
+        "line": 17,
+        "name": "starts the new engine's Turn only after the old engine's Turn ends",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:other-person-ends-running-turn",
