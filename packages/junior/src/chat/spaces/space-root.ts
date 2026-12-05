@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { conversationKindSql } from "@/chat/conversations/sql/conversation-row";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
 import { juniorConversations, juniorSpaces } from "@/db/schema";
@@ -53,7 +54,9 @@ export async function makeSpaceRoot(
         .where(
           and(
             eq(juniorConversations.conversationId, args.conversationId),
-            eq(juniorConversations.kind, "thread"),
+            // An older writer can leave a root's kind null, which reads as
+            // `thread`.
+            eq(conversationKindSql(juniorConversations), "thread"),
             isNull(juniorConversations.parentConversationId),
             isNull(juniorConversations.spaceId),
             isNull(juniorConversations.archivedAt),

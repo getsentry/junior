@@ -17,6 +17,8 @@ import {
 } from "../../fixtures/spaces-api";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
+import { juniorConversations } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 const testApp = useAppContext();
 
@@ -144,6 +146,17 @@ describe("Space roots API", () => {
     expect(
       spaceSchema.parse(await (await send(ana, "GET", `/${space!.id}`)).json()),
     ).toMatchObject({ name: "Payroll", visibility: "private" });
+
+    // An older writer can leave a root's kind null, and it reads as a thread.
+    const legacy = await startConversation(ana, "legacy-root");
+    await testApp()
+      .sql.db()
+      .update(juniorConversations)
+      .set({ kind: null })
+      .where(eq(juniorConversations.conversationId, legacy));
+    expect(
+      await spaceOf(await setSpaceRoot(ana, legacy, { spaceRoot: true })),
+    ).toMatchObject({ name: "legacy-root" });
 
     const archived = await startConversation(ana, "archived-root");
     expect(
