@@ -1,9 +1,7 @@
-// The Slack title of an assistant thread for a core Turn. Main gives the
-// thread the Conversation title once, while the Turn runs: it starts the
-// title when it stores the input (chat/runtime/turn-preparation.ts:271), and
-// sets it on Slack beside its run without waiting for it
-// (chat/providers/slack/turn.ts:1039). Core does both on the step that reads
-// the Turn's first inputs, beside its model request.
+// The Slack title of an assistant thread for a core Turn. As main does while
+// its Turn runs (chat/runtime/turn-preparation.ts:271 starts the title, and
+// chat/providers/slack/turn.ts:1039 sets it), core starts and sets it on the
+// step that reads the Turn's first inputs, beside its model request.
 import type { AppContext } from "@/app/context-types";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import {
