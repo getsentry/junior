@@ -12,7 +12,11 @@ export const conversationTitleSchema = z
 
 /** A participant's new title for one Conversation. Every viewer sees it. */
 export const renameConversationBodySchema = z
-  .object({ title: conversationTitleSchema })
+  .object({
+    title: conversationTitleSchema.describe(
+      `New title, up to ${CONVERSATION_TITLE_MAX_LENGTH} characters.`,
+    ),
+  })
   .strict();
 
 /** The stored title after the rename. */

@@ -11,7 +11,7 @@ import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { jsonResponse, throwApiError } from "./http";
+import { invalidRequestMessage, jsonResponse, throwApiError } from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
 import type { AuthenticatedApiEnv } from "./route";
 
@@ -91,7 +91,11 @@ export function apiOperationHandler<
         : body,
     );
     if (!input.success) {
-      throwApiError(400, "Invalid request body.", input.error);
+      throwApiError(
+        400,
+        invalidRequestMessage("Invalid request body.", input.error),
+        input.error,
+      );
     }
     return jsonResponse(
       operation.output,

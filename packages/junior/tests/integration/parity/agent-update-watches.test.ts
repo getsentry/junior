@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { AGENT_RESOURCE_TYPE } from "@/chat/conversations/watch-events";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -132,7 +132,7 @@ async function watchedChild(
 
   const settle = async () => {
     await fixture.drain();
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
     return fixture.model.agentPrompts();
   };

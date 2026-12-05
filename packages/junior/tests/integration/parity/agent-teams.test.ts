@@ -3,7 +3,7 @@
 // on each engine.
 import { describe, expect, it } from "vitest";
 import { FORK_INSTRUCTIONS } from "@/chat/child-agents/fork-history";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   THREAD_TS,
@@ -194,7 +194,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       await run();
       // A result waits out the Event window.
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
@@ -367,7 +367,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       // The note and the child's result reach the parent as one batch of two
       // Events, and each extra Event lengthens the Event window.
       await fixture.advanceTime(
-        (EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS) / 1000,
+        (DEFAULT_EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS) / 1000,
       );
       await fixture.drain();
 
@@ -487,7 +487,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
       await fixture.drain();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
@@ -573,7 +573,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       );
 
       const prompts = await run();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
@@ -624,7 +624,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       fixture.model.replyIn("TASK-ARCHIVE-CHILD", child.step, ...SPARE_STEPS);
 
       const prompts = await run();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
@@ -685,7 +685,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       );
 
       const all = await run();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       const childId = JSON.parse(rootResults(all, 1)[0]!).conversation_id;

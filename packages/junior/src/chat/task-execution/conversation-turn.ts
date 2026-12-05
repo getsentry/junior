@@ -195,6 +195,7 @@ export function createConversationTurnWorker(
     if (resolved.kind === "mailbox") {
       const delayMs = getEventBatchDelayMs(
         resolved.batch.map((entry) => entry.message),
+        app.config.bot.eventWaitMs,
       );
       if (delayMs > 0) return { status: "deferred", delayMs };
     }

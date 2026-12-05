@@ -2,14 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   connectMcpTools,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("archiveDoneConversations MCP tool", () => {
   it("keeps Conversations that had activity during the wait time", async () => {

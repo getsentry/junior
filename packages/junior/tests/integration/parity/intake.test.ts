@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { CLAIM_MS } from "@/chat/events/timer-index";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
@@ -519,7 +519,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
         conversationId: fixture.conversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
     };
 
@@ -531,7 +531,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
       await timerFires(fixture);
       await fixture.heartbeat();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(2);
@@ -552,7 +552,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       // The next heartbeat takes the timer again once its claim ends.
       await fixture.advanceTime(CLAIM_MS / 1000);
       await fixture.heartbeat();
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(2);

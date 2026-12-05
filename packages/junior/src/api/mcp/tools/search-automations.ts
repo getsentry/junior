@@ -31,7 +31,9 @@ export function registerSearchAutomationsTool(
         type: listQuery.type.describe(
           "`scheduled` lists the ones with a schedule, `event` the ones that run on events.",
         ),
-        state: listQuery.state.describe("Filter by state."),
+        state: listQuery.state.describe(
+          "`active`, `blocked`, `paused`, or `completed` lists the ones in that state. `unavailable` lists event automations whose trigger a plugin no longer supports.",
+        ),
         destination: listQuery.destination.describe(
           "Only automations that deliver to this destination, by the destinationId of a result.",
         ),
