@@ -1,6 +1,7 @@
 import * as Sentry from "@/chat/sentry";
 import { configureLogging } from "@/chat/logging";
 import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import { getLogContextAttributesForSpan } from "@/chat/logging";
 import {
   setChatSpanEndAttributes,
   setChatSpanStartAttributes,
@@ -31,8 +32,7 @@ const RATE_LIMIT_HEADERS = [
 ];
 
 // Pi drives these provider SDKs. The SDK skips their spans inside a pi-ai
-// span, but core's model client records its own span around them. Junior
-// records its own spans for AI SDK calls.
+// span, but core's model client records its own span around them.
 const MANUAL_GEN_AI_INTEGRATIONS = new Set([
   "Anthropic_AI",
   "Google_GenAI",
@@ -97,6 +97,15 @@ export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
 // The AI integrations record prompts and responses only for public
 // Conversations. They decide when each call starts.
 const recordAiContent = () => getCurrentConversationPrivacy() === "public";
+
+// Runs for every AI SDK span, in the async context of the call. The spans are
+// not Junior agent spans, so they get no `gen_ai.agent.name`.
+function setAiSdkSpanAttributes(span: Sentry.Span): void {
+  span.setAttributes({
+    ...getLogContextAttributesForSpan("gen_ai.chat"),
+    "app.conversation.privacy": getCurrentConversationPrivacy() ?? "private",
+  });
+}
 
 /** Junior's Sentry SDK options for `env`. `initSentry()` passes them to `Sentry.init`. */
 export function createSentryOptions(
@@ -181,6 +190,11 @@ export function createSentryOptions(
         recordOutputs: recordAiContent,
         onSpanStart: setChatSpanStartAttributes,
         onSpanEnd: setChatSpanEndAttributes,
+      }),
+      Sentry.vercelAIIntegration({
+        recordInputs: recordAiContent,
+        recordOutputs: recordAiContent,
+        onSpanStart: setAiSdkSpanAttributes,
       }),
     ],
   };
