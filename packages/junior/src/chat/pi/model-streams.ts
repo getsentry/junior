@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import { streamSimple as streamSimpleAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import {
   type Api,
-  getEnvApiKey,
   type Model,
   streamSimple,
 } from "@earendil-works/pi-ai/compat";
@@ -11,18 +10,6 @@ import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 
 /** A pi-ai `streamSimple` function that one app owns. */
 export type ModelStream = typeof streamSimple;
-
-// pi-ai's `streamSimple` uses the provider's env key when a call passes none.
-function withEnvApiKey(
-  model: Model<Api>,
-  options: Parameters<ModelStream>[2],
-): Parameters<ModelStream>[2] {
-  if (options?.apiKey?.trim()) return options;
-  const apiKey = getEnvApiKey(model.provider, options?.env);
-  return apiKey && apiKey !== "<authenticated>"
-    ? { ...options, apiKey }
-    : options;
-}
 
 function isMessagesModel(
   model: Model<Api>,
@@ -42,10 +29,6 @@ export function modelStreamFor(
   const messages = withEnabledGatewayProviders(app, streamSimpleAnthropic);
   return (model, context, options) =>
     isMessagesModel(model)
-      ? messages(
-          model,
-          normalizeContext(context),
-          withEnvApiKey(model, options),
-        )
+      ? messages(model, normalizeContext(context), options)
       : streamSimple(model, context, options);
 }
