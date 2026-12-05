@@ -12,6 +12,8 @@
  * MCP tools, the `codemode` declarations and the `searchTools` sources are
  * also built by each run, outside `createTools`.
  */
+import { listAutomationVersionsOperation } from "@/api/automations/operations";
+import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
@@ -20,7 +22,6 @@ import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
 import { activateAutomationVersionToolDefinition } from "@/chat/automations/tools/activate-version";
 import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
-import { listAutomationVersionsToolDefinition } from "@/chat/automations/tools/list-versions";
 import { runAutomationNowToolDefinition } from "@/chat/automations/tools/run-now";
 import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
 import {
@@ -189,7 +190,9 @@ const CORE_TOOLS = {
   deleteAutomation: always(deleteAutomationToolDefinition),
   runAutomationNow: always(runAutomationNowToolDefinition),
   listAutomationRuns: always(listAutomationRunsToolDefinition),
-  listAutomationVersions: always(listAutomationVersionsToolDefinition),
+  listAutomationVersions: always(
+    agentOperationToolDefinition(listAutomationVersionsOperation),
+  ),
   activateAutomationVersion: always(activateAutomationVersionToolDefinition),
   createWorkspace: workspaceWriteTool(createWorkspaceToolDefinition),
   updateWorkspace: workspaceWriteTool(updateWorkspaceToolDefinition),

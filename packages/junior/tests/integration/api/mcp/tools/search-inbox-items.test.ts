@@ -51,11 +51,10 @@ describe("searchInboxItems MCP tool", () => {
           url: expect.any(String),
         }),
       ],
-      truncated: false,
     });
   });
 
-  it("filters by text and marks a result cut by the limit", async () => {
+  it("filters by text and pages past the limit", async () => {
     await seedRelease();
     for (const title of ["Approve the release", "Approve the budget"]) {
       await seedMcpInboxItem(testApp(), {
@@ -71,11 +70,10 @@ describe("searchInboxItems MCP tool", () => {
 
     expect(matched.structuredContent).toEqual({
       items: [expect.objectContaining({ title: "Approve the budget" })],
-      truncated: false,
     });
     expect(limited.structuredContent).toEqual({
       items: [expect.any(Object)],
-      truncated: true,
+      nextCursor: expect.any(String),
     });
   });
 });

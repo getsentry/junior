@@ -211,39 +211,64 @@ export type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
  */
 export const inboxItemListQuerySchema = z
   .object({
-    conversationId: z.string().min(1).optional(),
-    /** `nextCursor` of the page before. */
-    cursor: z.string().min(1).max(1_000).optional(),
-    /**
-     * `viewer` drops the items that are assigned only to other people. The
-     * list keeps items assigned to the viewer, to Everyone, or to no one.
-     */
-    for: z.enum(["viewer"]).optional(),
-    /** `automation` lists only Automation alerts. */
-    owner: z.enum(["automation"]).optional(),
-    /**
-     * `true` lists only the open items in Inbox rows that the viewer
-     * snoozed, the Snoozed view. Without it, `for=viewer` hides them.
-     */
-    snoozed: z.enum(["true"]).optional(),
-    /** The number of open items on one page. */
-    limit: z.coerce.number().int().min(1).max(100).default(50),
-    /** Also list the newest done and dismissed items, with the first page. */
-    include: z.enum(["archived"]).optional(),
-    q: z.string().trim().max(200).optional(),
-    /**
-     * `waiting` lists the open items that wait on the viewer first, then the
-     * rest, newest first within each group. By default open items page
-     * oldest first. A closed list ignores it.
-     */
-    sort: z.enum(["waiting"]).optional(),
-    /**
-     * `open` (the default), or closed statuses, comma separated, such as
-     * `done,dismissed`. Closed items page newest closed first.
-     */
+    conversationId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("List only the items linked to this conversation."),
+    cursor: z
+      .string()
+      .min(1)
+      .max(1_000)
+      .optional()
+      .describe("`nextCursor` from the page before."),
+    for: z
+      .enum(["viewer"])
+      .optional()
+      .describe(
+        "`viewer` drops the items assigned only to other people. It keeps items for you, for Everyone, or for no one.",
+      ),
+    owner: z
+      .enum(["automation"])
+      .optional()
+      .describe("`automation` lists only Automation alerts."),
+    snoozed: z
+      .enum(["true"])
+      .optional()
+      .describe(
+        "`true` lists only the open items in Inbox rows that you snoozed. Without it, `for=viewer` hides them.",
+      ),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(50)
+      .describe("Open items per page, up to 100."),
+    include: z
+      .enum(["archived"])
+      .optional()
+      .describe(
+        "`archived` also lists the newest done and dismissed items, with the first page.",
+      ),
+    q: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .describe("Words to find in the title or body."),
+    sort: z
+      .enum(["waiting"])
+      .optional()
+      .describe(
+        "`waiting` lists the open items that wait on you first, then the rest, newest first in each group. By default open items page oldest first. A closed list ignores it.",
+      ),
     status: z
       .string()
       .default("open")
+      .describe(
+        "`open` (the default), or closed statuses, comma separated, such as `done,dismissed`. Closed items page newest closed first.",
+      )
       .transform((value) => [...new Set(value.split(","))])
       .pipe(
         z
@@ -350,7 +375,9 @@ export const inboxItemWaitingConversationsSchema = z
   .strict();
 
 export const inboxItemParamsSchema = z
-  .object({ id: z.string().min(1) })
+  .object({
+    id: z.string().min(1).describe("Inbox item id from searchInboxItems."),
+  })
   .strict();
 
 /** One person action on an Inbox item. */

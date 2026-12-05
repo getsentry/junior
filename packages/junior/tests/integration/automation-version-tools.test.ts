@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { listAutomationVersionsOperation } from "@/api/automations/operations";
 import {
   readViewerAutomationEdit,
   updateViewerAutomation,
 } from "@/chat/automations/edit";
 import type { AutomationToolContext } from "@/chat/automations/tool-access";
 import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
-import { createListAutomationVersionsTool } from "@/chat/automations/tools/list-versions";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { context } from "../fixtures/event-automations";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -64,7 +66,10 @@ describe("Automation version tools", () => {
     const reader = slackTurn("U456");
     const list = () =>
       execute<ListedVersions>(
-        createListAutomationVersionsTool(testApp(), reader),
+        createAgentOperationTool(
+          listAutomationVersionsOperation,
+          context(testApp(), "U456", "C123", "public", undefined, "T123"),
+        ),
         { automation_id: AUTOMATION_ID },
       );
 
