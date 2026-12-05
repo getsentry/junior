@@ -670,6 +670,27 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:sign-in-link-reuse", () => {
+    it("sends a second private link when one step needs the same sign-in twice", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      const searchTwice = {
+        text: "",
+        toolCalls: [searchBudget.toolCalls[0]!, searchBudget.toolCalls[0]!],
+      };
+      fixture.model.reply(searchTwice, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      // Main reuses only a link that existed when its run started.
+      expect(links()).toHaveLength(2);
+      await approveLatest();
+      expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+  });
+
   describe("tools-guardian:mcp-auth-per-person", () => {
     it("asks another person to sign in when they use a provider that the first person connected", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
