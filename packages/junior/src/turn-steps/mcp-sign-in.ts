@@ -162,18 +162,24 @@ const mcpCallArgsSchema = z.object({
   tool_name: z.string().optional(),
 });
 
-// The Turn's newest request for `provider`, whose attempt a link can reuse,
-// as main reuses the attempt of its pending auth.
+// The Turn's newest request for `provider`, read once per step, whose
+// attempt a link can reuse. Main reuses only the pending auth that its run
+// started with (chat/agent/tools.ts:456), not a link that the run sent.
 function coreMcpTurn(
   deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   userId: string,
 ): CoreMcpTurn {
+  const atStepStart = new Map<string, ReturnType<typeof newestRequest>>();
   return {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
     pendingAuth: async (provider) => {
-      const request = await newestRequest(deps, turn, provider, { userId });
+      const read =
+        atStepStart.get(provider) ??
+        newestRequest(deps, turn, provider, { userId });
+      atStepStart.set(provider, read);
+      const request = await read;
       return request?.authSessionId
         ? {
             kind: "mcp",

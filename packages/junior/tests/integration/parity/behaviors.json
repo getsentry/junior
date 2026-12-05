@@ -15990,6 +15990,30 @@
     "note": "Core has no Run record to check: each step takes its credentials from the Turn's own inputs (src/turn-steps/requester.ts:155-197), and another person's message runs in its own Turn. The parity case checks on both engines that the resumed Turn calls the provider with the first person's grant and that the other person gets no sign-in link. Reading the requester from the whole Conversation instead of the Turn fails the core side."
   },
   {
+    "id": "tools-guardian:sign-in-link-reuse",
+    "domain": "tools-guardian",
+    "area": "mcp-and-auth",
+    "behavior": "Within 10 minutes, a Turn that needs the same sign-in again, for the same person, provider and scope, reuses the private link that it already sent; a used link or an older one gets a new link. Only a link that existed when the run started is reused, so two calls in one step that need the same MCP sign-in send two links.",
+    "sources": [
+      "packages/junior/src/chat/services/pending-auth.ts:14-39",
+      "packages/junior/src/chat/services/mcp-auth-orchestration.ts:231-246",
+      "packages/junior/src/turn-steps/mcp-sign-in.ts:coreMcpTurn",
+      "packages/junior/src/chat/mcp/oauth-provider.ts:attemptInProgress"
+    ],
+    "entryPoints": ["plugin or MCP sign-in"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 674,
+        "name": "sends a second private link when one step needs the same sign-in twice",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main reads its pending auth when the run starts (src/chat/agent/tools.ts:456) and reuses only that link (src/chat/services/mcp-auth-orchestration.ts:231-246). Decided 2026-12-05 (Thomas Jiang): \"Match main\". Core reads the Turn's newest request once per provider in each step (coreMcpTurn in src/turn-steps/mcp-sign-in.ts), so a link that the step sent is not reused in it. A second call that starts after the first opened the sign-in attempt used to fail with McpProviderError on the attempt's verifier check. That check now asks for authorization (attemptInProgress in src/chat/mcp/oauth-provider.ts), so the second call posts the attempt's link again, as main's calls that share one connect do. The parity case runs two searchMcpTools calls in one step and expects two links and the reply after the sign-in on both engines. Making the verifier check a plain Error again fails the core side. Main's other reuse rules have only a unit test (tests/unit/services/pending-auth.test.ts); core-only case: tests/integration/turn-auth-gate.test.ts:174.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". Core reuses a link only when the sign-in existed at the start of the step, so a second call in the same step posts a second link."
+  },
+  {
     "id": "turn-lifecycle:acp-prompt-exclusive",
     "domain": "turn-lifecycle",
     "area": "exclusive-send",

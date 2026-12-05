@@ -53,6 +53,7 @@ import {
   type InboxItemReader,
 } from "./access";
 import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
+import { readItemLinks, type ItemLinks } from "./item-links";
 import { readItemUsers } from "./item-users";
 import { automationSearchDocument } from "@/db/schema/automations";
 import { codeChangeSearchDocument } from "@/db/schema/code";
@@ -247,35 +248,40 @@ function selectItemRows(db: JuniorDatabase) {
   );
 }
 
+/**
+ * Build items from their rows. A caller that knows the item ids before it
+ * reads the rows passes `links`, read beside the rows.
+ */
 async function hydrate(
   db: JuniorDatabase,
   itemRows: readonly ItemRow[],
+  links?: ItemLinks,
 ): Promise<InboxItem[]> {
   if (itemRows.length === 0) return [];
   const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
-  const [assigneeRows, conversationRows, heads] = await Promise.all([
-    db
-      .select()
-      .from(juniorInboxItemAssignees)
-      .where(inArray(juniorInboxItemAssignees.itemId, ids)),
-    db
-      .select()
-      .from(juniorInboxItemConversations)
-      .where(inArray(juniorInboxItemConversations.itemId, ids)),
+  const readLinkUsers = async () => {
+    const [assigneeRows, conversationRows] =
+      links ?? (await readItemLinks(db, ids));
+    const users = await readItemUsers(db, [
+      ...assigneeRows.map((row) => row.userId),
+      ...rows.flatMap((row) =>
+        row.closedByUserId ? [row.closedByUserId] : [],
+      ),
+      ...itemRows.flatMap(({ question }) =>
+        question?.answeredByUserId ? [question.answeredByUserId] : [],
+      ),
+    ]);
+    return { assigneeRows, conversationRows, users };
+  };
+  const [{ assigneeRows, conversationRows, users }, heads] = await Promise.all([
+    readLinkUsers(),
     // A question has no head, so a page of questions reads nothing.
     readInboxItemHeads(
       db,
       rows.flatMap((row) =>
         row.subjectKind === INBOX_SUBJECT_KINDS.question ? [] : [row.id],
       ),
-    ),
-  ]);
-  const users = await readItemUsers(db, [
-    ...assigneeRows.map((row) => row.userId),
-    ...rows.flatMap((row) => (row.closedByUserId ? [row.closedByUserId] : [])),
-    ...itemRows.flatMap(({ question }) =>
-      question?.answeredByUserId ? [question.answeredByUserId] : [],
     ),
   ]);
   return rows.map((row, index) => {
@@ -390,8 +396,11 @@ export async function getInboxItem(
   db: JuniorDatabase,
   id: string,
 ): Promise<InboxItem | undefined> {
-  const rows = await selectItemRows(db).where(eq(juniorInboxItems.id, id));
-  return (await hydrate(db, rows))[0];
+  const [rows, links] = await Promise.all([
+    selectItemRows(db).where(eq(juniorInboxItems.id, id)),
+    readItemLinks(db, [id]),
+  ]);
+  return (await hydrate(db, rows, links))[0];
 }
 
 /**
