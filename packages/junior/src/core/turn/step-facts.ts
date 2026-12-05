@@ -9,7 +9,8 @@ import type { EngineContext } from "@/core/engine-context";
 import type { HostEvent } from "@/core/history/write";
 import { juniorConversationEvents } from "@/db/schema/conversation-events";
 
-const STEP_FACT_EVENT_TYPE = "turn_step_fact";
+/** The event type of a step fact, which only core reads. */
+export const STEP_FACT_EVENT_TYPE = "turn_step_fact";
 
 const stepFactSchema = z.discriminatedUnion("kind", [
   // One more step that answers `answers`, a key that the host picks, such as
@@ -21,6 +22,9 @@ const stepFactSchema = z.discriminatedUnion("kind", [
   }),
   // Later requests of the Turn go to `modelId` after a refusal.
   z.object({ kind: z.literal("refusal_fallback"), modelId: z.string() }),
+  // The visible text of the failed model reply that ended the Turn, which
+  // the host can show, as main shows a reply cut off by a provider error.
+  z.object({ kind: z.literal("failed_reply"), text: z.string().min(1) }),
 ]);
 
 /** One fact that a step committed about its Turn. */

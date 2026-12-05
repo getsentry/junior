@@ -33,6 +33,7 @@ import {
 } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { appendTurnHistory } from "@/core/history/write";
+import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
@@ -524,6 +525,7 @@ export async function endFailedTurn(
     discarded,
     prompt,
     messages,
+    facts = [],
   }: {
     discarded?: AgentTurnUsage;
     /**
@@ -537,6 +539,8 @@ export async function endFailedTurn(
      * hold the same entry.
      */
     messages: ToolResultMessage[];
+    /** Facts about the Turn that its failed step leaves. */
+    facts?: readonly StepFact[];
   },
 ): Promise<boolean> {
   return executor.transaction(() =>
@@ -545,7 +549,7 @@ export async function endFailedTurn(
       if (!(await holdsLease({ executor }, lease))) {
         return false;
       }
-      if (prompt.length > 0 || messages.length > 0) {
+      if (prompt.length > 0 || messages.length > 0 || facts.length > 0) {
         await appendTurnHistory(
           executor,
           lease.conversationId,
@@ -554,7 +558,7 @@ export async function endFailedTurn(
             ...promptHistoryEntries(lease, prompt),
             ...stepHistoryEntries(lease, messages),
           ],
-          promptHostEvents(prompt),
+          [...promptHostEvents(prompt), ...stepFactEvents(lease, facts)],
         );
       }
       const leftovers = (

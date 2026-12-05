@@ -57,6 +57,7 @@ import {
   type TurnLease,
 } from "@/core/turn/state";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
+import { assistantVisibleText } from "@/core/turn/replies";
 import { savePrompt } from "@/core/turn/save-prompt";
 import { publishEndedTurns } from "@/core/turn/ended";
 import {
@@ -713,10 +714,16 @@ async function runClaimedStep(
         result.failure,
         captureFailure,
       );
+      // Text that the output limit cut off is no reply, so nobody sees it.
+      const failedText =
+        result.failure.kind === "cut_off_output"
+          ? ""
+          : assistantVisibleText(result.reply);
       return (await endFailedTurn(ctx, claim, result.failure.message, failure, {
         discarded: lost,
         prompt: [],
         messages: [],
+        facts: failedText ? [{ kind: "failed_reply", text: failedText }] : [],
       }))
         ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";

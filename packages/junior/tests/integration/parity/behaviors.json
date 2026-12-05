@@ -8497,7 +8497,31 @@
         "path": "switchable"
       }
     ],
-    "note": "Main classifies a provider error by its text first (chat/services/provider-error.ts:87,211). Core classifies by status and error type, not words (core/model/failure.ts header), and keeps the shortened provider message as the Turn's endReason. Core's failure notice reads that text with main's classifier (turn-steps/failure-notice.ts:isContentPolicy), so both engines post main's content-policy note (provider-error.ts:362-363)."
+    "note": "Main classifies a provider error by its text first (chat/services/provider-error.ts:87,211). Core classifies by status and error type, not words (core/model/failure.ts header), and keeps the shortened provider message as the Turn's endReason. Core's failure notice reads that text with main's classifier (turn-steps/failure-notice.ts:isContentPolicy), so both engines post main's content-policy note (provider-error.ts:362-363). As on main, the refused text comes first with the interruption marker (see model-prompt:provider-error-partial-text)."
+  },
+  {
+    "id": "model-prompt:provider-error-partial-text",
+    "domain": "model-prompt",
+    "area": "provider-retry",
+    "behavior": "When a provider failure ends the Turn after the model sent some text, such as a refusal with no fallback model, the person gets that text with \"[Response interrupted before completion]\", then the provider failure note.",
+    "sources": [
+      "packages/junior/src/chat/services/turn-failure-response.ts:256-276 (finalizeFailedTurnReplyWithEvent providerPartialText)",
+      "packages/junior/src/chat/interruption-marker.ts"
+    ],
+    "entryPoints": [
+      "provider error after streamed text",
+      "provider safety block"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/refusal.test.ts",
+        "line": 82,
+        "name": "posts the refused text, marked as cut off, before the content policy note",
+        "path": "switchable"
+      }
+    ],
+    "note": "core: the failed request's visible text is kept as a `failed_reply` step fact when the Turn ends (src/core/turn/advance.ts, src/core/turn/step-facts.ts), and the failure notice puts it before the provider note for a provider failure, as main does (src/turn-steps/failure-notice.ts). A stream that the provider cuts off mid-reply takes the same path on core; the engine fixture cannot drive it on main, whose retries wait on the wall clock."
   },
   {
     "id": "model-prompt:run-reasoning-override",

@@ -77,5 +77,21 @@ describe.each(ENGINES)(
         expect(fixture.model.agentPrompts()).toHaveLength(1);
       });
     });
+
+    describe("model-prompt:provider-error-partial-text", () => {
+      it("posts the refused text, marked as cut off, before the content policy note", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply({ text: REFUSED, refusal: true });
+
+        await fixture.mention({ text: "Plan the launch.", ts: THREAD_TS });
+        await fixture.drain();
+
+        const [post] = fixture.slackPosts(THREAD_TS);
+        expect(post).toBe(
+          `${REFUSED}\n\n[Response interrupted before completion]\n\n${post!.split("\n\n").at(-1)}`,
+        );
+        expect(post!.split("\n\n").at(-1)).toContain("content policy");
+      });
+    });
   },
 );
