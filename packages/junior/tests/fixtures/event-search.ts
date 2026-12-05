@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
-import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-pending";
+import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-watermark";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEventLexemes,

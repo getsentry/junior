@@ -1,13 +1,11 @@
 // Storage of a Conversation's events: one ordered list that core and the host
-// both append to. It knows no event types beyond the searchable ones that
-// mark a Conversation for event search. Each writer validates and encodes
+// both append to. It knows no event types. Each writer validates and encodes
 // its own rows, and does its own side effects. Call these under
 // `withConversationEventLock`.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { sanitizePostgresJson } from "@/db/postgres-json";
 import { juniorConversationEvents } from "@/db/schema";
-import { markEventSearchPending } from "./search-pending";
 
 type EventRowInsert = typeof juniorConversationEvents.$inferInsert;
 
@@ -137,13 +135,5 @@ async function insertAt(
   if (values.length === 0) return [];
   // oxlint-disable-next-line junior/touch-conversation-detail -- Each writer touches the detail: main's history store, and the host after a core step.
   await executor.db().insert(juniorConversationEvents).values(values);
-  // Event search must index every event, and every event write of both Turn
-  // engines comes here, so the mark lives here. A fork's copy does not, but
-  // the fork's note that follows it does.
-  await markEventSearchPending(
-    executor,
-    conversationId,
-    values.map((value) => value.type),
-  );
   return values;
 }

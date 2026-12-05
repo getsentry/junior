@@ -24,7 +24,6 @@ import { juniorConversations } from "./schema/conversations";
 import { juniorAgentBindings } from "./schema/agent-bindings";
 import { juniorLocationConfigurations } from "./schema/location-configurations";
 import { juniorDestinations } from "./schema/destinations";
-import { juniorEventSearchPending } from "./schema/event-search-pending";
 import { juniorIdentities } from "./schema/identities";
 import {
   juniorInboxSnoozes,
@@ -77,7 +76,6 @@ export {
   juniorMemoryMemories,
   juniorMemorySignals,
   juniorDestinations,
-  juniorEventSearchPending,
   juniorIdentities,
   juniorInboxSnoozes,
   juniorInboxSnoozeTriggers,
@@ -130,7 +128,6 @@ export const juniorSqlSchema = {
   juniorMemoryMemories,
   juniorMemorySignals,
   juniorDestinations,
-  juniorEventSearchPending,
   juniorIdentities,
   juniorInboxSnoozes,
   juniorInboxSnoozeTriggers,

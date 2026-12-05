@@ -1,44 +1,56 @@
-// The event search index. Each event write marks its Conversation, and the
-// event search heartbeat queues one index run for each mark. No Turn end
-// indexes, so every path that writes events gets indexed.
-import { describe, expect, it, vi } from "vitest";
-import { and, eq, inArray, sql } from "drizzle-orm";
+// The event search index. Each event write raises its Conversation's search
+// watermark, and the event search heartbeat queues one index run for each
+// Conversation with searchable events above it. No Turn end indexes, so
+// every path that writes events gets indexed.
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { eventIndexLockKey } from "@/chat/conversations/event-embedding";
+import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { purgeConversationTree } from "@/chat/conversations/sql/purge";
 import { withLock } from "@/chat/state/locks";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
   CONVERSATION_WORK_MAX_RETRIES,
 } from "@/chat/task-execution/store";
 import {
-  claimEventSearchPending,
-  endEventSearchClaim,
+  advanceSearchWatermark,
   SEARCHABLE_EVENT_TYPES,
-} from "@/conversation-events/search-pending";
+} from "@/conversation-events/search-watermark";
 import {
   juniorConversationEventEmbeddings,
   juniorConversationEventLexemes,
   juniorConversationEvents,
-  juniorEventSearchPending,
+  juniorConversations,
 } from "@/db/schema";
+import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import type { AppContext } from "@/app/context";
+import { setModelReplies } from "../fixtures/ai-emulator";
 import { routeEmbeddings } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { slackSpawnInput } from "../fixtures/child-agents";
 import {
+  deferred,
   deliverPluginTask,
   queueEventSearchRuns,
   runEventSearchHeartbeat,
 } from "../fixtures/conversation-work";
+import { waitUntilApplicationWaitsOnLock } from "../fixtures/dashboard-reporting";
+import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   createHarness,
   finishRun,
   startThread,
 } from "../fixtures/thread-input";
+import {
+  createTurnHarness,
+  hostTurnTools,
+  ONE_STEP_LEASE_MS,
+} from "../fixtures/turn-harness";
 
 const CONVERSATION_ID = "slack:C123:1700000000.500000";
 
-/** Searchable events of one Conversation, and those with stored lexemes. */
+/** Searchable events of one Conversation, and those with stored rows. */
 async function indexed(app: AppContext, conversationId: string) {
   const db = app.sql.db();
   const [events, lexemes, vectors] = await Promise.all([
@@ -69,16 +81,16 @@ async function indexed(app: AppContext, conversationId: string) {
   };
 }
 
-/** The mark of one Conversation, with its row version. */
-async function mark(app: AppContext, conversationId: string) {
+/** The search watermark of one Conversation. */
+async function watermark(app: AppContext, conversationId: string) {
   const [row] = await app.sql
     .db()
     .select({
-      claimed: sql<boolean>`${juniorEventSearchPending.claimedAt} is not null`,
-      version: sql<string>`ctid::text || ':' || xmin::text`,
+      indexed: juniorConversations.searchIndexedSeq,
+      last: juniorConversations.lastSearchableSeq,
     })
-    .from(juniorEventSearchPending)
-    .where(eq(juniorEventSearchPending.conversationId, conversationId));
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId));
   return row;
 }
 
@@ -124,14 +136,16 @@ describe("event search index", () => {
       await harness.drain(threadId);
       expect(duringTurn?.events).toBeGreaterThan(0);
       expect(duringTurn?.lexemes).toBe(duringTurn?.events);
-      // The Turn's end wrote more events, so the Thread is marked again.
-      await expect(mark(testApp(), threadId)).resolves.toMatchObject({
-        claimed: false,
-      });
+      // The Turn's end wrote more events above the watermark.
+      const ended = await watermark(testApp(), threadId);
+      expect(ended!.last).toBeGreaterThan(ended!.indexed);
       await runEventSearchHeartbeat(testApp(), harness.queue);
       const thread = await indexed(testApp(), threadId);
       expect(thread.lexemes).toBe(thread.events);
-      await expect(mark(testApp(), threadId)).resolves.toBeUndefined();
+      await expect(watermark(testApp(), threadId)).resolves.toEqual({
+        indexed: ended!.last,
+        last: ended!.last,
+      });
 
       // A Task whose every try fails.
       const { childConversationId: taskId } = await spawnChildAgent(
@@ -165,7 +179,44 @@ describe("event search index", () => {
     }
   });
 
-  it("indexes events written outside a Turn, and only searchable events mark", async () => {
+  it("raises the watermark for a core Turn's step, before the Turn delivers", async () => {
+    const harness = await createTurnHarness(testApp(), {
+      tools: hostTurnTools(testApp()),
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
+    onTestFinished(() => harness.close());
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [
+          { name: "systemTime", arguments: { timezone: "UTC" }, id: "call-1" },
+        ],
+      }),
+    ]);
+    await harness.send({ text: "What time is it?" });
+    await harness.runWake();
+    const db = harness.engineCtx.executor.db();
+    const events = juniorConversationEvents;
+    const [newest] = await db
+      .select({ seq: events.seq, type: events.type })
+      .from(events)
+      .where(
+        and(
+          eq(events.conversationId, harness.conversationId),
+          inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
+        ),
+      )
+      .orderBy(desc(events.seq))
+      .limit(1);
+    expect(newest?.type).toBe("assistant_message");
+    const [row] = await db
+      .select({ last: juniorConversations.lastSearchableSeq })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, harness.conversationId));
+    expect(row?.last).toBe(newest?.seq);
+  });
+
+  it("indexes events written outside a Turn, and only searchable events raise the watermark", async () => {
     await recordConversation(testApp());
     // A cost event has no searchable text, such as the cost of a run's
     // embeddings, so it starts no run.
@@ -181,11 +232,16 @@ describe("event search index", () => {
         },
       },
     ]);
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toBeUndefined();
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: -1,
+      last: null,
+    });
+    await expect(queueEventSearchRuns(testApp())).resolves.toEqual([]);
 
     await appendMessages(testApp(), 2);
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
-      claimed: false,
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: -1,
+      last: 2,
     });
     await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toEqual({
@@ -193,58 +249,83 @@ describe("event search index", () => {
       lexemes: 2,
       vectors: 0,
     });
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toBeUndefined();
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 2,
+      last: 2,
+    });
+    await expect(queueEventSearchRuns(testApp())).resolves.toEqual([]);
   });
 
-  it("marks with no new row version, and each run ends only its own claim", async () => {
+  it("moves the watermark only past indexed events, also past a write that commits during the move", async () => {
     await recordConversation(testApp());
-    await appendMessages(testApp(), 1);
-    const first = await mark(testApp(), CONVERSATION_ID);
-    await appendMessages(testApp(), 1, 1);
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toEqual(first);
-
-    // The conflict locks the row until the write commits, so a claim does
-    // not queue a run that cannot see the write's events.
-    let written!: () => void;
-    const wrote = new Promise<void>((resolve) => (written = resolve));
-    let commit!: () => void;
-    const committed = new Promise<void>((resolve) => (commit = resolve));
-    const write = testApp().sql.withLock("test:open-write", async () => {
-      await appendMessages(testApp(), 1, 2);
-      written();
-      await committed;
+    await appendMessages(testApp(), 2);
+    await runEventSearchHeartbeat(testApp());
+    // A run that read the watermark before this write, and indexed nothing
+    // after it.
+    await appendMessages(testApp(), 1, 2);
+    await advanceSearchWatermark(testApp().sql, CONVERSATION_ID, undefined);
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 1,
+      last: 2,
     });
-    await wrote;
+
+    // The move waits for a write that holds the event lock, and then sees
+    // its events.
+    await runEventSearchHeartbeat(testApp());
+    const executor = (applicationName: string) =>
+      createPostgresJuniorSqlExecutor({
+        applicationName,
+        connectionString: process.env["DATABASE_URL"]!,
+      });
+    const writer = executor("junior-event-search-writer");
+    const mover = executor("junior-event-search-mover");
+    const observer = executor("junior-event-search-observer");
+    const wrote = deferred();
+    const commit = deferred();
     try {
-      await expect(
-        claimEventSearchPending(testApp().sql.db(), 10),
-      ).resolves.toEqual([]);
+      const write = writer.withLock("test:open-write", async () => {
+        await createSqlConversationEventStore(writer, testApp().state).append(
+          CONVERSATION_ID,
+          [
+            {
+              createdAtMs: 4,
+              data: {
+                type: "message",
+                messageId: "m-deploy-3",
+                role: "assistant",
+                text: "Deploy step 3 passed.",
+              },
+            },
+          ],
+        );
+        wrote.resolve();
+        await commit.promise;
+      });
+      await wrote.promise;
+      const move = advanceSearchWatermark(mover, CONVERSATION_ID, undefined);
+      await waitUntilApplicationWaitsOnLock(
+        observer,
+        "junior-event-search-mover",
+        "pg_advisory_xact_lock",
+      );
+      commit.resolve();
+      await Promise.all([write, move]);
     } finally {
-      commit();
-      await write;
+      commit.resolve();
+      await Promise.all([writer.close(), mover.close(), observer.close()]);
     }
-    const [older] = await claimEventSearchPending(testApp().sql.db(), 10);
-    expect(older?.conversationId).toBe(CONVERSATION_ID);
-
-    // A write after the claim marks the Conversation again, and the next
-    // heartbeat claims it for a newer run. The older run's end leaves the
-    // newer claim, so the newer run can still ask for more.
-    await appendMessages(testApp(), 1, 3);
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
-      claimed: false,
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 2,
+      last: 3,
     });
-    const [newer] = await claimEventSearchPending(testApp().sql.db(), 10);
-    await endEventSearchClaim(testApp().sql.db(), older!, false);
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
-      claimed: true,
-    });
-    await endEventSearchClaim(testApp().sql.db(), newer!, true);
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
-      claimed: false,
+    await runEventSearchHeartbeat(testApp());
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 3,
+      last: 3,
     });
   });
 
-  it("fails a run while another run holds the index, so the queue retries it", async () => {
+  it("leaves a run's Conversation to the next heartbeat while another run holds the index", async () => {
     await recordConversation(testApp());
     await appendMessages(testApp(), 1);
     const [run] = await queueEventSearchRuns(testApp());
@@ -252,23 +333,24 @@ describe("event search index", () => {
       testApp().state,
       eventIndexLockKey(CONVERSATION_ID),
       async () => {
-        await expect(deliverPluginTask(testApp(), run!)).rejects.toThrow(
-          /busy/,
-        );
+        await deliverPluginTask(testApp(), run!);
       },
     );
-    // The claim stays until a run ends it.
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
-      claimed: true,
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: -1,
+      last: 0,
     });
-    await deliverPluginTask(testApp(), run!);
+    await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
       lexemes: 1,
     });
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toBeUndefined();
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 0,
+      last: 0,
+    });
   });
 
-  it("queues another run after a run stops at its limit", async () => {
+  it("moves the watermark past the events that a run stored before its limit", async () => {
     await recordConversation(testApp());
     // One more event than a run stores lexemes for.
     await appendMessages(testApp(), 2_001);
@@ -276,14 +358,63 @@ describe("event search index", () => {
     await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
       lexemes: 2_000,
     });
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
-      claimed: false,
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 1_999,
+      last: 2_000,
     });
     await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toMatchObject({
       lexemes: 2_001,
     });
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toBeUndefined();
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 2_000,
+      last: 2_000,
+    });
+  });
+
+  it("indexes the events after a purge, which start again at seq 0", async () => {
+    await recordConversation(testApp());
+    await appendMessages(testApp(), 3);
+    await runEventSearchHeartbeat(testApp());
+    await purgeConversationTree(testApp(), {
+      nowMs: Date.now(),
+      rootConversationId: CONVERSATION_ID,
+    });
+    await appendMessages(testApp(), 2, 3);
+    await runEventSearchHeartbeat(testApp());
+    await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      events: 2,
+      lexemes: 2,
+      vectors: 0,
+    });
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 1,
+      last: 1,
+    });
+  });
+
+  it("indexes a Conversation from before the watermark from its next write on", async () => {
+    await recordConversation(testApp());
+    await appendMessages(testApp(), 3);
+    // The migration leaves older rows like this: no watermark, and no index.
+    await testApp()
+      .sql.db()
+      .update(juniorConversations)
+      .set({ lastSearchableSeq: null, searchIndexedSeq: -2 })
+      .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
+    await expect(queueEventSearchRuns(testApp())).resolves.toEqual([]);
+
+    await appendMessages(testApp(), 1, 3);
+    await runEventSearchHeartbeat(testApp());
+    await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      events: 4,
+      lexemes: 1,
+      vectors: 0,
+    });
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 3,
+      last: 3,
+    });
   });
 });
 
@@ -292,7 +423,7 @@ describe("event search index with event embeddings", () => {
     options: { eventEmbeddings: { enabled: true } },
   });
 
-  it("stores every vector of a long Conversation in one run", async () => {
+  it("stores every vector of a long Conversation in one run, and embeds recent events again after a model change", async () => {
     await routeEmbeddings();
     await recordConversation(testApp());
     await appendMessages(testApp(), 600);
@@ -303,6 +434,34 @@ describe("event search index with event embeddings", () => {
       vectors: 600,
     });
     // The run's embedding cost events have no searchable text.
-    await expect(mark(testApp(), CONVERSATION_ID)).resolves.toBeUndefined();
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 599,
+      last: 599,
+    });
+
+    // The vectors of an older model.
+    const vectors = juniorConversationEventEmbeddings;
+    await testApp()
+      .sql.db()
+      .update(vectors)
+      .set({ model: "older-embedding-model" })
+      .where(eq(vectors.conversationId, CONVERSATION_ID));
+    await appendMessages(testApp(), 1, 600);
+    await runEventSearchHeartbeat(testApp());
+    const older = await testApp()
+      .sql.db()
+      .select({ seq: vectors.seq })
+      .from(vectors)
+      .where(
+        and(
+          eq(vectors.conversationId, CONVERSATION_ID),
+          eq(vectors.model, "older-embedding-model"),
+        ),
+      );
+    expect(older).toEqual([]);
+    // The cost events of the first run's embeddings came before the message.
+    const moved = await watermark(testApp(), CONVERSATION_ID);
+    expect(moved!.last).toBeGreaterThan(599);
+    expect(moved!.indexed).toBe(moved!.last);
   });
 });

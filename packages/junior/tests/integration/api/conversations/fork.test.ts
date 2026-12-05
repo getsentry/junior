@@ -20,6 +20,8 @@ import {
 } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";
+import { runEventSearchHeartbeat } from "../../../fixtures/conversation-work";
+import { readUnindexedEventTypes } from "../../../fixtures/event-search";
 
 const testApp = useAppContext();
 
@@ -208,6 +210,14 @@ describe("Quick question forks", () => {
     );
     const forkId = results[0]!.conversationId;
     expect(results[1]!.conversationId).toBe(forkId);
+    // The event search index takes in the events that the fork copies, and
+    // the fork's note.
+    const unindexed = () => readUnindexedEventTypes(testApp().sql.db(), forkId);
+    await expect(unindexed()).resolves.toEqual(
+      expect.arrayContaining(["message", "assistant_message", "user_message"]),
+    );
+    await runEventSearchHeartbeat(testApp());
+    await expect(unindexed()).resolves.toEqual([]);
     // The fork gets its own url Attachments for the links of the messages
     // it copies, at the same seqs, for the feed.
     const links = (conversationId: string) =>

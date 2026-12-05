@@ -1,8 +1,8 @@
 /**
  * Event search index: lexemes and vectors of each Conversation's searchable
- * events. Each event write marks its Conversation, and this registration's
- * heartbeat queues one run for each mark. A run that hits a limit leaves the
- * mark for a later run. Runs skip stored vectors, so retries are safe.
+ * events. Each event write raises its Conversation's search watermark, and
+ * this registration's heartbeat queues one run for each Conversation that
+ * has events above it. Runs skip stored rows, so retries are safe.
  */
 import type {
   PluginEmbedder,
@@ -23,15 +23,12 @@ import { mapBounded } from "@/chat/fan-out";
 import { logInfo, withSpan } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import {
-  claimEventSearchPending,
-  endEventSearchClaim,
-} from "@/conversation-events/search-pending";
+  advanceSearchWatermark,
+  listUnindexedConversations,
+  readSearchIndexedSeq,
+} from "@/conversation-events/search-watermark";
 import { createConversationEmbedder } from "./embedding";
-import {
-  DEFAULT_MAX_LEXEME_EVENTS,
-  seqIn,
-  storeConversationEventLexemes,
-} from "./event-lexemes";
+import { seqIn, storeConversationEventLexemes } from "./event-lexemes";
 import { eventSearchTextSql } from "./event-search-text";
 
 // About 2,000 tokens. The rest of a long event stays in keyword search.
@@ -151,40 +148,29 @@ export async function embedConversationEvents(
 }
 
 // Embed the missing events of one Conversation in runs of
-// `MAX_EVENTS_PER_RUN`, while a run fills its limit and the budget lasts.
-// `capped` is set when the last run filled its limit, so events may remain.
+// `MAX_EVENTS_PER_RUN`, newest first, while a run fills its limit and the
+// budget lasts. This also embeds recent events again after a model change.
 async function embedMissingConversationEvents(
-  app: Pick<AppContext, "config" | "sql" | "stores">,
-  args: {
-    conversationId: string;
-    modelId: string;
-  },
-): Promise<{ capped: boolean; vectors: number }> {
-  const embedder = createConversationEmbedder(app, {
-    cost: { conversationId: args.conversationId },
-    modelId: args.modelId,
-    operation: "conversation_embedding",
-  });
+  db: JuniorDatabase,
+  embedder: PluginEmbedder,
+  conversationId: string,
+): Promise<number> {
   const deadlineMs = Date.now() + EVENT_INDEX_EMBED_BUDGET_MS;
   let vectors = 0;
   let stored: number;
   do {
     // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
-    stored = await embedConversationEvents(
-      app.sql.db(),
-      embedder,
-      args.conversationId,
-    );
+    stored = await embedConversationEvents(db, embedder, conversationId);
     vectors += stored;
   } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
-  return { capped: stored >= MAX_EVENTS_PER_RUN, vectors };
+  return vectors;
 }
 
 /**
- * Store the missing lexemes of one Conversation's events, and their vectors
- * when `embeddingModelId` is set, under the Conversation's index lock.
- * Return `more` when a limit stopped it, so events may remain. Throw when
- * another run holds the lock, so the queue runs this one again later.
+ * Index the searchable events of one Conversation above its watermark:
+ * lexemes, and vectors when `embeddingModelId` is set. Then move the
+ * watermark past what is indexed. A limit or a busy index leaves the rest
+ * above the watermark, so a later heartbeat starts another run.
  */
 export async function indexConversationEvents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
@@ -193,9 +179,9 @@ export async function indexConversationEvents(
     /** The model that embeds the events. Unset stores only lexemes. */
     embeddingModelId: string | undefined;
   },
-): Promise<{ more: boolean }> {
+): Promise<void> {
   const { conversationId } = args;
-  return await withSpan(
+  await withSpan(
     "event_search.index",
     "event_search.index",
     { conversationId },
@@ -204,44 +190,48 @@ export async function indexConversationEvents(
         app.state,
         eventIndexLockKey(conversationId),
         async () => {
+          const db = app.sql.db();
+          const indexedSeq = await readSearchIndexedSeq(db, conversationId);
+          if (indexedSeq === undefined) return;
           // Lexemes first: an event gets a vector after its lexemes show
           // that it has text.
           const lexemes = await storeConversationEventLexemes(
-            app.sql.db(),
+            db,
             conversationId,
+            { afterSeq: indexedSeq },
           );
-          const embedded = args.embeddingModelId
-            ? await embedMissingConversationEvents(app, {
-                conversationId,
+          const embedder = args.embeddingModelId
+            ? createConversationEmbedder(app, {
+                cost: { conversationId },
                 modelId: args.embeddingModelId,
+                operation: "conversation_embedding",
               })
-            : { capped: false, vectors: 0 };
-          const more = lexemes >= DEFAULT_MAX_LEXEME_EVENTS || embedded.capped;
+            : undefined;
+          const vectors = embedder
+            ? await embedMissingConversationEvents(db, embedder, conversationId)
+            : 0;
+          const watermark = await advanceSearchWatermark(
+            app.sql,
+            conversationId,
+            embedder,
+          );
           setSpanAttributes({
             "app.event_search.index.lexeme.count": lexemes,
-            "app.event_search.index.vector.count": embedded.vectors,
-            "app.event_search.index.capped": more,
+            "app.event_search.index.vector.count": vectors,
+            "app.event_search.index.capped":
+              !!watermark && watermark.indexedSeq < watermark.lastSearchableSeq,
           });
           logInfo("event_search.index.completed", {
             conversationId,
-            embedded: embedded.vectors,
+            embedded: vectors,
             lexemes,
           });
-          return { more };
         },
         { ttlMs: EVENT_INDEX_LOCK_TTL_MS },
       );
       setSpanAttributes({
         "app.event_search.index.lock.acquired": attempt.acquired,
       });
-      if (!attempt.acquired) {
-        // The run that holds the lock may have read before the newest
-        // events committed, so this run must still happen.
-        throw new Error(
-          `The event search index of Conversation ${conversationId} is busy`,
-        );
-      }
-      return attempt.value;
     },
   );
 }
@@ -250,18 +240,19 @@ export async function indexConversationEvents(
 export const EVENT_SEARCH_REGISTRATION_NAME = "event-search";
 
 const INDEX_EVENTS_TASK = "indexEvents";
-// Each claim sends one queue message. The rest wait for the next heartbeat.
-const MAX_CLAIMS_PER_HEARTBEAT = 500;
-const CLAIM_SEND_CONCURRENCY = 5;
+// Each Conversation sends one queue message. The rest wait for the next
+// heartbeat.
+const MAX_RUNS_PER_HEARTBEAT = 500;
+const RUN_SEND_CONCURRENCY = 5;
 
 const indexEventsPayloadSchema = z
-  .object({ conversationId: z.string().min(1), claim: z.string().min(1) })
+  .object({ conversationId: z.string().min(1) })
   .strict();
 
 /**
  * Core registration that indexes Conversation events: lexemes, and vectors
  * when `embeddingModelId` is set. Its heartbeat queues one run for each
- * Conversation that an event write marked.
+ * Conversation with searchable events above its watermark.
  */
 export function eventSearchRegistration(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
@@ -274,11 +265,10 @@ export function eventSearchRegistration(
   > = {
     payload: indexEventsPayloadSchema,
     async run(context) {
-      const { more } = await indexConversationEvents(app, {
+      await indexConversationEvents(app, {
         conversationId: context.payload.conversationId,
         embeddingModelId: options.embeddingModelId,
       });
-      await endEventSearchClaim(app.sql.db(), context.payload, more);
     },
   };
   return {
@@ -289,20 +279,20 @@ export function eventSearchRegistration(
     },
     hooks: {
       async heartbeat(context) {
-        const claimed = await claimEventSearchPending(
+        const conversationIds = await listUnindexedConversations(
           app.sql.db(),
-          MAX_CLAIMS_PER_HEARTBEAT,
+          MAX_RUNS_PER_HEARTBEAT,
         );
         await mapBounded(
-          claimed,
-          async (claim) => {
+          conversationIds,
+          async (conversationId) => {
             await context.tasks.start({
-              key: `${claim.conversationId}:${context.nowMs}`,
+              key: `${conversationId}:${context.nowMs}`,
               name: INDEX_EVENTS_TASK,
-              payload: { ...claim },
+              payload: { conversationId },
             });
           },
-          CLAIM_SEND_CONCURRENCY,
+          RUN_SEND_CONCURRENCY,
         );
       },
     },
