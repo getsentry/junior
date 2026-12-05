@@ -28,9 +28,7 @@ const MCP_ONLY: Record<string, string> = {
   getAutomation: "searchAutomations takes an automation ID.",
   setAutomationLifecycle: "updateAutomation sets `status`.",
 };
-const AGENT_ONLY: Record<string, string> = {
-  listAutomationRuns: "MCP has no Automation run read yet.",
-};
+const AGENT_ONLY: Record<string, string> = {};
 
 async function mcpAutomationTools({ app }: JuniorApp): Promise<string[]> {
   // An empty scope asks for every scope.
