@@ -3430,12 +3430,40 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 196,
+        "line": 232,
         "name": "runs the session tasks of a Turn that ends after a flip",
         "path": "switchable"
       }
     ],
     "note": "The task runs on the deployment that consumes it, whose engine can differ from the Turn's. Main's Turn ids are not core Turn ids, so main's cursor is read first. The parity case runs with each engine as the old one."
+  },
+  {
+    "id": "delivery:step-facts-across-flip",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "A Conversation whose Turns the old engine ran, with a refusal that the fallback model answered, a refusal that failed the Turn, and an ask that the model answered with nothing, reads on the new engine after a flip. Its next Turn, its compaction, its event search, and its transcript read the history without error, with the same messages.",
+    "sources": [
+      "packages/junior/src/chat/pi/conversation-events.ts:91-97 (main's history projection skips core's turn_step_fact rows, and throws on any other unknown type at :100)",
+      "packages/junior/src/chat/conversations/history.ts:569 (an event type that main does not know decodes as unknown)",
+      "packages/junior/src/chat/services/background-compaction.ts:302,505 (compaction reads the history through the projection)",
+      "packages/junior/src/api/conversations/event-page.ts:73 (the transcript reads only conversationReportSourceEventTypes, api/conversations/events.ts:27)",
+      "packages/junior/src/chat/conversations/event-lexemes.ts:86 (the search index reads only SEARCHABLE_EVENT_TYPES, chat/conversations/event-search-text.ts:16)"
+    ],
+    "entryPoints": [
+      "GET /api/conversations/:id/events",
+      "searchConversationEvents",
+      "a change of JUNIOR_TURN_ENGINE"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
+        "line": 260,
+        "name": "reads the old engine's step facts on the new engine",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core keeps facts about a Turn as turn_step_fact rows (core/turn/step-facts.ts), which only core writes and reads. Every other event that core writes has a type and schema that main knows. Main's readers that read every event type are the history projection and the raw event tools (searchConversationEvents without a query, readConversationEvent), which show a step fact as an unknown event. The parity case runs with each engine as the old one."
   },
   {
     "id": "delivery:conversation-title",
@@ -6273,7 +6301,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 45,
+        "line": 81,
         "name": "takes a Slack retry that reaches the new engine as the input the old engine saved",
         "path": "switchable"
       }
@@ -6297,7 +6325,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 73,
+        "line": 109,
         "name": "marks a web message read when its retry after a flip loses its wake",
         "path": "switchable"
       }
@@ -17345,7 +17373,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 121,
+        "line": 157,
         "name": "ends the old engine's Turn on a stop that reaches the new engine",
         "path": "switchable"
       }
@@ -17370,7 +17398,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 143,
+        "line": 179,
         "name": "lists and cancels the messages that wait on both sides of a flip",
         "path": "switchable"
       }

@@ -1,9 +1,12 @@
 // A deploy that flips `JUNIOR_TURN_ENGINE` leaves the old engine's work in
 // flight, as queue sends stay on the deployment that sent them. What the new
 // engine's deployment then does to the Conversation reaches both engines.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eq, max } from "drizzle-orm";
-import { acceptedConversationMessageSchema } from "@/api/schema";
+import {
+  acceptedConversationMessageSchema,
+  conversationEventPageSchema,
+} from "@/api/schema";
 import {
   cancelConversationPendingMessagesResponseSchema,
   conversationPendingMessagesReportSchema,
@@ -11,15 +14,48 @@ import {
 import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
 import { juniorConversationEvents } from "@/db/schema/conversation-events";
 import { useAppContext } from "../../fixtures/app-context";
-import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
+import {
+  calculateContextCompactionTriggerTokens,
+  calculateContextInputLimitTokens,
+} from "@/chat/services/context-budget";
+import {
+  heldReply,
+  messageTexts,
+  REFUSAL_FALLBACK_MODEL,
+  type AgentPrompt,
+} from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
+import { ticketsPlugin } from "../../fixtures/tickets-plugin";
 
 const testApp = useAppContext();
 const THREAD_TS = "1712345.009300";
 const STOP_TS = "1712345.009400";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const CONTEXT_WINDOW = 40_000;
+const LOG_LINE = "deploy log line\n\n";
+
+/**
+ * A reply that brings its model call's usage, which the emulator counts as
+ * one token per four characters, to the middle of the compaction range. The
+ * next Turn then compacts its history before its first request.
+ */
+function historyToCompact(prompt: AgentPrompt): string {
+  const trigger = calculateContextCompactionTriggerTokens({
+    contextWindow: CONTEXT_WINDOW,
+  });
+  const limit = calculateContextInputLimitTokens({
+    contextWindow: CONTEXT_WINDOW,
+  });
+  const requestChars =
+    prompt.system.length +
+    JSON.stringify({ messages: prompt.messages, tools: prompt.tools }).length;
+  const chars = Math.floor((trigger + limit) / 2) * 4 - requestChars;
+  return LOG_LINE.repeat(Math.ceil(chars / LOG_LINE.length));
+}
 
 async function webPost(fixture: Fixture, path: string, body: unknown) {
   const response = await fixture.webRequest(path, {
@@ -217,6 +253,106 @@ describe.each(ENGINES)(
             { role: "assistant", text: "The deploy finished." },
           ],
         });
+      });
+    });
+
+    describe("delivery:step-facts-across-flip", () => {
+      it("reads the old engine's step facts on the new engine", async () => {
+        vi.stubEnv("AI_REFUSAL_FALLBACK_MODEL", REFUSAL_FALLBACK_MODEL);
+        vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(CONTEXT_WINDOW));
+        mockGuardianModel(["ask"]);
+        const fixture = await createEngineFixture({
+          engine,
+          flippable: true,
+          plugins: [ticketsPlugin],
+        });
+        const refusal = {
+          text: "I can't help with that.",
+          refusal: true as const,
+        };
+        const call = (name: string, args: Record<string, unknown> = {}) => ({
+          text: "",
+          toolCalls: [{ name, arguments: args }],
+        });
+        fixture.model.reply(
+          // A refusal that the fallback model answers.
+          refusal,
+          "PLAN-READY",
+          // A refusal on both models, which fails the Turn.
+          refusal,
+          refusal,
+          // An ask that the model answers with nothing, so the Turn goes on.
+          call("tickets_file"),
+          " ",
+          "FILE-TICKET?",
+          { text: historyToCompact },
+          // The new engine's Turn compacts, then searches the history.
+          "<summary>SUMMARY-OF-LAUNCH</summary>",
+          call("executeTool", {
+            tool_name: "searchConversationEvents",
+            arguments: { query: "PLAN-READY" },
+          }),
+          "ALL-DONE",
+        );
+        const conversationId = await fixture.webMessage({ text: "PLAN-ASK" });
+        await fixture.drain();
+        for (const text of ["RETRY-ASK", "TICKET-ASK", "LOG-ASK"]) {
+          await fixture.webMessage({ text, conversationId });
+          await fixture.drain();
+        }
+
+        fixture.flipEngine();
+        await fixture.webMessage({ text: "SUM-ASK", conversationId });
+        await fixture.drain();
+
+        const events = await fixture.events(conversationId);
+        expect(
+          events
+            .filter((event) => event.type === "turn_step_fact")
+            .map((event) => event.payload["kind"]),
+        ).toEqual(
+          engine === "core"
+            ? ["refusal_fallback", "failed_reply", "continuation"]
+            : [],
+        );
+        expect(
+          events.filter((event) => event.type === "compaction"),
+        ).toHaveLength(1);
+        const prompts = fixture.model.agentPrompts();
+        const summary = messageTexts(prompts.at(-3)!).join("\n");
+        for (const text of ["PLAN-ASK", "PLAN-READY", "FILE-TICKET?"]) {
+          expect(summary).toContain(text);
+        }
+        // The search result reads the fallback model's answer.
+        expect(JSON.stringify(prompts.at(-1)!.messages)).toContain(
+          '\\"excerpt\\":\\"PLAN-READY',
+        );
+        const path = `/api/conversations/${encodeURIComponent(conversationId)}`;
+        const page = conversationEventPageSchema.parse(
+          await (
+            await fixture.webRequest(`${path}/events?event=0&limit=100`, {
+              method: "GET",
+            })
+          ).json(),
+        );
+        expect(
+          page.events.flatMap(({ data }) =>
+            data.type === "message"
+              ? [[data.role, data.text?.split("\n")[0]]]
+              : [],
+          ),
+        ).toEqual([
+          ["user", "PLAN-ASK"],
+          ["assistant", "PLAN-READY"],
+          ["user", "RETRY-ASK"],
+          ["assistant", "I can't help with that."],
+          ["user", "TICKET-ASK"],
+          ["assistant", "FILE-TICKET?"],
+          ["user", "LOG-ASK"],
+          ["assistant", LOG_LINE.split("\n")[0]],
+          ["user", "SUM-ASK"],
+          ["assistant", "ALL-DONE"],
+        ]);
       });
     });
   },
