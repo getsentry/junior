@@ -7,6 +7,7 @@ import {
 } from "@/chat/queue/topics";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import type { Env } from "@/config/fields";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
@@ -29,15 +30,18 @@ import {
 
 /**
  * Return the callback route of each queue consumer group. The queue pushes
- * each message of a topic to every route of that topic.
+ * each message of a topic to every route of that topic. `env` is the build's
+ * env.
  */
-export function queueCallbackRoutes(): { route: string; topic: string }[] {
+export function queueCallbackRoutes(
+  env: Env,
+): { route: string; topic: string }[] {
   return [
     {
       route: JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
       // The runtime resolves the same env var in its queue config.
       topic:
-        process.env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() ||
+        env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() ||
         DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
     },
     {
