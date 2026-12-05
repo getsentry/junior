@@ -6259,8 +6259,8 @@
     "area": "slack-dedupe",
     "behavior": "A Slack retry that reaches the other engine's deployment after a flip of the configured engine is the input that the first engine saved: no second input, no second Turn, and no second receipt reaction.",
     "sources": [
-      "packages/junior/src/chat/task-execution/state.ts:1395 (main saves a new inbound message through unlessOtherEngineSaved)",
-      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts:48 (compat__unlessCoreSaved)",
+      "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (main checks the keys that core recorded)",
+      "packages/junior/src/turn-steps/compat__main-dedupe.ts:compat__writeUnlessMainSaved (core records the keys it saves)",
       "packages/junior/src/turn-steps/compat__main-dedupe.ts (compat__withMainSavedKeys, over state.ts:1259)",
       "packages/junior/src/chat/task-execution/store.ts:403 (isInboundMessageSaved reads both engines)"
     ],
@@ -6277,7 +6277,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main's inbound message id is core's input key. Both engines save under main's mailbox lock, which every main append holds, and each first checks the other engine's key: main checks for a core input, and core checks main's inboundMessageIds. Core takes the lock around its input's transaction, so the input commits before the lock is released. The parity case runs with each engine as the old one."
+    "note": "Main's inbound message id is core's input key. Both engines save under main's mailbox lock, which every main append holds, and each first checks the other engine's keys: core checks main's inboundMessageIds, and main checks the keys that core records in main's state under that lock when it saves inputs (withSavedInboundMessageIds in src/chat/task-execution/state.ts). Main's check reads state only, so it adds no SQL statement to main's intake. Core takes the lock around its input's transaction, so the input commits before the lock is released. The parity case runs with each engine as the old one. Dropping main's check, or core's record of its keys, fails the flip from core."
   },
   {
     "id": "intake:web-retry-across-flip",

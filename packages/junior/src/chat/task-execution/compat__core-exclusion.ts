@@ -1,12 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
+import { findWaitingInputs } from "@/core/turn/inbox";
 import { findOpenTurns } from "@/core/turn/state";
 import { publishWake } from "@/core/turn/wake";
-import type {
-  SaveUnlessOtherEngineSaved,
-  WriteWhileOtherEngineIdle,
-} from "@/chat/task-execution/state";
+import type { WriteWhileOtherEngineIdle } from "@/chat/task-execution/state";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { logException } from "@/chat/logging";
 
@@ -36,27 +33,6 @@ export function compat__whileCoreIdle(
       await write();
       return true;
     });
-}
-
-/**
- * Main's save of an inbound message only while core has no input with its
- * id. It runs under the mailbox lock, which core's save takes too
- * (`compat__withMainSavedKeys`), so a Slack retry that reaches the other
- * deployment after a flip is saved once. Core's input key is main's inbound
- * message id.
- */
-export function compat__unlessCoreSaved(
-  app: Pick<AppContext, "sql">,
-  conversationId: string,
-  inboundMessageId: string,
-): SaveUnlessOtherEngineSaved {
-  return async (save) =>
-    (await hasInput(
-      { executor: app.sql },
-      { conversationId, idempotencyKey: inboundMessageId },
-    ))
-      ? "saved_by_other_engine"
-      : await save();
 }
 
 /**

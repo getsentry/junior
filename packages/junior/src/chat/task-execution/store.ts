@@ -7,7 +7,6 @@ import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   compat__coreTurnOpen,
-  compat__unlessCoreSaved,
   compat__whileCoreIdle,
 } from "./compat__core-exclusion";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
@@ -267,7 +266,6 @@ export async function appendInboundMessage(
 ) {
   const result = await workState.appendInboundMessage({
     ...args,
-    unlessOtherEngineSaved: unlessCoreSaved(app, args.message),
   });
   await recordExecutionMetadata(app, {
     conversationId: args.message.conversationId,
@@ -384,17 +382,6 @@ async function enqueueAfterAppend(
   };
 }
 
-function unlessCoreSaved(
-  app: Pick<AppContext, "sql">,
-  message: InboundMessage,
-) {
-  return compat__unlessCoreSaved(
-    app,
-    message.conversationId,
-    message.inboundMessageId,
-  );
-}
-
 /**
  * Whether either Turn engine saved this inbound message, as
  * `appendAndEnqueueInboundMessage` saves it. After a flip of the configured
@@ -468,7 +455,6 @@ export async function appendAndEnqueueInboundMessage(
       nowMs,
       renderText: args.renderText,
       state: args.state,
-      unlessOtherEngineSaved: unlessCoreSaved(app, args.message),
     }),
     nowMs,
   });
@@ -508,7 +494,6 @@ export async function appendAndEnqueueExclusiveInboundMessage(
       message: args.message,
       nowMs,
       state: args.state,
-      unlessOtherEngineSaved: unlessCoreSaved(app, args.message),
     }),
     nowMs,
   });

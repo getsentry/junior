@@ -255,15 +255,6 @@ export type WriteWhileOtherEngineIdle = (
   write: () => Promise<void>,
 ) => Promise<boolean>;
 
-/**
- * Run the save of an inbound message only while the other Turn engine has
- * not saved it. It runs under the mailbox lock, which core takes to save
- * input too (`compat__withMainSavedKeys`).
- */
-export type SaveUnlessOtherEngineSaved = <T>(
-  save: () => Promise<T>,
-) => Promise<T | "saved_by_other_engine">;
-
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
   /** Core ingress answered the message itself, and started no Turn. */
@@ -331,6 +322,13 @@ type RedisCommandClient = {
 
 function conversationKey(conversationId: string): string {
   return `${CONVERSATION_PREFIX}:${conversationId}`;
+}
+
+// Compat: the inbound message ids that core saved as inputs, so a Slack
+// retry that reaches main after a flip is saved once. Delete it with main's
+// mailbox.
+function compat__coreSavedKey(conversationId: string): string {
+  return `${CONVERSATION_PREFIX}:core-saved:${conversationId}`;
 }
 
 function conversationStopKey(conversationId: string): string {
@@ -1258,12 +1256,37 @@ export async function getConversation(args: {
  */
 export async function withSavedInboundMessageIds<T>(
   args: { conversationId: string; state: StateAdapter },
-  callback: (saved: ReadonlySet<string>) => Promise<T>,
+  callback: (
+    saved: ReadonlySet<string>,
+    recordSaved: (ids: readonly string[]) => Promise<void>,
+  ) => Promise<T>,
 ): Promise<T> {
-  return await withConversationMutation(args, async (state) => {
+  return await withConversationMutation(args, async (state, lock) => {
     const current = await readConversation(state, args.conversationId);
-    return await callback(new Set(current?.execution.inboundMessageIds));
+    return await callback(
+      new Set(current?.execution.inboundMessageIds),
+      async (ids) => {
+        if (ids.length === 0) return;
+        const key = compat__coreSavedKey(args.conversationId);
+        const stored = await readCoreSavedIds(state, args.conversationId);
+        await fenceConversationMutation(state, lock, args.conversationId);
+        await state.set(
+          key,
+          uniqueStrings([...stored, ...ids]),
+          JUNIOR_THREAD_STATE_TTL_MS,
+        );
+      },
+    );
   });
+}
+
+async function readCoreSavedIds(
+  state: StateAdapter,
+  conversationId: string,
+): Promise<string[]> {
+  return storedIdListSchema
+    .parse(await state.get(compat__coreSavedKey(conversationId)))
+    .filter((id): id is string => typeof id === "string");
 }
 
 /** Return a persisted conversation work record, if one exists. */
@@ -1347,7 +1370,6 @@ async function appendInboundMessageWithAdmission(args: {
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
   state: StateAdapter;
-  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendExclusiveInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(
@@ -1391,13 +1413,16 @@ async function appendInboundMessageWithAdmission(args: {
       if (args.exclusive && hasRunnableWork(current)) {
         return { status: "active" };
       }
-      // A Slack retry can reach the other engine's deployment after a flip.
-      const saved = await args.unlessOtherEngineSaved(() =>
-        appendNewInboundMessage(args, state, lock, current, nowMs),
+      // A Slack retry can reach core's deployment after a flip. Core records
+      // the ids it saves under this lock (`withSavedInboundMessageIds`).
+      const coreSaved = await readCoreSavedIds(
+        state,
+        args.message.conversationId,
       );
-      return saved === "saved_by_other_engine"
-        ? { status: "duplicate", answered: false }
-        : saved;
+      if (coreSaved.includes(args.message.inboundMessageId)) {
+        return { status: "duplicate", answered: false };
+      }
+      return await appendNewInboundMessage(args, state, lock, current, nowMs);
     },
   );
 }
@@ -1513,7 +1538,6 @@ export async function appendInboundMessage(args: {
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
   state: StateAdapter;
-  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendInboundMessageResult> {
   const result = await appendInboundMessageWithAdmission({
     ...args,
@@ -1647,7 +1671,6 @@ export async function appendExclusiveInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
   state: StateAdapter;
-  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendExclusiveInboundMessageResult> {
   return await appendInboundMessageWithAdmission({
     ...args,

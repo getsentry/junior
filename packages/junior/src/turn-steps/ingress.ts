@@ -35,7 +35,6 @@ import {
   steersOnlyOwnTurn,
   turnBehavior,
 } from "@/chat/conversations/kind-behavior";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
@@ -84,7 +83,10 @@ import {
   compat__slackMessageMeta,
   compat__webMessage,
 } from "./compat__input-message";
-import { compat__withMainSavedKeys } from "./compat__main-dedupe";
+import {
+  compat__withMainSavedKeys,
+  compat__writeUnlessMainSaved,
+} from "./compat__main-dedupe";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import {
@@ -741,7 +743,7 @@ async function appendAcceptedInput(
   input: Awaited<ReturnType<typeof coreInput>>,
   showsWorking: boolean,
 ): Promise<boolean> {
-  const written = await writeAcceptedInput(
+  const written = await compat__writeUnlessMainSaved(
     app,
     engine,
     input,
@@ -753,35 +755,6 @@ async function appendAcceptedInput(
   );
   await wakeForInput(engine, input);
   return written === "duplicate";
-}
-
-// `write`'s input, and `working` in its commit when it was written. Input
-// that main's mailbox saved is a duplicate.
-async function writeAcceptedInput<R extends string>(
-  app: Pick<AppContext, "sql" | "state">,
-  engine: ReturnType<typeof createEngineContext>,
-  input: Awaited<ReturnType<typeof coreInput>>,
-  showsWorking: boolean,
-  write: (input: Awaited<ReturnType<typeof coreInput>>) => Promise<R>,
-): Promise<R | "duplicate"> {
-  return await compat__withMainSavedKeys(
-    app,
-    input.conversationId,
-    async (mainSaved) =>
-      mainSaved.has(input.idempotencyKey)
-        ? "duplicate"
-        : await engine.executor.transaction(async () => {
-            const written = await write(input);
-            if (written === "written" && showsWorking) {
-              await setConversationStatus(
-                engine.executor.db(),
-                [input.conversationId],
-                { status: "working" },
-              );
-            }
-            return written;
-          }),
-  );
 }
 
 /**
@@ -804,7 +777,7 @@ export async function appendExclusiveCoreInboundMessage(
     engine,
   });
   const input = await coreInput(app, message, facts);
-  const written = await writeAcceptedInput(
+  const written = await compat__writeUnlessMainSaved(
     app,
     engine,
     input,
@@ -846,14 +819,21 @@ export async function appendCoreInboundMessages(
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
     inputs.push(await coreInput(app, message, facts));
   }
-  await compat__withMainSavedKeys(app, last.conversationId, (mainSaved) =>
-    engine.executor.transaction(async () => {
-      for (const input of inputs) {
-        if (mainSaved.has(input.idempotencyKey)) continue;
-        // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
-        await writeInput(engine, input);
-      }
-    }),
+  await compat__withMainSavedKeys(
+    app,
+    last.conversationId,
+    async (mainSaved, recordSaved) => {
+      const saved = inputs.filter(
+        (input) => !mainSaved.has(input.idempotencyKey),
+      );
+      await engine.executor.transaction(async () => {
+        for (const input of saved) {
+          // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
+          await writeInput(engine, input);
+        }
+      });
+      await recordSaved(saved.map((input) => input.idempotencyKey));
+    },
   );
   await wakeForInput(engine, {
     conversationId: last.conversationId,
