@@ -405,6 +405,7 @@ export function staticTools(
   return () =>
     Promise.resolve({
       definitions: tools,
+      onSilentEnd: () => Promise.resolve(undefined),
       waitBeforeRequest: () => Promise.resolve(undefined),
       afterReply: () => Promise.resolve([]),
       close: () => {},

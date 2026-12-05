@@ -163,6 +163,7 @@ const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
       },
       workspace: { writeFiles: async () => {} },
     }),
+    onSilentEnd: () => Promise.resolve(undefined),
     waitBeforeRequest: () => Promise.resolve(undefined),
     afterReply: () => Promise.resolve([]),
     close: () => {},

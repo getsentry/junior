@@ -41,6 +41,7 @@ import {
   stepHistoryEntries,
 } from "@/core/turn/history-entries";
 import type { StepResult } from "@/core/turn/step";
+import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
@@ -604,11 +605,10 @@ type CommittableStep = Exclude<
 >;
 
 /**
- * Commits a step in one transaction: appends the prompt's new messages and
- * read inputs, the step's messages, then `afterReply`, adds an outbox row per
- * new reply and the `discarded` usage, and releases the lease. A continuing
- * Turn queues again. A `stale` final reply is not committed. Undefined, with
- * no write, when the lease is lost or the step is already committed.
+ * Commits a step in one transaction: the prompt's new messages and read
+ * inputs, the step's messages, `afterReply` and facts, an outbox row per new
+ * reply and the `discarded` usage. A continuing Turn queues again. A `stale`
+ * final reply is not committed. Undefined, with no write, on a lost lease.
  */
 export async function commitStep(
   {
@@ -619,7 +619,13 @@ export async function commitStep(
   step: CommittableStep,
   prompt: PromptMessage[],
   afterReply: UserMessage[],
-  discarded?: AgentTurnUsage,
+  {
+    discarded,
+    facts,
+  }: { discarded: AgentTurnUsage | undefined; facts: readonly StepFact[] } = {
+    discarded: undefined,
+    facts: [],
+  },
 ): Promise<
   | "continue"
   | "completed"
@@ -715,7 +721,7 @@ export async function commitStep(
           ...stepHistoryEntries(turn, "messages" in step ? step.messages : []),
           ...afterReplyHistoryEntries(turn, afterReply),
         ],
-        promptHostEvents(prompt),
+        [...promptHostEvents(prompt), ...stepFactEvents(turn, facts)],
       );
       await recordReplies({ executor }, turn);
       if (!wait && outcome === "completed") {

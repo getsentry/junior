@@ -608,7 +608,7 @@ async function turnTools(
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
-    onSilentEnd: silentEndContinuation(turn),
+    onSilentEnd: silentEndContinuation,
     waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
     afterReply: (messages) =>
       agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),

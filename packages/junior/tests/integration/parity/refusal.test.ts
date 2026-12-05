@@ -41,6 +41,26 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER, "Noted."]);
         expect(fixture.model.agentPrompts()[2]?.model).toBe(AGENT_MODEL);
       });
+
+      it("keeps the fallback model for the rest of the Turn", async () => {
+        vi.stubEnv("AI_REFUSAL_FALLBACK_MODEL", REFUSAL_FALLBACK_MODEL);
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          { text: REFUSED, refusal: true },
+          { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
+          ANSWER,
+        );
+
+        await fixture.mention({ text: "Plan the launch.", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
+        expect(fixture.model.agentPrompts().map(({ model }) => model)).toEqual([
+          AGENT_MODEL,
+          REFUSAL_FALLBACK_MODEL,
+          REFUSAL_FALLBACK_MODEL,
+        ]);
+      });
     });
 
     describe("model-prompt:refusal-without-fallback", () => {
