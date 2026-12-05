@@ -8610,8 +8610,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout adds turn-steps/thread-context.ts:threadContextFragment, which wraps main's buildTurnThreadContext, for Slack Turns. Main's first Turn seeds a thread with no Messages from Slack (chat/runtime/turn-preparation.ts:seedConversationBackfill), and core's first step does the same (turn-steps/compat__thread-backfill.ts). The parity tests prove the first Turn's earlier messages and the later Turns' cursor on both engines; the trimmed note and a retry's cursor are not proved."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout adds turn-steps/thread-context.ts:threadContextFragment, which wraps main's buildTurnThreadContext, for Slack Turns. Main's first Turn seeds a thread with no Messages from Slack (chat/runtime/turn-preparation.ts:seedConversationBackfill), and core's first step does the same (turn-steps/compat__thread-backfill.ts). The parity tests prove on both engines the first Turn's earlier messages, the later Turns' cursor, a failed Turn's and a retry's cursor, and the omitted note when trimmed. A cancelled Turn's cursor is not proved: in the stop-button flow the next Turn shows the same replies with or without that rule."
   },
   {
     "id": "model-prompt:soul-world-defaults",

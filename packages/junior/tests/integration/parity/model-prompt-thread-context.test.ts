@@ -1,7 +1,7 @@
 // The thread context of a Slack Turn: the thread's replies with no mention
 // that the model has not seen, in one evidence-only block before the input.
 import { describe, expect, it } from "vitest";
-import { messageTexts } from "../../fixtures/ai-gateway";
+import { LOST_WORKER, messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
@@ -10,6 +10,12 @@ const SECOND_MENTION_TS = "1712345.000300";
 const LATER_CHATTER_TS = "1712345.000400";
 const THIRD_MENTION_TS = "1712345.000500";
 const APP_ALERT = "Deploy failed: OOM on pod-42. Service: checkout.";
+// Past main's work lease, and past core's lease and the sweep's stall time.
+const WORKER_LEASE_GONE_SECONDS = 601;
+// Eight replies at the cap of one Message pass the cap of the whole block.
+const LONG_REPLY_COUNT = 8;
+const LONG_REPLY_CHARS = 7_990;
+const OMITTED_NOTE = "Older Messages of this thread are not shown.";
 const MODEL_FAILS = {
   text: "",
   error: { status: 400, message: "Invalid request" },
@@ -90,6 +96,64 @@ describe.each(ENGINES)(
         expect(others).toEqual([]);
         expect(context).toContain(APP_ALERT);
         expect(context).not.toContain("Which service");
+      });
+      it("shows only the newest replies that fit, with a note", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("First reply.", "Second reply.");
+
+        await fixture.mention({ text: "first request", ts: THREAD_TS });
+        await fixture.drain();
+        for (let index = 0; index < LONG_REPLY_COUNT; index++) {
+          await fixture.threadMessage({
+            text: `reply-${index} ${"x".repeat(LONG_REPLY_CHARS)}`,
+            ts: `1712345.0002${String(index).padStart(2, "0")}`,
+            threadTs: THREAD_TS,
+          });
+        }
+        await fixture.mention({
+          text: "second request",
+          ts: SECOND_MENTION_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const [context] = threadContexts(fixture, 1);
+        const prompt = messageTexts(fixture.model.agentPrompts()[1]!);
+        expect(prompt.join("\n")).toContain(
+          `</thread-context>\n${OMITTED_NOTE}`,
+        );
+        expect(context).toContain(`reply-${LONG_REPLY_COUNT - 1} `);
+        expect(context).not.toContain("reply-0 ");
+      });
+
+      it("shows a retried Turn the replies since the previous Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("First reply.", LOST_WORKER, "Second reply.");
+
+        await fixture.mention({ text: "first request", ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.threadMessage({
+          text: "chatter between mentions",
+          ts: FIRST_CHATTER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.mention({
+          text: "second request",
+          ts: SECOND_MENTION_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        // Injected fault: the worker died, and its lease ends.
+        await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
+        await fixture.heartbeat();
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "First reply.",
+          "Second reply.",
+        ]);
+        const retried = threadContexts(fixture, 2);
+        expect(retried.at(-1)).toContain("chatter between mentions");
       });
     });
 
