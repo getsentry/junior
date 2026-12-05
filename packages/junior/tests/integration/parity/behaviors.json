@@ -115,14 +115,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/auto-archive.test.ts",
-        "line": 598,
+        "line": 599,
         "name": "keeps a conversation whose tree needs a person",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/auto-archive.test.ts",
-        "line": 77,
+        "line": 78,
         "name": "auto-archives finished work for everyone after one viewer's grace period and respects per-conversation choices",
         "path": "engine-neutral"
       }
@@ -5024,7 +5024,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 192,
+        "line": 189,
         "name": "closes an action item for every assignee on the first submit",
         "path": "main-only"
       },
@@ -9618,7 +9618,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/auto-archive.test.ts",
-        "line": 598,
+        "line": 599,
         "name": "keeps a conversation whose tree needs a person",
         "path": "engine-neutral",
         "note": "Reads item, To-do and read rows."
@@ -10899,14 +10899,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 754,
+        "line": 751,
         "name": "leaves Automation alerts to core",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 305,
+        "line": 302,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       },
@@ -10942,14 +10942,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 598,
+        "line": 595,
         "name": "lets an agent close an item once, with a reason",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 661,
+        "line": 658,
         "name": "keeps a person's close when the agent closes the item after them",
         "path": "main-only"
       },
@@ -11007,7 +11007,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 192,
+        "line": 189,
         "name": "closes an action item for every assignee on the first submit",
         "path": "main-only"
       },
@@ -11049,7 +11049,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 192,
+        "line": 189,
         "name": "closes an action item for every assignee on the first submit",
         "path": "main-only"
       }
@@ -11086,7 +11086,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 305,
+        "line": 302,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       }
@@ -11107,14 +11107,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 509,
+        "line": 506,
         "name": "assigns the active Participants when a Turn without a person asks",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 393,
+        "line": 390,
         "name": "keeps the people of a private Automation item in later runs",
         "path": "main-only"
       }
@@ -11392,7 +11392,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/actions.test.ts",
-        "line": 192,
+        "line": 189,
         "name": "closes an action item for every assignee on the first submit",
         "path": "engine-neutral",
         "note": "Close, 409, and counts are item-row state written by the API, before any Turn."
@@ -11751,7 +11751,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 129,
+        "line": 126,
         "name": "changes a question of an earlier run by its id",
         "path": "main-only"
       },
