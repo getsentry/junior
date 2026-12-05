@@ -419,8 +419,17 @@ export async function createTurnHarness(
   };
 
   async function append(input: HarnessInput): Promise<AppendedInput> {
+    const source =
+      input.source ??
+      (input.slackReceiptTs
+        ? { ...slackSource, messageTs: input.slackReceiptTs }
+        : slackSource);
     const payload: TurnInputPayload = {
       text: input.text,
+      // Slack ingress saves the text that main's pending messages show.
+      ...(source.kind === "slack"
+        ? { compat__slackText: input.text }
+        : undefined),
       actor: input.actor ?? ACTOR,
       ...(input.runtimeInput
         ? { runtimeInput: input.runtimeInput }
@@ -431,11 +440,6 @@ export async function createTurnHarness(
         : undefined),
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
-    const source =
-      input.source ??
-      (input.slackReceiptTs
-        ? { ...slackSource, messageTs: input.slackReceiptTs }
-        : slackSource);
     const actor = input.actorIdentityId ?? actorIdentityId;
     const destination =
       input.destination === undefined ? slackDestination : input.destination;

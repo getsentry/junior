@@ -103,6 +103,8 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
     it("tells the model that a Slack image could not be downloaded", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("No image.");
+      // The thread's image summary and the input's attachment each try it.
+      queueSlackPrivateFileDownload({ status: 500, body: "boom" });
       queueSlackPrivateFileDownload({ status: 500, body: "boom" });
       const message = {
         user: TEST_USER_ID,

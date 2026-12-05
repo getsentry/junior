@@ -191,6 +191,8 @@ describe("Slack webhook Turn engine switch", () => {
         // actor has the author's Slack profile.
         payload: {
           text: "deploy status",
+          // As main's pending messages show it, with the bot's mention.
+          compat__slackText: "<@U0BOT> deploy status",
           actor: {
             platform: "slack",
             teamId: "T123",

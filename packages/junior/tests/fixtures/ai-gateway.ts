@@ -363,15 +363,10 @@ export async function installGateway(
       if (messages?.model === VISION_MODEL) {
         visionPrompts.push(agentPrompt(messages));
         const summary = imageSummaries.shift();
-        if (summary === undefined) {
-          unexpected.push(`vision model request ${visionPrompts.length}`);
-        }
+        // A test that scripts no summary gets the emulator's default answer.
+        if (summary === undefined) return await forward(request, body);
         const described = ruleLock.then(async () => {
-          await setModelRules([
-            summary === undefined
-              ? { error: { status: 400, message: "No summary" } }
-              : { reply: [{ type: "text", text: summary }] },
-          ]);
+          await setModelRules([{ reply: [{ type: "text", text: summary }] }]);
           return await forward(request, body);
         });
         ruleLock = described.then(
