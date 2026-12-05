@@ -51,6 +51,14 @@ describe("GitHub shell decision", () => {
     ],
     ["an ext:: remote", "git push 'ext::sh -c touch% /tmp/x' HEAD"],
     ["a local path remote", "git push ../other HEAD"],
+    [
+      "a fetch from another host",
+      `git fetch 'ext::sh -c x' && git push origin ${BRANCH}`,
+    ],
+    [
+      "a fetch with a remote program",
+      `git fetch --upload-pack=/tmp/x origin && git push origin ${BRANCH}`,
+    ],
     ["a brace expansion", `git push origin {HEAD,:${BRANCH}}`],
     [
       "a redirect to a file",

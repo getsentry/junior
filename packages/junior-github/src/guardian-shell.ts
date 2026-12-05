@@ -24,9 +24,7 @@ const LOCAL_GIT = new Set([
   "add",
   "commit",
   "diff",
-  "fetch",
   "log",
-  "ls-remote",
   "merge",
   "rev-parse",
   "show",
@@ -134,6 +132,18 @@ function githubRemote(remote: string): boolean {
 }
 
 /**
+ * Whether `git fetch` or `git ls-remote` arguments only read from a GitHub
+ * remote: no remote program, such as `--upload-pack`, and no other host.
+ */
+function plainFetch(args: readonly string[]): boolean {
+  const remote = args.find((arg) => !arg.startsWith("-"));
+  return (
+    !args.some((arg) => /^--(upload-pack|exec)/.test(arg)) &&
+    (remote === undefined || githubRemote(remote))
+  );
+}
+
+/**
  * The `guardian.shell` hook of the GitHub plugin: `allow` for a command that
  * pushes and otherwise only runs local git and output filters.
  */
@@ -148,6 +158,8 @@ export async function githubGuardianShell(
     if (args?.[0] === "push") {
       if (!plainPush(args.slice(1))) return undefined;
       pushes = true;
+    } else if (args?.[0] === "fetch" || args?.[0] === "ls-remote") {
+      if (!plainFetch(args.slice(1))) return undefined;
     } else if (
       args ? !LOCAL_GIT.has(args[0] ?? "") : !LOCAL_COMMANDS.has(words[0] ?? "")
     ) {
