@@ -453,10 +453,16 @@
         "line": 698,
         "name": "gives a child the answer to its own question, tied to its ask",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-inbox-answers.test.ts",
+        "line": 38,
+        "name": "gives a Thread the answer to its own question, tied to its ask",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The answer reaches the child via event input (enqueueAutomatedInput -> engine switch); the child would then run a core Turn without child behavior (inferred). Note: the test opens the item with a scheduled_automation source, not from a child Turn, since a child Turn cannot call askUserQuestion."
+    "note": "A person's Turn in a child Thread can call askUserQuestion (src/chat/conversations/kind-behavior.ts PERSON_IN_THREAD, inbox: true), so a user path opens an item that a child Conversation owns. Parity case: packages/junior/tests/integration/parity/child-agent-inbox-answers.test.ts:38 passes on both engines; core gives the answer through src/turn-steps/ingress.ts answerInput, main through src/chat/task-execution/mailbox-input.ts. The main-only test at child-agent-concurrency.test.ts:698 opens the item from a Task with a scheduled_automation source."
   },
   {
     "id": "agent-teams:lead-child-runs-as-member",
@@ -719,6 +725,13 @@
         "path": "main-only"
       },
       {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/list-agents-search.test.ts",
+        "line": 69,
+        "name": "finds Conversations that it may read, its team first, then its person's, and bounds a summary",
+        "path": "switchable"
+      },
+      {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
         "line": 60,
@@ -726,8 +739,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core Turns get listAgents (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet for a query. Search ranking itself is engine-independent SQL; handoff candidate for product-features."
+    "note": "Both engines bind listAgents from src/chat/tool-support/create-tools.ts:383; the person rank reads resolveActorIdentity, which core builds in src/turn-steps/tool-context.ts:143. Parity case: packages/junior/tests/integration/parity/list-agents-search.test.ts:69 (query: team first, then the person's, bounded summary, Watch offer) passes on both engines. Search ranking is engine-independent SQL (src/chat/conversations/search.ts); links and annotation search stay in the main-only cases."
   },
   {
     "id": "agent-teams:listagents-team",
@@ -1066,10 +1078,24 @@
         "line": 409,
         "name": "ends a person's sign-in pause when the parent's input arrives",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
+        "line": 163,
+        "name": "runs a parent's message to a Thread after the person's running Turn, in a Turn of its own",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
+        "line": 210,
+        "name": "ends a person's sign-in pause in a Thread when the parent's message arrives",
+        "path": "switchable"
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Parent messages bypass the engine switch (#4622)."
+    "note": "Core writes parent messages to its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage) with delivery defer (src/chat/child-agents/parent-message.ts:61). parity/child-agent-stop-trees.test.ts:163 passes on both engines: parent input that arrives during a person's Turn in a Thread runs after it, in a Turn of its own. Gap: parity/child-agent-stop-trees.test.ts:210 (coreGap). Main's new input supersedes the Thread's Turn that waits for the person's sign-in (src/chat/task-execution/conversation-turn.ts:599-611), so the sign-in pause ends. Core's placement ignores a waiting Turn of another group (src/core/turn/place.ts:66-98 assignTurn), so it runs the parent's input in a new Turn and the person's Turn keeps waiting for the sign-in."
   },
   {
     "id": "agent-teams:person-input-ends-thread-stop",
@@ -1605,9 +1631,24 @@
     "behavior": "A failed delivery to the starter fails the child Turn's end so it retries (the starter must hear from its child); a failed delivery to another Watch is logged and does not fail the work.",
     "sources": ["src/chat/conversations/watch-events.ts:publishAgentUpdate"],
     "entryPoints": ["child Turn end"],
-    "mainCases": [],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-result-retries.test.ts",
+        "line": 45,
+        "name": "tries a failed delivery to the starter again, so the starter hears its child once",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-result-retries.test.ts",
+        "line": 80,
+        "name": "sends the starter its child's result when a delivery to another Watch fails",
+        "path": "switchable"
+      }
+    ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: make the parent mailbox append throw once during a child Turn's end and assert one result after retry; make a Watch delivery throw and assert the child Turn still completes."
+    "note": "Core meets the starter half and main does not. Core: the starter's outbox row is written in its delivery transaction (src/delivery/deliver.ts:587-589 sendToConversation), so a failed write rolls back, the Turn-ended message fails, and its redelivery sends the result once. Main: publishTerminal throws from complete() (src/chat/conversations/turn-lifecycle.ts:186), but saveResult already marked the input handled (src/chat/runtime/turn-execution.ts:73-74), so the retry runs nothing and the starter never hears. The case at child-agent-result-retries.test.ts:45 asserts the row's behavior and marks main's run as an expected failure. A failed Watch delivery is logged on both engines (main src/chat/conversations/watch-events.ts:196, core src/delivery/watch.ts:78); the case at :80 passes on both. coreFlag stays only because main fails the shared assert."
   },
   {
     "id": "agent-teams:result-still-works-is-message",
@@ -3587,10 +3628,17 @@
         "line": 34,
         "name": "when asked for updates on a quick task, send one completed reply",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
+        "line": 15,
+        "name": "posts a tool-free message before the Turn's next model request ends",
+        "path": "switchable"
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "Core writes outbox rows and sends only after the Turn ends (delivery/deliver.ts sendNextRow: rows of queued/running Turns wait)."
+    "note": "Main posts each tool-free message as the model ends it (src/chat/agent/index.ts:1011-1028, from message_end at :1375-1383). Core writes outbox rows and sends only after the Turn ends (src/delivery/deliver.ts:395-396: rows of queued/running Turns wait). The parity case (tests/integration/parity/delivery-mid-turn.test.ts:15) holds the steered Turn's second model request: main has posted the first message, core has posted nothing, so its core run is coreGap."
   },
   {
     "id": "delivery:reply-input-during-final-reply",
@@ -16676,10 +16724,17 @@
         "line": 1063,
         "name": "rejects continuation requests that change a conversation destination",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-destination.test.ts",
+        "line": 58,
+        "name": "rejects a mention for the thread from another workspace and runs on",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core ingress (src/turn-steps/ingress.ts:appendCoreInboundMessage) stores each input's Destination and has no such check (inference from reading schedule.ts/ingress.ts)."
+    "coreFlag": "known-core-gap",
+    "note": "Reached by a Slack event for the same channel and thread whose envelope team_id is another workspace (slack-destination.test.ts:58, coreGap). Main rejects it at append (src/chat/task-execution/state.ts:1359) and the webhook returns 503 (src/chat/ingress/slack-webhook.ts:777). Core's ingress has no check (src/turn-steps/ingress.ts:706 appendCoreInboundMessage): it acks 200, stores the input, and its Turn fails on each try at src/turn-steps/slack-activity.ts:53, where the shared store throws (src/chat/conversations/sql/store.ts:243)."
   },
   {
     "id": "turn-lifecycle:duplicate-input-once",
@@ -17090,10 +17145,16 @@
         "line": 1801,
         "name": "drains interrupt delivery while defer delivery stays queued",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-priority.test.ts",
+        "line": 17,
+        "name": "runs a dashboard message before an older deferred MCP message",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core assignTurn only gives interrupts priority when a Turn has started; with no started Turn an interrupt queues FIFO at normal priority (src/core/turn/schedule.ts:assignTurn)."
+    "note": "turn-priority.test.ts:17: during a running Turn, a dashboard message joins it and an older deferred MCP message waits for the next Turn. Main: the running Turn's drain takes only interrupts (src/chat/task-execution/worker.ts:449); the next attempt takes interrupts first (src/chat/task-execution/attempt-selection.ts:135). Core: planPlacement places interrupts and steers before defers (src/core/turn/place.ts:130 DELIVERY_ORDER). A Slack thread reply with no mention cannot be the older input on core: passive routing adds it only after the running Turn ends."
   },
   {
     "id": "turn-lifecycle:invalid-record-rejected",
@@ -17430,10 +17491,17 @@
         "line": 533,
         "name": "starts its own Turn after the execution slice times out instead of steering that Turn",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-supersede.test.ts",
+        "line": 42,
+        "name": "ends the running Turn with no reply and runs the mention as its author",
+        "path": "switchable"
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "Core: the superseded Turn stops at its next commit and skips the tools it asked for."
+    "note": "turn-supersede.test.ts:42 asserts the shared part: the running Turn ends cancelled with no reply or further model request, and the mention runs as its own Turn with its author as Actor. Main yields at its next step (src/chat/task-execution/slack-work.ts:352) after it runs the tools the step asked for. Core supersedes at placement (src/core/turn/place.ts:88): the superseded Turn stops at its next commit and skips those tools, and the next Turn gets an error result for each (src/core/turn/step.ts:955)."
   },
   {
     "id": "turn-lifecycle:other-source-steering-stays-pending",
@@ -18578,11 +18646,18 @@
         "line": 613,
         "name": "stops a helper that a child agent spawned before its run saw its stop",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
+        "line": 108,
+        "name": "stops each running child agent below a root that a person stops",
+        "path": "switchable"
       }
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:stop-root-cascades"],
-    "note": "On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:213-216), and child work runs in core inboxes (src/turn-steps/tool-context.ts:186-188). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:331-341). Gap: main also stops the children that a stopped parent spawned before its run saw the stop, with stopChildAgentsOf, which only main's work path calls (src/chat/app/conversation-work.ts:132), so such a child is likely not stopped on core (inferred). No parity case yet."
+    "note": "Parity case: parity/child-agent-stop-trees.test.ts:108, with shared asserts on both engines: a person's dashboard stop of a root ends the next step of its running child and grandchild, and both read stopped. On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:226 stopCoreTurns), and child work runs in core inboxes (src/turn-steps/tool-context.ts:213-228). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:331-341). Gap, not reachable in a parity case: main also stops the children that a stopped parent spawned before its run saw the stop, with stopChildAgentsOf, which only main's work path calls (src/chat/app/conversation-work.ts:132), so such a child is likely not stopped on core (inferred). That spawn must commit between the stop's tree read (src/chat/child-agents/stop.ts:stopChildAgentsBelow) and its stop write (src/chat/conversations/stop.ts:stopConversationAndChildAgents), inside one stop request, so no Slack, dashboard, or model input can place it there; main's cases build it with direct calls (api/conversations/stop.test.ts:525, 573)."
   },
   {
     "id": "turn-lifecycle:turn-continues-past-time-limit",

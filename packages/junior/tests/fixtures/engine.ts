@@ -75,7 +75,9 @@ import {
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
 
 // The CloudEvent body of a push from core's local queue server.
-const pushSchema = z.object({ data: z.object({ messageId: z.string() }) });
+const pushSchema = z.object({
+  data: z.object({ consumerGroup: z.string(), messageId: z.string() }),
+});
 
 export type Engine = "main" | "core";
 
@@ -285,7 +287,7 @@ export async function createEngineFixture({
           const pushed = pushSchema.parse(await request.clone().json());
           const response = await deployed.app.request(request);
           if (response.status >= 500) {
-            await coreDelays?.pushFailed(pushed.data.messageId);
+            await coreDelays?.pushFailed(pushed.data);
           }
           return response;
         });

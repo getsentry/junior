@@ -74,9 +74,10 @@ export function watchCoreQueueDelays(
       endsAtMs <= nextSend ? [lease] : [],
     );
   };
-  // The lease of each received message, by message id, so a push whose
-  // handler threw can bring its message back. Its lease holds the message
-  // until the visibility timeout ends, as the real queue's redelivery does.
+  // The lease of each received message, by consumer group and message id,
+  // so a push whose handler threw can bring its message back. Its lease
+  // holds the message until the visibility timeout ends, as the real queue's
+  // redelivery does. Each group of a topic receives the same message id.
   const receivedLeases = new Map<string, Promise<string | undefined>>();
   const noteReceive = ({
     request,
@@ -86,10 +87,12 @@ export function watchCoreQueueDelays(
     response: Response;
   }) => {
     if (!request.url.startsWith(turnQueue.url.origin)) return;
-    const received = new URL(request.url).pathname.match(/^(.*)\/id\/([^/]+)$/);
+    const received = new URL(request.url).pathname.match(
+      /^(.*\/consumer\/([^/]+))\/id\/([^/]+)$/,
+    );
     if (request.method !== "POST" || !received || !response.ok) return;
     receivedLeases.set(
-      decodeURIComponent(received[2]!),
+      `${decodeURIComponent(received[2]!)}/${decodeURIComponent(received[3]!)}`,
       response
         .clone()
         .text()
@@ -108,8 +111,10 @@ export function watchCoreQueueDelays(
      * Treat the lease of a message whose push failed, because its handler
      * threw, as a retry's lease.
      */
-    pushFailed: async (messageId: string) => {
-      const lease = await receivedLeases.get(messageId);
+    pushFailed: async (push: { consumerGroup: string; messageId: string }) => {
+      const lease = await receivedLeases.get(
+        `${push.consumerGroup}/${push.messageId}`,
+      );
       if (lease) {
         retryLeases.set(lease, 0);
         failedPushes += 1;
