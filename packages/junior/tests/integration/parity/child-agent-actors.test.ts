@@ -8,7 +8,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -30,7 +30,7 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const settle = async (fixture: Fixture) => {
   await fixture.drain();
-  await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 };
 

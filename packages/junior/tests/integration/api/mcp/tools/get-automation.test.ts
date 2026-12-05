@@ -4,14 +4,11 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpAutomation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("getAutomation MCP tool", () => {
   it("returns one Automation, its settings, and its newest runs first", async () => {

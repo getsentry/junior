@@ -1,12 +1,5 @@
-import { afterEach, expect, it, vi } from "vitest";
-
-const { runSnapshotCreate } = vi.hoisted(() => ({
-  runSnapshotCreate: vi.fn<
-    typeof import("@/cli/snapshot-create").runSnapshotCreate
-  >(async () => {}),
-}));
-vi.mock("@/cli/snapshot-create", () => ({ runSnapshotCreate }));
-
+import { expect, it, vi } from "vitest";
+import type { runSnapshotCreate as realRunSnapshotCreate } from "@/cli/snapshot-create";
 import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { create as createProfile } from "@/chat/sandbox/snapshot/profile";
 import {
@@ -15,10 +8,6 @@ import {
 } from "@/plugins";
 import { evalRuntimePlugins } from "../../src/eval-plugin-fixtures";
 import { warmSandboxSnapshot } from "../../src/snapshot-warmup";
-
-afterEach(() => {
-  runSnapshotCreate.mockReset();
-});
 
 it("warms the same Sentry dependency profile the scenario uses and leaves the eval app as it was", async () => {
   const packages = ["@sentry/junior-sentry"];
@@ -34,9 +23,10 @@ it("warms the same Sentry dependency profile the scenario uses and leaves the ev
     version: "latest",
   });
   const evalApp = createTestAppContext({ pluginConfig: { packages: [] } });
+  const runSnapshotCreate = vi.fn<typeof realRunSnapshotCreate>(async () => {});
   const originalProfile = createProfile(evalApp, "node22");
 
-  await warmSandboxSnapshot(evalApp, packages);
+  await warmSandboxSnapshot(evalApp, packages, runSnapshotCreate);
 
   expect(runSnapshotCreate).toHaveBeenCalledOnce();
   const pluginSet = runSnapshotCreate.mock.calls[0]?.[1]?.pluginSet;

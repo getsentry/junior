@@ -1,7 +1,7 @@
 // The To-do, Watch, and Inbox tools of a parent and its child agents, on
 // each engine.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -241,7 +241,7 @@ describe.each(ENGINES)(
         await fixture.advanceTime(1);
         await fixture.heartbeat();
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const woke = fixture.model

@@ -10,7 +10,7 @@ import {
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createDashboardApp } from "../src/app";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
-import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { createTestBuild } from "../../junior/tests/fixtures/test-build";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 import { createTestApp } from "../../junior/tests/fixtures/test-app";
 import { useDatabase } from "../../junior/tests/fixtures/sql";
@@ -19,19 +19,6 @@ let appContext: AppContext;
 beforeEach(() => {
   appContext = createTestAppContext();
 });
-
-function mockDashboardVirtualConfig() {
-  vi.doMock("#junior/config", () => ({
-    botName: "junior",
-    createDashboardApp,
-    functionMaxDurationSeconds: undefined,
-    dashboard: undefined,
-    pluginRuntimeRegistrations: [],
-    pluginSet: undefined,
-    plugins: undefined,
-  }));
-  mockBuiltSystemPrompts();
-}
 
 function notesRoutes() {
   const app = new Hono();
@@ -47,14 +34,12 @@ describe("dashboard plugin routes", () => {
   });
 
   afterEach(() => {
-    vi.doUnmock("#junior/config");
-    vi.doUnmock("#junior/system-prompts");
     resetDashboardEnv();
   });
 
   it("mounts dashboard routes through core app config", async () => {
-    mockDashboardVirtualConfig();
     const { app } = await createTestApp({
+      build: await createTestBuild({ createDashboardApp }),
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,
@@ -90,9 +75,9 @@ describe("dashboard plugin routes", () => {
   });
 
   it("mounts plugin API route apps under the authenticated namespace", async () => {
-    mockDashboardVirtualConfig();
     const pluginApp = notesRoutes();
     const { app } = await createTestApp({
+      build: await createTestBuild({ createDashboardApp }),
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,

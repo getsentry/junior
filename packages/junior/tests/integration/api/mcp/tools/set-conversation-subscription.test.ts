@@ -4,14 +4,11 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("setConversationSubscription MCP tool", () => {
   it("unsubscribes the viewer and cannot reach another person's Conversation", async () => {

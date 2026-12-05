@@ -2,14 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   connectMcpTools,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpAutomation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("listAutomationVersions and activateAutomationVersion MCP tools", () => {
   it("lists saved versions and restores an older one as a new version", async () => {

@@ -737,6 +737,7 @@ describe("loadConfig", () => {
         limits: {
           contextWindowTokens: 2_000,
           eventAutomationRunLimit: { maxRuns: 2 },
+          eventWaitMs: 0,
           turnTimeoutMs: 5_000,
         },
       },
@@ -745,6 +746,7 @@ describe("loadConfig", () => {
     expect(bot).toMatchObject({
       contextWindowTokens: 2_000,
       eventAutomationRunWindowMs: 60_000,
+      eventWaitMs: 0,
       maxEventAutomationRuns: 2,
       turnTimeoutMs: 5_000,
     });

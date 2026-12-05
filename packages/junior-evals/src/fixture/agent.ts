@@ -182,6 +182,10 @@ export async function createFixtureAgent(
     const deployed = await createApp({
       ...appOptions,
       turnEngine: engine,
+      // The product waits 30 seconds after a watched event for more events.
+      // An eval sends its events as one batch, so the wait only adds time.
+      // `event-wake-delay.test.ts` in `packages/junior` covers the wait.
+      limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
       conversationWorkQueue: (consume) => queue.connect(consume),
       // Plugin tasks run in process. A call is idle only after they finish.

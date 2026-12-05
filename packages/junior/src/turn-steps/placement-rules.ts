@@ -13,7 +13,6 @@ import {
   getConversationHolds,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import type { EngineContext } from "@/core/engine-context";
 import type {
@@ -49,7 +48,7 @@ type Decided = {
 
 /**
  * Decides the waiting inputs of one Conversation, given its holds and the
- * time now. Events wait until `EVENT_WAIT_MS` after the oldest waiting
+ * time now. Events wait `eventWaitMs` after the oldest waiting
  * Event arrived, as main's delayed wake does, so Events that arrive close
  * together share a Turn. An Event's sent time is when it occurred, which a
  * late webhook puts outside the window.
@@ -59,6 +58,7 @@ export function decidePlacement({
   storedParent,
   stoppedAtMs,
   atTurnLimit = false,
+  eventWaitMs,
   nowMs,
 }: {
   inputs: WaitingInput[];
@@ -66,6 +66,7 @@ export function decidePlacement({
   storedParent?: string | undefined;
   stoppedAtMs: number | undefined;
   atTurnLimit?: boolean;
+  eventWaitMs: number;
   nowMs: number;
 }): Decided {
   const decisions = new Map<string, PlacementDecision>();
@@ -132,7 +133,7 @@ export function decidePlacement({
   const windowEndMs =
     events.length > 0
       ? Math.min(...events.map((input) => input.receivedAt.getTime())) +
-        EVENT_WAIT_MS
+        eventWaitMs
       : undefined;
   for (const input of inputs) {
     if (isEvent(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
@@ -165,6 +166,7 @@ export function createTurnPlacementRules(
           ? await readStoredParent(context, conversationId)
           : undefined,
         ...(await getConversationHolds(app, conversationId)),
+        eventWaitMs: app.config.bot.eventWaitMs,
         nowMs: context.nowMs,
       });
       if (kept) {

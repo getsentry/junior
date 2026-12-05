@@ -1,33 +1,15 @@
-import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+// @vitest-environment happy-dom
+import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../src/client/components/Metric", () => ({
-  MetricValue: (props: {
-    children: ReactNode;
-    tooltip?: Array<{ label?: string; live?: boolean; value: string }>;
-    tooltipCard?: ReactNode;
-    tooltipPlacement?: "above" | "below";
-  }) => (
-    <span data-tooltip-placement={props.tooltipPlacement}>
-      {props.children}
-      {props.tooltip?.map((line) => (
-        <span key={`${line.label}-${line.value}-${line.live ? "live" : ""}`}>
-          {line.label}: {line.value}
-          {line.live ? " · in progress" : ""}
-        </span>
-      ))}
-      {props.tooltipCard}
-    </span>
-  ),
-}));
-
+import { TooltipProvider } from "../src/client/components/ui/tooltip";
 import {
   CostMetric,
   DurationMetric,
   TokenMetric,
   ToolCallsMetric,
 } from "../src/client/conversations/TelemetryMetrics";
+import { renderInDocument } from "./render-in-document";
 
 const shimmerClass = /class="[^"]*\bshimmer\b/;
 
@@ -38,6 +20,30 @@ function text(html: string): string {
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Hover a metric like a person does and return its markup and open tooltip. */
+async function hoverMetric(node: ReactNode): Promise<string> {
+  const container = await renderInDocument(
+    <TooltipProvider>{node}</TooltipProvider>,
+  );
+  const trigger = container.querySelector('[data-slot="tooltip-trigger"]');
+  if (!trigger) {
+    return container.innerHTML;
+  }
+  await act(async () => {
+    trigger.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+    trigger.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+  });
+  const tooltip = await vi.waitFor(() => {
+    const id = trigger.getAttribute("aria-describedby");
+    const popup = id ? document.getElementById(id) : null;
+    if (!popup) {
+      throw new Error("The tooltip did not open");
+    }
+    return popup;
+  });
+  return container.innerHTML + tooltip.outerHTML;
 }
 
 describe("CostMetric", () => {
@@ -54,9 +60,9 @@ describe("CostMetric", () => {
       name: "component costs",
       cost: { input: 0.1, output: 0.32 },
     },
-  ])("shows one row per model for $name", ({ cost }) => {
+  ])("shows one row per model for $name", async ({ cost }) => {
     const html = text(
-      renderToStaticMarkup(
+      await hoverMetric(
         <CostMetric
           modelUsage={[{ modelId: "openai/gpt-5", usage: { cost } }]}
           summary={{ total: 0.42 }}
@@ -68,16 +74,16 @@ describe("CostMetric", () => {
     expect(html).toContain("By model gpt-5 $0.4200");
   });
 
-  it("shows provisional cost while conversation metrics are live", () => {
-    const emptyHtml = renderToStaticMarkup(
+  it("shows provisional cost while conversation metrics are live", async () => {
+    const emptyHtml = await hoverMetric(
       <CostMetric live liveModelId="xai/grok-4-5" summary={undefined} />,
     );
     expect(emptyHtml).toContain("$…");
     expect(emptyHtml).toContain("grok-4-5");
-    expect(emptyHtml).toContain("· in progress");
+    expect(text(emptyHtml)).toContain("grok-4-5 · in progress");
     expect(emptyHtml).toMatch(shimmerClass);
 
-    const partialHtml = renderToStaticMarkup(
+    const partialHtml = await hoverMetric(
       <CostMetric
         live
         liveModelId="xai/grok-4-5"
@@ -94,7 +100,7 @@ describe("CostMetric", () => {
     expect(text(partialHtml)).toContain("grok-4-5 in progress $0.0410");
     expect(partialHtml).toMatch(shimmerClass);
 
-    const settledHtml = renderToStaticMarkup(
+    const settledHtml = await hoverMetric(
       <CostMetric summary={{ total: 0.041 }} />,
     );
     expect(settledHtml).toContain("$0.04");
@@ -103,9 +109,9 @@ describe("CostMetric", () => {
     expect(settledHtml).not.toMatch(shimmerClass);
   });
 
-  it("splits cost between this agent and its subagents", () => {
+  it("splits cost between this agent and its subagents", async () => {
     const html = text(
-      renderToStaticMarkup(
+      await hoverMetric(
         <CostMetric
           childAgentTotals={{
             auxiliaryCostUsd: 0.01,
@@ -124,7 +130,7 @@ describe("CostMetric", () => {
     expect(html).toContain("3 child conversations $0.1100");
   });
 
-  it("lists the largest models and operations, then rolls up the rest", () => {
+  it("lists the largest models and operations, then rolls up the rest", async () => {
     const models = [0.05, 0.04, 0.03, 0.02, 0.01, 0.005].map(
       (total, index) => ({
         modelId: `openai/model-${index}`,
@@ -140,7 +146,7 @@ describe("CostMetric", () => {
       }),
     );
     const html = text(
-      renderToStaticMarkup(
+      await hoverMetric(
         <CostMetric
           auxiliaryCosts={{ costUsd: 0.0024, operations }}
           modelUsage={[...models].reverse()}
@@ -157,9 +163,9 @@ describe("CostMetric", () => {
     );
   });
 
-  it("shows a single extra row instead of rolling it up", () => {
+  it("shows a single extra row instead of rolling it up", async () => {
     const html = text(
-      renderToStaticMarkup(
+      await hoverMetric(
         <CostMetric
           modelUsage={[0.05, 0.04, 0.03, 0.02, 0.01].map((total, index) => ({
             modelId: `openai/model-${index}`,
@@ -174,9 +180,9 @@ describe("CostMetric", () => {
     expect(html).not.toContain("Full breakdown in Details");
   });
 
-  it("names known auxiliary operations", () => {
+  it("names known auxiliary operations", async () => {
     const html = text(
-      renderToStaticMarkup(
+      await hoverMetric(
         <CostMetric
           auxiliaryCosts={{
             costUsd: 0.002,
@@ -223,9 +229,9 @@ describe("CostMetric", () => {
 });
 
 describe("TokenMetric", () => {
-  it("shows one total per model, largest first", () => {
+  it("shows one total per model, largest first", async () => {
     const html = text(
-      renderToStaticMarkup(
+      await hoverMetric(
         <TokenMetric
           modelUsage={[
             {
@@ -251,9 +257,9 @@ describe("TokenMetric", () => {
     expect(html).not.toContain("input");
   });
 
-  it("shows token types when no model reported usage", () => {
+  it("shows token types when no model reported usage", async () => {
     const html = text(
-      renderToStaticMarkup(
+      await hoverMetric(
         <TokenMetric
           compactionCount={2}
           summary={{
@@ -268,8 +274,8 @@ describe("TokenMetric", () => {
     expect(html).toContain("By type input 1.8k output 600");
   });
 
-  it("shimmers changing metrics but not the timer", () => {
-    const tokenHtml = renderToStaticMarkup(
+  it("shimmers changing metrics but not the timer", async () => {
+    const tokenHtml = await hoverMetric(
       <TokenMetric
         live
         liveModelId="xai/grok-4-5"
@@ -286,7 +292,7 @@ describe("TokenMetric", () => {
     expect(text(tokenHtml)).toContain("grok-4-5 in progress 1.6k");
     expect(tokenHtml).toMatch(shimmerClass);
 
-    const toolHtml = renderToStaticMarkup(
+    const toolHtml = await hoverMetric(
       <ToolCallsMetric
         live
         summary={{ items: [{ count: 2, name: "bash" }], total: 2 }}
@@ -295,7 +301,7 @@ describe("TokenMetric", () => {
     expect(toolHtml).toContain("2 tool calls");
     expect(toolHtml).toMatch(shimmerClass);
 
-    const durationHtml = renderToStaticMarkup(<DurationMetric label="31s" />);
+    const durationHtml = await hoverMetric(<DurationMetric label="31s" />);
     expect(durationHtml).toContain("31s");
     expect(durationHtml).not.toMatch(shimmerClass);
   });

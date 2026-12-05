@@ -1,7 +1,7 @@
 // A Space's Lead: the tools it lists, the child agents it starts for a
 // member, and its Turns that no member sent, on each engine.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   SPARE_STEPS,
   calls,
@@ -82,7 +82,7 @@ async function settle(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ) {
   await fixture.drain();
-  await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 }
 

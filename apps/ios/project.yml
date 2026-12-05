@@ -8,9 +8,16 @@ options:
   postGenCommand: |
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
 
+# Test is Debug plus the TESTING condition (Config/Project.xcconfig), for code
+# that only the UI tests use. The JuniorUITests scheme builds it.
+configs:
+  Debug: debug
+  Test: debug
+  Release: release
 # Build settings live in Config/*.xcconfig, not in this file.
 configFiles:
   Debug: Config/Project.xcconfig
+  Test: Config/Project.xcconfig
   Release: Config/Project.xcconfig
 fileGroups:
   - ../../.agents
@@ -68,7 +75,10 @@ targetTemplates:
       - path: Modules/${target_name}
     configFiles:
       Debug: Config/Module.xcconfig
+      Test: Config/Module.xcconfig
       Release: Config/Module.xcconfig
+    # CI builds each module on its own with this scheme.
+    scheme: {}
 targets:
   # App and window state that every area reads.
   JuniorState:
@@ -126,16 +136,21 @@ targets:
       - target: JuniorSettings
     configFiles:
       Debug: Config/Junior.xcconfig
+      Test: Config/Junior.xcconfig
       Release: Config/Junior.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - path: JuniorUITests
+      # The tests set the app's launch settings by these names.
+      - path: Modules/JuniorState/LaunchEnvironment.swift
+      - path: Modules/JuniorState/LaunchArgument.swift
     dependencies:
       - target: Junior
     configFiles:
       Debug: Config/JuniorUITests.xcconfig
+      Test: Config/JuniorUITests.xcconfig
       Release: Config/JuniorUITests.xcconfig
 schemes:
   Junior:
@@ -144,11 +159,52 @@ schemes:
         Junior: all
     run:
       config: Debug
+      # The variables (`LaunchEnvironment`) and flags (`LaunchArgument`) that
+      # the app reads, off. Turn one on in the scheme editor, or change it in
+      # the debug menu.
+      environmentVariables:
+        - variable: JUNIOR_SERVER
+          value: http://127.0.0.1:4317
+          isEnabled: false
+        - variable: JUNIOR_REMEMBERED_SERVER
+          value: https://junior-prod.sentry.dev
+          isEnabled: false
+        - variable: JUNIOR_FIXED_NOW
+          value: "2026-08-07T12:00:00Z"
+          isEnabled: false
+        - variable: JUNIOR_OPEN
+          value: /inbox
+          isEnabled: false
+        - variable: JUNIOR_THEME
+          value: dark
+          isEnabled: false
+        - variable: JUNIOR_ACCESS_TOKEN
+          value: mock-access-token
+          isEnabled: false
+      commandLineArguments:
+        "-JuniorSignOut": false
+        "-JuniorSignInWithoutSheet": false
+        "-JuniorDisableAnimations": false
   JuniorUITests:
     build:
       targets:
         JuniorUITests: [test]
     test:
-      config: Debug
+      config: Test
       targets:
         - JuniorUITests
+      # The variables that the UI tests read (`UITestEnvironment`), off.
+      # `scripts/sim.sh` sets them as `TEST_RUNNER_<name>`.
+      environmentVariables:
+        - variable: JUNIOR_IOS_SERVER
+          value: http://127.0.0.1:4317
+          isEnabled: false
+        - variable: JUNIOR_IOS_SHOTS_DIR
+          value: /tmp/junior-shots
+          isEnabled: false
+        - variable: JUNIOR_IOS_SHOTS
+          value: conversations__dark|/|dark
+          isEnabled: false
+        - variable: JUNIOR_IOS_ORIENTATION
+          value: landscape
+          isEnabled: false

@@ -1,16 +1,8 @@
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { scrubPrivateSentrySpan } from "@/chat/sentry-payload-filter";
 import { resetDashboardEnv } from "./dashboard-test-helpers";
-import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { createTestBuild } from "../../junior/tests/fixtures/test-build";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 import { useDatabase } from "../../junior/tests/fixtures/sql";
 
@@ -52,21 +44,12 @@ describe("HTTP route names on request spans", () => {
     // the server entry that loads instrumentation first.
     const { Hono } = await import("hono");
     const { createDashboardApp } = await import("../src/app");
-    vi.doMock("#junior/config", () => ({
-      botName: "junior",
-      createDashboardApp,
-      functionMaxDurationSeconds: undefined,
-      dashboard: undefined,
-      pluginRuntimeRegistrations: [],
-      pluginSet: undefined,
-      plugins: undefined,
-    }));
-    mockBuiltSystemPrompts();
     const { createApp, defineJuniorPlugins } = await import("@sentry/junior");
     const { defineJuniorPlugin } = await import("@sentry/junior-plugin-api");
     const notes = new Hono();
     notes.get("/memories", (c) => c.json({ ok: true }));
     const { app, context } = await createApp({
+      build: await createTestBuild({ createDashboardApp }),
       allowedDomains: ["sentry.io"],
       // Mock reports keep the conversation route off the database.
       dashboard: { authRequired: false, mockConversations: true },
@@ -87,8 +70,6 @@ describe("HTTP route names on request spans", () => {
 
   afterAll(async () => {
     await closeApp?.();
-    vi.doUnmock("#junior/config");
-    vi.doUnmock("#junior/system-prompts");
     await Sentry.getClient()?.close();
   });
 
