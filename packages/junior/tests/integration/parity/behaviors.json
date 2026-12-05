@@ -4636,7 +4636,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Only argument parsing is tested. No case runs a core prompt."
+    "note": "Covered in cli-prompt.test.ts: junior chat -p on main, and junior chat --engine core -p on a local queue server at JUNIOR_QUEUE_API_URL, each send one model request with the message and print the reply. Without that URL the core run exits 1 before the model, so the case runs the core path. A failed Turn is not exercised on core."
   },
   {
     "id": "intake:cli-local-chat",

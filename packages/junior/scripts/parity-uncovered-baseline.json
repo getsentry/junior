@@ -24,7 +24,6 @@
   "delivery:slack-reply-retry-exhausted",
   "delivery:subscribed-event-auth-failure-reply",
   "intake:acp-session-and-prompt",
-  "intake:cli-core-engine-prompt",
   "intake:event-author-trust",
   "intake:github-activity-publishes-events",
   "intake:inbox-change-fanout",
