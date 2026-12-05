@@ -16,7 +16,7 @@ never the dashboard's `/api/*` routes.
 | `JuniorUITests`         | UI journeys against the mock MCP server.                                                                       |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
-| `fastlane/`             | The signed TestFlight build that `.github/workflows/ios-beta.yml` runs.                                        |
+| `fastlane/`             | The signed TestFlight build (`ios-beta.yml`) and the External Testers promotion (`ios-promote.yml`).           |
 | `scripts/`              | `mock-server.mjs`, `bundle-mock-server.mjs`, `export-demo-data.mjs`, `xcbuild.sh`, `sim.sh`, `device.sh`, `generate-icons.mjs`, and the CI steps in `.github/workflows/ios*.yml`. |
 
 Each screen calls MCP tools (`searchConversations`, `getConversation`,
