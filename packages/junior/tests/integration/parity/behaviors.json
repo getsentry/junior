@@ -15625,7 +15625,7 @@
     "entryPoints": ["webSearch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only; test-architecture forbids faking the gateway in integration tests). Proving case: deterministic integration eval with a fixture search override."
+    "note": "Core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only). No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"', sends no provider-run tool results, and reports cost \"0\", and test-architecture forbids faking the gateway. Proving it needs that emulator feature or a deterministic eval with a search override."
   },
   {
     "id": "tools-guardian:web-send-files",
