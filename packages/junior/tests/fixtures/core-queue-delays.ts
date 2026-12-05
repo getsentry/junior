@@ -3,8 +3,7 @@
  * fixtures that wait until a whole app is idle: the parity engine fixture and
  * the eval agent fixture. A delayed send comes back when it is due. A message
  * whose consumer asked to retry it, such as a Slack receipt that waits for its
- * Turn's replies, comes back when its lease ends. A retry comes back at once,
- * but not before a delayed send that is due before its lease would end.
+ * Turn's replies, comes back when its lease ends.
  */
 import type { LocalVercelQueueServer } from "@/chat/queue/local-server";
 import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
