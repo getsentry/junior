@@ -388,7 +388,6 @@ export class SqlStore implements ConversationStore {
     title?: string;
     visibility?: ConversationPrivacy;
     kind?: TopLevelConversationKind;
-    spaceId?: string | undefined;
   }): Promise<void> {
     const nowMs = args.nowMs ?? now();
     const activityAtMs = args.activityAtMs ?? nowMs;
@@ -439,9 +438,6 @@ export class SqlStore implements ConversationStore {
             updatedAtMs: current.execution.updatedAtMs ?? nowMs,
           },
           ...(args.visibility ? { visibility: args.visibility } : undefined),
-          ...(!existing && args.spaceId
-            ? { spaceId: args.spaceId }
-            : undefined),
         },
         stored,
       });

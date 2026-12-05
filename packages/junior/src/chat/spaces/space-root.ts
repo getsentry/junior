@@ -13,12 +13,18 @@ import { juniorConversations, juniorSpaces } from "@/db/schema";
 
 /**
  * Make one unarchived root `thread` with no Space the root of a new Space,
- * and give it `name` as its title when set. Returns the new Space's id, or
- * undefined when the Conversation is no longer such a root.
+ * and give it `name` as its title when set. Every new Space starts here.
+ * Returns the new Space's id, or undefined when the Conversation is no
+ * longer such a root.
  */
 export async function makeSpaceRoot(
   app: Pick<AppContext, "sql">,
-  args: { conversationId: string; creatorUserId: string; name?: string },
+  args: {
+    conversationId: string;
+    creatorUserId: string;
+    instructions?: string | null;
+    name?: string;
+  },
 ): Promise<string | undefined> {
   const executor = app.sql;
   // A move into a Space takes the same lock, so it cannot give the new root
@@ -32,7 +38,7 @@ export async function makeSpaceRoot(
       const now = new Date();
       await db.insert(juniorSpaces).values({
         id,
-        instructions: null,
+        instructions: args.instructions ?? null,
         createdByUserId: args.creatorUserId,
         createdAt: now,
         updatedAt: now,
