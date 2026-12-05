@@ -48,12 +48,10 @@ import {
   type ToolActionRejectionCounts,
 } from "@/chat/guardian/rejection-counts";
 import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
-import {
-  mcpCallGuardian,
-  type GuardianPlugins,
-} from "@/chat/plugins/mcp-call-guardian";
+import type { GuardianPlugins } from "@/chat/plugins/mcp-call-guardian";
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
+import { undescribedAction } from "@/chat/guardian/undescribed-action";
 import * as z from "zod";
 import { mapBounded } from "@/chat/fan-out";
 import { logException, withSpan } from "@/chat/logging";
@@ -474,31 +472,6 @@ export function toolActionNeedsReview(
   }
   // Each mode other than `auto`, also one that is not known, needs review.
   return tool.approvalMode !== "auto" || autoActionNeedsReview(tool, resolved);
-}
-
-/**
- * The action of a tool that has no `guardian` of its own: no target. An MCP
- * call is the exception when its plugin says what the call touches
- * (`mcpCallGuardian`). Without a target, the audience counts as `world`.
- */
-export async function undescribedAction(
-  toolName: string,
-  resolved: ToolApprovalResolution | undefined,
-  input: Record<string, unknown>,
-  context: Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins">,
-): Promise<ActionDescription> {
-  const provider =
-    toolName === "callMcpTool" ? resolved?.source?.id : undefined;
-  return provider
-    ? await mcpCallGuardian({
-        app: context.app,
-        plugins: context.plugins,
-        provider,
-        toolName: resolved?.name ?? String(input["tool_name"] ?? ""),
-        input: input["arguments"],
-        conversationIds: context.conversationIds,
-      })
-    : {};
 }
 
 /** The review of an action that the tool's own code denies. */

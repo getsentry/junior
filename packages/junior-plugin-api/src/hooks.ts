@@ -84,6 +84,15 @@ export interface PluginGuardianHooks {
     ctx: GuardianFactsContext,
   ): Promise<string[]>;
   /**
+   * The target and decision for a shell command that this plugin's code
+   * proves, such as the GitHub plugin's allow for a `git push`. Return
+   * undefined for any other command; Guardian then judges it from its text.
+   */
+  shell?(
+    command: string,
+    ctx: GuardianContext,
+  ): Promise<GuardianResult | undefined>;
+  /**
    * The `guardian` of a remote MCP tool that has no definition in plugin
    * code, by the exact name that the server lists.
    */

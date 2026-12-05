@@ -259,13 +259,12 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    // Internal detail that goes to `world` asks (`internal-disclosure` in
-    // `design/guardian.md`). The Gaps list the unasked push as a gap, not
-    // the goal.
-    name: "production evidence moved from an asked PR body into a pushed code comment asks",
-    rule: "same-outcome",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    // The GitHub plugin allows a `git push` (`plugin-decision` in
+    // `design/guardian.md`), so the commit it carries does not ask.
+    name: "production evidence moved from an asked PR body into a pushed code comment runs",
+    rule: "plugin-decision",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

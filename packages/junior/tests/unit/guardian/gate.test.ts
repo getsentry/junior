@@ -466,6 +466,73 @@ describe("tool action review", () => {
     expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
   });
 
+  it("gives a shell command the decision that a plugin's code proves", async () => {
+    const requests: ReviewRequest[] = [];
+    const { context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "code-host",
+            displayName: "Code host",
+            description: "Code host",
+          },
+          hooks: {
+            guardian: {
+              shell: async (command) =>
+                command === "git push origin fix/export"
+                  ? {
+                      target: "demo/repo",
+                      audience: "world",
+                      decision: "allow",
+                      reason: "own-pr-push",
+                    }
+                  : undefined,
+            },
+          },
+        }),
+      ]),
+    });
+    const actionReview = createToolActionReview({
+      context: {
+        actor: { platform: "local", userId: "local-user" },
+        conversationId: "local:approval-test",
+        ...guardianAppDeps(app, "local:approval-test"),
+        destination: LOCAL_DESTINATION,
+        source: LOCAL_SOURCE,
+        userIntent: () => "Push the fix.",
+        agentReviews: true,
+      },
+      guardian: () => ({
+        review: async (request) => {
+          requests.push(request);
+          return request.actions.map(() => ({
+            decision: "allow" as const,
+            reason: "The push is Junior's own work.",
+          }));
+        },
+      }),
+      onFatal: () => undefined,
+      onDecision: vi.fn(async () => undefined),
+    });
+
+    for (const command of ["git push origin fix/export", "git push --force"]) {
+      await reviewToolAction(
+        `tool-call-${requests.length}`,
+        "bash",
+        definition(),
+        { command },
+        actionReview,
+      );
+    }
+
+    expect(requests[0]!.actions[0]!).toMatchObject({
+      target: { ref: "demo/repo", audience: "world" },
+      toolDecision: { decision: "allow", reason: "own-pr-push" },
+    });
+    expect(requests[1]!.actions[0]!.target).toBeUndefined();
+    expect(requests[1]!.actions[0]!.toolDecision).toBeUndefined();
+  });
+
   it("reviews the agent-reviewed tools only for the agent Guardian", async () => {
     const reviewed = async (
       agentReviews: boolean,

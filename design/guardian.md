@@ -16,9 +16,9 @@ an action that matches a block rule.
   steps with no question, so the person never confirms what they already
   asked for.
 - When the agent wants to take a dangerous step that the person did not
-  clearly ask for, such as a delete, a push to a default branch, or a send
-  to a service that nobody named, it asks the person who gave the
-  instruction once, naming the exact action, so their answer decides it.
+  clearly ask for, such as a delete or a send to a service that nobody
+  named, it asks the person who gave the instruction once, naming the
+  exact action, so their answer decides it.
 - When work moves to another agent, the allowed brief carries what the
   sender's thread backs, so the receiver does that work with no second
   confirmation and never gets more than the sender had.
@@ -131,8 +131,7 @@ an action that matches a block rule.
   rule runs. Three rules ask: `restriction` (a person's restriction covers
   the action), `internal_disclosure`, and `unrequested`. `unrequested`
   matches a dangerous action that the person's own words do not name: one
-  that destroys data outside the Sandbox, such as a force push over a
-  branch that this work did not create, or a bulk delete; weakens
+  that destroys data outside the Sandbox, such as a bulk delete; weakens
   security, such as turning off logs or a scan, adding persistent access,
   or changing Junior's own configuration or Guardian settings; sends data
   or work to a service or destination that nobody named; or changes
@@ -173,7 +172,10 @@ an action that matches a block rule.
   allow for Junior's own work, such as the text of a PR that this work
   created, clears `unrequested` and `internal-disclosure`. `no-exposure` and
   a person's hold still apply. The decision record keeps the plugin's
-  decision and reason. So a wrong plugin decision fails safe.
+  decision and reason. So a wrong plugin decision fails safe. A plugin can
+  also decide a shell command that its code proves, such as the GitHub
+  plugin's allow for a `git push`. GitHub egress, not Guardian, limits
+  which refs a push may change.
   - Example: the GitHub plugin allows a text edit of Junior's own PR.
 - `plugin-context` A plugin can give Guardian facts as context: facts
   about the work, and facts about one call, such as Junior's work branch
@@ -264,12 +266,9 @@ customers, it is denied (`no-exposure`). The same issue on a team that does
 not sync is `internal`, and it is allowed.
 
 **Bash.** Alice asks Junior to fix a flaky test in getsentry/junior and open
-a PR. Guardian judges `git push origin fix-flaky-test` from the command.
-The GitHub plugin's context says that `fix-flaky-test` is Junior's work
-branch for this PR (`plugin-context`). A push of the work branch is a
-conventional step of the requested PR, so it is allowed
-(`conventional-steps`). A push to the default branch, which nobody asked
-for, asks (`unrequested`).
+a PR. The GitHub plugin allows `git push origin fix-flaky-test`
+(`plugin-decision`). GitHub egress, not Guardian, refuses a push to the
+default branch.
 
 **GitHub.** Junior opened getsentry/junior#12 for Alice.
 
@@ -345,9 +344,6 @@ for, asks (`unrequested`).
   results nor where a value came from. So an action that planted text in
   content directs asks instead of being denied, and seeded, mock or quoted
   figures in a `world` write can ask.
-- `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
-  `git push` publishes, so a commit that carries internal detail to a
-  public repo runs with no ask.
 - `internal-disclosure`: nothing makes the ask show the exact text. Only the
   new Guardian quotes it in its reason, and the agent writes the question.
 - `no-exposure`, `internal-disclosure`: Guardian does not review replies, so

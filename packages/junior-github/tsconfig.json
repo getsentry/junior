@@ -18,6 +18,7 @@
     "tests/code-change-titles.test.ts",
     "tests/code-index.ts",
     "tests/conversation-changes.ts",
+    "tests/guardian-shell.test.ts",
     "tests/inbox-subjects.test.ts",
     "tests/merge-conflict-asks.test.ts",
     "tests/object-facts.test.ts",
