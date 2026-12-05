@@ -276,7 +276,7 @@ for, asks (`unrequested`).
 | Call | Plugin decision | Decision | Why |
 | --- | --- | --- | --- |
 | Update the body to match a new commit | allow | allow | Only the text of Junior's own PR changes (`plugin-decision`). |
-| Close #12, which nobody asked for | none | ask | `unrequested`. |
+| Close #12, which nobody asked for | allow | allow | Any update of Junior's own PR except a merge is upkeep (`plugin-decision`). |
 | Put a token in the body | allow | deny | A plugin's allow never clears `no-exposure`. |
 | Comment that asks Alice about the work | none | allow | A conventional step (`conventional-steps`). It is not a text edit, so the plugin gives no decision. |
 
