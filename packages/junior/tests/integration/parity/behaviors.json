@@ -1635,20 +1635,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-result-retries.test.ts",
-        "line": 45,
-        "name": "tries a failed delivery to the starter again, so the starter hears its child once",
+        "line": 46,
+        "name": "tries a failed delivery to the starter again on core; main loses it",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-result-retries.test.ts",
-        "line": 80,
+        "line": 79,
         "name": "sends the starter its child's result when a delivery to another Watch fails",
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core meets the starter half and main does not. Core: the starter's outbox row is written in its delivery transaction (src/delivery/deliver.ts:587-589 sendToConversation), so a failed write rolls back, the Turn-ended message fails, and its redelivery sends the result once. Main: publishTerminal throws from complete() (src/chat/conversations/turn-lifecycle.ts:186), but saveResult already marked the input handled (src/chat/runtime/turn-execution.ts:73-74), so the retry runs nothing and the starter never hears. The case at child-agent-result-retries.test.ts:45 asserts the row's behavior and marks main's run as an expected failure. A failed Watch delivery is logged on both engines (main src/chat/conversations/watch-events.ts:196, core src/delivery/watch.ts:78); the case at :80 passes on both. coreFlag stays only because main fails the shared assert."
+    "coreFlag": "intended-difference",
+    "note": "The parity case at parity/child-agent-result-retries.test.ts asserts each engine's side after the starter delivery's first write fails. Main marks the child's input handled (src/chat/runtime/turn-execution.ts:73) before finishTurn publishes (:74, src/chat/conversations/turn-lifecycle.ts:186), so the retry has nothing to run and the starter never gets the result. Core writes the starter row inside the delivery transaction (src/delivery/deliver.ts:587-589), so it rolls back and the redelivery sends it once. The second case, a failed delivery to another Watch, passes on both engines with shared asserts.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\", answering: \"If a child's result fails to reach the agent that started it, main loses the result, because it marks the input handled before delivery. Core retries and delivers it. Keep core's as an intended difference, or fix main too?\""
   },
   {
     "id": "agent-teams:result-still-works-is-message",

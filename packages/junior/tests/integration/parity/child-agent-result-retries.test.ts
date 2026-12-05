@@ -39,43 +39,42 @@ describe.each(ENGINES)(
   { timeout: 120_000 },
   (engine) => {
     describe("agent-teams:result-starter-delivery-retries", () => {
-      // Main misses this: its Turn marks its input handled before its end
+      // Intended difference: main marks its input handled before its end
       // publishes (src/chat/runtime/turn-execution.ts:73-74), so the retry
-      // that the failed end asks for has nothing to run.
-      it(
-        "tries a failed delivery to the starter again, so the starter hears its child once",
-        { fails: engine === "main" },
-        async () => {
-          // The child's end marker is the first write of its starter delivery.
-          await failFirstEventInsert(
-            testApp().sql,
-            `new.type = 'subagent_ended'`,
-          );
-          const fixture = await createEngineFixture({ engine });
-          fixture.model.replyIn("TASK-RETRIED", "RETRIED-DONE", ...SPARE_STEPS);
-          fixture.model.reply(
-            calls(startAgent({ task: "TASK-RETRIED.", name: "worker" })),
-            "Started.",
-            ...SPARE_STEPS,
-          );
+      // that the failed end asks for has nothing to run, and the starter
+      // never hears its child. Core retries the delivery.
+      it("tries a failed delivery to the starter again on core; main loses it", async () => {
+        // The child's end marker is the first write of its starter delivery.
+        await failFirstEventInsert(
+          testApp().sql,
+          `new.type = 'subagent_ended'`,
+        );
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.replyIn("TASK-RETRIED", "RETRIED-DONE", ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-RETRIED.", name: "worker" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
 
-          await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
-          await fixture.drain();
-          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-          await fixture.drain();
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
 
-          const roots = rootPrompts(fixture.model.agentPrompts());
-          expect(resultsWith(roots.at(-1), "RETRIED-DONE")).toEqual([
-            expect.stringMatching(/status="done"/),
-          ]);
-          const ended = (
-            await fixture.events(fixture.conversationId(THREAD_TS))
-          ).filter(({ type }) => type === "subagent_ended");
-          expect(ended.map(({ payload }) => payload["outcome"])).toEqual([
-            "success",
-          ]);
-        },
-      );
+        const roots = rootPrompts(fixture.model.agentPrompts());
+        const ended = (
+          await fixture.events(fixture.conversationId(THREAD_TS))
+        ).filter(({ type }) => type === "subagent_ended");
+        const delivered = engine === "core";
+        const statuses = resultsWith(roots.at(-1), "RETRIED-DONE").map(
+          (result) => /status="(\w+)"/.exec(result)?.[1],
+        );
+        expect(statuses).toEqual(delivered ? ["done"] : []);
+        expect(ended.map(({ payload }) => payload["outcome"])).toEqual(
+          delivered ? ["success"] : [],
+        );
+      });
 
       it("sends the starter its child's result when a delivery to another Watch fails", async () => {
         const fixture = await createEngineFixture({ engine });
