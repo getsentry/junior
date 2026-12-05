@@ -65,6 +65,7 @@ export const archiveConversationOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     archiveConversation(services.app, viewer, conversationId, body, services),
+  api: { method: "PATCH", path: "/api/conversations/:conversationId/archive" },
   mcp: { title: "Archive conversation", scope: "conversations:manage" },
 });
 
@@ -78,6 +79,7 @@ export const archiveDoneConversationsOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, _input, services) =>
     archiveViewerDoneConversations(services.app, viewer),
+  api: { method: "POST", path: "/api/conversations/archive-done" },
   mcp: { title: "Archive done conversations", scope: "conversations:manage" },
 });
 
@@ -91,6 +93,7 @@ export const pinConversationOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     pinConversation(services.app, viewer, conversationId, body),
+  api: { method: "PATCH", path: "/api/conversations/:conversationId/pin" },
   mcp: { title: "Pin conversation", scope: "conversations:manage" },
 });
 
@@ -104,6 +107,7 @@ export const renameConversationOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     renameConversation(services.app, viewer, conversationId, body),
+  api: { method: "PATCH", path: "/api/conversations/:conversationId/title" },
   mcp: { title: "Rename conversation", scope: "conversations:manage" },
 });
 
@@ -117,6 +121,7 @@ export const setConversationSpaceOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     setConversationSpaceForViewer(services.app, viewer, conversationId, body),
+  api: { method: "PUT", path: "/api/conversations/:conversationId/space" },
   mcp: { title: "Set conversation Space", scope: "conversations:manage" },
 });
 
@@ -135,6 +140,7 @@ export const setConversationSpaceRootOperation = defineOperation({
       conversationId,
       body,
     ),
+  api: { method: "PUT", path: "/api/conversations/:conversationId/space-root" },
   mcp: { title: "Set conversation Space root", scope: "conversations:manage" },
 });
 
@@ -153,6 +159,10 @@ export const setConversationAutoArchiveOperation = defineOperation({
       conversationId,
       autoArchive,
     ),
+  api: {
+    method: "PATCH",
+    path: "/api/conversations/:conversationId/auto-archive",
+  },
   mcp: {
     title: "Set conversation auto-archive",
     scope: "conversations:manage",
@@ -169,6 +179,7 @@ export const leaveConversationOperation = defineOperation({
   annotations: { ...writeAnnotations, destructiveHint: true },
   run: (viewer, { conversationId }, services) =>
     leaveConversation(services.app, viewer, conversationId),
+  api: { method: "POST", path: "/api/conversations/:conversationId/leave" },
   mcp: { title: "Leave conversation", scope: "conversations:manage" },
 });
 
@@ -182,6 +193,10 @@ export const setConversationSubscriptionOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     setConversationSubscription(services.app, viewer, conversationId, body),
+  api: {
+    method: "PATCH",
+    path: "/api/conversations/:conversationId/subscription",
+  },
   mcp: {
     title: "Set conversation subscription",
     scope: "conversations:manage",
@@ -203,6 +218,7 @@ export const stopConversationOperation = defineOperation({
       conversationId,
       services,
     ),
+  api: { method: "POST", path: "/api/conversations/:conversationId/stop" },
   mcp: { title: "Stop conversation", scope: "conversations:manage" },
 });
 
@@ -222,6 +238,10 @@ export const cancelQueuedMessagesOperation = defineOperation({
       conversationId,
       body,
     ),
+  api: {
+    method: "DELETE",
+    path: "/api/conversations/:conversationId/pending-messages",
+  },
   mcp: { title: "Cancel queued messages", scope: "conversations:manage" },
 });
 

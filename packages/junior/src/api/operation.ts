@@ -6,7 +6,7 @@
  * when no operation does the same work.
  */
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import type { Context } from "hono";
+import type { Context, Hono } from "hono";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
@@ -15,7 +15,8 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { invalidRequestMessage, jsonResponse, throwApiError } from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
-import type { AuthenticatedApiEnv } from "./route";
+import type { AuthenticatedApiEnv, JuniorApiEnv } from "./route";
+import { requireViewer } from "./viewer";
 
 /** Services that every distribution gives an operation. */
 export interface OperationServices {
@@ -55,6 +56,17 @@ export interface OperationOverrides<
       context: TContext,
     ): z.input<TOverrideOutput>;
   };
+}
+
+/** How REST serves an operation as a route. */
+export interface ApiOverrides {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /**
+   * The full route path, such as `/api/automations/:id`. Each `:name`
+   * segment fills the input field of that name. A GET route reads the other
+   * fields from the query, and other methods read them from the JSON body.
+   */
+  path: `/api/${string}`;
 }
 
 /** How MCP serves an operation as a tool. */
@@ -126,6 +138,8 @@ export interface Operation<
     input: z.output<TInput>,
     services: OperationServices,
   ): Promise<z.input<TOutput>>;
+  /** Set when REST serves the operation. */
+  api?: ApiOverrides;
   /** Set when MCP serves the operation. */
   mcp?: McpOverrides<TInput, TOutput, TMcpInput, TMcpOutput>;
   /** Set when the agent runs the operation. */
@@ -184,11 +198,8 @@ async function readJsonBody(
   }
 }
 
-/**
- * Serve an operation as a REST handler after `requireViewer`. Route params
- * win over body fields, and body fields win over query fields.
- */
-export function apiOperationHandler<
+// Route params win over body fields, and body fields win over query fields.
+function apiOperationHandler<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
 >(operation: SignedInOperation<TInput, TOutput>, services: OperationServices) {
@@ -212,4 +223,46 @@ export function apiOperationHandler<
       await operation.run(context.get("viewer"), input.data, services),
     );
   };
+}
+
+/**
+ * The method and path of an operation's `api` route on a router that is
+ * mounted at `basePath`, such as `/api/automations`.
+ */
+export function operationRoute(
+  basePath: `/api/${string}`,
+  operation: SignedInOperation,
+): { method: ApiOverrides["method"]; path: string } {
+  const route = operation.api;
+  if (!route?.path.startsWith(basePath)) {
+    throw new Error(
+      `Operation ${operation.name} has no route under ${basePath}.`,
+    );
+  }
+  return {
+    method: route.method,
+    path: route.path.slice(basePath.length) || "/",
+  };
+}
+
+/**
+ * Serve an operation at its `api` route for the signed-in viewer, on a
+ * router that is mounted at `basePath`.
+ */
+export function serveOperation<
+  TInput extends z.ZodObject,
+  TOutput extends OperationOutput,
+>(
+  router: Hono<JuniorApiEnv>,
+  basePath: `/api/${string}`,
+  operation: SignedInOperation<TInput, TOutput>,
+  services: OperationServices,
+): void {
+  const { method, path } = operationRoute(basePath, operation);
+  router.on(
+    method,
+    path,
+    requireViewer,
+    apiOperationHandler(operation, services),
+  );
 }

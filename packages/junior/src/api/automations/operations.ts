@@ -123,6 +123,7 @@ export const createAutomationOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, input, { app }) =>
     mapAutomationErrors(() => createViewerAutomation(app, viewer, input)),
+  api: { method: "POST", path: "/api/automations" },
   mcp: { title: "Create automation", scope: "automations:write" },
 });
 
@@ -136,6 +137,7 @@ export const updateAutomationOperation = defineOperation({
   annotations: writeAnnotations,
   run: (viewer, { id, ...update }, { app }) =>
     mapAutomationErrors(() => updateViewerAutomation(app, viewer, id, update)),
+  api: { method: "PATCH", path: "/api/automations/:id" },
   mcp: { title: "Update automation", scope: "automations:manage" },
 });
 
@@ -151,6 +153,7 @@ export const setAutomationLifecycleOperation = defineOperation({
     mapAutomationErrors(() =>
       changeViewerAutomationLifecycle(app, viewer, id, input),
     ),
+  api: { method: "POST", path: "/api/automations/:id/lifecycle" },
   mcp: { title: "Pause or resume automation", scope: "automations:manage" },
 });
 
@@ -164,6 +167,7 @@ export const runAutomationNowOperation = defineOperation({
   annotations: { ...writeAnnotations, idempotentHint: false },
   run: (viewer, { id }, { app }) =>
     mapAutomationErrors(() => runViewerAutomationNow(app, viewer, id)),
+  api: { method: "POST", path: "/api/automations/:id/run" },
   mcp: { title: "Run automation now", scope: "automations:write" },
 });
 
@@ -179,6 +183,7 @@ export const deleteAutomationOperation = defineOperation({
     await mapAutomationErrors(() => deleteViewerTask(app, viewer, id));
     return { id, deleted: true as const };
   },
+  api: { method: "DELETE", path: "/api/automations/:id" },
   mcp: { title: "Delete automation", scope: "automations:manage" },
 });
 
@@ -228,6 +233,7 @@ export const listAutomationRunsOperation = defineOperation({
             : undefined,
       };
     }),
+  api: { method: "GET", path: "/api/automations/:id/runs" },
   mcp: { title: "List automation runs", scope: "automations:read" },
 });
 
@@ -277,6 +283,7 @@ export const listAutomationVersionsOperation = defineOperation({
   },
   run: (viewer: AutomationViewer, { id }, { app }) =>
     mapAutomationErrors(() => readViewerAutomationVersions(app, viewer, id)),
+  api: { method: "GET", path: "/api/automations/:id/versions" },
   mcp: { title: "List automation versions", scope: "automations:read" },
   agent: {
     exposure: "deferred",
@@ -358,6 +365,10 @@ export const activateAutomationVersionOperation = defineOperation({
     mapAutomationErrors(() =>
       activateViewerAutomationVersion(app, viewer, id, input),
     ),
+  api: {
+    method: "POST",
+    path: "/api/automations/:id/versions/:version/activate",
+  },
   mcp: { title: "Restore automation version", scope: "automations:manage" },
 });
 
