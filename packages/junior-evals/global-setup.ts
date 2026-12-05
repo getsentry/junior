@@ -112,7 +112,6 @@ export default async function setup(
     );
     appContext = createAppContext({
       config: loadConfig({ env: process.env }),
-      env: process.env,
       paths: resolveAppPaths(),
       plugins: runtimePlugins,
       pluginConfig,

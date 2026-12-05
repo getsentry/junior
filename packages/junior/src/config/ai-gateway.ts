@@ -3,6 +3,9 @@
 import * as z from "zod";
 import type { Env } from "@/config/fields";
 
+/** The env var of the AI Gateway API key. */
+export const AI_GATEWAY_API_KEY_ENV = "AI_GATEWAY_API_KEY";
+
 /** AI Gateway settings. */
 export const aiGatewaySchema = z
   .strictObject({
@@ -13,5 +16,5 @@ export const aiGatewaySchema = z
 
 /** Read the AI Gateway group from env. */
 export function readAiGatewayEnv(env: Env) {
-  return { apiKey: env["AI_GATEWAY_API_KEY"]?.trim() || undefined };
+  return { apiKey: env[AI_GATEWAY_API_KEY_ENV]?.trim() || undefined };
 }

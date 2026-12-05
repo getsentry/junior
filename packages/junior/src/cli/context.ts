@@ -24,7 +24,6 @@ export async function withCliAppContext<T>(
 ): Promise<T> {
   const context = createAppContext({
     config: loadConfig({ env: process.env, options: args.config }),
-    env: process.env,
     paths: resolveAppPaths(),
     plugins: pluginRuntimeRegistrationsFromPluginSet(args.pluginSet),
     pluginConfig: args.pluginSet

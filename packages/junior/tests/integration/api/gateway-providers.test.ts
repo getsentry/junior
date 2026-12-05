@@ -197,7 +197,6 @@ describe("gateway providers API", () => {
         name,
         createAppContext({
           config: baseApp.config,
-          env: baseApp.env,
           paths: baseApp.paths,
           sandboxProvider: createSandboxProvider,
         }),

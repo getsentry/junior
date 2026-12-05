@@ -323,9 +323,13 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("resolves host env bindings for sandbox commands", async () => {
-    vi.stubEnv("SENTRY_BOT_EMAIL", "123+sentry[bot]@users.noreply.github.com");
+    const app = createTestAppContext({
+      env: { SENTRY_BOT_EMAIL: "123+sentry[bot]@users.noreply.github.com" },
+      options: EGRESS_OPTIONS,
+      pluginConfig: { inlineManifests: [sentryPlugin()] },
+    });
 
-    await expect(resolveSandboxCommandEnvironment(testApp())).resolves.toEqual({
+    await expect(resolveSandboxCommandEnvironment(app)).resolves.toEqual({
       SENTRY_AUTHOR_EMAIL: "123+sentry[bot]@users.noreply.github.com",
       SENTRY_READ_ONLY: "1",
       SENTRY_AUTH_TOKEN: "host_managed_credential",

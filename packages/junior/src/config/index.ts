@@ -45,6 +45,7 @@ import {
   readKillSwitchesEnv,
 } from "@/config/kill-switches";
 import { memorySchema, readMemoryEnv } from "@/config/memory";
+import { pluginEnvSchema, readPluginEnv } from "@/config/plugin-env";
 import { queueEnvNames, queueSchema, readQueueEnv } from "@/config/queue";
 import {
   readSandboxEnv,
@@ -79,6 +80,7 @@ const configObjectSchema = z.strictObject({
   eventEmbeddings: eventEmbeddingsSchema,
   experimental: experimentalSchema,
   memory: memorySchema,
+  pluginEnv: pluginEnvSchema,
   queue: queueSchema,
   functionMaxDurationSeconds: functionMaxDurationSecondsSchema,
   limits: limitsSchema.optional(),
@@ -160,6 +162,7 @@ function readEnv(env: Env): ConfigInput {
     deployment: readDeploymentEnv(env),
     development: readDevelopmentEnv(env),
     memory: readMemoryEnv(env),
+    pluginEnv: readPluginEnv(env),
     queue: readQueueEnv(env),
     ...readKillSwitchesEnv(env),
     ...readTurnEngineEnv(env),

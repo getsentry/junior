@@ -22,6 +22,10 @@ import {
   type McpAuthSessionState,
 } from "./auth-store";
 import type { McpLoginOwner } from "./token-refresh";
+import {
+  pluginEnvValue,
+  type PluginEnvSource,
+} from "@/chat/plugins/plugin-env";
 
 /** The client metadata that Junior registers for one MCP OAuth callback. */
 export function createClientMetadata(
@@ -49,8 +53,8 @@ function clientAllowsRedirectUri(
   return redirectUris.includes(callbackUrl);
 }
 
-function requireEnv(name: string): string {
-  const value = process.env[name]?.trim();
+function requireEnv(app: PluginEnvSource, name: string): string {
+  const value = pluginEnvValue(app, name);
   if (!value) {
     throw new Error(`MCP OAuth client env var ${name} is unset`);
   }
@@ -72,8 +76,8 @@ export async function readMcpClientInformation(
 ): Promise<OAuthClientInformationMixed | undefined> {
   if (input.oauthClient) {
     return {
-      client_id: requireEnv(input.oauthClient.clientIdEnv),
-      client_secret: requireEnv(input.oauthClient.clientSecretEnv),
+      client_id: requireEnv(app, input.oauthClient.clientIdEnv),
+      client_secret: requireEnv(app, input.oauthClient.clientSecretEnv),
     };
   }
   const credentials = await getMcpStoredOAuthCredentials(

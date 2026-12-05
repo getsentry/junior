@@ -59,6 +59,7 @@ function oauthPlugin(
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { AppContext } from "@/app/context-types";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { useDatabase } from "../../fixtures/sql";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -73,9 +74,15 @@ let catalog: AppContext["catalog"];
 
 const testApp = useAppContext({
   env: {
+    EXAMPLE_CLIENT_ID: "example-client-id",
+    EXAMPLE_CLIENT_SECRET: "example-client-secret",
+    GITHUB_APP_CLIENT_ID: "github-client-id",
+    GITHUB_APP_CLIENT_SECRET: "github-client-secret",
     JUNIOR_BASE_URL: BASE_URL,
     JUNIOR_BOT_NAME: "junior",
     JUNIOR_STATE_ADAPTER: "memory",
+    SENTRY_CLIENT_ID: "client-id",
+    SENTRY_CLIENT_SECRET: "client-secret",
   },
   pluginConfig: {
     inlineManifests: [
@@ -122,21 +129,6 @@ async function getStoredState<T>(key: string): Promise<T | null> {
 
 async function getStoredTokens(userId: string, provider: string) {
   return await createUserTokenStore(testApp()).get(userId, provider);
-}
-
-function configureSentryOAuthEnv() {
-  vi.stubEnv("SENTRY_CLIENT_ID", "client-id");
-  vi.stubEnv("SENTRY_CLIENT_SECRET", "client-secret");
-}
-
-function configureExampleOAuthEnv() {
-  vi.stubEnv("EXAMPLE_CLIENT_ID", "example-client-id");
-  vi.stubEnv("EXAMPLE_CLIENT_SECRET", "example-client-secret");
-}
-
-function configureGitHubOAuthEnv() {
-  vi.stubEnv("GITHUB_APP_CLIENT_ID", "github-client-id");
-  vi.stubEnv("GITHUB_APP_CLIENT_SECRET", "github-client-secret");
 }
 
 type CapturedTokenRequest = {
@@ -291,7 +283,6 @@ describe("oauth callback handler", () => {
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access",
       refresh_token: "new-refresh",
@@ -319,7 +310,6 @@ describe("oauth callback handler", () => {
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access",
       refresh_token: "new-refresh",
@@ -351,11 +341,8 @@ describe("oauth callback handler", () => {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "sentry",
     });
-    vi.stubEnv("SENTRY_CLIENT_ID", undefined);
-    vi.stubEnv("SENTRY_CLIENT_SECRET", undefined);
-
     const response = await GET(
-      testApp(),
+      patchConfig(testApp(), { pluginEnv: {} }),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-789",
       ),
@@ -380,7 +367,6 @@ describe("oauth callback handler", () => {
       threadTs: "123.456",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access-token",
       refresh_token: "new-refresh-token",
@@ -429,7 +415,6 @@ describe("oauth callback handler", () => {
       provider: "example",
     });
 
-    configureExampleOAuthEnv();
     const requests = mockJsonFetch({
       access_token: "example-access-token",
       refresh_token: "example-refresh-token",
@@ -482,7 +467,6 @@ describe("oauth callback handler", () => {
       provider: "github",
     });
 
-    configureGitHubOAuthEnv();
     resolveOAuthAccount.mockReturnValue({
       id: "12345",
       label: "actor",
@@ -543,7 +527,6 @@ describe("oauth callback handler", () => {
       actor: { platform: "slack", teamId: "T777", userId: "U777" },
     });
 
-    configureGitHubOAuthEnv();
     resolveOAuthAccount.mockReturnValue({
       id: "12345",
       handle: "actor",
@@ -584,7 +567,6 @@ describe("oauth callback handler", () => {
       threadTs: "123.456",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access-token",
       refresh_token: "new-refresh-token",
@@ -617,7 +599,6 @@ describe("oauth callback handler", () => {
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockFailedFetch(400);
 
     const response = await GET(
@@ -644,7 +625,6 @@ describe("oauth callback handler", () => {
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockInvalidJsonFetch();
 
     const response = await GET(
@@ -763,7 +743,6 @@ describe("oauth callback handler", () => {
       resumeSessionId: "turn-123",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "token",
       refresh_token: "refresh",
