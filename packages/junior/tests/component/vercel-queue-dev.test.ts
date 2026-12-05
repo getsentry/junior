@@ -327,10 +327,11 @@ describe("Turn wake Vercel queue integration", () => {
     const callback = engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: configured,
-        client: createGatewayModelClient(configured),
+        client: (wrapSend) => createGatewayModelClient(configured, wrapSend),
         bot: configured.config.bot,
-        tools: () =>
+        tools: (_turn, _inputs, _wake, client) =>
           Promise.resolve({
+            client,
             definitions: [],
             onSilentEnd: () => Promise.resolve(undefined),
             waitBeforeRequest: () => Promise.resolve(undefined),

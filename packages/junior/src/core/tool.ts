@@ -9,6 +9,7 @@ import type {
   ToolCall,
   UserMessage,
 } from "@earendil-works/pi-ai";
+import type { ModelClient } from "@/core/model/client";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { TurnFailure } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
@@ -76,6 +77,11 @@ export type SilentEndContinuation = { reason: string; answers: string };
  */
 export type StepTools = {
   definitions: ToolDefinition[];
+  /**
+   * Makes the step's model request. The host gives its default client, or
+   * one that wraps it, such as to record the request for cache warming.
+   */
+  client: ModelClient;
   /** Host code that core runs around the step's tool calls. */
   hooks?: ToolExecutionHooks;
   /**

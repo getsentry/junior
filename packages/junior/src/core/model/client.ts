@@ -26,7 +26,7 @@ import type {
 } from "@/core/telemetry";
 
 /** Sends one model request and streams the reply. */
-type SendModelRequest = (
+export type SendModelRequest = (
   model: Model<Api>,
   context: Context,
   options?: SimpleStreamOptions,

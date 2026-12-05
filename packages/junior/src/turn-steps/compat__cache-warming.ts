@@ -1,0 +1,101 @@
+// Main's cache warming recorder (chat/agent/index.ts:1084) on core Turns.
+// Main makes one recorder per run slice, so core makes one per Turn per
+// wake. A tool wait or an answer tool that a later wake ends is a cost gap,
+// not a correctness gap: that wake's recorder does not see the earlier one.
+import type { Message } from "@earendil-works/pi-ai";
+import type { AppContext } from "@/app/context-types";
+import {
+  createCacheWarmingRecorder,
+  type CacheWarmingRecorder,
+} from "@/chat/cache-warming/recorder";
+import { ANSWER_TOOL_ENDINGS } from "@/chat/cache-warming/warmup";
+import { mapBounded } from "@/chat/fan-out";
+import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import type { EngineContext } from "@/core/engine-context";
+import type { ModelClient, SendModelRequest } from "@/core/model/client";
+import type { AfterCallInput, ToolCallEnd } from "@/core/tool";
+import type { ClaimedTurn } from "@/core/turn/state";
+import { findTurnRequesterSource } from "./requester";
+import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
+
+/** Wraps the function that sends a model request, such as to record it. */
+export type WrapModelSend = (send: SendModelRequest) => SendModelRequest;
+
+/** Builds a model client whose requests go through `wrapSend`. */
+export type ModelClientFactory = (wrapSend: WrapModelSend) => ModelClient;
+
+/** The cache warming of one Turn in one wake. */
+export type TurnCacheWarming = {
+  /** Records each request and its reply, as main's run does. */
+  client: ModelClient;
+  /** Marks a returned answer tool call, which ends the Turn. */
+  afterCall: (input: AfterCallInput, end: ToolCallEnd) => void;
+  /** Marks that the tools of the last request returned. */
+  afterReply: (messages: Message[]) => void;
+};
+
+/**
+ * The cache warming recorders of one wake, one per Turn. Call `stop` when
+ * the wake ends, as main stops its recorder when its run ends.
+ */
+export function compat__cacheWarmingWake(
+  deps: Pick<EngineContext, "executor"> & { app: AppContext },
+  clientWith: ModelClientFactory,
+) {
+  const recorders = new Map<string, CacheWarmingRecorder>();
+  return {
+    turn: async (turn: ClaimedTurn): Promise<TurnCacheWarming> => {
+      const recorder =
+        recorders.get(turn.turnId) ?? (await startRecorder(deps, turn));
+      recorders.set(turn.turnId, recorder);
+      const client = clientWith(recorder.wrap);
+      return {
+        client: {
+          complete: async (request, signal) => {
+            const reply = await client.complete(request, signal);
+            await recorder.record(reply.message);
+            return reply;
+          },
+        },
+        afterCall: ({ call, returned }, { result }) => {
+          // Main's rule (chat/agent/index.ts:1309): an answer tool call that
+          // returned with no error ends the run.
+          if (returned && !result.isError && ANSWER_TOOL_ENDINGS[call.name]) {
+            recorder.answerToolEnded(call.name);
+          }
+        },
+        afterReply: (messages) => {
+          if (messages.at(-1)?.role === "toolResult") recorder.toolsReturned();
+        },
+      };
+    },
+    stop: async () => {
+      await mapBounded(recorders.values(), (recorder) => recorder.stop());
+    },
+  };
+}
+
+async function startRecorder(
+  deps: Pick<EngineContext, "executor"> & { app: AppContext },
+  turn: ClaimedTurn,
+): Promise<CacheWarmingRecorder> {
+  // A Turn can have no inputs, such as one that supersedes another first.
+  const source = await findTurnRequesterSource(deps, turn);
+  const { location, behavior } = await readTurnConversation(deps, turn, {
+    source,
+  });
+  return createCacheWarmingRecorder(
+    deps.app,
+    turn.conversationId,
+    {
+      // Main: a person's own Turn (chat/agent/index.ts:1088). Slack and web
+      // input, a person's Sources, always has a user Actor.
+      userActor: source ? isPersonSource(source) : false,
+      idleNeedsPendingWork: behavior.idleNeedsPendingWork,
+    },
+    {
+      platform: turnPromptPlatform(location, behavior.promptMode),
+      mode: behavior.promptMode,
+    },
+  );
+}

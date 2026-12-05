@@ -14,7 +14,7 @@ import { findTurnRequester } from "@/turn-steps/requester";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import type { ToolDefinition } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { mockGuardianModel } from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -89,7 +89,7 @@ function lookupTool(failure?: Error): ToolDefinition {
 }
 
 async function runLookup(
-  tools: ToolDefinition[] | AdvanceTurnOptions["tools"],
+  tools: ToolDefinition[] | TestToolsBuilder,
   visibility?: "public",
   queries = ["q-1"],
 ) {
@@ -123,7 +123,7 @@ async function runLookup(
  * Gives `lookup` through the host's tool hooks, where main's Guardian
  * reviews each call right before it runs.
  */
-const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
+const reviewedLookup: TestToolsBuilder = async (turn) => {
   const app = testApp();
   const ctx = { executor: testApp().sql };
   return {

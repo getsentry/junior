@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnInbox } from "@/db/schema";
 import { reportStepFacts } from "@/turn-steps/step-telemetry";
@@ -44,11 +44,13 @@ afterEach(async () => {
 function failingTools(
   failures: Error[],
   tools: ToolDefinition[] = [],
-): AdvanceTurnOptions["tools"] {
+): TestToolsBuilder {
   const build = staticTools(tools);
-  return (turn, inputs, wake) => {
+  return (turn, inputs, wake, client) => {
     const failure = failures.shift();
-    return failure ? Promise.reject(failure) : build(turn, inputs, wake);
+    return failure
+      ? Promise.reject(failure)
+      : build(turn, inputs, wake, client);
   };
 }
 

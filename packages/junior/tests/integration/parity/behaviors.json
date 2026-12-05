@@ -7424,7 +7424,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The busy check is main's withIdleConversation (task-execution/store.ts), which does not see core Turns (inference). Cost choice is unit-tested only."
+    "note": "Core Turns now start idle periods (model-prompt:idle-cache-warming), and compat__withIdleConversation sees open core Turns (tests/integration/idle-compaction-core-turn.test.ts). No parity case reaches a compaction slot, because the emulator reports no cached tokens. Cost choice is unit-tested only."
   },
   {
     "id": "model-prompt:compaction-skip-rules",
@@ -7863,10 +7863,16 @@
         "line": 53,
         "name": "match the float totals within half a micro-USD per stored amount",
         "path": "engine-neutral"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 24,
+        "name": "starts an idle period at each Turn's end, from its last request",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Warmup decisions have unit tests only (tests/unit/chat/cache-warming-*.test.ts); money-parity covers recorded warmup cost, not that a Turn starts warming. Core has no recorder. Proving case: Turn ends; a warmup request with max 1 output token goes out before TTL and nothing posts."
+    "note": "Core wraps main's recorder per Turn per wake (src/turn-steps/compat__cache-warming.ts). The parity case proves the idle period that a Turn's end starts. The emulator reports no cached tokens, so no case sends a warmup; warmup decisions are unit-tested (tests/unit/chat/cache-warming-*.test.ts)."
   },
   {
     "id": "model-prompt:image-context-fit",
@@ -8846,7 +8852,7 @@
     "entryPoints": ["long sandbox command"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Unit only (tests/unit/chat/cache-warming-tool-wait.test.ts)."
+    "note": "Unit only (tests/unit/chat/cache-warming-tool-wait.test.ts). Core wraps main's recorder per Turn per wake, so a tool wait that a later wake ends, and an answer tool that a later wake runs, are not warmed or recorded. These are cost gaps, not correctness gaps."
   },
   {
     "id": "model-prompt:turn-context-block",
