@@ -17320,7 +17320,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 60,
+        "line": 63,
         "name": "shows a running Turn as active in the detail and the feed, and not once it ends",
         "path": "switchable"
       }
@@ -17745,8 +17745,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 60,
-        "name": "shows a running Turn as active in the detail and the feed, and not once it ends",
+        "line": 84,
+        "name": "stops showing the Turn as active once the person stops it",
         "path": "switchable"
       },
       {
