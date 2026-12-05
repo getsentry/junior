@@ -5006,8 +5006,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
+    "note": "Covered on both engines in mcp-intake.test.ts: an MCP client starts a Conversation, its Turn reads the message, and a retry with the same idempotency key returns the same message as a duplicate. On core, pendingMessages come from the compat reader in compat__pending-input.ts. The default private visibility is not asserted."
   },
   {
     "id": "intake:mcp-send-message",
@@ -5032,7 +5031,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
+    "note": "Covered on both engines in mcp-intake.test.ts: a follow-up waits for the running Turn by default, joins it at its next step with delivery interrupt, and another person's Conversation reads as not found. On core, pendingMessages come from the compat reader in compat__pending-input.ts."
   },
   {
     "id": "intake:plugin-dispatch-input",
@@ -16668,7 +16667,8 @@
         "name": "queues a follow-up that joins the running Turn",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in mcp-intake.test.ts: a default send reaches only the next Turn, and an interrupt send reaches the running Turn's next step."
   },
   {
     "id": "turn-lifecycle:never-mix-owners",
@@ -17391,8 +17391,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Only MCP sendMessage queues a deferred web message, and the engine fixture has no MCP client. Core has no steer path: steerWebPendingMessages edits only main's mailbox (src/chat/task-execution/state.ts), so this is likely a gap."
+    "coreFlag": "known-core-gap",
+    "note": "mcp-intake.test.ts proves it on main: a stranger gets 403, and the author's steer brings the queued message into the running Turn's next step. Core steers nothing: steerConversationPendingMessagesForViewer (src/api/conversations/steer-pending-messages.ts:41) calls steerWebPendingMessages, which changes only main's mailbox (src/chat/task-execution/state.ts:2527-2539), so the message waits for the next Turn. Not exercised: a steer that starts the next Turn ahead of deferred input."
   },
   {
     "id": "turn-lifecycle:steering-not-replayed",
