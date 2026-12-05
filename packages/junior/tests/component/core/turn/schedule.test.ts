@@ -66,7 +66,7 @@ const PLACE_ALL: PlacementRules = {
       inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
-  dropped: async () => {},
+  committed: async () => {},
 };
 // The wake a worker gets when nothing is open or waits.
 const IDLE_WAKE = { open: undefined, waiting: [] };

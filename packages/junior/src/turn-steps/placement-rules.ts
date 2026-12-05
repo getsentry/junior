@@ -24,6 +24,7 @@ import type {
 import { juniorConversations } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
 import {
+  compat__endMainWaitsForPlaced,
   compat__holdWhileMainRuns,
   type MainTurnsApp,
 } from "./compat__main-exclusion";
@@ -189,7 +190,6 @@ export function createTurnPlacementRules(
         decisions: await compat__holdWhileMainRuns(
           app,
           conversationId,
-          inputs,
           decisions,
           context.nowMs,
         ),
@@ -197,8 +197,9 @@ export function createTurnPlacementRules(
     },
     // A dropped input lost its Turn, so its receipt clears as a stop clears
     // it. A parent message from another parent has no receipt.
-    async dropped(inputs) {
-      await clearSlackReceipts(app, inputs);
+    async committed(conversationId, { dropped, placed }) {
+      if (dropped.length > 0) await clearSlackReceipts(app, dropped);
+      await compat__endMainWaitsForPlaced(app, conversationId, placed);
     },
   };
 }

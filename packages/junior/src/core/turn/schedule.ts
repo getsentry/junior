@@ -198,16 +198,21 @@ export async function placeInputs(
         decisions,
         openTurns: await findOpenTurns({ executor }, conversationId),
       });
+      const placedIds = new Set(plan.steps.map((step) => step.inputId));
       return {
         ...(await applyPlacement({ executor }, conversationId, plan)),
+        placed: inputs.filter((input) => placedIds.has(input.inputId)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
         wakeAtMs: plan.wakeAtMs,
       };
     }),
   );
-  if (placed?.dropped.length) {
-    await rules.dropped(placed.dropped);
+  if (placed && (placed.dropped.length > 0 || placed.placed.length > 0)) {
+    await rules.committed(conversationId, {
+      dropped: placed.dropped,
+      placed: placed.placed,
+    });
   }
   if (placed?.ended.length) {
     await publishEndedTurns(

@@ -6,10 +6,12 @@ import {
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
+import type { TurnRecord } from "@/chat/task-execution/checkpoint";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import { logWarn } from "@/chat/logging";
 import { getConversation, isHeldByRun } from "@/chat/task-execution/state";
 import { supersedeTurns } from "@/chat/task-execution/supersede-turns";
+import { withConversationEventLock } from "@/conversation-events/lock";
 import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
 import {
   ensureConversationWake,
@@ -42,24 +44,16 @@ export type MainTurnsApp = Pick<
  * main's Run end wakes core sooner (`compat__wakeCoreAfterMainRun`).
  */
 export async function compat__holdWhileMainRuns(
-  app: MainTurnsApp,
+  app: Pick<AppContext, "state">,
   conversationId: string,
-  inputs: readonly WaitingInput[],
   decisions: Map<string, PlacementDecision>,
   nowMs: number,
 ): Promise<Map<string, PlacementDecision>> {
-  const placed = inputs.filter(
-    (input) => decisions.get(input.inputId)?.kind === "place",
-  );
-  if (placed.length === 0) return decisions;
-  const main = await getConversation({ conversationId, state: app.state });
-  if (!main) return decisions;
-  if (!isHeldByRun(main)) {
-    if (placed.some((input) => isPersonInput(input.source.kind))) {
-      await endMainWaits(app, conversationId);
-    }
+  if (![...decisions.values()].some((decision) => decision.kind === "place")) {
     return decisions;
   }
+  const main = await getConversation({ conversationId, state: app.state });
+  if (!main || !isHeldByRun(main)) return decisions;
   const until = nowMs + CONVERSATION_WORK_DEFER_DELAY_MS;
   // Core waits on the other engine.
   logWarn("turn.placement.held_for_main", {
@@ -74,21 +68,41 @@ export async function compat__holdWhileMainRuns(
   );
 }
 
-// Ends main's open mailbox Turns, such as one that waits for a sign-in, as
-// main's own new input does (`supersedeOpenMailboxTurns`). Under the lock, a
-// sign-in's resume either runs first and holds core, or finds its Turn ended.
-async function endMainWaits(
+/**
+ * After core commits a person's placed input, ends main's open mailbox Turns,
+ * such as one that waits for a sign-in, as main's own new input does
+ * (`supersedeOpenMailboxTurns`). Main's state is no part of core's commit, so
+ * this runs after it, under the lock again; a sign-in's resume that took
+ * main's lease meanwhile keeps its Turn.
+ */
+export async function compat__endMainWaitsForPlaced(
   app: MainTurnsApp,
   conversationId: string,
+  placed: readonly Pick<WaitingInput, "source">[],
 ): Promise<void> {
-  const turns = await listActiveMailboxTurns(app, conversationId);
-  if (turns.length === 0) return;
-  const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(app, conversationId),
-  );
-  await hydrateConversationMessages(app, { conversation, conversationId });
-  await supersedeTurns(app, { conversation, conversationId, turns });
-  await persistThreadStateById(app, conversationId, { conversation });
+  if (!placed.some((input) => isPersonInput(input.source.kind))) return;
+  // Most placements find none, so only those that do take the lock.
+  if ((await openMainTurns(app, conversationId)).length === 0) return;
+  await withConversationEventLock(app.sql, conversationId, async () => {
+    const turns = await openMainTurns(app, conversationId);
+    if (turns.length === 0) return;
+    const conversation = coerceThreadConversationState(
+      await getPersistedThreadState(app, conversationId),
+    );
+    await hydrateConversationMessages(app, { conversation, conversationId });
+    await supersedeTurns(app, { conversation, conversationId, turns });
+    await persistThreadStateById(app, conversationId, { conversation });
+  });
+}
+
+// Main's open mailbox Turns while no main Run holds the Conversation.
+async function openMainTurns(
+  app: MainTurnsApp,
+  conversationId: string,
+): Promise<TurnRecord[]> {
+  const main = await getConversation({ conversationId, state: app.state });
+  if (!main || isHeldByRun(main)) return [];
+  return await listActiveMailboxTurns(app, conversationId);
 }
 
 /**

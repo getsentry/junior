@@ -50,10 +50,17 @@ export type PlacementRules = {
     context: Pick<EngineContext, "executor"> & { nowMs: number },
   ): Promise<{ decisions: Map<string, PlacementDecision> }>;
   /**
-   * Runs once the inputs that `decide` dropped are committed as dropped, so
-   * the host can clean up what it did for them at ingress.
+   * Runs once a placement that dropped or placed inputs commits, so the host
+   * can clean up what it did at ingress for dropped inputs, and act on
+   * placed ones in writes that the placement's rollback must not leave.
    */
-  dropped(inputs: Pick<TurnInput, "payload" | "source">[]): Promise<void>;
+  committed(
+    conversationId: string,
+    placement: {
+      dropped: Pick<TurnInput, "payload" | "source">[];
+      placed: Pick<WaitingInput, "source">[];
+    },
+  ): Promise<void>;
 };
 
 /**

@@ -87,7 +87,7 @@ export const PLACE_EVERY_INPUT: PlacementRules = {
       inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
-  dropped: async () => {},
+  committed: async () => {},
 };
 
 /** Stop rules that move every input sent after the stop and keep none. */

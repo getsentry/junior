@@ -17396,7 +17396,30 @@
         "path": "switchable"
       }
     ],
-    "note": "A core Turn that waits holds the Conversation, so main deferred a person's input until the wait ended, up to a day for a sign-in. Main now ends those waits under the Conversation lock before it writes its lease. A main web Turn paused for a sign-in holds no lease, so core ran beside it and left it open with its connect prompt; core now ends main's open mailbox Turns under the same lock before it places a person's input. A main Slack Turn paused for a sign-in stays open, as on main, where the same person's new message does not end it. The parity case runs with each engine as the old one."
+    "note": "A core Turn that waits holds the Conversation, so main deferred a person's input until the wait ended, up to a day for a sign-in. Main now ends those waits under the Conversation lock before it writes its lease. A main web Turn paused for a sign-in holds no lease, so core ran beside it and left it open with its connect prompt; once core commits the placement of a person's input, it now ends main's open mailbox Turns under the same lock. A main Slack Turn paused for a sign-in stays open, as on main, where the same person's new message does not end it. The parity case runs with each engine as the old one."
+  },
+  {
+    "id": "turn-lifecycle:sign-in-takeover-rollback",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "When the new engine's takeover of a Turn that waits for a sign-in fails after a flip, the old engine's Turn still waits, with its connect prompt, and the new engine keeps no part of the takeover. The next try ends the waiting Turn once and answers the input.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/supersede-turns.ts:32 (supersedeOpenMailboxTurns: main ends its open mailbox Turns in the new Turn, after the Run holds its lease)",
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:603",
+      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts",
+      "packages/junior/src/turn-steps/compat__main-exclusion.ts"
+    ],
+    "entryPoints": ["a change of JUNIOR_TURN_ENGINE", "dashboard message"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip-sign-in.test.ts",
+        "line": 106,
+        "name": "keeps the old engine's sign-in wait while the new engine's takeover rolls back, then ends it once",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main's thread state, Turn records and connect prompt are no part of core's placement transaction, so core ends main's open mailbox Turns only after that transaction commits, under the Conversation lock again, and only while no main Run holds the Conversation. Main ends core's waiting Turns and writes its lease in one transaction, with the lease write last. The parity case makes the database refuse the new engine's write after the wait ends: core's new Turn, or main's end of core's waiting Turn."
   },
   {
     "id": "turn-lifecycle:stop-across-flip",
