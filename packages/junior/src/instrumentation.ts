@@ -1,5 +1,10 @@
 import * as Sentry from "@/chat/sentry";
 import { configureLogging } from "@/chat/logging";
+import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import {
+  setChatSpanEndAttributes,
+  setChatSpanStartAttributes,
+} from "@/chat/pi/chat-span";
 import { subscribeGatewayRequestTiming } from "@/chat/pi/gateway-request-timing";
 import { REDIS_STATE_VALUE_KEY_PREFIX } from "@/chat/state/redis-keys";
 import {
@@ -25,10 +30,9 @@ const RATE_LIMIT_HEADERS = [
   "x-ratelimit-used",
 ];
 
-// Junior records its own gen_ai spans with usage and cost. These SDK spans
-// would duplicate them, and the provider ones have no usage because Pi reads
-// provider streams itself. Remove this filter after
-// getsentry/sentry-javascript#25869.
+// Pi drives these provider SDKs. The SDK skips their spans inside a pi-ai
+// span, but core's model client records its own span around them. Junior
+// records its own spans for AI SDK calls.
 const MANUAL_GEN_AI_INTEGRATIONS = new Set([
   "Anthropic_AI",
   "Google_GenAI",
@@ -89,6 +93,10 @@ export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
     tracesSampleRate: getTracesSampleRate(process.env),
   };
 }
+
+// The AI integrations record prompts and responses only for public
+// Conversations. They decide when each call starts.
+const recordAiContent = () => getCurrentConversationPrivacy() === "public";
 
 /** Junior's Sentry SDK options for `env`. `initSentry()` passes them to `Sentry.init`. */
 export function createSentryOptions(
@@ -167,6 +175,12 @@ export function createSentryOptions(
       // budget, such as the GitHub App installation's GraphQL points.
       Sentry.nativeNodeFetchIntegration({
         headersToSpanAttributes: { responseHeaders: RATE_LIMIT_HEADERS },
+      }),
+      Sentry.piAiIntegration({
+        recordInputs: recordAiContent,
+        recordOutputs: recordAiContent,
+        onSpanStart: setChatSpanStartAttributes,
+        onSpanEnd: setChatSpanEndAttributes,
       }),
     ],
   };

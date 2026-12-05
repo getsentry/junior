@@ -17,7 +17,7 @@ import {
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
 import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
-import { modelStreamFor } from "@/chat/pi/model-streams";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import * as transcription from "@/chat/pi/transcription";
 import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/chat/usage";
 
@@ -148,7 +148,7 @@ export async function completeText(
     gateway.completeText({
       ...gatewayParams(params),
       gatewayApiKey: app.config.aiGateway.apiKey,
-      stream: modelStreamFor(app),
+      stream: tracedModelStreamFor(app),
     }),
   );
   await recordCost(

@@ -1,6 +1,5 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { loadJuniorTestEnvFiles } from "./tests/fixtures/env";
 
 const workspaceRoot = path.resolve(__dirname, "../..");
@@ -51,13 +50,10 @@ export default defineConfig({
     // in the same worker.
     unstubEnvs: true,
     provide: { liveAiGateway: false },
-    // Inject the `pg` tracing channels that SQL budget tests count.
-    execArgv: [
-      "--import",
-      pathToFileURL(
-        path.resolve(__dirname, "tests/fixtures/pg-tracing-hook.ts"),
-      ).href,
-    ],
+    // Sentry's runtime hook injects tracing channels into packages such as
+    // `pg` and pi-ai, as the build does in production. SQL budget tests
+    // count `pg` calls, and model spans come from pi-ai.
+    execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
     exclude: [
       "tests/unit/workflow/**/*.test.ts",
       "tests/integration/workflow/**/*.test.ts",
