@@ -9,11 +9,11 @@ import {
 import { defineJuniorPlugins } from "@/app";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import {
-  closeInboxItem,
   getInboxItem,
   INBOX_ITEM_REPLIED_REASON,
   insertInboxItem,
 } from "@/chat/inbox-items/store";
+import { closeInboxItem } from "@/chat/inbox-items/close";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorInboxItems } from "@/db/schema";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";

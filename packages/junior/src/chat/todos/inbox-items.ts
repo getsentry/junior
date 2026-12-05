@@ -23,11 +23,11 @@ import {
   deleteInboxItemDeliveries,
 } from "@/chat/inbox-items/deliveries";
 import {
-  closeInboxItem,
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
 } from "@/chat/inbox-items/store";
+import { closeInboxItem } from "@/chat/inbox-items/close";
 import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
