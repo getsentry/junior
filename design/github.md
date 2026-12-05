@@ -70,8 +70,10 @@ also wake a Conversation or run an Event automation.
   Junior posts no message about the draft. When the requester approves a
   draft that Junior held, Junior marks it ready, so GitHub asks its code
   owners only after the requester has looked.
-- When a Junior PR is merged or closed, Junior posts nothing, but its later
-  replies in that Conversation know it. When GitHub says that it can merge,
+- When a Junior PR is merged, Junior continues the original request if
+  work remains, and otherwise posts nothing. When one is closed without a
+  merge, Junior posts nothing. Its later replies in that Conversation know
+  it. When GitHub says that it can merge,
   no reviewer requests changes, and the requester has write access to the
   repo, the requester gets a "Ready to merge" Inbox item. A requester
   without write access gets no merge ask, because a person with write

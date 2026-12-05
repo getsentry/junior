@@ -15567,10 +15567,22 @@
         "line": 134,
         "name": "does not report delivery when storage fails and can retry the same files",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/file-tools.test.ts",
+        "line": 243,
+        "name": "attaches a sandbox file to a web Conversation, without Slack or publishing",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/file-tools.test.ts",
+        "line": 284,
+        "name": "reports no delivery when storage fails, and sends the same file on a retry",
+        "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    ]
   },
   {
     "id": "tools-guardian:workload-identity-egress",

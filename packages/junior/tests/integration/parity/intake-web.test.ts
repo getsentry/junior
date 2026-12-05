@@ -186,7 +186,9 @@ describe.each(ENGINES)(
             idempotencyKey: "empty",
             message: "   ",
           }),
-        ).rejects.toThrow('returned 400: {"error":"Invalid request body."}');
+        ).rejects.toThrow(
+          'returned 400: {"error":"Invalid request body. Add a message or a file."}',
+        );
         await fixture.drain();
         const feed = await (
           await fixture.webRequest("/api/conversations", {})

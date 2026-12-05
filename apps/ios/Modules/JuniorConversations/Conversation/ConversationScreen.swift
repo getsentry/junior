@@ -161,12 +161,16 @@ public struct ConversationScreen: View {
             if model.olderCursor != nil {
               EarlierButton(loading: model.loadingEarlier) { Task { await model.loadEarlier(app) } }
             }
-            if model.messages.isEmpty, model.conversation?.turnActive != true {
+            if model.rows.isEmpty, model.conversation?.turnActive != true {
               Text("No messages yet.").type(.sm).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
             }
-            ForEach(model.messages) { message in
-              MessageRow(message: message, blocks: model.messageBlocks[message.seq])
-                .id(message.seq)
+            ForEach(model.rows) { row in
+              switch row {
+              case .message(let message):
+                MessageRow(message: message, blocks: model.messageBlocks[message.seq])
+              case .events(let seq, let count):
+                EventsRow(conversationURL: model.conversation?.url, seq: seq, count: count)
+              }
             }
             if model.conversation?.turnActive == true {
               WorkingRow()
@@ -188,7 +192,7 @@ public struct ConversationScreen: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .onAppear { scrollToBottom(proxy, animated: false) }
-        .onChange(of: model.messages.last?.seq) { old, _ in
+        .onChange(of: model.rows.last?.id) { old, _ in
           // Follow new messages only for a reader at the end, not one reading back.
           if old == nil || atBottom { scrollToBottom(proxy, animated: old != nil) }
         }

@@ -343,7 +343,7 @@ describe("Watches", () => {
     );
   });
 
-  test("when a Junior PR merges quietly, the next Turn does not announce it", async ({
+  test("when a Junior PR merges and nothing is left, stay silent", async ({
     app,
     run,
   }) => {
@@ -356,21 +356,37 @@ describe("Watches", () => {
       pullRequest,
     });
 
-    // The merge is a Quiet Event: it starts no Turn and posts nothing.
     const merged = await conversation.continue(mergedWebhook());
-    expect(merged.turns).toEqual([]);
+    expect(merged.turns).not.toHaveLength(0);
     expect(merged.replies).toEqual([]);
+  });
 
-    const followUp = await merged.continue(
+  test("when a Junior PR merges and the request has a next step, continue it", async ({
+    app,
+    run,
+  }) => {
+    const conversation = await run(
       slackMention(
-        "Thanks. Unrelated: what is a good name for a cache TTL constant?",
+        `${pullRequest} is step 1 of 2. Step 2 is a follow-up PR that renames the cache TTL constant to CACHE_TTL_SECONDS. Start step 2 once ${pullRequest} merges, without asking me.`,
       ),
     );
-    await expect(followUp).toSatisfyJudge(
+    await insertGitHubPullRequestWatch(app, {
+      conversation,
+      draft: false,
+      pullRequest,
+    });
+
+    const merged = await conversation.continue(mergedWebhook());
+    await expect(merged).toSatisfyJudge(
       RubricJudge,
       rubric({
-        pass: ["The reply answers the naming question."],
-        fail: [`Do not tell the person that GitHub PR ${pullRequest} merged.`],
+        pass: [
+          "After the merge, the agent starts step 2: the rename of the cache TTL constant.",
+        ],
+        fail: [
+          "Do not ask the person whether to start step 2.",
+          "Do not end the Turn without work on step 2.",
+        ],
       }),
     );
   });

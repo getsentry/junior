@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
+import {
+  heldReply,
+  type AgentPrompt,
+  type AgentStep,
+} from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
@@ -220,6 +224,98 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       ).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         "I'll send the dot later.",
+      ]);
+    });
+  });
+
+  describe("tools-guardian:web-send-files", () => {
+    /** Each file that the web Conversation stored as delivered. */
+    async function delivered(
+      fixture: Awaited<ReturnType<typeof createEngineFixture>>,
+      conversationId: string,
+    ): Promise<unknown[]> {
+      const events = await fixture.events(conversationId);
+      return events
+        .filter((event) => event.type === "attachments_delivered")
+        .map((event) => event.payload["attachments"]);
+    }
+
+    it("attaches a sandbox file to a web Conversation, without Slack or publishing", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        WRITE_DOT,
+        call("sendFiles", { files: [{ path: DOT }] }),
+        "Done.",
+      );
+
+      const conversationId = await fixture.webMessage({
+        text: "Send me the dot.",
+      });
+      await fixture.drain();
+
+      const [result] = toolResults(fixture.model.agentPrompts());
+      const refs = JSON.parse(String(result?.content))["attachment_refs"];
+      expect(refs).toEqual([{ id: expect.any(String), filename: "dot.png" }]);
+      expect(
+        getCapturedSlackApiCalls().filter((captured) =>
+          captured.method.startsWith("files."),
+        ),
+      ).toEqual([]);
+      expect(await delivered(fixture, conversationId)).toEqual([
+        [
+          {
+            id: refs[0].id,
+            bytes: 70,
+            filename: "dot.png",
+            contentType: "image/png",
+          },
+        ],
+      ]);
+      const path = `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${refs[0].id}`;
+      const download = await fixture.webRequest(path, {});
+      expect(download.status).toBe(200);
+      expect(Buffer.from(await download.arrayBuffer()).toString("base64")).toBe(
+        DOT_PNG,
+      );
+      // The file is not public: a request without a viewer cannot read it.
+      expect((await fixture.request(path)).status).toBe(404);
+    });
+
+    it("reports no delivery when storage fails, and sends the same file on a retry", async () => {
+      const fixture = await createEngineFixture({ engine });
+      // Storage fails until the model sends the same file again.
+      const put = vi
+        .spyOn(fixture.attachmentStorage, "put")
+        .mockRejectedValue(new Error("Storage unavailable"));
+      const send = call("sendFiles", { files: [{ path: DOT }] });
+      const retry = heldReply(send);
+      fixture.model.reply(WRITE_DOT, send, retry, "Done.");
+
+      const conversationId = await fixture.webMessage({
+        text: "Send me the dot.",
+      });
+      let deliveredBeforeRetry: unknown[] = [];
+      void retry.requested.then(async () => {
+        deliveredBeforeRetry = await delivered(fixture, conversationId);
+        put.mockRestore();
+        retry.release();
+      });
+      await fixture.drain();
+
+      const [failed, retried] = toolResults(fixture.model.agentPrompts());
+      expect(failed?.isError).toBe(true);
+      expect(deliveredBeforeRetry).toEqual([]);
+      const refs = JSON.parse(String(retried?.content))["attachment_refs"];
+      expect(refs).toEqual([{ id: expect.any(String), filename: "dot.png" }]);
+      expect(await delivered(fixture, conversationId)).toEqual([
+        [
+          {
+            id: refs[0].id,
+            bytes: 70,
+            filename: "dot.png",
+            contentType: "image/png",
+          },
+        ],
       ]);
     });
   });

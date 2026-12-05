@@ -60,8 +60,7 @@ result to a Slack Destination.
   reply in the thread of a post elsewhere, such as the creator's DM, starts a
   new Conversation in that thread. This breaks "puts later replies in that
   message's thread, where people continue it".
-- The agent tools cannot set the resource type and identifier of an event
-  trigger, and cannot list or restore versions. This breaks "the same work
-  through the dashboard API, the MCP server, and the agent tools".
+- The agent tools cannot list or restore versions. This breaks "the same
+  work through the dashboard API, the MCP server, and the agent tools".
 - MCP and the API cannot create an Automation or move it to another
   Destination. Only the agent tools can. This breaks the same goal.

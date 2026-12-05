@@ -378,7 +378,7 @@ describe("updatePullRequestFeedback call facts", () => {
         input,
         guardianContext({ own: true, visibility: { private: true } }),
       ),
-    ).resolves.toEqual({ ...target, decision: "allow", reason: "own-pr-text" });
+    ).resolves.toEqual({ ...target, decision: "allow", reason: "own-pr" });
     await expect(
       tool.guardian?.(
         input,

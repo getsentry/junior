@@ -3,6 +3,7 @@ import * as z from "zod";
 import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import {
   conversationSurfaceSchema,
+  isEventMessage,
   type ActorIdentity,
   type ConversationReportEvent,
   type ConversationSummaryReport,
@@ -142,6 +143,14 @@ export const mcpMessageSchema = z
     author: z.string().optional(),
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    events: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "How many Events delivered this Message, such as Watch Events. Its text is input for the agent, not chat. Omitted for chat messages.",
+      ),
   })
   .strict();
 
@@ -171,6 +180,9 @@ export function mcpMessages(
         ...(author ? { author } : undefined),
         text,
         ...(attachments ? { attachments } : undefined),
+        ...(isEventMessage(data)
+          ? { events: data.events?.length || 1 }
+          : undefined),
       },
     ];
   });
