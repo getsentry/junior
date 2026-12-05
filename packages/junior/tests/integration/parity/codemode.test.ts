@@ -135,6 +135,36 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:codemode-batch-limit", () => {
+    it("fails every call of a drain of more than 10 calls before any runs", async () => {
+      const result = await runScript(
+        engine,
+        'const runs = await Promise.allSettled(Array.from({ length: 11 }, () => tools.systemTime({}))); return runs.filter((run) => run.status === "rejected").length;',
+      );
+      const tooMany =
+        "Too many tool calls at once (11). Action review accepts at most 10 calls at once; issue fewer.";
+
+      expect(result).toContain("Tool calls (11):");
+      expect(result).toContain(`11. systemTime: failed\n   ${tooMany}`);
+      expect(result).not.toContain("systemTime: ok");
+      expect(result).toMatch(/Return value:\n11$/);
+    });
+  });
+
+  describe("tools-guardian:codemode-missing-tool-hint", () => {
+    it("fails a call to an undeclared tool with the close script-tool name", async () => {
+      const result = await runScript(
+        engine,
+        "try { await tools.systemTim({}); } catch (error) { return error.message; }",
+      );
+
+      expect(result).toMatch(/^Script completed\.\nReturn value:\n/);
+      expect(result).toContain(
+        "tools.systemTim does not exist. Did you mean tools.systemTime? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
+      );
+    });
+  });
+
   describe("tools-guardian:codemode-model-only-refused", () => {
     it("refuses a model-only tool and redirects executeTool in a script", async () => {
       const result = await runScript(

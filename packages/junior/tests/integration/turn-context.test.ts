@@ -194,7 +194,7 @@ describe("the Turn context of a core Turn", () => {
     ]);
   });
 
-  it("shows the notes once, also when an input arrives in the running Turn", async () => {
+  it("shows the Turn context once, not again for an input steered into the Turn", async () => {
     harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
@@ -215,7 +215,6 @@ describe("the Turn context of a core Turn", () => {
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1))).toEqual([
       turnContextText("<conversation-notes>", "- The deploy finished."),
-      expect.not.stringContaining("<conversation-notes>"),
     ]);
   });
 

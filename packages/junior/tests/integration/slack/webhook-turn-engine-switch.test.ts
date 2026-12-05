@@ -44,6 +44,7 @@ import { finishRun } from "../../fixtures/thread-input";
 import { patchConfig } from "../../fixtures/config";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useAppContext } from "../../fixtures/app-context";
+import { joinSlackThreads } from "@/turn-steps/slack-activity";
 
 const testApp = useAppContext();
 // The test's app, with the config that the test set on it.
@@ -401,8 +402,15 @@ describe("Slack webhook Turn engine switch", () => {
     useCoreEngine();
     const { queue, state } = await sendSlack(mention);
     await place();
-    const [turn] = (await coreRows(conversationId)).turns;
+    const {
+      turns: [turn],
+      inputs,
+    } = await coreRows(conversationId);
+    // Intake does not join the thread. The Turn's step joins it, as main's
+    // Turn does when it starts.
+    await expect(state.isSubscribed(conversationId)).resolves.toBe(false);
     await claimTurn(createEngineContext(app()), turn!.id);
+    await joinSlackThreads(state, inputs);
 
     // As on main, Junior is now in the thread, so a reply with no mention
     // reaches it.
@@ -539,7 +547,7 @@ describe("Slack webhook Turn engine switch", () => {
     ).resolves.toBe(1_712_345_002);
   });
 
-  it("keeps a mention that intake stores before a stop with no cutoff cancels the Turns", async () => {
+  it("drops a mention that intake stores before a stop with no cutoff cancels the Turns", async () => {
     useCoreEngine();
     const { queue } = await sendSlack(mention);
     await place();
@@ -581,10 +589,10 @@ describe("Slack webhook Turn engine switch", () => {
     const later = inputs.find((input) =>
       input.idempotencyKey.endsWith("1712345.0030"),
     );
-    // It waits for the placement that the stop's wake runs.
-    expect(later).toMatchObject({ turnId: null, droppedAt: null });
+    // As on main, a stop with no cutoff drops all waiting person input.
+    expect(later).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     await expect(
       getConversationStoppedAtMs(app(), conversationId),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(1_712_345_002);
   });
 });

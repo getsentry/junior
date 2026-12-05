@@ -132,4 +132,39 @@ describe.each(ENGINES)("Quiet Events on %s", { timeout: 60_000 }, (engine) => {
       expect(await ask()).not.toContain(QUIET_NOTE);
     });
   });
+
+  describe("model-prompt:conversation-notes-once", () => {
+    it("shows the note once, in the next Turn's conversation notes", async () => {
+      const { fixture, watch, finish, ask } = await watchingDeploy(engine);
+      await watch({
+        events: ["deploy.failed", "deploy.finished"],
+        quietEvents: ["deploy.finished"],
+      });
+      await finish();
+      fixture.model.reply("It finished.", "Nothing new.");
+
+      await ask();
+      await fixture.mention({
+        text: "anything else?",
+        ts: "1712345.000800",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const contexts = fixture.model
+        .agentPrompts()
+        .slice(1)
+        .map((prompt) =>
+          messageTexts(prompt)
+            .filter((text) => text.includes("<runtime-turn-context>"))
+            .at(-1)!,
+        );
+      expect(contexts[0]).toMatch(
+        new RegExp(
+          `<conversation-notes>[\\s\\S]*${QUIET_NOTE}[\\s\\S]*</conversation-notes>`,
+        ),
+      );
+      expect(contexts[1]).not.toContain("<conversation-notes>");
+    });
+  });
 });

@@ -28,7 +28,8 @@ import {
   type InputPrompt,
   type PromptLayout,
 } from "@/core/prompt/layout";
-import type { ToolDefinition } from "@/core/tool";
+import type { StepTools, ToolDefinition } from "@/core/tool";
+import type { TurnToolsBuilder } from "@/turn-steps/consumer";
 import {
   advanceConversation,
   runNextStep,
@@ -76,6 +77,7 @@ export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
   reasoning: "none",
   recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** Placement rules that place every waiting input at once. */
@@ -103,9 +105,27 @@ export const MOVE_EVERY_INPUT = {
 export type Step = Partial<
   Omit<AdvanceTurnOptions, "maxAttempts" | "tools">
 > & {
+  /** The model client of every step's tools. */
+  client?: ModelClient;
   /** The same tools for every step, or the builder that gives each step's. */
-  tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+  tools?: ToolDefinition[] | TestToolsBuilder;
 };
+
+/**
+ * A test's builder of step tools. It gets the step's model client, and
+ * `withStepClient` adds the client to the tools that it gives.
+ */
+export type TestToolsBuilder = (
+  ...args: Parameters<TurnToolsBuilder>
+) => Promise<Omit<StepTools, "client">>;
+
+/** `builder`'s tools, with the model client that the step gets. */
+export function withStepClient(builder: TestToolsBuilder): TurnToolsBuilder {
+  return async (turn, inputs, wake, client) => ({
+    ...(await builder(turn, inputs, wake, client)),
+    client,
+  });
+}
 
 /** The Conversation, its Turn, and the queue of one test. */
 export type TurnEngine = {
@@ -232,16 +252,18 @@ export async function startTurnEngine(
   }
 
   function options(step: Step): AdvanceTurnOptions {
+    const client = step.client ?? replyingClient(app, []);
+    const tools = withStepClient(
+      typeof step.tools === "function"
+        ? step.tools
+        : staticTools(step.tools ?? []),
+    );
     return {
       placement: step.placement ?? PLACE_EVERY_INPUT,
-      client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
       historyOmissions: () => Promise.resolve(new Set()),
-      tools:
-        typeof step.tools === "function"
-          ? step.tools
-          : staticTools(step.tools ?? []),
+      tools: (turn, inputs, wake) => tools(turn, inputs, wake, client),
       maxAttempts: MAX_ATTEMPTS,
       // The lease limits each call unless the step sets a shorter time.
       timeLimitMs: step.timeLimitMs ?? LEASE_MS,
@@ -398,12 +420,11 @@ export function promptForEveryTurn(
 }
 
 /** A tools builder that gives every step the same `tools`. */
-export function staticTools(
-  tools: ToolDefinition[],
-): AdvanceTurnOptions["tools"] {
+export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
   return () =>
     Promise.resolve({
       definitions: tools,
+      onSilentEnd: () => Promise.resolve(undefined),
       waitBeforeRequest: () => Promise.resolve(undefined),
       afterReply: () => Promise.resolve([]),
       close: () => {},

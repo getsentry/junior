@@ -10,6 +10,8 @@ import { setModelRules, type ModelRule } from "./ai-emulator";
 import { startAiEmulator } from "./ai-emulator-server";
 
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";
+/** The refusal fallback model that a test can set. The script answers it. */
+export const REFUSAL_FALLBACK_MODEL = "openai/gpt-6-astra";
 const EMBEDDING_DIMENSIONS = 1536;
 
 let gatewayEmulator: Promise<Emulator> | undefined;
@@ -102,6 +104,10 @@ export interface AgentPrompt {
     content: string | Array<Record<string, unknown>>;
   }>;
   tools: Array<{ name: string; description?: string; input_schema?: unknown }>;
+  /** The reasoning effort that the request asks for. */
+  effort: string | undefined;
+  /** The model that the request asks for. */
+  model: string | undefined;
 }
 
 interface MessagesBody {
@@ -109,6 +115,7 @@ interface MessagesBody {
   system?: string | Array<{ text?: string }>;
   messages?: AgentPrompt["messages"];
   tools?: AgentPrompt["tools"];
+  output_config?: { effort?: string };
 }
 
 function agentPrompt(body: MessagesBody): AgentPrompt {
@@ -116,7 +123,13 @@ function agentPrompt(body: MessagesBody): AgentPrompt {
     typeof body.system === "string"
       ? body.system
       : (body.system ?? []).map((block) => block.text ?? "").join("\n");
-  return { system, messages: body.messages ?? [], tools: body.tools ?? [] };
+  return {
+    system,
+    messages: body.messages ?? [],
+    tools: body.tools ?? [],
+    effort: body.output_config?.effort,
+    model: body.model,
+  };
 }
 
 /**
@@ -180,8 +193,14 @@ export interface AgentStep {
   error?: { status: number; message: string };
   /** Answer after `release()`; call `onRequest` when the request comes. */
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
-  /** The worker that sends this request dies: the request gets no answer. */
+  /**
+   * The worker that sends this request stops: the queue counts it dead.
+   * Its request gets no answer, or, with `hold`, the answer after
+   * `release()`, as a stalled worker that comes back.
+   */
   lostWorker?: true;
+  /** The reply ends with the stop reason `refusal`, as a safety block. */
+  refusal?: true;
 }
 
 /** A model request whose worker dies before the answer, as a killed one. */
@@ -239,13 +258,17 @@ function replyEvents(
 
 /**
  * Route the app's gateway calls to the emulator for the current test. The
- * agent model answers each request with the next step of the script, after
- * `reply()`. Other models get the emulator's default answers.
+ * agent model, and the refusal fallback model, answer each request with the
+ * next step of the script, after `reply()`. Other models get the emulator's
+ * default answers.
  */
 export async function installGateway(
   options: {
-    /** Ends the worker of a request that a `lostWorker` step answers. */
-    loseWorker?: () => void;
+    /**
+     * Ends the worker of a request that a `lostWorker` step answers. Its
+     * run goes on when `returns` resolves, if a hold sets it.
+     */
+    loseWorker?: (returns?: Promise<void>) => void;
   } = {},
 ) {
   const emulator = await startGatewayEmulator();
@@ -257,6 +280,8 @@ export async function installGateway(
   const lostRequests: Array<() => void> = [];
   // The answers of the decision model's next requests, in order.
   const decisions: Array<Record<string, unknown>> = [];
+  // The objects that answer structured requests whose body has a text.
+  const objects: Array<{ match: string; value: unknown }> = [];
   const prompts: AgentPrompt[] = [];
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
@@ -312,7 +337,28 @@ export async function installGateway(
         );
         return await decided;
       }
-      if (messages?.model !== AGENT_MODEL) {
+      const bodyText = body ? new TextDecoder().decode(body) : "";
+      const objectIndex = new URL(request.url).pathname.endsWith(
+        "/language-model",
+      )
+        ? objects.findIndex(({ match }) => bodyText.includes(match))
+        : -1;
+      if (objectIndex >= 0) {
+        const { value } = objects.splice(objectIndex, 1)[0]!;
+        const answered = ruleLock.then(async () => {
+          await setModelRules([{ reply: [{ type: "object", value }] }]);
+          return await forward(request, body);
+        });
+        ruleLock = answered.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await answered;
+      }
+      if (
+        messages?.model !== AGENT_MODEL &&
+        messages?.model !== REFUSAL_FALLBACK_MODEL
+      ) {
         return await forward(request, body);
       }
 
@@ -328,11 +374,13 @@ export async function installGateway(
       if (!step) unexpected.push(`agent model request ${prompts.length}`);
       if (step?.lostWorker) {
         if (!options.loseWorker) throw new Error("No worker to lose");
-        options.loseWorker();
-        // A dead worker sends nothing more, so its request ends only when
-        // the test is over, and with no answer.
-        await new Promise<void>((resolve) => lostRequests.push(resolve));
-        return HttpResponse.error();
+        options.loseWorker(step.hold?.until);
+        if (!step.hold) {
+          // A dead worker sends nothing more, so its request ends only when
+          // the test is over, and with no answer.
+          await new Promise<void>((resolve) => lostRequests.push(resolve));
+          return HttpResponse.error();
+        }
       }
       if (step?.hold) {
         step.hold.onRequest();
@@ -349,9 +397,12 @@ export async function installGateway(
         ? { error: { status: 400, message: "No reply" } }
         : step.error
           ? { error: step.error }
-          : { reply: replyEvents(step, prompt, prompts.length) };
+          : {
+              reply: replyEvents(step, prompt, prompts.length),
+              ...(step.refusal ? { finish: "refusal" as const } : undefined),
+            };
       const turn = ruleLock.then(async () => {
-        await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
+        await setModelRules([{ match: { model: messages.model }, ...rule }]);
         return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(
@@ -392,6 +443,13 @@ export async function installGateway(
      */
     decide(...answers: Array<Record<string, unknown>>): void {
       decisions.push(...answers);
+    },
+    /**
+     * Answer the next structured model request whose body contains `match`,
+     * such as a JSON schema property name, with `value`.
+     */
+    replyObject(match: string, value: unknown): void {
+      objects.push({ match, value });
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {

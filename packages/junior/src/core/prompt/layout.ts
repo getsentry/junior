@@ -5,6 +5,7 @@
 // prompt holds no Conversation data, so the provider can cache it.
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import type { MessageProvenance } from "@/core/history/items";
+import type { HostEvent } from "@/core/history/write";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 
@@ -191,6 +192,12 @@ type WithoutTimestamp<M> = M extends unknown ? Omit<M, "timestamp"> : never;
  */
 export type FragmentMessage = WithoutTimestamp<Message>;
 
+/** A fragment message, and the host events that core stores with it. */
+export type FragmentWithEvents = {
+  message: FragmentMessage;
+  events: HostEvent[];
+};
+
 /**
  * One unread input as a user message, and the authority it has. Core sets
  * the message's timestamp to the input's send time.
@@ -258,7 +265,9 @@ export type PromptLayout = {
   /** Their texts are joined, in order, into the system prompt. */
   readonly systemPrompt: readonly SystemPromptSection[];
   /** Their messages go after the history, in order. */
-  readonly messages: readonly Fragment<FragmentMessage | FragmentMessage[]>[];
+  readonly messages: readonly Fragment<
+    FragmentMessage | FragmentMessage[] | FragmentWithEvents
+  >[];
 };
 
 /**

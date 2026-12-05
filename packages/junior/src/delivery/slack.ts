@@ -10,6 +10,7 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { SlackActionError } from "@/chat/slack/client";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 import type { MessageCard } from "@/chat/conversations/cards";
+import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { sendSlackReply } from "@/chat/slack/reply";
 import {
   DeliveryRejectedError,
@@ -31,6 +32,7 @@ export function createSlackSender(
     destination: SlackDestination;
     text: string;
     cards?: MessageCard[];
+    replyAttribution?: ReplyAttribution;
   }): Promise<{
     providerMessageId?: string;
     providerConversationId?: string;
@@ -55,6 +57,7 @@ export function createSlackSender(
               }).resolveValues(),
               teamId,
             },
+            replyAttribution: reply.replyAttribution,
             text: reply.text,
           }),
       });

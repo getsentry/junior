@@ -46,7 +46,10 @@ import {
   conversationRecordColumns,
   conversationRecordJoins,
 } from "./record";
-import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
+import {
+  conversationExecutionStatusSql,
+  conversationIsActiveSql,
+} from "@/chat/conversations/sql/status";
 import { nestFeedThreads, readFeedThreadRecords } from "./threads";
 import {
   CONVERSATION_FEED_WAITING_LIMIT,
@@ -430,7 +433,7 @@ export function conversationFeedVersionQuery(
       state: rowState(juniorConversations).as("state"),
       title: juniorConversations.title,
       activity: shownActivityMinute(
-        juniorConversations.executionStatus,
+        conversationExecutionStatusSql(juniorConversations),
         juniorConversations.lastActivityAt,
       ).as("activity"),
       assistantSeq:

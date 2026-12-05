@@ -5,8 +5,10 @@ import type { ToolDefinition } from "@/core/tool";
 import { stopTurns } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { clearWait } from "@/core/turn/wait";
-import { juniorTurnInbox } from "@/db/schema";
+import { compat__cancelPendingMessages } from "@/api/conversations/compat__cancel-pending";
+import { juniorConversations, juniorTurnInbox } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
+import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   messageTurnId,
@@ -169,6 +171,43 @@ describe("a waiting Turn", () => {
     expect(harness.sends()).toEqual([
       { text: "Hi Sam.", destination: harness.destination },
     ]);
+  });
+
+  it("stays working when a cancel drops another person's input while a Turn waits", async () => {
+    const reason = "job:build";
+    await startHarness([waitTool(reason)]);
+    await setModelReplies([signInCallReply("call-1", reason)]);
+    const { turnId: waitingId } = await harness.send({ text: "Build it." });
+    await harness.runUntilIdle();
+    await expect(harness.turn(waitingId)).resolves.toMatchObject({
+      state: "waiting",
+    });
+    const db = testApp().sql.db();
+    const conversation = eq(
+      juniorConversations.conversationId,
+      harness.conversationId,
+    );
+    // As main, a wait that is not a sign-in leaves the Conversation working.
+    await db
+      .update(juniorConversations)
+      .set({ status: "working" })
+      .where(conversation);
+    await harness.send({
+      text: "Hello?",
+      actorIdentityId: await harness.addActor(),
+    });
+
+    const { cancelledInboundMessageIds } = await compat__cancelPendingMessages(
+      patchConfig(testApp(), { turnEngine: "core" }),
+      { conversationId: harness.conversationId },
+    );
+
+    expect(cancelledInboundMessageIds).toHaveLength(1);
+    const [row] = await db
+      .select({ status: juniorConversations.status })
+      .from(juniorConversations)
+      .where(conversation);
+    expect(row).toEqual({ status: "working" });
   });
 
   it("wakes when an input of its group joins it, and the model reads it", async () => {
@@ -473,6 +512,7 @@ describe("a waiting Turn", () => {
       tools: () =>
         Promise.resolve({
           definitions: [],
+          onSilentEnd: () => Promise.resolve(undefined),
           waitBeforeRequest: () =>
             Promise.resolve(
               signIn.done

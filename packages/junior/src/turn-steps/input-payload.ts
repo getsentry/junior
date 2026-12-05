@@ -1,7 +1,11 @@
 // What the host writes in each inbox row of a core Turn. Core stores the
 // payload and does not read it; the host reads it to build the prompt and
 // the tools of each step.
-import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
+import {
+  actorSchema,
+  destinationSchema,
+  replyAttributionSchema,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
@@ -95,6 +99,9 @@ export const turnInputPayloadSchema = z
     // The skill that an Automation in skill mode names, which its run
     // invokes, as main's dispatch `skill`.
     automationSkill: automationSkillNameSchema.optional(),
+    // A plugin dispatch's reply attribution, such as an Automation run's
+    // name, which the Turn's replies show as main's do.
+    replyAttribution: replyAttributionSchema.optional(),
     // Set when Slack ingress added the processing reaction to this message,
     // as main's does for a mention. The Turn's end settles it.
     slackReceipt: z.literal(true).optional(),
@@ -131,6 +138,9 @@ export const turnInputPayloadSchema = z
     // Compat: main's visible message meta for a person's input, which main's
     // builders give at intake. Only `compat__inputs-read.ts` reads it.
     compat__messageMeta: z.record(z.string(), z.unknown()).optional(),
+    // Compat: main's meta of an Event input's skipped message when a stop or
+    // the limit holds it. Only `compat__held-input.ts` reads it.
+    compat__heldMessageMeta: z.record(z.string(), z.unknown()).optional(),
     // Compat: main's visible message id of a web input, which the API also
     // returns. Other inputs get `compat__personMessageId`'s own id.
     compat__messageId: z.string().min(1).optional(),

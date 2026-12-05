@@ -14,6 +14,7 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
+import { eventBatchWaitMs } from "@/chat/task-execution/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
@@ -22,6 +23,7 @@ import type {
 } from "@/core/turn/place";
 import { juniorConversations } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
+import { compat__holdWhileMainRuns } from "./compat__main-exclusion";
 import { compat__writeHeldInputs } from "./compat__held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
@@ -48,8 +50,8 @@ type Decided = {
 
 /**
  * Decides the waiting inputs of one Conversation, given its holds and the
- * time now. Events wait `eventWaitMs` after the oldest waiting
- * Event arrived, as main's delayed wake does, so Events that arrive close
+ * time now. Events wait after the oldest waiting Event arrived as long as
+ * main's delayed wake does for that many Events, so Events that arrive close
  * together share a Turn. An Event's sent time is when it occurred, which a
  * late webhook puts outside the window.
  */
@@ -133,7 +135,7 @@ export function decidePlacement({
   const windowEndMs =
     events.length > 0
       ? Math.min(...events.map((input) => input.receivedAt.getTime())) +
-        eventWaitMs
+        eventBatchWaitMs(events.length, eventWaitMs)
       : undefined;
   for (const input of inputs) {
     if (isEvent(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
@@ -180,7 +182,14 @@ export function createTurnPlacementRules(
         // the lock order matches every other writer's.
         await resumeConversationTree(app, conversationId, resumeAtMs);
       }
-      return { decisions };
+      return {
+        decisions: await compat__holdWhileMainRuns(
+          app,
+          conversationId,
+          decisions,
+          context.nowMs,
+        ),
+      };
     },
     // A dropped input lost its Turn, so its receipt clears as a stop clears
     // it. A parent message from another parent has no receipt.

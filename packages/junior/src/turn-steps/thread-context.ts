@@ -15,6 +15,7 @@ import {
   type PromptBuildContext,
 } from "@/core/prompt/layout";
 import type { EngineContext } from "@/core/engine-context";
+import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
 import { compat__isPersonMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
 
@@ -40,15 +41,20 @@ async function loadThreadContext(
     conversation,
     conversationId: turn.conversationId,
   });
+  const failed = await compat__markFailedTurnMessages(
+    deps,
+    turn.conversationId,
+    conversation,
+  );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
     conversation,
     conversationId: turn.conversationId,
-    // Every core input is in the agent history, from this Turn or an
-    // earlier one.
+    // A core input is in the agent history, from this Turn or an earlier
+    // one, unless its Turn failed before it saved a model request.
     excludeMessageIds: conversation.messages
       .map((message) => message.id)
-      .filter(compat__isPersonMessageId),
+      .filter((id) => compat__isPersonMessageId(id) && !failed.has(id)),
     hasHistory: history.length > 0,
     turnId: turn.turnId,
   });

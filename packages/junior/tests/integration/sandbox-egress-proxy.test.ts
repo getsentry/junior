@@ -1053,6 +1053,7 @@ describe("sandbox egress proxy integration", () => {
         >[2]["workspace"],
         source: createLocalSource(conversationId),
       },
+      { toolState: toolsModule.createToolState() },
     );
 
     const agentTools = createPiAgentTools(

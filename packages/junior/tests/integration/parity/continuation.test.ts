@@ -151,9 +151,16 @@ describe.each(ENGINES)(
           events.filter((event) => event.type === "turn_started"),
         ).toHaveLength(1);
         expect(fixture.model.agentRequests()).toBe(2);
+        const texts = messageTexts(fixture.model.agentPrompts()[1]!);
+        // As main, the steered mention follows the step's tool result with
+        // no Turn context of its own and no author name.
         expect(
-          messageTexts(fixture.model.agentPrompts()[1]!).join("\n"),
-        ).toContain(STEER);
+          texts.filter((text) => text.includes("<runtime-turn-context>")),
+        ).toHaveLength(1);
+        expect(texts.at(-1)).toMatch(
+          /^<current-instruction author_id="U0TEST" slack_ts="[\d.]+">\n/,
+        );
+        expect(texts.at(-1)).toContain(STEER);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "Checked the other service instead.",
         ]);

@@ -3,7 +3,7 @@
 // stop, a late approval only saves the grant. A restored provider that needs
 // a new sign-in parks the Turn before its prompt.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { delay, http } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
@@ -18,7 +18,13 @@ import {
   useServiceAccountMcpServer,
 } from "../../fixtures/service-account-mcp";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  TEST_CHANNEL_ID,
+  TEST_DM_CHANNEL_ID,
+  TEST_USER_ID,
+  TEST_BOT_USER_ID,
+} from "../../fixtures/slack/factories/ids";
+import { usersInfoOk } from "../../fixtures/slack/factories/api";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
@@ -27,6 +33,7 @@ import {
 } from "../../msw/handlers/eval-mcp-auth";
 import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
 import { mswServer } from "../../msw/server";
+import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 const THREAD_TS = "1712345.000100";
 const DONE = "All set.";
@@ -103,6 +110,28 @@ async function budgetFixture(engine: Engine, plugins = [budgetPlugin]) {
     await fixture.drain();
   };
   return { fixture, links, approveLatest };
+}
+
+const OTHER_USER_ID = "U0OTHER";
+const OTHER_TS = "1712345.000900";
+
+/** Slack knows a second person, OTHER_USER_ID, with their own email. */
+function useOtherSlackUser() {
+  mswServer.use(
+    http.post("https://slack.com/api/users.info", async ({ request }) => {
+      const user = new URLSearchParams(await request.text()).get("user")!;
+      return HttpResponse.json(
+        user === OTHER_USER_ID
+          ? usersInfoOk({
+              userId: user,
+              userName: "other",
+              realName: "Other Person",
+              email: "other@example.com",
+            })
+          : usersInfoOk({ userId: user }),
+      );
+    }),
+  );
 }
 
 /** The Turn's events of `type`, such as `turn_completed`. */
@@ -315,33 +344,35 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
-    it("saves a sign-in that comes after a stop, and runs nothing", async () => {
-      const { fixture, links } = await budgetFixture(engine);
-      fixture.model.reply(searchBudget, searchBudget, DONE);
-      await fixture.mention({ text: ASK, ts: THREAD_TS });
-      await fixture.drain();
-      await fixture.stopButton({
-        eventTs: "1712345.000150",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
+    describe("turn-lifecycle:stop-ends-sign-in-wait", () => {
+      it("saves a sign-in that comes after a stop, and runs nothing", async () => {
+        const { fixture, links } = await budgetFixture(engine);
+        fixture.model.reply(searchBudget, searchBudget, DONE);
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.stopButton({
+          eventTs: "1712345.000150",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
 
-      const approval = await fetch(links()[0]!, { redirect: "manual" });
-      const page = await fixture.request(approval.headers.get("location")!);
-      await fixture.drain();
+        const approval = await fetch(links()[0]!, { redirect: "manual" });
+        const page = await fixture.request(approval.headers.get("location")!);
+        await fixture.drain();
 
-      expect(await page.text()).toContain("no longer waits");
-      expect(fixture.model.agentPrompts()).toHaveLength(1);
-      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
-      // The next request uses the saved grant, with no new link.
-      await fixture.mention({
-        text: "And the Q4 budget?",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
+        expect(await page.text()).toContain("no longer waits");
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+        expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+        // The next request uses the saved grant, with no new link.
+        await fixture.mention({
+          text: "And the Q4 budget?",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        expect(links()).toHaveLength(1);
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
       });
-      await fixture.drain();
-      expect(links()).toHaveLength(1);
-      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
 
@@ -457,4 +488,245 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(messages.length).toBeGreaterThan(0);
     });
   });
+
+  describe("delivery:oauth-link-private-delivery", () => {
+    // Where each Slack send went, and whether it holds the sign-in link.
+    const sends = () =>
+      [
+        ...slackApiOutbox.calls("conversations.open"),
+        ...slackApiOutbox.calls("chat.postEphemeral"),
+        ...slackApiOutbox.messages(),
+      ].map((call) => ({
+        method: call.method,
+        to: call.params["users"] ?? call.params["channel"],
+        inThread: call.params["thread_ts"] !== undefined,
+        link: hasAuthorizeLink(String(call.params["text"])),
+      }));
+
+    it("shows a channel's link to the requester only, ephemerally", async () => {
+      const { fixture } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(sends()).toEqual([
+        {
+          method: "chat.postEphemeral",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: false,
+        },
+      ]);
+      expect(
+        slackApiOutbox.calls("chat.postEphemeral")[0]?.params["user"],
+      ).toBe(TEST_USER_ID);
+    });
+
+    it("sends a DM's link in that DM", async () => {
+      const { fixture } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, DONE);
+      await fixture.directMessage({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(sends()).toEqual([
+        {
+          method: "chat.postMessage",
+          to: TEST_DM_CHANNEL_ID,
+          inThread: true,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_DM_CHANNEL_ID,
+          inThread: true,
+          link: false,
+        },
+      ]);
+    });
+
+    it("sends the link in a new DM when the ephemeral message fails", async () => {
+      const { fixture } = await budgetFixture(engine);
+      fixture.model.reply(searchBudget, DONE);
+      queueSlackApiError("chat.postEphemeral", { error: "channel_not_found" });
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(sends()).toEqual([
+        {
+          method: "conversations.open",
+          to: TEST_USER_ID,
+          inThread: false,
+          link: false,
+        },
+        {
+          method: "chat.postEphemeral",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_DM_CHANNEL_ID,
+          inThread: false,
+          link: true,
+        },
+        {
+          method: "chat.postMessage",
+          to: TEST_CHANNEL_ID,
+          inThread: true,
+          link: false,
+        },
+      ]);
+    });
+  });
+
+  describe("tools-guardian:auth-disabled-no-prompt", () => {
+    it("answers another app's bot with the sign-in refusal, and asks no one to connect", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [budgetPlugin],
+        allowedBotUserIds: ["UBOT"],
+        allowedDomains: ["example.com"],
+      });
+      fixture.model.reply(searchBudget, DONE);
+      // Bot profiles have no email.
+      mswServer.use(
+        http.post("https://slack.com/api/users.info", async ({ request }) => {
+          const user = new URLSearchParams(await request.text()).get("user")!;
+          return HttpResponse.json(
+            usersInfoOk({ userId: user, email: "", isBot: true }),
+          );
+        }),
+      );
+
+      await fixture.slackEvent({
+        type: "app_mention",
+        user: "UBOT",
+        bot_id: "BUBOT",
+        text: `<@${TEST_BOT_USER_ID}> ${ASK}`,
+        channel: TEST_CHANNEL_ID,
+        ts: fixture.slackTs(THREAD_TS),
+        event_ts: fixture.slackTs(THREAD_TS),
+      });
+      await fixture.drain();
+
+      expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
+      expect(toolResults(fixture.model.agentPrompts()[1]!).join("")).toContain(
+        "Authorization is required for eval-auth, but this turn cannot start an authorization flow.",
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE]);
+    });
+  });
+
+  describe("tools-guardian:resume-credential-actor-matches", () => {
+    it("resumes a Turn after its sign-in with its own person's credentials, also after another person's message", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      useOtherSlackUser();
+      mockGuardianModel(["allow"]);
+      const OTHER_ANSWER = "It is noon.";
+      fixture.model.reply(
+        searchBudget,
+        OTHER_ANSWER,
+        searchBudget,
+        callBudget,
+        DONE,
+      );
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+
+      // Another person asks in the thread while the Turn waits.
+      await fixture.slackEvent({
+        type: "app_mention",
+        user: OTHER_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> What time is it?`,
+        channel: TEST_CHANNEL_ID,
+        thread_ts: fixture.slackTs(THREAD_TS),
+        ts: fixture.slackTs(OTHER_TS),
+        event_ts: fixture.slackTs(OTHER_TS),
+      });
+      await fixture.drain();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(OTHER_ANSWER);
+
+      await approveLatest();
+
+      // The resumed Turn calls the provider with the first person's grant:
+      // the other person, who never signed in, gets no link.
+      expect(slackApiOutbox.authorizationLinks(OTHER_USER_ID)).toEqual([]);
+      expect(links()).toHaveLength(1);
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
+      ).toContain("$150,000");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_started")).toHaveLength(2);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(2);
+    });
+  });
+
+  describe("tools-guardian:sign-in-link-reuse", () => {
+    it("sends a second private link when one step needs the same sign-in twice", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      const searchTwice = {
+        text: "",
+        toolCalls: [searchBudget.toolCalls[0]!, searchBudget.toolCalls[0]!],
+      };
+      fixture.model.reply(searchTwice, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      // Main reuses only a link that existed when its run started.
+      expect(links()).toHaveLength(2);
+      await approveLatest();
+      expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+  });
+
+  describe("tools-guardian:mcp-auth-per-person", () => {
+    it("asks another person to sign in when they use a provider that the first person connected", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      useOtherSlackUser();
+      fixture.model.reply(searchBudget, searchBudget, DONE, searchBudget);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+
+      await fixture.slackEvent({
+        type: "app_mention",
+        user: OTHER_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> ${ASK}`,
+        channel: TEST_CHANNEL_ID,
+        ts: fixture.slackTs(OTHER_TS),
+        event_ts: fixture.slackTs(OTHER_TS),
+      });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(slackApiOutbox.authorizationLinks(OTHER_USER_ID)).toHaveLength(1);
+      expect(fixture.model.agentPrompts()).toHaveLength(4);
+      expect(fixture.slackPosts(OTHER_TS)).not.toContain(DONE);
+    });
+  });
 });
+
+// Whether `text` links to the eval provider's authorize page.
+function hasAuthorizeLink(text: string): boolean {
+  return (text.match(/https:\/\/[^\s|>)]+/g) ?? []).some((link) => {
+    const url = new URL(link);
+    return (
+      url.origin === "https://eval-auth.example.test" &&
+      url.pathname === "/oauth/authorize"
+    );
+  });
+}

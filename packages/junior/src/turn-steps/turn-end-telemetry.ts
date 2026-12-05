@@ -1,9 +1,11 @@
-// The spans of a core Turn's end, under main's names: one `chat.turn` for
-// each Turn that ran, and one `chat.reply` for each whose first input came
-// from Slack. Main opens one `chat.turn` for each run or resume. A core Turn
-// gets one, from its first claim to its end, so its waits count.
+// The spans and logs of a core Turn's end, under main's names: one
+// `chat.turn` for each Turn that ran, one `chat.reply` for each whose first
+// input came from Slack, and turn-logs.ts. Main opens one `chat.turn` for
+// each run or resume. A core Turn gets one, from its first claim to its end,
+// so its waits count.
 import { asc, eq } from "drizzle-orm";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { logException } from "@/chat/logging";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -15,12 +17,13 @@ import { juniorTurnInbox } from "@/db/schema";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
+import { logDeadLetteredInputs, logTurnEnded } from "./turn-logs";
 
 type SpanAttributes = Record<string, string | number | boolean>;
 
 /** The report hook that gives a core Turn's end main's spans. */
 export function turnEndTelemetry(
-  deps: Pick<EngineContext, "executor">,
+  deps: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "config"> },
   bot: Pick<BotConfig, "modelId" | "reasoningLevel">,
 ): ReportTurnEnded {
   return async (report) => {
@@ -39,7 +42,9 @@ export function turnEndTelemetry(
       const base = {
         "gen_ai.conversation.id": report.conversationId,
         "app.turn.id": report.turnId,
+        "app.turn.engine": "core",
       };
+      await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);
       const deliveryLagMs = first && inputDeliveryLagMs(first);
       emitTurnSpan("chat.turn", timing, {
@@ -51,16 +56,23 @@ export function turnEndTelemetry(
       });
       const source = first && inputSource(first.source);
       const channelId = source?.kind === "slack" ? source.channelId : undefined;
+      // Only a log or a span that needs the history loads it.
+      let history: PiMessage[] | undefined;
+      const counts = async () =>
+        replyAttributes(
+          report,
+          (history ??= await loadTurnAgentHistory(deps, report.turnId)),
+        );
+      await logTurnEnded(deps.app, report, counts);
       if (channelId === undefined) {
         return;
       }
-      const history = await loadTurnAgentHistory(deps, report.turnId);
       emitTurnSpan("chat.reply", timing, {
         ...base,
         "messaging.destination.name": channelId,
         "gen_ai.request.model": bot.modelId,
         "gen_ai.request.reasoning.level": bot.reasoningLevel,
-        ...replyAttributes(report, history),
+        ...(await counts()),
       });
     } catch (error) {
       logException(error, "turn.end_telemetry.failed", {

@@ -12,10 +12,12 @@ import {
 } from "@/db/schema";
 import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
+import { conversationExecutionStatusSql } from "@/chat/conversations/sql/status";
 
 /** The columns of one Conversation record, for `selectConversationRecords`. */
 export const conversationRecordColumns = () => ({
   conversation: juniorConversations,
+  executionStatus: conversationExecutionStatusSql(juniorConversations),
   status: conversationStatusColumn(juniorConversations),
   location: juniorDestinations,
   identityDisplayName: juniorIdentities.displayName,
@@ -100,7 +102,7 @@ export function conversationFromRecordRow(
     lastActivityAtMs: value.lastActivityAt.getTime(),
     updatedAtMs: value.updatedAt.getTime(),
     execution: {
-      status: value.executionStatus,
+      status: row.executionStatus,
       ...(value.runId ? { runId: value.runId } : undefined),
       ...(value.executionUpdatedAt
         ? { updatedAtMs: value.executionUpdatedAt.getTime() }

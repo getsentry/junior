@@ -4,9 +4,11 @@
 import { destinationSchema } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
+import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { logException } from "@/chat/logging";
 import {
   createProviderError,
+  isProviderErrorKind,
   type ProviderErrorKind,
 } from "@/chat/services/provider-error";
 import {
@@ -16,6 +18,7 @@ import {
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
 import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurnPlace } from "@/core/turn/inbox";
+import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
@@ -57,7 +60,10 @@ export async function recordFailureNotice(
   if (!eventId) {
     return;
   }
-  const text = failureNoticeText(app, turn, eventId);
+  const failedReply = (await loadTurnStepFacts(engineCtx, turn.turnId)).find(
+    (fact) => fact.kind === "failed_reply",
+  );
+  const text = failureNoticeText(app, turn, eventId, failedReply?.text);
   const { executor } = engineCtx;
   await executor.transaction(async () => {
     const place = await findTurnPlace({ executor }, turn.turnId);
@@ -81,11 +87,14 @@ export async function recordFailureNotice(
   });
 }
 
-// Main's text for each stored failure. A model failure names its provider.
+// Main's text for each stored failure. A model failure names its provider,
+// after the text of its failed reply (chat/services/turn-failure-response.ts:
+// 256-276).
 function failureNoticeText(
   app: Pick<AppContext, "config">,
   turn: TurnRecord,
   eventId: string,
+  failedText: string | undefined,
 ): string {
   const bot = app.config.bot;
   const reason = turn.failureReason;
@@ -95,9 +104,9 @@ function failureNoticeText(
     return buildTurnLimitResponse(app, eventId);
   }
   if (reason === "action_review_unavailable") {
-    // The stored reason keeps no provider kind, so the wording is generic.
+    // The review stores its provider error's kind as the end reason.
     const providerError = createProviderError(new Error(reason), {
-      kind: "unknown",
+      kind: isProviderErrorKind(turn.endReason) ? turn.endReason : "unknown",
       modelId: bot.guardianModelId,
     });
     return (
@@ -109,15 +118,19 @@ function failureNoticeText(
     );
   }
   const kind = providerKind(turn);
-  return (
-    (kind &&
-      buildProviderFailureResponse(
-        app,
-        createProviderError(new Error(kind), { kind, modelId: bot.modelId }),
-        eventId,
-      )) ??
-    buildTurnFailureResponse(app, eventId)
-  );
+  const providerText =
+    kind &&
+    buildProviderFailureResponse(
+      app,
+      createProviderError(new Error(kind), { kind, modelId: bot.modelId }),
+      eventId,
+    );
+  if (kind && failedText) {
+    return [`${failedText}${getInterruptionMarker()}`, providerText]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+  return providerText ?? buildTurnFailureResponse(app, eventId);
 }
 
 function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {

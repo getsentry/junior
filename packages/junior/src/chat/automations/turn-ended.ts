@@ -64,7 +64,7 @@ export function automationTurnEndedConsumer(
           botName,
         );
         // Compat: main's end event comes after the run's answer.
-        await compat__writeTurnEnded(engineCtx, message, botName);
+        await compat__writeTurnEnded(engineCtx, message, botName, "skip");
       }
       await settleDispatchTurn(app, engineCtx, message, answersRun);
     }),

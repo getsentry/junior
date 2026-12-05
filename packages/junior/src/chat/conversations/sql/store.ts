@@ -54,7 +54,7 @@ import {
   ensureConversationRow,
 } from "./conversation-row";
 import { nextDetailVersion } from "./detail-version";
-import { conversationIsActiveSql } from "./status";
+import { mainExecutionIsActiveSql } from "./status";
 import { setConversationStatus } from "./stored-status";
 import {
   destinationFromRow,
@@ -564,7 +564,7 @@ export class SqlStore implements ConversationStore {
         .where(
           and(
             eq(conversation.conversationId, args.conversationId),
-            conversationIsActiveSql(conversation),
+            mainExecutionIsActiveSql(conversation),
           ),
         )
         .returning({ conversationId: conversation.conversationId });
@@ -922,8 +922,8 @@ export class SqlStore implements ConversationStore {
         visibility: juniorConversations.visibility,
         filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
         setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,
-        queuedWork: sql<boolean>`${conversationIsActiveSql(juniorConversations)} and not exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
-        endedWork: sql<boolean>`not ${conversationIsActiveSql(juniorConversations)} and exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
+        queuedWork: sql<boolean>`${mainExecutionIsActiveSql(juniorConversations)} and not exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
+        endedWork: sql<boolean>`not ${mainExecutionIsActiveSql(juniorConversations)} and exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
       });
     const row = rows[0];
     if (!row?.rootConversationId) {

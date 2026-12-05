@@ -1,6 +1,6 @@
+import { compat__cancelPendingMessages } from "./compat__cancel-pending";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { cancelHumanFacingPendingMessages } from "@/chat/task-execution/store";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
 import { throwApiError } from "../http";
 import type {
@@ -11,7 +11,10 @@ import { readConversationAccessFromSql } from "./access";
 
 /** Cancel accepted human-facing mailbox rows for one conversation participant. */
 export async function cancelConversationPendingMessagesForViewer(
-  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   viewer: User,
   conversationId: string,
   body: CancelConversationPendingMessagesBody = {},
@@ -32,8 +35,7 @@ export async function cancelConversationPendingMessagesForViewer(
   }
 
   try {
-    const result = await cancelHumanFacingPendingMessages(app, {
-      state: app.state,
+    const result = await compat__cancelPendingMessages(app, {
       conversationId,
       ...(body.inboundMessageIds
         ? { inboundMessageIds: body.inboundMessageIds }
@@ -41,7 +43,6 @@ export async function cancelConversationPendingMessagesForViewer(
       ...(body.receivedBefore
         ? { receivedBeforeMs: Date.parse(body.receivedBefore) }
         : undefined),
-      conversationStore: app.stores.conversations,
     });
     await clearSlackPendingReactions(app, {
       state: app.state,

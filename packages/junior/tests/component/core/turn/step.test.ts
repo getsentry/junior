@@ -30,6 +30,7 @@ const MODEL: ModelSettings = {
   id: "test-model",
   reasoning: "none",
   recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** A step whose model request is the history, with no new messages. */
@@ -54,6 +55,8 @@ function stepInput(
     signal: new AbortController().signal,
     deadlineAtMs: Number.MAX_SAFE_INTEGER,
     afterReply: () => Promise.resolve([]),
+    onSilentEnd: () => Promise.resolve(undefined),
+    facts: [],
     ...overrides,
   };
 }

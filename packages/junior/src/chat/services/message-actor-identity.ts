@@ -8,6 +8,7 @@ import {
   type SlackActorProfile,
   type UserActor,
 } from "@/chat/actor";
+import { mapBounded } from "@/chat/fan-out";
 
 const messageActors = new WeakMap<Message, UserActor>();
 const messageAuthorIdentityIds = new WeakMap<Message, string>();
@@ -120,4 +121,31 @@ export async function ensureSlackMessageActorIdentity(
     throw new Error("Slack message actor identity requires a Slack actor");
   }
   return actor;
+}
+
+/**
+ * Looks up the Slack profile of each fetched thread message's author that
+ * has no display name yet, as a Turn does before it seeds the thread.
+ */
+export async function ensureSlackThreadMessageActors(
+  messages: Message[],
+  teamId: string,
+  lookupSlackUser: (
+    teamId: string,
+    userId: string,
+  ) => Promise<SlackActorProfile | null | undefined>,
+): Promise<void> {
+  await mapBounded(
+    messages.filter((message) => {
+      const actor = getMessageActorIdentity(message);
+      return (
+        !message.author.isMe &&
+        Boolean(actor?.userId) &&
+        !actor?.fullName &&
+        !actor?.userName
+      );
+    }),
+    (message) =>
+      ensureSlackMessageActorIdentity(message, teamId, lookupSlackUser),
+  );
 }

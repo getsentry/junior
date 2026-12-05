@@ -8,6 +8,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import type { WrapModelSend } from "@/turn-steps/compat__cache-warming";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
 import { gatewayModelSpans } from "@/turn-steps/model-spans";
@@ -71,9 +72,13 @@ async function control(path: string, init: RequestInit = {}) {
   return (await response.json()) as unknown;
 }
 
-/** The model client of `app`, with its requests sent to the emulator. */
+/**
+ * The model client of `app`, with its requests sent to the emulator through
+ * `wrapSend`.
+ */
 export function emulatedModelClient(
   app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  wrapSend: WrapModelSend = (send) => send,
 ): ModelClient {
   return modelClient({
     spans: gatewayModelSpans,
@@ -90,7 +95,7 @@ export function emulatedModelClient(
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };
     },
-    send: modelStreamFor(app),
+    send: wrapSend(modelStreamFor(app)),
   });
 }
 

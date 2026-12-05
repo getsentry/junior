@@ -10,6 +10,8 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
+import { createContextImageFitter } from "@/chat/images/model-fit";
+import { logWarn } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
@@ -22,6 +24,11 @@ import {
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
+import {
+  compat__cacheWarmingWake,
+  type ModelClientFactory,
+  type WrapModelSend,
+} from "./compat__cache-warming";
 import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
 import {
@@ -30,7 +37,9 @@ import {
 } from "./compat__inputs-read";
 import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
-import { recordSlackActivity } from "./slack-activity";
+import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
+import { queueAssistantThreadTitle } from "./assistant-thread-title";
+import { compat__seedSlackThreadMessages } from "./compat__thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { gatewayModelSpans } from "./model-spans";
 import {
@@ -52,15 +61,29 @@ import { engineTracer } from "./tracer";
 // lease.
 const MAX_ATTEMPTS = 4;
 
-/** The model client of core Turns on this deployment: the AI Gateway. */
+/**
+ * The model client of core Turns on this deployment: the AI Gateway. Its
+ * requests go through `wrapSend`, such as main's cache warming recorder.
+ */
 export function createGatewayModelClient(
   app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
+  wrapSend: WrapModelSend,
 ): ModelClient {
+  const send = modelStreamFor(app);
+  // Main fits each image of every request (chat/agent/index.ts:1210), so an
+  // image over the provider's limits in history fails no request.
+  const fitImages = createContextImageFitter();
   return modelClient({
     spans: gatewayModelSpans,
     apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
-    send: modelStreamFor(app),
+    send: wrapSend(async (model, context, options) =>
+      send(
+        model,
+        { ...context, messages: await fitImages(context.messages) },
+        options,
+      ),
+    ),
     tracer: engineTracer,
   });
 }
@@ -80,9 +103,9 @@ export async function turnWakeConsumer(
     attachmentStorage,
   }: {
     app: AppContext;
-    client: ModelClient;
+    client: ModelClientFactory;
     bot: BotConfig;
-    tools: AdvanceTurnOptions["tools"];
+    tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
   },
 ): Promise<QueueConsumer> {
@@ -98,35 +121,51 @@ export async function turnWakeConsumer(
     bot,
   });
   const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
+  const defaultClient = client((send) => send);
   const vision = createVisionContextService(app, {
     bot,
     completeText,
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
     listThreadReplies: (input) => listThreadReplies(app, input),
   });
-  return createWakeConsumer(engineCtx, async (message) => {
-    const outcome = await advanceConversation(
+  return createWakeConsumer(engineCtx, async (message, metadata) => {
+    // Main's kill switch (chat/task-execution/vercel-callback.ts skip): with
+    // conversation work off, the wake is acknowledged and no Turn runs.
+    if (!app.config.conversationWorkEnabled) {
+      logWarn("conversation.work.processing.disabled", {
+        "app.queue.consumer_group": metadata.consumerGroup,
+        "app.queue.delivery_count": metadata.deliveryCount,
+        "app.queue.message_id": metadata.messageId,
+        "app.queue.topic_name": metadata.topicName,
+      });
+      return;
+    }
+    const cacheWarming = compat__cacheWarmingWake(
+      { executor: engineCtx.executor, app },
+      client,
+    );
+    const advance = advanceConversation(
       engineCtx,
       { conversationId: message.conversationId },
       {
         placement: createTurnPlacementRules(app),
-        client,
         prompt,
         modelSettings,
-        // The step's tools come first, and they, the prompt layout and the
-        // model settings read the Slack facts that this saves.
+        // The tools, the prompt layout and the model settings read the Slack
+        // facts and Messages that `beforeInputsRead` saves.
         tools: async (turn, inputs, wake) => {
-          await recordSlackActivity(
-            { executor: engineCtx.executor, app },
-            turn,
-          );
+          await joinSlackThreads(app.state, inputs);
           // The thread-context loader reads the image summaries.
           await hydrateTurnVisionContext(
             { executor: engineCtx.executor, app, bot, vision },
             turn,
             inputs,
           );
-          const built = await tools(turn, inputs, wake);
+          // As main, the title goes beside the run, and nothing waits for
+          // it.
+          await queueAssistantThreadTitle(engineCtx, turn, inputs);
+          const warming = await cacheWarming.turn(turn);
+          const built = await tools(turn, inputs, wake, warming.client);
           const status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
             inputs,
@@ -142,12 +181,18 @@ export async function turnWakeConsumer(
                   ? await built.hooks.afterCall(input)
                   : { result: input.result };
                 await status?.afterCall(input.call, end.result);
+                warming.afterCall(input, end);
                 return end;
               },
             }),
+            afterReply: async (messages, signal) => {
+              warming.afterReply(messages);
+              return await built.afterReply(messages, signal);
+            },
             close: async () => {
               await status?.release();
               await receipts.release();
+              await warming.close();
               await built.close();
             },
           });
@@ -159,15 +204,26 @@ export async function turnWakeConsumer(
         timeLimitMs: bot.turnTimeoutMs,
         compactHistory: turnCompaction({
           app,
-          client,
+          client: defaultClient,
           bot,
           backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
         }),
         // A fork's History base goes first, so its own events never share a
         // seq with the inherited history (`appendHistoryBase`).
         beforeInputsRead: async (turn, inputs) => {
+          await recordSlackActivity(
+            { executor: engineCtx.executor, app },
+            turn,
+          );
           await commitTurnForkHistory(app, turn.conversationId, inputs);
           await compat__writeInputMessages(engineCtx, turn, inputs);
+          // Vision and the thread-context loader read the seeded Messages,
+          // and `turn_started`'s thread-context cursor goes after them.
+          await compat__seedSlackThreadMessages(
+            { executor: engineCtx.executor, app },
+            turn,
+            inputs,
+          );
           await compat__writeTurnStarted(engineCtx, turn, inputs);
         },
         ...telemetry,
@@ -177,6 +233,13 @@ export async function turnWakeConsumer(
         ),
       },
     );
+    let outcome: Awaited<typeof advance>;
+    try {
+      outcome = await advance;
+    } finally {
+      // Main stops its recorder when its run ends (chat/agent/index.ts:1774).
+      await cacheWarming.stop();
+    }
     recordWakeOutcome(outcome);
     // Main's Turn that waits, such as for a sign-in, is not running, so the
     // thread messages that it held get their reply decision now.
@@ -185,3 +248,11 @@ export async function turnWakeConsumer(
     }
   });
 }
+
+/**
+ * The step tools of a core Turn, given the model client of its step, which
+ * the consumer wraps for cache warming.
+ */
+export type TurnToolsBuilder = (
+  ...args: [...Parameters<AdvanceTurnOptions["tools"]>, client: ModelClient]
+) => ReturnType<AdvanceTurnOptions["tools"]>;

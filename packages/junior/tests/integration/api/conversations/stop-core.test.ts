@@ -33,7 +33,7 @@ import {
 } from "../../../fixtures/conversation";
 import { patchConfig } from "../../../fixtures/config";
 import { fakeModelClient } from "../../../fixtures/model-stream";
-import { staticTools } from "../../../fixtures/turn-engine";
+import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/conversation-stop";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -150,14 +150,14 @@ describe("conversation stop API on the core Turn engine", () => {
     const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
-      client: {
+      client: () => ({
         complete: (request, signal) => {
           requests.push(JSON.stringify(request.context.messages));
           return model.complete(request, signal);
         },
-      },
+      }),
       bot: configured.config.bot,
-      tools: staticTools([]),
+      tools: withStepClient(staticTools([])),
     });
     const runWake = async () => {
       const [, message] = send.mock.calls
@@ -179,15 +179,23 @@ describe("conversation stop API on the core Turn engine", () => {
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
-    // Main's readers tell them from person messages by the Event fields.
+    // Main's readers tell them from person messages by the Event fields. The
+    // first message, which no Turn ran before the stop, ends cancelled.
     const history = await configured.stores.events.loadMessageHistory(
       created.conversationId,
     );
     expect(
       projectConversationMessages(history)
         .filter((message) => message.meta?.skippedReason)
-        .map((message) => message.meta?.eventType),
-    ).toEqual(["pull_request.checks.failed", "pull_request.checks.failed"]);
+        .map((message) => [
+          message.meta?.skippedReason,
+          message.meta?.eventType,
+        ]),
+    ).toEqual([
+      ["turn cancelled", undefined],
+      [expect.any(String), "pull_request.checks.failed"],
+      [expect.any(String), "pull_request.checks.failed"],
+    ]);
     await expect(
       configured.sql
         .db()
@@ -463,7 +471,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
-      client: {
+      client: () => ({
         // The step has claimed its input and shown it when the model runs.
         complete: async (request, signal) => {
           queued = await appendAndEnqueueWebMessage(
@@ -486,9 +494,9 @@ describe("conversation stop API on the core Turn engine", () => {
           ).json();
           return model.complete(request, signal);
         },
-      },
+      }),
       bot: configured.config.bot,
-      tools: staticTools([]),
+      tools: withStepClient(staticTools([])),
     });
 
     await wake.handler(wakeMessage, {

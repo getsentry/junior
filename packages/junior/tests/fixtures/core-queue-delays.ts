@@ -23,8 +23,12 @@ export function watchCoreQueueDelays(
   options: { ignore?: (request: Request) => boolean } = {},
 ) {
   let dueAtMs = 0;
+  let failedPushes = 0;
+  // When each delayed send is due.
+  const sendDueAtMs: number[] = [];
   // The app sets a lease's end with PATCH and acks its message with DELETE.
-  const retryLeases = new Set<string>();
+  // Each retry's lease, with when it would end.
+  const retryLeases = new Map<string, number>();
   const note = ({ request }: { request: Request }) => {
     if (!request.url.startsWith(turnQueue.url.origin)) return;
     if (options.ignore?.(request)) return;
@@ -34,7 +38,17 @@ export function watchCoreQueueDelays(
       request.method === "PATCH" &&
       !request.headers.has(RETRY_NOW)
     ) {
-      retryLeases.add(lease);
+      retryLeases.set(lease, Date.now());
+      void request
+        .clone()
+        .json()
+        .then((body: { visibilityTimeoutSeconds?: number }) => {
+          if (!retryLeases.has(lease)) return;
+          retryLeases.set(
+            lease,
+            Date.now() + (body.visibilityTimeoutSeconds ?? 0) * 1000,
+          );
+        });
     }
     if (lease && request.method === "DELETE") retryLeases.delete(lease);
     if (lease) return;
@@ -45,21 +59,80 @@ export function watchCoreQueueDelays(
     ) {
       return;
     }
-    dueAtMs = Math.max(dueAtMs, Date.now() + wakeDelaySeconds(request) * 1000);
+    const due = Date.now() + wakeDelaySeconds(request) * 1000;
+    sendDueAtMs.push(due);
+    dueAtMs = Math.max(dueAtMs, due);
+  };
+  // The leases that end no later than the next delayed send that is not due.
+  const retriesBeforeNextSend = () => {
+    const now = Date.now();
+    const nextSend = Math.min(
+      ...sendDueAtMs.filter((due) => due > now),
+      Number.POSITIVE_INFINITY,
+    );
+    return [...retryLeases].flatMap(([lease, endsAtMs]) =>
+      endsAtMs <= nextSend ? [lease] : [],
+    );
+  };
+  // The lease of each received message, by message id, so a push whose
+  // handler threw can bring its message back. Its lease holds the message
+  // until the visibility timeout ends, as the real queue's redelivery does.
+  const receivedLeases = new Map<string, Promise<string | undefined>>();
+  const noteReceive = ({
+    request,
+    response,
+  }: {
+    request: Request;
+    response: Response;
+  }) => {
+    if (!request.url.startsWith(turnQueue.url.origin)) return;
+    const received = new URL(request.url).pathname.match(/^(.*)\/id\/([^/]+)$/);
+    if (request.method !== "POST" || !received || !response.ok) return;
+    receivedLeases.set(
+      decodeURIComponent(received[2]!),
+      response
+        .clone()
+        .text()
+        .then((body) => {
+          const receipt = body.match(/Vqs-Receipt-Handle: (\S+)/)?.[1];
+          return receipt && `${received[1]}/lease/${receipt}`;
+        }),
+    );
   };
   mswServer.events.on("request:start", note);
+  mswServer.events.on("response:bypass", noteReceive);
   return {
     /** When the last delayed send that the server holds is due. */
     dueAtMs: () => dueAtMs,
-    /** Whether a message waits for its retry's lease to end. */
-    hasRetries: () => retryLeases.size > 0,
     /**
-     * End each retry's lease, so its message comes back now. A retry's
-     * backoff is not behavior.
+     * Treat the lease of a message whose push failed, because its handler
+     * threw, as a retry's lease.
+     */
+    pushFailed: async (messageId: string) => {
+      const lease = await receivedLeases.get(messageId);
+      if (lease) {
+        retryLeases.set(lease, 0);
+        failedPushes += 1;
+      }
+    },
+    /**
+     * How many pushes failed, so the real queue would deliver their message
+     * again only after its visibility timeout.
+     */
+    failedPushes: () => failedPushes,
+    /**
+     * Whether a message waits for its retry's lease to end, and no delayed
+     * send is due before then.
+     */
+    hasRetries: () => retriesBeforeNextSend().length > 0,
+    /**
+     * End each retry's lease that would end before the next delayed send, so
+     * its message comes back now. A retry's backoff is not behavior, but its
+     * order with a delayed send is.
      */
     retryNow: async () => {
-      const leases = [...retryLeases];
-      retryLeases.clear();
+      const leases = retriesBeforeNextSend();
+      for (const lease of leases) retryLeases.delete(lease);
       for (const lease of leases) {
         // A lease that ended meanwhile answers 409, and has nothing to retry.
         await fetch(new URL(`${lease}/visibility`, turnQueue.url.origin), {
@@ -74,6 +147,9 @@ export function watchCoreQueueDelays(
       }
     },
     /** Stop watching. */
-    stop: () => mswServer.events.removeListener("request:start", note),
+    stop: () => {
+      mswServer.events.removeListener("request:start", note);
+      mswServer.events.removeListener("response:bypass", noteReceive);
+    },
   };
 }

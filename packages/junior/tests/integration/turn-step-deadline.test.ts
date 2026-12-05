@@ -67,6 +67,7 @@ describe("advanceTurn at the step deadline", () => {
         tools: () =>
           Promise.resolve({
             definitions: [build, time],
+            onSilentEnd: () => Promise.resolve(undefined),
             waitBeforeRequest: () => Promise.resolve(undefined),
             afterReply: () => Promise.resolve([]),
             hooks: {

@@ -235,10 +235,34 @@ export interface StartConversationWorkNoWork {
   status: "no_work";
 }
 
+/** The other Turn engine runs a Turn on the Conversation, so main waits. */
+export interface StartConversationWorkDeferred {
+  status: "deferred";
+}
+
 export type StartConversationWorkResult =
   | StartConversationWorkAcquired
   | StartConversationWorkActive
-  | StartConversationWorkNoWork;
+  | StartConversationWorkNoWork
+  | StartConversationWorkDeferred;
+
+/**
+ * Write the lease only while the other Turn engine runs no Turn on the
+ * Conversation, under the lock that both engines start work under. False
+ * when it skipped the write.
+ */
+export type WriteWhileOtherEngineIdle = (
+  write: () => Promise<void>,
+) => Promise<boolean>;
+
+/**
+ * Run the save of an inbound message only while the other Turn engine has
+ * not saved it. It runs under the mailbox lock, which core takes to save
+ * input too (`compat__withMainSavedKeys`).
+ */
+export type SaveUnlessOtherEngineSaved = <T>(
+  save: () => Promise<T>,
+) => Promise<T | "saved_by_other_engine">;
 
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
@@ -1228,6 +1252,20 @@ export async function getConversation(args: {
   return await readConversation(state, args.conversationId);
 }
 
+/**
+ * Run `callback` under a Conversation's mailbox lock with the inbound
+ * message ids that its mailbox saved. Every append writes them under it.
+ */
+export async function withSavedInboundMessageIds<T>(
+  args: { conversationId: string; state: StateAdapter },
+  callback: (saved: ReadonlySet<string>) => Promise<T>,
+): Promise<T> {
+  return await withConversationMutation(args, async (state) => {
+    const current = await readConversation(state, args.conversationId);
+    return await callback(new Set(current?.execution.inboundMessageIds));
+  });
+}
+
 /** Return a persisted conversation work record, if one exists. */
 export async function getConversationWorkState(args: {
   conversationId: string;
@@ -1309,6 +1347,7 @@ async function appendInboundMessageWithAdmission(args: {
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
   state: StateAdapter;
+  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendExclusiveInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(
@@ -1352,82 +1391,99 @@ async function appendInboundMessageWithAdmission(args: {
       if (args.exclusive && hasRunnableWork(current)) {
         return { status: "active" };
       }
-      const text = args.renderText
-        ? await args.renderText(
-            current.execution.inboundMessageIds,
-            current.execution.messageSenders ?? {},
-          )
-        : args.message.input.text;
-      if (text === undefined) {
-        // Record the id, so a repeat append of the dropped message is a
-        // duplicate too.
-        await writeConversation(
-          state,
-          lock,
-          withExecutionUpdate(
-            current,
-            {
-              ...current.execution,
-              inboundMessageIds: [
-                ...current.execution.inboundMessageIds,
-                args.message.inboundMessageId,
-              ],
-              messageSenders: withMessageSenders(
-                current.execution.messageSenders,
-                [args.message],
-              ),
-            },
-            nowMs,
-          ),
-        );
-        return { status: "duplicate", answered: false };
-      }
-      const message: InboundMessage = {
-        ...args.message,
-        input: { ...args.message.input, text },
-      };
-
-      let status: ExecutionStatus;
-      if (current.execution.lease) {
-        status = current.execution.status === "running" ? "running" : "paused";
-      } else if (
-        current.execution.status === "paused" &&
-        // Input that cannot start its own attempt waits for the yielded Turn.
-        !isAttemptInterrupt(args.message, current)
-      ) {
-        status = "paused";
-      } else {
-        status = "pending";
-      }
-      const next: ConversationExecutionState = {
-        ...current,
-        destination: current.destination ?? args.message.destination,
-        source: current.source ?? args.message.source,
-        lastActivityAtMs: nowMs,
-      };
-      await writeConversation(
-        state,
-        lock,
-        withExecutionUpdate(
-          next,
-          {
-            ...current.execution,
-            status,
-            inboundMessageIds: [
-              ...current.execution.inboundMessageIds,
-              args.message.inboundMessageId,
-            ],
-            pendingMessages: [
-              ...current.execution.pendingMessages,
-              message,
-            ].sort(compareMessages),
-          },
-          nowMs,
-        ),
+      // A Slack retry can reach the other engine's deployment after a flip.
+      const saved = await args.unlessOtherEngineSaved(() =>
+        appendNewInboundMessage(args, state, lock, current, nowMs),
       );
-      return { status: "appended", answered: false };
+      return saved === "saved_by_other_engine"
+        ? { status: "duplicate", answered: false }
+        : saved;
     },
   );
+}
+
+async function appendNewInboundMessage(
+  args: {
+    message: InboundMessage;
+    renderText?: RenderInboundText | undefined;
+  },
+  state: StateAdapter,
+  lock: Lock,
+  current: ConversationExecutionState,
+  nowMs: number,
+): Promise<AppendInboundMessageResult> {
+  const text = args.renderText
+    ? await args.renderText(
+        current.execution.inboundMessageIds,
+        current.execution.messageSenders ?? {},
+      )
+    : args.message.input.text;
+  if (text === undefined) {
+    // Record the id, so a repeat append of the dropped message is a
+    // duplicate too.
+    await writeConversation(
+      state,
+      lock,
+      withExecutionUpdate(
+        current,
+        {
+          ...current.execution,
+          inboundMessageIds: [
+            ...current.execution.inboundMessageIds,
+            args.message.inboundMessageId,
+          ],
+          messageSenders: withMessageSenders(current.execution.messageSenders, [
+            args.message,
+          ]),
+        },
+        nowMs,
+      ),
+    );
+    return { status: "duplicate", answered: false };
+  }
+  const message: InboundMessage = {
+    ...args.message,
+    input: { ...args.message.input, text },
+  };
+
+  let status: ExecutionStatus;
+  if (current.execution.lease) {
+    status = current.execution.status === "running" ? "running" : "paused";
+  } else if (
+    current.execution.status === "paused" &&
+    // Input that cannot start its own attempt waits for the yielded Turn.
+    !isAttemptInterrupt(args.message, current)
+  ) {
+    status = "paused";
+  } else {
+    status = "pending";
+  }
+  const next: ConversationExecutionState = {
+    ...current,
+    destination: current.destination ?? args.message.destination,
+    source: current.source ?? args.message.source,
+    lastActivityAtMs: nowMs,
+  };
+  await writeConversation(
+    state,
+    lock,
+    withExecutionUpdate(
+      next,
+      {
+        ...current.execution,
+        status,
+        inboundMessageIds: [
+          ...current.execution.inboundMessageIds,
+          args.message.inboundMessageId,
+        ],
+        pendingMessages: [...current.execution.pendingMessages, message].sort(
+          compareMessages,
+        ),
+      },
+      nowMs,
+    ),
+  );
+  return { status: "appended", answered: false };
 }
 
 /**
@@ -1457,6 +1513,7 @@ export async function appendInboundMessage(args: {
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
   state: StateAdapter;
+  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendInboundMessageResult> {
   const result = await appendInboundMessageWithAdmission({
     ...args,
@@ -1590,6 +1647,7 @@ export async function appendExclusiveInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
   state: StateAdapter;
+  unlessOtherEngineSaved: SaveUnlessOtherEngineSaved;
 }): Promise<AppendExclusiveInboundMessageResult> {
   return await appendInboundMessageWithAdmission({
     ...args,
@@ -1759,7 +1817,8 @@ export async function withIdleConversation<T>(
   });
 }
 
-function isHeldByRun(conversation: ConversationExecutionState): boolean {
+/** True while a Run holds the Conversation: a lease, or running or paused. */
+export function isHeldByRun(conversation: ConversationExecutionState): boolean {
   return (
     conversation.execution.lease !== undefined ||
     conversation.execution.status === "running" ||
@@ -1768,7 +1827,8 @@ function isHeldByRun(conversation: ConversationExecutionState): boolean {
 }
 
 /**
- * Store one Destination move until the Run that holds the Conversation ends.
+ * Store one Destination move until the Run that holds the Conversation ends,
+ * or the other Turn engine's Turn.
  *
  * The first stored move wins: a later call gets it back. With no Run, this
  * stores nothing and returns `idle`, so the caller moves now.
@@ -1776,11 +1836,18 @@ function isHeldByRun(conversation: ConversationExecutionState): boolean {
 export async function deferConversationMove(args: {
   conversationId: string;
   move: unknown;
+  /** True while the other Turn engine runs a Turn on the Conversation. */
+  otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<{ status: "idle" } | { move: unknown; status: "deferred" }> {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
-    if (!existing || !isHeldByRun(existing)) return { status: "idle" };
+    if (
+      !(existing && isHeldByRun(existing)) &&
+      !(await args.otherEngineHolds())
+    ) {
+      return { status: "idle" };
+    }
     const key = deferredMoveKey(args.conversationId);
     const stored = await state.get(key);
     if (stored !== null) return { move: stored, status: "deferred" };
@@ -1791,11 +1858,14 @@ export async function deferConversationMove(args: {
 }
 
 /**
- * Remove and return the deferred move once no Run holds the Conversation.
+ * Remove and return the deferred move once no Run of either Turn engine holds
+ * the Conversation.
  * The caller runs it, and defers it again when a new Run started first.
  */
 export async function takeDeferredConversationMove(args: {
   conversationId: string;
+  /** True while the other Turn engine runs a Turn on the Conversation. */
+  otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<unknown> {
   const key = deferredMoveKey(args.conversationId);
@@ -1806,6 +1876,7 @@ export async function takeDeferredConversationMove(args: {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
     if (existing && isHeldByRun(existing)) return undefined;
+    if (await args.otherEngineHolds()) return undefined;
     const stored = await state.get(key);
     if (stored === null) return undefined;
     await fenceConversationMutation(state, lock, args.conversationId);
@@ -1878,6 +1949,7 @@ export async function startConversationWork(args: {
   conversationId: string;
   nowMs?: number;
   state: StateAdapter;
+  whileOtherEngineIdle: WriteWhileOtherEngineIdle;
 }): Promise<StartConversationWorkResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -1902,22 +1974,30 @@ export async function startConversationWork(args: {
       expiresAtMs: nowMs + CONVERSATION_WORK_LEASE_TTL_MS,
     };
     const startsNewRun = current.execution.runId === undefined;
-    await writeConversation(
-      state,
-      lock,
-      withExecutionUpdate(
-        current,
-        {
-          ...current.execution,
-          lease,
-          status: current.execution.status === "paused" ? "paused" : "running",
-          runId: current.execution.runId ?? randomUUID(),
-          lastEnqueuedAtMs: undefined,
-          retryCount: startsNewRun ? 0 : current.execution.retryCount,
-        },
-        nowMs,
+    // This is the only write that takes a Conversation that no Run holds.
+    // Every later write of a Run needs its lease token.
+    const written = await args.whileOtherEngineIdle(() =>
+      writeConversation(
+        state,
+        lock,
+        withExecutionUpdate(
+          current,
+          {
+            ...current.execution,
+            lease,
+            status:
+              current.execution.status === "paused" ? "paused" : "running",
+            runId: current.execution.runId ?? randomUUID(),
+            lastEnqueuedAtMs: undefined,
+            retryCount: startsNewRun ? 0 : current.execution.retryCount,
+          },
+          nowMs,
+        ),
       ),
     );
+    if (!written) {
+      return { status: "deferred" };
+    }
     return {
       status: "acquired",
       leaseToken: lease.token,

@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   fragment,
   loader,
@@ -221,7 +221,7 @@ describe("advanceTurn", () => {
     expect(pendingWakes()).toBe(0);
   });
 
-  it("runs the next Turn in the same wake when a Turn ends", async () => {
+  it("runs the next Turn once the Turn before it ends and its end work is done", async () => {
     const first = createAssistantMessage({ type: "text", text: "Three." });
     const second = createAssistantMessage({ type: "text", text: "Four." });
     await setModelReplies([first, second]);
@@ -244,13 +244,14 @@ describe("advanceTurn", () => {
     });
     const secondId = await harness.inputTurn(later);
     expect(secondId).not.toBe(firstId);
+    // The second Turn waits for the first Turn's Turn-ended work.
+    await expect(harness.turn(secondId!)).resolves.toMatchObject({
+      state: "queued",
+    });
+    await harness.runUntilIdle();
     await expect(harness.turn(secondId!)).resolves.toMatchObject({
       state: "completed",
     });
-    expect(harness.queue.delivered(TURN_WAKE_TOPIC)).toHaveLength(1);
-    // The second input's own wake finds nothing left to do.
-    expect(pendingWakes()).toBe(1);
-    await harness.runUntilIdle();
     expect(pendingWakes()).toBe(0);
   });
 
@@ -321,15 +322,16 @@ describe("advanceTurn", () => {
     await expect(modelCalls()).resolves.toEqual([]);
 
     // Placement reads the window on the database clock, so the Events
-    // arrive a window earlier, and the queue delivers the hold's wake.
+    // arrive the longest window earlier, and the queue delivers the hold's
+    // wake.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurnInbox)
       .set({
-        createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
+        createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_MAX_WAIT_MS / 1000}::integer * interval '1 second'`,
       })
       .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
-    await harness.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+    await harness.advanceTime(EVENT_MAX_WAIT_MS / 1000);
     await harness.runUntilIdle();
 
     const turnId = await harness.inputTurn(first);
@@ -437,7 +439,14 @@ describe("advanceTurn", () => {
       await harness.runUntilIdle();
 
       await expect(modelCalls()).resolves.toEqual([]);
-      await expect(harness.turn(turnId)).resolves.toEqual(before);
+      // Only the stopped Turn's Turn-ended work changes its row.
+      const { endHandleAttempts, endHandledAt } = before;
+      await expect(harness.turn(turnId)).resolves.toEqual({
+        ...before,
+        endHandleAttempts: expect.any(Number),
+        endHandledAt: expect.toBeOneOf([endHandledAt, expect.any(Date)]),
+      });
+      expect(endHandleAttempts).toBe(0);
       await expect(harness.history()).resolves.toEqual([]);
       expect(pendingWakes()).toBe(0);
     },
@@ -676,6 +685,7 @@ describe("advanceTurn with a test step", () => {
       built.push(inputs.map((input) => input.inputId));
       return Promise.resolve({
         definitions: [sendTool(executed)],
+        onSilentEnd: () => Promise.resolve(undefined),
         waitBeforeRequest: () => Promise.resolve(undefined),
         afterReply: () => Promise.resolve([]),
         close: () => {
@@ -706,6 +716,7 @@ describe("advanceTurn with a test step", () => {
     const tools = () =>
       Promise.resolve({
         definitions: [sendTool(executed)],
+        onSilentEnd: () => Promise.resolve(undefined),
         waitBeforeRequest: () => Promise.resolve(undefined),
         afterReply: (messages: Array<{ role: string }>) => {
           const last = messages.at(-1)?.role;

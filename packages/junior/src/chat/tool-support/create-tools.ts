@@ -118,12 +118,13 @@ import { createListWorkspacesTool } from "@/chat/workspaces/tools/list";
 import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 
-function createToolState(): ToolState {
+/** Keeps a Turn's operation results in memory, for main's single run. */
+export function createToolState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey: string, result: unknown) => {
+    setOperationResult: async (operationKey: string, result: unknown) => {
       operationResultCache.set(operationKey, result);
     },
   };
@@ -139,6 +140,8 @@ export interface CreateToolsOptions {
    */
   automationSkills?: readonly SkillMetadata[];
   pluginSandbox?: PluginSandbox;
+  /** The Turn's operation results, which its tools read and add to. */
+  toolState: ToolState;
 }
 
 type ModelCost = { conversationId: string; turnId?: string };
@@ -726,7 +729,7 @@ export function createTools(
   availableSkills: SkillMetadata[],
   hooks: ToolHooks = {},
   context: ToolRuntimeContext,
-  options: CreateToolsOptions = {},
+  options: CreateToolsOptions,
 ) {
   const slack = getSlackToolContext(context);
   const listedTools = context.listedTools ?? context.turnTools;
@@ -736,7 +739,7 @@ export function createTools(
     context,
     listedTools,
     options,
-    state: createToolState(),
+    state: options.toolState,
     slack,
     catalog: buildEventCatalog(context.app),
     modelCost: {

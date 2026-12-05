@@ -3,14 +3,15 @@
 // holds as a skipped visible message, which the dashboard shows. This writes
 // that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
-import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
+import * as z from "zod";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
-import { inputSource } from "./input-source";
 import type { HostEngineContext } from "./engine-context";
+
+const heldMessageMetaSchema = z.record(z.string(), z.unknown());
 
 /**
  * Compat: writes the skipped visible message of each held input, which main's
@@ -45,8 +46,7 @@ export async function compat__writeHeldInputs(
     conversationId,
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
-      const { text } = turnInputPayloadSchema.parse(row.payload);
-      const source = inputSource(row.source);
+      const payload = turnInputPayloadSchema.parse(row.payload);
       return {
         idempotencyKey: `message:${messageId}`,
         createdAtMs: row.sentAt.getTime(),
@@ -54,21 +54,12 @@ export async function compat__writeHeldInputs(
           type: "message" as const,
           messageId,
           role: "user" as const,
-          text: normalizeConversationText(text),
-          authorIdentityId: row.actorIdentityId,
-          meta: {
-            replied: false,
-            skippedReason: STOPPED_CONVERSATION_SKIP_REASON,
-            // Main's readers, such as the outline, tell Event messages from
-            // person messages by these fields.
-            ...(source.kind === "event"
-              ? {
-                  eventType: source.eventType,
-                  eventNamespace: source.namespace,
-                  eventIdentifier: source.identifier,
-                }
-              : undefined),
-          },
+          text: normalizeConversationText(payload.text),
+          ...(row.actorIdentityId
+            ? { authorIdentityId: row.actorIdentityId }
+            : undefined),
+          // Only Events are held, and ingress gives each one main's meta.
+          meta: heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
         },
       };
     }),

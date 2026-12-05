@@ -17,6 +17,8 @@ import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { startLocationThread } from "@/chat/conversations/sql/location";
 import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+import { readTurnAnswer } from "@/chat/turn-answer";
+import { loadTurnAgentHistory } from "@/core/history/read";
 import { mapBounded } from "@/chat/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type { EngineContext } from "@/core/engine-context";
@@ -40,6 +42,7 @@ import {
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
+import { TurnRepliesPendingError } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
 import { readTurnConversation } from "@/turn-steps/turn-behavior";
@@ -263,15 +266,16 @@ export function compat__failureNoticeText(
 }
 
 /**
- * Compat: writes the end event of an ended Turn once its replies are
- * settled. A Turn with no Destination gets its reply messages here, in the
- * same commit and before the end. A Turn with a pending reply gets its end
- * when delivery settles its last reply.
+ * Compat: writes the end event of an ended Turn. A Turn with no Destination
+ * gets its reply messages here, before the end. With a reply pending, `skip`
+ * leaves the end to delivery, `retry` throws, and `fail` ends it failed to
+ * deliver, as main does (chat/providers/slack/turn.ts:900-912).
  */
 export async function compat__writeTurnEnded(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
+  pendingReplies: "skip" | "retry" | "fail",
 ): Promise<void> {
   const turn = await findTurn({ executor }, message.turnId);
   const endedAt = turn?.endedAt;
@@ -290,8 +294,11 @@ export async function compat__writeTurnEnded(
       ),
     )
     .limit(1);
-  if (pending) {
+  if (pending && pendingReplies === "skip") {
     return;
+  }
+  if (pending && pendingReplies === "retry") {
+    throw new TurnRepliesPendingError(turn.turnId);
   }
   // As main, a gated Turn keeps only its `reply`, so its text stops are no
   // Messages (chat/automation-result.ts:finishedRunReply).
@@ -341,6 +348,17 @@ export async function compat__writeTurnEnded(
   const replied =
     replies.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
+  // As main, a Turn that ends on `reportBlocked` ends as blocked
+  // (chat/task-execution/conversation-turn.ts:833).
+  const answer =
+    turn.state === "completed"
+      ? readTurnAnswer(await loadTurnAgentHistory({ executor }, turn.turnId))
+      : undefined;
+  const blocked = answer !== undefined && "blocked" in answer;
+  // Only the `fail` try gets here with a row pending. Its replies that gave
+  // up recorded their failure (abandon-replies.ts), and a row still pending
+  // is an agent update's, which is no reply.
+  const replyFailure = await findReplyFailure({ executor }, turn);
   await executor.transaction(async () =>
     createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
@@ -351,13 +369,9 @@ export async function compat__writeTurnEnded(
           turn.turnId,
           undelivered,
           botName,
+          turn.state === "completed" && !replyFailure,
         )),
-        compatEndEvent(
-          turn,
-          endedAt.getTime(),
-          replied,
-          await findReplyFailure({ executor }, turn),
-        ),
+        compatEndEvent(turn, endedAt.getTime(), replied, blocked, replyFailure),
       ],
     ),
   );
@@ -386,10 +400,10 @@ async function findAnswerEvents(
 }
 
 /**
- * Main's events for delivered replies: each reply's `message` and its
- * `message_handled`, then `message_handled` for the Turn's input messages.
- * An input message is marked only once its `message` exists, because a
- * `message_handled` before its `message` breaks main's projection.
+ * Main's events for delivered replies, in main's order: `message_handled` for
+ * the Turn's stored input messages, then each reply's `message` and its
+ * `message_handled`. `markInputs` marks the inputs of a Turn with no reply,
+ * as main does (chat/runtime/delivered-turn-state.ts:17-20).
  */
 async function compatReplyEvents(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
@@ -397,8 +411,9 @@ async function compatReplyEvents(
   turnId: string,
   replies: CompatReply[],
   botName: string,
+  markInputs = false,
 ): Promise<NewConversationEvent[]> {
-  if (replies.length === 0) {
+  if (replies.length === 0 && !markInputs) {
     return [];
   }
   const [inputs, requesterSource] = await Promise.all([
@@ -436,6 +451,10 @@ async function compatReplyEvents(
     ),
   );
   return [
+    // A `message_handled` before its `message` breaks main's projection.
+    ...inputMessageIds
+      .filter((id) => storedKeys.has(`message:${id}`))
+      .map(handled),
     ...replies.flatMap((reply, index) => {
       const objectCards = cards[index] ?? [];
       const meta = {
@@ -475,9 +494,6 @@ async function compatReplyEvents(
         handled(message.messageId),
       ];
     }),
-    ...inputMessageIds
-      .filter((id) => storedKeys.has(`message:${id}`))
-      .map(handled),
   ];
 }
 
@@ -489,7 +505,8 @@ function compatEndEvent(
   turn: TurnRecord,
   endedAtMs: number,
   replied: boolean,
-  replyFailure: ReplyFailure | undefined,
+  blocked: boolean,
+  replyFailure: Pick<ReplyFailure, "eventId"> | undefined,
 ): NewConversationEvent {
   const base = {
     idempotencyKey: turnTerminalKey(turn.turnId),
@@ -529,9 +546,11 @@ function compatEndEvent(
       outcome:
         turn.state === "cancelled"
           ? "cancelled"
-          : replied
-            ? "success"
-            : "no_reply",
+          : blocked
+            ? "blocked"
+            : replied
+              ? "success"
+              : "no_reply",
     },
   };
 }

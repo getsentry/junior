@@ -82,7 +82,7 @@ export function createSlackCanvasCreateTool(
         url: created.permalink,
         summary: `Created canvas ${created.canvasId}`,
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

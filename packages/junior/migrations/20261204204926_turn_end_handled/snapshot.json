@@ -1,0 +1,68 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d67120f6-aa3b-40bb-875d-7620bd13f949",
+  "prevIds": ["22342e33-318d-4ed7-b850-8f842e422bfc"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turns",
+        "end_handle_attempts"
+      ],
+      "writes": [
+        "s|col|public.junior_turns.end_handle_attempts",
+        "n|col|public.junior_turns.end_handle_attempts",
+        "e|col|public.junior_turns.end_handle_attempts"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_turns", "end_handled_at"],
+      "writes": [
+        "s|col|public.junior_turns.end_handled_at",
+        "n|col|public.junior_turns.end_handled_at",
+        "e|col|public.junior_turns.end_handled_at"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "end_handle_attempts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "end_handled_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -823,7 +823,8 @@ describe("userLookup", () => {
 
   describe("registration", () => {
     it("is registered in createTools", async () => {
-      const { createTools } = await import("@/chat/tool-support/create-tools");
+      const { createTools, createToolState } =
+        await import("@/chat/tool-support/create-tools");
       const tools = createTools(
         [],
         {},
@@ -849,6 +850,7 @@ describe("userLookup", () => {
           },
           workspace: {} as any,
         },
+        { toolState: createToolState() },
       );
 
       expect(tools).toHaveProperty("userLookup");

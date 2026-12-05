@@ -11,6 +11,8 @@ import { createSqlConversationEventStore } from "@/chat/conversations/sql/histor
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
+import { loadTurnStepFacts, type StepFact } from "@/core/turn/step-facts";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
@@ -333,6 +335,43 @@ describe("Turn state", () => {
         .from(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID)),
     ).resolves.toEqual([{ turnId }, { turnId }]);
+  });
+
+  it("adds a step's discarded usage to the Turn in its commit", async () => {
+    const claimed = (await claim())!;
+    const messages = [toolCallReply(), toolResult()];
+
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages },
+      [],
+      [],
+      { discarded: { inputTokens: 100, outputTokens: 5 }, facts: [] },
+    );
+
+    await expect(findDiscardedUsage(engineCtx, turnId)).resolves.toMatchObject({
+      tokens: { inputTokens: 100, outputTokens: 5 },
+    });
+  });
+
+  it("stores a step's facts in its commit, for the Turn's later steps", async () => {
+    const claimed = (await claim())!;
+    const facts: StepFact[] = [
+      { kind: "continuation", reason: "silent_end", answers: "ask:call-1" },
+      { kind: "refusal_fallback", modelId: "fallback-model" },
+    ];
+
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages: [toolCallReply(), toolResult()] },
+      [],
+      [],
+      { discarded: undefined, facts },
+    );
+
+    await expect(loadTurnStepFacts(engineCtx, turnId)).resolves.toEqual(facts);
   });
 
   it("lets a new claim take the next step at once, and fences out the old lease", async () => {

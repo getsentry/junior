@@ -5,6 +5,7 @@
 // separately.
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import type { MessageProvenance } from "@/core/history/items";
+import type { HostEvent } from "@/core/history/write";
 import { mapBounded } from "@/chat/fan-out";
 import type {
   FragmentDiagnostics,
@@ -13,6 +14,8 @@ import type {
 } from "@/core/prompt/diagnostics";
 import {
   inputFormatOf,
+  type FragmentMessage,
+  type FragmentWithEvents,
   type LoadedValues,
   type Loader,
   type PromptBuildContext,
@@ -23,10 +26,16 @@ import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
 /**
  * One new message of a prompt, and where it came from: a message fragment,
- * or an unread input that the `inputs()` fragment formatted.
+ * with the host events to store beside it, or an unread input that the
+ * `inputs()` fragment formatted.
  */
 export type PromptMessage =
-  | { source: "fragment"; fragment: string; message: Message }
+  | {
+      source: "fragment";
+      fragment: string;
+      message: Message;
+      events: HostEvent[];
+    }
   | {
       source: "input";
       inputId: string;
@@ -126,11 +135,12 @@ export async function assemblePrompt(
       continue;
     }
     fragments.push({ name, field: "messages", status: "included" });
-    for (const message of Array.isArray(output) ? output : [output]) {
+    for (const { message, events } of fragmentEntries(output)) {
       newMessages.push({
         source: "fragment",
         fragment: name,
         message: { ...message, timestamp: stepTime },
+        events,
       });
     }
   }
@@ -162,6 +172,24 @@ function inFragment<T>(name: string, run: () => T): T {
   } catch (error) {
     throw new Error(`Fragment "${name}" failed`, { cause: error });
   }
+}
+
+/** The host events that a prompt's fragments store with their messages. */
+export function promptHostEvents(prompt: PromptMessage[]): HostEvent[] {
+  return prompt.flatMap((entry) =>
+    entry.source === "fragment" ? entry.events : [],
+  );
+}
+
+// A fragment gives a message, several messages, or one message with events.
+function fragmentEntries(
+  output: FragmentMessage | FragmentMessage[] | FragmentWithEvents,
+): FragmentWithEvents[] {
+  if (Array.isArray(output)) {
+    return output.map((message) => ({ message, events: [] }));
+  }
+  if ("events" in output) return [output];
+  return [{ message: output, events: [] }];
 }
 
 function isSkip<TOutput>(output: TOutput | Skip): output is Skip {

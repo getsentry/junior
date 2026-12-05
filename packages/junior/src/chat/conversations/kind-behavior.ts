@@ -486,6 +486,43 @@ export function isPersonInput(source: string | undefined): boolean {
 }
 
 /**
+ * Return whether an interrupt from this Source joins only its author's
+ * running Turn. As main's web steering drain, another person's web message
+ * waits for its own Turn, while a Slack mention ends the running Turn.
+ */
+export function steersOnlyOwnTurn(source: string): boolean {
+  return source === "web";
+}
+
+/**
+ * Return whether an input from this Source names its author's name when it
+ * steers into a running Turn. Main restores a steered Slack message without
+ * its author's profile (chat/task-execution/slack-work.ts:466-471, unlike
+ * :413-416), so only a web message names it.
+ */
+export function steeredInputNamesAuthor(source: string): boolean {
+  return source === "web";
+}
+
+/**
+ * Return whether input from this Source shows the Conversation as `working`
+ * as soon as it is accepted, before its Turn starts, as main's queued work
+ * does (chat/conversations/sql/store.ts). Only a web message is checked.
+ */
+export function showsWorkingWhenAccepted(source: string): boolean {
+  return source === "web";
+}
+
+/**
+ * Return whether a stop ends this Source's waiting input as a Turn that is
+ * cancelled, as main's worker runs it (chat/task-execution/turn-cancel.ts).
+ * Only a web message is checked.
+ */
+export function stopEndsWaitingInputAsTurn(source: string): boolean {
+  return source === "web";
+}
+
+/**
  * Return the Actor that a child Turn's update carries to its parent, whose
  * Turn for it runs as that Actor. Only a Turn that agent work started (a
  * parent message, or an Event such as a child result) keeps its Actor. Any

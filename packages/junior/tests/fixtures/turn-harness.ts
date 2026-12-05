@@ -27,7 +27,6 @@ import type { ToolDefinition } from "@/core/tool";
 import {
   MIN_STEP_BUDGET_MS,
   STEP_DEADLINE_BUFFER_MS,
-  type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import {
   juniorConversations,
@@ -42,7 +41,13 @@ import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
-import { LEASE_MS, staticTools, userText } from "./turn-engine";
+import {
+  LEASE_MS,
+  staticTools,
+  userText,
+  withStepClient,
+  type TestToolsBuilder,
+} from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
@@ -63,6 +68,7 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -78,9 +84,7 @@ export const ONE_STEP_LEASE_MS =
   STEP_DEADLINE_BUFFER_MS + MIN_STEP_BUDGET_MS - 1_000;
 
 /** The host's step tools, as the app builds them, with the app's limits. */
-export function hostTurnTools(
-  appContext: AppContext,
-): AdvanceTurnOptions["tools"] {
+export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
   const app = appContext;
   return createTurnTools({ executor: appContext.sql, app }, app.config.bot);
 }
@@ -254,7 +258,7 @@ export async function createTurnHarness(
     conversationId: givenConversationId,
     attachmentStorage,
   }: {
-    tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+    tools?: ToolDefinition[] | TestToolsBuilder;
     leaseMs?: number;
     conversationId?: string;
     attachmentStorage?: AttachmentStorage;
@@ -342,7 +346,7 @@ export async function createTurnHarness(
     leaseMs,
     recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: turnEndTelemetry(
-      { executor: fixture.sql },
+      { executor: fixture.sql, app },
       app.config.bot,
     ),
   };
@@ -350,15 +354,22 @@ export async function createTurnHarness(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
       app: app,
-      client: emulatedModelClient(app),
+      client: (wrapSend) => emulatedModelClient(app, wrapSend),
       bot: app.config.bot,
-      tools: typeof tools === "function" ? tools : staticTools(tools),
+      tools: withStepClient(
+        typeof tools === "function" ? tools : staticTools(tools),
+      ),
       attachmentStorage,
     }),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(engineCtx, recording.delivery, app),
+    turnEndedConsumer(
+      engineCtx,
+      recording.delivery,
+      app,
+      createVercelConversationWorkQueue(app),
+    ),
   );
   queue.mount(
     TURN_ENDED_TOPIC,

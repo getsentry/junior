@@ -86,7 +86,7 @@ export function createSlackMessageAddReactionTool(
         message_ts: targetMessageTs,
         emoji: normalizedEmoji,
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

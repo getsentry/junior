@@ -1,7 +1,9 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { EndedTurn } from "@/chat/conversations/turn-update";
-import { juniorConversationEvents } from "@/db/schema";
+import type { ConversationExecutionStatus } from "@/chat/conversations/store";
+import { juniorConversationEvents, juniorTurns } from "@/db/schema";
+import type { TurnState } from "@/db/schema/turns";
 
 /** The `junior_conversations` columns, or an alias's, that status reads. */
 export interface ConversationStatusColumns {
@@ -18,8 +20,12 @@ const ACTIVE_EXECUTION_STATUSES = [
   "awaiting_resume",
 ];
 
-/** SQL: a Turn of the Conversation is queued or running. */
-export function conversationIsActiveSql(
+/**
+ * SQL: main's mailbox runs work for the Conversation. Only main writes
+ * `execution_status`, so only main's own writers read it alone. Readers
+ * use `conversationIsActiveSql`, which sees both engines.
+ */
+export function mainExecutionIsActiveSql(
   conversation: Pick<ConversationStatusColumns, "executionStatus">,
 ): SQL<boolean> {
   return sql<boolean>`${conversation.executionStatus} in (${sql.raw(
@@ -27,10 +33,49 @@ export function conversationIsActiveSql(
   )})`;
 }
 
+// A core Turn that waits for a sign-in is not active, as main's auth pause
+// leaves `execution_status` idle.
+function coreTurnInStateSql(
+  conversation: Pick<ConversationStatusColumns, "conversationId">,
+  states: TurnState[],
+): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from ${juniorTurns} where ${and(
+    eq(juniorTurns.conversationId, conversation.conversationId),
+    inArray(juniorTurns.state, states),
+  )})`;
+}
+
 /**
- * Whether a Turn is queued or running, for a row that is already read. It
- * matches `conversationIsActiveSql`. Live views poll on it; `status` can
- * read `needs_input` meanwhile.
+ * SQL: a Turn of the Conversation is queued or running, on either engine:
+ * main's execution is active, or a core Turn is queued or running.
+ */
+export function conversationIsActiveSql(
+  conversation: ConversationStatusColumns,
+): SQL<boolean> {
+  return sql<boolean>`(${mainExecutionIsActiveSql(conversation)} or ${coreTurnInStateSql(conversation, ["queued", "running"])})`;
+}
+
+/**
+ * SQL: the execution status that readers show, on either engine. Main's
+ * active status wins. Otherwise a running core Turn reads `running` and a
+ * queued one `pending`, so `executionIsActive` agrees with
+ * `conversationIsActiveSql`.
+ */
+export function conversationExecutionStatusSql(
+  conversation: ConversationStatusColumns,
+): SQL<ConversationExecutionStatus> {
+  return sql<ConversationExecutionStatus>`case
+    when ${mainExecutionIsActiveSql(conversation)} then ${conversation.executionStatus}
+    when ${coreTurnInStateSql(conversation, ["running"])} then 'running'
+    when ${coreTurnInStateSql(conversation, ["queued"])} then 'pending'
+    else ${conversation.executionStatus}
+  end`;
+}
+
+/**
+ * Whether a Turn is queued or running, for a status that
+ * `conversationExecutionStatusSql` read. It matches `conversationIsActiveSql`.
+ * Live views poll on it; `status` can read `needs_input` meanwhile.
  */
 export function executionIsActive(executionStatus: string): boolean {
   return ACTIVE_EXECUTION_STATUSES.includes(executionStatus);

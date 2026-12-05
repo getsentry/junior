@@ -1,5 +1,5 @@
 // The Turn context of a core Turn: main's `<runtime-turn-context>` block,
-// one user message before the inputs of each step that reads new inputs. It
+// one user message before the inputs of the step that starts the prompt. It
 // holds the plugin prompt contributions, such as recalled memories, the
 // Conversation notes, the sender's user customization and timezone, and the
 // session context until the history has it.
@@ -8,10 +8,16 @@ import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
+import {
+  getDispatchIdForConversation,
+  getDispatchRecord,
+} from "@/chat/agent-dispatch/store";
+import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 import { listReferenceFiles } from "@/chat/discovery";
 import {
   loadAskerTimezone,
   loadUserCustomization,
+  userCustomizationTurnContext,
   type PromptHookContext,
 } from "@/chat/agent/prompt";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
@@ -19,11 +25,13 @@ import { ownLocalDestination } from "@/chat/conversations/destination";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { locationSchema, type Location } from "@/chat/conversations/location";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
+import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { readConversationSpace } from "@/chat/spaces/configuration";
 import {
   resolveSlackConversationContext,
   type SlackConversationContext,
@@ -41,6 +49,7 @@ import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
 import { findStepToolPlan } from "./tool-plan";
+import { readsSteeredInputs } from "./steered-inputs";
 import { readTurnConversation } from "./turn-behavior";
 import {
   findTurnRequester,
@@ -48,6 +57,7 @@ import {
   type TurnRequester,
 } from "./requester";
 import { inputSource } from "./input-source";
+import { promptContextEvents } from "./prompt-context-events";
 
 // Main gives each plugin hook its own timeout, so this only bounds a stuck
 // load.
@@ -163,8 +173,10 @@ async function promptHookContext(
     source: requester.source,
     destination,
     actor: requester.payload.actor,
-    resolveActorIdentity: () =>
-      readIdentityByIdFromSql(app, executor.db(), requester.actorIdentityId),
+    resolveActorIdentity: async () =>
+      requester.actorIdentityId
+        ? readIdentityByIdFromSql(app, executor.db(), requester.actorIdentityId)
+        : undefined,
     userText: requestText(inputs),
   };
   return { context, location };
@@ -209,12 +221,13 @@ async function loadNotes(
 }
 
 // Loads the Turn context and renders main's block, or null when no section
-// has anything for this step. Rendering reads the app's reference files, so
-// it runs here and the fragment stays pure.
+// has anything for this step, with the plugin prompt contexts in it.
+// Rendering reads the app's reference files, so it runs here and the fragment
+// stays pure.
 async function loadTurnContext(
   deps: TurnContextDeps,
   ctx: PromptBuildContext,
-): Promise<string | null> {
+): Promise<{ text: string | null; contexts: PluginTurnContext[] }> {
   const requester = await findTurnRequester(deps, ctx.turn);
   const [{ context, location }, { behavior }] = await Promise.all([
     promptHookContext(deps, ctx, requester),
@@ -228,6 +241,8 @@ async function loadTurnContext(
     userCustomization,
     askerTimezone,
     configuration,
+    dispatch,
+    space,
   ] = await Promise.all([
     getPluginUserPromptContributions(deps.app, {
       context,
@@ -246,8 +261,14 @@ async function loadTurnContext(
           context.destination,
         )
       : undefined,
+    includeSessionContext
+      ? loadDispatch(deps.app, ctx.turn.conversationId, requester)
+      : undefined,
+    includeSessionContext
+      ? readConversationSpace(deps.app, ctx.turn.conversationId)
+      : undefined,
   ]);
-  return buildTurnContextPrompt({
+  const text = buildTurnContextPrompt({
     askerTimezone,
     configuration,
     conversationNotes,
@@ -263,31 +284,88 @@ async function loadTurnContext(
     actor: isUserActor(actor) ? actor : undefined,
     referenceFiles: listReferenceFiles(deps.app.paths.home),
     turnInput: behavior.sender,
+    dispatch,
+    space,
   });
+  // The same contexts, in the same order, as main's prompt stores.
+  const contexts = [
+    ...(userCustomization
+      ? [userCustomizationTurnContext(userCustomization)]
+      : []),
+    ...pluginPromptContributions.flatMap((contribution) =>
+      contribution.context ? [contribution.context] : [],
+    ),
+  ];
+  return { text, contexts };
+}
+
+// As main's `<dispatch>` block (chat/agent/prompt.ts:780), a Turn that a
+// dispatch requested, such as an Automation run, shows the dispatch record's
+// routing, Source and Destination.
+async function loadDispatch(
+  app: Pick<AppContext, "state">,
+  conversationId: string,
+  { requester }: TurnRequester,
+) {
+  const kind = requester.source.kind;
+  if (
+    kind !== "scheduled_automation" &&
+    kind !== "event_automation" &&
+    kind !== "plugin_dispatch"
+  ) {
+    return undefined;
+  }
+  const dispatchId = getDispatchIdForConversation(conversationId);
+  const record = dispatchId
+    ? await getDispatchRecord(app, dispatchId)
+    : undefined;
+  return record
+    ? {
+        ...buildDispatchRoutingContext(record).dispatch,
+        destination: record.destination,
+        source: record.source,
+      }
+    : undefined;
+}
+
+// As main, only the step that starts the Turn's prompt gets a Turn context.
+// A steered input joins the running prompt as its instruction alone (main's
+// `buildSteeringPiMessage`, chat/agent/prompt.ts:346-363).
+async function stepTurnContext(
+  deps: TurnContextDeps,
+  ctx: PromptBuildContext,
+): Promise<{ text: string | null; contexts: PluginTurnContext[] }> {
+  return (await readsSteeredInputs(deps, ctx))
+    ? { text: null, contexts: [] }
+    : await loadTurnContext(deps, ctx);
 }
 
 /**
  * The fragment of the Turn context, which goes before the inputs. Core runs
- * its load only for a step that reads new inputs. A failed load leaves it
- * out, and the step goes on.
+ * its load only for a step that reads new inputs, and shows it only when
+ * the step starts the Turn's prompt. A failed load leaves it out, and the
+ * step goes on.
  */
 export function turnContextFragment(deps: TurnContextDeps) {
   return fragment("turn-context", {
-    loader: loader("turn-context", (ctx) => loadTurnContext(deps, ctx), {
+    loader: loader("turn-context", (ctx) => stepTurnContext(deps, ctx), {
       optional: true,
       timeoutMs: TURN_CONTEXT_TIMEOUT_MS,
     }),
     enabled: (ctx) => ctx.inputs.length > 0,
-    format: (text) => {
-      if (text === undefined) {
+    format: (loaded, ctx) => {
+      if (loaded === undefined) {
         return skip("The Turn context did not load");
       }
-      if (text === null) {
+      if (loaded.text === null) {
         return skip("No section has context for this step");
       }
       return {
-        role: "user" as const,
-        content: [{ type: "text" as const, text }],
+        message: {
+          role: "user" as const,
+          content: [{ type: "text" as const, text: loaded.text }],
+        },
+        events: promptContextEvents(ctx.turn.turnId, loaded.contexts),
       };
     },
   });

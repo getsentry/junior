@@ -39,8 +39,8 @@ import { readTurnConversation } from "./turn-behavior";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
 // Ends the Turn as failed, reported under main's event name with the provider
-// error's kind. The stored reason names the review, so the failure notice
-// says which step failed, as main's does.
+// error's kind. The stored reason names the review, and the end reason is
+// the kind, so the failure notice words both as main's does.
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
   const providerError = findProviderError(error);
   const failureReason = providerError?.kind ?? "unknown";
@@ -54,7 +54,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
     failureReason: "action_review_unavailable",
     ...(eventId ? { eventId } : undefined),
   };
-  const failed = new TurnFailedError(error.message, failure);
+  const failed = new TurnFailedError(failureReason, failure);
   // Keeps the review's error, and the provider error behind it, in the chain.
   failed.cause = error;
   throw failed;

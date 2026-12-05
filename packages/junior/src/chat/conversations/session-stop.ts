@@ -36,7 +36,8 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { compat__stoppedMessages } from "@/turn-steps/compat__stopped-input";
+import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
+import { compat__writeStoppedTurn } from "@/turn-steps/compat__stopped-turn";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 /**
@@ -211,25 +212,55 @@ export async function stopConversationTree(
   return await mapBounded(conversationIds, async (conversationId) => {
     await holdPendingInput(app, conversationId, options);
     await cancelSignInWait(app, conversationId, options.state);
-    if (app.config.turnEngine === "core") {
-      return await stopCoreTurns(app, conversationId, options);
-    }
-    return await stopConversationWork(app, {
+    // Both engines: after a flip of the configured engine, the old one's
+    // work runs on (`compat__whileCoreIdle`), and the stop must end it.
+    const onStopSaved = once(options.onStopSaved);
+    const main = await stopConversationWork(app, {
       conversationId,
       conversationStore: options.conversationStore,
       nowMs: options.nowMs,
-      onStopSaved: options.onStopSaved,
+      onStopSaved,
       sentAtOrBeforeMs: options.sentAtOrBeforeMs,
       state: options.state ?? app.state,
     });
+    const core = await stopCoreTurns(app, conversationId, {
+      ...options,
+      onStopSaved,
+    });
+    return bothStops(main, core);
   });
 }
 
+function once(callback: (() => void) | undefined): () => void {
+  let called = false;
+  return () => {
+    if (called) return;
+    called = true;
+    callback?.();
+  };
+}
+
+// One engine at a time runs a Conversation, so at most one stop finds work.
+// A main Run and core input that it holds can both, so both report.
+function bothStops(
+  main: StopConversationWorkResult,
+  core: StopConversationWorkResult,
+): StopConversationWorkResult {
+  if (main.status === "no_work") return core;
+  if (core.status === "no_work") return main;
+  return {
+    status: "requested",
+    runId: main.runId,
+    pendingMessages: [...main.pendingMessages, ...core.pendingMessages],
+  };
+}
+
 /**
- * Cancel the open core Turns and waiting inputs of a Conversation by sent
- * time. Dropped person input that no attempt claimed comes back as main's
- * pending messages; later person input waits and ends the stop. The first
- * stopped Turn, else a new id as on main, stands in for main's run.
+ * Cancel the open core Turns and waiting inputs of a Conversation, by sent
+ * time when the stop has a cutoff. Dropped person input that no attempt
+ * claimed comes back as main's pending messages; person input after the
+ * cutoff waits and ends the stop. The first stopped Turn, else a new id as
+ * on main, stands in for main's run.
  */
 async function stopCoreTurns(
   app: Pick<
@@ -247,9 +278,8 @@ async function stopCoreTurns(
     createEngineContext(app),
     conversationId,
     {
-      // The stop is saved before this runs, so person input sent after it
-      // can be admitted in between. It keeps running.
-      sentAtOrBeforeMs: options.sentAtOrBeforeMs ?? options.stoppedAtMs,
+      // With no cutoff, as main's stop, all waiting person input drops.
+      sentAtOrBeforeMs: options.sentAtOrBeforeMs,
       // Automated input sent after the stop drops: it would run while the
       // Conversation stays stopped.
       canMove: (input) => isPersonInput(input.source.kind),
@@ -262,6 +292,14 @@ async function stopCoreTurns(
   // Turn reads it, so no Turn settles its receipt.
   const unclaimed = dropped.filter((input) => input.attemptedAt === null);
   await clearSlackReceipts(app, unclaimed);
+  // Compat: with no Turn running, main runs a web input that waits at the
+  // stop as a Turn that ends cancelled, which main's readers show.
+  await compat__writeStoppedTurn(
+    { executor: app.sql, state: app.state },
+    conversationId,
+    turnIds,
+    unclaimed,
+  );
   const stoppedWork = turnIds.length > 0 || dropped.length > 0;
   // The stop is committed, so a failed resume must not let a retry apply
   // its cutoff again.
@@ -284,7 +322,7 @@ async function stopCoreTurns(
     status: "requested",
     runId: turnIds[0] ?? randomUUID(),
     // A claimed input is in the transcript already, as main's drained one is.
-    pendingMessages: compat__stoppedMessages(conversationId, unclaimed),
+    pendingMessages: compat__personInputMessages(conversationId, unclaimed),
   };
 }
 

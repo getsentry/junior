@@ -16,12 +16,10 @@ import {
 import { webMessageId } from "@/chat/conversations/web-message-id";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
-import {
-  getConversationWorkState,
-  type InboundMessageDelivery,
-} from "@/chat/task-execution/store";
+import type { InboundMessageDelivery } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
+import { compat__webMessageSaved } from "./compat__web-message-saved";
 import { markConversationRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { throwApiError } from "../http";
@@ -248,13 +246,11 @@ export async function appendConversationMessageForViewer(
     } catch (error) {
       // A failed queue send can follow a saved append. The message still
       // answers then.
-      const state = app.state;
-      await state.connect();
-      const [messageId, work] = await Promise.all([
-        webMessageId({ conversationId, idempotencyKey: body.idempotencyKey }),
-        getConversationWorkState({ conversationId, state }),
-      ]);
-      if (work?.execution.inboundMessageIds.includes(messageId)) {
+      const messageId = await webMessageId({
+        conversationId,
+        idempotencyKey: body.idempotencyKey,
+      });
+      if (await compat__webMessageSaved(app, { conversationId, messageId })) {
         await applyAccepted();
       }
       throw error;
