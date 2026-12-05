@@ -285,7 +285,7 @@ async function routeParsedMessage(
   });
 
   if (stopDecision) {
-    const { inbound } = await buildSlackInput({
+    const { inbound } = await buildSlackInput(app, {
       adapter: args.adapter,
       conversationId,
       installation: args.installation,
