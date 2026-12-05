@@ -42,6 +42,7 @@ export function turnEndTelemetry(
       const base = {
         "gen_ai.conversation.id": report.conversationId,
         "app.turn.id": report.turnId,
+        "app.turn.engine": "core",
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);

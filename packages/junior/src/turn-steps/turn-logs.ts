@@ -58,6 +58,7 @@ export async function logTurnEnded(
   const base = {
     "gen_ai.conversation.id": report.conversationId,
     "app.turn.id": report.turnId,
+    "app.turn.engine": "core",
   };
   if (report.outcome === "completed") {
     const counts = await attributes();
@@ -114,6 +115,7 @@ export async function logDeadLetteredInputs(
     logWarn("conversation.work.dead_lettered", {
       "gen_ai.conversation.id": report.conversationId,
       "app.turn.id": report.turnId,
+      "app.turn.engine": "core",
       "app.conversation.source": inputSource(input.source).kind,
       "app.inbound.attempt_count": turn?.attempts ?? 0,
       "app.inbound.message_id": input.id,

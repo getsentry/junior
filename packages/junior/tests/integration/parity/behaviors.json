@@ -16290,7 +16290,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2144,
+        "line": 2159,
         "name": "observes a remote stop and removes older human mailbox work",
         "path": "main-only"
       },
@@ -16381,14 +16381,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 690,
+        "line": 705,
         "name": "rejects pending messages with a different conversation destination",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1048,
+        "line": 1063,
         "name": "rejects continuation requests that change a conversation destination",
         "path": "main-only"
       }
@@ -16419,14 +16419,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 157,
+        "line": 169,
         "name": "stores inbound mailbox messages idempotently without duplicate queue attempts",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 290,
+        "line": 302,
         "name": "repairs duplicate inbound work when no queue marker was recorded",
         "path": "main-only"
       },
@@ -16524,21 +16524,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2525,
+        "line": 2540,
         "name": "requeues an expired conversation lease from heartbeat",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2560,
+        "line": 2578,
         "name": "stops heartbeat recovery after repeated lease expirations",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 462,
+        "line": 474,
         "name": "recovers an expired lease after the mutation lock ttl elapses",
         "path": "main-only"
       }
@@ -16558,21 +16558,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1440,
+        "line": 1455,
         "name": "acknowledges failed worker runs after one nudge instead of a queue retry",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1477,
+        "line": 1492,
         "name": "queues recovery when a resumed run fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1409,
+        "line": 1424,
         "name": "uses fresh queue idempotency keys for repeated worker requeues",
         "path": "main-only"
       }
@@ -16593,14 +16593,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2934,
+        "line": 2952,
         "name": "requeues instead of completing when final mailbox work remains",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 663,
+        "line": 678,
         "name": "keeps failed execution metadata when pending mailbox work remains",
         "path": "main-only"
       }
@@ -16676,21 +16676,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 518,
+        "line": 530,
         "name": "repairs pending mailbox work when the initial queue send fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2674,
+        "line": 2692,
         "name": "requeues pending mailbox work with no recent queue marker",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2846,
+        "line": 2864,
         "name": "runs conversation work recovery from the core heartbeat",
         "path": "main-only"
       }
@@ -16776,7 +16776,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1786,
+        "line": 1801,
         "name": "drains interrupt delivery while defer delivery stays queued",
         "path": "main-only"
       }
@@ -16798,14 +16798,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1602,
+        "line": 1617,
         "name": "acknowledges deliveries for conversation records that fail validation as rejected",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2752,
+        "line": 2770,
         "name": "removes unreadable conversation records from the active index and repairs the rest",
         "path": "main-only"
       }
@@ -16840,21 +16840,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2095,
+        "line": 2110,
         "name": "extends the lease with worker check-ins during long execution",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2474,
+        "line": 2489,
         "name": "reports lost lease after periodic check-in loses ownership",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 3066,
+        "line": 3084,
         "name": "keeps lease mutations token-bound",
         "path": "main-only"
       }
@@ -16875,14 +16875,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1633,
+        "line": 1648,
         "name": "releases and requeues runnable work when the runner reports lost lease",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1670,
+        "line": 1685,
         "name": "stops conversation work after repeated lost-lease retries",
         "path": "main-only"
       }
@@ -16981,7 +16981,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 894,
+        "line": 909,
         "name": "defers duplicate queue nudges while a conversation lease is active",
         "path": "main-only"
       },
@@ -17012,7 +17012,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 17,
+        "line": 26,
         "name": "starts the new engine's Turn only after the old engine's Turn ends",
         "path": "switchable"
       }
@@ -17258,7 +17258,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 3147,
+        "line": 3165,
         "name": "verifies signed Vercel Queue callback payloads",
         "path": "main-only"
       }
@@ -17278,7 +17278,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2595,
+        "line": 2613,
         "name": "does not reset retries when new input arrives",
         "path": "main-only"
       }
@@ -17676,7 +17676,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1786,
+        "line": 1801,
         "name": "drains interrupt delivery while defer delivery stays queued",
         "path": "main-only"
       }
@@ -17755,7 +17755,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2144,
+        "line": 2159,
         "name": "observes a remote stop and removes older human mailbox work",
         "path": "main-only"
       }
@@ -17916,7 +17916,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2248,
+        "line": 2263,
         "name": "does not apply a stale stop marker to a new run",
         "path": "main-only"
       }
@@ -17980,7 +17980,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2306,
+        "line": 2321,
         "name": "resumes a paused Turn when its stop missed the live poll",
         "path": "main-only"
       },
@@ -18258,7 +18258,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 2972,
+        "line": 2990,
         "name": "yields cooperatively and leaves the conversation resumable",
         "path": "main-only"
       },
@@ -18403,7 +18403,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1524,
+        "line": 1539,
         "name": "dead-letters a message that exceeds the delivery attempt limit",
         "path": "main-only"
       }
@@ -18422,7 +18422,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1856,
+        "line": 1871,
         "name": "gives each message with no known author its own attempt",
         "path": "main-only"
       }
@@ -18458,14 +18458,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 157,
+        "line": 169,
         "name": "stores inbound mailbox messages idempotently without duplicate queue attempts",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 944,
+        "line": 959,
         "name": "wakes fresh inbound work after a consumed deferred nudge left a recent marker",
         "path": "main-only"
       }
@@ -18486,7 +18486,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 944,
+        "line": 959,
         "name": "wakes fresh inbound work after a consumed deferred nudge left a recent marker",
         "path": "main-only"
       },
@@ -18577,14 +18577,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1882,
+        "line": 1897,
         "name": "resumes a yielded Turn before newly steered or sent web messages",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
-        "line": 1342,
+        "line": 1357,
         "name": "resumes a paused turn before defer delivery after requeue",
         "path": "main-only"
       },

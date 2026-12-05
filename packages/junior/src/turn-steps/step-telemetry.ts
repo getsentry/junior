@@ -91,6 +91,7 @@ export function stepTelemetry(
           {
             conversationId: turn.conversationId,
             turnId: turn.turnId,
+            turnEngine: "core",
             platform:
               kind === "slack" || kind === "web" || kind === "local"
                 ? kind

@@ -3,8 +3,17 @@
 // Conversation's next input goes to the new engine, which waits until the
 // old engine's Turn ends.
 import { describe, expect, it } from "vitest";
+import { useLogRecords } from "../../fixtures/logging";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+
+const records = useLogRecords();
+
+// The new engine's warning that it waits on the old one.
+const WAIT_WARNINGS = {
+  main: { eventName: "turn.placement.held_for_main", engine: "core" },
+  core: { eventName: "conversation.work.nudge.deferred", engine: "main" },
+};
 
 const THREAD_TS = "1712345.009100";
 const NEXT_TS = "1712345.009200";
@@ -31,6 +40,17 @@ describe.each(ENGINES)(
         );
         // The new engine saw the input and started nothing.
         expect(fixture.model.agentRequests()).toBe(1);
+        const waited = WAIT_WARNINGS[engine];
+        expect(
+          records.filter((record) => record.eventName === waited.eventName),
+        ).toContainEqual(
+          expect.objectContaining({
+            level: "warn",
+            attributes: expect.objectContaining({
+              "app.turn.engine": waited.engine,
+            }),
+          }),
+        );
 
         first.release();
         await fixture.drain();

@@ -119,7 +119,7 @@ export async function processConversationQueueMessage(
     return await withSpan(
       "conversation.work.process",
       "queue.process",
-      { conversationId: parsed.conversationId },
+      { conversationId: parsed.conversationId, turnEngine: "main" },
       async (setSpanAttributes) => {
         try {
           const result = await processConversationWork(app, parsed, {

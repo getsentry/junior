@@ -1,6 +1,6 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { logException, logInfo, logWarn, withLogContext } from "@/chat/logging";
+import { logException, logWarn, withLogContext } from "@/chat/logging";
 import type { ConversationWorkQueue } from "./queue";
 import {
   clearExpiredConversationLease,
@@ -60,7 +60,7 @@ export async function recoverConversationWork(
 
   for (const conversationId of ids) {
     // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Conversation at a time keeps lock waits short.
-    await withLogContext({ conversationId }, async () => {
+    await withLogContext({ conversationId, turnEngine: "main" }, async () => {
       let work: ConversationWorkState | undefined;
       try {
         work = await getConversationWorkState({
@@ -126,7 +126,7 @@ export async function recoverConversationWork(
           });
           if (wake.status === "enqueued") {
             result.expiredLeaseCount += 1;
-            logInfo("conversation.work.lease_expired.requeued");
+            logWarn("conversation.work.lease_expired.requeued");
           }
           return;
         }
@@ -148,7 +148,7 @@ export async function recoverConversationWork(
         });
         if (wake.status === "enqueued") {
           result.pendingCount += 1;
-          logInfo("conversation.work.pending.requeued");
+          logWarn("conversation.work.pending.requeued");
         }
       } catch (error) {
         logException(error, "conversation.work.recovery.failed");

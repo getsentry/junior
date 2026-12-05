@@ -29,7 +29,6 @@ export type EngineLogEvent =
 
 /** Where core records its log events. The host writes them. */
 export interface EngineLogger {
-  info(event: EngineLogEvent, attributes?: Record<string, unknown>): void;
   warn(event: EngineLogEvent, attributes?: Record<string, unknown>): void;
   exception(
     error: unknown,

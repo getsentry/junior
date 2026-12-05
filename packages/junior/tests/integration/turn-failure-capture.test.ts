@@ -279,6 +279,13 @@ describe("the wake spans of a core Turn", () => {
     await harness.runUntilIdle();
 
     expect(workerOutcomes()).toEqual(["completed", "no_work"]);
+    // Each of core's queue messages names its engine: the wakes, and the
+    // Turn-ended and delivery messages.
+    const engines = spans
+      .filter((span) => span.attributes?.["sentry.op"] === "queue.process")
+      .map((span) => span.attributes?.["app.turn.engine"]);
+    expect(engines.length).toBeGreaterThan(1);
+    expect(new Set(engines)).toEqual(new Set(["core"]));
   });
 
   it("marks a wake whose Turn failed failed", async () => {
@@ -366,6 +373,7 @@ describe("the end spans of a core Turn", () => {
     const base = {
       "gen_ai.conversation.id": harness.conversationId,
       "app.turn.id": turnId,
+      "app.turn.engine": "core",
     };
     expect(spansOf("chat.turn")).toEqual([
       expect.objectContaining({
@@ -522,6 +530,7 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.conversationId,
           "app.turn.id": turnId,
+          "app.turn.engine": "core",
           "app.message.id": expect.stringMatching(/^slack-event:/),
         }),
       }),
@@ -531,6 +540,7 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.conversationId,
           "app.turn.id": turnId,
+          "app.turn.engine": "core",
           "app.ai.outcome": "success",
           "app.ai.tool_call_count": 1,
           "app.ai.tool_error_results": 0,
@@ -557,6 +567,7 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.conversationId,
           "app.turn.id": turnId,
+          "app.turn.engine": "core",
         }),
       }),
     ]);
@@ -590,6 +601,7 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.conversationId,
           "app.turn.id": turnId,
+          "app.turn.engine": "core",
           "app.conversation.source": "slack",
           // Four tries, then the claim that ends the Turn.
           "app.inbound.attempt_count": 5,
