@@ -86,6 +86,33 @@ function getBackfillText(entry: Message): string | undefined {
 }
 
 /**
+ * The text Messages of a thread's newest Slack messages, oldest first, as a
+ * Turn seeds a thread it has no Messages for. A failed fetch seeds none.
+ */
+export async function fetchThreadBackfill(
+  messages: AsyncIterable<Message>,
+  resolveMessageActors: (messages: Message[]) => Promise<void>,
+): Promise<ConversationMessage[]> {
+  const fetched: Message[] = [];
+  try {
+    for await (const entry of messages) {
+      fetched.push(entry);
+      if (fetched.length >= BACKFILL_MESSAGE_LIMIT) {
+        break;
+      }
+    }
+  } catch {
+    return [];
+  }
+  const oldestFirst = fetched.reverse();
+  await resolveMessageActors(oldestFirst);
+  return oldestFirst.flatMap((entry) => {
+    const text = getBackfillText(entry);
+    return text ? [toConversationMessage({ entry, text })] : [];
+  });
+}
+
+/**
  * Seed durable conversation memory before the current turn so routing and
  * trimming can reason over a thread even when no prior app state exists.
  */
@@ -105,33 +132,12 @@ async function seedConversationBackfill(
     return "recent_messages";
   }
 
-  const seeded: ConversationMessage[] = [];
-  let source: "recent_messages" | "thread_fetch" = "recent_messages";
-
-  let fetchedNewestFirst: Message[] | undefined;
-  try {
-    const fetched: Message[] = [];
-    for await (const entry of thread.messages) {
-      fetched.push(entry);
-      if (fetched.length >= BACKFILL_MESSAGE_LIMIT) {
-        break;
-      }
-    }
-    fetchedNewestFirst = fetched.reverse();
-  } catch {}
-
-  if (fetchedNewestFirst) {
-    await resolveMessageActors(fetchedNewestFirst);
-    for (const entry of fetchedNewestFirst) {
-      const text = getBackfillText(entry);
-      if (text) {
-        seeded.push(toConversationMessage({ entry, text }));
-      }
-    }
-    if (seeded.length > 0) {
-      source = "thread_fetch";
-    }
-  }
+  const seeded = await fetchThreadBackfill(
+    thread.messages,
+    resolveMessageActors,
+  );
+  let source: "recent_messages" | "thread_fetch" =
+    seeded.length > 0 ? "thread_fetch" : "recent_messages";
 
   if (seeded.length === 0) {
     try {

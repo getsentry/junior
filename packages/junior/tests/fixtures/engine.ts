@@ -52,10 +52,11 @@ import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createEngineHolds } from "./engine-holds";
+import { createSlackHistory } from "./engine-slack-history";
 import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { createSlackTsLabels } from "./slack-ts-labels";
-import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
+import { authTestOk } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -298,46 +299,13 @@ export async function createEngineFixture({
   const slackTsLabels = createSlackTsLabels();
   const slackTs = slackTsLabels.ts;
 
-  // Slack answers a thread's history with the messages people sent in it.
-  const sentMessages: Array<Record<string, unknown>> = [];
-  mswServer.use(
-    http.post(
-      "https://slack.com/api/conversations.replies",
-      async ({ request }) => {
-        const params = new URLSearchParams(await request.text());
-        const threadTs = params.get("ts") ?? undefined;
-        return HttpResponse.json(
-          conversationsRepliesPage({
-            messages: sentMessages.filter(
-              (message) =>
-                message["channel"] === params.get("channel") &&
-                message["thread_ts"] === threadTs,
-            ),
-            threadTs,
-          }),
-        );
-      },
-    ),
-  );
+  const slackHistory = createSlackHistory();
 
   const postSlackEvent = async (
     event: Record<string, unknown>,
     delivery: { eventId?: string; retryNum?: number } = {},
   ): Promise<string> => {
-    const { channel, text, ts } = event;
-    const sentBefore = sentMessages.some(
-      (message) => message["ts"] === ts && message["channel"] === channel,
-    );
-    if (typeof text === "string" && typeof ts === "string" && !sentBefore) {
-      sentMessages.push({
-        type: "message",
-        channel,
-        user: event["user"],
-        text,
-        ts,
-        thread_ts: event["thread_ts"] ?? ts,
-      });
-    }
+    slackHistory.record(event);
     eventSequence += 1;
     const eventId = delivery.eventId ?? `EvPARITY${eventSequence}`;
     const signed = slack.event({
@@ -756,6 +724,9 @@ export async function createEngineFixture({
         type: "message",
         channel_type: "channel",
       }),
+    /** Another app posts `text` in the channel, with no event to Junior. */
+    appMessage: (args: { text: string; ts: string }) =>
+      slackHistory.appMessage({ text: args.text, ts: slackTs(args.ts) }),
     /** A person presses a button of Junior's latest card in a thread. */
     pressSlackButton: async (args: { actionId: string; threadTs: string }) => {
       const value = slackApiOutbox

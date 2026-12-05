@@ -33,6 +33,7 @@ import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
 import { syncAssistantThreadTitle } from "./assistant-thread-title";
+import { compat__seedSlackThreadMessages } from "./compat__thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { gatewayModelSpans } from "./model-spans";
 import {
@@ -134,6 +135,12 @@ export async function turnWakeConsumer(
             turn,
           );
           await joinSlackThreads(app.state, inputs);
+          // Vision and the thread-context loader read the seeded Messages.
+          await compat__seedSlackThreadMessages(
+            { executor: engineCtx.executor, app },
+            turn,
+            inputs,
+          );
           // The thread-context loader reads the image summaries.
           await hydrateTurnVisionContext(
             { executor: engineCtx.executor, app, bot, vision },

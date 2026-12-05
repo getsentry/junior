@@ -1,6 +1,7 @@
 // A bot's Slack input through core's Slack ingress and a whole core Turn.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThreadImpl } from "chat";
+import { http, HttpResponse } from "msw";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -13,6 +14,8 @@ import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTestMessage } from "../fixtures/slack-harness";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
+import { conversationsRepliesPage } from "../fixtures/slack/factories/api";
+import { mswServer } from "../msw/server";
 
 const testApp = useAppContext();
 
@@ -32,6 +35,12 @@ describe("advanceTurn with a Slack bot's input", () => {
       createAssistantMessage({ type: "text", text: "Done." }),
     ]);
     const { teamId, channelId, threadTs } = harness.location;
+    // The thread holds only the bot's message.
+    mswServer.use(
+      http.post("https://slack.com/api/conversations.replies", () =>
+        HttpResponse.json(conversationsRepliesPage({ messages: [] })),
+      ),
+    );
     const bot = createSlackActor(teamId, "UBOT", null);
     const message = createTestMessage({
       text: "Run the check.",
