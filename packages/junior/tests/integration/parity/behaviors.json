@@ -4174,6 +4174,21 @@
     "note": "Main: the Turn fails on its final mailbox attempt and posts the failure notice (see delivery:failure-notice-final-attempt-only)."
   },
   {
+    "id": "delivery:auto-run-outcome-retry-order",
+    "domain": "delivery",
+    "area": "delivery-retries",
+    "behavior": "When one of an Automation run's outcome Destinations waits to retry a failed post, main holds back the run's later outcomes until that post gets through. Core posts the other outcomes in the meantime, and the retrying one follows when it succeeds.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/turn.ts:848",
+      "packages/junior/src/delivery/deliver.ts:169"
+    ],
+    "entryPoints": ["Automation run with more than one outcome Destination"],
+    "mainCases": [],
+    "coreFlag": "intended-difference",
+    "note": "Intended difference. Main posts the outcomes one at a time and a failed post stops the rest (src/chat/providers/slack/turn.ts:848-850), so the run's later outcomes wait for the failed one's retry. Core delivers each Destination's stream on its own: deliverConversation goes on to the next stream unless another delivery holds it (src/delivery/deliver.ts:169-183), and a stream whose post must wait publishes its own retry (deliver.ts:300). Parity test: tests/integration/parity/automation-run.test.ts asserts each engine's side.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\"."
+  },
+  {
     "id": "delivery:slack-reply-retryable-failure-retried",
     "domain": "delivery",
     "area": "delivery-retries",

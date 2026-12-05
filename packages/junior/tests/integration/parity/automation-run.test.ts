@@ -11,6 +11,7 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { queueSlackApiError } from "../../msw/handlers/slack-api";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
 import {
   TEST_CHANNEL_ID,
@@ -216,6 +217,34 @@ describe.each(ENGINES)(
             },
           ]);
         });
+      });
+    });
+
+    describe("delivery:auto-run-outcome-retry-order", () => {
+      it("posts its other outcomes while one outcome's post waits for a retry on core, and holds them back on main", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply({
+          text: "",
+          toolCalls: [
+            { name: "reply", arguments: { text: "The weekly digest." } },
+          ],
+        });
+        queueSlackApiError("chat.postMessage", { error: "internal_error" });
+
+        await fixture.scheduledRunDue("Post the weekly digest.", {
+          alsoTo: [OTHER_CHANNEL_ID],
+        });
+        await fixture.drain();
+
+        // The failed try comes first on each engine. Main holds the
+        // second outcome until the first gets through; core does not.
+        expect(
+          fixture.slackMessages().map((message) => message.channel),
+        ).toEqual(
+          engine === "main"
+            ? [TEST_CHANNEL_ID, TEST_CHANNEL_ID, OTHER_CHANNEL_ID]
+            : [TEST_CHANNEL_ID, OTHER_CHANNEL_ID, TEST_CHANNEL_ID],
+        );
       });
     });
 
