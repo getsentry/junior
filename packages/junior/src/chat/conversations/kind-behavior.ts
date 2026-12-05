@@ -495,6 +495,16 @@ export function steersOnlyOwnTurn(source: string): boolean {
 }
 
 /**
+ * Return whether an input from this Source names its author's name when it
+ * steers into a running Turn. Main restores a steered Slack message without
+ * its author's profile (chat/task-execution/slack-work.ts:466-471, unlike
+ * :413-416), so only a web message names it.
+ */
+export function steeredInputNamesAuthor(source: string): boolean {
+  return source === "web";
+}
+
+/**
  * Return whether input from this Source shows the Conversation as `working`
  * as soon as it is accepted, before its Turn starts, as main's queued work
  * does (chat/conversations/sql/store.ts). Only a web message is checked.
