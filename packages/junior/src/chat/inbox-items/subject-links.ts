@@ -26,12 +26,19 @@ export function subjectKey(subject: InboxItemSubject): string {
 }
 
 /**
- * Return the provider of a subject kind whose id is a code change's
- * provider id: the plugin that registered the kind with `codeChange`.
+ * The core record that the ids of a registered subject kind name: a code
+ * change (`codeChange`) or a Ticket (`ticket`).
  */
-export function codeChangeSubjectProvider(
+export type SubjectRecord = "codeChange" | "ticket";
+
+/**
+ * Return the provider of a subject kind whose id is the provider id of a
+ * core record: the plugin that registered the kind with that flag.
+ */
+export function subjectRecordProvider(
   kind: string,
   plugins: readonly PluginRegistration[],
+  record: SubjectRecord,
 ): string | undefined {
   const plugin = subjectKindPlugin(kind);
   if (!plugin) return undefined;
@@ -39,22 +46,27 @@ export function codeChangeSubjectProvider(
   const registered = plugins
     .find((registration) => registration.manifest.name === plugin)
     ?.inboxSubjects?.find((subject) => subject.kind === own);
-  return registered?.codeChange ? plugin : undefined;
+  return registered?.[record] ? plugin : undefined;
 }
 
 /**
- * Return the subject kinds whose ids are code change provider ids, such as
- * `github:pull_request`.
+ * Return the subject kinds whose ids are provider ids of a core record,
+ * such as `github:pull_request` for `codeChange`. `provider` keeps one
+ * plugin's kinds.
  */
-export function codeChangeSubjectKinds(
+export function subjectRecordKinds(
   plugins: readonly PluginRegistration[],
+  record: SubjectRecord,
+  provider?: string,
 ): string[] {
   return plugins.flatMap((plugin) =>
-    (plugin.inboxSubjects ?? []).flatMap((subject) =>
-      subject.codeChange
-        ? [pluginSubjectKind(plugin.manifest.name, subject.kind)]
-        : [],
-    ),
+    provider === undefined || plugin.manifest.name === provider
+      ? (plugin.inboxSubjects ?? []).flatMap((subject) =>
+          subject[record]
+            ? [pluginSubjectKind(plugin.manifest.name, subject.kind)]
+            : [],
+        )
+      : [],
   );
 }
 
@@ -71,7 +83,11 @@ export async function readSubjectLinks(
   const changes: Array<{ provider: string; subject: InboxItemSubject }> = [];
   for (const item of items) {
     const { subject } = item;
-    const provider = codeChangeSubjectProvider(subject.kind, app.plugins);
+    const provider = subjectRecordProvider(
+      subject.kind,
+      app.plugins,
+      "codeChange",
+    );
     if (provider) {
       changes.push({ provider, subject });
       continue;

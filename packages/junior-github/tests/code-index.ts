@@ -70,6 +70,8 @@ export function memoryCodeIndex() {
         ].sort(),
       );
     },
+    // The fakes hold no Annotations, so no annotated code change is added.
+    async recordAnnotated() {},
     async list(input) {
       const filter = codeChangeFilterSchema.parse(input);
       const conversationIds = new Set(filter.conversationIds);

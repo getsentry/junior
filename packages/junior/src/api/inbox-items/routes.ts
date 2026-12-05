@@ -82,7 +82,7 @@ import type { InboxSnoozeWakeReason } from "@/db/schema/inbox-snoozes";
 import { readHiddenOwners, readItemRoots } from "./item-roots";
 import { readInboxItemMentions } from "./mentions";
 import {
-  codeChangeSubjectProvider,
+  subjectRecordProvider,
   readSubjectLinks,
   subjectKey,
 } from "@/chat/inbox-items/subject-links";
@@ -620,7 +620,7 @@ export function createInboxItemRoutes(services: {
         };
         const url = links.get(subjectKey(key));
         if (
-          codeChangeSubjectProvider(key.kind, services.app.plugins) ||
+          subjectRecordProvider(key.kind, services.app.plugins, "codeChange") ||
           (url &&
             readLinkObjectType(services.app, url, linkTypes) === "code_change")
         ) {

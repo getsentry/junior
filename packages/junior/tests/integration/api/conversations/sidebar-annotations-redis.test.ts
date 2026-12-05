@@ -4,6 +4,7 @@ import { afterAll, describe, expect, test, vi } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { recordAnnotatedCodeChange } from "@/chat/code/store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationParticipants } from "@/db/schema";
 import {
@@ -12,6 +13,7 @@ import {
   linkGitHubMember,
   pullRequest,
   stubGitHubApp,
+  T0,
 } from "../../../fixtures/github-objects";
 import {
   readLiveCards,
@@ -49,7 +51,7 @@ afterAll(() => {
 });
 
 describe("conversation list card reads", () => {
-  test("reads the cached objects of a page in the same Redis and SQL calls for any number of rows", async () => {
+  test("reads the recorded and cached objects of a page in the same Redis and SQL calls for any number of rows", async () => {
     stubGitHubApp();
     mswServer.use(
       http.get(`${GITHUB_API}/pulls/:number`, ({ params }) =>
@@ -73,11 +75,13 @@ describe("conversation list card reads", () => {
       await linkGitHubMember(appContext);
       const alice = await signedInViewer(appContext, "alice@example.com");
       const store = appContext.stores.conversations;
+      const db = appContext.sql.db();
       const urlOf = (index: number) => `${GITHUB_REPO}/pull/${index + 100}`;
       let rows = 0;
       const addRows = async (count: number) => {
         for (let index = rows; index < rows + count; index += 1) {
           const conversationId = `slack:C123:card-${index}`;
+          const number = index + 100;
           await store.recordActivity({
             conversationId,
             destination: {
@@ -90,28 +94,41 @@ describe("conversation list card reads", () => {
             title: `Row ${index}`,
             visibility: "public",
           });
-          await appContext.sql
-            .db()
-            .insert(juniorConversationParticipants)
-            .values({
-              lastMessageAt: new Date(),
-              rootConversationId: conversationId,
-              userId: alice.id,
-            });
+          await db.insert(juniorConversationParticipants).values({
+            lastMessageAt: new Date(),
+            rootConversationId: conversationId,
+            userId: alice.id,
+          });
           await createPluginAnnotations({
             conversationId,
-            db: appContext.sql.db(),
+            db,
             plugin: "github",
           }).upsert({
             kind: "object",
             objectType: "code_change",
-            key: `getsentry/junior#${index + 100}`,
+            key: `getsentry/junior#${number}`,
+            subject: { id: String(number * 1000), kind: "pull_request" },
             title: "Stored title",
             url: urlOf(index),
           });
+          // A webhook records each annotated pull request.
+          await recordAnnotatedCodeChange(
+            db,
+            "github",
+            ["github:pull_request"],
+            {
+              number,
+              openedAt: new Date(T0),
+              providerId: String(number * 1000),
+              repository: { name: "getsentry/junior", providerId: "2001" },
+              state: "open",
+              title: `feat(feed): Card ${number}`,
+              updatedAt: new Date(T0),
+            },
+          );
         }
         rows += count;
-        // A live read keeps each object, as a webhook does.
+        // A live read caches each object's facts.
         await readLiveCards(
           appContext,
           alice,
