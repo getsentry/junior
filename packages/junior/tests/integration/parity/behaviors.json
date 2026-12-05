@@ -3601,7 +3601,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/routing.eval.ts",
-        "line": 31,
+        "line": 30,
         "name": "when two mentions arrive before the turn starts, one turn answers both",
         "path": "switchable"
       },
@@ -5383,7 +5383,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/assistant-lifecycle-contract.test.ts",
-        "line": 31,
+        "line": 30,
         "name": "normalizes adapter-scoped channel ids before assistant lifecycle API calls",
         "path": "engine-neutral"
       }
@@ -5895,7 +5895,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/routing.eval.ts",
-        "line": 31,
+        "line": 30,
         "name": "when two mentions arrive before the turn starts, one turn answers both",
         "path": "switchable"
       }
@@ -7279,7 +7279,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). <available-skills>, tool guidance and <script-tools> are filled; MCP catalogs and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
+    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). <available-skills>, tool guidance, <workspaces> and <script-tools> are filled; MCP catalogs come with their tools. Core case for <workspaces>: tests/integration/parity/workspaces.test.ts. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
   },
   {
     "id": "model-prompt:compacted-detail-recoverable",
@@ -8898,10 +8898,22 @@
         "line": 8,
         "name": "when someone creates a Workspace after the first turn, switch to it in a later turn",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/workspaces.test.ts",
+        "line": 30,
+        "name": "names a Workspace that exists at the first Turn in the system prompt",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/workspaces.test.ts",
+        "line": 45,
+        "name": "names a Workspace created after the first Turn once, in the next Turn",
+        "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no <workspaces> section and no switchWorkspace tool (packages/junior/src/turn-steps/tools.ts:turnTools (systemTime + bash/readFile/writeFile/editFile, skills: []))."
+    ]
   },
   {
     "id": "product-features:annotation-follows-rename",
@@ -13179,7 +13191,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tools/sandbox/generated-files.test.ts",
-        "line": 31,
+        "line": 30,
         "name": "writes each file under a content hash directory with its original name",
         "path": "main-only"
       }
@@ -16608,7 +16620,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/pending-messages.test.ts",
-        "line": 31,
+        "line": 30,
         "name": "returns accepted web mailbox rows before history commit",
         "path": "main-only"
       },
@@ -16814,7 +16826,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/routing.eval.ts",
-        "line": 31,
+        "line": 30,
         "name": "when two mentions arrive before the turn starts, one turn answers both",
         "path": "switchable"
       }
