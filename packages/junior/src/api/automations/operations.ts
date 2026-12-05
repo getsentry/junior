@@ -30,7 +30,7 @@ import {
 } from "@/chat/automations/tool-access";
 import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
-import type { AutomationViewer } from "@/chat/automations/creator";
+import type { Viewer } from "@/api/viewer";
 import { removedCardSchema } from "@/chat/conversations/cards";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { jsonResponse } from "../http";
@@ -193,7 +193,7 @@ export const runAutomationNowOperation = defineOperation({
   input: z.object(automationIdInput).strict(),
   output: automationEditSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: (viewer: AutomationViewer, { id }, { app }) =>
+  run: (viewer: Viewer, { id }, { app }) =>
     mapAutomationErrors(() => runViewerAutomationNow(app, viewer, id)),
   api: { method: "POST", path: "/api/automations/:id/run" },
   mcp: { title: "Run automation now", scope: "automations:write" },
@@ -251,7 +251,7 @@ export const deleteAutomationOperation = defineOperation({
   input: z.object(automationIdInput).strict(),
   output: z.object({ id: z.string(), deleted: z.literal(true) }).strict(),
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: async (viewer: AutomationViewer, { id }, { app }) => {
+  run: async (viewer: Viewer, { id }, { app }) => {
     await mapAutomationErrors(() => deleteViewerTask(app, viewer, id));
     return { id, deleted: true as const };
   },
@@ -381,7 +381,7 @@ export const listAutomationVersionsOperation = defineOperation({
     idempotentHint: true,
     readOnlyHint: true,
   },
-  run: (viewer: AutomationViewer, { id }, { app }) =>
+  run: (viewer: Viewer, { id }, { app }) =>
     mapAutomationErrors(() => readViewerAutomationVersions(app, viewer, id)),
   api: { method: "GET", path: "/api/automations/:id/versions" },
   mcp: { title: "List automation versions", scope: "automations:read" },

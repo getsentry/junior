@@ -5,7 +5,7 @@ import {
 } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eventAutomationTriggerSchema } from "@/chat/event-automations/types";
-import type { AutomationViewer } from "./creator";
+import type { Viewer } from "@/api/viewer";
 import {
   and,
   asc,
@@ -37,7 +37,7 @@ import {
  */
 export function viewerAutomationCollection(
   app: Pick<AppContext, "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
 ) {
   const db = app.sql.db();
   const slackAccounts = viewer.identities.filter(
@@ -194,7 +194,7 @@ export type AutomationListSelection = {
 /** Build the access-scoped collection and the filters of one list query. */
 export async function selectViewerAutomations(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
   input: AutomationListQuery,
 ): Promise<AutomationListSelection> {
   const collection = viewerAutomationCollection(app, viewer);
@@ -308,7 +308,7 @@ export async function readAutomationActivityPage(
 /** Read an SQL page by offset and complete, access-scoped counts and filter options. */
 export async function readAutomationCollection(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
   input: AutomationListQuery,
 ) {
   const selection = await selectViewerAutomations(app, viewer, input);

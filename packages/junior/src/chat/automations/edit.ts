@@ -38,7 +38,7 @@ import {
 } from "@/chat/scheduled-automations/schedule-intent";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import { createAutomation, requireAutomationCreator } from "./create";
-import type { AutomationViewer } from "./creator";
+import type { Viewer } from "@/api/viewer";
 import { automationRevision, requireAutomationRevision } from "./revision";
 import {
   resolveViewerTaskCandidate,
@@ -64,7 +64,7 @@ type OwnedAutomation =
 /** Creators and public Destination readers can manage. Others get not found. */
 async function requireEditableAutomation(
   app: Pick<AppContext, "sql">,
-  user: AutomationViewer,
+  user: Viewer,
   id: string,
 ): Promise<TaskCandidate> {
   const candidate = await resolveViewerTaskCandidate(app, user, id);
@@ -77,7 +77,7 @@ async function requireEditableAutomation(
  * account for the Destination provider and workspace.
  */
 export function automationEditor(
-  viewer: AutomationViewer,
+  viewer: Viewer,
   automation: TaskCandidate,
 ): EventAutomation["createdBy"] | undefined {
   if (automation.ownedByViewer) return automation.task.createdBy;
@@ -241,7 +241,7 @@ async function saveViewerEdit(
     AppContext,
     "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
   >,
-  user: AutomationViewer,
+  user: Viewer,
   current: TaskCandidate,
   input: AutomationUpdate,
   restored?: RestoredValues,
@@ -361,7 +361,7 @@ export async function activateViewerAutomationVersion(
     AppContext,
     "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
   >,
-  user: AutomationViewer,
+  user: Viewer,
   id: string,
   input: { version: number; revision: string },
 ): Promise<AutomationEdit> {
@@ -541,7 +541,7 @@ export async function runAutomationNow(
 /** Queue one scheduled Automation that the viewer can manage to run now. */
 export async function runViewerAutomationNow(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: AutomationViewer,
+  user: Viewer,
   id: string,
 ): Promise<AutomationEdit> {
   const next = await runAutomationNow(
@@ -575,7 +575,7 @@ export async function takeViewerAutomationAlertStep(
 /** Delete one Automation from the dashboard. */
 export async function deleteViewerTask(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: AutomationViewer,
+  user: Viewer,
   id: string,
 ): Promise<void> {
   if (

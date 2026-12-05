@@ -17,7 +17,7 @@ import {
 import type { TypedQuery } from "@/search/typed-query";
 import { viewerAutomationCollection } from "./collection";
 import { collectionRowTitle } from "./read";
-import type { AutomationViewer } from "./creator";
+import type { Viewer } from "@/api/viewer";
 
 // A pasted id names one Automation, so it outranks every word match.
 const EXACT_ID_WEIGHT = 4;
@@ -40,7 +40,7 @@ export type AutomationSearchMatch = {
  */
 export async function searchAutomationsForViewer(
   app: Pick<AppContext, "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
   query: TypedQuery,
   limit: number,
 ): Promise<AutomationSearchMatch[]> {

@@ -1,6 +1,7 @@
 import { HTTPException } from "hono/http-exception";
 import type * as z from "zod";
 import type { Operation, OperationOutput } from "@/api/operation";
+import type { Viewer } from "@/api/viewer";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -10,7 +11,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 type AgentOperation<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer,
+  TViewer extends Viewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 > = Operation<
@@ -39,7 +40,7 @@ function requireAgent<TOperation extends { agent?: unknown; name: string }>(
 export function agentOperationToolDefinition<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer,
+  TViewer extends Viewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 >(
@@ -71,7 +72,7 @@ export function agentOperationToolDefinition<
 export function createAgentOperationTool<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer,
+  TViewer extends Viewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 >(
