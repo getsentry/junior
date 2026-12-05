@@ -18,7 +18,6 @@ import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
-import type { Env } from "@/config/fields";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
 
@@ -57,8 +56,6 @@ export interface AppContext {
    */
   builtSystemPrompts: BuiltSystemPrompts | undefined;
   config: ChatConfig;
-  /** The environment that `config` was loaded from. */
-  env: Readonly<Env>;
   paths: AppPaths;
   sql: JuniorSqlExecutor;
   stores: AppStores;

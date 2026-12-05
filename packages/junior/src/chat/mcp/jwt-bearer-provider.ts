@@ -25,6 +25,10 @@ import type {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { importPKCS8, SignJWT } from "jose";
 import type { PluginMcpConfig } from "@sentry/junior-plugin-api";
+import {
+  pluginEnvValue,
+  type PluginEnvSource,
+} from "@/chat/plugins/plugin-env";
 
 const JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const ALGORITHM = "RS256";
@@ -35,6 +39,7 @@ function nonInteractive(): never {
 
 /** Build the OAuth client provider that signs jwt-bearer assertions for one bot MCP plugin. */
 export function createJwtBearerMcpClientProvider(
+  app: PluginEnvSource,
   subject: string,
   mcpUrl: string,
   auth: NonNullable<PluginMcpConfig["auth"]>,
@@ -71,7 +76,7 @@ export function createJwtBearerMcpClientProvider(
           "jwt-bearer token request requires discovered server metadata",
         );
       }
-      const privateKeyPem = process.env[auth.privateKeyEnv];
+      const privateKeyPem = pluginEnvValue(app, auth.privateKeyEnv);
       if (!privateKeyPem) {
         throw new Error(
           `jwt-bearer MCP auth env var ${auth.privateKeyEnv} is unset`,

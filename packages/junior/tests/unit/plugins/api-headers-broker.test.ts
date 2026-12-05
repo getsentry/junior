@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parsePluginManifest } from "@/chat/plugins/manifest";
 import { createApiHeadersBroker } from "@/chat/plugins/auth/api-headers-broker";
 import type { PluginManifest } from "@/chat/plugins/types";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 const SYSTEM_CREDENTIAL_CONTEXT = {
   actor: { platform: "system" as const, name: "scheduler" },
@@ -25,11 +29,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const testApp = useAppContext({
+  env: { EXAMPLE_AUTH_HEADER: "Basic abc123" },
+});
+
 describe("API headers broker", () => {
   it("resolves env-backed header values into header transforms", async () => {
-    vi.stubEnv("EXAMPLE_AUTH_HEADER", "Basic abc123");
-
-    const broker = createApiHeadersBroker(MANIFEST);
+    const broker = createApiHeadersBroker(testApp(), MANIFEST);
     const lease = await broker.issue({
       context: SYSTEM_CREDENTIAL_CONTEXT,
       reason: "test:api-headers",
@@ -48,7 +54,7 @@ describe("API headers broker", () => {
     ]);
   });
 
-  it("keeps the TTS Gateway key on the host and blocks missing credentials", async () => {
+  it("sends the configured AI Gateway key for TTS and blocks a missing key", async () => {
     const manifestPath = path.resolve(
       process.cwd(),
       "../junior-tts/plugin.yaml",
@@ -57,8 +63,13 @@ describe("API headers broker", () => {
       readFileSync(manifestPath, "utf8"),
       path.dirname(manifestPath),
     );
-    const broker = createApiHeadersBroker(manifest);
-    vi.stubEnv("AI_GATEWAY_API_KEY", "test-tts-key");
+    const broker = createApiHeadersBroker(
+      createTestAppContext({
+        env: { AI_GATEWAY_API_KEY: undefined },
+        options: { aiGateway: { apiKey: "test-tts-key" } },
+      }),
+      manifest,
+    );
     const lease = await broker.issue({
       context: SYSTEM_CREDENTIAL_CONTEXT,
       reason: "test:tts",
@@ -71,9 +82,12 @@ describe("API headers broker", () => {
         headers: { Authorization: "Bearer test-tts-key" },
       },
     ]);
-    vi.stubEnv("AI_GATEWAY_API_KEY", undefined);
+    const unconfigured = createApiHeadersBroker(
+      createTestAppContext({ env: { AI_GATEWAY_API_KEY: undefined } }),
+      manifest,
+    );
     await expect(
-      broker.issue({
+      unconfigured.issue({
         context: SYSTEM_CREDENTIAL_CONTEXT,
         reason: "test:missing-tts-key",
       }),
@@ -83,9 +97,7 @@ describe("API headers broker", () => {
   });
 
   it("includes plugin command env in issued leases", async () => {
-    vi.stubEnv("EXAMPLE_AUTH_HEADER", "Basic abc123");
-
-    const broker = createApiHeadersBroker({
+    const broker = createApiHeadersBroker(testApp(), {
       ...MANIFEST,
       commandEnv: {
         EXAMPLE_API_KEY: "host_managed_credential",
@@ -102,9 +114,10 @@ describe("API headers broker", () => {
   });
 
   it("throws when an env-backed header references a missing env var", async () => {
-    vi.stubEnv("EXAMPLE_AUTH_HEADER", undefined);
-
-    const broker = createApiHeadersBroker(MANIFEST);
+    const broker = createApiHeadersBroker(
+      createTestAppContext({ env: { EXAMPLE_AUTH_HEADER: undefined } }),
+      MANIFEST,
+    );
 
     await expect(
       broker.issue({
