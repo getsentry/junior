@@ -4,8 +4,13 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { getFirstRunAtMs } from "@/chat/scheduled-automations/cadence";
-import { AutomationEditError, requireCredentialStart } from "./edit-rules";
+import {
+  AutomationEditError,
+  requireAutomationSkill,
+  requireCredentialStart,
+} from "./edit-rules";
 import { requireAutomationTaskText } from "./instruction-references";
+import type { AutomationCreate } from "./create-schema";
 import type { AutomationEditFields } from "./edit-schema";
 import type { TaskOutcome, User } from "@sentry/junior-plugin-api";
 import type { AutomationEdit, AutomationUpdate } from "@/api/schema/automation";
@@ -18,6 +23,8 @@ import {
   type StoredEventAutomation,
 } from "@/chat/event-automations/store";
 import { editEventAutomation } from "@/chat/event-automations/edit";
+import { requireEventAutomationTrigger } from "@/chat/event-automations/tool-support";
+import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
 import type { EventAutomation } from "@/chat/event-automations/types";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
@@ -30,6 +37,7 @@ import {
   type ScheduleIntent,
 } from "@/chat/scheduled-automations/schedule-intent";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+import { createAutomation, requireAutomationCreator } from "./create";
 import type { AutomationViewer } from "./creator";
 import { automationRevision, requireAutomationRevision } from "./revision";
 import {
@@ -37,6 +45,7 @@ import {
   ViewerTaskNotFoundError,
   type TaskCandidate,
 } from "./read";
+import { resolveToolDestination } from "./tool-destination";
 import {
   automationDefinition,
   readAutomationVersion,
@@ -121,6 +130,75 @@ function editView(
       automation.task.status === "deleted" ? "active" : automation.task.status,
     trigger: automation.task.trigger,
   };
+}
+
+/**
+ * Create an Automation for an API request. The viewer is its creator, and it
+ * delivers to the public Slack channel that the request names.
+ */
+export async function createViewerAutomation(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "gatewayProviderCopies"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  user: User,
+  input: AutomationCreate,
+): Promise<AutomationEdit> {
+  const { destination, visibility } = await resolveToolDestination(
+    app,
+    {},
+    { viewer: user },
+    input.destination,
+  );
+  const creator = requireAutomationCreator(
+    user.identities,
+    destination,
+    input.kind,
+    {},
+  );
+  requireAutomationTaskText(input.task, { creator: creator.createdBy });
+  await requireAutomationSkill(app, input.task, undefined);
+  const created = await createAutomation(app, {
+    creator,
+    destination,
+    visibility,
+    // Keeps API keys apart from the tool-call IDs of the agent tool.
+    operationKey: `api:${input.idempotencyKey}`,
+    task: input.task,
+    // The schema requires the field of the kind.
+    trigger:
+      input.kind === "scheduled"
+        ? { type: "schedule", schedule: input.schedule! }
+        : {
+            type: "event",
+            trigger: requireEventAutomationTrigger(
+              buildEventCatalog(app),
+              slackChannelMessageTrigger(input.trigger!, destination.channelId),
+              // API requests send filters as their plugin declares them.
+              { inputKeys: false },
+            ),
+          },
+    credentialMode: input.credentialMode ?? "system",
+    outcomes: input.outcomes,
+    title: input.title,
+    // An API request has no Conversation to pay for a generated title, so
+    // its cost stays on the span.
+    titleCost: { owner: "none" },
+    titleModelId: app.config.bot.fastModelId,
+    userId: user.id,
+    nowMs: Date.now(),
+  });
+  return editView(created, true);
 }
 
 /** Load exact editable values by ID, independent of list filters. */

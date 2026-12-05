@@ -1,16 +1,18 @@
 // The agent history that core gives the model: the agent history items of the
-// current History version, after the History replacement that starts it.
-// Every other event type in the Conversation is the host's, and core does not
-// read it. The host gives the model its facts as inputs or prompt fragments.
-// The host also reads the items that one Turn wrote, for its per-Turn checks.
+// current History version, after the History replacement that starts it, with
+// a fork's History base (`./base.ts`). Every other event type is the host's,
+// and core does not read it. The host gives the model its facts as inputs or
+// prompt fragments, and reads the items that one Turn wrote for its checks.
 import {
   AGENT_HISTORY_ITEM_TYPES,
   type AgentHistoryItem,
+  HISTORY_BASE_TYPE,
   HISTORY_REPLACEMENT_TYPES,
   isHistoryReplacement,
   type MessageProvenance,
   piMessageFromHistoryItem,
 } from "./items";
+import { withHistoryBaseRows } from "./base";
 import { agentHistoryFromRow } from "./rows";
 import { and, asc, eq, inArray, max } from "drizzle-orm";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -18,7 +20,11 @@ import { readEventCursor } from "@/conversation-events/store";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorConversationEvents } from "@/db/schema";
 
-const READ_TYPES = [...AGENT_HISTORY_ITEM_TYPES, ...HISTORY_REPLACEMENT_TYPES];
+const READ_TYPES = [
+  ...AGENT_HISTORY_ITEM_TYPES,
+  ...HISTORY_REPLACEMENT_TYPES,
+  HISTORY_BASE_TYPE,
+];
 
 /** One message of the agent history, with its stored item and where it is. */
 export type AgentHistoryEntry = {
@@ -61,20 +67,27 @@ export async function loadAgentHistory(
     .select({ historyVersion: max(juniorConversationEvents.historyVersion) })
     .from(juniorConversationEvents)
     .where(eq(juniorConversationEvents.conversationId, conversationId));
-  const rows = await db
-    .select()
-    .from(juniorConversationEvents)
-    .where(
-      and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.historyVersion, currentHistoryVersionQuery),
-        inArray(juniorConversationEvents.type, READ_TYPES),
-      ),
-    )
-    .orderBy(asc(juniorConversationEvents.seq));
+  const rows = await withHistoryBaseRows(
+    executor,
+    await db
+      .select()
+      .from(juniorConversationEvents)
+      .where(
+        and(
+          eq(juniorConversationEvents.conversationId, conversationId),
+          eq(
+            juniorConversationEvents.historyVersion,
+            currentHistoryVersionQuery,
+          ),
+          inArray(juniorConversationEvents.type, READ_TYPES),
+        ),
+      )
+      .orderBy(asc(juniorConversationEvents.seq)),
+  );
   const entries: AgentHistoryEntry[] = [];
   let itemsAfterReplacement: number | undefined;
   for (const row of rows) {
+    if (row.type === HISTORY_BASE_TYPE) continue;
     const data = agentHistoryFromRow(row);
     // A History replacement is the first event of its version.
     if (isHistoryReplacement(data)) {

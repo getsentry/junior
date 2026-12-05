@@ -20,7 +20,11 @@ import {
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
+import {
+  getCapturedSlackApiCalls,
+  queueSlackApiResponse,
+} from "../../msw/handlers/slack-api";
+import { conversationsInfoOk } from "../../fixtures/slack/factories/api";
 import {
   execute,
   context as eventContext,
@@ -632,6 +636,64 @@ describe("Automation edit API", () => {
         ).status,
       ).toBe(400);
       expect(await read()).toEqual(completed);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test("creates an event Automation in a named public channel", async () => {
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
+    const appContext = createTestAppContext({ plugins: [githubPlugin()] });
+    const { app, fixture } = await setup(appContext, "event");
+    try {
+      queueSlackApiResponse("conversations.info", {
+        body: conversationsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
+      });
+      queueSlackApiResponse("conversations.info", {
+        body: conversationsInfoOk({ channelId: "C123", isMember: true }),
+      });
+      const trigger = {
+        namespace: "github",
+        resourceType: "pull_request",
+        identifier: "GETSENTRY/JUNIOR#42",
+        label: "PR 42",
+        events: ["pull_request.merged"],
+      };
+      const create = (body: Record<string, unknown>) =>
+        app.request("/api/automations", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            idempotencyKey: "pr-42-merged",
+            destination: "<#C123>",
+            title: "PR 42 merged",
+            task: { kind: "instruction", instruction: "Summarize the merge." },
+            kind: "event",
+            ...body,
+          }),
+        });
+
+      const hidden = await create({ destination: "<#CPRIVATE>", trigger });
+      const response = await create({ trigger });
+
+      expect(hidden.status).toBe(400);
+      expect(await hidden.json()).toMatchObject({
+        code: "invalid_edit",
+        error:
+          "Only a public channel can be named as a destination. For a private channel or DM, ask from there.",
+      });
+      expect(response.status).toBe(200);
+      const created = automationEditSchema.parse(await response.json());
+      expect(created).toMatchObject({
+        kind: "event",
+        credentialMode: "system",
+        trigger: { ...trigger, identifier: "getsentry/junior#42" },
+      });
+      expect(
+        await getEventAutomation(appContext.sql.db(), created.id),
+      ).toMatchObject({
+        destination: { channelId: "C123" },
+      });
     } finally {
       await fixture.close();
     }

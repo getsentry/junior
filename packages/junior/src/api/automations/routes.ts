@@ -31,6 +31,7 @@ import { requireViewer } from "@/api/viewer";
 import { attachAutomationMentions } from "./mentions";
 import {
   activateAutomationVersionOperation,
+  createAutomationOperation,
   mapAutomationErrors,
   deleteAutomationOperation,
   listAutomationVersionsOperation,
@@ -100,6 +101,11 @@ export function createAutomationRoutes(options: {
           : undefined),
       });
     },
+  );
+  app.post(
+    "/",
+    requireViewer,
+    apiOperationHandler(createAutomationOperation, options),
   );
   app.get("/event-catalog", requireViewer, () => {
     return jsonResponse(

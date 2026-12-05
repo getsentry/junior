@@ -12,7 +12,7 @@ describe("withCliAppContext", () => {
     let closedBeforeWork: boolean | undefined;
     let closed = false;
 
-    await withCliAppContext({}, async (cliContext) => {
+    await withCliAppContext({ env: process.env }, async (cliContext) => {
       const close = cliContext.close;
       cliContext.close = async () => {
         await close();
@@ -35,7 +35,7 @@ describe("withCliAppContext", () => {
 
   it("reports the command error when the close after it also fails", async () => {
     await expect(
-      withCliAppContext({}, async (cliContext) => {
+      withCliAppContext({ env: process.env }, async (cliContext) => {
         const close = cliContext.close;
         cliContext.close = async () => {
           await close();
@@ -48,7 +48,7 @@ describe("withCliAppContext", () => {
 
   it("reports a close error after the command succeeds", async () => {
     await expect(
-      withCliAppContext({}, async (cliContext) => {
+      withCliAppContext({ env: process.env }, async (cliContext) => {
         const close = cliContext.close;
         cliContext.close = async () => {
           await close();

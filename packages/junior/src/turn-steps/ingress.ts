@@ -68,6 +68,7 @@ import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
+import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
 import { appendInput, wakeForInput, writeInput } from "@/core/turn/schedule";
 import {
   compat__isExplicitSlackMention,
@@ -98,6 +99,7 @@ type InputFacts = {
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
   slackReceipt?: true | undefined;
+  slackActionToken?: string | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
   /** The Slack thread that a Slack message's Turn joins. */
   slackThreadId?: string | undefined;
@@ -176,6 +178,7 @@ async function slackFacts(
     ...(threadTs ? { threadTs } : undefined),
   };
   const actor = await slackActor(app, context, destination.teamId, authorId);
+
   return {
     actor,
     actorIdentityId: message.input.authorIdentityId,
@@ -207,6 +210,11 @@ async function slackFacts(
       : undefined),
     ...(slackMessage.attachments.length
       ? { slackFiles: slackMessage.attachments.map(slackFile) }
+      : undefined),
+    // The ciphertext that ingress sealed for this message, which is this
+    // input: its idempotency key is the message's mailbox id.
+    ...(saved.sealedActionToken
+      ? { slackActionToken: saved.sealedActionToken }
       : undefined),
     compat__messageMeta: compat__slackMessageMeta(slackMessage, {
       actor,
@@ -604,6 +612,13 @@ async function coreInput(
         : undefined),
       ...(facts.slackReceipt ? { slackReceipt: true } : undefined),
       ...(facts.slackFiles ? { slackFiles: facts.slackFiles } : undefined),
+      ...(facts.slackActionToken
+        ? {
+            [TURN_SCOPED_PAYLOAD_FIELD]: {
+              slackActionToken: facts.slackActionToken,
+            },
+          }
+        : undefined),
       ...(facts.storedAttachments
         ? { storedAttachments: facts.storedAttachments }
         : undefined),

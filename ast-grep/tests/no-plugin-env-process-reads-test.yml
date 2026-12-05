@@ -1,0 +1,8 @@
+id: no-plugin-env-process-reads
+valid:
+  - "const clientId = pluginEnvValue(app, oauth.clientIdEnv);"
+  - "const value = app.config.pluginEnv[name]?.trim();"
+invalid:
+  - "const clientId = process.env[oauth.clientIdEnv]?.trim();"
+  - "const token = process.env.SENTRY_AUTH_TOKEN;"
+  - "const { SENTRY_CLIENT_ID } = process.env;"

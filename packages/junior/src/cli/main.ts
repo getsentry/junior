@@ -40,7 +40,7 @@ async function runCheck(dir?: string): Promise<void> {
 
 async function runUpgrade(pluginSet?: JuniorPluginSet | null): Promise<void> {
   const mod = await import("./upgrade");
-  await mod.runUpgrade(undefined, { pluginSet });
+  await mod.runUpgrade(undefined, { env: process.env, pluginSet });
 }
 
 async function runChat(
@@ -53,7 +53,7 @@ async function runChat(
 
 async function runAdmin(argv: string[]): Promise<number> {
   const mod = await import("./admin");
-  return await mod.runAdmin(argv);
+  return await mod.runAdmin(argv, process.env);
 }
 
 async function runServiceAccount(

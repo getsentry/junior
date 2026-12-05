@@ -4,6 +4,7 @@
 import {
   type AnyColumn,
   type SQL,
+  type SQLWrapper,
   and,
   asc,
   eq,
@@ -12,11 +13,13 @@ import {
   isNull,
   lt,
   min,
+  notInArray,
   notExists,
   or,
   sql,
 } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
+import type { JuniorDatabase } from "@/db/db";
 import type { WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
 import {
@@ -577,6 +580,44 @@ export async function findSourcedWaitingInputs(
       ),
     )
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
+/**
+ * The payload field that lives only while its input waits for a Turn or
+ * belongs to an open one. The commit that ends the Turn or drops the input
+ * removes it, so a host can keep a short-lived secret there. An input that
+ * returns to wait after its Turn ends keeps it.
+ */
+export const TURN_SCOPED_PAYLOAD_FIELD = "turnScoped";
+
+/** An input's payload without its Turn-scoped field, for an update's set. */
+export function payloadWithoutTurnScoped(): SQL<Record<string, unknown>> {
+  return sql`${juniorTurnInbox.payload} - ${TURN_SCOPED_PAYLOAD_FIELD}::text`;
+}
+
+/**
+ * Removes the Turn-scoped payload field of the inputs of the ended Turns that
+ * `endedTurnIds` selects, except the inputs in `handedBack`, which return to
+ * wait. It is a CTE, so the clear runs in the statement that ends the Turns.
+ */
+export function clearTurnScopedPayloads(
+  db: JuniorDatabase,
+  endedTurnIds: SQLWrapper,
+  handedBack: readonly string[],
+) {
+  return db.$with("turn_scoped_payload_clear").as(
+    db
+      .update(juniorTurnInbox)
+      .set({ payload: payloadWithoutTurnScoped() })
+      .where(
+        and(
+          inArray(juniorTurnInbox.turnId, endedTurnIds),
+          notInArray(juniorTurnInbox.id, [...handedBack]),
+          sql`${juniorTurnInbox.payload} ? ${TURN_SCOPED_PAYLOAD_FIELD}::text`,
+        ),
+      )
+      .returning({ id: juniorTurnInbox.id }),
+  );
 }
 
 /**

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { resolvePluginCommandEnv } from "@/chat/plugins/command-env";
 import { parsePluginManifest } from "@/chat/plugins/manifest";
+import { createTestAppContext } from "../../fixtures/app-context";
 
 describe("plugin manifest API headers", () => {
   it("parses plugin-level API headers with literal and env-backed values", () => {
@@ -267,7 +268,6 @@ describe("plugin manifest API headers", () => {
   });
 
   it("resolves standalone command env from explicitly exposed host env references", () => {
-    vi.stubEnv("EXAMPLE_SAFE_TOKEN", "safe-token");
     const manifest = parsePluginManifest(
       [
         "name: example",
@@ -285,7 +285,10 @@ describe("plugin manifest API headers", () => {
 
     expect(manifest.credentials).toBeUndefined();
     expect(manifest.apiHeaders).toBeUndefined();
-    expect(resolvePluginCommandEnv(manifest)).toEqual({
+    const app = createTestAppContext({
+      env: { EXAMPLE_SAFE_TOKEN: "safe-token" },
+    });
+    expect(resolvePluginCommandEnv(app, manifest)).toEqual({
       EXAMPLE_SAFE_TOKEN: "safe-token",
       EXAMPLE_MODE: "readonly",
     });

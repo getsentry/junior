@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   getMcpAuthSession,
   getMcpStoredOAuthCredentials,
@@ -131,11 +131,14 @@ describe("pre-registered MCP OAuth client", () => {
   let app: AppContext;
 
   beforeEach(() => {
-    // Plugin credential brokers read the client from `process.env`.
-    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    vi.stubEnv("OAUTH_CLIENT_MCP_CLIENT_ID", CLIENT_ID);
-    vi.stubEnv("OAUTH_CLIENT_MCP_CLIENT_SECRET", CLIENT_SECRET);
-    app = createTestAppContext({ paths: { pluginRoots: [PLUGIN_ROOT] } });
+    app = createTestAppContext({
+      env: {
+        JUNIOR_BASE_URL: "https://junior.example.com",
+        OAUTH_CLIENT_MCP_CLIENT_ID: CLIENT_ID,
+        OAUTH_CLIENT_MCP_CLIENT_SECRET: CLIENT_SECRET,
+      },
+      paths: { pluginRoots: [PLUGIN_ROOT] },
+    });
   });
 
   it("authorizes and refreshes with the configured client and a separate authorization server", async () => {

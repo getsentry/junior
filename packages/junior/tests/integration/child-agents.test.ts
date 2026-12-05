@@ -578,6 +578,11 @@ describe("child agents", () => {
 
       const run = harness.runs.at(-1)!;
       expect(JSON.stringify(run.history)).toContain("Parent context.");
+      // The child stores a History base, not a copy of the parent's rows.
+      const stored = await testApp().stores.events.loadHistory(childId);
+      // The base comes first, so no own event shares a seq with the parent's.
+      expect(stored[0]?.data.type).toBe("history_base");
+      expect(JSON.stringify(stored)).not.toContain("Parent context.");
       expect(run.instruction.text).toContain(FORK_INSTRUCTIONS);
       // Context such as memory recall follows the parent's task, without
       // the tag and the fork instructions around it.

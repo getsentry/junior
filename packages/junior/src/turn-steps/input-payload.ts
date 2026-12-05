@@ -3,6 +3,8 @@
 // the tools of each step.
 import { actorSchema, destinationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { isEncryptedSecret } from "@/chat/encryption/secret";
+import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { automationSkillNameSchema } from "@/chat/automations/task";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
@@ -111,6 +113,18 @@ export const turnInputPayloadSchema = z
         agentType: agentTypeSchema.optional(),
         fork: z.literal(true).optional(),
         credentialContext: credentialContextSchema.optional(),
+      })
+      .strict()
+      .optional(),
+    // Fields that core drops when the input's Turn ends or the input drops.
+    [TURN_SCOPED_PAYLOAD_FIELD]: z
+      .object({
+        // A Slack message's `action_token`, sealed for the message, whose
+        // mailbox id is this input's key (`chat/slack/action-token.ts`).
+        slackActionToken: z
+          .string()
+          .refine(isEncryptedSecret, "must be an encryption envelope")
+          .optional(),
       })
       .strict()
       .optional(),

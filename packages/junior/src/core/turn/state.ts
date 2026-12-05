@@ -40,7 +40,11 @@ import {
 import { appendAgentHistory, replaceAgentHistory } from "@/core/history/write";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
-import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
+import {
+  clearTurnScopedPayloads,
+  findUnreadInputs,
+  inputEventKey,
+} from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
 import {
   afterReplyEventKey,
@@ -91,27 +95,41 @@ type TurnEndColumns = Omit<
 /**
  * Ends the Turns that `where` matches as `end`, with the other columns of the
  * same commit, and returns their ids. It is the only writer of `ended_at`.
+ * `handedBack` names the inputs that the caller returns to wait, which keep
+ * their Turn-scoped payload. One statement ends the Turns and clears the rest.
  */
 export async function endTurns(
   { executor }: Pick<EngineContext, "executor">,
   where: SQL | undefined,
   end: TurnEnd,
-  set: TurnEndColumns = {},
+  set: TurnEndColumns,
+  handedBack: readonly string[],
 ): Promise<string[]> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
-      ...set,
-      state: end.state,
-      ...(end.endReason === undefined
-        ? undefined
-        : { endReason: end.endReason }),
-      updatedAt: sql`now()`,
-      endedAt: sql`now()`,
-    })
-    .where(where)
-    .returning({ id: juniorTurns.id });
+  const db = executor.db();
+  const ended = db.$with("ended_turns").as(
+    db
+      .update(juniorTurns)
+      .set({
+        ...set,
+        state: end.state,
+        ...(end.endReason === undefined
+          ? undefined
+          : { endReason: end.endReason }),
+        updatedAt: sql`now()`,
+        endedAt: sql`now()`,
+      })
+      .where(where)
+      .returning({ id: juniorTurns.id }),
+  );
+  const cleared = clearTurnScopedPayloads(
+    db,
+    db.select({ id: ended.id }).from(ended),
+    handedBack,
+  );
+  const rows = await db
+    .with(ended, cleared)
+    .select({ id: ended.id })
+    .from(ended);
   return rows.map((row) => row.id);
 }
 
@@ -285,9 +303,11 @@ async function discardedUsageUpdate(
   };
 }
 
-// Run order of a Conversation's open Turns: the running Turn first, then
-// queued Turns by priority, age and id. claimTurn's `next` rule matches it.
-const runOrder = [
+/**
+ * Run order of a Conversation's open Turns: the running Turn first, then
+ * queued Turns by priority, age and id. claimTurn's `next` rule matches it.
+ */
+export const runOrder = [
   sql`${juniorTurns.state} = 'running' desc`,
   asc(juniorTurns.priority),
   asc(juniorTurns.createdAt),
@@ -424,6 +444,7 @@ export async function supersedeTurn(
     and(eq(juniorTurns.id, turnId), eq(juniorTurns.state, "queued")),
     SUPERSEDED_END,
     { leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1` },
+    [],
   );
   await executor
     .db()
@@ -652,6 +673,7 @@ export async function commitStep(
               fence,
               outcome === "completed" ? { state: "completed" } : SUPERSEDED_END,
               nextStep,
+              [],
             )
           : await executor
               .db()
@@ -850,7 +872,7 @@ export async function commitCompaction(
         eq(juniorTurns.stepSeq, turn.stepSeq),
       );
       const rows = superseded
-        ? await endTurns({ executor }, fence, SUPERSEDED_END, released)
+        ? await endTurns({ executor }, fence, SUPERSEDED_END, released, [])
         : await executor
             .db()
             .update(juniorTurns)
@@ -880,13 +902,14 @@ export async function commitCompaction(
  * Ends a running Turn as failed, with the reason and the failure details.
  * `discarded` is the usage of the model reply that the step drops. False when
  * the lease is lost. The engine calls it through `endFailedTurn`, which also
- * moves the Turn's late inputs.
+ * moves the Turn's late inputs, `handedBack`.
  */
 export async function failTurn(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease,
   endReason: string,
   failure: TurnFailure,
+  handedBack: readonly string[],
   discarded?: AgentTurnUsage,
 ): Promise<boolean> {
   const ended = await endTurns(
@@ -901,6 +924,7 @@ export async function failTurn(
       leaseOwner: null,
       leaseExpiresAt: null,
     },
+    handedBack,
   );
   return ended.length > 0;
 }
@@ -935,6 +959,7 @@ export async function releaseTurn(
           leaseFence(lease),
           SUPERSEDED_END,
           released,
+          [],
         );
         return ended.length > 0 ? SUPERSEDED_END.state : undefined;
       }
@@ -947,45 +972,4 @@ export async function releaseTurn(
       return rows[0]?.state;
     }),
   );
-}
-
-/**
- * Cancels every queued, running and waiting Turn of a Conversation, with no
- * lease, and returns their ids in run order. Call it under the Conversation
- * lock, as `stopTurns` does. Moving each `lease_epoch` keeps a running step
- * from committing.
- */
-export async function cancelTurns(
-  { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-): Promise<string[]> {
-  const db = executor.db();
-  const open = await db
-    .select({ id: juniorTurns.id })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, conversationId),
-        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
-      ),
-    )
-    .orderBy(...runOrder);
-  const turnIds = open.map(({ id }) => id);
-  if (turnIds.length === 0) {
-    return [];
-  }
-  await endTurns(
-    { executor },
-    inArray(juniorTurns.id, turnIds),
-    { state: "cancelled" },
-    {
-      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      waitReasons: null,
-      waitUntil: null,
-      waitKind: null,
-    },
-  );
-  return turnIds;
 }

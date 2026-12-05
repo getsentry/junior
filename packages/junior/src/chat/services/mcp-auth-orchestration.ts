@@ -123,6 +123,7 @@ export function createMcpAuthOrchestration(
     if (mcp?.auth) {
       botAuthProviders.add(plugin.manifest.name);
       return createJwtBearerMcpClientProvider(
+        app,
         plugin.manifest.name,
         mcp.url,
         mcp.auth,
