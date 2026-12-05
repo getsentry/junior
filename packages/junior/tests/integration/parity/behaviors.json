@@ -6969,10 +6969,30 @@
       "packages/junior/src/chat/agent/index.ts:1642-1650"
     ],
     "entryPoints": ["Guardian ask rejection", "reviewed tool"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "mergedIds": ["tools-guardian:ask-retry-continuation"],
-    "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. Proving case: forced ask + model that stops silently; assert one question reply."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 22,
+        "name": "goes on once after an ask that the model answered with nothing",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 39,
+        "name": "goes on once after an ask that the model ended with noReply",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 54,
+        "name": "goes on only once",
+        "path": "switchable"
+      }
+    ],
+    "mergedIds": ["tools-guardian:ask-retry-continuation"]
   },
   {
     "id": "model-prompt:active-compaction-between-model-calls",
@@ -7681,10 +7701,22 @@
         "line": 204,
         "name": "when a steered mention arrives in a step that $step and compacts the context, the next model call gets it once",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 288,
+        "name": "tries once more after an empty reply in a compacted history",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 302,
+        "name": "tries only once",
+        "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/core/turn/step.ts:requestModel fails the Turn with empty_output on an empty stopReason 'stop' reply, with no continuation; core also never compacts."
+    ]
   },
   {
     "id": "model-prompt:failed-turn-input-kept",
@@ -8443,9 +8475,16 @@
       "packages/docs/src/content/docs/reference/config-and-env.md:41"
     ],
     "entryPoints": ["provider safety block with fallback configured"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Unit only (tests/unit/services/provider-retry.test.ts). Core maps a refusal to content_policy, not retryable (core/model/failure.ts:classifyFailure), and packages/junior/src/core/turn/advance.ts:advanceTurn ends the Turn. Proving case: emulator refusal + fallback model configured; reply comes from the fallback model."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/refusal.test.ts",
+        "line": 19,
+        "name": "answers on the fallback model, and the next Turn starts on the main model",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core tries only the refused request on the fallback model (core/turn/step.ts:requestWithFallback), and later steps of the Turn go back to the main model. Main keeps the fallback model for the rest of its run slice (chat/agent/index.ts:1713). The case pins one refused request only."
   },
   {
     "id": "model-prompt:refusal-without-fallback",
@@ -8463,6 +8502,13 @@
         "file": "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts",
         "line": 390,
         "name": "when the model provider rejects a request, Junior posts a safe failure reply and answers the next message",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/refusal.test.ts",
+        "line": 47,
+        "name": "ends the Turn with a content policy note and no second request",
         "path": "switchable"
       }
     ],

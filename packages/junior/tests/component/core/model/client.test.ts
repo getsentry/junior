@@ -23,6 +23,7 @@ describe("model client", () => {
           id: "anthropic/claude-opus-5.5",
           reasoning: "low",
           recordContent: false,
+          refusalFallbackId: null,
         },
         session: "conversation-1",
         context: { messages: [{ role: "user", content: "hi", timestamp: 0 }] },
@@ -53,6 +54,7 @@ describe("model client", () => {
         id: "anthropic/claude-opus-5.5",
         reasoning: "low" as const,
         recordContent: false,
+        refusalFallbackId: null,
       },
       session: "conversation-1",
       context: {

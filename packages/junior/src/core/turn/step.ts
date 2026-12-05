@@ -50,6 +50,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
+  onSilentEnd?: StepTools["onSilentEnd"];
   afterReply: StepTools["afterReply"];
   client: ModelClient;
   /** The Conversation id, which keeps its model requests in one session. */
@@ -137,6 +138,9 @@ export type StepResult =
   | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
   | { outcome: "waiting_before_request"; wait: TurnWait }
   | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure }
+  // The host asked for an empty reply's step again. `failure` ends the
+  // Turn when the step has no tries left.
+  | { outcome: "retry"; reply: AssistantMessage; failure: ModelFailure }
   | {
       outcome: "failed_after_batch";
       messages: ToolResultMessage[];
@@ -156,14 +160,20 @@ export async function runStep<T, R extends StepRequest<T>>(
   result: StepResult;
   newMessages: T[];
   afterReply: UserMessage[];
+  /** The refused reply that the step dropped for its fallback model. */
+  refused: AssistantMessage | undefined;
 }> {
   const pending = collectPendingToolCalls(input.history);
   if (pending.calls.length > 0) {
-    const result = await runToolCalls(pending, input);
+    const result = await continueSilentBatch(
+      await runToolCalls(pending, input),
+      input,
+    );
     return {
       result,
       newMessages: [],
       afterReply: await afterBatch(result, input),
+      refused: undefined,
     };
   }
   const request = await input.request();
@@ -172,6 +182,7 @@ export async function runStep<T, R extends StepRequest<T>>(
       result: { outcome: "waiting_before_request", wait: request.wait },
       newMessages: [],
       afterReply: [],
+      refused: undefined,
     };
   }
   if (request.messages.at(-1)?.role === "assistant") {
@@ -185,17 +196,48 @@ export async function runStep<T, R extends StepRequest<T>>(
         result: { outcome: "compacted", replacement },
         newMessages: [],
         afterReply: [],
+        refused: undefined,
       };
     }
   }
   if (input.save && request.newMessages.length > 0) {
     await input.save(request.newMessages);
   }
-  const result = await requestModel(request, input);
+  const { result, refused } = await requestWithFallback(request, input);
   return {
     result,
     newMessages: request.newMessages,
     afterReply: await afterTextReply(result, request.messages, input),
+    refused,
+  };
+}
+
+// As main (chat/agent/index.ts:1703), a refused request gets one more try on
+// the refusal fallback model, and the refused reply is dropped.
+async function requestWithFallback(
+  request: StepRequest<unknown>,
+  input: Parameters<typeof requestModel>[1] & Pick<StepInput<unknown>, "log">,
+): Promise<{ result: StepResult; refused: AssistantMessage | undefined }> {
+  const result = await requestModel(request, input);
+  const fallbackId = request.model.refusalFallbackId;
+  if (
+    result.outcome !== "failed" ||
+    result.failure.kind !== "content_policy" ||
+    !fallbackId ||
+    input.signal.aborted
+  ) {
+    return { result, refused: undefined };
+  }
+  input.log.warn("agent.turn.refusal_fallback", {
+    "gen_ai.request.model": request.model.id,
+    "app.ai.refusal_fallback.model": fallbackId,
+  });
+  return {
+    result: await requestModel(
+      { ...request, model: { ...request.model, id: fallbackId } },
+      input,
+    ),
+    refused: result.reply,
   };
 }
 
@@ -241,6 +283,28 @@ async function afterBatch(
   return after ?? [];
 }
 
+// A batch that ends the Turn with no reply runs one more step when the
+// host's `onSilentEnd` asks for it. A batch past the deadline gets no hook.
+async function continueSilentBatch(
+  result: StepResult,
+  input: ToolBatchInput,
+): Promise<StepResult> {
+  if (
+    result.outcome !== "completed" ||
+    !input.onSilentEnd ||
+    input.signal.aborted
+  ) {
+    return result;
+  }
+  const more = await input.onSilentEnd(
+    [...input.history, ...result.messages],
+    input.signal,
+  );
+  return more && !input.signal.aborted
+    ? { ...result, outcome: "continue" }
+    : result;
+}
+
 function hasToolCall(message: AssistantMessage): boolean {
   return message.content.some((block) => block.type === "toolCall");
 }
@@ -253,9 +317,10 @@ async function requestModel(
     tools,
     signal,
     onTextStop,
+    onSilentEnd,
   }: Pick<
     StepInput<unknown>,
-    "client" | "session" | "tools" | "signal" | "onTextStop"
+    "client" | "session" | "tools" | "signal" | "onTextStop" | "onSilentEnd"
   >,
 ): Promise<StepResult> {
   const { message: reply, failure } = await client.complete(
@@ -290,15 +355,16 @@ async function requestModel(
       };
     }
     // A reply with no text, such as one with only thinking, answers nobody.
-    return {
-      outcome: "failed",
-      reply,
-      failure: {
-        kind: "empty_output",
-        retryable: false,
-        message: "The model returned an empty response.",
-      },
+    const failure: ModelFailure = {
+      kind: "empty_output",
+      retryable: false,
+      message: "The model returned an empty response.",
     };
+    const retry = onSilentEnd
+      ? await onSilentEnd([...messages, reply], signal)
+      : false;
+    signal.throwIfAborted();
+    return { outcome: retry ? "retry" : "failed", reply, failure };
   }
   // Text that the output limit cut off is not a reply, so nobody gets half an
   // answer. The same request would hit the limit again.

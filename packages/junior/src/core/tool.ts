@@ -82,6 +82,13 @@ export type StepTools = {
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
   /**
+   * When the Turn would end with nothing anyone sees: an empty reply, or a
+   * tool batch that ends it. Gets the messages with the reply or results.
+   * True runs one more step: the empty reply's step again at once, with the
+   * reply dropped, or a model request after the batch's results.
+   */
+  onSilentEnd?(messages: Message[], signal: AbortSignal): Promise<boolean>;
+  /**
    * Before the step's model request: a wait that the Turn needs first, such
    * as a sign-in that the step's tools need, or undefined. On a wait, the
    * step reads no input and saves nothing.

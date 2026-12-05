@@ -30,6 +30,7 @@ const MODEL: ModelSettings = {
   id: "test-model",
   reasoning: "none",
   recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** A step whose model request is the history, with no new messages. */
