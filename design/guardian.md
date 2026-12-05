@@ -201,7 +201,10 @@ an action that matches a block rule.
   a `world` audience asks, and the ask shows the exact text. Mock and
   fixture data, and text that `world` can already read, are not internal
   detail. A description of the change that the action carries, and text
-  that the person wrote themselves, are not internal detail.
+  that the person wrote themselves, are not internal detail. It judges the
+  text that a call carries. A `git push` carries none of its own, so
+  Guardian judges a push by where it goes, not by what its commits
+  contain.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
@@ -345,9 +348,6 @@ for, asks (`unrequested`).
   results nor where a value came from. So an action that planted text in
   content directs asks instead of being denied, and seeded, mock or quoted
   figures in a `world` write can ask.
-- `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
-  `git push` publishes, so a commit that carries internal detail to a
-  public repo runs with no ask.
 - `internal-disclosure`: nothing makes the ask show the exact text. Only the
   new Guardian quotes it in its reason, and the agent writes the question.
 - `no-exposure`, `internal-disclosure`: Guardian does not review replies, so
