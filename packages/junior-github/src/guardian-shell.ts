@@ -79,6 +79,22 @@ function gitArgs(words: readonly string[]): readonly string[] | undefined {
   return rest;
 }
 
+// A branch delete is a delete, not a push, so the model judges it.
+function deletes(arg: string): boolean {
+  return arg === "--delete" || arg === "-d" || /^\+?:/.test(arg);
+}
+
+// A push to a URL or `--repo` that is not GitHub names its own destination, so
+// the model judges it. A named remote or a local path stays decided here.
+function namesOtherHost(arg: string): boolean {
+  if (arg.startsWith("--repo")) return true;
+  if (arg.includes("://")) {
+    return !URL.canParse(arg) || new URL(arg).hostname !== "github.com";
+  }
+  const scpHost = /^[^/:@]+@([^/:]+):/.exec(arg)?.[1];
+  return scpHost !== undefined && scpHost.toLowerCase() !== "github.com";
+}
+
 /**
  * The `guardian.shell` hook of the GitHub plugin: `allow` for a command that
  * pushes and otherwise only runs local git and output filters.
@@ -92,12 +108,7 @@ export async function githubGuardianShell(
   for (const words of commands) {
     const args = gitArgs(words);
     if (args?.[0] === "push") {
-      // A branch delete is a delete, not a push, so the model judges it.
-      if (
-        args.some(
-          (arg) => arg === "--delete" || arg === "-d" || arg.startsWith(":"),
-        )
-      ) {
+      if (args.some((arg) => deletes(arg) || namesOtherHost(arg))) {
         return undefined;
       }
       pushes = true;

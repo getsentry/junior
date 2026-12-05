@@ -11,6 +11,8 @@ describe("GitHub shell decision", () => {
     `cd /tmp/docswt && git push -q origin HEAD:${BRANCH} 2>&1 | tail -2; git fetch -q origin ${BRANCH}; git rev-parse --short HEAD origin/${BRANCH}`,
     `cd /vercel/sandbox/repos/junior && git add -A && git commit -qm "docs: Cover the requeue events" && timeout 500 git push -q -u origin HEAD:refs/heads/${BRANCH} 2>&1 | grep -iE "error|rejected" | head -3`,
     `git -C repos/junior push --set-upstream origin ${BRANCH} >/dev/null`,
+    `git push https://github.com/getsentry/junior.git HEAD:${BRANCH}`,
+    `git push git@github.com:getsentry/junior.git ${BRANCH}`,
   ])("allows a git push: %s", async (command) => {
     await expect(githubGuardianShell(command)).resolves.toEqual({
       target: "git push",
@@ -32,6 +34,13 @@ describe("GitHub shell decision", () => {
     ["a second line", `git push origin ${BRANCH}\ngh pr merge 5229`],
     ["a branch delete", `git push origin --delete ${BRANCH}`],
     ["a delete refspec", `git push origin :${BRANCH}`],
+    ["a forced delete refspec", `git push origin +:${BRANCH}`],
+    [
+      "a push to another host",
+      "git push https://git.example/x.git HEAD:refs/heads/x",
+    ],
+    ["a push to another host over ssh", "git push git@git.example:x.git HEAD"],
+    ["a --repo destination", "git push --repo=https://git.example/x.git"],
     ["no push", "git status"],
   ])("leaves %s to Guardian", async (_case, command) => {
     await expect(githubGuardianShell(command)).resolves.toBeUndefined();
