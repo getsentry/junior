@@ -150,7 +150,6 @@
   "turn-lifecycle:retries-not-reset-by-input",
   "turn-lifecycle:saved-tool-work-not-rerun",
   "turn-lifecycle:soft-deadline-completion",
-  "turn-lifecycle:stalled-worker-returns",
   "turn-lifecycle:steering-not-replayed",
   "turn-lifecycle:stop-cutoff-drops-earlier-person-input",
   "turn-lifecycle:stop-paused-turn",

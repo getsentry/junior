@@ -17312,7 +17312,8 @@
         "name": "keeps a failed Turn failed when its stalled worker comes back",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in worker-lost.test.ts: a worker stalls in a model request, the heartbeat recovers its Turn, and when the stalled worker gets its answer it posts nothing and leaves the Turn completed, or failed after 8 lost workers. The same stalled worker, released before recovery, posts its answer, so the case reaches the post."
   },
   {
     "id": "turn-lifecycle:status-stop-done",

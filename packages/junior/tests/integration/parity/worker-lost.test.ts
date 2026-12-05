@@ -1,8 +1,12 @@
 // A Slack Turn whose worker dies, on each engine: a new worker resumes it
-// from its last save, and a Turn whose workers keep dying fails once with
-// one failure notice.
+// from its last save, a Turn whose workers keep dying fails once with one
+// failure notice, and a stalled worker that comes back changes neither.
 import { describe, expect, it } from "vitest";
-import { LOST_WORKER, messageTexts } from "../../fixtures/ai-gateway";
+import {
+  heldReply,
+  LOST_WORKER,
+  messageTexts,
+} from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
@@ -70,6 +74,40 @@ describe.each(ENGINES)("A lost worker on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
       await outliveWorkers(fixture, 7);
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringMatching(/^I ran into an internal error/),
+      ]);
+      expect(await turnEvents(fixture, "turn_failed")).toHaveLength(1);
+      expect(await turnEvents(fixture, "turn_completed")).toEqual([]);
+    });
+  });
+
+  describe("turn-lifecycle:stalled-worker-returns", () => {
+    it("posts one reply when a stalled worker comes back after recovery finished the Turn", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const stalled = heldReply({ text: "STALE-ANSWER", lostWorker: true });
+      fixture.model.reply(stalled, "The deploy finished.");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+      await outliveWorkers(fixture, 1);
+      stalled.release();
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(await turnEvents(fixture, "turn_completed")).toHaveLength(1);
+      expect(await turnEvents(fixture, "turn_failed")).toEqual([]);
+    });
+
+    it("keeps a failed Turn failed when its stalled worker comes back", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const stalled = heldReply({ text: "STALE-ANSWER", lostWorker: true });
+      fixture.model.reply(stalled, ...Array(7).fill(LOST_WORKER));
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+      await outliveWorkers(fixture, 7);
+      stalled.release();
+      await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         expect.stringMatching(/^I ran into an internal error/),

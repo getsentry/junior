@@ -171,15 +171,19 @@ export async function createEngineFixture({
     ),
   );
   // A worker dies at a `lostWorker` model request: its delivery ends with
-  // `done`, as a killed process's message, and its run never comes back.
-  const workers = new AsyncLocalStorage<{ lose(): void }>();
+  // `done`, as a killed process's message, and its run never comes back,
+  // unless it only stalled: then its run goes on when `returns` resolves.
+  const workers = new AsyncLocalStorage<{
+    lose(returns?: Promise<void>): void;
+  }>();
   const deadRuns: Promise<unknown>[] = [];
   const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
       const running: Promise<T> = workers.run(
         {
-          lose: () => {
-            deadRuns.push(running);
+          lose: (returns) => {
+            if (returns) void returns.then(() => track(running));
+            else deadRuns.push(running);
             resolve(done);
           },
         },
@@ -188,10 +192,10 @@ export async function createEngineFixture({
       running.then(resolve, reject);
     });
   const model = await installGateway({
-    loseWorker: () => {
+    loseWorker: (returns) => {
       const worker = workers.getStore();
       if (!worker) throw new Error("The lost request ran in no worker");
-      worker.lose();
+      worker.lose(returns);
     },
   });
   const workQueue = createInProcessWorkQueue();
