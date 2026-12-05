@@ -16,6 +16,7 @@ import { fakeModelClient } from "../fixtures/model-stream";
 import { staticTools } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const testApp = useAppContext();
 
@@ -96,6 +97,7 @@ describe("ACP prompts on the core Turn engine", () => {
             },
           },
           configured,
+          createVercelConversationWorkQueue(configured),
         ),
       ],
     ]);

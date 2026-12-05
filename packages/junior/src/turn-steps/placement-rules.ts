@@ -23,6 +23,7 @@ import type {
 } from "@/core/turn/place";
 import { juniorConversations } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
+import { compat__holdWhileMainRuns } from "./compat__main-exclusion";
 import { compat__writeHeldInputs } from "./compat__held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
@@ -181,7 +182,14 @@ export function createTurnPlacementRules(
         // the lock order matches every other writer's.
         await resumeConversationTree(app, conversationId, resumeAtMs);
       }
-      return { decisions };
+      return {
+        decisions: await compat__holdWhileMainRuns(
+          app,
+          conversationId,
+          decisions,
+          context.nowMs,
+        ),
+      };
     },
     // A dropped input lost its Turn, so its receipt clears as a stop clears
     // it. A parent message from another parent has no receipt.

@@ -5,6 +5,10 @@ import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import {
+  compat__coreTurnOpen,
+  compat__whileCoreIdle,
+} from "./compat__core-exclusion";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
 import {
   appendCoreInboundMessage,
@@ -26,7 +30,6 @@ export {
   CONVERSATION_WORK_MAX_RETRIES,
   CONVERSATION_WORK_STALE_ENQUEUE_MS,
   countPendingConversationMessages,
-  deferConversationMove,
   hasConversationStop,
   hasRunnableConversationWork,
   isFinalAttempt,
@@ -605,7 +608,7 @@ async function markConversationWorkEnqueued(
 
 /** Try to acquire the durable execution lease for one conversation. */
 export async function startConversationWork(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -613,7 +616,10 @@ export async function startConversationWork(
     state: StateAdapter;
   },
 ) {
-  const result = await workState.startConversationWork(args);
+  const result = await workState.startConversationWork({
+    ...args,
+    whileOtherEngineIdle: compat__whileCoreIdle(app, args.conversationId),
+  });
   await recordExecutionMetadata(app, args);
   return result;
 }
@@ -814,10 +820,24 @@ export async function completeConversationWork(
 }
 
 /**
+ * Store one Destination move until the Run that holds the Conversation ends,
+ * on either Turn engine. `idle` means the caller moves now.
+ */
+export async function deferConversationMove(
+  app: Pick<AppContext, "sql">,
+  args: { conversationId: string; move: unknown; state: StateAdapter },
+) {
+  return await workState.deferConversationMove({
+    ...args,
+    otherEngineHolds: () => compat__coreTurnOpen(app, args.conversationId),
+  });
+}
+
+/**
  * Run the Slack "Continue here" click that waited for this Run to end. Its
  * failure is logged here, so it never fails the Run that already finished.
  */
-async function runDeferredMove(
+export async function runDeferredMove(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
@@ -825,7 +845,10 @@ async function runDeferredMove(
     state: StateAdapter;
   },
 ): Promise<void> {
-  const move = await workState.takeDeferredConversationMove(args);
+  const move = await workState.takeDeferredConversationMove({
+    ...args,
+    otherEngineHolds: () => compat__coreTurnOpen(app, args.conversationId),
+  });
   if (move === undefined) return;
   try {
     // Load on first use: the Slack move imports this module.

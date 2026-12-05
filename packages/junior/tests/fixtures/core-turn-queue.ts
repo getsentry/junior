@@ -33,6 +33,8 @@ const APP_URL = "http://fixture.localhost";
 export async function startCoreTurnQueue(
   appContext: AppContext,
   args: {
+    /** Runs the queue server: on core, or on main that can flip to core. */
+    run: boolean;
     /** Sends a push to the current app. */
     fetch: (request: Request) => Promise<Response>;
     /** Counts a push as work that a call waits for. */
@@ -40,7 +42,7 @@ export async function startCoreTurnQueue(
   },
 ): Promise<LocalVercelQueueServer | undefined> {
   const config = appContext.config;
-  if (config.turnEngine !== "core") {
+  if (!args.run) {
     return undefined;
   }
   // The queue client keeps the URL of its first send, so every app of the

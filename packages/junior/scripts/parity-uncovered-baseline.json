@@ -34,7 +34,6 @@
   "intake:mcp-send-message",
   "intake:plugin-dispatch-input",
   "intake:slack-card-click-in-shared-channel",
-  "intake:slack-continue-here",
   "intake:timer-creator-credentials",
   "model-prompt:attachment-prompt-parts",
   "model-prompt:background-job-stale-history",

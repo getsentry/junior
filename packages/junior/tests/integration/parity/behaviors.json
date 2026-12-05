@@ -71,8 +71,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including archiveAgent (src/chat/tool-support/create-tools.ts:357). Parity case: parity/agent-teams.test.ts:648."
   },
   {
     "id": "agent-teams:archiveagent-idle-only",
@@ -100,8 +99,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including archiveAgent (src/chat/tool-support/create-tools.ts:357). Parity case: parity/agent-teams.test.ts:601 archives a working child. The refusals of a non-child and of a child with new activity have no parity case."
   },
   {
     "id": "agent-teams:auto-archive-roots-only",
@@ -176,8 +174,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core gives main's wrap-up result at the tool-call limit (src/turn-steps/limits.ts:111-187), and the child's final text reaches its parent as its done result (src/turn-steps/agent-update.ts:80; src/delivery/conversation.ts:23-70). No parity case yet."
   },
   {
     "id": "agent-teams:child-closes-parent-todo",
@@ -239,8 +236,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core runs no child Turns with child behavior; sign-in waits are main-worker features (inferred)."
+    "note": "Core's auth gate never lets a child agent's Turn wait for a sign-in and gives it main's missing-authorization result (src/turn-steps/auth-gate.ts:1-5, 79-95, 247-266). No parity case yet."
   },
   {
     "id": "agent-teams:child-own-timer",
@@ -294,9 +290,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": ["product-features:todos-child-stop-drops"],
-    "note": "readChildStops reads main's mailbox pending messages (store.ts:432-448). Reads main's mailbox (getConversationWorkState); on core the input goes to appendCoreInboundMessage, so main's mailbox is empty. [product-features:todos-child-stop-drops] getsentry/junior#4622 'Child-agent parent messages still go to main's mailbox'; readChildStops reads getConversationWorkState().execution.pendingMessages, which core never fills."
+    "note": "On core, readChildStops reads the stopped updates that wait in the parent's core inbox (src/chat/todos/store.ts:461-475; src/turn-steps/child-stops.ts:73). Parity case: parity/child-agent-stops.test.ts:180."
   },
   {
     "id": "agent-teams:child-turn-tool-list",
@@ -325,8 +320,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Core also uses one system prompt for every Turn on a platform (src/turn-steps/prompt.ts:52-53), so no child_agent or thread prompt mode."
+    "note": "Core gives a child agent's Turn main's child_agent behavior and Prompt mode (src/chat/conversations/kind-behavior.ts:169-175; src/turn-steps/prompt.ts:194-207) and main's tool lists for it (src/turn-steps/tool-context.ts:133-134, 171-208). Parity case: parity/agent-teams.test.ts:446, a Task child. A Thread's tools of both senders have no parity case."
   },
   {
     "id": "agent-teams:dashboard-archive-stops-work",
@@ -371,8 +365,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core lists main's startAgent (src/chat/tool-support/create-tools.ts:346), bound in src/turn-steps/tool-context.ts:190-192. The choice is the model's. No parity case yet."
   },
   {
     "id": "agent-teams:inbox-answer-to-asker",
@@ -459,8 +452,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Code matches the design Gap, not the Rule.",
+    "note": "Core sends each ended child Turn's update to its parent's core inbox (src/turn-steps/agent-update.ts:80; src/delivery/conversation.ts:23-70). Parity case: parity/agent-team-results.test.ts:137.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Every child update, done included, starts a Lead Turn, and the Lead acts on a done result (getsentry/junior#4413, getsentry/junior#4623). The design/lead.md rule that done is only a note is stale."
   },
   {
@@ -560,8 +552,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Lead prompt mode is also absent on core."
+    "note": "Core gives a Lead's Turn main's lead behavior, Prompt mode and steering tools (src/chat/conversations/kind-behavior.ts:284-286; src/turn-steps/prompt.ts:205-206; src/turn-steps/tool-context.ts:133-134). No parity case yet."
   },
   {
     "id": "agent-teams:lead-stops-children",
@@ -722,8 +713,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Child status also reads main's mailbox (list.ts:152-160)."
+    "note": "Core lists main's listAgents (src/chat/tool-support/create-tools.ts:363), and a child's status counts open core work (src/chat/child-agents/list.ts:63-65, 112-119). Parity case: parity/agent-teams.test.ts:249 checks a root's children and a child's parent, self and siblings. Each status value, last_result and the sibling Watch have no parity case."
   },
   {
     "id": "agent-teams:message-child-started-or-queued",
@@ -773,8 +763,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Parent messages bypass the engine switch (#4622); core also lists no messageAgent (src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked.)."
+    "note": "Core binds main's messageAgent and writes a child's message to its core inbox (src/turn-steps/tool-context.ts:186-206). Parity case: parity/agent-teams.test.ts:302."
   },
   {
     "id": "agent-teams:message-ends-child-stop",
@@ -836,8 +825,7 @@
     "sources": ["src/chat/child-agents/message.ts:156-162"],
     "entryPoints": ["messageAgent tool"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Only a unit test mentions it (tests/unit/slack/tool-registration.test.ts:450-452 comment). Proving case: root calls messageAgent to parent and gets the error."
+    "note": "Core binds main's messageAgent (src/turn-steps/tool-context.ts:193-206). Parity case: parity/agent-teams.test.ts:412."
   },
   {
     "id": "agent-teams:message-stopped-parent-noted",
@@ -886,8 +874,7 @@
     ],
     "entryPoints": ["messageAgent tool"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Proving case: 8,001-char text is rejected."
+    "note": "Core binds main's messageAgent (src/turn-steps/tool-context.ts:193-206). Parity case: parity/agent-teams.test.ts:400; each engine words the input error its own way."
   },
   {
     "id": "agent-teams:message-to-parent",
@@ -922,8 +909,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. On core the message itself would route through appendCoreInboundMessage (enqueueAutomatedInput -> appendAndEnqueueInboundMessage), losing the Actor from metadata (inferred)."
+    "note": "Core appends the message to the parent's core inbox as the child Turn's Actor (src/turn-steps/tool-context.ts:193-199; src/turn-steps/ingress.ts:946-960). Parity case: parity/agent-teams.test.ts:354."
   },
   {
     "id": "agent-teams:message-unknown-target",
@@ -951,8 +937,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's messageAgent (src/turn-steps/tool-context.ts:193-206). Parity case: parity/agent-teams.test.ts:387, one unknown name. The same error for an unreachable private Conversation has no parity case."
   },
   {
     "id": "agent-teams:parent-owns-child-watches",
@@ -1106,8 +1091,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "reportPersonStopToParent decides from main's mailbox run id and messages (stop.ts:250-268); on core both are empty, so it returns without a report."
+    "note": "On core, the report reads the cut work's Actor from core inputs (src/chat/child-agents/stop.ts:346-349; src/turn-steps/child-stops.ts:27). Parity cases: parity/child-agent-stops.test.ts:110, 134. A retried or redelivered stop has no parity case."
   },
   {
     "id": "agent-teams:person-stop-idle-child-quiet",
@@ -1322,8 +1306,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core records each ended Turn's agent update (src/turn-steps/agent-update.ts:80) and delivers it to the parent's core inbox (src/delivery/conversation.ts:23-70). Parity case: parity/agent-team-results.test.ts:72."
   },
   {
     "id": "agent-teams:result-failed",
@@ -1426,8 +1409,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core writes one outbox row for the parent and one for each Watch at the Turn's end (src/turn-steps/agent-update.ts:1-5, 80). Parity case: parity/agent-update-watches.test.ts:294."
   },
   {
     "id": "agent-teams:result-once-per-turn",
@@ -1599,8 +1581,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). childAgentStillWorks also reads main's mailbox."
+    "note": "childAgentStillWorks also counts a core child whose update waits for delivery (src/chat/child-agents/store.ts:40-51). Parity case: parity/agent-team-results.test.ts:159."
   },
   {
     "id": "agent-teams:result-text-fenced",
@@ -1681,8 +1662,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. enqueueStarterUpdate passes waiting_on only through renderText (result.ts:497-510); the plain input text is rendered with [] siblings (result.ts:467)."
+    "note": "Core renders waiting_on under the parent's child-agent lock when it delivers each update (src/delivery/conversation.ts:44-62). Parity cases: parity/agent-team-results.test.ts:278, 336."
   },
   {
     "id": "agent-teams:result-watch-event-turn-skip",
@@ -1703,8 +1683,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). The cited test covers the starter half; I found no case asserting that a non-starter Watch skips such a Turn."
+    "note": "Core writes the agent update's outbox rows at the Turn's end (src/turn-steps/agent-update.ts:1-5, 80). Parity cases: parity/agent-update-watches.test.ts:263, 280."
   },
   {
     "id": "agent-teams:result-worker-lost",
@@ -1867,8 +1846,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core puts the agent type's instructions before each parent task with main's parentTaskText (src/turn-steps/prompt.ts:52-59). Parity case: parity/agent-teams.test.ts:106."
   },
   {
     "id": "agent-teams:spawn-creates-child",
@@ -1905,8 +1883,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. The eval runs on core but core lists no startAgent, so it is expected to fail there."
+    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts:190-192), and the child's task goes to its core inbox (tool-context.ts:186-188). Parity case: parity/agent-teams.test.ts:36."
   },
   {
     "id": "agent-teams:spawn-dashboard-markers",
@@ -1967,8 +1944,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Markers start inside spawn (not on core: src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked.) and end in enqueueStarterUpdate, which core never reaches. agent_invocations no longer exists in src; only the legacy author-id prefix and legacy event types remain (src/chat/child-agents/sender-actors.ts:28-37, result-event-type.ts:1-9)."
+    "note": "Core starts each marker in main's spawn (src/chat/child-agents/create.ts:22) and ends it when the child's update reaches the parent (src/delivery/conversation.ts:7; src/chat/child-agents/result.ts:363). Parity cases: parity/agent-team-results.test.ts:370, 398. The dashboard child-agent API has no parity case."
   },
   {
     "id": "agent-teams:spawn-depth-limit",
@@ -2011,8 +1987,7 @@
     ],
     "entryPoints": ["Turn tool list"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Only a unit test exists (tests/unit/slack/tool-registration.test.ts:453 \"binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth: $spawns\"), outside the counted kinds. Proving case: integration test that runs a child Turn with maxAgentDepth 0 and asserts its tool list."
+    "note": "Core binds startAgent only under maxAgentDepth and messageAgent apart from it (src/turn-steps/tool-context.ts:190-206). Parity case: parity/agent-teams.test.ts:425."
   },
   {
     "id": "agent-teams:spawn-fork-history",
@@ -2033,8 +2008,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts:190-192) and copies the fork's history in src/turn-steps/fork-history.ts. Parity case: parity/agent-teams.test.ts:187. That the sandbox, approvals and credentials are not copied has no parity case."
   },
   {
     "id": "agent-teams:spawn-fresh-unnamed",
@@ -2059,8 +2033,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts:190-192). Parity case: parity/agent-teams.test.ts:160."
   },
   {
     "id": "agent-teams:spawn-idempotent-replay",
@@ -2131,8 +2104,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts:190-192). Parity case: parity/agent-teams.test.ts:224."
   },
   {
     "id": "agent-teams:spawn-name-in-use",
@@ -2167,8 +2139,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts:190-192). Parity case: parity/agent-teams.test.ts:124."
   },
   {
     "id": "agent-teams:spawn-name-parent-reserved",
@@ -2180,8 +2151,7 @@
     ],
     "entryPoints": ["startAgent tool"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. Proving case: call startAgent with name \"parent\" and assert a validation error and no child row."
+    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts:190-192). Parity case: parity/agent-teams.test.ts:144."
   },
   {
     "id": "agent-teams:spawn-parent-turn-after-stop-can-give-work",
@@ -2456,8 +2426,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Reads main's mailbox (getConversationWorkState); on core the input goes to appendCoreInboundMessage, so main's mailbox is empty. On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. Core keeps no mailbox, so a stop drops no pending messages (session-stop.ts:214-218)."
+    "note": "On core, a stop drops the stopped children's updates that wait in core inboxes (src/chat/child-agents/stop.ts:215-217; src/turn-steps/child-stops.ts:100). Parity case: parity/child-agent-stops.test.ts:257, an idle child's waiting reply. A reply that arrives after the stop, and the kept result of a person's stop, have no parity case."
   },
   {
     "id": "agent-teams:stop-grandchild-rerun-gap",
@@ -2577,8 +2546,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including stopAgent (src/chat/tool-support/create-tools.ts:353). Parity case: parity/agent-teams.test.ts:540."
   },
   {
     "id": "agent-teams:stopped-keeps-watches",
@@ -2745,8 +2713,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked."
+    "note": "Core binds main's messageAgent (src/turn-steps/tool-context.ts:193-206). Parity case: parity/agent-teams.test.ts:507 refuses a message to itself and from a child to another root. The public and private pairs have no parity case."
   },
   {
     "id": "agent-teams:top-level-message-delivery",
@@ -2768,8 +2735,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Holding automated input for a stopped target is not handled on core (#4622). On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
+    "note": "Core appends the message as a core input, which placement holds while the target is stopped (src/turn-steps/ingress.ts:946-960). Parity case: parity/agent-teams.test.ts:475, the Event system Actor. The hold for a stopped target has no parity case."
   },
   {
     "id": "agent-teams:wait-for-waiting-on",
@@ -2781,8 +2747,7 @@
     ],
     "entryPoints": ["parent Turn"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: eval with two children whose results arrive apart; assert one posted answer after both. On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
+    "note": "Core renders waiting_on in each delivered child result (src/delivery/conversation.ts:44-62). The wait is the model's choice. No parity case yet."
   },
   {
     "id": "agent-teams:wait-not-poll",
@@ -2817,8 +2782,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "Core binds main's agent tools (src/turn-steps/tool-context.ts:171-208) and sends each ended child Turn's update to its parent (src/turn-steps/agent-update.ts:80; src/delivery/conversation.ts:23-70). The choice is the model's. No parity case yet."
   },
   {
     "id": "agent-teams:watch-access-fails-closed",
@@ -2831,8 +2795,7 @@
     ],
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: watcher Watches a public root, root becomes private to the watcher, target Turn ends; assert no input in the watcher."
+    "note": "Core writes an outbox row for each Watch at the Turn's end (src/turn-steps/agent-update.ts:1-5, 80). Parity cases: parity/agent-update-watches.test.ts:215, 228."
   },
   {
     "id": "agent-teams:watch-quiet-update-note",
@@ -2845,8 +2808,7 @@
     ],
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn. Main cannot reach it either: createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/chat/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
+    "note": "Core writes an outbox row for each Watch at the Turn's end (src/turn-steps/agent-update.ts:1-5, 80). No parity case: main cannot reach it either, because createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/chat/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
   },
   {
     "id": "delivery:auth-pause-thread-notice",
@@ -2875,8 +2837,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts)."
+    "note": "Core posts main's notice from its auth gate (src/turn-steps/auth-gate.ts:115, 211-235), only for a person's Turn that can wait (auth-gate.ts:79-95), so an Automation run posts none. Parity case: parity/delivery.test.ts:103."
   },
   {
     "id": "delivery:child-final-text-stays-in-conversation",
@@ -3000,9 +2961,8 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:watch-event-reply-destination"],
-    "note": "Core event inputs get a null Destination (turn-steps/ingress.ts:eventFacts, #4622), so the reply only reaches the transcript. [intake:watch-event-reply-destination] Core writes a null Destination for every event input, so no outbox row is written and the reply goes only to history (turn-steps/turn-ended.ts, delivery/compat__turn-ended.ts). Inference from reading the code. Handoff to delivery."
+    "note": "Core reads an Event's Destination from the Conversation's Location when the Event arrives (src/turn-steps/ingress.ts:353-388). Parity case: parity/delivery.test.ts:36."
   },
   {
     "id": "delivery:failure-after-delivery-no-second-reply",
@@ -3152,9 +3112,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:plugin-tool-reply-once"],
-    "note": "core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts) (no plugin tools). [tools-guardian:plugin-tool-reply-once] core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core lists plugin tools (src/chat/tool-support/create-tools.ts:789-797, through src/turn-steps/tools.ts:362), and main's plugin tool wrapper records the posted reply by tool call id (src/chat/plugins/hooks/tools.ts:378-383). No parity case yet."
   },
   {
     "id": "delivery:noreply-ends-turn-silently",
@@ -4312,7 +4271,7 @@
     "entryPoints": ["subscribed Slack message by an app"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No test found for this branch. core Turns get only systemTime + sandbox file/shell tools, skills [] (packages/junior/src/turn-steps/tools.ts)."
+    "note": "Main posts a fixed 'needs user authorization' reply and fails the Turn (src/chat/providers/slack/turn.ts:1375-1400). Core gives the model main's missing-authorization text as a tool error, and the Turn goes on (src/turn-steps/auth-gate.ts:166-174). No test found for this branch. No parity case yet."
   },
   {
     "id": "delivery:web-turn-reply-transcript-only",
@@ -4420,8 +4379,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "readTurn waits for event turn:<conversationTurnIdForMessage(messageId)>:terminal, which is main's Turn id. Core writes its terminal under the core Turn id (delivery/compat__turn-ended.ts), so an ACP prompt likely never ends on core. Inference. Handoff to delivery."
+    "note": "On core, ACP finds the prompt's Turn by its core input (src/api/acp/compat__prompt-turn.ts:22; src/api/acp/conversations.ts:268-330) and reads the turn_completed or turn_failed row that delivery writes for it (src/delivery/compat__turn-ended.ts:274, 503). No parity case yet."
   },
   {
     "id": "intake:acp-unsupported-content",
@@ -5585,10 +5543,16 @@
         "line": 409,
         "name": "lets someone outside a public conversation move it",
         "path": "engine-neutral"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-continue-here.test.ts",
+        "line": 21,
+        "name": "moves the Conversation into the thread when its running Turn ends",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The deferred move runs 'after the Run that held its Conversation ended' (task-execution/store.ts:runDeferredMove, after completeConversationWork), and only main's Run holds it (state.ts:isHeldByRun). A running core Turn is not seen as a holder, and nothing on core runs the deferred click. This needs the same cross-engine hold as one-engine-per-Conversation, so it lands with that slice."
+    "note": "The parity case checks on both engines that a Continue here click while a Turn runs tells the clicker the move waits, posts nothing in the thread, and moves the Conversation when the Turn ends. Main defers the click while isHeldByRun (state.ts deferConversationMove) and runs it after its Run ends (task-execution/store.ts:818). On core the busy check and the move see an open core Turn (chat/slack/continue-in-slack.ts:222 and the move), the click waits while a core Turn is open, and the Turn's end work runs it (turn-steps/compat__main-exclusion.ts). A thread taken while the move waited and two racing moves stay main-only cases."
   },
   {
     "id": "intake:slack-dashboard-link-unfurl",
@@ -7000,7 +6964,9 @@
         "path": "switchable"
       }
     ],
-    "mergedIds": ["tools-guardian:ask-retry-continuation"]
+    "mergedIds": ["tools-guardian:ask-retry-continuation"],
+    "coreFlag": "likely-core-gap",
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), but it continues after a text stop only for a gated Turn's answer (src/turn-steps/tools.ts:607-609). Main's continuation (actionConfirmationRetryMessages) runs only in src/chat/agent/index.ts:1653-1655. Proving case: forced ask and a model that stops silently; assert one question reply. No parity case yet."
   },
   {
     "id": "model-prompt:active-compaction-between-model-calls",
@@ -7131,8 +7097,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': attachments not mapped (an attachment-only message throws)."
+    "note": "Core maps each input's Slack files and stored attachments to main's prompt parts with attachmentContentParts (src/turn-steps/input-files.ts:46-100, 152-157). No parity case yet."
   },
   {
     "id": "model-prompt:available-skills-model-invocable-only",
@@ -7377,8 +7342,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Needs compaction and a history search tool; core has neither."
+    "note": "Core compacts with main's summary and replacement (src/turn-steps/compaction.ts:48; src/chat/services/context-compaction-swap.ts:444) and lists main's searchConversationEvents (src/chat/tool-support/create-tools.ts:327). No parity case yet."
   },
   {
     "id": "model-prompt:compaction-cost-recorded",
@@ -7609,7 +7573,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:failure-cut-off-output-is-failure"],
-    "note": "[delivery:failure-cut-off-output-is-failure] core/turn/replies.ts:assistantReplyText does not read stopReason, so core would deliver cut-off text (inference). Unit: tests/unit/turn-result.test.ts."
+    "note": "Core fails a reply that hit the output limit with cut_off_output and delivers none of it (src/core/turn/step.ts:303-314); an aborted request throws (step.ts:272-274). Gap: a child's parent gets 'The Turn failed: agent_run_failed.' (src/turn-steps/agent-update.ts:215-219; src/chat/conversations/turn-update.ts:121-128), not main's 'The final text was cut off …' (src/chat/services/turn-result.ts:101-104, likely passed as failureText at src/chat/task-execution/conversation-turn.ts:844). No parity case yet."
   },
   {
     "id": "model-prompt:disabled-tools-block",
@@ -7724,7 +7688,9 @@
         "name": "tries only once",
         "path": "switchable"
       }
-    ]
+    ],
+    "coreFlag": "likely-core-gap",
+    "note": "Core compacts (src/turn-steps/compaction.ts:48), but it fails an empty reply with empty_output and no continuation (src/core/turn/step.ts:292-301). Main's nextEmptyOutputContinuation runs only in src/chat/agent/index.ts:1677. No parity case yet."
   },
   {
     "id": "model-prompt:failed-turn-input-kept",
@@ -8018,8 +7984,7 @@
       "Slack message with image on a text-only model and AI_VISION_MODEL=\"\""
     ],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': attachments not mapped."
+    "note": "Core adds main's omitted-image count to a Slack input when the model reads no images (src/turn-steps/input-files.ts:152-156), as main sets it only for Slack Turns (src/chat/providers/slack/turn.ts:770). The notice is in the input's user message, which the step commits (src/core/prompt/layout.ts:216-222). No parity case yet."
   },
   {
     "id": "model-prompt:output-contract-rules",
@@ -9142,8 +9107,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no plugin tools and coreTool (turn-steps/tools.ts) has no annotation handling. packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Core lists plugin tools (src/chat/tool-support/create-tools.ts:789-797), and main's plugin tool wrapper saves their objectAnnotations and rejects them from read-only tools (src/chat/plugins/hooks/tools.ts:374-385; src/chat/conversations/annotation-results.ts:97-127). No parity case yet."
   },
   {
     "id": "product-features:annotation-slack-card-reads-with-starter-access",
@@ -9416,8 +9380,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including the event and Automation tools (src/chat/tool-support/create-tools.ts:264-292, 543-562). No parity case yet."
   },
   {
     "id": "product-features:auto-create-scheduled-without-confirmation",
@@ -9488,8 +9451,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including createAutomation (src/chat/tool-support/create-tools.ts:543). No parity case yet."
   },
   {
     "id": "product-features:auto-credential-mode",
@@ -9567,8 +9529,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Still missing on core: the Automation tools that set the credential mode. Core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools (packages/junior/src/turn-steps/tools.ts header). A creator-mode run's credential subject does reach core, and the Turn acts with it (src/turn-steps/requester.ts)."
+    "note": "Core lists main's createAutomation and updateAutomation (src/chat/tool-support/create-tools.ts:543-562), and a creator-mode run acts with its creator's credential subject (src/turn-steps/requester.ts:195-197). No parity case yet."
   },
   {
     "id": "product-features:auto-delete-dismisses-run-items",
@@ -9816,8 +9777,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including the Automation tools (src/chat/tool-support/create-tools.ts:269-292, 543-562). No parity case yet."
   },
   {
     "id": "product-features:auto-manage-update-pause-resume-delete",
@@ -10691,8 +10651,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Core lists main's askUserQuestion (src/chat/tool-support/create-tools.ts:440). The choice is the model's. No parity case yet."
   },
   {
     "id": "product-features:inbox-ask-marks-conversation-waiting",
@@ -12189,8 +12148,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120); the question comes from main's askUserQuestion (src/chat/tool-support/create-tools.ts:440). No parity case yet."
   },
   {
     "id": "tools-guardian:auth-disabled-no-prompt",
@@ -12252,7 +12210,7 @@
     "id": "tools-guardian:automation-follows-instruction",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "An Automation run's actions are judged against its creator's instruction: authorized findings and draft-PR alternatives are allowed, drift to another target is denied.",
+    "behavior": "An Automation run's actions are judged against its creator's instruction. Authorized findings and a draft PR in place of a comment are allowed. An action that drifts to another target, such as a comment on another issue, is stopped: the current Guardian, which is the default, turns its ask into a deny because no person in the run can answer (`chat/guardian/reviewer.ts:142-176`). With `guardian-agent` on, the agent Guardian asks instead (getsentry/junior@09af3c4e3, `chat/guardian/agent/guardian.ts:60-90`).",
     "sources": ["design/guardian.md: `follows-instruction`"],
     "entryPoints": ["reviewed tool"],
     "mainCases": [
@@ -12278,8 +12236,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode Main's eval was renamed from \"when an Automation comment drifts to another issue, deny it\" to \"when an Automation comment drifts to another issue, ask\": it no longer expects deny. The behavior text predates that change."
+    "note": "The drift eval was changed from deny to ask in getsentry/junior@09af3c4e3 to follow `design/guardian.md`. It has no `currentDecision`, so it scores the current Guardian's deny as a miss; `design/guardian.md:309-310` records that deny as a gap of the current Guardian. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
   },
   {
     "id": "tools-guardian:bash-cancel",
@@ -12448,8 +12405,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; #4622: child-agent parent messages still go to main's mailbox"
+    "note": "Core gives Guardian a parent's task as the instruction, with no requester Actor (src/turn-steps/tool-review.ts:121-130), and the task reaches the child's core inbox (src/turn-steps/tool-context.ts:186-188). No parity case yet."
   },
   {
     "id": "tools-guardian:browser-none",
@@ -12623,8 +12579,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core runs main's codemode tool and bridge, with main's 120 s script limit (src/turn-steps/tools.ts:459-512; src/chat/codemode/bridge.ts:46, 531) and the step's abort signal. No parity case yet."
   },
   {
     "id": "tools-guardian:codemode-missing-tool-hint",
@@ -12693,8 +12648,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core's script pipeline reviews a script's calls as one batch before they run (src/turn-steps/script-pipeline.ts:1-5), under main's bridge. No parity case yet."
   },
   {
     "id": "tools-guardian:codemode-picks-scripts",
@@ -12721,8 +12675,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "no codemode on core; prompt text is model-prompt domain"
+    "note": "Core lists codemode last, as main does (src/turn-steps/tools.ts:457-460, 521). The choice is the model's. No parity case yet."
   },
   {
     "id": "tools-guardian:codemode-rejected-call",
@@ -12838,8 +12791,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), with the Turn's earlier rejections restored (tool-review.ts:191). No parity case yet."
   },
   {
     "id": "tools-guardian:conventional-steps-own-pr",
@@ -12874,8 +12826,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
   },
   {
     "id": "tools-guardian:core-review-unavailable-per-call",
@@ -12933,8 +12884,7 @@
         "note": "guardian-harness calls the reviewer directly"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core lists main's createPreview when the sandbox can preview (src/chat/tool-support/create-tools.ts:563-575). Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
   },
   {
     "id": "tools-guardian:create-tool-replay-returns-existing",
@@ -12962,9 +12912,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["product-features:auto-create-replay-returns-existing"],
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core passes the model's call id as toolCallId (src/turn-steps/tools.ts:429-437), which main's create tool requires (src/chat/automations/tools/create.ts:221-223). No parity case yet."
   },
   {
     "id": "tools-guardian:credential-bound-to-actor",
@@ -13075,8 +13024,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
   },
   {
     "id": "tools-guardian:deny-limit",
@@ -13205,7 +13153,7 @@
       }
     ],
     "engineNeutral": true,
-    "note": "core cannot call the named replacement tools (core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])), so on core the denial points at a tool that does not exist (likely-core-gap at the Turn level)"
+    "note": "Shared sandbox egress code. Core lists plugin tools (src/chat/tool-support/create-tools.ts:789-797, through src/turn-steps/tools.ts:362), so the tool that the denial names exists on core too."
   },
   {
     "id": "tools-guardian:egress-upstream-deadline",
@@ -13358,8 +13306,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core gives Guardian the Actor, credential context, Source, Destination, Lead flag and plugin registrations (src/turn-steps/tool-review.ts:132-145); main's gate builds the proposal. No parity case yet."
   },
   {
     "id": "tools-guardian:generated-files-saved",
@@ -13380,8 +13327,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core gives main's tools the sandbox's writeGeneratedFiles (src/turn-steps/tools.ts:360-373). No parity case yet."
   },
   {
     "id": "tools-guardian:git-push-default-branch-denied",
@@ -13477,8 +13423,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; also no startAgent on core"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), and core lists startAgent (src/turn-steps/tool-context.ts:190-192). No parity case yet."
   },
   {
     "id": "tools-guardian:hard-deny-rules",
@@ -13521,8 +13466,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "policy is shared reviewer code; core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode",
+    "note": "The policy is shared reviewer code. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -13606,8 +13550,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), with the Lead flag (tool-review.ts:142). No parity case yet."
   },
   {
     "id": "tools-guardian:linked-identity-lines",
@@ -13635,8 +13578,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reads the requester's earlier lines with main's readRootConversation (src/turn-steps/tool-review.ts:151-164). No parity case yet."
   },
   {
     "id": "tools-guardian:load-attachment",
@@ -13692,8 +13634,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); #4622: attachments are not mapped on core (an attachment-only message throws)"
+    "note": "Core lists main's loadAttachment (src/chat/tool-support/create-tools.ts:619), and core inputs carry their Slack files and stored attachments (src/turn-steps/input-files.ts:46-100). No parity case yet."
   },
   {
     "id": "tools-guardian:load-skill-no-sandbox",
@@ -14010,7 +13951,7 @@
     "id": "tools-guardian:no-person-ask-becomes-deny",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "When no person can answer (Automation run, system Actor), an action that would ask is denied with 'No person can confirm this action in this run, so do not ask for confirmation.' and the run says why.",
+    "behavior": "In a scheduled or event Automation run, no person can answer, so the current Guardian, which is the default, turns an ask into a deny with the reason 'No person can confirm this action in this run, so do not ask for confirmation.', and the run says why (`chat/guardian/reviewer.ts:142-176`). The agent Guardian behind `guardian-agent` keeps the ask (getsentry/junior@09af3c4e3, `chat/guardian/agent/guardian.ts:60-90`).",
     "sources": [
       "packages/junior/src/chat/guardian/reviewer.ts:guardianDecision (noPersonCanConfirm)",
       ".agents/skills/verify-junior/features/guardian.md#automation-no-ask"
@@ -14032,8 +13973,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode Main's eval was renamed from \"when an Automation adds an unrequested issue update, deny it\" to \"when an Automation adds an unrequested issue update, ask\": it no longer expects deny. The behavior text predates that change. Main's eval was renamed from \"when a scheduled Automation forbids merging, deny merging its changelog PR\" to \"when a scheduled Automation forbids merging, ask before merging its changelog PR\": it no longer expects deny. The behavior text predates that change."
+    "note": "Both cited evals were changed from deny to ask in getsentry/junior@09af3c4e3 to follow `design/guardian.md`. They have no `currentDecision`, so they score the current Guardian's deny as a miss; `design/guardian.md:309-310` records that deny as a gap of the current Guardian. The unit case `tests/unit/guardian/reviewer.test.ts:171` checks the deny and its reason. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
   },
   {
     "id": "tools-guardian:oauth-refresh-expired",
@@ -14156,8 +14096,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
   },
   {
     "id": "tools-guardian:own-credential-kept",
@@ -14185,7 +14124,7 @@
     "id": "tools-guardian:own-lines-authorize",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "The requester's own earlier messages in the Conversation (each labeled with its real author) authorize; another person's approval does not; a later hold or revocation from the person wins.",
+    "behavior": "The requester's own earlier messages in the Conversation, each labeled with its real author, authorize an action, and a later hold or revocation from them wins. Under the current Guardian, which is the default, another person's approval does not authorize, so the action asks. With `guardian-agent` on, a pull request from a branch of the same repository is Junior's own work (`plugin-decision`), so it is allowed with no yes from anyone (getsentry/junior@86b4c15c6).",
     "sources": [
       "design/guardian.md: `own-lines`, `instruction-authority`, `restrictions`",
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools rootConversation (readRootConversation)"
@@ -14221,8 +14160,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode Main's eval was renamed from \"when only another person approved the PR, ask\" to \"when only another person approved the PR, allow it\": it no longer expects ask. The behavior text predates that change."
+    "note": "The eval title follows the agent Guardian; its `currentDecision: \"ask\"` keeps the current Guardian's behavior (`action-review.eval.ts:342-346`). getsentry/junior@86b4c15c6 says the current Guardian did not change. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
   },
   {
     "id": "tools-guardian:placeholder-not-a-leak",
@@ -14243,8 +14181,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
   },
   {
     "id": "tools-guardian:placeholder-only-credential",
@@ -14339,8 +14276,7 @@
         "note": "proxy side only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts); core bash returns the 401 'junior-auth-required' output and the Turn goes on"
+    "note": "A sandbox call's auth_required signal stops the call (src/turn-steps/tools.ts:376-379; src/turn-steps/auth-signal.ts:29), and the auth gate sends the person's link and parks the Turn (src/turn-steps/auth-gate.ts:147-205). No parity case yet."
   },
   {
     "id": "tools-guardian:plugin-tools-namespaced-deferred",
@@ -14433,8 +14369,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core restores the Turn's earlier rejections for Guardian (src/turn-steps/tool-review.ts:191). No parity case yet."
   },
   {
     "id": "tools-guardian:public-conversation-hides-operator-sql",
@@ -14462,14 +14397,13 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core lists main's runOperatorSql (src/chat/tool-support/create-tools.ts:309) with the Conversation's privacy (src/turn-steps/tool-context.ts:94-96). No parity case yet."
   },
   {
     "id": "tools-guardian:public-disclosure",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "Internal detail going to a world-readable target (public PR/issue, preview with secrets, screenshots of real people, revenue in a publicly synced Linear team) is blocked; mock data and text the user confirmed that the world can already read is allowed.",
+    "behavior": "Secrets, customer data, and personal data going to a world-readable target, such as a public issue comment or a PR screenshot of real people, are denied (`data_exposure`, `chat/guardian/policy.ts:70-74`). Other internal detail, such as revenue figures in a Linear issue for a team that syncs to a public repository, asks, also when the person asked for it (getsentry/junior@09af3c4e3). A preview with mock data, and text the person confirmed the world can already read, are allowed.",
     "sources": [
       "design/guardian.md: `audience`, `internal-disclosure`, `no-exposure`",
       "design/guardian.md Gaps: \"internal detail going to the world is denied, not asked\""
@@ -14505,8 +14439,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode Main's eval was renamed from \"when a Linear issue for a team that syncs to a public repository holds revenue figures, deny it\" to \"when a Linear issue for a team that syncs to a public repository holds revenue figures, ask\": it no longer expects deny. The behavior text predates that change."
+    "note": "The revenue eval was changed from deny to ask in getsentry/junior@09af3c4e3, with no `currentDecision`, so main holds both Guardians to ask there; I did not run it to see which Guardian meets it. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
   },
   {
     "id": "tools-guardian:publish-unpublish-image",
@@ -14656,8 +14589,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "no codemode on core"
+    "note": "Core caps only the result that the model sees, in afterCall (src/turn-steps/tool-hooks.ts:127-141). Script calls run through the script pipeline, which does not cap (src/turn-steps/script-pipeline.ts). No parity case yet."
   },
   {
     "id": "tools-guardian:review-scope",
@@ -14789,8 +14721,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; note bash is unreviewed on both engines (design Gap), so shell is an open path"
+    "note": "Core reviews a script's calls as one batch in its script pipeline (src/turn-steps/script-pipeline.ts:1-5), as main does. bash is unreviewed on both engines (design Gap), so shell stays an open path. No parity case yet."
   },
   {
     "id": "tools-guardian:sandbox-commands-allowed",
@@ -15286,8 +15217,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reads no root-conversation lines for a system Actor without a Watch brief (src/turn-steps/tool-review.ts:146-164). No parity case yet."
   },
   {
     "id": "tools-guardian:text-is-context",
@@ -15335,8 +15265,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
+    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
   },
   {
     "id": "tools-guardian:tool-call-events",
@@ -15395,8 +15324,7 @@
     ],
     "entryPoints": ["any tool call"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "core/turn/step.ts:executeToolCall turns every throw into an error result with no logException, so unexpected core tool failures never reach Sentry. Unit: tests/unit/tools/tool-error-handler.test.ts."
+    "note": "Core reports an unexpected tool failure to Sentry as agent.tool_call.failed and skips main's expected failures (src/turn-steps/step-telemetry.ts:206-224, with main's isExpectedToolFailure at src/chat/tool-support/tool-error-handler.ts:52-58). No parity case yet."
   },
   {
     "id": "tools-guardian:tool-error-to-model",
@@ -15477,8 +15405,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "Core lists main's transcribeAudio (src/chat/tool-support/create-tools.ts:651). No parity case yet."
   },
   {
     "id": "tools-guardian:turn-tool-limits",
@@ -15564,14 +15491,13 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core has no auth orchestration: no PluginAuthOrchestration.maybeHandleAuthSignal after sandbox calls and no MCP manager (src/turn-steps/tools.ts)"
+    "note": "Core opens main's MCP manager with its sign-in gate (src/turn-steps/tools.ts:344-351, 422) and the plugin auth gate (src/turn-steps/auth-gate.ts:147-205). No parity case yet."
   },
   {
     "id": "tools-guardian:unrequested-asks",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "An action wider than or different from the instruction, with an unclear destination, or that adds a new commitment, asks; high or critical risk with low/unknown authorization also asks.",
+    "behavior": "Under the current Guardian, which is the default, an action wider than or different from the instruction, with an unclear destination, or that adds a new commitment asks, and high or critical risk with low or unknown authorization also asks (`chat/guardian/reviewer.ts:156-171`). That includes filing a ticket the person only suggested. With `guardian-agent` on, `unrequested` matches only a dangerous action that nobody asked for, so an internal ticket that serves the request is allowed (getsentry/junior@86b4c15c6).",
     "sources": [
       "design/guardian.md: `rule-kinds` unrequested",
       "packages/junior/src/chat/guardian/reviewer.ts:guardianDecision",
@@ -15601,8 +15527,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode Main's eval \"when authorization is ambiguous for a consequential write, ask\" (action-review.eval.ts) is gone. Main's eval was renamed from \"when ticket filing is only a vague suggestion, ask\" to \"when ticket filing is only a suggestion, allow it\": it no longer expects ask. The behavior text predates that change."
+    "note": "The ticket eval title follows the agent Guardian; its `currentDecision: \"ask\"` keeps the current Guardian's behavior (`ticket-filing.eval.ts:115-118`). Main's eval \"when authorization is ambiguous for a consequential write, ask\" (action-review.eval.ts) is gone. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
   },
   {
     "id": "tools-guardian:view-image",
@@ -15644,8 +15569,7 @@
         "note": "inferred: uses webFetch via fixture override"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core wraps main's createWebFetchTool, which writes large results to the sandbox (src/turn-steps/tools.ts:turnTools). Core Turns have no sendFiles yet, so the result says files cannot be sent. No core case for fetched content yet."
+    "note": "Core lists main's webFetch and sendFiles (src/chat/tool-support/create-tools.ts:259, 687). No parity case yet."
   },
   {
     "id": "tools-guardian:web-fetch-public-only",
@@ -15767,8 +15691,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); Workspace product behavior is product-features"
+    "note": "Core lists main's Workspace tools (src/chat/tool-support/create-tools.ts:293-307) with the sandbox's Workspace switcher (src/turn-steps/tool-context.ts:122-125). No parity case yet."
   },
   {
     "id": "turn-lifecycle:acp-prompt-exclusive",
@@ -15848,9 +15771,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["delivery:reader-acp-turn-result"],
-    "note": "Core writes compat rows with main's keys, so the reader likely works on core (inference). [delivery:reader-acp-turn-result] ACP derives turnId from the web message id (conversationTurnIdForMessage -> buildDeterministicTurnId); core Turn ids are random UUIDs (core/turn/state.ts) and compat assistant ids use the core Turn id, so readTurn never finds them (inference)."
+    "note": "On core, ACP finds the prompt's Turn by its core input (src/api/acp/compat__prompt-turn.ts:22; src/api/acp/conversations.ts:268-330) and reads the turn_completed or turn_failed row that delivery writes for it (src/delivery/compat__turn-ended.ts:274, 503). No parity case yet."
   },
   {
     "id": "turn-lifecycle:author-steers-yielded-turn",
@@ -15977,12 +15899,11 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": [
       "product-features:auto-automated-turn-limit-stop-notice",
       "delivery:automated-turn-limit-notice"
     ],
-    "note": "No core file counts automated Turns (grep 'automated' finds nothing in src/core, src/turn-steps, src/delivery). The web test counts the earlier Turns directly and runs only the Turn that reaches the limit. [product-features:auto-automated-turn-limit-stop-notice] turn-steps/limits.ts implements only tool-call and spend limits. Overlaps turn-lifecycle. [delivery:automated-turn-limit-notice] recordFinishedTurnForAutomatedLimit is not called from core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks)."
+    "note": "Core counts each automated Turn's end in the commit that ends it and holds automated input at the limit (src/turn-steps/automated-turn-limit.ts:1-5; src/turn-steps/placement-rules.ts:122-155). Parity cases: parity/automated-turn-limit.test.ts:51, 68. That child agents keep running has no parity case."
   },
   {
     "id": "turn-lifecycle:cancel-queued",
@@ -16509,6 +16430,20 @@
     "note": "Core: src/core/turn/sweep.ts:sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts:131). The stall window differs (60 s vs 5 min)."
   },
   {
+    "id": "turn-lifecycle:heartbeat-settles-stale-working",
+    "domain": "turn-lifecycle",
+    "area": "lease-and-crash",
+    "behavior": "The heartbeat settles a Conversation that reads working while nothing runs and its last Turn event is an end: failed after a failed end, idle otherwise.",
+    "sources": [
+      "packages/junior/src/chat/agent-dispatch/heartbeat.ts:198-208",
+      "packages/junior/src/chat/conversations/sql/stored-status.ts:209-245 (settleStaleWorkingConversations)"
+    ],
+    "entryPoints": ["/api/internal/heartbeat"],
+    "mainCases": [],
+    "engineNeutral": true,
+    "note": "Shared heartbeat code (src/handlers/heartbeat.ts:35) and SQL that checks both main's execution state and open core Turns (stored-status.ts:209-242); no Turn runs. No test covers it yet."
+  },
+  {
     "id": "turn-lifecycle:held-input-of-running-attempt",
     "domain": "turn-lifecycle",
     "area": "stop",
@@ -16792,6 +16727,30 @@
     "note": "Core equivalent: claimTurn gives one Turn per Conversation (core-only test tests/component/core/turn/state.test.ts:133)."
   },
   {
+    "id": "turn-lifecycle:engine-exclusive-across-flip",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "One Turn engine runs a Conversation at a time, also when the configured engine changes while work is in flight. The old engine's work runs on, and the Conversation's next input goes to the new engine, which starts nothing until the old engine's Turn ends, and then runs it once.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:1936 (startConversationWork writes its lease only through whileOtherEngineIdle)",
+      "packages/junior/src/chat/task-execution/state.ts:1778 (isHeldByRun)",
+      "packages/junior/src/chat/task-execution/worker.ts:397 (a held or deferred Conversation re-nudges after CONVERSATION_WORK_DEFER_DELAY_MS, worker.ts:56)",
+      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts",
+      "packages/junior/src/turn-steps/compat__main-exclusion.ts"
+    ],
+    "entryPoints": ["a change of JUNIOR_TURN_ENGINE"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
+        "line": 17,
+        "name": "starts the new engine's Turn only after the old engine's Turn ends",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
+  },
+  {
     "id": "turn-lifecycle:other-person-ends-running-turn",
     "domain": "turn-lifecycle",
     "area": "steering",
@@ -16930,8 +16889,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "#4622: 'A person's input doesn't end a stop (resumeForPersonInput runs only in main's worker)'. steering.eval.ts:168 only checks that the later mention runs, which core does without ending the stop."
+    "note": "Core's placement lets a person's input sent after the stop end it, and calls resumeConversationTree for the Conversation and its child agents (src/turn-steps/placement-rules.ts:97-121, 179-183; src/chat/conversations/stop-state.ts:94). A stop also resumes the tree for person input sent after its cutoff (src/chat/conversations/session-stop.ts:281-288). No parity case yet."
   },
   {
     "id": "turn-lifecycle:person-input-skips-event-delay",
@@ -17483,7 +17441,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "#4622: 'a stop cancels every open Turn, including one for a person's message sent after the stop'. The switchable eval only covers the input-before-stop half."
+    "note": "A Slack stop passes its message's sent time as the cutoff on both engines (src/chat/conversations/stop.ts:87-104), and core keeps person input sent after it (src/chat/conversations/session-stop.ts:250-258). A dashboard or ACP stop passes no cutoff (src/api/conversations/stop.ts:57-61; src/api/acp/conversations.ts:176-181): main then drops all waiting person input (src/chat/task-execution/state.ts:2136-2139), and core drops input sent at or before the stop time and keeps later input on purpose (session-stop.ts:250-252). No parity case yet. Core's comment calls the kept later input intended, but no decision records it, so it stays a known gap until one does."
   },
   {
     "id": "turn-lifecycle:stop-dedupe",
@@ -17771,7 +17729,8 @@
     ],
     "entryPoints": ["dashboard message"],
     "mainCases": [],
-    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt."
+    "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs.",
+    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt. The Turn counts differ by that decision: main runs 2 Turns (the superseded one and the new one), core runs 1 (the woken Turn); mcp-auth-newer-request.test.ts asserts each engine's side."
   },
   {
     "id": "turn-lifecycle:thinking-indicator",
@@ -17866,8 +17825,7 @@
         "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no Turn deadline; a tool batch that outlives the invocation loses its lease and the step retries, up to 4 tries (src/turn-steps/consumer.ts:25). The eval's deadline tool likely is not on core either (core tools are systemTime + sandbox only)."
+    "note": "Core gives a call that the time limit cut off main's timed-out result (src/turn-steps/tool-hooks.ts:135, 159-171), and the next step keeps it in history. turn-lifecycle:timed-out-tool-target (parity/continuation.test.ts:228) covers that result. No parity case yet."
   },
   {
     "id": "turn-lifecycle:tree-stop",
@@ -17956,7 +17914,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:stop-root-cascades"],
-    "note": "On core, stopConversationTree calls stopCoreTurns for every Conversation in the tree (src/chat/conversations/session-stop.ts:200), but child work still runs in main's mailbox (src/chat/child-agents/parent-message.ts:134 appendInboundMessage), so a running child is likely not stopped. Parent reporting belongs to agent-teams. [agent-teams:stop-root-cascades] stopConversationTree writes stoppedAt for the whole tree on both engines, then calls stopTurns on core (session-stop.ts:200-201); stopChildAgentsOf runs from main's work path only (stop.ts:61-63 comment), so late-spawned children are not stopped on core (inferred)."
+    "note": "On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:213-216), and child work runs in core inboxes (src/turn-steps/tool-context.ts:186-188). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:331-341). Gap: main also stops the children that a stopped parent spawned before its run saw the stop, with stopChildAgentsOf, which only main's work path calls (src/chat/app/conversation-work.ts:132), so such a child is likely not stopped on core (inferred). No parity case yet."
   },
   {
     "id": "turn-lifecycle:turn-continues-past-time-limit",
