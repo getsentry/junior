@@ -562,7 +562,7 @@ describe("remote MCP HTTP", () => {
   });
 
   it("describes every input field of every tool", async () => {
-    const { app } = await createTestApp({
+    const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     // An empty scope asks for every scope, so every tool is listed.
