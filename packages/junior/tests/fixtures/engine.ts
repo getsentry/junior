@@ -51,6 +51,7 @@ import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
+import { createEngineHolds } from "./engine-holds";
 import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { createSlackTsLabels } from "./slack-ts-labels";
@@ -237,6 +238,7 @@ export async function createEngineFixture({
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
+  const holds = createEngineHolds({ core: engine === "core" });
   const turnQueue = await startCoreTurnQueue(deployed.context, {
     // A dead worker's push gets no retry: the sweep finds its Turn.
     // A push whose handler threw holds its message until the lease ends,
@@ -244,12 +246,14 @@ export async function createEngineFixture({
     fetch: (request) =>
       runAsWorker(new Response(null, { status: 200 }), async () => {
         await corePushGate;
-        const pushed = pushSchema.parse(await request.clone().json());
-        const response = await deployed.app.request(request);
-        if (response.status >= 500) {
-          await coreDelays?.pushFailed(pushed.data.messageId);
-        }
-        return response;
+        return await holds.push(request, async () => {
+          const pushed = pushSchema.parse(await request.clone().json());
+          const response = await deployed.app.request(request);
+          if (response.status >= 500) {
+            await coreDelays?.pushFailed(pushed.data.messageId);
+          }
+          return response;
+        });
       }),
     track,
   });
@@ -853,6 +857,10 @@ export async function createEngineFixture({
         open();
       }
     },
+    /** Core's Turn wakes wait while `send` runs and the passive route runs. */
+    wakesWait: holds.wakes,
+    /** Junior's Slack posts wait while `send` runs and the route runs. */
+    postsWait: holds.posts,
     /**
      * Read or delete a path of the latest Sandbox, and count the Sandboxes
      * made.
