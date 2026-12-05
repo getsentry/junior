@@ -29,9 +29,9 @@ type ApiOperationOutput = z.ZodType<
 
 /**
  * One operation that a viewer can run. `input` holds the route params, the
- * query, and the request body as one object. Its field descriptions are the MCP tool
- * docs. `output` is an object, or a union of objects that MCP lists with no
- * output schema. `run` reports a client error with `throwApiError`.
+ * query, and the request body as one object. Its field descriptions are the
+ * MCP tool docs. `output` is an object, or a union of objects that MCP lists
+ * with no output schema. `run` reports a client error with `throwApiError`.
  */
 export interface ApiOperation<
   TInput extends z.ZodObject = z.ZodObject,
