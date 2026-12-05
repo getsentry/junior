@@ -10,7 +10,8 @@ import {
   requireCredentialStart,
 } from "./edit-rules";
 import { requireAutomationTaskText } from "./instruction-references";
-import type { AutomationCreate, AutomationEditFields } from "./edit-schema";
+import type { AutomationCreate } from "./create-schema";
+import type { AutomationEditFields } from "./edit-schema";
 import type { TaskOutcome, User } from "@sentry/junior-plugin-api";
 import type { AutomationEdit, AutomationUpdate } from "@/api/schema/automation";
 import { dismissOpenInboxItems } from "@/chat/inbox-items/store";

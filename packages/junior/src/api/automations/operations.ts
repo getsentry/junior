@@ -10,7 +10,7 @@ import {
   updateViewerAutomation,
 } from "@/chat/automations/edit";
 import { AutomationEditError } from "@/chat/automations/edit-rules";
-import { automationCreateSchema } from "@/chat/automations/edit-schema";
+import { automationCreateSchema } from "@/chat/automations/create-schema";
 import {
   readViewerAutomationVersions,
   ViewerTaskNotFoundError,
