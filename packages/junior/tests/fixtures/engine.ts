@@ -57,6 +57,11 @@ import { createSlackHistory } from "./engine-slack-history";
 import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { linkSlackUser } from "./slack-user";
+import {
+  callMcpTool,
+  connectMcpClient,
+  createCookieSignInDashboardApp,
+} from "./mcp-http";
 import { createSlackTsLabels } from "./slack-ts-labels";
 import { resetAssistantTitleProjectionForTests } from "@/chat/slack/assistant-thread/title";
 import { authTestOk } from "./slack/factories/api";
@@ -130,8 +135,9 @@ export async function createEngineFixture({
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
   /**
-   * Where the dashboard is served, so Junior builds dashboard links. The
-   * dashboard app itself is an empty stub. Not with `plugins`.
+   * Where the dashboard is served, so Junior builds dashboard links. Its
+   * only routes are the authenticated ones, such as MCP consent, with the
+   * cookie sign-in of `mcp-http.ts`. Not with `plugins`.
    */
   dashboardUrl?: string;
   engine: Engine;
@@ -165,15 +171,19 @@ export async function createEngineFixture({
     ),
   );
   // A worker dies at a `lostWorker` model request: its delivery ends with
-  // `done`, as a killed process's message, and its run never comes back.
-  const workers = new AsyncLocalStorage<{ lose(): void }>();
+  // `done`, as a killed process's message, and its run never comes back,
+  // unless it only stalled: then its run goes on when `returns` resolves.
+  const workers = new AsyncLocalStorage<{
+    lose(returns?: Promise<void>): void;
+  }>();
   const deadRuns: Promise<unknown>[] = [];
   const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
       const running: Promise<T> = workers.run(
         {
-          lose: () => {
-            deadRuns.push(running);
+          lose: (returns) => {
+            if (returns) void returns.then(() => track(running));
+            else deadRuns.push(running);
             resolve(done);
           },
         },
@@ -182,10 +192,10 @@ export async function createEngineFixture({
       running.then(resolve, reject);
     });
   const model = await installGateway({
-    loseWorker: () => {
+    loseWorker: (returns) => {
       const worker = workers.getStore();
       if (!worker) throw new Error("The lost request ran in no worker");
-      worker.lose();
+      worker.lose(returns);
     },
   });
   const workQueue = createInProcessWorkQueue();
@@ -208,7 +218,7 @@ export async function createEngineFixture({
       ? {
           build: {
             botName: "junior",
-            createDashboardApp: () => new Hono(),
+            createDashboardApp: createCookieSignInDashboardApp,
             pluginRuntimeRegistrations: [],
             systemPrompts: await buildSystemPrompts(
               [],
@@ -572,6 +582,15 @@ export async function createEngineFixture({
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
+    /**
+     * The person with `email` connects an MCP client over OAuth, with every
+     * scope. Calls each tool as them. Needs `dashboardUrl` at the MCP origin.
+     */
+    mcpClient: async (email: string) => {
+      const token = await connectMcpClient(deployed.app, email);
+      return (name: string, args: Record<string, unknown> = {}) =>
+        callMcpTool(deployed.app, token, name, args);
+    },
     /**
      * An Admin connects `provider`'s service account in the dashboard: the
      * provider approves the sign-in with `code`, and its callback returns.

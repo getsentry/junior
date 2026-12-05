@@ -5067,8 +5067,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
+    "note": "Covered on both engines in mcp-intake.test.ts: an MCP client starts a Conversation, its Turn reads the message, and a retry with the same idempotency key returns the same message as a duplicate. On core, pendingMessages come from the compat reader in compat__pending-input.ts. The default private visibility is not asserted."
   },
   {
     "id": "intake:mcp-send-message",
@@ -5093,7 +5092,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
+    "note": "Covered on both engines in mcp-intake.test.ts: a follow-up waits for the running Turn by default, joins it at its next step with delivery interrupt, and another person's Conversation reads as not found. On core, pendingMessages come from the compat reader in compat__pending-input.ts."
   },
   {
     "id": "intake:plugin-dispatch-input",
@@ -8608,7 +8607,31 @@
         "path": "switchable"
       }
     ],
-    "note": "Main classifies a provider error by its text first (chat/services/provider-error.ts:87,211). Core classifies by status and error type, not words (core/model/failure.ts header), and keeps the shortened provider message as the Turn's endReason. Core's failure notice reads that text with main's classifier (turn-steps/failure-notice.ts:isContentPolicy), so both engines post main's content-policy note (provider-error.ts:362-363)."
+    "note": "Main classifies a provider error by its text first (chat/services/provider-error.ts:87,211). Core classifies by status and error type, not words (core/model/failure.ts header), and keeps the shortened provider message as the Turn's endReason. Core's failure notice reads that text with main's classifier (turn-steps/failure-notice.ts:isContentPolicy), so both engines post main's content-policy note (provider-error.ts:362-363). As on main, the refused text comes first with the interruption marker (see model-prompt:provider-error-partial-text)."
+  },
+  {
+    "id": "model-prompt:provider-error-partial-text",
+    "domain": "model-prompt",
+    "area": "provider-retry",
+    "behavior": "When a provider failure ends the Turn after the model sent some text, such as a refusal with no fallback model, the person gets that text with \"[Response interrupted before completion]\", then the provider failure note.",
+    "sources": [
+      "packages/junior/src/chat/services/turn-failure-response.ts:256-276 (finalizeFailedTurnReplyWithEvent providerPartialText)",
+      "packages/junior/src/chat/interruption-marker.ts"
+    ],
+    "entryPoints": [
+      "provider error after streamed text",
+      "provider safety block"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/refusal.test.ts",
+        "line": 82,
+        "name": "posts the refused text, marked as cut off, before the content policy note",
+        "path": "switchable"
+      }
+    ],
+    "note": "core: the failed request's visible text is kept as a `failed_reply` step fact when the Turn ends (src/core/turn/advance.ts, src/core/turn/step-facts.ts), and the failure notice puts it before the provider note for a provider failure, as main does (src/turn-steps/failure-notice.ts). A stream that the provider cuts off mid-reply takes the same path on core; the engine fixture cannot drive it on main, whose retries wait on the wall clock."
   },
   {
     "id": "model-prompt:run-reasoning-override",
@@ -16755,7 +16778,8 @@
         "name": "queues a follow-up that joins the running Turn",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in mcp-intake.test.ts: a default send reaches only the next Turn, and an interrupt send reaches the running Turn's next step."
   },
   {
     "id": "turn-lifecycle:never-mix-owners",
@@ -17449,7 +17473,8 @@
         "name": "keeps a failed Turn failed when its stalled worker comes back",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in worker-lost.test.ts: a worker stalls in a model request, the heartbeat recovers its Turn, and when the stalled worker gets its answer it posts nothing and leaves the Turn completed, or failed after 8 lost workers. The same stalled worker, released before recovery, posts its answer, so the case reaches the post."
   },
   {
     "id": "turn-lifecycle:status-stop-done",
@@ -17528,8 +17553,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Only MCP sendMessage queues a deferred web message, and the engine fixture has no MCP client. Core has no steer path: steerWebPendingMessages edits only main's mailbox (src/chat/task-execution/state.ts), so this is likely a gap."
+    "coreFlag": "known-core-gap",
+    "note": "mcp-intake.test.ts proves it on main: a stranger gets 403, and the author's steer brings the queued message into the running Turn's next step. Core steers nothing: steerConversationPendingMessagesForViewer (src/api/conversations/steer-pending-messages.ts:41) calls steerWebPendingMessages, which changes only main's mailbox (src/chat/task-execution/state.ts:2527-2539), so the message waits for the next Turn. Not exercised: a steer that starts the next Turn ahead of deferred input."
   },
   {
     "id": "turn-lifecycle:steering-not-replayed",

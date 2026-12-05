@@ -4,6 +4,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Hono } from "hono";
 import type { JuniorApp, JuniorAppOptions } from "@/app";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
+import type { CreateDashboardApp } from "@/dashboard-routes";
 import { MCP_CLIENT_ID } from "../msw/handlers/mcp-client-metadata";
 import { createTestApp } from "./test-app";
 import { createTestBuild } from "./test-build";
@@ -19,34 +20,40 @@ export const MCP_TEST_REDIRECT_URI = "http://127.0.0.1:53682/callback";
 const TEST_VIEWER_COOKIE = "junior_test_viewer";
 
 /**
- * Create an app whose dashboard sign-in is faked. Authenticated routes
- * receive the user named by the test viewer cookie, as the real dashboard
- * passes the Google-verified user. Requests without the cookie get 401.
+ * A dashboard whose sign-in is faked. Authenticated routes, such as MCP
+ * consent, receive the user named by the test viewer cookie, as the real
+ * dashboard passes the Google-verified user. Requests without the cookie
+ * get 401.
  */
+export const createCookieSignInDashboardApp: CreateDashboardApp = (
+  dashboardOptions,
+) => {
+  const app = new Hono();
+  for (const route of dashboardOptions.authenticatedRoutes ?? []) {
+    app.on(["GET", "POST"], route.path, async (c) => {
+      const email = c.req
+        .header("cookie")
+        ?.match(new RegExp(`${TEST_VIEWER_COOKIE}=([^;]+)`))?.[1];
+      if (!email) return new Response("Unauthorized", { status: 401 });
+      const user = await resolveViewerUser(
+        dashboardOptions.app,
+        decodeURIComponent(email),
+      );
+      if (!user) throw new Error("MCP test viewer could not be resolved");
+      return await route.handler(c.req.raw, user);
+    });
+  }
+  return app;
+};
+
+/** Create an app with the cookie sign-in dashboard. */
 export async function createMcpTestApp(
   options: JuniorAppOptions = {},
 ): Promise<JuniorApp> {
   return await createTestApp({
     ...options,
     build: await createTestBuild({
-      createDashboardApp: (dashboardOptions) => {
-        const app = new Hono();
-        for (const route of dashboardOptions.authenticatedRoutes ?? []) {
-          app.on(["GET", "POST"], route.path, async (c) => {
-            const email = c.req
-              .header("cookie")
-              ?.match(new RegExp(`${TEST_VIEWER_COOKIE}=([^;]+)`))?.[1];
-            if (!email) return new Response("Unauthorized", { status: 401 });
-            const user = await resolveViewerUser(
-              dashboardOptions.app,
-              decodeURIComponent(email),
-            );
-            if (!user) throw new Error("MCP test viewer could not be resolved");
-            return await route.handler(c.req.raw, user);
-          });
-        }
-        return app;
-      },
+      createDashboardApp: createCookieSignInDashboardApp,
       dashboard: { baseURL: MCP_TEST_ORIGIN },
     }),
   });
