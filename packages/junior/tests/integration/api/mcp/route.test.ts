@@ -513,6 +513,7 @@ describe("remote MCP HTTP", () => {
       "setAutomationLifecycle",
       "setConversationAutoArchive",
       "setConversationSpace",
+      "setConversationSpaceRoot",
       "setConversationSubscription",
       "stopConversation",
       "updateAutomation",

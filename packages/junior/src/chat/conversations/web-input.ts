@@ -84,8 +84,6 @@ export interface AppendWebMessageInput {
   rootTitle?: string;
   /** Applied only when this call creates the conversation root. */
   rootVisibility?: ConversationPrivacy;
-  /** Applied only when this call creates the conversation root. */
-  rootSpaceId?: string;
   /** Applied only when this call creates the Conversation, as its parent. */
   spaceRootConversationId?: string;
 }
@@ -266,8 +264,6 @@ export async function recordWebConversationActivity(
     /** Applied only when this call creates the Conversation root. */
     rootVisibility?: ConversationPrivacy;
     /** Applied only when this call creates the Conversation root. */
-    rootSpaceId?: string;
-    /** Applied only when this call creates the Conversation root. */
     rootKind?: TopLevelConversationKind;
     /**
      * Applied only when this call creates the Conversation: it starts as a
@@ -315,9 +311,6 @@ export async function recordWebConversationActivity(
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
     ...(isNewRoot && args.rootKind ? { kind: args.rootKind } : undefined),
-    ...(isNewRoot && args.rootSpaceId
-      ? { spaceId: args.rootSpaceId }
-      : undefined),
   });
   return existing && !isTopLevel(existing) ? undefined : destination;
 }
@@ -401,7 +394,6 @@ export async function appendAndEnqueueWebMessage(
     nowMs,
     ...(input.rootTitle && { rootTitle: input.rootTitle }),
     ...(input.rootVisibility && { rootVisibility: input.rootVisibility }),
-    ...(input.rootSpaceId && { rootSpaceId: input.rootSpaceId }),
     ...(input.spaceRootConversationId && {
       spaceRootConversationId: input.spaceRootConversationId,
     }),

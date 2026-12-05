@@ -388,6 +388,21 @@ export function canMoveToSpace(
 }
 
 /**
+ * Return whether a person can make a Conversation the root of a new Space: a
+ * `thread` that is a root with no Space. A Lead, an Automation run, or a
+ * Quick question stays as it is, and a child is in the Space of its tree.
+ */
+export function canBecomeSpaceRoot(
+  conversation: Pick<Conversation, "kind" | "parentConversationId" | "spaceId">,
+): boolean {
+  return (
+    conversation.kind === "thread" &&
+    isTopLevel(conversation) &&
+    conversation.spaceId === undefined
+  );
+}
+
+/**
  * Return whether a Conversation copies its root's visibility: it has a
  * parent. A root takes the visibility of its Destination or Space.
  */
