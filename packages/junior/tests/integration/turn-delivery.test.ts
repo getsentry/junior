@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  exactDestinationKey,
-  type Destination,
-} from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
-import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { publishTurnEnded } from "@/core/turn/ended";
@@ -13,10 +8,14 @@ import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
-import { deliveryStreamLockKey } from "@/delivery/retry";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { juniorConversationBindings, juniorTurnOutbox } from "@/db/schema";
+import {
+  juniorConversationBindings,
+  juniorConversations,
+  juniorTurnOutbox,
+  juniorTurns,
+} from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import {
@@ -26,6 +25,11 @@ import {
 } from "../fixtures/ai-emulator";
 import type { InProcessQueue } from "../fixtures/in-process-queue";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import {
+  holdDeliveryLock,
+  holdStreamLock,
+  waitForAdvisoryLockWait,
+} from "../fixtures/delivery-locks";
 import { createRecordingDelivery } from "../fixtures/recording-delivery";
 import {
   CONVERSATION_ID,
@@ -84,73 +88,6 @@ async function allSent(
 ) {
   const rows = await readOutbox(engineCtx, conversationId);
   return rows.length > 0 && rows.every((row) => row.state === "sent");
-}
-
-/**
- * Holds the delivery lock of the Conversation's stream to `destinationKey`,
- * as a delivery that is still sending does, until the returned function is
- * called.
- */
-async function holdStreamLock(
-  { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
-  destinationKey: string,
-): Promise<() => Promise<void>> {
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let held!: () => void;
-  const lockHeld = new Promise<void>((resolve) => {
-    held = resolve;
-  });
-  const holder = executor.withLock(
-    deliveryStreamLockKey({ conversationId, destinationKey }),
-    async () => {
-      held();
-      await released;
-    },
-  );
-  await lockHeld;
-  return async () => {
-    release();
-    await holder;
-  };
-}
-
-/** Holds the delivery lock of the Conversation's stream to `destination`. */
-function holdDeliveryLock(
-  engineCtx: Pick<EngineContext, "executor">,
-  conversationId: string,
-  destination: Destination,
-): Promise<() => Promise<void>> {
-  return holdStreamLock(
-    engineCtx,
-    conversationId,
-    exactDestinationKey(destination),
-  );
-}
-
-const lockWaitsSchema = z.object({
-  rows: z.array(z.object({ waiting: z.number() })).length(1),
-});
-
-/** Resolves once a transaction waits for an advisory lock. */
-async function waitForAdvisoryLockWait({
-  executor,
-}: Pick<EngineContext, "executor">) {
-  for (let polls = 0; polls < 200; polls += 1) {
-    const { rows } = lockWaitsSchema.parse(
-      await executor
-        .db()
-        .execute(
-          sql`select count(*)::int as waiting from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
-        ),
-    );
-    if (rows[0]!.waiting > 0) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error("No transaction waits for an advisory lock");
 }
 
 /**
@@ -786,6 +723,47 @@ describe("Turn delivery", () => {
     const prompt = JSON.stringify((await modelCalls()).at(-1)?.messages);
     expect(prompt).toContain("And how many failed?");
     expect(prompt).not.toContain("Three.");
+  });
+
+  it("posts the automated-turn limit notice on its end work's last try while the reply stays pending", async () => {
+    const { engineCtx, conversationId, destination, queue } = harness;
+    // The reply stays pending: another delivery holds its stream.
+    const release = await holdDeliveryLock(
+      engineCtx,
+      conversationId,
+      destination,
+    );
+    const { turnId } = await sendForReply("Three.");
+    await harness.runUntilIdle();
+    // The Turn set the hold when it ended: the hold copies the stored end.
+    const db = engineCtx.executor.db();
+    const turnEnd = db
+      .select({ endedAt: juniorTurns.endedAt })
+      .from(juniorTurns)
+      .where(eq(juniorTurns.id, turnId));
+    await db
+      .update(juniorConversations)
+      .set({ automatedTurnLimitAt: sql`(${turnEnd})` })
+      .where(eq(juniorConversations.conversationId, conversationId));
+    while ((await harness.turn(turnId))?.endHandleAttempts !== 26) {
+      await harness.advanceTime(10);
+      await queue.runUntilIdle(TURN_ENDED_TOPIC);
+    }
+    await harness.advanceTime(10);
+    const lastTry = queue.runUntilIdle(TURN_ENDED_TOPIC);
+    await waitForAdvisoryLockWait(engineCtx);
+    await release();
+    await lastTry;
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandledAt: expect.any(Date),
+    });
+    const notices = (await harness.events()).filter(
+      ({ data }) =>
+        data.type === "structured_event" &&
+        data.name === "automated_turn_limit",
+    );
+    expect(notices).toHaveLength(1);
   });
 
   it("ends a Turn completed on its end work's last try when only an agent update waits", async () => {
