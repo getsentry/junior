@@ -1666,8 +1666,7 @@
     ],
     "entryPoints": ["askUserQuestion tool", "plugin Inbox upsert"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. No parity test yet: a child agent cannot call askUserQuestion, so the case needs a person's Turn in a Thread with a Watch."
+    "note": "Current behavior, the same on both engines. design/agent-teams.md lists it as a Gap. Pinned in agent-update-watches.test.ts: in a Thread with a Watch, a person's Turn calls askUserQuestion. The Watch gets status=\"waiting\" once, with the question, and the parent gets only the Turn's done update (deliverToStarter returns on a waiting key, src/chat/conversations/agent-update-delivery.ts). The plugin Inbox upsert entry point is not exercised."
   },
   {
     "id": "agent-teams:result-waiting-on",
