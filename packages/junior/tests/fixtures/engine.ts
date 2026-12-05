@@ -54,7 +54,7 @@ import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createEngineHolds } from "./engine-holds";
 import { createSlackButtons } from "./engine-slack-buttons";
 import { createSlackHistory } from "./engine-slack-history";
-import { testSkillPaths, type TestSkill } from "./skill-dirs";
+import { testAppPaths, writeTestSkill, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { linkSlackUser } from "./slack-user";
 import {
@@ -128,6 +128,7 @@ export async function createEngineFixture({
   limits,
   memory = { disableRecall: true, disableExtraction: true },
   plugins,
+  referenceFiles,
   skills,
 }: {
   /** Other Slack apps' bot users whose messages get a Turn. */
@@ -155,6 +156,8 @@ export async function createEngineFixture({
    */
   memory?: { disableRecall: boolean; disableExtraction: boolean };
   plugins?: PluginRegistration[];
+  /** Reference documents in the app's home, by file name. */
+  referenceFiles?: Record<string, string>;
   /** Skills that the app's skill directory holds, besides the built-in ones. */
   skills?: TestSkill[];
 }) {
@@ -211,9 +214,13 @@ export async function createEngineFixture({
   let appWorkQueue: ConversationWorkQueue | undefined;
   // Sandboxes are temp directories on this host, on both engines.
   const sandbox = createLocalSandboxProvider();
+  const paths =
+    skills || referenceFiles
+      ? await testAppPaths({ skills, referenceFiles })
+      : undefined;
   const deployed = await createApp({
     allowedDomains,
-    paths: skills && (await testSkillPaths(skills)),
+    paths,
     ...(dashboardUrl
       ? {
           build: {
@@ -620,6 +627,13 @@ export async function createEngineFixture({
     /** An Admin disconnects `provider`'s service account in the dashboard. */
     disconnectServiceAccount: async (provider: string) => {
       await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
+    },
+    /** A deploy adds `skill`, so the next instance discovers it. */
+    deploySkill: async (skill: TestSkill) => {
+      const root = paths?.skillRoots[0];
+      if (!root) throw new Error("deploySkill needs `skills`");
+      await writeTestSkill(root, skill);
+      delete deployed.context.skillDiscovery.entry;
     },
     /** The configured engine's queue refuses the next wake the app sends. */
     failNextWake: () => {

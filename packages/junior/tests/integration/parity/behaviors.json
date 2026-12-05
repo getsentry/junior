@@ -7463,10 +7463,16 @@
         "line": 123,
         "name": "replays a saved system message in place on every request",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/skills.test.ts",
+        "line": 175,
+        "name": "folds the first sections into the system prompt, and later sends only a changed one",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). <available-skills>, tool guidance, <workspaces> and <script-tools> are filled; MCP catalogs come with their tools. Core case for <workspaces>: tests/integration/parity/workspaces.test.ts. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
+    "note": "Parity case: parity/skills.test.ts:175 (a deploy adds a skill: only <available-skills> is sent again), and parity/workspaces.test.ts for <workspaces>. Main: src/chat/pi/agent-history.ts:90 systemSectionsUpdate. Core sends it as a fragment after the history (src/turn-steps/capability-sections.ts:45) and folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts)."
   },
   {
     "id": "model-prompt:compacted-detail-recoverable",
@@ -7720,11 +7726,26 @@
         "line": 74,
         "name": "reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cut-off-output.test.ts",
+        "line": 22,
+        "name": "fails the Turn and posts none of the cut-off text",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cut-off-output.test.ts",
+        "line": 35,
+        "name": "tells a child's parent that the final text was cut off",
+        "path": "switchable",
+        "note": "coreGap: core fails"
       }
     ],
-    "coreFlag": "likely-core-gap",
+    "coreFlag": "known-core-gap",
     "mergedIds": ["delivery:failure-cut-off-output-is-failure"],
-    "note": "Core fails a reply that hit the output limit with cut_off_output and delivers none of it (src/core/turn/step.ts:303-314); an aborted request throws (step.ts:272-274). Gap: a child's parent gets 'The Turn failed: agent_run_failed.' (src/turn-steps/agent-update.ts:215-219; src/chat/conversations/turn-update.ts:121-128), not main's 'The final text was cut off …' (src/chat/services/turn-result.ts:101-104, likely passed as failureText at src/chat/task-execution/conversation-turn.ts:844). No parity case yet."
+    "note": "Parity cases: parity/cut-off-output.test.ts:22 (a person's Turn posts none of the cut-off text, on both engines; main src/chat/agent/index.ts:1381, core src/core/turn/step.ts:417) and parity/cut-off-output.test.ts:35 (coreGap). Gap: a child's parent gets 'The Turn failed: model_execution_failed.' on core (src/turn-steps/agent-update.ts:218), not main's 'The final text was cut off at the model's output length limit.' (src/chat/services/turn-result.ts:102, passed as failureText at src/chat/task-execution/conversation-turn.ts:846)."
   },
   {
     "id": "model-prompt:disabled-tools-block",
@@ -7907,9 +7928,23 @@
       "packages/junior/src/chat/services/turn-limit.ts:GATED_TURN_LIMIT_WRAP_UP_MESSAGE"
     ],
     "entryPoints": ["Automation run that hits maxToolCallsPerTurn"],
-    "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "Proving case: Automation run with maxToolCallsPerTurn=1; second tool call gets the gated wrap-up; reply call still posts."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/gated-turn-limit.test.ts",
+        "line": 31,
+        "name": "names reply and reportBlocked in the wrap-up, and still runs the reply",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/gated-turn-limit.test.ts",
+        "line": 60,
+        "name": "ends the run without an answer after two failed answer calls past the limit",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity cases: parity/gated-turn-limit.test.ts:31 and :60, an Automation run with maxToolCallsPerTurn 1. Main: src/chat/agent/index.ts:1265, 1330. Core: src/turn-steps/limits.ts:137 (answer calls past the limit), :206 (the second failed one ends the Turn)."
   },
   {
     "id": "model-prompt:gated-turn-answer-required",
@@ -8580,9 +8615,16 @@
       "packages/junior/src/chat/prompt.ts:formatReferenceFilesLines, buildContextSection"
     ],
     "entryPoints": ["first Turn on an app with reference files"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Proving case: app with one reference file; assert <reference-files> line and that readFile of that path works."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/reference-files.test.ts",
+        "line": 16,
+        "name": "lists each reference file with its Sandbox path, and readFile reads it",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/reference-files.test.ts:16. Both engines list the app home's reference files (main src/chat/agent/prompt.ts:794, core src/turn-steps/turn-context.ts:285) in main's block (src/chat/prompt.ts:597), and both Sandboxes get the files (src/chat/agent/sandbox.ts:183)."
   },
   {
     "id": "model-prompt:refusal-fallback-model",
@@ -9068,9 +9110,17 @@
         "line": 200,
         "name": "replays checkpointed structured context after input acknowledgement fails",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-plugin-context.test.ts",
+        "line": 123,
+        "name": "stores the structured context that a prompt used with the Turn",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap"
+    "coreFlag": "likely-core-gap",
+    "note": "Parity case: parity/model-prompt-plugin-context.test.ts:123 proves the recorded half on both engines: main stores turn_context events with the Turn input (src/chat/task-execution/turn-cursor.ts:1011), core with the Turn context (src/turn-steps/turn-context.ts:368). The replay after a failed input acknowledgement has no parity case: no fixture fails main's input commit (TurnInputCommitLostError), and core has no such acknowledgement."
   },
   {
     "id": "model-prompt:turn-input-sender-fact",
@@ -13129,10 +13179,16 @@
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "switchable",
         "note": "core-only test: stand-in 'send' tool"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp.test.ts",
+        "line": 660,
+        "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core-only behavior; on main the same case aborts the Run (see review-unavailable-fails-closed)"
+    "note": "Parity case: parity/mcp.test.ts:660. The per-call result that this row names is gone from core: as on main (src/chat/agent/index.ts:791 onFatalToolError), core gives the call a preempted result and fails the Turn after the batch (src/turn-steps/tool-hooks.ts:111). The other call of the batch runs on both. See tools-guardian:review-unavailable-fails-closed."
   },
   {
     "id": "tools-guardian:create-preview",
@@ -14193,9 +14249,16 @@
       "packages/junior/src/chat/mcp/tool-manager.ts (~601, ~848)"
     ],
     "entryPoints": ["searchMcpTools"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "component tests cover service-account auth (tests/component/auth/mcp-service-account-auth.test.ts) but not this Turn branch."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp.test.ts",
+        "line": 734,
+        "name": "answers a person who never connected, until the Admin disconnects it",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/mcp.test.ts:734. Main leaves the provider off at Turn start (src/chat/agent/tools.ts:725), core too (src/turn-steps/mcp.ts:151); searchMcpTools gives McpServiceAccountRequiredError's text on both."
   },
   {
     "id": "tools-guardian:missing-direct-tool-explained",
@@ -14623,10 +14686,16 @@
         "line": 295,
         "name": "reports a preempted tool that ignores the abort as an attempt with unknown outcome",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/preempted-tools.test.ts",
+        "line": 69,
+        "name": "gives %s a timed-out result, not an error, and the Turn goes on",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core/turn/step.ts marks an aborted call 'aborted' with the thrown text; it has no unknown-outcome projection or grace (inferred)"
+    "note": "Parity case: parity/preempted-tools.test.ts:69, the time limit preempts a plugin tool that fails on the abort and one that ignores it. Main projects the call onto timed_out (src/chat/agent/index.ts:1306) and stops waiting 2 s after the abort (src/chat/tool-support/pi-tool-adapter.ts:77); core gives the same result (src/turn-steps/tool-hooks.ts:135) and stops waiting at the deadline. A Run abort (stop) has no parity case."
   },
   {
     "id": "tools-guardian:prior-rejections-carry",
@@ -15389,10 +15458,16 @@
         "line": 84,
         "name": "when a deploy adds a skill after the first turn, load it in a later turn",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/skills.test.ts",
+        "line": 191,
+        "name": "loads a skill that a deploy added after the first Turn",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "core discovers skills at each step (src/turn-steps/skills.ts:findTurnSkills). Core case: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once' (a skill added after the first Turn loads)."
+    "note": "Parity case: parity/skills.test.ts:191, with the engine fixture's deploySkill. Main discovers skills per run (src/chat/agent/skills.ts:85), core at each step (src/turn-steps/skills.ts:52)."
   },
   {
     "id": "tools-guardian:slack-send-files",

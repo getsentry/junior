@@ -9,7 +9,11 @@ import {
   SPARE_STEPS,
   startAgent,
 } from "../../fixtures/agent-teams";
-import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
+import {
+  messageTexts,
+  type AgentPrompt,
+  type AgentStep,
+} from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -82,6 +86,51 @@ async function runTurns(
   };
 }
 
+const TRIAGE: TestSkill = {
+  name: "triage",
+  description: "Triage an issue.",
+  body: "Triage it.",
+};
+
+/** The capability sections that a prompt's messages send, by tag. */
+const sectionTags = (prompt: AgentPrompt) =>
+  messageTexts(prompt).flatMap((text) =>
+    [
+      ...text.matchAll(
+        /^<(available-skills|tool-guidance|workspaces|script-tools|active-mcp-catalogs)>/gm,
+      ),
+    ].map((match) => match[1]),
+  );
+
+/**
+ * Two Turns, then a deploy adds the triage skill, and a third Turn loads
+ * it. Returns each Turn's first prompt and the third Turn's tool result.
+ */
+async function deployBetweenTurns(engine: Engine) {
+  const fixture = await createEngineFixture({ engine, skills: SKILLS });
+  fixture.model.reply("One.", "Two.", loadSkill("triage"), "Three.");
+  await fixture.mention({ text: "First.", ts: THREAD_TS });
+  await fixture.drain();
+  await fixture.mention({
+    text: "Second.",
+    ts: "1712345.000200",
+    threadTs: THREAD_TS,
+  });
+  await fixture.drain();
+  await fixture.deploySkill(TRIAGE);
+  await fixture.mention({
+    text: "Triage this issue.",
+    ts: "1712345.000300",
+    threadTs: THREAD_TS,
+  });
+  await fixture.drain();
+  const [first, second, third, afterLoad] = fixture.model.agentPrompts();
+  return {
+    turns: [first!, second!, third!] as const,
+    loaded: firstResult(afterLoad!),
+  };
+}
+
 const unknownSkill = (name: string) =>
   `Unknown skill: ${name}. Available skills: deploy-check, design-automation-skill, jr-rpc, secret-ops`;
 
@@ -119,6 +168,31 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
         ].join("\n"),
       );
       expect(listed).not.toMatch(/secret-ops|other-manual/);
+    });
+  });
+
+  describe("model-prompt:capability-sections-delta", () => {
+    it("folds the first sections into the system prompt, and later sends only a changed one", async () => {
+      const { turns } = await deployBetweenTurns(engine);
+      const [first, second, third] = turns;
+
+      expect(first.system).toContain("<available-skills>");
+      expect(sectionTags(first)).toEqual([]);
+      // Nothing changed before the second Turn.
+      expect(sectionTags(second)).toEqual([]);
+      // The deploy changed only the skills.
+      expect(sectionTags(third)).toEqual(["available-skills"]);
+      expect(messageTexts(third).join("\n")).toContain("<name>triage</name>");
+      expect(third.system).toBe(first.system);
+    });
+  });
+
+  describe("tools-guardian:skill-added-by-deploy", () => {
+    it("loads a skill that a deploy added after the first Turn", async () => {
+      const { loaded } = await deployBetweenTurns(engine);
+
+      expect(loaded?.isError).toBe(false);
+      expect(loaded?.content).toContain('"instructions":"Triage it."');
     });
   });
 

@@ -1,7 +1,11 @@
 // Plugin userPrompt context in a Turn's prompt on each engine: how it
 // renders, what a failing hook gives, and which requests run the hooks.
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import {
+  defineJuniorPlugin,
+  definePromptContext,
+} from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -79,6 +83,16 @@ async function runTurns(engine: Engine) {
   return { calls, contexts };
 }
 
+// Structured context, as Memory recall gives.
+const recalled = definePromptContext({
+  kind: "recall",
+  version: 1,
+  schema: z.object({
+    memories: z.array(z.object({ id: z.string(), content: z.string() })),
+  }),
+  renderPrompt: ({ memories }) => memories[0]!.content,
+});
+
 describe.each(ENGINES)(
   "Plugin prompt context on %s",
   { timeout: 60_000 },
@@ -102,6 +116,45 @@ describe.each(ENGINES)(
             `<plugin-contribution plugin="broken" id="userPrompt:0">\n${UNAVAILABLE}\n`,
           );
         });
+      });
+    });
+
+    describe("model-prompt:turn-contexts-recorded-and-replayed", () => {
+      it("stores the structured context that a prompt used with the Turn", async () => {
+        const notes = defineJuniorPlugin({
+          manifest: {
+            name: "notes",
+            displayName: "Notes",
+            description: "Notes",
+          },
+          hooks: {
+            userPrompt: () => [
+              recalled({
+                memories: [{ id: "memory-1", content: "Use pnpm." }],
+              }),
+            ],
+          },
+        });
+        const fixture = await createEngineFixture({ engine, plugins: [notes] });
+        fixture.model.reply("Done.");
+
+        await fixture.mention({ text: "hi", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(
+          messageTexts(fixture.model.agentPrompts()[0]!).join("\n"),
+        ).toContain("Use pnpm.");
+        const stored = (
+          await fixture.events(fixture.conversationId(THREAD_TS))
+        ).filter((event) => event.type === "turn_context");
+        expect(stored.map(({ payload }) => payload)).toEqual([
+          expect.objectContaining({
+            pluginName: "notes",
+            kind: "recall",
+            version: 1,
+            content: { memories: [{ id: "memory-1", content: "Use pnpm." }] },
+          }),
+        ]);
       });
     });
 

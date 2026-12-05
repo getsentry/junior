@@ -203,6 +203,8 @@ export interface AgentStep {
   lostWorker?: true;
   /** The reply ends with the stop reason `refusal`, as a safety block. */
   refusal?: true;
+  /** The reply ends at the output limit, with the stop reason `length`. */
+  cutOff?: true;
 }
 
 /** A model request whose worker dies before the answer, as a killed one. */
@@ -420,6 +422,7 @@ export async function installGateway(
           : {
               reply: replyEvents(step, prompt, prompts.length),
               ...(step.refusal ? { finish: "refusal" as const } : undefined),
+              ...(step.cutOff ? { finish: "length" as const } : undefined),
             };
       const turn = ruleLock.then(async () => {
         await setModelRules([{ match: { model: messages.model }, ...rule }]);
