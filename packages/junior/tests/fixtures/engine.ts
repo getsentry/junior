@@ -908,6 +908,8 @@ export async function createEngineFixture({
     },
     /** The app's real state store, for a test that makes one call fail. */
     state: deployed.context.state,
+    /** The app's real attachment storage, for a test that makes a write fail. */
+    attachmentStorage: deployed.context.attachmentStorage,
     /** Text of each message that Junior posted in a thread, oldest first. */
     slackPosts: (threadTs: string) =>
       slackApiOutbox
