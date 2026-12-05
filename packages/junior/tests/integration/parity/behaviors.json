@@ -7847,9 +7847,15 @@
       "packages/junior/src/chat/images/model-fit.ts"
     ],
     "entryPoints": ["Turn with large images in history"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Unit only (tests/unit/images/model-fit.test.ts). core/model/client.ts has no transformContext. Proving case: history with an over-limit image; request succeeds and the image is resized."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-images.test.ts",
+        "line": 31,
+        "name": "scales an image over the model's limits down before the request",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "model-prompt:missing-answer-reminder",
