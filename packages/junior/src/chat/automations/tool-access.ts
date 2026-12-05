@@ -225,10 +225,17 @@ export const automationSearchInputSchema = z
       )
       .optional(),
     scope: z
-      .enum(["all", "current_conversation", "mine"])
+      .enum(["all", "current_conversation", "mine", "public", "attention"])
       .nullable()
       .describe(
-        "Omit to search everything the requester can find. Set current_conversation (only automations that deliver to this conversation) or mine (only automations the requester created) only when the user limits the search that way.",
+        "Set only when the user limits the search: current_conversation (delivers here), mine (requester created it), public (public channel), or attention (blocked, unavailable trigger, or failed last run).",
+      )
+      .optional(),
+    state: z
+      .enum(["active", "blocked", "paused", "completed", "unavailable"])
+      .nullable()
+      .describe(
+        "Only automations in this state. unavailable: an event automation whose trigger a plugin no longer supports. Omit to find every state.",
       )
       .optional(),
     destination: z
@@ -273,8 +280,14 @@ export async function searchToolAutomations(
     caller.viewer,
     automationListQuerySchema.parse({
       q: input.query ?? undefined,
-      scope: input.scope === "mine" ? "mine" : "all",
+      scope:
+        input.scope === "mine" ||
+        input.scope === "public" ||
+        input.scope === "attention"
+          ? input.scope
+          : "all",
       type: input.type ?? "all",
+      state: input.state ?? "all",
       destination,
       skill: input.skill ?? undefined,
       pageSize: MAX_SEARCHED_AUTOMATIONS,

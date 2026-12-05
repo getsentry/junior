@@ -2,31 +2,23 @@ import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
+import { findUserByEmail, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import {
+  createPersonalToken,
+  listPersonalTokens,
+} from "@/personal-tokens/store";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createDashboardApp } from "../src/app";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { createTestBuild } from "../../junior/tests/fixtures/test-build";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 import { createTestApp } from "../../junior/tests/fixtures/test-app";
+import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 let appContext: AppContext;
 beforeEach(() => {
   appContext = createTestAppContext();
 });
-
-const { authenticatePersonalToken, resolveViewerUser } = vi.hoisted(() => ({
-  authenticatePersonalToken: vi.fn(),
-  resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
-    email,
-    id: `user:${email}`,
-    identities: [] as [],
-  })),
-}));
-vi.mock("@sentry/junior/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sentry/junior/api")>()),
-  authenticatePersonalToken,
-  resolveViewerUser,
-}));
 
 function notesRoutes() {
   const app = new Hono();
@@ -35,9 +27,9 @@ function notesRoutes() {
 }
 
 describe("dashboard plugin routes", () => {
+  useDatabase();
   beforeEach(() => {
     vi.clearAllMocks();
-    authenticatePersonalToken.mockReset();
     resetDashboardEnv();
   });
 
@@ -171,7 +163,10 @@ describe("dashboard plugin routes", () => {
   });
 
   it("rejects personal bearer token writes before plugin dispatch", async () => {
-    authenticatePersonalToken.mockResolvedValue("person@sentry.io");
+    const { token } = await createPersonalToken(appContext, {
+      email: "person@sentry.io",
+      name: "CLI",
+    });
     let dispatched = false;
     const pluginApp = new Hono();
     pluginApp.delete("/memories/:id", (c) => {
@@ -194,12 +189,15 @@ describe("dashboard plugin routes", () => {
 
     const response = await app.fetch(
       new Request("http://localhost/api/plugins/notes/memories/memory-1", {
-        headers: { authorization: "Bearer jr_pat_valid" },
+        headers: { authorization: `Bearer ${token}` },
         method: "DELETE",
       }),
     );
     expect(response.status).toBe(401);
-    expect(authenticatePersonalToken).not.toHaveBeenCalled();
+    // Authenticating a token records its use, so the token was never read.
+    expect(
+      await listPersonalTokens(appContext, "person@sentry.io"),
+    ).toMatchObject([{ lastUsedAt: null }]);
     expect(dispatched).toBe(false);
   });
 
@@ -247,12 +245,12 @@ describe("dashboard plugin routes", () => {
     });
 
     // The admin role comes from the stored user, not from the sign-in session.
-    resolveViewerUser.mockResolvedValueOnce({
-      email: "person@sentry.io",
-      id: "user:person@sentry.io",
-      identities: [],
-      isAdmin: true,
-    } as never);
+    await setUserAdminFromSql(
+      appContext,
+      appContext.sql.db(),
+      "person@sentry.io",
+      true,
+    );
     await authenticated.fetch(
       new Request("http://localhost/api/plugins/notes/memories"),
     );
@@ -285,9 +283,9 @@ describe("dashboard plugin routes", () => {
       new Request("http://localhost/api/plugins/viewer/viewer"),
     );
     await expect(response.json()).resolves.toEqual({ viewerEmail: null });
-    expect(resolveViewerUser).toHaveBeenCalledWith(
-      appContext,
-      "dev@example.com",
-    );
+    // Core still resolves the dev viewer. The plugin route does not see it.
+    expect(await findUserByEmail(appContext, "dev@example.com")).toMatchObject({
+      email: "dev@example.com",
+    });
   });
 });

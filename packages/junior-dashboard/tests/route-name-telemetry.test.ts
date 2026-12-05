@@ -1,30 +1,14 @@
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { scrubPrivateSentrySpan } from "@/chat/sentry-payload-filter";
 import { resetDashboardEnv } from "./dashboard-test-helpers";
 import { createTestBuild } from "../../junior/tests/fixtures/test-build";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 beforeEach(() => {
   createTestAppContext();
 });
-
-vi.mock("@sentry/junior/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sentry/junior/api")>()),
-  resolveViewerUser: async (_app: unknown, email: string) => ({
-    email,
-    id: `user:${email}`,
-    identities: [],
-  }),
-}));
 
 type SentItem = {
   attributes: Record<string, { value: unknown }>;
@@ -33,6 +17,7 @@ type SentItem = {
 };
 
 describe("HTTP route names on request spans", () => {
+  useDatabase();
   const sent: SentItem[] = [];
   let fetchApp: (request: Request) => Promise<Response>;
   let closeApp: (() => Promise<void>) | undefined;
