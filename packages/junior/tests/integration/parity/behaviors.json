@@ -313,14 +313,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 202,
+        "line": 240,
         "name": "reports a person's stop that reaches the new engine to the parent once, and drops its To-do",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 227,
+        "line": 265,
         "name": "drops an idle child's waiting reply when the stop comes after a flip",
         "path": "switchable"
       },
@@ -1666,8 +1666,7 @@
     ],
     "entryPoints": ["askUserQuestion tool", "plugin Inbox upsert"],
     "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. No parity test yet: a child agent cannot call askUserQuestion, so the case needs a person's Turn in a Thread with a Watch."
+    "note": "Current behavior, the same on both engines. design/agent-teams.md lists it as a Gap. Pinned in agent-update-watches.test.ts: in a Thread with a Watch, a person's Turn calls askUserQuestion. The Watch gets status=\"waiting\" once, with the question, and the parent gets only the Turn's done update (deliverToStarter returns on a waiting key, src/chat/conversations/agent-update-delivery.ts). The plugin Inbox upsert entry point is not exercised."
   },
   {
     "id": "agent-teams:result-waiting-on",
@@ -2500,8 +2499,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage), so #4622's note is stale. No parity test yet: no user path holds a child's task before its Turn starts. The fixture's failNextWake fails the spawn itself."
+    "note": "Covered on both engines in child-agent-stops.test.ts: the fixture's together() holds every new Turn while the root starts a child and stops it, so the child's task never reaches the model and stopAgent reports stopped. Without the hold, the child runs its task once on each engine. Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage). A person's stop of a pending child is not exercised."
   },
   {
     "id": "agent-teams:stop-running-child-next-step",
@@ -4666,7 +4664,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Only argument parsing is tested. No case runs a core prompt."
+    "note": "Covered in cli-prompt.test.ts: junior chat -p on main, and junior chat --engine core -p on a local queue server at JUNIOR_QUEUE_API_URL, each send one model request with the message and print the reply. Without that URL the core run exits 1 before the model, so the case runs the core path. A failed Turn is not exercised on core."
   },
   {
     "id": "intake:cli-local-chat",
@@ -5538,7 +5536,7 @@
     ],
     "entryPoints": ["Slack block_actions in an externally shared channel"],
     "mainCases": [],
-    "note": "Current behavior, recorded as a design Gap. A parity case pins today's behavior."
+    "note": "Current behavior, recorded as a design Gap. Pinned on both engines in inbox-asks.test.ts: after the channel becomes shared with another organization, a thread mention starts no Turn, but a click on the Inbox card closes the item, gives the answer to a new Turn, and posts its reply in the thread."
   },
   {
     "id": "intake:slack-channel-created-autojoin",
@@ -10565,8 +10563,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core loads the dispatch's skill (tests/integration/turn-automation-run.test.ts 'loads the manual-only skill that its Automation names'). The block when the skill is gone runs before the dispatch, on both engines. No parity case yet: the engine fixture cannot install skills or run a skill-mode Automation."
+    "note": "Covered on both engines in automation-run.test.ts with the fixture's skills option and a skill task for scheduledRunDue. A skill-mode run can load its manual-only skill, and an instruction run gets Unknown skill for it. A run whose skill is gone blocks before the dispatch, with no model request, and DMs the creator. The Event automation path (event-automation-blocking.test.ts) is main-only."
   },
   {
     "id": "product-features:auto-tool-saves-automation-annotation",
@@ -15847,7 +15844,7 @@
     "entryPoints": ["webSearch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only; test-architecture forbids faking the gateway in integration tests). Proving case: deterministic integration eval with a fixture search override."
+    "note": "Core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only). No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"', sends no provider-run tool results, and reports cost \"0\", and test-architecture forbids faking the gateway. Proving it needs that emulator feature or a deterministic eval with a search override."
   },
   {
     "id": "tools-guardian:web-send-files",

@@ -1,7 +1,7 @@
 // What an Automation run's answer does to the run, on both Turn engines:
 // a `reply` or a `noReply` completes it, a `reportBlocked` blocks it, its
-// post names the Automation, its post's thread continues the run, and it
-// cannot change Automations.
+// post names the Automation, its post's thread continues the run, it
+// cannot change Automations, and a skill-mode run loads only its skill.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
@@ -351,6 +351,81 @@ describe.each(ENGINES)(
         expect(fixture.slackMessages()).toEqual([]);
         expect(await fixture.automationRuns(automationId)).toEqual([
           { status: "completed", resultMessageTs: null, errorMessage: null },
+        ]);
+      });
+    });
+
+    describe("product-features:auto-skill-run", () => {
+      const skill = {
+        name: "manual-digest",
+        description: "Post the manual digest.",
+        body: "DIGEST-BODY steps.",
+        disableModelInvocation: true,
+      };
+      const loadSkill = {
+        text: "",
+        toolCalls: [
+          { name: "loadSkill", arguments: { skill_name: "manual-digest" } },
+        ],
+      };
+      const replyDigest = {
+        text: "",
+        toolCalls: [{ name: "reply", arguments: { text: "The digest." } }],
+      };
+
+      it("loads the manual-only skill that its run names, which an instruction run cannot load", async () => {
+        const fixture = await createEngineFixture({ engine, skills: [skill] });
+        fixture.model.reply(loadSkill, replyDigest, loadSkill, replyDigest);
+
+        const instructionId = await fixture.scheduledRunDue("Post the digest.");
+        await fixture.drain();
+        const skillId = await fixture.scheduledRunDue({
+          kind: "skill",
+          skill: "manual-digest",
+          context: "Only cover getsentry/junior.",
+        });
+        await fixture.drain();
+        await fixture.heartbeat();
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(toolResults(prompts[1])).toEqual([
+          expect.stringMatching(/^Unknown skill: manual-digest\./),
+        ]);
+        expect(messageTexts(prompts[2]!).at(-1)).toContain(
+          "Run the $manual-digest skill. The instructions below add context for this run.\n<instructions>Only cover getsentry/junior.</instructions>",
+        );
+        expect(toolResults(prompts[3])).toEqual([
+          expect.stringContaining("DIGEST-BODY steps."),
+        ]);
+        for (const id of [instructionId, skillId]) {
+          expect(await fixture.automationRuns(id)).toEqual([
+            expect.objectContaining({ status: "completed" }),
+          ]);
+        }
+      });
+
+      it("blocks the run and its Automation when its skill is no longer installed", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reason =
+          "The skill removed-digest is no longer installed. Choose another skill or switch to an instruction.";
+
+        const automationId = await fixture.scheduledRunDue({
+          kind: "skill",
+          skill: "removed-digest",
+        });
+        await fixture.drain();
+
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          { status: "blocked", resultMessageTs: null, errorMessage: reason },
+        ]);
+        expect(await fixture.automationStatus(automationId)).toBe("blocked");
+        expect(fixture.model.agentRequests()).toBe(0);
+        expect(fixture.slackMessages()).toEqual([
+          {
+            channel: expect.stringMatching(/^D/),
+            text: expect.stringContaining(reason),
+          },
         ]);
       });
     });

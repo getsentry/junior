@@ -1,6 +1,6 @@
 // What a parent of a child agent gets when the child stops: the `stopped`
-// result of a person's stop, the To-dos it drops, and the child's unread
-// replies that the stop drops, on each engine.
+// result of a person's stop, the To-dos it drops, the child's unread
+// replies that the stop drops, and a task that never runs, on each engine.
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -9,9 +9,12 @@ import {
   SPARE_STEPS,
   THREAD_TS,
   calls,
+  executeTool,
   listAgents,
   messageAgent,
   promptWith,
+  requestsWith,
+  resultChild,
   rootResults,
   startAgent,
 } from "../../fixtures/agent-teams";
@@ -107,6 +110,41 @@ describe.each(ENGINES)(
   "child agent stops on %s",
   { timeout: 120_000 },
   (engine) => {
+    describe("agent-teams:stop-pending-child-never-runs", () => {
+      it("never runs the task of a child stopped before its Turn starts", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const spawn = heldReply(
+          calls(startAgent({ task: "TASK-PENDING.", name: "pending" })),
+        );
+        const stopped = heldReply("Stopped it.");
+        fixture.model.replyIn("TASK-PENDING", "CHILD-RAN", ...SPARE_STEPS);
+        fixture.model.reply(
+          spawn.step,
+          calls(executeTool("stopAgent", resultChild)),
+          stopped.step,
+          ...SPARE_STEPS,
+        );
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await spawn.requested;
+        // No Turn starts while the root starts the child and stops it.
+        await fixture.together(async () => {
+          spawn.release();
+          await stopped.requested;
+        });
+        stopped.release();
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(JSON.parse(rootResults(prompts, 2)[0]!)).toEqual({
+          conversation_id: JSON.parse(rootResults(prompts, 1)[0]!)
+            .conversation_id,
+          stopped: true,
+        });
+        expect(requestsWith(prompts, "TASK-PENDING")).toBe(0);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["Stopped it."]);
+      });
+    });
+
     describe("agent-teams:person-stop-child-reports-stopped", () => {
       it("tells the parent once that a person stopped its running task", async () => {
         const { prompts } = await rootWithWorker(

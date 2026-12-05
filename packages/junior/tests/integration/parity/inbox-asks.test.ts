@@ -170,6 +170,42 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
     });
   });
 
+  describe("intake:slack-card-click-in-shared-channel", () => {
+    it("takes a card click as the answer after the channel is shared with another organization", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const { conversationId } = await asked(fixture);
+      fixture.shareChannelExternally();
+      await fixture.mention({
+        text: "Still there?",
+        ts: "after-share",
+        threadTs: "root",
+      });
+      await fixture.drain();
+      // A message in the shared channel starts no Turn.
+      expect(fixture.model.agentRequests()).toBe(2);
+
+      await fixture.pressSlackButton({
+        actionId: "junior_review_item:choice:0",
+        threadTs: "root",
+      });
+      await fixture.drain();
+
+      const [item] = await testApp()
+        .sql.db()
+        .select()
+        .from(juniorInboxItems)
+        .where(eq(juniorInboxItems.ownerId, conversationId));
+      expect(item?.status).toBe("done");
+      expect(messageTexts(fixture.model.agentPrompts()[2]!).at(-1)).toContain(
+        '"Ship it?"="Ship"',
+      );
+      expect(fixture.slackPosts("root")).toEqual([
+        "Inbox item: Ship it?",
+        "Shipping.",
+      ]);
+    });
+  });
+
   describe("product-features:inbox-typed-reply-answers-question", () => {
     it("closes the item that a typed reply in its thread answers", async () => {
       const fixture = await createEngineFixture({ engine });

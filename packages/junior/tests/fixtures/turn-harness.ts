@@ -346,7 +346,7 @@ export async function createTurnHarness(
     leaseMs,
     recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: turnEndTelemetry(
-      { executor: fixture.sql },
+      { executor: fixture.sql, app },
       app.config.bot,
     ),
   };
