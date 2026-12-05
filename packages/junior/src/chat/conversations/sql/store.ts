@@ -96,9 +96,13 @@ export async function withConversationMutationLock<T>(
   conversationId: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  return await executor.withLock(
-    `${CONVERSATION_MUTATION_LOCK_PREFIX}:${conversationId}`,
-    async () => await executor.transaction(callback),
+  // The lock joins the transaction, so the callback needs no savepoint.
+  return await executor.transaction(
+    async () =>
+      await executor.withLock(
+        `${CONVERSATION_MUTATION_LOCK_PREFIX}:${conversationId}`,
+        callback,
+      ),
   );
 }
 

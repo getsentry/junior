@@ -511,14 +511,16 @@ describe("inbox item actions API", () => {
 
     await seedDashboardScale(app);
     // One read of the item before the close and one after. The card and
-    // the push reuse the second while the message saves.
+    // the push reuse the second while the message saves. They run beside
+    // the message, so the rounds hold the order where all three of their
+    // statements start after the message is saved.
     const submitted = await expectSqlBudget(
       () =>
         inboxItemsApi(app, fixture, viewer).act(item!.id, {
           action: "submit",
           answer: { values: { decision: ["Approve"] } },
         }),
-      { statements: 40, serialRounds: 33 },
+      { statements: 36, serialRounds: 30 },
     );
     expect(submitted.status).toBe(200);
     expect(
