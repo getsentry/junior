@@ -237,6 +237,12 @@ function replyEvents(
   ];
 }
 
+// The injection scan's state starts with the tool's name. Tests that are
+// not about the scan get `data`, not the emulator's hashed default choice,
+// and the scan does not take an answer that `decide()` queued.
+const INJECTION_SCAN_MARK = "Tool: ";
+const INJECTION_SCAN_CLEAN = { answer: "data" };
+
 /**
  * Route the app's gateway calls to the emulator for the current test. The
  * agent model answers each request with the next step of the script, after
@@ -293,9 +299,14 @@ export async function installGateway(
         body && new URL(request.url).pathname.endsWith("/messages")
           ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
-      const answers = new URL(request.url).pathname.endsWith("/decision-model")
-        ? decisions.shift()
-        : undefined;
+      const decision = new URL(request.url).pathname.endsWith(
+        "/decision-model",
+      );
+      const answers = !decision
+        ? undefined
+        : body && new TextDecoder().decode(body).includes(INJECTION_SCAN_MARK)
+          ? INJECTION_SCAN_CLEAN
+          : decisions.shift();
       if (answers) {
         const decided = ruleLock.then(async () => {
           await setModelRules([

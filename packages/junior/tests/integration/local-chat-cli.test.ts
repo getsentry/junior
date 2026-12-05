@@ -117,9 +117,10 @@ describe("local chat CLI", { timeout: 30_000 }, () => {
 
     expect(await runChat(["-p", "what time is it"], io)).toBe(0);
 
-    expect(errors).toEqual([
-      expect.stringMatching(/^tool: systemTime ok \{"unix_ms":\d+,/),
+    // The two calls run in parallel, so they can finish in either order.
+    expect([...errors].sort()).toEqual([
       "tool: systemTime error timezone must be a valid IANA time zone.",
+      expect.stringMatching(/^tool: systemTime ok \{"unix_ms":\d+,/),
     ]);
     expect(output).toEqual(["done\n"]);
   });

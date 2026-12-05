@@ -16,6 +16,7 @@ import { engineTracer } from "@/turn-steps/tracer";
 type ModelReplyEvent =
   | { type: "text"; text: string }
   | { type: "object"; value: unknown }
+  | { type: "decision"; answers: Record<string, unknown> }
   | {
       type: "tool_call";
       name: string;
