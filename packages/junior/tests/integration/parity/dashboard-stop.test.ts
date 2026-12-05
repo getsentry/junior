@@ -1,6 +1,6 @@
 // Parity cases for a person's stop from the dashboard, run on both Turn
 // engines.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
 import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
 import { heldReply } from "../../fixtures/ai-gateway";
@@ -115,6 +115,35 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
+        expect(await transcript(fixture, conversationId)).toEqual([
+          "user: WEB-FIRST",
+          "turn_started",
+          "turn_completed: cancelled",
+        ]);
+      });
+    });
+
+    describe("turn-lifecycle:stop-cutoff-drops-earlier-person-input", () => {
+      it("drops all waiting person input, also input sent after the stop time", async () => {
+        const { fixture, conversationId, path, release } =
+          await runningConversation(engine);
+        // The waiting input is sent after the stop's time. A wake that it
+        // sends is due by the input's clock, so the drain waits that long.
+        vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2_000 });
+        await post(fixture, `${path}/messages`, {
+          idempotencyKey: "later",
+          message: "WEB-LATER",
+        }).finally(() => {
+          vi.useRealTimers();
+        });
+        const stopped = await stop(fixture, path);
+        release();
+        await fixture.drain();
+
+        expect(stopped.stoppedMessages.map(({ text }) => text)).toEqual([
+          "WEB-LATER",
+        ]);
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
         expect(await transcript(fixture, conversationId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",

@@ -17719,7 +17719,8 @@
     "sources": [
       "packages/junior/src/api/conversations/steer-pending-messages.ts:steerConversationPendingMessagesForViewer",
       "packages/junior/src/chat/task-execution/state.ts:steerWebPendingMessages",
-      ".agents/skills/verify-junior/features/composer.md#steer"
+      ".agents/skills/verify-junior/features/composer.md#steer",
+      "packages/junior/src/api/conversations/compat__steer-pending.ts:compat__steerPendingMessages"
     ],
     "entryPoints": ["Steer queued message"],
     "mainCases": [
@@ -17736,10 +17737,16 @@
         "line": 1801,
         "name": "drains interrupt delivery while defer delivery stays queued",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-intake.test.ts",
+        "line": 166,
+        "name": "lets only the author steer a queued message into the running Turn",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "mcp-intake.test.ts proves it on main: a stranger gets 403, and the author's steer brings the queued message into the running Turn's next step. Core steers nothing: steerConversationPendingMessagesForViewer (src/api/conversations/steer-pending-messages.ts:41) calls steerWebPendingMessages, which changes only main's mailbox (src/chat/task-execution/state.ts:2527-2539), so the message waits for the next Turn. Not exercised: a steer that starts the next Turn ahead of deferred input."
+    "note": "The steer route calls compat__steerPendingMessages (src/api/conversations/steer-pending-messages.ts). It steers main's mailbox as before (src/chat/task-execution/state.ts:2554-2597) and marks the author's waiting deferred core web inputs as steer (steerWaitingInputsWhere in src/core/turn/schedule.ts). The placement at the running Turn's next step joins them to the author's Turn, or a later placement starts the next Turn with them, as main's interrupt does. Parity case: mcp-intake.test.ts proves on both engines that a stranger gets 403 and the author's steer brings the queued message into the running Turn's next step. Skipping the core steer fails the core side. Not exercised: a steer that starts the next Turn ahead of deferred input."
   },
   {
     "id": "turn-lifecycle:steering-not-replayed",
@@ -17815,10 +17822,17 @@
         "line": 2159,
         "name": "observes a remote stop and removes older human mailbox work",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
+        "line": 127,
+        "name": "drops all waiting person input, also input sent after the stop time",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "A Slack stop passes its message's sent time as the cutoff on both engines (src/chat/conversations/stop.ts:87-104), and core keeps person input sent after it (src/chat/conversations/session-stop.ts:250-258). A dashboard or ACP stop passes no cutoff (src/api/conversations/stop.ts:57-61; src/api/acp/conversations.ts:176-181): main then drops all waiting person input (src/chat/task-execution/state.ts:2136-2139), and core drops input sent at or before the stop time and keeps later input on purpose (session-stop.ts:250-252). No parity case yet. Core's comment calls the kept later input intended, but no decision records it, so it stays a known gap until one does."
+    "note": "A Slack stop passes its message's sent time as the cutoff on both engines (src/chat/conversations/stop.ts:87-104), and both keep person input sent after it (main: src/chat/task-execution/state.ts:2215-2220; core: stopTurns in src/core/turn/schedule.ts:627-630). A dashboard, MCP or ACP stop passes no cutoff (src/api/conversations/stop.ts:57-61; src/api/acp/conversations.ts:176-181), and both engines then drop all waiting person input, as main does (state.ts:2215-2220). Decided 2026-12-05 (Thomas Jiang): \"Match main\"; core no longer falls back to the stop time as its cutoff (src/chat/conversations/session-stop.ts:282). The parity case sends a dashboard input after the stop's time and checks on both engines that the stop drops it and no Turn runs it. Falling back to the stop time again fails the core side.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". A dashboard or ACP stop drops all waiting person input on core too."
   },
   {
     "id": "turn-lifecycle:stop-dedupe",

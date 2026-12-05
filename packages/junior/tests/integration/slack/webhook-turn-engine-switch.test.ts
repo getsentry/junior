@@ -547,7 +547,7 @@ describe("Slack webhook Turn engine switch", () => {
     ).resolves.toBe(1_712_345_002);
   });
 
-  it("keeps a mention that intake stores before a stop with no cutoff cancels the Turns", async () => {
+  it("drops a mention that intake stores before a stop with no cutoff cancels the Turns", async () => {
     useCoreEngine();
     const { queue } = await sendSlack(mention);
     await place();
@@ -589,10 +589,10 @@ describe("Slack webhook Turn engine switch", () => {
     const later = inputs.find((input) =>
       input.idempotencyKey.endsWith("1712345.0030"),
     );
-    // It waits for the placement that the stop's wake runs.
-    expect(later).toMatchObject({ turnId: null, droppedAt: null });
+    // As on main, a stop with no cutoff drops all waiting person input.
+    expect(later).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     await expect(
       getConversationStoppedAtMs(app(), conversationId),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(1_712_345_002);
   });
 });

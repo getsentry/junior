@@ -256,10 +256,11 @@ function bothStops(
 }
 
 /**
- * Cancel the open core Turns and waiting inputs of a Conversation by sent
- * time. Dropped person input that no attempt claimed comes back as main's
- * pending messages; later person input waits and ends the stop. The first
- * stopped Turn, else a new id as on main, stands in for main's run.
+ * Cancel the open core Turns and waiting inputs of a Conversation, by sent
+ * time when the stop has a cutoff. Dropped person input that no attempt
+ * claimed comes back as main's pending messages; person input after the
+ * cutoff waits and ends the stop. The first stopped Turn, else a new id as
+ * on main, stands in for main's run.
  */
 async function stopCoreTurns(
   app: Pick<
@@ -277,9 +278,8 @@ async function stopCoreTurns(
     createEngineContext(app),
     conversationId,
     {
-      // The stop is saved before this runs, so person input sent after it
-      // can be admitted in between. It keeps running.
-      sentAtOrBeforeMs: options.sentAtOrBeforeMs ?? options.stoppedAtMs,
+      // With no cutoff, as main's stop, all waiting person input drops.
+      sentAtOrBeforeMs: options.sentAtOrBeforeMs,
       // Automated input sent after the stop drops: it would run while the
       // Conversation stays stopped.
       canMove: (input) => isPersonInput(input.source.kind),
