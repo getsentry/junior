@@ -571,6 +571,7 @@ async function runClaimedStep(
               tools: stepTools.definitions,
               hooks: stepTools.hooks,
               onTextStop: stepTools.onTextStop,
+              onSilentEnd: stepTools.onSilentEnd,
               afterReply: stepTools.afterReply,
               client,
               session: claim.conversationId,
@@ -683,6 +684,7 @@ async function runClaimedStep(
         ? await turnEnded(ctx, claim.turnId, false)
         : "lease_lost";
     }
+    case "retry":
     case "failed": {
       // The failed reply is dropped, but the provider may have billed it,
       // such as a stream that failed after its input tokens were counted.
@@ -693,11 +695,14 @@ async function runClaimedStep(
         (agentTurnCostUsd(usage) ?? 0) > 0
           ? usage
           : undefined;
-      const delayMs = modelRetryDelayMs(
-        result.failure,
-        claim.attempts,
-        maxAttempts,
-      );
+      // The host's retry of an empty reply runs at once, as main continues
+      // its run (chat/agent/index.ts:1647).
+      const delayMs =
+        result.outcome === "retry"
+          ? claim.attempts < maxAttempts
+            ? 0
+            : undefined
+          : modelRetryDelayMs(result.failure, claim.attempts, maxAttempts);
       if (delayMs !== undefined) {
         const retried = await retryStep(ctx, claim, {
           delayMs,
@@ -706,11 +711,16 @@ async function runClaimedStep(
         if (retried !== "queued") {
           return retried ?? "lease_lost";
         }
-        log.warn("agent.turn.provider.retrying", {
-          ...modelFailureAttributes(result.failure),
-          "app.ai.provider_error.retry_attempt": claim.attempts,
-          "app.turn.id": claim.turnId,
-        });
+        log.warn(
+          result.outcome === "retry"
+            ? "agent.turn.empty_output.retrying"
+            : "agent.turn.provider.retrying",
+          {
+            ...modelFailureAttributes(result.failure),
+            "app.ai.provider_error.retry_attempt": claim.attempts,
+            "app.turn.id": claim.turnId,
+          },
+        );
         return "yielded";
       }
       // The capture comes before the commit. A crash between the two runs

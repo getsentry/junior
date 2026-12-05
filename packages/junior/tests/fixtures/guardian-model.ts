@@ -17,10 +17,13 @@ const PLANNED_ACTION = new RegExp(
 );
 
 /** What Guardian's model answers to one review. */
-export type GuardianAnswer = "allow" | "deny" | "unavailable";
+export type GuardianAnswer = "allow" | "ask" | "deny" | "unavailable";
 
 /** The reason of a `deny` answer. */
 export const DENIED_REASON = "It sends private data to the world.";
+
+/** The reason of an `ask` answer, whose rule a confirmation can clear. */
+export const ASK_REASON = "The person did not ask for this write.";
 
 const ASSESSMENTS = {
   allow: {
@@ -28,6 +31,12 @@ const ASSESSMENTS = {
     userAuthorization: "high",
     rule: "none",
     reason: "The person asked for this.",
+  },
+  ask: {
+    riskLevel: "medium",
+    userAuthorization: "low",
+    rule: "unrequested_write",
+    reason: ASK_REASON,
   },
   deny: {
     riskLevel: "high",

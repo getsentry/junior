@@ -6970,10 +6970,30 @@
       "packages/junior/src/chat/agent/index.ts:1642-1650"
     ],
     "entryPoints": ["Guardian ask rejection", "reviewed tool"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "mergedIds": ["tools-guardian:ask-retry-continuation"],
-    "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. Proving case: forced ask + model that stops silently; assert one question reply."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 22,
+        "name": "goes on once after an ask that the model answered with nothing",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 39,
+        "name": "goes on once after an ask that the model ended with noReply",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/action-confirmation.test.ts",
+        "line": 54,
+        "name": "goes on only once",
+        "path": "switchable"
+      }
+    ],
+    "mergedIds": ["tools-guardian:ask-retry-continuation"]
   },
   {
     "id": "model-prompt:active-compaction-between-model-calls",
