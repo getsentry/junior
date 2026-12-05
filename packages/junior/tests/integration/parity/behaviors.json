@@ -10433,6 +10433,34 @@
     "note": "Core settles each run's dispatch since getsentry/junior#4953, so a settled core run no longer hits the one-day failure. The heartbeat paths have no core test yet."
   },
   {
+    "id": "product-features:auto-run-without-outcomes-cannot-reply",
+    "domain": "product-features",
+    "area": "automations",
+    "behavior": "An Automation run with no outcomes posts nothing: its Turn still lists reply, but a reply call is refused with \"This Turn cannot send a `reply`.\", so the run ends with noReply or reportBlocked.",
+    "sources": [
+      "packages/junior/src/chat/agent/tools.ts:862-865 (dispatch outcomes [] -> turnTools.reply false)",
+      "packages/junior/src/chat/tool-support/create-tools.ts:463-466 (TURN_TOOL_LIMITS reply)"
+    ],
+    "entryPoints": ["Scheduled automation with no outcomes"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/integration/scheduler/delivery.eval.ts",
+        "line": 37,
+        "name": "when a due automation has no message outcome, do the work without posting",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
+        "line": 194,
+        "name": "refuses the run's reply, so it ends with noReply and posts nothing",
+        "path": "switchable"
+      }
+    ],
+    "note": "core: turn-steps/tool-context.ts turns reply off when the input's answer Destinations are empty and its Source is not an Event, which only a dispatch from an Automation with no outcomes has (turn-steps/ingress.ts:dispatchFacts). An Event's empty list means only that its Conversation has no Location, and main keeps reply for it."
+  },
+  {
     "id": "product-features:auto-schedule-timezone",
     "domain": "product-features",
     "area": "automations-manage",

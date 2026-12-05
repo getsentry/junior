@@ -133,7 +133,9 @@ export async function buildTurnToolContext(
             requester.actorIdentityId,
           )
         : undefined,
-    turnTools: behavior.tools,
+    turnTools: postsNothing(requester)
+      ? { ...behavior.tools, reply: false }
+      : behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
     ...resolveToolRuntimeRoute({
@@ -146,6 +148,13 @@ export async function buildTurnToolContext(
     }),
   };
   return { context, behavior, destination };
+}
+
+// As main, an Automation run with no outcomes posts nothing, so it cannot
+// send a `reply` (chat/agent/tools.ts:862-865). An Event's empty list means
+// only that its Conversation has no Location.
+function postsNothing({ payload, source }: TurnRequester["requester"]) {
+  return payload.answerDestinations?.length === 0 && source.kind !== "event";
 }
 
 // As main's Slack Turn, the requester's Slack message gives the search
