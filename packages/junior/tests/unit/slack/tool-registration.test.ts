@@ -340,6 +340,8 @@ describe("Slack tool registration", () => {
       "deleteAutomation",
       "runAutomationNow",
       "listAutomationRuns",
+      "listAutomationVersions",
+      "activateAutomationVersion",
     ]);
   });
 

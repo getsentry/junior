@@ -64,7 +64,7 @@ type OwnedAutomation =
 /** Creators and public Destination readers can manage. Others get not found. */
 async function requireEditableAutomation(
   app: Pick<AppContext, "sql">,
-  user: User,
+  user: AutomationViewer,
   id: string,
 ): Promise<TaskCandidate> {
   const candidate = await resolveViewerTaskCandidate(app, user, id);
@@ -241,7 +241,7 @@ async function saveViewerEdit(
     AppContext,
     "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
   >,
-  user: User,
+  user: AutomationViewer,
   current: TaskCandidate,
   input: AutomationUpdate,
   restored?: RestoredValues,
@@ -361,7 +361,7 @@ export async function activateViewerAutomationVersion(
     AppContext,
     "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
   >,
-  user: User,
+  user: AutomationViewer,
   id: string,
   input: { version: number; revision: string },
 ): Promise<AutomationEdit> {
