@@ -65,17 +65,14 @@ async function startDraftThread(
   return conversation;
 }
 
-/** Completed pull request updates, direct or deferred. */
+/**
+ * Completed pull request updates. `completedToolCalls` already counts an
+ * `executeTool` call of the tool as a call of it.
+ */
 function updateCalls(result: { toolCalls: ToolCall[] }) {
-  return [
-    ...completedToolCalls("github_updatePullRequest", result).map(
-      (call) => call.input,
-    ),
-    ...completedToolCalls("executeTool", result)
-      .map((call) => call.input as { arguments?: unknown; tool_name?: string })
-      .filter((input) => input.tool_name === "github_updatePullRequest")
-      .map((input) => input.arguments),
-  ] as Array<{ draft?: unknown; request_review?: unknown } | undefined>;
+  return completedToolCalls("github_updatePullRequest", result).map(
+    (call) => call.input,
+  ) as Array<{ draft?: unknown; request_review?: unknown } | undefined>;
 }
 
 /** Completed calls that mark a pull request ready. */
