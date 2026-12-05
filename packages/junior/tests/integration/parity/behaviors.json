@@ -313,14 +313,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 202,
+        "line": 240,
         "name": "reports a person's stop that reaches the new engine to the parent once, and drops its To-do",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
-        "line": 227,
+        "line": 265,
         "name": "drops an idle child's waiting reply when the stop comes after a flip",
         "path": "switchable"
       },
@@ -2500,8 +2500,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage), so #4622's note is stale. No parity test yet: no user path holds a child's task before its Turn starts. The fixture's failNextWake fails the spawn itself."
+    "note": "Covered on both engines in child-agent-stops.test.ts: the fixture's together() holds every new Turn while the root starts a child and stops it, so the child's task never reaches the model and stopAgent reports stopped. Without the hold, the child runs its task once on each engine. Core keeps a child's input in its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage). A person's stop of a pending child is not exercised."
   },
   {
     "id": "agent-teams:stop-running-child-next-step",
