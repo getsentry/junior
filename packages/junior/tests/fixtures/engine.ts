@@ -57,6 +57,11 @@ import { createSlackHistory } from "./engine-slack-history";
 import { testSkillPaths, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { linkSlackUser } from "./slack-user";
+import {
+  callMcpTool,
+  connectMcpClient,
+  createCookieSignInDashboardApp,
+} from "./mcp-http";
 import { createSlackTsLabels } from "./slack-ts-labels";
 import { resetAssistantTitleProjectionForTests } from "@/chat/slack/assistant-thread/title";
 import { authTestOk } from "./slack/factories/api";
@@ -130,8 +135,9 @@ export async function createEngineFixture({
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
   /**
-   * Where the dashboard is served, so Junior builds dashboard links. The
-   * dashboard app itself is an empty stub. Not with `plugins`.
+   * Where the dashboard is served, so Junior builds dashboard links. Its
+   * only routes are the authenticated ones, such as MCP consent, with the
+   * cookie sign-in of `mcp-http.ts`. Not with `plugins`.
    */
   dashboardUrl?: string;
   engine: Engine;
@@ -165,15 +171,19 @@ export async function createEngineFixture({
     ),
   );
   // A worker dies at a `lostWorker` model request: its delivery ends with
-  // `done`, as a killed process's message, and its run never comes back.
-  const workers = new AsyncLocalStorage<{ lose(): void }>();
+  // `done`, as a killed process's message, and its run never comes back,
+  // unless it only stalled: then its run goes on when `returns` resolves.
+  const workers = new AsyncLocalStorage<{
+    lose(returns?: Promise<void>): void;
+  }>();
   const deadRuns: Promise<unknown>[] = [];
   const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
       const running: Promise<T> = workers.run(
         {
-          lose: () => {
-            deadRuns.push(running);
+          lose: (returns) => {
+            if (returns) void returns.then(() => track(running));
+            else deadRuns.push(running);
             resolve(done);
           },
         },
@@ -182,10 +192,10 @@ export async function createEngineFixture({
       running.then(resolve, reject);
     });
   const model = await installGateway({
-    loseWorker: () => {
+    loseWorker: (returns) => {
       const worker = workers.getStore();
       if (!worker) throw new Error("The lost request ran in no worker");
-      worker.lose();
+      worker.lose(returns);
     },
   });
   const workQueue = createInProcessWorkQueue();
@@ -208,7 +218,7 @@ export async function createEngineFixture({
       ? {
           build: {
             botName: "junior",
-            createDashboardApp: () => new Hono(),
+            createDashboardApp: createCookieSignInDashboardApp,
             pluginRuntimeRegistrations: [],
             systemPrompts: await buildSystemPrompts(
               [],
@@ -309,6 +319,7 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
+  let externallyShared = false;
   const slackTsLabels = createSlackTsLabels();
   const slackTs = slackTsLabels.ts;
 
@@ -334,6 +345,7 @@ export async function createEngineFixture({
       type: "event_callback",
       event_id: eventId,
       event_time: Math.floor(Date.now() / 1000),
+      ...(externallyShared ? { is_ext_shared_channel: true } : undefined),
       event,
     });
     const headers = new Headers(signed.headers);
@@ -573,6 +585,15 @@ export async function createEngineFixture({
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
     /**
+     * The person with `email` connects an MCP client over OAuth, with every
+     * scope. Calls each tool as them. Needs `dashboardUrl` at the MCP origin.
+     */
+    mcpClient: async (email: string) => {
+      const token = await connectMcpClient(deployed.app, email);
+      return (name: string, args: Record<string, unknown> = {}) =>
+        callMcpTool(deployed.app, token, name, args);
+    },
+    /**
      * An Admin connects `provider`'s service account in the dashboard: the
      * provider approves the sign-in with `code`, and its callback returns.
      */
@@ -600,9 +621,9 @@ export async function createEngineFixture({
     disconnectServiceAccount: async (provider: string) => {
       await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
     },
-    /** The queue refuses the next wake that the app sends. */
+    /** The configured engine's queue refuses the next wake the app sends. */
     failNextWake: () => {
-      if (!turnQueue) {
+      if (!turnQueue || deployed.context.config.turnEngine === "main") {
         workQueue.rejectNextSend();
         return;
       }
@@ -774,6 +795,10 @@ export async function createEngineFixture({
       await linkSlackUser(deployed.context, WEB_VIEWER_EMAIL, TEST_USER_ID);
     },
     /** A person presses Slack's native stop button in a thread. */
+    /** The test channel is now shared with another organization. */
+    shareChannelExternally: () => {
+      externallyShared = true;
+    },
     stopButton: async (args: { eventTs: string; threadTs: string }) =>
       await postSlackEvent({
         type: "agent_session_stopped",

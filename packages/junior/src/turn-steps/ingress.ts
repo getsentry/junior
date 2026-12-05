@@ -84,6 +84,7 @@ import {
   compat__slackMessageMeta,
   compat__webMessage,
 } from "./compat__input-message";
+import { compat__withMainSavedKeys } from "./compat__main-dedupe";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import {
@@ -719,6 +720,7 @@ export async function appendCoreInboundMessage(
     answer === "duplicate" ||
     (answer === "none" &&
       (await appendAcceptedInput(
+        app,
         engine,
         await coreInput(app, message, facts),
         showsWorkingWhenAccepted(message.source),
@@ -734,37 +736,52 @@ export async function appendCoreInboundMessage(
 // Turn that starts later sets the status after it. Returns whether the
 // input was a duplicate, which sets nothing.
 async function appendAcceptedInput(
+  app: Pick<AppContext, "sql" | "state">,
   engine: ReturnType<typeof createEngineContext>,
   input: Awaited<ReturnType<typeof coreInput>>,
   showsWorking: boolean,
 ): Promise<boolean> {
-  const written = await writeAcceptedInput(engine, input, showsWorking, (i) =>
-    writeInput(engine, i).then(({ duplicate }) =>
-      duplicate ? "duplicate" : "written",
-    ),
+  const written = await writeAcceptedInput(
+    app,
+    engine,
+    input,
+    showsWorking,
+    (i) =>
+      writeInput(engine, i).then(({ duplicate }) =>
+        duplicate ? "duplicate" : "written",
+      ),
   );
   await wakeForInput(engine, input);
   return written === "duplicate";
 }
 
-// `write`'s input, and `working` in its commit when it was written.
+// `write`'s input, and `working` in its commit when it was written. Input
+// that main's mailbox saved is a duplicate.
 async function writeAcceptedInput<R extends string>(
+  app: Pick<AppContext, "sql" | "state">,
   engine: ReturnType<typeof createEngineContext>,
   input: Awaited<ReturnType<typeof coreInput>>,
   showsWorking: boolean,
   write: (input: Awaited<ReturnType<typeof coreInput>>) => Promise<R>,
-): Promise<R> {
-  return await engine.executor.transaction(async () => {
-    const written = await write(input);
-    if (written === "written" && showsWorking) {
-      await setConversationStatus(
-        engine.executor.db(),
-        [input.conversationId],
-        { status: "working" },
-      );
-    }
-    return written;
-  });
+): Promise<R | "duplicate"> {
+  return await compat__withMainSavedKeys(
+    app,
+    input.conversationId,
+    async (mainSaved) =>
+      mainSaved.has(input.idempotencyKey)
+        ? "duplicate"
+        : await engine.executor.transaction(async () => {
+            const written = await write(input);
+            if (written === "written" && showsWorking) {
+              await setConversationStatus(
+                engine.executor.db(),
+                [input.conversationId],
+                { status: "working" },
+              );
+            }
+            return written;
+          }),
+  );
 }
 
 /**
@@ -788,6 +805,7 @@ export async function appendExclusiveCoreInboundMessage(
   });
   const input = await coreInput(app, message, facts);
   const written = await writeAcceptedInput(
+    app,
     engine,
     input,
     showsWorkingWhenAccepted(message.source),
@@ -828,12 +846,15 @@ export async function appendCoreInboundMessages(
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
     inputs.push(await coreInput(app, message, facts));
   }
-  await engine.executor.transaction(async () => {
-    for (const input of inputs) {
-      // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
-      await writeInput(engine, input);
-    }
-  });
+  await compat__withMainSavedKeys(app, last.conversationId, (mainSaved) =>
+    engine.executor.transaction(async () => {
+      for (const input of inputs) {
+        if (mainSaved.has(input.idempotencyKey)) continue;
+        // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
+        await writeInput(engine, input);
+      }
+    }),
+  );
   await wakeForInput(engine, {
     conversationId: last.conversationId,
     idempotencyKey: last.inboundMessageId,

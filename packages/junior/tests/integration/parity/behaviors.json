@@ -294,6 +294,47 @@
     "note": "On core, readChildStops reads the stopped updates that wait in the parent's core inbox (src/chat/todos/store.ts:461-475; src/turn-steps/child-stops.ts:73). Parity case: parity/child-agent-stops.test.ts:180."
   },
   {
+    "id": "agent-teams:child-stop-across-flip",
+    "domain": "agent-teams",
+    "area": "stop",
+    "behavior": "A child agent's stop that reaches the other engine after a flip reports to the parent once, drops the parent's To-do of the child, ends the child's markers as aborted, and drops an idle child's reply that waits in the old engine's mailbox.",
+    "sources": [
+      "packages/junior/src/chat/child-agents/stop.ts:348 (the cut work's Actor from main's mailbox, else core's Turns)",
+      "packages/junior/src/chat/child-agents/stop.ts:221 (drop waiting replies from both engines)",
+      "packages/junior/src/chat/child-agents/markers.ts:153 (end markers from both engines' state)",
+      "packages/junior/src/chat/todos/store.ts:492 (stopped results from both engines)"
+    ],
+    "entryPoints": [
+      "POST /api/conversations/:id/stop",
+      "stopAgent",
+      "a change of JUNIOR_TURN_ENGINE"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
+        "line": 202,
+        "name": "reports a person's stop that reaches the new engine to the parent once, and drops its To-do",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stops.test.ts",
+        "line": 227,
+        "name": "drops an idle child's waiting reply when the stop comes after a flip",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/agent-team-results.test.ts",
+        "line": 432,
+        "name": "ends a stopped child's markers as aborted when the stop comes after a flip",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity cases run with each engine as the old one."
+  },
+  {
     "id": "agent-teams:child-turn-tool-list",
     "domain": "agent-teams",
     "area": "child turn rules",
@@ -3347,6 +3388,26 @@
     "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through chat/conversations/completed-turn.ts. The title is delivery:conversation-title."
   },
   {
+    "id": "delivery:turn-end-task-across-flip",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "A plugin's session task for a Turn that ends after a flip reads that Turn, whichever engine ran it.",
+    "sources": [
+      "packages/junior/src/chat/conversations/completed-turn.ts:40 (main's Turn cursor, else core's Turn)"
+    ],
+    "entryPoints": ["plugin task queue", "a change of JUNIOR_TURN_ENGINE"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
+        "line": 196,
+        "name": "runs the session tasks of a Turn that ends after a flip",
+        "path": "switchable"
+      }
+    ],
+    "note": "The task runs on the deployment that consumes it, whose engine can differ from the Turn's. Main's Turn ids are not core Turn ids, so main's cursor is read first. The parity case runs with each engine as the old one."
+  },
+  {
     "id": "delivery:conversation-title",
     "domain": "delivery",
     "area": "turn-readers",
@@ -5006,8 +5067,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
+    "note": "Covered on both engines in mcp-intake.test.ts: an MCP client starts a Conversation, its Turn reads the message, and a retry with the same idempotency key returns the same message as a duplicate. On core, pendingMessages come from the compat reader in compat__pending-input.ts. The default private visibility is not asserted."
   },
   {
     "id": "intake:mcp-send-message",
@@ -5032,7 +5092,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Its pendingMessages come from readConversationPendingMessages, which read only main's mailbox and so were empty on core; the compat reader in compat__pending-input.ts fixes that, proven on the dashboard route in intake-web.test.ts. An MCP case on both engines needs an MCP OAuth client on the engine fixture."
+    "note": "Covered on both engines in mcp-intake.test.ts: a follow-up waits for the running Turn by default, joins it at its next step with delivery interrupt, and another person's Conversation reads as not found. On core, pendingMessages come from the compat reader in compat__pending-input.ts."
   },
   {
     "id": "intake:plugin-dispatch-input",
@@ -5450,7 +5510,7 @@
     ],
     "entryPoints": ["Slack block_actions in an externally shared channel"],
     "mainCases": [],
-    "note": "Current behavior, recorded as a design Gap. A parity case pins today's behavior."
+    "note": "Current behavior, recorded as a design Gap. Pinned on both engines in inbox-asks.test.ts: after the channel becomes shared with another organization, a thread mention starts no Turn, but a click on the Inbox card closes the item, gives the answer to a new Turn, and posts its reply in the thread."
   },
   {
     "id": "intake:slack-channel-created-autojoin",
@@ -6146,6 +6206,56 @@
         "path": "switchable"
       }
     ]
+  },
+  {
+    "id": "intake:slack-redelivery-dedupe-across-flip",
+    "domain": "intake",
+    "area": "slack-dedupe",
+    "behavior": "A Slack retry that reaches the other engine's deployment after a flip of the configured engine is the input that the first engine saved: no second input, no second Turn, and no second receipt reaction.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:1395 (main saves a new inbound message through unlessOtherEngineSaved)",
+      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts:48 (compat__unlessCoreSaved)",
+      "packages/junior/src/turn-steps/compat__main-dedupe.ts (compat__withMainSavedKeys, over state.ts:1259)",
+      "packages/junior/src/chat/task-execution/store.ts:403 (isInboundMessageSaved reads both engines)"
+    ],
+    "entryPoints": [
+      "POST /api/webhooks/slack",
+      "a change of JUNIOR_TURN_ENGINE"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
+        "line": 45,
+        "name": "takes a Slack retry that reaches the new engine as the input the old engine saved",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main's inbound message id is core's input key. Both engines save under main's mailbox lock, which every main append holds, and each first checks the other engine's key: main checks for a core input, and core checks main's inboundMessageIds. Core takes the lock around its input's transaction, so the input commits before the lock is released. The parity case runs with each engine as the old one."
+  },
+  {
+    "id": "intake:web-retry-across-flip",
+    "domain": "intake",
+    "area": "web-api",
+    "behavior": "A dashboard message whose retry reaches the other engine's deployment after a flip, and whose wake then fails, still counts as saved: its answer work runs and the viewer's read position moves to the end.",
+    "sources": [
+      "packages/junior/src/api/conversations/create.ts:253 (a failed send after a saved append still answers)",
+      "packages/junior/src/api/conversations/compat__web-message-saved.ts:20 (either engine saved it)"
+    ],
+    "entryPoints": [
+      "POST /api/conversations/:id/messages",
+      "a change of JUNIOR_TURN_ENGINE"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
+        "line": 73,
+        "name": "marks a web message read when its retry after a flip loses its wake",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core wakes for a duplicate input too, so only a flip from main to core reaches the saved check here. A flip from core to main saves a duplicate without a wake, and the case passes on both engines."
   },
   {
     "id": "intake:slack-signature-required",
@@ -14845,7 +14955,7 @@
     ],
     "entryPoints": ["bash"],
     "mainCases": [],
-    "note": "Proving case: run a bash Turn on core, then read the same file on a second Turn; assert one sandbox id."
+    "note": "Covered from each engine in sandbox-tools.test.ts: bash writes a file, the deploy flips the engine, the next Turn appends with bash, the engine flips back, and a third Turn reads both lines. The provider makes one Sandbox, and core takes the middle or the outer Turns."
   },
   {
     "id": "tools-guardian:search-mcp-connects-provider",
@@ -15626,7 +15736,7 @@
     "entryPoints": ["webSearch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only; test-architecture forbids faking the gateway in integration tests). Proving case: deterministic integration eval with a fixture search override."
+    "note": "Core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only). No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"', sends no provider-run tool results, and reports cost \"0\", and test-architecture forbids faking the gateway. Proving it needs that emulator feature or a deterministic eval with a search override."
   },
   {
     "id": "tools-guardian:web-send-files",
@@ -16668,7 +16778,8 @@
         "name": "queues a follow-up that joins the running Turn",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in mcp-intake.test.ts: a default send reaches only the next Turn, and an interrupt send reaches the running Turn's next step."
   },
   {
     "id": "turn-lifecycle:never-mix-owners",
@@ -16778,7 +16889,57 @@
         "path": "switchable"
       }
     ],
-    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one. Release order: this check must ship in a release that runs with JUNIOR_TURN_ENGINE=main before any deployment sets JUNIOR_TURN_ENGINE=core, because work in flight at the flip runs the old deployment's code, and that code must have the check."
+  },
+  {
+    "id": "turn-lifecycle:stop-across-flip",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A stop that reaches the other engine's deployment after a flip ends the old engine's running Turn with no reply, and drops the input that waits on either engine.",
+    "sources": [
+      "packages/junior/src/chat/conversations/session-stop.ts:218 (stopConversationTree stops main's work, then core's Turns)",
+      "packages/junior/src/chat/conversations/session-stop.ts:245 (bothStops)"
+    ],
+    "entryPoints": [
+      "Slack agent_session_stopped",
+      "POST /api/conversations/:id/stop",
+      "a change of JUNIOR_TURN_ENGINE"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
+        "line": 121,
+        "name": "ends the old engine's Turn on a stop that reaches the new engine",
+        "path": "switchable"
+      }
+    ],
+    "note": "One engine runs a Conversation at a time, so at most one side finds a running Turn. A main Run and core input that waits behind it can both stop; their results merge. The parity case runs with each engine as the old one."
+  },
+  {
+    "id": "turn-lifecycle:queued-across-flip",
+    "domain": "turn-lifecycle",
+    "area": "queued-messages",
+    "behavior": "The dashboard lists and cancels the queued person messages of both engines after a flip: the old engine's queued message and the new engine's input that waits behind the old engine's Turn.",
+    "sources": [
+      "packages/junior/src/api/conversations/compat__pending-input.ts:20 (main's pending messages, then core's unread inputs)",
+      "packages/junior/src/api/conversations/compat__cancel-pending.ts:34 (cancel drops both)"
+    ],
+    "entryPoints": [
+      "GET /api/conversations/:id/pending-messages",
+      "DELETE /api/conversations/:id/pending-messages",
+      "a change of JUNIOR_TURN_ENGINE"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
+        "line": 143,
+        "name": "lists and cancels the messages that wait on both sides of a flip",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:other-person-ends-running-turn",
@@ -16962,7 +17123,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/conversation-work-queue-consumer.test.ts",
-        "line": 98,
+        "line": 97,
         "name": "acks unsigned messages, runs signed ones, and retries when the secret is missing",
         "path": "main-only"
       },
@@ -17312,7 +17473,8 @@
         "name": "keeps a failed Turn failed when its stalled worker comes back",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Covered on both engines in worker-lost.test.ts: a worker stalls in a model request, the heartbeat recovers its Turn, and when the stalled worker gets its answer it posts nothing and leaves the Turn completed, or failed after 8 lost workers. The same stalled worker, released before recovery, posts its answer, so the case reaches the post."
   },
   {
     "id": "turn-lifecycle:status-stop-done",
@@ -17391,8 +17553,8 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Only MCP sendMessage queues a deferred web message, and the engine fixture has no MCP client. Core has no steer path: steerWebPendingMessages edits only main's mailbox (src/chat/task-execution/state.ts), so this is likely a gap."
+    "coreFlag": "known-core-gap",
+    "note": "mcp-intake.test.ts proves it on main: a stranger gets 403, and the author's steer brings the queued message into the running Turn's next step. Core steers nothing: steerConversationPendingMessagesForViewer (src/api/conversations/steer-pending-messages.ts:41) calls steerWebPendingMessages, which changes only main's mailbox (src/chat/task-execution/state.ts:2527-2539), so the message waits for the next Turn. Not exercised: a steer that starts the next Turn ahead of deferred input."
   },
   {
     "id": "turn-lifecycle:steering-not-replayed",
