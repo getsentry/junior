@@ -1,4 +1,6 @@
 import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
+import { listAutomationVersionsOperation } from "@/api/automations/operations";
+import { createApiOperationTool } from "@/chat/tools/api-operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
@@ -88,7 +90,6 @@ import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
 import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { createListAutomationVersionsTool } from "@/chat/automations/tools/list-versions";
 import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
@@ -312,7 +313,7 @@ const STATIC_TOOL_BINDERS = {
     }),
   listAutomationVersions: (run) =>
     withDisabledReason(
-      createListAutomationVersionsTool(run.context.app, run.automation),
+      createApiOperationTool(listAutomationVersionsOperation, run.context),
       run.automationDisabledReason,
     ),
   activateAutomationVersion: (run) =>

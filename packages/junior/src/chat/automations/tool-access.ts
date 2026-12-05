@@ -151,6 +151,13 @@ export async function requireToolCaller(
   };
 }
 
+/** Resolve the viewer that an Automation operation runs as in this Turn. */
+export async function automationToolViewer(
+  context: ToolRuntimeContext,
+): Promise<AutomationViewer> {
+  return (await requireToolCaller(automationToolContext(context))).viewer;
+}
+
 /** Require the Destination of this Conversation for a new or moved Automation. */
 export function requireToolDestination(
   context: Pick<AutomationToolContext, "destination">,

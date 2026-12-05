@@ -235,8 +235,10 @@ export const getInboxItemOperation = defineApiOperation({
     }
   },
   mcp: {
-    output: z.object({ item: mcpInboxItemSchema }).strict(),
-    toOutput: (item, { app }) => ({ item: mcpInboxItem(app, item) }),
+    output: {
+      schema: z.object({ item: mcpInboxItemSchema }).strict(),
+      toOutput: (item, { app }) => ({ item: mcpInboxItem(app, item) }),
+    },
   },
 });
 
@@ -353,19 +355,21 @@ export const searchInboxItemsOperation = defineApiOperation({
     };
   },
   mcp: {
-    output: z
-      .object({
-        items: z.array(mcpInboxItemSchema),
-        nextCursor: z
-          .string()
-          .optional()
-          .describe("Set when more items follow. Pass it as `cursor`."),
-      })
-      .strict(),
-    toOutput: ({ items, nextCursor }, { app }) => ({
-      items: items.map((item) => mcpInboxItem(app, item)),
-      ...(nextCursor ? { nextCursor } : undefined),
-    }),
+    output: {
+      schema: z
+        .object({
+          items: z.array(mcpInboxItemSchema),
+          nextCursor: z
+            .string()
+            .optional()
+            .describe("Set when more items follow. Pass it as `cursor`."),
+        })
+        .strict(),
+      toOutput: ({ items, nextCursor }, { app }) => ({
+        items: items.map((item) => mcpInboxItem(app, item)),
+        ...(nextCursor ? { nextCursor } : undefined),
+      }),
+    },
   },
 });
 

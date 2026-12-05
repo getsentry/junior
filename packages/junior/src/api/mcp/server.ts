@@ -13,7 +13,7 @@ import { JUNIOR_VERSION } from "@/version";
 import { automationOperations } from "../automations/operations";
 import { conversationOperations } from "../conversations/operations";
 import { inboxItemOperations } from "../inbox-items/operations";
-import type { ApiOperation } from "../operation";
+import type { SignedInApiOperation } from "../operation";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
 import { registerApiOperationTool } from "./tools/api-operation";
@@ -29,7 +29,7 @@ import { registerSendMessageTool } from "./tools/send-message";
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
 
 /** Operations that the REST API also serves. Each names its own scope. */
-const OPERATIONS: readonly ApiOperation[] = [
+const OPERATIONS: readonly SignedInApiOperation[] = [
   ...conversationOperations,
   ...automationOperations,
   ...inboxItemOperations,

@@ -1,57 +1,99 @@
 /**
- * Own API operations: one definition serves a REST route and an MCP tool.
- *
- * Define work that both surfaces offer as an operation. When MCP clients
- * need a slimmer result, the operation declares `mcp` to map the REST result
- * to it. Hand-write an MCP tool only when no REST route does the same work.
+ * Own API operations: one definition serves a REST route, an MCP tool, and
+ * an agent tool. A surface that needs other input or output, such as a
+ * slimmer result or snake_case tool keys, declares a projection. Hand-write
+ * a tool only when no operation does the same work.
  */
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { Context } from "hono";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { invalidRequestMessage, jsonResponse, throwApiError } from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
 import type { AuthenticatedApiEnv } from "./route";
 
-/** Services that both surfaces give an operation. */
+/** Services that every surface gives an operation. */
 export interface ApiOperationServices {
   app: AppContext;
   queue: ConversationWorkQueue;
 }
 
-/** A result that both surfaces return: a JSON object. */
-type ApiOperationOutput = z.ZodType<
+/** A result that every surface returns: a JSON object. */
+export type ApiOperationOutput = z.ZodType<
   Record<string, unknown>,
   Record<string, unknown>
 >;
 
 /**
- * The result that MCP clients get instead of the REST result, such as a
- * slimmer view of each row. `toOutput` maps the REST result to it.
+ * What one surface takes and returns instead of `input` and `output`.
+ * `toInput` maps the surface input to `input`, and `toOutput` maps the
+ * result to the surface output.
  */
-export interface ApiOperationMcpOutput<
+export interface ApiOperationProjection<
+  TInput extends z.ZodObject,
   TOutput extends ApiOperationOutput,
-  TMcpOutput extends z.ZodObject,
+  TContext,
+  TSurfaceInput extends z.ZodObject,
+  TSurfaceOutput extends z.ZodObject,
 > {
-  output: TMcpOutput;
-  toOutput(
-    result: z.input<TOutput>,
-    services: ApiOperationServices,
-  ): z.input<TMcpOutput>;
+  input?: {
+    schema: TSurfaceInput;
+    toInput(
+      input: z.output<TSurfaceInput>,
+      context: TContext,
+    ): z.input<TInput> | Promise<z.input<TInput>>;
+  };
+  output?: {
+    schema: TSurfaceOutput;
+    toOutput(
+      result: z.input<TOutput>,
+      context: TContext,
+    ): z.input<TSurfaceOutput>;
+  };
+}
+
+/**
+ * How the agent runs an operation as a tool: the tool's source and
+ * exposure, and the viewer that a Turn acts as.
+ */
+export interface ApiOperationAgentProjection<
+  TInput extends z.ZodObject,
+  TOutput extends ApiOperationOutput,
+  TViewer,
+  TSurfaceInput extends z.ZodObject,
+  TSurfaceOutput extends z.ZodObject,
+> extends ApiOperationProjection<
+  TInput,
+  TOutput,
+  ToolRuntimeContext,
+  TSurfaceInput,
+  TSurfaceOutput
+> {
+  description?: string;
+  exposure: AnyToolDefinition["exposure"];
+  source: NonNullable<AnyToolDefinition["source"]>;
+  /** The viewer that the Turn acts as. Throws a repairable error when none. */
+  viewer(context: ToolRuntimeContext): Promise<TViewer>;
 }
 
 /**
  * One operation that a viewer can run. `input` holds the route params, the
- * query, and the request body as one object. Its field descriptions are the
- * MCP tool docs. `output` is an object, or a union of objects that MCP lists
- * with no output schema. `run` reports a client error with `throwApiError`.
+ * query, and the request body as one object. `output` is an object, or a
+ * union of objects that MCP lists with no output schema. `run` reports a
+ * client error with `throwApiError`. `TViewer` must take a User.
  */
 export interface ApiOperation<
   TInput extends z.ZodObject = z.ZodObject,
   TOutput extends ApiOperationOutput = ApiOperationOutput,
+  TViewer = User,
+  TMcpInput extends z.ZodObject = z.ZodObject,
   TMcpOutput extends z.ZodObject = z.ZodObject,
+  TAgentInput extends z.ZodObject = z.ZodObject,
+  TAgentOutput extends z.ZodObject = z.ZodObject,
 > {
   name: string;
   title: string;
@@ -63,23 +105,65 @@ export interface ApiOperation<
   annotations: Required<
     Pick<ToolAnnotations, "destructiveHint" | "idempotentHint" | "readOnlyHint">
   >;
-  run: (
-    viewer: User,
+  run(
+    viewer: TViewer,
     input: z.output<TInput>,
     services: ApiOperationServices,
-  ) => Promise<z.input<TOutput>>;
-  /** Set when MCP clients get a different result than REST. */
-  mcp?: ApiOperationMcpOutput<TOutput, TMcpOutput>;
+  ): Promise<z.input<TOutput>>;
+  mcp?: ApiOperationProjection<
+    TInput,
+    TOutput,
+    ApiOperationServices,
+    TMcpInput,
+    TMcpOutput
+  >;
+  /** Set when the agent runs the operation as a tool. */
+  agent?: ApiOperationAgentProjection<
+    TInput,
+    TOutput,
+    TViewer,
+    TAgentInput,
+    TAgentOutput
+  >;
 }
 
-/** Define an operation and keep its input and output types. */
+/**
+ * An operation as REST and MCP see it. They run it as the signed-in User and
+ * ignore its agent projection.
+ */
+export type SignedInApiOperation<
+  TInput extends z.ZodObject = z.ZodObject,
+  TOutput extends ApiOperationOutput = ApiOperationOutput,
+> = Omit<ApiOperation<TInput, TOutput>, "agent">;
+
+/** Define an operation and keep its input, output, and projection types. */
 export function defineApiOperation<
   TInput extends z.ZodObject,
   TOutput extends ApiOperationOutput,
+  TViewer = User,
+  TMcpInput extends z.ZodObject = z.ZodObject,
   TMcpOutput extends z.ZodObject = z.ZodObject,
+  TAgentInput extends z.ZodObject = z.ZodObject,
+  TAgentOutput extends z.ZodObject = z.ZodObject,
 >(
-  operation: ApiOperation<TInput, TOutput, TMcpOutput>,
-): ApiOperation<TInput, TOutput, TMcpOutput> {
+  operation: ApiOperation<
+    TInput,
+    TOutput,
+    TViewer,
+    TMcpInput,
+    TMcpOutput,
+    TAgentInput,
+    TAgentOutput
+  >,
+): ApiOperation<
+  TInput,
+  TOutput,
+  TViewer,
+  TMcpInput,
+  TMcpOutput,
+  TAgentInput,
+  TAgentOutput
+> {
   return operation;
 }
 
@@ -102,7 +186,10 @@ async function readJsonBody(
 export function apiOperationHandler<
   TInput extends z.ZodObject,
   TOutput extends ApiOperationOutput,
->(operation: ApiOperation<TInput, TOutput>, services: ApiOperationServices) {
+>(
+  operation: SignedInApiOperation<TInput, TOutput>,
+  services: ApiOperationServices,
+) {
   return async (context: Context<AuthenticatedApiEnv>): Promise<Response> => {
     const body = await readJsonBody(context);
     // A body that is not an object fails the input schema as it is.
