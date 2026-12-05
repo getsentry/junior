@@ -112,7 +112,11 @@ describe("HTTP route names on request spans", () => {
         op: "http.server",
       },
       async () => {
-        await fetchApp(new Request(`http://localhost${path}`, { headers }));
+        // A streamed page ends only after its embedded read.
+        const response = await fetchApp(
+          new Request(`http://localhost${path}`, { headers }),
+        );
+        await response.text();
       },
     );
     await Sentry.flush(2000);

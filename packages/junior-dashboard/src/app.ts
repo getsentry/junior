@@ -674,6 +674,8 @@ export function createDashboardApp(
     const cookie = c.req.header("cookie");
     if (cookie) headers.set("cookie", cookie);
     const read = async () => {
+      // Let the page head go out before the read's synchronous work runs.
+      await new Promise((resolve) => setImmediate(resolve));
       const pending = app.fetch(
         new Request(new URL(path, c.req.url), { headers }),
       );
