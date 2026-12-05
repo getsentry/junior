@@ -869,7 +869,7 @@
     "packages/junior/src/chat/plugins/validation.ts": 1,
     "packages/junior/src/chat/plugins/viewer.ts": 2,
     "packages/junior/src/chat/plugins/workload-identity-manifest.ts": 1,
-    "packages/junior/src/chat/providers/slack/processing-reaction.ts": 4,
+    "packages/junior/src/chat/providers/slack/processing-reaction.ts": 3,
     "packages/junior/src/chat/providers/slack/resume.ts": 1,
     "packages/junior/src/chat/providers/slack/runtime.ts": 7,
     "packages/junior/src/chat/providers/slack/system-turn.ts": 1,

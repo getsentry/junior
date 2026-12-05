@@ -17,6 +17,7 @@ import {
   startProcessingReaction,
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
+import { requireSlackDestination } from "@/chat/destination";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
@@ -208,6 +209,9 @@ export async function persistSlackMessage(
     // reaction.
     receipt = await startProcessingReaction(app, {
       message: args.message,
+      state: args.state,
+      teamId: requireSlackDestination(inbound.destination, "Slack receipt")
+        .teamId,
       thread,
       timeoutMs: 1_000,
     });
