@@ -124,12 +124,15 @@ export async function buildTurnToolContext(
       switch: sandbox.switchWorkspace,
     },
     ...(authorIsBot ? { actorIsApp: true } : undefined),
-    resolveActorIdentity: () =>
-      readIdentityByIdFromSql(
-        deps.app,
-        deps.executor.db(),
-        requester.actorIdentityId,
-      ),
+    // An author with no Identity finds none, as on main.
+    resolveActorIdentity: async () =>
+      requester.actorIdentityId
+        ? readIdentityByIdFromSql(
+            deps.app,
+            deps.executor.db(),
+            requester.actorIdentityId,
+          )
+        : undefined,
     turnTools: behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),

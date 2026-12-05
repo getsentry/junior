@@ -54,7 +54,8 @@ export function inputProvenance(input: {
 
 /** An input of a Turn, with what a step needs to act for its Actor. */
 export type SourcedTurnInput = {
-  actorIdentityId: string;
+  /** Null when the input's author has no Identity. */
+  actorIdentityId: string | null;
   /** The input's key in its Conversation, which binds its sealed fields. */
   idempotencyKey: string;
   payload: TurnInputPayload;

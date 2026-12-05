@@ -18107,8 +18107,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core ingress throws when an input has no author Identity (src/turn-steps/ingress.ts:appendCoreInboundMessage '${source} input has no author Identity'), so such input is refused instead of run alone."
+    "note": "Core stores such input with no actor and the group key input:<inboundMessageId> (src/turn-steps/ingress.ts:coreInput), so it gets its own Turn; tests/integration/advance-turn-bot-input.test.ts covers it. No entry point gives either engine such input now: Slack intake binds an Identity to people and allowed bots, drops other bots' mentions, keeps their thread messages as context, and drops events with no team id. So no parity case reaches it."
   },
   {
     "id": "turn-lifecycle:unstarted-turn-no-rows",

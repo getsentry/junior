@@ -78,7 +78,7 @@ type AppendedInput = Parameters<typeof appendInput>[1];
 function keyed(input: Omit<AppendedInput, "groupKey">): AppendedInput {
   return {
     ...input,
-    groupKey: turnGroupKey(input.actorIdentityId, input.source),
+    groupKey: turnGroupKey(input.actorIdentityId ?? "none", input.source),
   };
 }
 const LEASE_MS = 60_000;

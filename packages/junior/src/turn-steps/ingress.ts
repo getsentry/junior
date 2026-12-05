@@ -598,18 +598,15 @@ async function coreInput(
   message: InboundMessage,
   facts: InputFacts,
 ) {
-  if (!facts.actorIdentityId) {
-    throw new Error(`${message.source} input has no author Identity`);
-  }
   const answer = await answerInput(app, message);
   return {
     conversationId: message.conversationId,
-    actorIdentityId: facts.actorIdentityId,
-    groupKey: turnGroupKey(
-      facts.actorIdentityId,
-      facts.source,
-      facts.groupPartition,
-    ),
+    actorIdentityId: facts.actorIdentityId ?? null,
+    // As main, input with no author Identity joins no other input's Turn
+    // (chat/task-execution/attempt-selection.ts:hasSameOwner).
+    groupKey: facts.actorIdentityId
+      ? turnGroupKey(facts.actorIdentityId, facts.source, facts.groupPartition)
+      : `input:${message.inboundMessageId}`,
     payload: turnInputPayloadSchema.parse({
       text: facts.text,
       actor: facts.actor,

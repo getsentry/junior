@@ -55,7 +55,9 @@ export async function compat__writeHeldInputs(
           messageId,
           role: "user" as const,
           text: normalizeConversationText(payload.text),
-          authorIdentityId: row.actorIdentityId,
+          ...(row.actorIdentityId
+            ? { authorIdentityId: row.actorIdentityId }
+            : undefined),
           // Only Events are held, and ingress gives each one main's meta.
           meta: heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
         },
