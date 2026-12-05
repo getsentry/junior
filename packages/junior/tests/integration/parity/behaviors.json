@@ -10487,8 +10487,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core loads the dispatch's skill (tests/integration/turn-automation-run.test.ts 'loads the manual-only skill that its Automation names'). The block when the skill is gone runs before the dispatch, on both engines. No parity case yet: the engine fixture cannot install skills or run a skill-mode Automation."
+    "note": "Covered on both engines in automation-run.test.ts with the fixture's skills option and a skill task for scheduledRunDue. A skill-mode run can load its manual-only skill, and an instruction run gets Unknown skill for it. A run whose skill is gone blocks before the dispatch, with no model request, and DMs the creator. The Event automation path (event-automation-blocking.test.ts) is main-only."
   },
   {
     "id": "product-features:auto-tool-saves-automation-annotation",

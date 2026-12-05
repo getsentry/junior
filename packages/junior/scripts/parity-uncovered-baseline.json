@@ -65,7 +65,6 @@
   "product-features:auto-move-destination",
   "product-features:auto-run-settlement-failures",
   "product-features:auto-schedule-timezone",
-  "product-features:auto-skill-run",
   "product-features:inbox-agent-change-refusals",
   "product-features:inbox-ask-ends-turn-without-guessing",
   "product-features:inbox-ask-replay-adds-no-second-item",
