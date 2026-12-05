@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   fragment,
   loader,
@@ -326,10 +326,10 @@ describe("advanceTurn", () => {
       .db()
       .update(juniorTurnInbox)
       .set({
-        createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
+        createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
       })
       .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
-    await harness.advanceTime(EVENT_WAIT_MS / 1000);
+    await harness.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await harness.runUntilIdle();
 
     const turnId = await harness.inputTurn(first);

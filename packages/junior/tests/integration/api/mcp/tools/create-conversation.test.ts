@@ -3,10 +3,7 @@ import { createConversationWorkQueueTestAdapter } from "../../../../fixtures/con
 import {
   connectMcpTools,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
-
-mockMcpDashboardConfig();
 
 describe("createConversation MCP tool", () => {
   it("starts a Conversation, queues its Turn, and dedupes a retry", async () => {

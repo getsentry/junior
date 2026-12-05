@@ -616,7 +616,7 @@ describe("updatePullRequest call facts", () => {
       target: "getsentry/junior#691",
       audience: "internal",
       decision: "allow",
-      reason: "own-pr-text",
+      reason: "own-pr",
     });
   });
 
@@ -635,12 +635,21 @@ describe("updatePullRequest call facts", () => {
   });
 
   it.each([
-    { state: "closed" },
     { draft: false },
-    { base: "release" },
     { request_review: true },
-  ])("gives no decision for an update that also sets %o", async (change) => {
+    { state: "closed" },
+    { base: "release" },
+  ])("allows any update of this work's pull request: %o", async (change) => {
     await expect(guardianOf({ body: "New body", ...change })).resolves.toEqual({
+      target: "getsentry/junior#691",
+      audience: "internal",
+      decision: "allow",
+      reason: "own-pr",
+    });
+  });
+
+  it("gives no decision for closing another pull request", async () => {
+    await expect(guardianOf({ state: "closed" }, false)).resolves.toEqual({
       target: "getsentry/junior#691",
       audience: "internal",
     });

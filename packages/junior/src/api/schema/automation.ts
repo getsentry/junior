@@ -389,7 +389,7 @@ const automationRevisionSchema = z
   .string()
   .regex(/^[a-f0-9]{64}$/)
   .describe(
-    "The revision of the current settings, from getAutomation. A change after another change fails, so read again first.",
+    "settings.revision from getAutomation. The change fails when the settings changed after that read, so read them again first.",
   );
 
 /** Make a saved version active. The revision is the edit read revision. */

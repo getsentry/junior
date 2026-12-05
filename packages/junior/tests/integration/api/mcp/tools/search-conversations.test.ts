@@ -7,14 +7,11 @@ import {
   MCP_TEST_ORIGIN,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("searchConversations MCP tool", () => {
   it("returns only the Conversations that the viewer takes part in", async () => {

@@ -5,7 +5,7 @@
 // what both engines do.
 import { eq } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorTurnInbox } from "@/db/schema";
 import { modelCalls } from "../fixtures/ai-emulator";
 import { createEngineFixture } from "../fixtures/engine";
@@ -68,7 +68,7 @@ describe("a child's message to its parent on core", () => {
     const rootId = fixture.conversationId("1712345.000100");
     await fixture.mention({ text: "delegate", ts: "1712345.000100" });
     await fixture.drain();
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
 
     const [person, message] = await fixture.turnInputs(rootId);

@@ -10,10 +10,11 @@ init:
 signing:
 	rbenv exec bundle exec fastlane match development
 
-# Generate Junior.xcodeproj from project.yml.
+# Generate Junior.xcodeproj from project.yml, or from the spec that
+# JUNIOR_IOS_SPEC names (Modules/README.md).
 .PHONY: xcodegen
 xcodegen:
-	xcodegen generate
+	xcodegen generate --spec "$${JUNIOR_IOS_SPEC:-project.yml}"
 
 # Generate the project and open it in Xcode.
 .PHONY: xcode

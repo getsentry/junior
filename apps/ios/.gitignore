@@ -1,5 +1,7 @@
 .build.noindex/
 Junior.xcodeproj/
+# CI writes it (.github/workflows/ios.yml).
+project.prebuilt.json
 Packages/JuniorKit/.build/
 Packages/JuniorKit/.swiftpm/
 Local.xcconfig

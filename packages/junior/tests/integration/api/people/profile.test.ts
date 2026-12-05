@@ -44,7 +44,8 @@ describe("people profile API", () => {
       const invalid = await app.request("http://localhost/api/people/%20");
       expect(invalid.status).toBe(400);
       expect(apiErrorSchema.parse(await invalid.json())).toEqual({
-        error: "Invalid route parameters.",
+        error:
+          "Invalid route parameters. email: Too small: expected string to have >=1 characters.",
       });
 
       const encoded = await app.request(

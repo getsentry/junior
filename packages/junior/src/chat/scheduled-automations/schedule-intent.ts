@@ -52,8 +52,15 @@ const oneOffScheduleIntentSchema = z
             type: z
               .literal("after")
               .describe("Run after a relative delay from the server clock."),
-            value: z.number().int().positive().max(100_000),
-            unit: z.enum(["second", "minute", "hour", "day", "week"]),
+            value: z
+              .number()
+              .int()
+              .positive()
+              .max(100_000)
+              .describe("How many units to wait."),
+            unit: z
+              .enum(["second", "minute", "hour", "day", "week"])
+              .describe("Unit of the delay."),
           })
           .strict(),
         z
