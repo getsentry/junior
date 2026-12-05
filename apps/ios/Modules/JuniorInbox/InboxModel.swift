@@ -33,8 +33,9 @@ public final class InboxModel {
       let list = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
-      items = list.items
-      truncated = list.truncated
+      // A search also returns archived matches; the app lists open items.
+      items = list.items.filter { $0.status == "open" }
+      truncated = list.nextCursor != nil
       error = nil
     } catch let error as JuniorAPIError {
       self.error = error
