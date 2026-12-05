@@ -4,11 +4,8 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import {
-  closeInboxItem,
-  getInboxItem,
-  insertInboxItem,
-} from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { closeInboxItem } from "@/chat/inbox-items/close";
 import {
   juniorAutomations,
   juniorConversationParticipants,

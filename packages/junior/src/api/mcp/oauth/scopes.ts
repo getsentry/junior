@@ -32,7 +32,7 @@ export const MCP_SCOPE_DESCRIPTIONS: Record<McpScope, string> = {
     "Start conversations and send messages as you. Each message starts agent work",
   "inbox_items:read": "List and read your inbox items",
   "automations:read":
-    "List and read the automations that you can see, and their versions",
+    "List and read the automations that you can see, their runs, and their versions",
   "automations:manage":
     "Edit, pause, resume, and delete the automations that you can see, and restore their versions",
   "automations:write":
