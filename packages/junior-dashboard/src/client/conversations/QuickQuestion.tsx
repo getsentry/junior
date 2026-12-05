@@ -399,8 +399,8 @@ function forkThreadMessages(
       ? [{ id: data.messageId, role: data.role, text: data.text }]
       : [],
   );
-  // The copied history ends with the selected reply. A page that does not
-  // reach back to it holds only new messages.
+  // Old Quick questions copied the source messages through the selected
+  // reply. Without that reply, every message is new.
   const reply = messages.findIndex((message) => message.id === replyMessageId);
   return messages.slice(reply + 1);
 }
