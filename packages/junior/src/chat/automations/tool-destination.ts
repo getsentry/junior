@@ -43,8 +43,8 @@ interface ToolDestination {
  */
 async function requireDestinationTeamId(
   app: Pick<AppContext, "config" | "slackBotTeamIds">,
-  context: AutomationToolContext,
-  caller: AutomationToolCaller,
+  context: Pick<AutomationToolContext, "destination">,
+  caller: Pick<AutomationToolCaller, "viewer">,
 ): Promise<SlackTeamId> {
   if (context.destination) {
     const teamId = parseSlackTeamId(context.destination.teamId);
@@ -83,8 +83,9 @@ async function requireDestinationTeamId(
  */
 export async function resolveToolDestination(
   app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
-  context: AutomationToolContext,
-  caller: AutomationToolCaller,
+  /** The requesting Conversation. An API request has none. */
+  context: Pick<AutomationToolContext, "destination" | "visibility">,
+  caller: Pick<AutomationToolCaller, "viewer">,
   value: z.output<typeof automationDestinationParam>,
 ): Promise<ToolDestination> {
   if (value === "current_conversation") {
@@ -118,7 +119,7 @@ export async function resolveToolDestination(
   const name = access.channelName ?? channelName;
   if (access.isMember !== true) {
     throw new ToolInputError(
-      `You are not in ${name ? `#${name}` : "that channel"}. Someone must add you to the channel first.`,
+      `${app.config.bot.userName} is not in ${name ? `#${name}` : "that channel"}. Someone must add ${app.config.bot.userName} to the channel first.`,
     );
   }
   const destination: AutomationDestination = {

@@ -105,6 +105,24 @@ export async function seedMcpInboxItem(
   return item;
 }
 
+/** Link a Slack identity in `T123` to the named viewer. */
+export async function linkMcpSlackIdentity(
+  app: AppContext,
+  args: { email: string; slackUserId: string },
+): Promise<void> {
+  await createSqlStore(app.sql, app.state).recordActivity({
+    actor: {
+      email: args.email,
+      platform: "slack",
+      slackUserId: args.slackUserId,
+      teamId: DESTINATION.teamId,
+    },
+    conversationId: `slack:${DESTINATION.channelId}:${args.slackUserId}:link`,
+    destination: DESTINATION,
+    visibility: "public",
+  });
+}
+
 /**
  * Store one daily scheduled Automation that the named viewer created. Its
  * creator gets a Slack identity in `T123` with the given Slack user ID. A

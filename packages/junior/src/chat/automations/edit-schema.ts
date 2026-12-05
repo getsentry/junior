@@ -74,51 +74,53 @@ const scheduleEditSchema = scheduleIntentSchema
   .optional()
   .describe("New schedule. Only for a scheduled Automation.");
 
-const eventTriggerEditSchema = eventAutomationTriggerSchema
-  .safeExtend({
-    namespace: z
-      .string()
-      .min(1)
-      .describe("Plugin namespace of the events, such as github."),
-    events: z
-      .array(eventTypeSchema)
-      .min(1)
-      .describe("Event types that start a run."),
-    label: z
-      .string()
-      .trim()
-      .min(1)
-      .max(500)
-      .describe(
-        "Short label of what the trigger watches, such as GitHub PR getsentry/junior#123.",
-      ),
-    match: eventMatchSchema
-      .optional()
-      .describe(
-        "Filters that select events, keyed by the match fields of the namespace. A list matches any one entry.",
-      ),
-    exclude: eventMatchSchema
-      .optional()
-      .describe(
-        "Filters that skip events that match selects, with the same keys. Any one skips the event.",
-      ),
-    resourceType: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "Resource type of the one resource to run for, such as pull_request. Set it with identifier.",
-      ),
-    identifier: z
-      .string()
-      .trim()
-      .min(1)
-      .max(EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH)
-      .optional()
-      .describe(
-        "ID of the one resource to run for, such as getsentry/junior#123. Set it with resourceType.",
-      ),
-  })
+/** A whole event trigger, with the descriptions that MCP clients read. */
+const eventTriggerInputSchema = eventAutomationTriggerSchema.safeExtend({
+  namespace: z
+    .string()
+    .min(1)
+    .describe("Plugin namespace of the events, such as github."),
+  events: z
+    .array(eventTypeSchema)
+    .min(1)
+    .describe("Event types that start a run."),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .describe(
+      "Short label of what the trigger watches, such as GitHub PR getsentry/junior#123.",
+    ),
+  match: eventMatchSchema
+    .optional()
+    .describe(
+      "Filters that select events, keyed by the match fields of the namespace. A list matches any one entry.",
+    ),
+  exclude: eventMatchSchema
+    .optional()
+    .describe(
+      "Filters that skip events that match selects, with the same keys. Any one skips the event.",
+    ),
+  resourceType: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Resource type of the one resource to run for, such as pull_request. Set it with identifier.",
+    ),
+  identifier: z
+    .string()
+    .trim()
+    .min(1)
+    .max(EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH)
+    .optional()
+    .describe(
+      "ID of the one resource to run for, such as getsentry/junior#123. Set it with resourceType.",
+    ),
+});
+
+const eventTriggerEditSchema = eventTriggerInputSchema
   .optional()
   .describe(
     "New event trigger, replacing the saved one with its match and exclude filters. Set resourceType and identifier for one resource, or leave out both for every resource. Only for an event Automation.",
@@ -160,3 +162,88 @@ export const automationKindEditSchema = automationEditFieldsSchema
       path: [other],
     });
   });
+
+/**
+ * A new Automation. It delivers to a public Slack channel that the request
+ * names, because an API request has no Conversation to deliver to.
+ * `idempotencyKey` stands in for the tool-call identity of the agent tool.
+ */
+export const automationCreateSchema = z
+  .object({
+    idempotencyKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .describe(
+        "A unique key that you choose for this create, such as a UUID. Sending the same key again returns the automation that it created, so a retry never creates a second one.",
+      ),
+    destination: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .refine((value) => value !== "current_conversation", {
+        message: "Name a public Slack channel.",
+      })
+      .describe(
+        "Public Slack channel that the automation delivers to: an id such as C123, a mention, or a channel name. The bot must already be a member of the channel. A private channel or DM can be a destination only when the automation is created from there.",
+      ),
+    title: automationTitleSchema
+      .optional()
+      .describe(
+        "Short title, up to 60 characters. Omit to generate one from the task.",
+      ),
+    task: automationTaskSchema.describe(
+      "Work for each run: an instruction, or a skill with optional context.",
+    ),
+    credentialMode: z
+      .enum(["system", "creator"])
+      .optional()
+      .describe(
+        "system, the default, uses the agent's own access. creator lets runs use your connected accounts.",
+      ),
+    outcomes: z
+      .array(taskOutcomeInputSchema)
+      .max(5)
+      .optional()
+      .describe(
+        "Messages to send after a run. current_conversation posts to the destination, task_creator sends you a DM. Omit or send an empty list for runs that act without a message.",
+      ),
+    kind: z
+      .enum(["scheduled", "event"])
+      .describe(
+        "scheduled runs on a schedule, event runs on each matching event.",
+      ),
+    schedule: scheduleIntentSchema
+      .optional()
+      .describe("When it runs. Required for a scheduled automation."),
+    trigger: eventTriggerInputSchema
+      .optional()
+      .describe(
+        "The events that start a run. Required for an event automation. Set resourceType and identifier for one resource, or leave out both for every resource.",
+      ),
+  })
+  .strict()
+  .superRefine((input, context) => {
+    const [label, needed, other] =
+      input.kind === "scheduled"
+        ? (["A scheduled", "schedule", "trigger"] as const)
+        : (["An event", "trigger", "schedule"] as const);
+    if (input[needed] === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: `${label} automation needs ${needed}.`,
+        path: [needed],
+      });
+    }
+    if (input[other] !== undefined) {
+      context.addIssue({
+        code: "custom",
+        message: `${label} automation takes ${needed}, not ${other}.`,
+        path: [other],
+      });
+    }
+  });
+
+export type AutomationCreate = z.output<typeof automationCreateSchema>;
