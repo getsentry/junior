@@ -24,7 +24,7 @@ export interface JuniorDashboardOptions {
   disabled?: boolean;
   /** Replace Conversation route responses with dashboard visual-QA fixtures. */
   mockConversations?: boolean;
-  /** Browser session lifetime in seconds. */
+  /** Session lifetime after sign-in, in seconds. Use does not extend it. */
   sessionMaxAgeSeconds?: number;
   /** Additional trusted origins accepted by Better Auth. */
   trustedOrigins?: string[];
