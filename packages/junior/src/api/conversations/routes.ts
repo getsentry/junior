@@ -94,6 +94,7 @@ import {
   pinConversationOperation,
   renameConversationOperation,
   setConversationSpaceOperation,
+  setConversationSpaceRootOperation,
   setConversationAutoArchiveOperation,
   setConversationSubscriptionOperation,
   stopConversationOperation,
@@ -362,6 +363,12 @@ export function createConversationRoutes(
     "/:conversationId/space",
     requireViewer,
     apiOperationHandler(setConversationSpaceOperation, options),
+  );
+
+  app.put(
+    "/:conversationId/space-root",
+    requireViewer,
+    apiOperationHandler(setConversationSpaceRootOperation, options),
   );
 
   app.patch(

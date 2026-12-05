@@ -51,6 +51,7 @@ import {
 import { setConversationSubscriptionToolDefinition } from "@/chat/tools/conversation-subscription";
 import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
 import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
+import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import { listedToolExposure } from "@/chat/tool-exposure";
@@ -209,6 +210,10 @@ const CORE_TOOLS = {
   moveConversationToSpace: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => moveConversationToSpaceToolDefinition,
+  },
+  setConversationSpaceRoot: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => setConversationSpaceRootToolDefinition,
   },
   setConfiguration: {
     when: ({ listedTools }) => listedTools.settings,
