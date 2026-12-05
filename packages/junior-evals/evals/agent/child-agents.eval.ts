@@ -35,6 +35,31 @@ describe("Child Agent Results", () => {
       }),
     );
   });
+
+  test("when one child agent gets a task with several parts, its result covers every part", async ({
+    agent,
+  }) => {
+    const { run } = await agent({ limits: { maxToolCallsPerTurn: 12 } });
+    mockDatabaseDocs();
+    const conversation = await run(
+      slackMention(
+        "hand this to one background agent: from their own docs, find how postgres, mysql, and sqlite each handle adding a NOT NULL column with a default to a huge table. post the comparison when it comes back",
+      ),
+    );
+
+    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: [
+          "The last reply compares how PostgreSQL, MySQL, and SQLite handle the change.",
+        ],
+        fail: [
+          "The last reply says that the background agent still has a database to check or will report the rest later.",
+        ],
+      }),
+    );
+  });
 });
 
 /** Turns that posted something people saw. */

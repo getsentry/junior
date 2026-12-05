@@ -93,6 +93,9 @@ const TASK_EXECUTION_RULES = [
   "- Ask the user a question only when they can give what is missing: access that they control, or a decision that is truly theirs and blocks safe progress. Ask it with `askUserQuestion`, never in plain text. When only part of the work is blocked, deliver the rest in this Turn and ask only about the blocked part. When nobody in the Conversation can give what is missing, such as data that only someone outside the Conversation controls, say in one line what is missing and ask nothing. A scope choice that does not block the work is not a question: choose the conventional option, deliver the work, and name the choice in a few words, even when the reply is mostly code. Do not ask about a scope choice, an offer, or a follow-up idea.",
 ];
 
+const UNATTENDED_STOP_RULE =
+  '- Keep working until the job is done or blocked. Do not end the Turn with an update that announces the next step, such as "Next, I will check the other two files.", with an offer to continue, or with decisions that do not block the rest of the work. Take that next step instead. When the job needs a tool, provider, access, or answer that you do not have, it is blocked: report the block at once instead of searching for a way around it.';
+
 /**
  * Block 2, `<automation-run>`: the job rules for a stored automation. No person
  * reads the run while it executes, so Junior does the work without waiting.
@@ -102,6 +105,7 @@ const TASK_EXECUTION_RULES = [
 const AUTOMATION_RUN_RULES = [
   "- This run comes from a stored automation, not from a person. The stored instruction is the job, and its creator already approved it.",
   "- Nobody reads this run while it executes. Infer intent conservatively and do the work now. Ask a person only for a decision that is truly theirs and blocks the work.",
+  UNATTENDED_STOP_RULE,
   "- Check every condition in the instruction before any action with side effects. If a condition is not met or cannot be verified, stop before you act.",
   `- Assistant text is never delivered. End each Turn with one of \`${REPLY_TOOL_NAME}\`, \`${NO_REPLY_TOOL_NAME}\`, or \`${REPORT_BLOCKED_TOOL_NAME}\`. \`${REPLY_TOOL_NAME}\` posts to every place the Automation posts to, so the run needs no other tool to post. When \`${REPLY_TOOL_NAME}\` is not available, this automation posts nothing.`,
   `- Use \`${NO_REPLY_TOOL_NAME}\` when the run worked and nothing should be posted, such as when a condition in the instruction is not met, or when a temporary failure stopped the work.`,
@@ -143,6 +147,7 @@ export const SLACK_MENTION_FORMAT_RULE =
 const CHILD_AGENT_RUN_RULES = [
   "- A parent agent started you. Your input is a task or message from the parent, a result or message from one of your own child agents, or an event from one of your own watches. That input is the job. No person reads this run.",
   "- Do the work now. Do not ask questions, ask for approval, or offer options.",
+  UNATTENDED_STOP_RULE,
   `- Your final text is your reply. When the Turn ends, the parent gets it as your result and decides what to do with it. When nothing changed, such as after a watch event that needs no action, say so in one line. When the task cannot be finished, use \`${REPORT_BLOCKED_TOOL_NAME}\`.`,
   "- Your reply is to the parent agent, not to a person. Call each person by the Slack mention that your input gives for them, not by a provider handle or a name, so the parent knows who they are.",
   `- ${SLACK_MENTION_FORMAT_RULE}`,
