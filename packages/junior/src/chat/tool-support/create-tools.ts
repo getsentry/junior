@@ -85,7 +85,9 @@ import {
 } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
+import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
+import { createListAutomationVersionsTool } from "@/chat/automations/tools/list-versions";
 import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
@@ -307,6 +309,20 @@ const STATIC_TOOL_BINDERS = {
       db: run.context.app.sql.db(),
       embedder: conversationSearchEmbedder(run),
     }),
+  listAutomationVersions: (run) =>
+    withDisabledReason(
+      createListAutomationVersionsTool(run.context.app, run.automation),
+      run.automationDisabledReason,
+    ),
+  activateAutomationVersion: (run) =>
+    withDisabledReason(
+      createActivateAutomationVersionTool(
+        run.context.app,
+        run.automation,
+        run.catalog,
+      ),
+      run.automationDisabledReason,
+    ),
   createWorkspace: (run) =>
     workspaceWriteTool(run, (providers) =>
       createWorkspaceTool(run.context.app, providers),
