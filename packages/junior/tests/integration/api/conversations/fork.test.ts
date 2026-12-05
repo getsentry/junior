@@ -16,7 +16,8 @@ import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { purgeConversationTree } from "@/chat/conversations/sql/purge";
 import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { HistoryBaseMissingError } from "@/core/history/base";
+import { HistoryBaseMissingError, loadModelSession } from "@/core/history/base";
+import { loadAgentHistory } from "@/core/history/read";
 import { loadPluginPromptHistory } from "@/chat/plugins/prompt-history";
 import { memoryRecallContextSchema } from "@/chat/memory/recall";
 import { MEMORY_REGISTRATION_NAME } from "@/chat/memory/registration";
@@ -75,6 +76,8 @@ async function storeAnsweredTurn(
     visibility?: "private" | "public";
     /** A memory that recall adds to the Turn's prompt. */
     recalledMemoryId?: string;
+    /** A provider whose sign-in completed before the reply. */
+    signedInProvider?: string;
   },
 ): Promise<string> {
   const store = testApp().stores.conversations;
@@ -130,6 +133,20 @@ async function storeAnsweredTurn(
               },
             ],
           },
+        },
+      },
+    ]);
+  }
+  if (args.signedInProvider) {
+    await events.append(conversationId, [
+      {
+        createdAtMs: Date.now(),
+        data: {
+          type: "authorization_completed",
+          kind: "mcp",
+          provider: args.signedInProvider,
+          actorId: OWNER_EMAIL,
+          authorizationId: `auth_${args.turn}`,
         },
       },
     ]);
@@ -208,6 +225,7 @@ describe("Quick question forks", () => {
       answer: "First answer: https://example.com/blue",
       turn: "source",
       recalledMemoryId: "memory-blue",
+      signedInProvider: "linear",
     });
     const events = testApp().stores.events;
     const original = await openConversationProjection(testApp(), {
@@ -262,10 +280,18 @@ describe("Quick question forks", () => {
     const projection = await openConversationProjection(testApp(), {
       conversationId: forkId,
     });
+    // The model reads the source's prompt, with its sign-in note, so the
+    // fork's requests start with the source's cached prefix.
+    expect(JSON.stringify(original.messages)).toContain("linear is connected");
     expect(projection.messages.slice(0, original.messages.length)).toEqual(
       original.messages,
     );
     expect(projection.messages).toHaveLength(original.messages.length + 1);
+    // Its model requests use the source's session, on both Turn engines.
+    await expect(loadModelSession(testApp().sql, forkId)).resolves.toBe(source);
+    await expect(
+      loadAgentHistory({ executor: testApp().sql }, forkId, new Set()),
+    ).resolves.toMatchObject({ session: source });
     // Recall sees the memories in the inherited history, so it does not add
     // them again.
     await expect(recalledMemoryIds(forkId)).resolves.toEqual({
@@ -355,6 +381,10 @@ describe("Quick question forks", () => {
       startedAtMs: undefined,
       ids: ["memory-blue", "memory-green"],
     });
+    // A fork of a fork continues the session of the first source.
+    await expect(
+      loadModelSession(testApp().sql, nested.conversationId),
+    ).resolves.toBe(source);
 
     // A fork after the compaction reads the compacted history.
     const laterReply = await storeAnsweredTurn(source, {
@@ -386,6 +416,19 @@ describe("Quick question forks", () => {
       startedAtMs: compaction!.createdAtMs,
       ids: ["memory-red"],
     });
+
+    // The fork's own History replacement starts a prompt of its own.
+    await events.replaceHistory(later.conversationId, {
+      createdAtMs: Date.now(),
+      data: {
+        type: "compaction",
+        modelId: "test-model",
+        replacementHistory: [],
+      },
+    });
+    await expect(
+      loadModelSession(testApp().sql, later.conversationId),
+    ).resolves.toBe(later.conversationId);
 
     // Without its source history, a fork does not run with part of it.
     await purgeConversationTree(testApp(), {

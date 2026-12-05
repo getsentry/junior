@@ -12,7 +12,11 @@ import {
   type MessageProvenance,
   piMessageFromHistoryItem,
 } from "./items";
-import { withHistoryBaseRows } from "./base";
+import {
+  historyBaseFromRow,
+  historyBaseSession,
+  withHistoryBaseRows,
+} from "./base";
 import { agentHistoryFromRow } from "./rows";
 import { and, asc, eq, inArray, max } from "drizzle-orm";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -43,6 +47,8 @@ export type AgentHistoryEntry = {
 export type AgentHistory = {
   historyVersion: number;
   entries: AgentHistoryEntry[];
+  /** The model session of its requests (`loadModelSession`). */
+  session: string;
   /**
    * The items stored after the History replacement that starts the version.
    * Undefined when the version starts with none.
@@ -86,6 +92,10 @@ export async function loadAgentHistory(
   );
   const entries: AgentHistoryEntry[] = [];
   let itemsAfterReplacement: number | undefined;
+  const baseRow = rows.find((row) => row.type === HISTORY_BASE_TYPE);
+  const session = baseRow
+    ? await historyBaseSession(executor, historyBaseFromRow(baseRow))
+    : conversationId;
   for (const row of rows) {
     if (row.type === HISTORY_BASE_TYPE) continue;
     const data = agentHistoryFromRow(row);
@@ -122,6 +132,7 @@ export async function loadAgentHistory(
       rows[0]?.historyVersion ??
       (await readEventCursor(executor, conversationId)).historyVersion,
     entries,
+    session,
     ...(itemsAfterReplacement === undefined
       ? undefined
       : { itemsAfterReplacement }),

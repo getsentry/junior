@@ -185,6 +185,26 @@ function conversationSearchEmbedder(run: ToolRun) {
   });
 }
 
+// A Quick question replies on the web, so it cannot act in Slack.
+function forkSlackTool(
+  tool: AnyToolDefinition | undefined,
+): AnyToolDefinition | undefined {
+  return (
+    tool && withDisabledReason(tool, "A Quick question cannot use Slack tools.")
+  );
+}
+
+// A Quick question lists a run-built tool when its source did. One that only
+// the source's Slack context builds is disabled.
+function forkRunBuiltTool(
+  build: ToolBinder,
+  run: ToolRun,
+  forkRun: ToolRun,
+): AnyToolDefinition | undefined {
+  const listed = build(forkRun);
+  return listed && (build(run) ?? forkSlackTool(listed));
+}
+
 function withDisabledReason(
   tool: AnyToolDefinition,
   reason: string | undefined,
@@ -760,16 +780,37 @@ export function createTools(
     ),
   };
 
+  // A Quick question of a Slack Conversation lists its source's Slack tools,
+  // bound to the source's Slack context and disabled.
+  const forkSlack =
+    !slack && context.forkPromptLocation
+      ? getSlackToolContext({
+          ...context,
+          location: context.forkPromptLocation,
+        })
+      : undefined;
+  const forkRun = forkSlack ? { ...run, slack: forkSlack } : undefined;
+  const ownStaticTools = new Set(
+    forkRun
+      ? coreToolSlots({ app: context.app, platform: "local", listedTools }).map(
+          (slot) => slot.name,
+        )
+      : [],
+  );
   const tools: ToolRegistry = {};
   for (const slot of coreToolSlots({
     app: context.app,
-    platform: slack ? "slack" : "local",
+    platform: slack || forkSlack ? "slack" : "local",
     listedTools,
   })) {
     const tool =
       slot.kind === "static"
-        ? STATIC_TOOL_BINDERS[slot.name](run)
-        : RUN_BUILT_TOOL_BUILDERS[slot.slot](run);
+        ? forkRun && !ownStaticTools.has(slot.name)
+          ? forkSlackTool(STATIC_TOOL_BINDERS[slot.name](forkRun))
+          : STATIC_TOOL_BINDERS[slot.name](run)
+        : forkRun
+          ? forkRunBuiltTool(RUN_BUILT_TOOL_BUILDERS[slot.slot], run, forkRun)
+          : RUN_BUILT_TOOL_BUILDERS[slot.slot](run);
     if (!tool) continue;
     tools[slot.name] = listedToolExposure(
       listedTools,
