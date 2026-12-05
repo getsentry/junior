@@ -355,7 +355,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 119,
+        "line": 208,
         "name": "sends a team's new tasks, messages and results to the new engine, and starts no old-engine Turn",
         "path": "switchable"
       }
@@ -17088,12 +17088,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 59,
+        "line": 88,
         "name": "starts the new engine's Turn only after the old engine's Turn ends",
         "path": "switchable"
       }
     ],
     "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
+  },
+  {
+    "id": "turn-lifecycle:sign-in-wait-across-flip",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "After the configured engine changes, a person's new input ends the old engine's Turns that only wait, such as for a sign-in, with no reply, and clears their connect prompt, as main's own new input ends its waiting Turn. The new engine then runs the input.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:603 (a new mailbox Turn supersedes every other open mailbox Turn)",
+      "packages/junior/src/chat/task-execution/supersede-turns.ts:32 (supersedeOpenMailboxTurns)",
+      "packages/junior/src/chat/task-execution/supersede-turns.ts:105 (a superseded auth-paused Turn drops the dashboard connect prompt)",
+      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts"
+    ],
+    "entryPoints": ["a change of JUNIOR_TURN_ENGINE", "dashboard message"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
+        "line": 149,
+        "name": "ends the old engine's sign-in wait at a person's new message, and the new engine answers it",
+        "path": "switchable"
+      }
+    ],
+    "note": "A core Turn that waits holds the Conversation, so main deferred a person's input until the wait ended, up to a day for a sign-in. Main now ends those waits under the Conversation lock before it writes its lease. The parity case runs with each engine as the old one; main's run fails until core ends main's open mailbox Turns too."
   },
   {
     "id": "turn-lifecycle:stop-across-flip",

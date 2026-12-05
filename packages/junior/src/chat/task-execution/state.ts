@@ -249,10 +249,11 @@ export type StartConversationWorkResult =
 /**
  * Write the lease only while the other Turn engine runs no Turn on the
  * Conversation, under the lock that both engines start work under. False
- * when it skipped the write.
+ * when it skipped the write. `waiting` is the input that waits for the Run.
  */
 export type WriteWhileOtherEngineIdle = (
   write: () => Promise<void>,
+  waiting: readonly InboundMessage[],
 ) => Promise<boolean>;
 
 export interface AppendInboundMessageResult {
@@ -1999,24 +2000,26 @@ export async function startConversationWork(args: {
     const startsNewRun = current.execution.runId === undefined;
     // This is the only write that takes a Conversation that no Run holds.
     // Every later write of a Run needs its lease token.
-    const written = await args.whileOtherEngineIdle(() =>
-      writeConversation(
-        state,
-        lock,
-        withExecutionUpdate(
-          current,
-          {
-            ...current.execution,
-            lease,
-            status:
-              current.execution.status === "paused" ? "paused" : "running",
-            runId: current.execution.runId ?? randomUUID(),
-            lastEnqueuedAtMs: undefined,
-            retryCount: startsNewRun ? 0 : current.execution.retryCount,
-          },
-          nowMs,
+    const written = await args.whileOtherEngineIdle(
+      () =>
+        writeConversation(
+          state,
+          lock,
+          withExecutionUpdate(
+            current,
+            {
+              ...current.execution,
+              lease,
+              status:
+                current.execution.status === "paused" ? "paused" : "running",
+              runId: current.execution.runId ?? randomUUID(),
+              lastEnqueuedAtMs: undefined,
+              retryCount: startsNewRun ? 0 : current.execution.retryCount,
+            },
+            nowMs,
+          ),
         ),
-      ),
+      pendingMessages(current),
     );
     if (!written) {
       return { status: "deferred" };

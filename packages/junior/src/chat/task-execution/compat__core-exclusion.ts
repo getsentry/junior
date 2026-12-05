@@ -1,9 +1,20 @@
+import { and, eq, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { findWaitingInputs } from "@/core/turn/inbox";
-import { findOpenTurns } from "@/core/turn/state";
+import { publishEndedTurns } from "@/core/turn/ended";
+import {
+  dropUnreadInputs,
+  findWaitingInputs,
+  hasInput,
+} from "@/core/turn/inbox";
+import { endTurns, findOpenTurns, SUPERSEDED_END } from "@/core/turn/state";
 import { publishWake } from "@/core/turn/wake";
-import type { WriteWhileOtherEngineIdle } from "@/chat/task-execution/state";
+import { juniorTurns } from "@/db/schema";
+import type {
+  SaveUnlessOtherEngineSaved,
+  WriteWhileOtherEngineIdle,
+} from "@/chat/task-execution/state";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { logException } from "@/chat/logging";
 
@@ -17,22 +28,67 @@ export async function compat__coreTurnOpen(
 }
 
 /**
- * Main's lease write, under the lock that core places Turns under
- * (`placeInputs`), only while the Conversation has no open core Turn. One
- * engine runs a Conversation at a time, also while a deploy flips
- * `JUNIOR_TURN_ENGINE`: queue sends stay on the deployment that sent them,
- * so both engines' workers run after a flip.
+ * Main's lease write, under the lock that core places Turns under, only
+ * while no core Turn runs. Queue sends stay on the deployment that sent
+ * them, so both engines run after a flip of `JUNIOR_TURN_ENGINE`. A person's
+ * input ends core Turns that only wait, such as for a sign-in, as main's new
+ * input ends its own (`supersedeOpenMailboxTurns`).
  */
 export function compat__whileCoreIdle(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   conversationId: string,
 ): WriteWhileOtherEngineIdle {
-  return (write) =>
-    withConversationEventLock(app.sql, conversationId, async () => {
-      if (await compat__coreTurnOpen(app, conversationId)) return false;
-      await write();
-      return true;
-    });
+  return async (write, waiting) => {
+    const written = await withConversationEventLock(
+      app.sql,
+      conversationId,
+      async () => {
+        const open = await findOpenTurns({ executor: app.sql }, conversationId);
+        if (open.length === 0) {
+          await write();
+          return "idle";
+        }
+        if (
+          !open.every((turn) => turn.state === "waiting") ||
+          !waiting.some((message) => isPersonInput(message.source))
+        ) {
+          return "busy";
+        }
+        await endWaits(app, conversationId);
+        await write();
+        return "waits_ended";
+      },
+    );
+    if (written === "waits_ended") {
+      // Core's end work of each ended Turn, as for its own superseded waits.
+      await publishEndedTurns(createEngineContext(app), conversationId);
+    }
+    return written !== "busy";
+  };
+}
+
+// Ends the Conversation's waiting core Turns as superseded and drops their
+// unread inputs, as core's newer wait ends an older one (`cancelOlderWaits`).
+async function endWaits(
+  app: Pick<AppContext, "sql">,
+  conversationId: string,
+): Promise<void> {
+  const ended = await endTurns(
+    { executor: app.sql },
+    and(
+      eq(juniorTurns.conversationId, conversationId),
+      eq(juniorTurns.state, "waiting"),
+    ),
+    SUPERSEDED_END,
+    {
+      waitReasons: null,
+      waitUntil: null,
+      waitKind: null,
+      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
+    },
+    [],
+  );
+  await dropUnreadInputs({ executor: app.sql }, ended);
 }
 
 /**

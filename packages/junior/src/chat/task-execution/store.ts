@@ -609,7 +609,7 @@ async function markConversationWorkEnqueued(
 
 /** Try to acquire the durable execution lease for one conversation. */
 export async function startConversationWork(
-  app: Pick<AppContext, "config" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
