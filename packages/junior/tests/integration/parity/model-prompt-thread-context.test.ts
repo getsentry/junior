@@ -9,6 +9,7 @@ const FIRST_CHATTER_TS = "1712345.000200";
 const SECOND_MENTION_TS = "1712345.000300";
 const LATER_CHATTER_TS = "1712345.000400";
 const THIRD_MENTION_TS = "1712345.000500";
+const APP_ALERT = "Deploy failed: OOM on pod-42. Service: checkout.";
 const MODEL_FAILS = {
   text: "",
   error: { status: 400, message: "Invalid request" },
@@ -71,6 +72,24 @@ describe.each(ENGINES)(
         expect(third).toHaveLength(2);
         expect(third[1]).toContain("later chatter");
         expect(third[1]).not.toContain("chatter between mentions");
+      });
+
+      it("shows the first Turn the app message that the thread is under", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("It names checkout.");
+
+        fixture.appMessage({ text: APP_ALERT, ts: THREAD_TS });
+        await fixture.mention({
+          text: "Which service does this alert name?",
+          ts: FIRST_CHATTER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const [context, ...others] = threadContexts(fixture, 0);
+        expect(others).toEqual([]);
+        expect(context).toContain(APP_ALERT);
+        expect(context).not.toContain("Which service");
       });
     });
 
