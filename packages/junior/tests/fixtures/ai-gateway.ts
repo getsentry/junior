@@ -257,6 +257,8 @@ export async function installGateway(
   const lostRequests: Array<() => void> = [];
   // The answers of the decision model's next requests, in order.
   const decisions: Array<Record<string, unknown>> = [];
+  // The objects that answer structured requests whose body has a text.
+  const objects: Array<{ match: string; value: unknown }> = [];
   const prompts: AgentPrompt[] = [];
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
@@ -311,6 +313,24 @@ export async function installGateway(
           () => undefined,
         );
         return await decided;
+      }
+      const bodyText = body ? new TextDecoder().decode(body) : "";
+      const objectIndex = new URL(request.url).pathname.endsWith(
+        "/language-model",
+      )
+        ? objects.findIndex(({ match }) => bodyText.includes(match))
+        : -1;
+      if (objectIndex >= 0) {
+        const { value } = objects.splice(objectIndex, 1)[0]!;
+        const answered = ruleLock.then(async () => {
+          await setModelRules([{ reply: [{ type: "object", value }] }]);
+          return await forward(request, body);
+        });
+        ruleLock = answered.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await answered;
       }
       if (messages?.model !== AGENT_MODEL) {
         return await forward(request, body);
@@ -392,6 +412,13 @@ export async function installGateway(
      */
     decide(...answers: Array<Record<string, unknown>>): void {
       decisions.push(...answers);
+    },
+    /**
+     * Answer the next structured model request whose body contains `match`,
+     * such as a JSON schema property name, with `value`.
+     */
+    replyObject(match: string, value: unknown): void {
+      objects.push({ match, value });
     },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {

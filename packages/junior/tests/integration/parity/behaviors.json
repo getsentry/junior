@@ -11284,10 +11284,22 @@
         "line": 176,
         "name": "when asked to remember another person's personal preference, store nothing",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 89,
+        "name": "stores the memory that a person asks for in a public channel",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 113,
+        "name": "refuses a memory write in a direct message, with the reason",
+        "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    ]
   },
   {
     "id": "product-features:memory-forget-and-retire",
@@ -11430,10 +11442,22 @@
         "line": 151,
         "name": "when organic conversation reports a point-in-time analytics answer, store no memory",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 49,
+        "name": "stores a preference that a person states in a public channel",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/memory.test.ts",
+        "line": 72,
+        "name": "extracts nothing from a direct message",
+        "path": "switchable"
       }
-    ],
-    "coreFlag": "likely-core-gap",
-    "note": "Core runs the session tasks (turn-steps/turn-end-tasks.ts, proven by delivery:reader-metadata-task), but no parity case proves the extraction rules on core."
+    ]
   },
   {
     "id": "product-features:memory-provider-result-wins",
