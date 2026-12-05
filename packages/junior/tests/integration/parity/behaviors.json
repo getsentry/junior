@@ -17559,7 +17559,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 379,
+        "line": 381,
         "name": "cancels the running core Turn when the thread stops on the core Turn engine",
         "path": "switchable"
       }
@@ -17590,7 +17590,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 379,
+        "line": 381,
         "name": "cancels the running core Turn when the thread stops on the core Turn engine",
         "path": "switchable"
       }
