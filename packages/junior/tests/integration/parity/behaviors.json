@@ -17017,7 +17017,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one. Release order: this check must ship in a release that runs with JUNIOR_TURN_ENGINE=main before any deployment sets JUNIOR_TURN_ENGINE=core, because work in flight at the flip runs the old deployment's code, and that code must have the check."
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:stop-across-flip",
