@@ -3,7 +3,6 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
@@ -12,8 +11,6 @@ import {
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 const CONVERSATION_ID = "slack:C123:1700000000.000300";
 const OTHER_CONVERSATION_ID = "slack:C123:1700000000.000400";

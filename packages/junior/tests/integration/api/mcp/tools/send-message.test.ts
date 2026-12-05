@@ -4,7 +4,6 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
@@ -13,8 +12,6 @@ import {
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("sendMessage MCP tool", () => {
   it("queues a follow-up that joins the running Turn", async () => {
