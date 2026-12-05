@@ -14090,7 +14090,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that after one person signs in to an MCP provider, another person who uses it gets their own sign-in link and their Turn waits. Parity case: parity/mcp-auth.test.ts:673, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that after one person signs in to an MCP provider, another person who uses it gets their own sign-in link and their Turn waits. Parity case: parity/mcp-auth.test.ts:716, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:mcp-pending-provider-not-restored",
@@ -14143,9 +14143,17 @@
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools (connectedMcpProviders loop)"
     ],
     "entryPoints": ["Turn start"],
-    "mainCases": [],
-    "note": "Shared asserts on both engines in parity/mcp-auth.test.ts:379 (cases :380 and :412) and parity/mcp.test.ts:279. What differs: parity/mcp-auth.test.ts:453 asserts each engine's side (:477-478). On both engines no Turn answers a message that waited for a sign-in whose link expired, and later requests leave it out. Main's next Turn sends no new link; core ends the wait at its wait_until, so the next Turn asks again with a new link (3 links on core, 2 on main). No decision records this.",
-    "coreFlag": "known-core-gap"
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 453,
+        "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
+        "path": "switchable"
+      }
+    ],
+    "note": "Shared asserts on both engines in parity/mcp-auth.test.ts:379 (cases :380 and :412) and parity/mcp.test.ts:279. Core matches main after a sign-in link expires. Main's later Turns skip the provider in `pendingAuth` (`chat/agent/tools.ts:697-711`), and only the waiting Turn's own end clears it. Core's wait ends at its `wait_until`, so restore also skips the provider of the Conversation's newest sign-in request when it is an MCP request with no completion and its Turn ended `wait_expired` or `superseded` (`src/turn-steps/compat__stale-mcp-sign-in.ts`). Parity case: parity/mcp-auth.test.ts:453 checks on both engines that the next Turn sends no new link and answers. Not exercised: the `superseded` end, and a newer plugin sign-in that replaces the slot.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". After a sign-in link expires, later Turns skip that provider until a newer sign-in replaces main's slot."
   },
   {
     "id": "tools-guardian:mcp-service-account-missing",
@@ -15939,7 +15947,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 628,
+        "line": 627,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -15963,14 +15971,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 674,
+        "line": 673,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 693,
+        "line": 692,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }

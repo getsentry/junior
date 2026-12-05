@@ -448,8 +448,8 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
     });
 
     // As main, nothing answers a message that waited for a sign-in whose
-    // link expired, and no later model request reads it. Core ends the wait
-    // at its `wait_until`, so the next Turn asks again with a new link.
+    // link expired, and no later model request reads it. The next Turn
+    // skips the provider and sends no new link.
     it("answers no message whose sign-in link expired, and keeps it out of later requests", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
       fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
@@ -474,8 +474,7 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         threadTs: THREAD_TS,
       });
       await fixture.drain();
-      expect(links()).toHaveLength(engine === "core" ? 3 : 2);
-      if (engine === "core") await approveLatest();
+      expect(links()).toHaveLength(2);
 
       const prompts = fixture.model.agentPrompts();
       expect(prompts).toHaveLength(4);
