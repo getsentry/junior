@@ -2,6 +2,7 @@
 // of the messages that a Turn ended, with the Delivery that sends its replies.
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
+import { abandonPendingReplies } from "@/delivery/abandon-replies";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { readTurnEndedWork } from "@/core/turn/ended";
@@ -134,6 +135,10 @@ export function turnEndedConsumer(
             throw error;
           }
           failed = { error };
+        }
+        // The next Turn starts after this try, so no reply may go out later.
+        if (finalAttempt) {
+          await abandonPendingReplies(engineCtx, message, bot.userName);
         }
         // Compat: main's end event comes after the replies it delivered. A
         // run's answer consumer writes it once it records the answer's rows,
