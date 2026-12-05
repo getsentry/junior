@@ -98,12 +98,11 @@ function RowsLoading() {
  */
 export function InboxList(props: {
   error?: string;
-  loading: boolean;
   /** On a phone the list has its own page, under the entries. */
   phone?: boolean;
 }) {
   const data = useInboxData();
-  const ready = data.itemsLoaded && !props.loading;
+  const ready = data.itemsLoaded && data.conversationsLoaded;
   const state = useInboxListState(ready);
   const { view } = state;
   useDocumentTitle(INBOX_VIEW_LABELS[view]);

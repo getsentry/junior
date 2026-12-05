@@ -13,27 +13,12 @@ export interface ConversationOpenDetail {
 }
 
 /**
- * The first detail read of the Conversation page at `pathname`, for a reader
- * who opens at the unread page, or undefined when the path is not a
- * Conversation page. It matches the path that `conversationOpenScript` asks
+ * The first detail read of a Conversation page, for a reader who opens at
+ * the unread page. It matches the path that `conversationOpenScript` asks
  * for.
  */
-export function conversationOpenReadPath(
-  basePath: string,
-  pathname: string,
-): string | undefined {
-  let path = pathname;
-  if (basePath !== "/") {
-    if (!path.startsWith(`${basePath}/`)) return undefined;
-    path = path.slice(basePath.length);
-  }
-  const match = /^\/conversations\/([^/]+)$/.exec(path);
-  if (!match?.[1] || match[1] === "new") return undefined;
-  let id = match[1];
-  try {
-    id = decodeURIComponent(id);
-  } catch {}
-  return `/api/conversations/${encodeURIComponent(id)}?unreadPage=true&mailbox=true`;
+export function conversationOpenReadPath(conversationId: string): string {
+  return `/api/conversations/${encodeURIComponent(conversationId)}?unreadPage=true&mailbox=true`;
 }
 
 /**

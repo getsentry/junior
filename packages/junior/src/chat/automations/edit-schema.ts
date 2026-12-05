@@ -74,51 +74,53 @@ const scheduleEditSchema = scheduleIntentSchema
   .optional()
   .describe("New schedule. Only for a scheduled Automation.");
 
-const eventTriggerEditSchema = eventAutomationTriggerSchema
-  .safeExtend({
-    namespace: z
-      .string()
-      .min(1)
-      .describe("Plugin namespace of the events, such as github."),
-    events: z
-      .array(eventTypeSchema)
-      .min(1)
-      .describe("Event types that start a run."),
-    label: z
-      .string()
-      .trim()
-      .min(1)
-      .max(500)
-      .describe(
-        "Short label of what the trigger watches, such as GitHub PR getsentry/junior#123.",
-      ),
-    match: eventMatchSchema
-      .optional()
-      .describe(
-        "Filters that select events, keyed by the match fields of the namespace. A list matches any one entry.",
-      ),
-    exclude: eventMatchSchema
-      .optional()
-      .describe(
-        "Filters that skip events that match selects, with the same keys. Any one skips the event.",
-      ),
-    resourceType: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "Resource type of the one resource to run for, such as pull_request. Set it with identifier.",
-      ),
-    identifier: z
-      .string()
-      .trim()
-      .min(1)
-      .max(EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH)
-      .optional()
-      .describe(
-        "ID of the one resource to run for, such as getsentry/junior#123. Set it with resourceType.",
-      ),
-  })
+/** A whole event trigger, with the descriptions that MCP clients read. */
+export const eventTriggerInputSchema = eventAutomationTriggerSchema.safeExtend({
+  namespace: z
+    .string()
+    .min(1)
+    .describe("Plugin namespace of the events, such as github."),
+  events: z
+    .array(eventTypeSchema)
+    .min(1)
+    .describe("Event types that start a run."),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .describe(
+      "Short label of what the trigger watches, such as GitHub PR getsentry/junior#123.",
+    ),
+  match: eventMatchSchema
+    .optional()
+    .describe(
+      "Filters that select events, keyed by the match fields of the namespace. A list matches any one entry.",
+    ),
+  exclude: eventMatchSchema
+    .optional()
+    .describe(
+      "Filters that skip events that match selects, with the same keys. Any one skips the event.",
+    ),
+  resourceType: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Resource type of the one resource to run for, such as pull_request. Set it with identifier.",
+    ),
+  identifier: z
+    .string()
+    .trim()
+    .min(1)
+    .max(EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH)
+    .optional()
+    .describe(
+      "ID of the one resource to run for, such as getsentry/junior#123. Set it with resourceType.",
+    ),
+});
+
+const eventTriggerEditSchema = eventTriggerInputSchema
   .optional()
   .describe(
     "New event trigger, replacing the saved one with its match and exclude filters. Set resourceType and identifier for one resource, or leave out both for every resource. Only for an event Automation.",
