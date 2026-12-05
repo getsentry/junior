@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { throwApiError } from "@/api/http";
-import { defineApiOperation } from "@/api/operation";
+import { defineOperation } from "@/api/operation";
 import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import {
   inboxItemListQuerySchema,
@@ -205,11 +205,9 @@ const readAnnotations = {
 } as const;
 
 /** Get one Inbox item, open or closed. */
-export const getInboxItemOperation = defineApiOperation({
+export const getInboxItemOperation = defineOperation({
   name: "getInboxItem",
-  title: "Get inbox item",
   description: "Get one inbox item, open or closed.",
-  scope: "inbox_items:read",
   input: inboxItemParamsSchema,
   output: inboxItemSchema,
   annotations: readAnnotations,
@@ -235,6 +233,8 @@ export const getInboxItemOperation = defineApiOperation({
     }
   },
   mcp: {
+    title: "Get inbox item",
+    scope: "inbox_items:read",
     output: {
       schema: z.object({ item: mcpInboxItemSchema }).strict(),
       toOutput: (item, { app }) => ({ item: mcpInboxItem(app, item) }),
@@ -243,12 +243,10 @@ export const getInboxItemOperation = defineApiOperation({
 });
 
 /** Search the Inbox items that the viewer can see. */
-export const searchInboxItemsOperation = defineApiOperation({
+export const searchInboxItemsOperation = defineOperation({
   name: "searchInboxItems",
-  title: "Search inbox items",
   description:
     "Search the inbox items that you can see. An inbox item is a question or notice that waits for a person. Open items come by default. Pass status to list closed ones.",
-  scope: "inbox_items:read",
   input: inboxItemListQuerySchema,
   output: inboxItemListSchema,
   annotations: readAnnotations,
@@ -355,6 +353,8 @@ export const searchInboxItemsOperation = defineApiOperation({
     };
   },
   mcp: {
+    title: "Search inbox items",
+    scope: "inbox_items:read",
     output: {
       schema: z
         .object({

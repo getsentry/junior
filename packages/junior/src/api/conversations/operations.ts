@@ -1,7 +1,7 @@
-/** Own the Conversation operations that the REST API and MCP share. */
+/** Own the Conversation operations. */
 import * as z from "zod";
 import { mcpConversationIdSchema } from "../mcp/conversation";
-import { defineApiOperation } from "../operation";
+import { defineOperation } from "../operation";
 import {
   archiveConversationBodySchema,
   archiveConversationResponseSchema,
@@ -56,73 +56,68 @@ const writeAnnotations = {
 };
 
 /** Archive or restore one Conversation, and optionally its children. */
-export const archiveConversationOperation = defineApiOperation({
+export const archiveConversationOperation = defineOperation({
   name: "archiveConversation",
-  title: "Archive conversation",
   description:
     "Archive one of your conversations, or restore it, for everyone in it. Archiving a conversation hides it and its child conversations and stops their running work. A restore fails while a conversation above it is archived. A new message from a person restores the conversation and the archived conversations above it.",
-  scope: "conversations:manage",
   input: archiveConversationBodySchema.extend(conversationIdInput),
   output: archiveConversationResponseSchema,
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     archiveConversation(services.app, viewer, conversationId, body, services),
+  mcp: { title: "Archive conversation", scope: "conversations:manage" },
 });
 
 /** Archive every done Conversation of the viewer once. */
-export const archiveDoneConversationsOperation = defineApiOperation({
+export const archiveDoneConversationsOperation = defineOperation({
   name: "archiveDoneConversations",
-  title: "Archive done conversations",
   description:
     "Archive all of your conversations whose work is done and that stayed quiet for your auto-archive wait time, once. It skips conversations that anyone pinned or turned auto-archive off for, and conversations that wait on a person. Archive applies to everyone in the conversation.",
-  scope: "conversations:manage",
   input: z.object({}).strict(),
   output: archiveDoneConversationsResponseSchema,
   annotations: writeAnnotations,
   run: (viewer, _input, services) =>
     archiveViewerDoneConversations(services.app, viewer),
+  mcp: { title: "Archive done conversations", scope: "conversations:manage" },
 });
 
 /** Pin or unpin one top-level Conversation for the viewer. */
-export const pinConversationOperation = defineApiOperation({
+export const pinConversationOperation = defineOperation({
   name: "pinConversation",
-  title: "Pin conversation",
   description:
     "Pin one of your top-level conversations, or unpin it. A child conversation cannot be pinned or unpinned; it uses the pin of its root. A pin applies only to you, restores an archived conversation, and keeps auto-archive from archiving it.",
-  scope: "conversations:manage",
   input: pinConversationBodySchema.extend(conversationIdInput),
   output: pinConversationResponseSchema,
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     pinConversation(services.app, viewer, conversationId, body),
+  mcp: { title: "Pin conversation", scope: "conversations:manage" },
 });
 
 /** Rename one Conversation for everyone in it. */
-export const renameConversationOperation = defineApiOperation({
+export const renameConversationOperation = defineOperation({
   name: "renameConversation",
-  title: "Rename conversation",
   description:
     "Rename one of your conversations for everyone in it. Later turns keep the new title. The Slack thread does not change. Returns the stored title.",
-  scope: "conversations:manage",
   input: renameConversationBodySchema.extend(conversationIdInput),
   output: renameConversationResponseSchema,
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     renameConversation(services.app, viewer, conversationId, body),
+  mcp: { title: "Rename conversation", scope: "conversations:manage" },
 });
 
 /** Put one root Conversation in a Space, or make it a one-off. */
-export const setConversationSpaceOperation = defineApiOperation({
+export const setConversationSpaceOperation = defineOperation({
   name: "setConversationSpace",
-  title: "Set conversation Space",
   description:
     "Put one of your top-level conversations in a Space, or pass null to take it out of its Space. You must be a member of the Space that it joins and of the Space that it leaves. Only a public conversation can join a Space. Its child conversations move with it.",
-  scope: "conversations:manage",
   input: setConversationSpaceBodySchema.extend(conversationIdInput),
   output: setConversationSpaceResponseSchema,
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     setConversationSpaceForViewer(services.app, viewer, conversationId, body),
+  mcp: { title: "Set conversation Space", scope: "conversations:manage" },
 });
 
 /** Make one root Conversation a Space, or turn its Space back. */
@@ -145,12 +140,10 @@ export const setConversationSpaceRootOperation = defineApiOperation({
 });
 
 /** Override the viewer's auto-archive default for one Conversation. */
-export const setConversationAutoArchiveOperation = defineApiOperation({
+export const setConversationAutoArchiveOperation = defineOperation({
   name: "setConversationAutoArchive",
-  title: "Set conversation auto-archive",
   description:
     "Turn auto-archive on or off for one of your conversations. This overrides your default for that conversation only.",
-  scope: "conversations:manage",
   input: conversationAutoArchiveSchema.extend(conversationIdInput),
   output: conversationAutoArchiveSchema,
   annotations: writeAnnotations,
@@ -161,43 +154,46 @@ export const setConversationAutoArchiveOperation = defineApiOperation({
       conversationId,
       autoArchive,
     ),
+  mcp: {
+    title: "Set conversation auto-archive",
+    scope: "conversations:manage",
+  },
 });
 
 /** The viewer leaves a Conversation. Nobody removes another person. */
-export const leaveConversationOperation = defineApiOperation({
+export const leaveConversationOperation = defineOperation({
   name: "leaveConversation",
-  title: "Leave conversation",
   description:
     "Leave one of your conversations. It leaves your feed and clears your pin. In a private conversation you also lose access, and only another participant can invite you back. A public one stays readable, and you can subscribe again. When nobody else is subscribed, it archives the conversation for everyone.",
-  scope: "conversations:manage",
   input: z.object(conversationIdInput).strict(),
   output: conversationLeaveResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
   run: (viewer, { conversationId }, services) =>
     leaveConversation(services.app, viewer, conversationId),
+  mcp: { title: "Leave conversation", scope: "conversations:manage" },
 });
 
 /** Subscribe or unsubscribe the viewer. It never changes another person. */
-export const setConversationSubscriptionOperation = defineApiOperation({
+export const setConversationSubscriptionOperation = defineOperation({
   name: "setConversationSubscription",
-  title: "Set conversation subscription",
   description:
     "Subscribe to one of your conversations, or unsubscribe from it. Unsubscribe removes it only from your feed and clears your pin. When nobody else is subscribed, it archives the conversation for everyone. Your next mention of the bot in it subscribes you again.",
-  scope: "conversations:manage",
   input: conversationSubscriptionBodySchema.extend(conversationIdInput),
   output: conversationSubscriptionResponseSchema,
   annotations: writeAnnotations,
   run: (viewer, { conversationId, ...body }, services) =>
     setConversationSubscription(services.app, viewer, conversationId, body),
+  mcp: {
+    title: "Set conversation subscription",
+    scope: "conversations:manage",
+  },
 });
 
 /** Stop the running Turn and every child agent below it. */
-export const stopConversationOperation = defineApiOperation({
+export const stopConversationOperation = defineOperation({
   name: "stopConversation",
-  title: "Stop conversation",
   description:
     "Stop one of your conversations: its running turn and every child agent below it. Until you send the conversation a message, watch events of it and its child agents are saved to the conversation but start no turn. Messages that wait for the turn are dropped. It starts no new work.",
-  scope: "conversations:manage",
   input: z.object(conversationIdInput).strict(),
   output: stopConversationTurnResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
@@ -208,15 +204,14 @@ export const stopConversationOperation = defineApiOperation({
       conversationId,
       services,
     ),
+  mcp: { title: "Stop conversation", scope: "conversations:manage" },
 });
 
 /** Drop the messages that wait for the running Turn. The Turn continues. */
-export const cancelQueuedMessagesOperation = defineApiOperation({
+export const cancelQueuedMessagesOperation = defineOperation({
   name: "cancelQueuedMessages",
-  title: "Cancel queued messages",
   description:
     "Drop the messages that wait for the running turn of one of your conversations. Without a filter, it drops every one. The running turn continues.",
-  scope: "conversations:manage",
   input:
     cancelConversationPendingMessagesBodySchema.extend(conversationIdInput),
   output: cancelConversationPendingMessagesResponseSchema,
@@ -228,6 +223,7 @@ export const cancelQueuedMessagesOperation = defineApiOperation({
       conversationId,
       body,
     ),
+  mcp: { title: "Cancel queued messages", scope: "conversations:manage" },
 });
 
 /** Every Conversation operation, for the MCP server. */

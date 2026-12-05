@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
-import type { SignedInApiOperation } from "../../operation";
+import type { McpOverrides, SignedInOperation } from "../../operation";
 import {
   apiToolError,
   mcpToolResult,
@@ -8,23 +8,29 @@ import {
 } from "../tool-context";
 
 /**
- * Register an API operation as an MCP tool, with its MCP projection when it
- * declares one. A client error from the operation becomes a tool error. MCP
- * output schemas must be objects, so a union output is listed without one.
+ * Register an operation as an MCP tool, with its MCP input and output when
+ * it overrides them. A client error from the operation becomes a tool error.
+ * MCP output schemas must be objects, so a union output is listed without
+ * one.
  */
-export function registerApiOperationTool(
+export function registerMcpOperationTool(
   server: McpServer,
-  operation: SignedInApiOperation,
+  operation: SignedInOperation,
+  mcp: McpOverrides<
+    z.ZodObject,
+    SignedInOperation["output"],
+    z.ZodObject,
+    z.ZodObject
+  >,
   { app, queue, user }: McpToolContext,
 ): void {
-  const { mcp } = operation;
   server.registerTool(
     operation.name,
     {
-      title: operation.title,
+      title: mcp.title,
       description: operation.description,
-      inputSchema: mcp?.input?.schema ?? operation.input,
-      ...(mcp?.output
+      inputSchema: mcp.input?.schema ?? operation.input,
+      ...(mcp.output
         ? { outputSchema: mcp.output.schema }
         : operation.output instanceof z.ZodObject
           ? { outputSchema: operation.output }
@@ -36,13 +42,13 @@ export function registerApiOperationTool(
         const services = { app, queue };
         const result = await operation.run(
           user,
-          mcp?.input
+          mcp.input
             ? operation.input.parse(await mcp.input.toInput(input, services))
             : input,
           services,
         );
         return mcpToolResult(
-          mcp?.output ? mcp.output.toOutput(result, services) : result,
+          mcp.output ? mcp.output.toOutput(result, services) : result,
         );
       } catch (error) {
         return apiToolError(error);

@@ -1,19 +1,19 @@
 import { HTTPException } from "hono/http-exception";
 import type * as z from "zod";
-import type { ApiOperation, ApiOperationOutput } from "@/api/operation";
+import type { Operation, OperationOutput } from "@/api/operation";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 
 /** An operation that the agent runs as a tool. */
-type AgentApiOperation<
+type AgentOperation<
   TInput extends z.ZodObject,
-  TOutput extends ApiOperationOutput,
+  TOutput extends OperationOutput,
   TViewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
-> = ApiOperation<
+> = Operation<
   TInput,
   TOutput,
   TViewer,
@@ -27,7 +27,7 @@ function requireAgent<TOperation extends { agent?: unknown; name: string }>(
   operation: TOperation,
 ): NonNullable<TOperation["agent"]> {
   if (!operation.agent) {
-    throw new TypeError(`Operation ${operation.name} declares no agent tool.`);
+    throw new TypeError(`Operation ${operation.name} sets no agent overrides.`);
   }
   return operation.agent;
 }
@@ -36,14 +36,14 @@ function requireAgent<TOperation extends { agent?: unknown; name: string }>(
  * Return the agent tool definition of an operation that declares `agent`:
  * its agent input and output when it projects them, else its own.
  */
-export function apiOperationToolDefinition<
+export function agentOperationToolDefinition<
   TInput extends z.ZodObject,
-  TOutput extends ApiOperationOutput,
+  TOutput extends OperationOutput,
   TViewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 >(
-  operation: AgentApiOperation<
+  operation: AgentOperation<
     TInput,
     TOutput,
     TViewer,
@@ -66,14 +66,14 @@ export function apiOperationToolDefinition<
  * Create the agent tool that runs an operation as the viewer of this Turn.
  * A client error from the operation becomes a repairable tool error.
  */
-export function createApiOperationTool<
+export function createAgentOperationTool<
   TInput extends z.ZodObject,
-  TOutput extends ApiOperationOutput,
+  TOutput extends OperationOutput,
   TViewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 >(
-  operation: AgentApiOperation<
+  operation: AgentOperation<
     TInput,
     TOutput,
     TViewer,
@@ -84,7 +84,7 @@ export function createApiOperationTool<
 ) {
   const agent = requireAgent(operation);
   return zodTool({
-    ...apiOperationToolDefinition(operation),
+    ...agentOperationToolDefinition(operation),
     async execute(input) {
       const viewer = await agent.viewer(context);
       const services = {

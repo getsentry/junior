@@ -9,7 +9,7 @@ import { createActivateAutomationVersionTool } from "@/chat/automations/tools/ac
 import type { EventCatalog } from "@/chat/events/catalog";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { createApiOperationTool } from "@/chat/tools/api-operation";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { context } from "../fixtures/event-automations";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
 import { useAppContext } from "../fixtures/app-context";
@@ -66,7 +66,7 @@ describe("Automation version tools", () => {
     const reader = slackTurn("U456");
     const list = () =>
       execute<ListedVersions>(
-        createApiOperationTool(
+        createAgentOperationTool(
           listAutomationVersionsOperation,
           context(testApp(), "U456", "C123", "public", undefined, "T123"),
         ),

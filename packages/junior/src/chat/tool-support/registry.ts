@@ -13,7 +13,7 @@
  * also built by each run, outside `createTools`.
  */
 import { listAutomationVersionsOperation } from "@/api/automations/operations";
-import { apiOperationToolDefinition } from "@/chat/tools/api-operation";
+import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
@@ -191,7 +191,7 @@ const CORE_TOOLS = {
   runAutomationNow: always(runAutomationNowToolDefinition),
   listAutomationRuns: always(listAutomationRunsToolDefinition),
   listAutomationVersions: always(
-    apiOperationToolDefinition(listAutomationVersionsOperation),
+    agentOperationToolDefinition(listAutomationVersionsOperation),
   ),
   activateAutomationVersion: always(activateAutomationVersionToolDefinition),
   createWorkspace: workspaceWriteTool(createWorkspaceToolDefinition),

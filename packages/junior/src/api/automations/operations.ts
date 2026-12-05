@@ -1,4 +1,4 @@
-/** Own the Automation operations of the REST API, MCP, and the agent. */
+/** Own the Automation operations. */
 import { HTTPException } from "hono/http-exception";
 import * as z from "zod";
 import {
@@ -27,7 +27,7 @@ import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
 import type { AutomationViewer } from "@/chat/automations/creator";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { jsonResponse } from "../http";
-import { defineApiOperation } from "../operation";
+import { defineOperation } from "../operation";
 import {
   automationEditErrorSchema,
   automationEditSchema,
@@ -114,40 +114,36 @@ export async function mapAutomationErrors<T>(
 }
 
 /** Create an Automation that delivers to a public Slack channel. */
-export const createAutomationOperation = defineApiOperation({
+export const createAutomationOperation = defineOperation({
   name: "createAutomation",
-  title: "Create automation",
   description:
     "Create a scheduled or event automation that delivers to a public Slack channel, with you as its creator. Each run starts agent work. It returns the saved settings. Sending the same idempotencyKey again returns the same automation.",
-  scope: "automations:write",
   input: automationCreateSchema,
   output: automationEditSchema,
   annotations: writeAnnotations,
   run: (viewer, input, { app }) =>
     mapAutomationErrors(() => createViewerAutomation(app, viewer, input)),
+  mcp: { title: "Create automation", scope: "automations:write" },
 });
 
 /** Save a partial edit of one Automation. */
-export const updateAutomationOperation = defineApiOperation({
+export const updateAutomationOperation = defineOperation({
   name: "updateAutomation",
-  title: "Update automation",
   description:
     "Change the title, task, schedule or event trigger, outcomes, or credential use of an automation that you can manage. Fields that you leave out keep their values. It returns the saved settings and their new revision. It does not start a run.",
-  scope: "automations:manage",
   input: automationUpdateSchema.safeExtend(automationIdInput),
   output: automationEditSchema,
   annotations: writeAnnotations,
   run: (viewer, { id, ...update }, { app }) =>
     mapAutomationErrors(() => updateViewerAutomation(app, viewer, id, update)),
+  mcp: { title: "Update automation", scope: "automations:manage" },
 });
 
 /** Pause or resume one Automation. */
-export const setAutomationLifecycleOperation = defineApiOperation({
+export const setAutomationLifecycleOperation = defineOperation({
   name: "setAutomationLifecycle",
-  title: "Pause or resume automation",
   description:
     "Pause an automation so that it stops running, or resume a paused or blocked one. Only the creator can resume an automation that uses their credentials. Resuming does not start a run.",
-  scope: "automations:manage",
   input: automationLifecycleSchema.extend(automationIdInput),
   output: automationEditSchema,
   annotations: writeAnnotations,
@@ -155,29 +151,27 @@ export const setAutomationLifecycleOperation = defineApiOperation({
     mapAutomationErrors(() =>
       changeViewerAutomationLifecycle(app, viewer, id, input),
     ),
+  mcp: { title: "Pause or resume automation", scope: "automations:manage" },
 });
 
 /** Queue one scheduled Automation to run now. */
-export const runAutomationNowOperation = defineApiOperation({
+export const runAutomationNowOperation = defineOperation({
   name: "runAutomationNow",
-  title: "Run automation now",
   description:
     "Queue an active scheduled automation to run as soon as possible, without changing its schedule. Event automations run only when a matching event arrives.",
-  scope: "automations:write",
   input: z.object(automationIdInput).strict(),
   output: automationEditSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
   run: (viewer, { id }, { app }) =>
     mapAutomationErrors(() => runViewerAutomationNow(app, viewer, id)),
+  mcp: { title: "Run automation now", scope: "automations:write" },
 });
 
 /** Delete one Automation. */
-export const deleteAutomationOperation = defineApiOperation({
+export const deleteAutomationOperation = defineOperation({
   name: "deleteAutomation",
-  title: "Delete automation",
   description:
     "Delete an automation that you can manage. It stops running, and its runs stay in history.",
-  scope: "automations:manage",
   input: z.object(automationIdInput).strict(),
   output: z.object({ id: z.string(), deleted: z.literal(true) }).strict(),
   annotations: { ...writeAnnotations, destructiveHint: true },
@@ -185,15 +179,14 @@ export const deleteAutomationOperation = defineApiOperation({
     await mapAutomationErrors(() => deleteViewerTask(app, viewer, id));
     return { id, deleted: true as const };
   },
+  mcp: { title: "Delete automation", scope: "automations:manage" },
 });
 
 /** List a page of the runs of one Automation. */
-export const listAutomationRunsOperation = defineApiOperation({
+export const listAutomationRunsOperation = defineOperation({
   name: "listAutomationRuns",
-  title: "List automation runs",
   description:
     "List the runs of an automation, newest first, with the status, error, and conversation of each run. Pass a conversationId to getConversation to read what the run did.",
-  scope: "automations:read",
   input: z
     .object({
       ...automationIdInput,
@@ -235,6 +228,7 @@ export const listAutomationRunsOperation = defineApiOperation({
             : undefined,
       };
     }),
+  mcp: { title: "List automation runs", scope: "automations:read" },
 });
 
 // One saved version as the agent reads it.
@@ -270,12 +264,10 @@ const agentVersionSchema = z
   .strict();
 
 /** List the saved versions of one Automation. */
-export const listAutomationVersionsOperation = defineApiOperation({
+export const listAutomationVersionsOperation = defineOperation({
   name: "listAutomationVersions",
-  title: "List automation versions",
   description:
     "List the saved versions of an automation, newest first, with the version that matches its current settings.",
-  scope: "automations:read",
   input: z.object(automationIdInput).strict(),
   output: automationVersionListSchema,
   annotations: {
@@ -285,6 +277,7 @@ export const listAutomationVersionsOperation = defineApiOperation({
   },
   run: (viewer: AutomationViewer, { id }, { app }) =>
     mapAutomationErrors(() => readViewerAutomationVersions(app, viewer, id)),
+  mcp: { title: "List automation versions", scope: "automations:read" },
   agent: {
     exposure: "deferred",
     source: AUTOMATIONS_TOOL_SOURCE,
@@ -347,12 +340,10 @@ export const listAutomationVersionsOperation = defineApiOperation({
 });
 
 /** Make a saved version the current settings again. */
-export const activateAutomationVersionOperation = defineApiOperation({
+export const activateAutomationVersionOperation = defineOperation({
   name: "activateAutomationVersion",
-  title: "Restore automation version",
   description:
     "Make a saved version of an automation its current settings again. This saves a new version, so history stays. A version that delivers to another destination cannot be restored.",
-  scope: "automations:manage",
   input: automationVersionActivateSchema.extend({
     ...automationIdInput,
     version: z.coerce
@@ -367,6 +358,7 @@ export const activateAutomationVersionOperation = defineApiOperation({
     mapAutomationErrors(() =>
       activateViewerAutomationVersion(app, viewer, id, input),
     ),
+  mcp: { title: "Restore automation version", scope: "automations:manage" },
 });
 
 /** Every Automation operation that MCP serves. */

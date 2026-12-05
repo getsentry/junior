@@ -1,6 +1,6 @@
 import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import { listAutomationVersionsOperation } from "@/api/automations/operations";
-import { createApiOperationTool } from "@/chat/tools/api-operation";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
@@ -313,7 +313,7 @@ const STATIC_TOOL_BINDERS = {
     }),
   listAutomationVersions: (run) =>
     withDisabledReason(
-      createApiOperationTool(listAutomationVersionsOperation, run.context),
+      createAgentOperationTool(listAutomationVersionsOperation, run.context),
       run.automationDisabledReason,
     ),
   activateAutomationVersion: (run) =>

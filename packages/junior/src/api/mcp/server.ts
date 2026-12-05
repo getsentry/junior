@@ -13,10 +13,10 @@ import { JUNIOR_VERSION } from "@/version";
 import { automationOperations } from "../automations/operations";
 import { conversationOperations } from "../conversations/operations";
 import { inboxItemOperations } from "../inbox-items/operations";
-import type { SignedInApiOperation } from "../operation";
+import type { SignedInOperation } from "../operation";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
-import { registerApiOperationTool } from "./tools/api-operation";
+import { registerMcpOperationTool } from "./tools/operation";
 import { registerCreateConversationTool } from "./tools/create-conversation";
 import { registerGetAutomationTool } from "./tools/get-automation";
 import { registerGetConversationTool } from "./tools/get-conversation";
@@ -28,8 +28,8 @@ import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
 
-/** Operations that the REST API also serves. Each names its own scope. */
-const OPERATIONS: readonly SignedInApiOperation[] = [
+/** Operations that MCP serves when they set `mcp`. Each names its scope. */
+const OPERATIONS: readonly SignedInOperation[] = [
   ...conversationOperations,
   ...automationOperations,
   ...inboxItemOperations,
@@ -84,8 +84,8 @@ function createMcpServer(
     for (const register of TOOLS_BY_SCOPE[scope]) register(server, context);
   }
   for (const operation of OPERATIONS) {
-    if (scopes.includes(operation.scope)) {
-      registerApiOperationTool(server, operation, context);
+    if (operation.mcp && scopes.includes(operation.mcp.scope)) {
+      registerMcpOperationTool(server, operation, operation.mcp, context);
     }
   }
   return server;

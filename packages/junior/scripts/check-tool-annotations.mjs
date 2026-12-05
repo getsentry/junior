@@ -90,7 +90,7 @@ function annotationErrors(call, sourceFile, filePath) {
 
   const values = new Map();
   for (const property of annotationsProperty.initializer.properties) {
-    // The `ApiOperation` type requires every hint but openWorldHint, so a
+    // The `Operation` type requires every hint but openWorldHint, so a
     // tool built from an operation spreads them and sets openWorldHint.
     if (
       ts.isSpreadAssignment(property) &&
