@@ -67,6 +67,7 @@ export async function cancelOlderWaits(
       waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
+    [],
   );
   await dropUnreadInputs({ executor }, ended);
   return ended;
@@ -157,6 +158,7 @@ export async function endExpiredWaits(
       waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
+    [],
   );
   await dropUnreadInputs({ executor }, ended);
   return ended;

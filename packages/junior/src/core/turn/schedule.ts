@@ -34,22 +34,24 @@ import {
   findUnreadInputs,
   findUnreadInputsWhere,
   findWaitingInputs,
+  payloadWithoutTurnScoped,
   type SourcedUnreadInput,
   type TurnInput,
   type UnreadInput,
 } from "@/core/turn/inbox";
+import { cancelTurns, findStoppableTurnIds } from "@/core/turn/cancel";
 import {
   promptHistoryEntries,
   stepHistoryEntries,
 } from "@/core/turn/history-entries";
 import {
-  cancelTurns,
   createTurn,
   failTurn,
   endTurns,
   findOpenTurn,
   findOpenTurns,
   findTurn,
+  holdsLease,
   supersedeTurn,
   type TurnEnd,
   type TurnFailure,
@@ -215,7 +217,7 @@ async function applyPlacement(
     plan.drop.length > 0
       ? await db
           .update(juniorTurnInbox)
-          .set({ droppedAt: sql`now()` })
+          .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
           .where(inArray(juniorTurnInbox.id, plan.drop))
           .returning({
             payload: juniorTurnInbox.payload,
@@ -254,7 +256,8 @@ async function applyPlacement(
 }
 
 // Takes inputs of an ended Turn off it, so they wait again and the next
-// placement places them. Call it under the Conversation lock.
+// placement places them. The end keeps their Turn-scoped payload. Call it
+// under the Conversation lock.
 async function returnInputs(
   { executor }: Pick<EngineContext, "executor">,
   inputs: Array<Pick<UnreadInput, "inputId">>,
@@ -286,7 +289,7 @@ async function dropInputs(
   await executor
     .db()
     .update(juniorTurnInbox)
-    .set({ droppedAt: sql`now()` })
+    .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
     .where(
       inArray(
         juniorTurnInbox.id,
@@ -309,7 +312,7 @@ export async function dropWaitingInputsWhere(
       await executor
         .db()
         .update(juniorTurnInbox)
-        .set({ droppedAt: sql`now()` })
+        .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
         .where(
           and(
             eq(juniorTurnInbox.conversationId, conversationId),
@@ -365,7 +368,11 @@ export async function dropUnclaimedInputsWhere(
       await executor
         .db()
         .update(juniorTurnInbox)
-        .set({ droppedAt: sql`now()`, turnId: null })
+        .set({
+          droppedAt: sql`now()`,
+          turnId: null,
+          payload: payloadWithoutTurnScoped(),
+        })
         .where(
           inArray(
             juniorTurnInbox.id,
@@ -431,6 +438,8 @@ async function cancelEmptyUnstartedTurns(
       notExists(kept),
     ),
     INPUTS_CANCELLED_END,
+    {},
+    [],
   );
 }
 
@@ -470,9 +479,8 @@ export async function endFailedTurn(
 ): Promise<boolean> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
-      if (
-        !(await failTurn({ executor }, lease, endReason, failure, discarded))
-      ) {
+      // Every lease change takes this lock, so the lease holds until the end.
+      if (!(await holdsLease({ executor }, lease))) {
         return false;
       }
       if (prompt.length > 0 || messages.length > 0) {
@@ -490,6 +498,17 @@ export async function endFailedTurn(
       const leftovers = (
         await findUnreadInputs({ executor }, lease.turnId)
       ).filter((input) => input.attemptedAt === null);
+      const ended = await failTurn(
+        { executor },
+        lease,
+        endReason,
+        failure,
+        leftovers.map((input) => input.inputId),
+        discarded,
+      );
+      if (!ended) {
+        throw new Error(`Turn ${lease.turnId} lost its lease under the lock`);
+      }
       await returnInputs({ executor }, leftovers);
       await recordTurnEnd({ executor }, lease);
       return true;
@@ -549,7 +568,7 @@ export async function stopTurns(
         { executor },
         conversationId,
       );
-      const turnIds = await cancelTurns({ executor }, conversationId);
+      const turnIds = await findStoppableTurnIds({ executor }, conversationId);
       const unread: SourcedUnreadInput[] = [];
       for (const turnId of turnIds) {
         // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
@@ -560,7 +579,13 @@ export async function stopTurns(
       );
       const stays = (input: SourcedUnreadInput) =>
         kept.includes(input) || afterCutoff(input);
-      await returnInputs({ executor }, unread.filter(stays));
+      const handedBack = unread.filter(stays);
+      await cancelTurns(
+        { executor },
+        turnIds,
+        handedBack.map((input) => input.inputId),
+      );
+      await returnInputs({ executor }, handedBack);
       await dropInputs(
         { executor },
         waiting.filter((input) => !stays(input)),

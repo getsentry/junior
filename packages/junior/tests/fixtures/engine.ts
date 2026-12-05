@@ -590,11 +590,20 @@ export async function createEngineFixture({
      * `app_mention` and as `message`, with one `ts`. Returns the event id of
      * the `app_mention`.
      */
-    mention: async (args: { text: string; ts: string; threadTs?: string }) => {
-      const message = slackMessage({
-        ...args,
-        text: `<@${TEST_BOT_USER_ID}> ${args.text}`,
-      });
+    mention: async (args: {
+      text: string;
+      ts: string;
+      threadTs?: string;
+      /** The `action_token` that Slack gives this interaction. */
+      actionToken?: string;
+    }) => {
+      const message = {
+        ...slackMessage({
+          ...args,
+          text: `<@${TEST_BOT_USER_ID}> ${args.text}`,
+        }),
+        ...(args.actionToken ? { action_token: args.actionToken } : undefined),
+      };
       const eventId = await postSlackEvent({ ...message, type: "app_mention" });
       await postSlackEvent({
         ...message,
@@ -718,9 +727,12 @@ export async function createEngineFixture({
       ts: string;
       threadTs: string;
       user?: string;
+      /** The `action_token` that Slack gives this interaction. */
+      actionToken?: string;
     }) =>
       await postSlackEvent({
         ...slackMessage(args),
+        ...(args.actionToken ? { action_token: args.actionToken } : undefined),
         type: "message",
         channel_type: "channel",
       }),

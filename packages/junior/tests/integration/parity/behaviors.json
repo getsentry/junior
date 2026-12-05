@@ -15014,6 +15014,55 @@
     "note": "Covered on both engines in tool-results.test.ts for setConfiguration in a web Conversation. The slackPublicSearch and addReaction parts are not exercised."
   },
   {
+    "id": "tools-guardian:slack-public-search",
+    "domain": "tools-guardian",
+    "area": "tool-catalog",
+    "behavior": "slackPublicSearch runs assistant.search.context with the action_token of the Slack message that the Turn's run follows, and is disabled with 'Slack gives a search token only for a new message or mention.' when that message has none.",
+    "sources": [
+      "packages/junior/src/chat/slack/action-token.ts:readSlackActionToken",
+      "packages/junior/src/chat/providers/slack/turn.ts:344 slackActionToken",
+      "packages/junior/src/chat/tool-support/create-tools.ts STATIC_TOOL_BINDERS.slackPublicSearch",
+      "packages/junior/src/chat/slack/tools/public-search.ts:createSlackPublicSearchTool"
+    ],
+    "entryPoints": ["slackPublicSearch"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack-public-search.test.ts",
+        "line": 28,
+        "name": "searches public messages with the active action token and returns permalinks",
+        "path": "engine-neutral",
+        "note": "tool only: builds the tool with a token directly"
+      }
+    ],
+    "note": "Slack ingress seals the token for its message (src/chat/slack/action-token.ts). Main's worker opens it when it restores the message; core copies the ciphertext into the input's payload and opens it for the requester input of the Turn's own step (src/turn-steps/tool-context.ts)."
+  },
+  {
+    "id": "tools-guardian:slack-public-search-steering-token",
+    "domain": "tools-guardian",
+    "area": "tool-catalog",
+    "behavior": "When a person steers a running Turn with a new Slack message, slackPublicSearch uses the action_token of the message that started the run on main, and of the Turn's newest input on core.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/slack-work.ts:407-412 (the run's messages)",
+      "packages/junior/src/chat/providers/slack/turn.ts:344 slackActionToken",
+      "packages/junior/src/turn-steps/requester.ts:151-155 findTurnRequester",
+      "packages/junior/src/turn-steps/tool-context.ts:141 requesterSlackActionToken"
+    ],
+    "entryPoints": ["slackPublicSearch"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-public-search.test.ts",
+        "line": 111,
+        "name": "takes the token of the run's first message on main and of the newest input on core",
+        "path": "switchable"
+      }
+    ],
+    "coreFlag": "intended-difference",
+    "decision": "\"Keep core's\" (Thomas Jiang, 2026-12-04)",
+    "note": "Main reads the token once, from the message that started the run (src/chat/providers/slack/turn.ts:344, after src/chat/task-execution/slack-work.ts:407-412); a steering message that joins the run later (slack-work.ts:466) does not change it. Core opens the token of the Turn's requester, its newest instruction input (src/turn-steps/requester.ts:151-155, src/turn-steps/tool-context.ts:141), so a steering message that joins the Turn brings a fresher token. The parity case asserts each engine's side."
+  },
+  {
     "id": "tools-guardian:set-configuration-in-slack",
     "domain": "tools-guardian",
     "area": "tool-catalog",

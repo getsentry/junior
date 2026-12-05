@@ -1,4 +1,11 @@
 import type { AppContext } from "@/app/context-types";
+import {
+  openSlackActionToken,
+  readSlackActionToken,
+  sealSlackActionToken,
+  withoutSlackActionToken,
+  withSlackActionToken,
+} from "@/chat/slack/action-token";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { AgentDurability } from "@/chat/agent/types";
 import {
@@ -194,7 +201,13 @@ function restoreMessage(
     throw new Error("Conversation mailbox record is not a Slack message");
   }
 
-  const message = Message.fromJSON(metadata.message);
+  // Only the run of the message opens its token, for main's search tool.
+  const token = metadata.sealedActionToken
+    ? openSlackActionToken(app, args.record, metadata.sealedActionToken)
+    : undefined;
+  const message = Message.fromJSON(
+    withSlackActionToken(metadata.message, token),
+  );
   message.attachments = message.attachments.map((attachment) =>
     args.adapter.rehydrateAttachment(attachment),
   );
@@ -532,15 +545,18 @@ export function slackInboundMessageId(args: {
 }
 
 /** Serialize a Slack message and the active trace into the durable mailbox. */
-export function buildSlackInboundMessage(args: {
-  conversationId: string;
-  installation?: SlackInstallationContext;
-  message: Message;
-  receivedAtMs: number;
-  reviewItemChange?: InboxItemChangeRecord | undefined;
-  route: SlackConversationRoute;
-  thread: ThreadImpl;
-}): InboundMessage {
+export function buildSlackInboundMessage(
+  app: Pick<AppContext, "config">,
+  args: {
+    conversationId: string;
+    installation?: SlackInstallationContext;
+    message: Message;
+    receivedAtMs: number;
+    reviewItemChange?: InboxItemChangeRecord | undefined;
+    route: SlackConversationRoute;
+    thread: ThreadImpl;
+  },
+): InboundMessage {
   const authorId = requireSlackAuthorId(args.message);
   const authorIdentityId = getMessageAuthorIdentityId(args.message);
   const destination = createSlackDestination({
@@ -551,14 +567,17 @@ export function buildSlackInboundMessage(args: {
     throw new Error("Slack inbound message requires destination context");
   }
   const hasInterruptOverride = hasSteeringOverride(args.message.text);
+  const inboundMessageId = slackInboundMessageId({
+    conversationId: args.conversationId,
+    installation: args.installation,
+    slackId: args.message.id,
+  });
+  const token = readSlackActionToken(args.message);
+  const thread = serializedThreadSchema.parse(args.thread.toJSON());
   return {
     conversationId: args.conversationId,
     destination,
-    inboundMessageId: slackInboundMessageId({
-      conversationId: args.conversationId,
-      installation: args.installation,
-      slackId: args.message.id,
-    }),
+    inboundMessageId,
     delivery:
       args.message.isMention || hasInterruptOverride ? "interrupt" : "defer",
     source: "slack",
@@ -576,8 +595,22 @@ export function buildSlackInboundMessage(args: {
         platform: "slack",
         route: args.route,
         installation: args.installation,
-        thread: serializedThreadSchema.parse(args.thread.toJSON()),
-        message: args.message.toJSON(),
+        thread: thread.currentMessage
+          ? {
+              ...thread,
+              currentMessage: withoutSlackActionToken(thread.currentMessage),
+            }
+          : thread,
+        message: withoutSlackActionToken(args.message.toJSON()),
+        ...(token
+          ? {
+              sealedActionToken: sealSlackActionToken(
+                app,
+                { conversationId: args.conversationId, inboundMessageId },
+                token,
+              ),
+            }
+          : undefined),
       } satisfies SlackConversationMessageMetadata,
     },
     traceContext: getActiveTraceContext(),

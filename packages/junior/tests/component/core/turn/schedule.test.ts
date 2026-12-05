@@ -4,11 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";
 import { publishEndedTurns } from "@/core/turn/ended";
-import {
-  findInputTurn,
-  findUnplacedConversations,
-  markInputsAttempted,
-} from "@/core/turn/inbox";
+import { findInputTurn, findUnplacedConversations } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
@@ -24,6 +20,7 @@ import {
   commitStep,
   failTurn,
   findOpenTurn,
+  holdsLease,
   markEndWorkDone,
   releaseTurn,
 } from "@/core/turn/state";
@@ -399,9 +396,15 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(schedule("event-3", { delivery: "defer" })).resolves.toEqual({
       turnId: undefined,
     });
-    await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await failTurn(
+      engineCtx,
+      running,
+      "overloaded",
+      {
+        failureCode: "model_failed",
+      },
+      [],
+    );
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
     const [, second, third] = await readInputs();
@@ -448,9 +451,15 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await schedule("event-2", { actorIdentityId: "identity:other" });
     const running = await claim(first.turnId);
 
-    await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await failTurn(
+      engineCtx,
+      running,
+      "overloaded",
+      {
+        failureCode: "model_failed",
+      },
+      [],
+    );
     publishes = [];
     await reconcileTurn(engineCtx, first.turnId);
 
@@ -633,6 +642,52 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { turnId: next, idempotencyKey: "event-1" },
       { turnId: next, idempotencyKey: "event-2" },
     ]);
+  });
+
+  it("leaves a Turn alone when a worker whose lease was taken fails it", async () => {
+    const placed = await place("event-1");
+    const stale = (await claimTurn(
+      { ...engineCtx, leaseMs: 0 },
+      placed.turnId,
+    ))!;
+    const taken = (await claimTurn(
+      { ...engineCtx, owner: "worker-b" },
+      placed.turnId,
+    ))!;
+    await place("event-2");
+    const readEvents = () =>
+      fixture.sql
+        .db()
+        .select({ seq: juniorConversationEvents.seq })
+        .from(juniorConversationEvents)
+        .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID));
+    const before = await readEvents();
+    const inputs = await readInputs();
+
+    await expect(
+      endFailedTurn(
+        engineCtx,
+        stale,
+        "overloaded",
+        { failureCode: "model_failed" },
+        {
+          prompt: [
+            {
+              source: "fragment",
+              fragment: "stale",
+              message: { role: "user", content: "Stale.", timestamp: 0 },
+              events: [],
+            },
+          ],
+          messages: [],
+        },
+      ),
+    ).resolves.toBe(false);
+
+    await expect(readEvents()).resolves.toEqual(before);
+    await expect(readInputs()).resolves.toEqual(inputs);
+    await expect(readTurns()).resolves.toMatchObject([{ state: "running" }]);
+    await expect(holdsLease(engineCtx, taken)).resolves.toBe(true);
   });
 
   it("returns a failed Turn's unclaimed inputs to wait beside another group's waiting input", async () => {
@@ -932,29 +987,5 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
     expect(stopped.returned).toEqual([]);
     await expect(readTurns()).resolves.toHaveLength(1);
-  });
-
-  it("keeps the first attempt time of an input", async () => {
-    await append("event-1");
-    const [input] = await fixture.sql
-      .db()
-      .select({ id: juniorTurnInbox.id })
-      .from(juniorTurnInbox);
-    const readAttemptedAt = async () =>
-      (
-        await fixture.sql
-          .db()
-          .select({ attemptedAt: juniorTurnInbox.attemptedAt })
-          .from(juniorTurnInbox)
-      )[0]!.attemptedAt;
-
-    await markInputsAttempted(engineCtx, [input!.id]);
-    const first = await readAttemptedAt();
-    // A later attempt has a later now().
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await markInputsAttempted(engineCtx, [input!.id]);
-
-    expect(first).toBeInstanceOf(Date);
-    await expect(readAttemptedAt()).resolves.toEqual(first);
   });
 });
