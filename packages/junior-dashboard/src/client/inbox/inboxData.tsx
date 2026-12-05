@@ -415,6 +415,12 @@ function useBuildInboxData(input: {
     closedElsewhere,
     conversationById,
     conversationRows,
+    /**
+     * `conversationRows` hold the first feed page. A list waits on this, not
+     * on its own feed query: for one render, that query can show the page
+     * loaded while these rows do not have it yet.
+     */
+    conversationsLoaded: !conversationsPending,
     counts,
     feed,
     /** The notices that fold into each ask's row, by the ask's id. */
