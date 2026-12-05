@@ -305,6 +305,8 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       const [failed, retried] = toolResults(fixture.model.agentPrompts());
       expect(failed?.isError).toBe(true);
       expect(deliveredBeforeRetry).toEqual([]);
+      // A failed send saves no operation result, on either engine, so the
+      // retry stores the file instead of reusing an empty result.
       const refs = JSON.parse(String(retried?.content))["attachment_refs"];
       expect(refs).toEqual([{ id: expect.any(String), filename: "dot.png" }]);
       expect(await delivered(fixture, conversationId)).toEqual([
