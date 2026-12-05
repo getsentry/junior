@@ -635,8 +635,15 @@ export async function createEngineFixture({
       });
       return { eventId, event: { ...message, type: "app_mention" } };
     },
-    /** A person sends Junior a direct message, with no mention. */
-    directMessage: async (args: { text: string; ts: string }) =>
+    /**
+     * A person sends Junior a direct message, with no mention. With
+     * `threadTs`, it is a reply in that DM thread, as in an assistant thread.
+     */
+    directMessage: async (args: {
+      text: string;
+      ts: string;
+      threadTs?: string;
+    }) =>
       await postSlackEvent({
         ...slackMessage(args),
         channel: TEST_DM_CHANNEL_ID,

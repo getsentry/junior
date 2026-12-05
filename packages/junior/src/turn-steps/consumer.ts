@@ -10,7 +10,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { logWarn } from "@/chat/logging";
+import { logException, logWarn } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
@@ -32,6 +32,7 @@ import {
 import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
+import { syncAssistantThreadTitle } from "./assistant-thread-title";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { gatewayModelSpans } from "./model-spans";
 import {
@@ -139,6 +140,15 @@ export async function turnWakeConsumer(
             turn,
             inputs,
           );
+          // As main, the title goes beside the model request, and the
+          // step does not wait for it until it closes.
+          const title = syncAssistantThreadTitle(
+            { executor: engineCtx.executor, app },
+            turn,
+            inputs,
+          ).catch((error: unknown) => {
+            logException(error, "conversation.title.task.failed");
+          });
           const built = await tools(turn, inputs, wake);
           const status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
@@ -161,6 +171,7 @@ export async function turnWakeConsumer(
             close: async () => {
               await status?.release();
               await receipts.release();
+              await title;
               await built.close();
             },
           });

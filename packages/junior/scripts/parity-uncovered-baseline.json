@@ -21,7 +21,6 @@
   "delivery:github-comment-reply-shown-once",
   "delivery:reply-each-tool-free-message-delivered-mid-turn",
   "delivery:reply-lost-end-message-swept",
-  "delivery:slack-assistant-thread-title",
   "delivery:slack-reply-invalid-destination",
   "delivery:slack-reply-ordered-per-conversation",
   "delivery:slack-reply-retry-exhausted",

@@ -4,16 +4,19 @@ import * as z from "zod";
 import {
   activateViewerAutomationVersion,
   changeViewerAutomationLifecycle,
+  createViewerAutomation,
   deleteViewerTask,
   runViewerAutomationNow,
   updateViewerAutomation,
 } from "@/chat/automations/edit";
 import { AutomationEditError } from "@/chat/automations/edit-rules";
+import { automationCreateSchema } from "@/chat/automations/create-schema";
 import {
   readViewerAutomationVersions,
   ViewerTaskNotFoundError,
 } from "@/chat/automations/read";
 import { AutomationConflictError } from "@/chat/automations/revision";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { jsonResponse } from "../http";
 import { defineApiOperation } from "../operation";
 import {
@@ -86,9 +89,31 @@ export async function mapAutomationErrors<T>(
         error,
       );
     }
+    // A rule that the shared create and Destination checks enforce.
+    if (error instanceof ToolInputError) {
+      throwAutomationError(
+        400,
+        { error: error.message, code: "invalid_edit" },
+        error,
+      );
+    }
     throw error;
   }
 }
+
+/** Create an Automation that delivers to a public Slack channel. */
+export const createAutomationOperation = defineApiOperation({
+  name: "createAutomation",
+  title: "Create automation",
+  description:
+    "Create a scheduled or event automation that delivers to a public Slack channel, with you as its creator. Each run starts agent work. It returns the saved settings. Sending the same idempotencyKey again returns the same automation.",
+  scope: "automations:write",
+  input: automationCreateSchema,
+  output: automationEditSchema,
+  annotations: writeAnnotations,
+  run: (viewer, input, { app }) =>
+    mapAutomationErrors(() => createViewerAutomation(app, viewer, input)),
+});
 
 /** Save a partial edit of one Automation. */
 export const updateAutomationOperation = defineApiOperation({
@@ -193,6 +218,7 @@ export const activateAutomationVersionOperation = defineApiOperation({
 
 /** Every Automation operation that MCP serves. */
 export const automationOperations = [
+  createAutomationOperation,
   updateAutomationOperation,
   setAutomationLifecycleOperation,
   runAutomationNowOperation,

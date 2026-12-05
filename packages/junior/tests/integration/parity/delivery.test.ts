@@ -9,6 +9,7 @@ import {
   queueSlackRateLimit,
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
+import { heldReply } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
@@ -27,6 +28,8 @@ const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000300";
 const MENTION_TS = "1712345.000400";
+const LATER_TS = "1712345.000500";
+const CHANNEL_TS = "1712345.000600";
 
 describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:event-turn-reply-to-location", () => {
@@ -169,6 +172,43 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
           .filter((call) => call.params["status"] !== ""),
       ).toEqual([]);
       expect(slackApiOutbox.calls("assistant.threads.setTitle")).toEqual([]);
+    });
+  });
+
+  describe("delivery:slack-assistant-thread-title", () => {
+    it("gives an assistant thread the Conversation title once, and a channel thread none", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const first = heldReply("First.");
+      fixture.model.reply(first, "Second.", "Third.");
+      const titles = () => slackApiOutbox.calls("assistant.threads.setTitle");
+
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await first.requested;
+      // As main, the title comes while the first Turn runs, before its reply.
+      await vi.waitFor(() => expect(titles()).toHaveLength(1));
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+      first.release();
+      await fixture.drain();
+      await fixture.directMessage({
+        text: "and the rollback?",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.mention({ text: "is the deploy done?", ts: CHANNEL_TS });
+      await fixture.drain();
+
+      expect(titles().map((call) => call.params)).toEqual([
+        expect.objectContaining({
+          channel_id: TEST_DM_CHANNEL_ID,
+          thread_ts: fixture.slackTs(THREAD_TS),
+          title: expect.any(String),
+        }),
+      ]);
     });
   });
 

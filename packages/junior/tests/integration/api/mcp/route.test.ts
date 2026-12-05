@@ -492,6 +492,7 @@ describe("remote MCP HTTP", () => {
       "archiveConversation",
       "archiveDoneConversations",
       "cancelQueuedMessages",
+      "createAutomation",
       "createConversation",
       "deleteAutomation",
       "getAutomation",
