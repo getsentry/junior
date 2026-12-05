@@ -96,6 +96,12 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     }
   }
 
+  @Test func hidesEventMessages() throws {
+    let state = try fixture("getConversation-after", as: ConversationState.self)
+    let messages = try #require(state.messages)
+    #expect(shownMessages(messages).map(\.seq) == [12, 16, 17, 19])
+  }
+
   @Test func mergesPagesAndDropsReadPending() throws {
     func message(_ seq: Int, _ id: String, _ text: String) -> MCPMessage {
       MCPMessage(

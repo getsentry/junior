@@ -11,6 +11,8 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   public var author: String?
   public var text: String
   public var attachments: [Attachment]?
+  /// True for a message that an Event delivered, such as a Watch Event.
+  public var event: Bool?
 
   public var id: Int { seq }
   public var isAssistant: Bool { role == "assistant" }

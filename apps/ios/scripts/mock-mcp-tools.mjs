@@ -2,6 +2,7 @@
 // the mock dashboard API in-process and maps its JSON to the result of the
 // real tool in `packages/junior/src/api/mcp/tools`.
 import { randomUUID } from "node:crypto";
+import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
 
 /** Every MCP scope, in canonical order. */
 export const MCP_SCOPES = [
@@ -236,6 +237,7 @@ export function createMockMcpTools({ app, origin }) {
           author: mcpAuthor(data.actorIdentity),
           text,
           attachments,
+          event: isEventMessage(data) || undefined,
         },
       ];
     });

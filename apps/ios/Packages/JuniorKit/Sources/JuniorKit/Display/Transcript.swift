@@ -1,5 +1,11 @@
 import Foundation
 
+/// The messages that the transcript shows. Event messages are Turn input,
+/// like tool calls, so they stay in the dashboard.
+public func shownMessages(_ messages: [MCPMessage]) -> [MCPMessage] {
+  messages.filter { $0.event != true }
+}
+
 /// Merge pages of messages into one transcript, oldest first. Pages overlap
 /// when a follow-up read starts at an earlier cursor; a later copy wins.
 public func mergeMessages(_ current: [MCPMessage], _ incoming: [MCPMessage]) -> [MCPMessage] {

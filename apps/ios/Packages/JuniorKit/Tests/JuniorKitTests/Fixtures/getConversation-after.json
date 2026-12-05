@@ -46,14 +46,16 @@
       "messageId": "qa-reviewer-result",
       "createdAt": "2026-08-07T07:01:10.000Z",
       "role": "user",
-      "text": "The reviewer needs access to the dashboard repository."
+      "text": "The reviewer needs access to the dashboard repository.",
+      "event": true
     },
     {
       "seq": 21,
       "messageId": "qa-github-review-comment",
       "createdAt": "2026-08-07T07:01:20.000Z",
       "role": "user",
-      "text": "Can the empty state reuse the loading skeleton?"
+      "text": "Can the empty state reuse the loading skeleton?",
+      "event": true
     }
   ],
   "pendingMessages": [],
