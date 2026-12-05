@@ -79,20 +79,55 @@ function gitArgs(words: readonly string[]): readonly string[] | undefined {
   return rest;
 }
 
-// A branch delete is a delete, not a push, so the model judges it.
-function deletes(arg: string): boolean {
-  return arg === "--delete" || arg === "-d" || /^\+?:/.test(arg);
+// Push flags that only change output, tracking, or how a branch update is
+// forced. Any other flag, such as `--delete`, `--mirror`, `--prune`, `--repo`,
+// or `--receive-pack`, gets no decision, so the model judges it.
+const PUSH_FLAGS = new Set([
+  "--dry-run",
+  "--force",
+  "--force-if-includes",
+  "--force-with-lease",
+  "--no-verify",
+  "--porcelain",
+  "--progress",
+  "--quiet",
+  "--set-upstream",
+  "--verbose",
+]);
+const SHORT_PUSH_FLAGS = /^-[fnquv]+$/;
+// A remote name, or a GitHub URL. A local path or another host names its own
+// destination, so the model judges it.
+const REMOTE_NAME = /^[\w.-]+$/;
+const GITHUB_SCP = /^git@github\.com:[\w.-]+\/[\w.-]+$/;
+
+/** Whether `git push` arguments only update branches on a GitHub remote. */
+function plainPush(args: readonly string[]): boolean {
+  const positional: string[] = [];
+  for (const arg of args) {
+    if (!arg.startsWith("-")) {
+      positional.push(arg);
+    } else if (
+      !SHORT_PUSH_FLAGS.test(arg) &&
+      !PUSH_FLAGS.has(arg.split("=")[0] ?? "")
+    ) {
+      return false;
+    }
+  }
+  const [remote, ...refspecs] = positional;
+  return (
+    (remote === undefined || githubRemote(remote)) &&
+    // A refspec with an empty source deletes the branch.
+    refspecs.every((refspec) => !/^\+?:/.test(refspec))
+  );
 }
 
-// A push to a URL or `--repo` that is not GitHub names its own destination, so
-// the model judges it. A named remote or a local path stays decided here.
-function namesOtherHost(arg: string): boolean {
-  if (arg.startsWith("--repo")) return true;
-  if (arg.includes("://")) {
-    return !URL.canParse(arg) || new URL(arg).hostname !== "github.com";
-  }
-  const scpHost = /^[^/:@]+@([^/:]+):/.exec(arg)?.[1];
-  return scpHost !== undefined && scpHost.toLowerCase() !== "github.com";
+function githubRemote(remote: string): boolean {
+  if (REMOTE_NAME.test(remote) || GITHUB_SCP.test(remote)) return true;
+  return (
+    remote.startsWith("https://") &&
+    URL.canParse(remote) &&
+    new URL(remote).hostname === "github.com"
+  );
 }
 
 /**
@@ -108,9 +143,7 @@ export async function githubGuardianShell(
   for (const words of commands) {
     const args = gitArgs(words);
     if (args?.[0] === "push") {
-      if (args.some((arg) => deletes(arg) || namesOtherHost(arg))) {
-        return undefined;
-      }
+      if (!plainPush(args.slice(1))) return undefined;
       pushes = true;
     } else if (
       args ? !LOCAL_GIT.has(args[0] ?? "") : !LOCAL_COMMANDS.has(words[0] ?? "")

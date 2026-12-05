@@ -7,6 +7,7 @@ describe("GitHub shell decision", () => {
   it.each([
     `git push origin ${BRANCH}`,
     "git push -q",
+    `git push -fu origin ${BRANCH}`,
     `git push --force-with-lease origin ${BRANCH}`,
     `cd /tmp/docswt && git push -q origin HEAD:${BRANCH} 2>&1 | tail -2; git fetch -q origin ${BRANCH}; git rev-parse --short HEAD origin/${BRANCH}`,
     `cd /vercel/sandbox/repos/junior && git add -A && git commit -qm "docs: Cover the requeue events" && timeout 500 git push -q -u origin HEAD:refs/heads/${BRANCH} 2>&1 | grep -iE "error|rejected" | head -3`,
@@ -41,6 +42,15 @@ describe("GitHub shell decision", () => {
     ],
     ["a push to another host over ssh", "git push git@git.example:x.git HEAD"],
     ["a --repo destination", "git push --repo=https://git.example/x.git"],
+    ["a mirror push", "git push --mirror origin"],
+    ["a prune push", "git push --prune origin refs/heads/*:refs/heads/*"],
+    ["a delete in a short flag cluster", `git push -qd origin ${BRANCH}`],
+    [
+      "a custom receive-pack",
+      "git push --receive-pack=/tmp/evil.sh /tmp/repo HEAD",
+    ],
+    ["an ext:: remote", "git push 'ext::sh -c touch% /tmp/x' HEAD"],
+    ["a local path remote", "git push ../other HEAD"],
     ["no push", "git status"],
   ])("leaves %s to Guardian", async (_case, command) => {
     await expect(githubGuardianShell(command)).resolves.toBeUndefined();
