@@ -192,6 +192,7 @@ export async function turnWakeConsumer(
             close: async () => {
               await status?.release();
               await receipts.release();
+              await warming.close();
               await built.close();
             },
           });

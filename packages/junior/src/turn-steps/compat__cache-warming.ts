@@ -32,6 +32,11 @@ export type TurnCacheWarming = {
   afterCall: (input: AfterCallInput, end: ToolCallEnd) => void;
   /** Marks that the tools of the last request returned. */
   afterReply: (messages: Message[]) => void;
+  /**
+   * Ends the step. A step that an answer tool ended records that ending
+   * now, before the Turn ends and the next Turn can record its own.
+   */
+  close: () => Promise<void>;
 };
 
 /**
@@ -49,6 +54,7 @@ export function compat__cacheWarmingWake(
         recorders.get(turn.turnId) ?? (await startRecorder(deps, turn));
       recorders.set(turn.turnId, recorder);
       const client = clientWith(recorder.wrap);
+      let answered = false;
       return {
         client: {
           complete: async (request, signal) => {
@@ -62,10 +68,16 @@ export function compat__cacheWarmingWake(
           // returned with no error ends the run.
           if (returned && !result.isError && ANSWER_TOOL_ENDINGS[call.name]) {
             recorder.answerToolEnded(call.name);
+            answered = true;
           }
         },
         afterReply: (messages) => {
           if (messages.at(-1)?.role === "toolResult") recorder.toolsReturned();
+        },
+        close: async () => {
+          if (!answered) return;
+          recorders.delete(turn.turnId);
+          await recorder.stop();
         },
       };
     },
