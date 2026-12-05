@@ -2716,7 +2716,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that a Slack root and its child find another public root in the channel with listAgents. Private channels are not tested."
+    "note": "The parity test in tests/integration/parity/child-agent-actors.test.ts checks on both engines that a Slack root and its child find another public root in the channel with listAgents. Private channels are not tested. The target matches the query by meaning, not by its words: listAgents passes an embedder (src/chat/tool-support/create-tools.ts:374) on both engines, and searchConversations admits a Conversation whose summary similarity reaches MIN_VECTOR_SIMILARITY with no word match (src/chat/conversations/search.ts:157-161, :288). The test gateway gives every text the same vector (tests/fixtures/ai-gateway.ts:24-35), so any summarized public root matches any query, including other tests' roots."
   },
   {
     "id": "agent-teams:top-level-message-access",
