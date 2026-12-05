@@ -4366,6 +4366,34 @@
     "note": "Core writes the reply message only when the Turn ends. The parity case checks a web-only Conversation: the person message keeps the id that the API returns, and the reply has meta.source web (src/delivery/compat__turn-ended.ts:compatReplyEvents, as main's conversation-turn.ts commitAssistantMessage). A web Turn in a Slack-located Conversation stays main-only."
   },
   {
+    "id": "delivery:plugin-session-tasks-after-turn",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "After a completed Turn whose kind runs session tasks, Junior sends each plugin task that takes no payload, and the metadata task, for that Turn. A failed send is logged and does not fail the Turn.",
+    "sources": [
+      "packages/junior/src/chat/plugins/task-runner.ts:510-546",
+      "packages/junior/src/chat/task-execution/turn-end-tasks.ts:58-71"
+    ],
+    "entryPoints": ["end of a Turn"],
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/plugins/plugin-tasks.test.ts",
+        "line": 132,
+        "name": "schedules and runs session.completed tasks from durable session records",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-end-tasks.test.ts",
+        "line": 58,
+        "name": "runs each plugin task with no payload after a Turn, and no started task",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core runs main's runTurnEndTasks after the Turn's end event (src/turn-steps/turn-end-tasks.ts:68). The parity case checks on both engines that only the plugin tasks with no payload run, with the metadata summary. Sending every task, including one with a payload, fails both sides. That a failed send does not fail the Turn (src/chat/task-execution/turn-end-tasks.ts:58-71) has no parity case: the engine fixture's drain rethrows task errors."
+  },
+  {
     "id": "intake:acp-auth",
     "domain": "intake",
     "area": "acp",
@@ -9177,6 +9205,55 @@
     ]
   },
   {
+    "id": "model-prompt:related-conversations-first-request",
+    "domain": "model-prompt",
+    "area": "plugin-context",
+    "behavior": "A person's first request in a root Conversation gets the open Conversations about the same work that the reranker finds relevant; later Turns and Turns with no request text get none, and a reranking failure leaves the Turn without them.",
+    "sources": [
+      "packages/junior/src/chat/related-conversations/registration.ts",
+      "packages/junior/src/chat/related-conversations/find.ts:isFirstRequest, findRelatedConversations"
+    ],
+    "entryPoints": ["first message in a root Conversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/related-conversations.test.ts",
+        "line": 55,
+        "name": "shows open work on the same topic on a person's first Turn only",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/related-conversations.test.ts",
+        "line": 92,
+        "name": "shows a Thread with its root, by title before its first summary",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/related-conversations.test.ts",
+        "line": 146,
+        "name": "runs the Turn without related conversations when reranking fails",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/related-conversations.test.ts",
+        "line": 61,
+        "name": "shows open work on the same topic on a person's first request only",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/related-conversations.test.ts",
+        "line": 103,
+        "name": "runs the Turn without related conversations when reranking fails",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core runs main's userPrompt hooks (src/turn-steps/turn-context.ts:246-250). isFirstRequest reads assistant_message events, which core history also writes (src/core/history/items.ts:179). The parity cases check a Slack thread's first and second Turns and a reranking failure on both engines. Dropping the hook contributions on core fails the core side. Making every request a first request does not fail either side, because the second request's search finds no candidates in the fixture. A Thread shown with its root has no parity case."
+  },
+  {
     "id": "product-features:annotation-follows-rename",
     "domain": "product-features",
     "area": "annotations",
@@ -12196,6 +12273,40 @@
     ],
     "coreFlag": "likely-core-gap",
     "note": "Covered on both engines in automation-tools.test.ts: a person's dashboard Turn saves their own customization. Child agents and unlinked people are not exercised."
+  },
+  {
+    "id": "product-features:space-instructions-in-turn",
+    "domain": "product-features",
+    "area": "spaces",
+    "behavior": "Each Conversation in a Space, its root and every child agent, gets the instructions that members saved on its first Turn and after compaction drops them. After members change or remove them, the next Turn gets the new text, or a note to stop following the earlier ones.",
+    "sources": [
+      "packages/junior/src/chat/spaces/registration.ts:spaceInstructionsRegistration (userPrompt hook)"
+    ],
+    "entryPoints": ["any Turn in a Space Conversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/space-instructions.test.ts",
+        "line": 19,
+        "name": "reach a Conversation in the Space on its first Turn and after each edit",
+        "path": "main-only"
+      },
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/evals/agent/lead.eval.ts",
+        "line": 88,
+        "name": "when the Space's instructions set a reply rule, the Lead follows it",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/space-instructions.test.ts",
+        "line": 20,
+        "name": "gives a Conversation in the Space its instructions on its first Turn and after each edit",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core runs main's userPrompt hooks with the Turn's history (src/turn-steps/turn-context.ts:246-250) and stores their contexts as main does (turn-context.ts:288-296). The parity case checks a root's first Turn, a later Turn with no repeat, an edit and a removal on both engines. Hiding the Turn's history from the hooks on core fails the core side. A child agent's Turn and the re-add after compaction have no parity case."
   },
   {
     "id": "tools-guardian:active-skill-restored-on-resume",
@@ -15832,6 +15943,26 @@
       }
     ],
     "note": "Core lists main's Workspace tools (src/chat/tool-support/create-tools.ts:293-307) with the sandbox's Workspace switcher (src/turn-steps/tool-context.ts:122-125). No parity case yet."
+  },
+  {
+    "id": "tools-guardian:resume-credential-actor-matches",
+    "domain": "tools-guardian",
+    "area": "mcp-and-auth",
+    "behavior": "A Turn resumed after a sign-in wait uses the credentials of its own Actor. Another person's message during the wait does not change whose credentials it uses.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/resume.ts:465-489 (main fails a resumed Run whose saved credential actor is not its Actor)"
+    ],
+    "entryPoints": ["auth callback resume"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 628,
+        "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core has no Run record to check: each step takes its credentials from the Turn's own inputs (src/turn-steps/requester.ts:155-197), and another person's message runs in its own Turn. The parity case checks on both engines that the resumed Turn calls the provider with the first person's grant and that the other person gets no sign-in link. Reading the requester from the whole Conversation instead of the Turn fails the core side."
   },
   {
     "id": "turn-lifecycle:acp-prompt-exclusive",

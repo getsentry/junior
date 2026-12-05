@@ -112,6 +112,28 @@ async function budgetFixture(engine: Engine, plugins = [budgetPlugin]) {
   return { fixture, links, approveLatest };
 }
 
+const OTHER_USER_ID = "U0OTHER";
+const OTHER_TS = "1712345.000900";
+
+/** Slack knows a second person, OTHER_USER_ID, with their own email. */
+function useOtherSlackUser() {
+  mswServer.use(
+    http.post("https://slack.com/api/users.info", async ({ request }) => {
+      const user = new URLSearchParams(await request.text()).get("user")!;
+      return HttpResponse.json(
+        user === OTHER_USER_ID
+          ? usersInfoOk({
+              userId: user,
+              userName: "other",
+              realName: "Other Person",
+              email: "other@example.com",
+            })
+          : usersInfoOk({ userId: user }),
+      );
+    }),
+  );
+}
+
 /** The Turn's events of `type`, such as `turn_completed`. */
 async function eventsOf(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
@@ -602,26 +624,56 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:resume-credential-actor-matches", () => {
+    it("resumes a Turn after its sign-in with its own person's credentials, also after another person's message", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      useOtherSlackUser();
+      mockGuardianModel(["allow"]);
+      const OTHER_ANSWER = "It is noon.";
+      fixture.model.reply(
+        searchBudget,
+        OTHER_ANSWER,
+        searchBudget,
+        callBudget,
+        DONE,
+      );
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+
+      // Another person asks in the thread while the Turn waits.
+      await fixture.slackEvent({
+        type: "app_mention",
+        user: OTHER_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> What time is it?`,
+        channel: TEST_CHANNEL_ID,
+        thread_ts: fixture.slackTs(THREAD_TS),
+        ts: fixture.slackTs(OTHER_TS),
+        event_ts: fixture.slackTs(OTHER_TS),
+      });
+      await fixture.drain();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(OTHER_ANSWER);
+
+      await approveLatest();
+
+      // The resumed Turn calls the provider with the first person's grant:
+      // the other person, who never signed in, gets no link.
+      expect(slackApiOutbox.authorizationLinks(OTHER_USER_ID)).toEqual([]);
+      expect(links()).toHaveLength(1);
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
+      ).toContain("$150,000");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_started")).toHaveLength(2);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(2);
+    });
+  });
+
   describe("tools-guardian:mcp-auth-per-person", () => {
     it("asks another person to sign in when they use a provider that the first person connected", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
-      const OTHER_USER_ID = "U0OTHER";
-      const OTHER_TS = "1712345.000900";
-      mswServer.use(
-        http.post("https://slack.com/api/users.info", async ({ request }) => {
-          const user = new URLSearchParams(await request.text()).get("user")!;
-          return HttpResponse.json(
-            user === OTHER_USER_ID
-              ? usersInfoOk({
-                  userId: user,
-                  userName: "other",
-                  realName: "Other Person",
-                  email: "other@example.com",
-                })
-              : usersInfoOk({ userId: user }),
-          );
-        }),
-      );
+      useOtherSlackUser();
       fixture.model.reply(searchBudget, searchBudget, DONE, searchBudget);
 
       await fixture.mention({ text: ASK, ts: THREAD_TS });
