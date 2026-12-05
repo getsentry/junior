@@ -16,7 +16,6 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema";
 import type { ShowInboxItem } from "./changes";
 import {
-  closeInboxItem,
   getOpenInboxItemBySubject,
   insertInboxItem,
   listInboxItemsBySubject,
@@ -25,6 +24,7 @@ import {
   type InboxItem,
   type InboxItemContent,
 } from "./store";
+import { closeInboxItem } from "./close";
 import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
 import { InboxItemOwnerMismatchError } from "./owner";
 import { hasAssigneeRoles } from "./plugin-dismiss";
