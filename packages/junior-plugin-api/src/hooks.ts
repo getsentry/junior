@@ -1,4 +1,5 @@
 import type * as z from "zod";
+import type { PluginCache } from "./cache";
 import type { PluginContext } from "./context";
 import type { AnnotatedObject } from "./object-annotations";
 import type {
@@ -122,6 +123,20 @@ export interface FormatMarkdownHookContext {
    * `@name` is an account of that provider. Undefined for chat replies.
    */
   provider?: string;
+  /**
+   * What this plugin's `readMarkdownFacts` returned for the text, when the
+   * place that shows it read them. Undefined in places that do not.
+   */
+  facts?: unknown;
+  text: string;
+}
+
+/** Input for reading the stored facts that a Markdown rewrite needs. */
+export interface ReadMarkdownFactsHookContext {
+  /** This plugin's cache. */
+  cache: PluginCache;
+  /** String config values of this plugin, as in `formatMarkdown`. */
+  config: Record<string, string>;
   text: string;
 }
 
@@ -339,6 +354,13 @@ export interface PluginHooks {
   ): SlackConversationLink | undefined;
   /** Pure Markdown rewrite. Emit ordinary Markdown only. */
   formatMarkdown?(ctx: FormatMarkdownHookContext): string;
+  /**
+   * Read the facts that `formatMarkdown` needs from stored data, such as
+   * the plugin cache, before an agent reply posts. Never call a provider
+   * here: reply delivery must not wait on one. Core passes the result to
+   * `formatMarkdown` as `facts`, and fails open on errors.
+   */
+  readMarkdownFacts?(ctx: ReadMarkdownFactsHookContext): Promise<unknown>;
   /**
    * Tools by plugin-local camelCase name. Read only deployment configuration
    * here, never Turn context: the host reads them with no Turn, and passes
