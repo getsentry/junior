@@ -101,10 +101,9 @@ export interface GitHubPullRequestSubscriptionConfig {
 /**
  * Junior maintains the pull requests it creates. The pull request is its own
  * work, so it answers and fixes review feedback without asking first.
- * GitHub already tells people about reviews, approvals, merges, and closes,
- * and the Inbox shows the next action. So the Watch gets approvals,
- * merges, and closes only as Quiet Events, and posts in the thread only when
- * a person must act.
+ * GitHub already tells people about reviews, approvals, and closes, and the
+ * Inbox shows the next action. So the Watch gets approvals and closes only
+ * as Quiet Events, and posts in the thread only when a person must act.
  */
 const DEFAULT_PULL_REQUEST_SUBSCRIPTION: GitHubPullRequestSubscriptionConfig = {
   events: [
@@ -153,15 +152,22 @@ const DRAFT_APPROVED_GUIDANCE =
 
 /**
  * State changes that need no action but that a later Turn must know, so that
- * it does not call an approved pull request unreviewed, or a merged or
- * closed one open. An app config that lists one of them keeps it as a
- * normal Event that starts a Turn.
+ * it does not call an approved pull request unreviewed, or a closed one
+ * open. An app config that lists one of them keeps it as a normal Event that
+ * starts a Turn.
  */
 const QUIET_PULL_REQUEST_EVENTS = [
   "pull_request.review.approved",
-  "pull_request.merged",
   "pull_request.closed_unmerged",
 ] as const satisfies readonly GitHubPullRequestEvent[];
+
+/**
+ * A merged pull request is often one step of a larger request, so the merge
+ * is when the next step starts. The general Watch rule already ends the Turn
+ * quietly when nothing is left.
+ */
+const MERGED_GUIDANCE =
+  "This pull request can be one step of a larger request in this Conversation. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
 
 /**
  * Build the Watch created after Junior creates a pull request. Only a draft
@@ -195,6 +201,8 @@ export function gitHubPullRequestCreateWatch(
         // GitHub sends no webhook for a new conflict, so keep the pull
         // request ready to merge even when the app config omits this event.
         "pull_request.merge_conflict" as const,
+        // The rest of the request may wait on the merge (MERGED_GUIDANCE).
+        "pull_request.merged" as const,
         ...(pullRequest.draft
           ? [
               "pull_request.checks.recovered" as const,
@@ -205,14 +213,15 @@ export function gitHubPullRequestCreateWatch(
       ]),
     ],
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
-    ...(pullRequest.draft
-      ? {
-          guidance: {
+    guidance: {
+      "pull_request.merged": MERGED_GUIDANCE,
+      ...(pullRequest.draft
+        ? {
             "pull_request.checks.recovered": DRAFT_CHECKS_RECOVERED_GUIDANCE,
             "pull_request.review.approved": DRAFT_APPROVED_GUIDANCE,
-          },
-        }
-      : undefined),
+          }
+        : undefined),
+    },
     intent: config.intent,
   };
 }

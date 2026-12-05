@@ -3,24 +3,16 @@ import {
   readAutomationEventCatalog,
   previewAutomationSchedule,
 } from "@/chat/automations/editor";
-import { AutomationConflictError } from "@/chat/automations/revision";
 import { zValidator } from "@hono/zod-validator";
-import {
-  activateViewerAutomationVersion,
-  changeViewerAutomationLifecycle,
-  deleteViewerTask,
-  readViewerAutomationEdit,
-  updateViewerAutomation,
-} from "@/chat/automations/edit";
-import { AutomationEditError } from "@/chat/automations/edit-rules";
+import { readViewerAutomationEdit } from "@/chat/automations/edit";
 import { Hono } from "hono";
 import * as z from "zod";
-import { emptyResponse, jsonResponse, throwApiError } from "@/api/http";
+import { jsonResponse, throwApiError } from "@/api/http";
+import { apiOperationHandler } from "@/api/operation";
 import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema } from "@/api/schema/response";
 import {
-  automationLifecycleSchema,
   automationEventCatalogSchema,
   automationScheduleIntentSchema,
   automationSchedulePreviewSchema,
@@ -33,53 +25,27 @@ import {
   automationParamsSchema,
   automationRunListSchema,
   automationSummarySchema,
-  automationVersionActivateSchema,
-  automationVersionListSchema,
-  automationVersionParamsSchema,
 } from "@/api/schema/automation";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
 import { attachAutomationMentions } from "./mentions";
 import {
+  activateAutomationVersionOperation,
+  mapAutomationErrors,
+  deleteAutomationOperation,
+  listAutomationVersionsOperation,
+  runAutomationNowOperation,
+  setAutomationLifecycleOperation,
+  updateAutomationOperation,
+} from "./operations";
+import {
   readViewerAutomationExecutions,
   readViewerAutomationRuns,
   readViewerAutomations,
   readViewerAutomationSummary,
-  readViewerAutomationVersions,
   ViewerTaskNotFoundError,
 } from "@/chat/automations/read";
-
-/** Translate expected edit failures; unexpected failures stay at the API boundary. */
-function editErrorResponse(error: unknown): Response {
-  if (error instanceof ViewerTaskNotFoundError) {
-    return jsonResponse(
-      automationEditErrorSchema,
-      { error: "Automation was not found.", code: "not_found" },
-      { status: 404 },
-    );
-  }
-  if (error instanceof AutomationConflictError) {
-    return jsonResponse(
-      automationEditErrorSchema,
-      { error: error.message, code: "conflict" },
-      { status: 409 },
-    );
-  }
-  if (error instanceof AutomationEditError) {
-    return jsonResponse(
-      automationEditErrorSchema,
-      {
-        error: error.message,
-        code: "invalid_edit",
-        ...(error.field
-          ? { fields: { [error.field]: [error.message] } }
-          : undefined),
-      },
-      { status: 400 },
-    );
-  }
-  throw error;
-}
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 
 /** Position after the last row of a `sort=activity` page. */
 const automationListCursorSchema = z
@@ -92,6 +58,7 @@ const automationListCursorSchema = z
 /** Create authenticated native task list and action routes. */
 export function createAutomationRoutes(options: {
   app: AppContext;
+  queue: ConversationWorkQueue;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get(
@@ -148,21 +115,18 @@ export function createAutomationRoutes(options: {
       automationScheduleIntentSchema,
       "Invalid schedule.",
     ),
-    async (context) => {
-      try {
-        return jsonResponse(
-          automationSchedulePreviewSchema,
-          await previewAutomationSchedule(
+    async (context) =>
+      jsonResponse(
+        automationSchedulePreviewSchema,
+        await mapAutomationErrors(() =>
+          previewAutomationSchedule(
             options.app,
             context.get("viewer"),
             context.req.param("id"),
             context.req.valid("json"),
           ),
-        );
-      } catch (error) {
-        return editErrorResponse(error);
-      }
-    },
+        ),
+      ),
   );
   app.get("/runs", requireViewer, async (context) => {
     const user = context.get("viewer");
@@ -198,62 +162,12 @@ export function createAutomationRoutes(options: {
   app.get(
     "/:id/versions",
     requireViewer,
-    validateRequest("param", automationParamsSchema, "Invalid Automation."),
-    async (context) => {
-      const { id } = context.req.valid("param");
-      try {
-        return jsonResponse(
-          automationVersionListSchema,
-          await readViewerAutomationVersions(
-            options.app,
-            context.get("viewer"),
-            id,
-          ),
-        );
-      } catch (error) {
-        if (error instanceof ViewerTaskNotFoundError) {
-          return jsonResponse(
-            apiErrorSchema,
-            { error: error.message },
-            { status: 404 },
-          );
-        }
-        throw error;
-      }
-    },
+    apiOperationHandler(listAutomationVersionsOperation, options),
   );
   app.post(
     "/:id/versions/:version/activate",
     requireViewer,
-    validateRequest(
-      "param",
-      automationVersionParamsSchema,
-      "Invalid Automation version.",
-    ),
-    validateRequest(
-      "json",
-      automationVersionActivateSchema,
-      "Invalid version activation.",
-    ),
-    async (context) => {
-      const { id, version } = context.req.valid("param");
-      try {
-        return jsonResponse(
-          automationEditSchema,
-          await activateViewerAutomationVersion(
-            options.app,
-            context.get("viewer"),
-            id,
-            {
-              version,
-              revision: context.req.valid("json").revision,
-            },
-          ),
-        );
-      } catch (error) {
-        return editErrorResponse(error);
-      }
-    },
+    apiOperationHandler(activateAutomationVersionOperation, options),
   );
   app.get(
     "/:id/edit",
@@ -261,45 +175,23 @@ export function createAutomationRoutes(options: {
     validateRequest("param", automationParamsSchema, "Invalid Automation."),
     async (context) => {
       const { id } = context.req.valid("param");
-      try {
-        return jsonResponse(
-          automationEditSchema,
-          await readViewerAutomationEdit(
-            options.app,
-            context.get("viewer"),
-            id,
-          ),
-        );
-      } catch (error) {
-        return editErrorResponse(error);
-      }
+      return jsonResponse(
+        automationEditSchema,
+        await mapAutomationErrors(() =>
+          readViewerAutomationEdit(options.app, context.get("viewer"), id),
+        ),
+      );
     },
   );
   app.post(
     "/:id/lifecycle",
     requireViewer,
-    validateRequest("param", automationParamsSchema, "Invalid Automation."),
-    validateRequest(
-      "json",
-      automationLifecycleSchema,
-      "Invalid lifecycle action.",
-    ),
-    async (context) => {
-      const { id } = context.req.valid("param");
-      try {
-        return jsonResponse(
-          automationEditSchema,
-          await changeViewerAutomationLifecycle(
-            options.app,
-            context.get("viewer"),
-            id,
-            context.req.valid("json"),
-          ),
-        );
-      } catch (error) {
-        return editErrorResponse(error);
-      }
-    },
+    apiOperationHandler(setAutomationLifecycleOperation, options),
+  );
+  app.post(
+    "/:id/run",
+    requireViewer,
+    apiOperationHandler(runAutomationNowOperation, options),
   );
   app.patch(
     "/:id",
@@ -320,23 +212,17 @@ export function createAutomationRoutes(options: {
       }
       return undefined;
     }),
-    async (context) => {
-      const { id } = context.req.valid("param");
-      const input = context.req.valid("json");
-      try {
-        return jsonResponse(
-          automationEditSchema,
-          await updateViewerAutomation(
-            options.app,
-            context.get("viewer"),
-            id,
-            input,
-          ),
-        );
-      } catch (error) {
-        return editErrorResponse(error);
-      }
-    },
+    // Validation above names the failing fields, which the operation's own
+    // input check does not.
+    async (context) =>
+      jsonResponse(
+        updateAutomationOperation.output,
+        await updateAutomationOperation.run(
+          context.get("viewer"),
+          { ...context.req.valid("json"), id: context.req.valid("param").id },
+          options,
+        ),
+      ),
   );
   app.get("/:id", requireViewer, async (context) => {
     const automation = await readViewerAutomationSummary(
@@ -362,24 +248,7 @@ export function createAutomationRoutes(options: {
   app.delete(
     "/:id",
     requireViewer,
-    validateRequest("param", automationParamsSchema, "Invalid task."),
-    async (context) => {
-      const user = context.get("viewer");
-      const params = context.req.valid("param");
-      try {
-        await deleteViewerTask(options.app, user, params.id);
-        return emptyResponse();
-      } catch (error) {
-        if (error instanceof ViewerTaskNotFoundError) {
-          return jsonResponse(
-            apiErrorSchema,
-            { error: error.message },
-            { status: 404 },
-          );
-        }
-        throw error;
-      }
-    },
+    apiOperationHandler(deleteAutomationOperation, options),
   );
   return app;
 }

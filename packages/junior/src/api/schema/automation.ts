@@ -5,10 +5,7 @@ import {
   eventAutomationSchema,
   eventAutomationTriggerSchema,
 } from "@/chat/event-automations/types";
-import {
-  scheduledAutomationEditSchema,
-  eventAutomationEditSchema,
-} from "@/chat/automations/edit-schema";
+import { automationKindEditSchema } from "@/chat/automations/edit-schema";
 import {
   eventMatchFieldsSchema,
   eventReachSchema,
@@ -363,10 +360,6 @@ export const automationVersionListSchema = z
   })
   .strict();
 
-export const automationVersionParamsSchema = automationParamsSchema
-  .extend({ version: z.coerce.number().int().positive() })
-  .strict();
-
 export type AutomationVersion = z.output<typeof automationVersionSchema>;
 export type ListedAutomationVersion = z.output<
   typeof listedAutomationVersionSchema
@@ -392,7 +385,12 @@ export type AutomationListPage = z.output<typeof automationListPageSchema>;
 
 export type AutomationListQuery = z.output<typeof automationListQuerySchema>;
 
-const automationRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
+const automationRevisionSchema = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .describe(
+    "settings.revision from getAutomation. The change fails when the settings changed after that read, so read them again first.",
+  );
 
 /** Make a saved version active. The revision is the edit read revision. */
 export const automationVersionActivateSchema = z
@@ -402,7 +400,9 @@ export const automationVersionActivateSchema = z
 /** Pause and resume do not start work. */
 export const automationLifecycleSchema = z
   .object({
-    action: z.enum(["pause", "resume"]),
+    action: z
+      .enum(["pause", "resume"])
+      .describe("pause stops future runs. resume restarts them."),
     revision: automationRevisionSchema,
   })
   .strict();
@@ -439,21 +439,10 @@ export const automationEditSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-/** Partial edits require the revision returned by the edit read. */
-export const automationUpdateSchema = z.discriminatedUnion("kind", [
-  scheduledAutomationEditSchema
-    .extend({
-      kind: z.literal("scheduled"),
-      revision: automationRevisionSchema,
-    })
-    .strict(),
-  eventAutomationEditSchema
-    .extend({
-      kind: z.literal("event"),
-      revision: automationRevisionSchema,
-    })
-    .strict(),
-]);
+/** One partial edit. It needs the revision of the edit read. */
+export const automationUpdateSchema = automationKindEditSchema.safeExtend({
+  revision: automationRevisionSchema,
+});
 
 export const automationEditErrorSchema = z
   .object({

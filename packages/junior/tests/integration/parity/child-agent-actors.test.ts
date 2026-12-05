@@ -1,13 +1,21 @@
 // Who child agents work for and what they reach: parent messages from two
-// people, and the top-level agents that a root and its child find, on each
-// engine.
-import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+// people, the Actor of a parent's Turn for a child's result, and the
+// top-level agents that a root and its child find, on each engine.
 import {
+  defineJuniorPlugin,
+  definePluginTool,
+  pluginToolOutputSchema,
+} from "@sentry/junior-plugin-api";
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import {
+  PERSON_TEXT,
   SPARE_STEPS,
   calls,
   messageAgent,
   promptWith,
+  rootResults,
   startAgent,
   toolResults,
 } from "../../fixtures/agent-teams";
@@ -22,7 +30,7 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const settle = async (fixture: Fixture) => {
   await fixture.drain();
-  await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 };
 
@@ -38,6 +46,32 @@ const found = (prompt: Parameters<typeof toolResults>[0]) =>
       agents: Array<{ conversation_id: string }>;
     }
   ).agents.map((agent) => agent.conversation_id);
+
+// Its `who` tool returns the email of the person whose Identity the Turn's
+// tools use, as a credential lookup resolves it, or null for a system Actor.
+const whoPlugin = defineJuniorPlugin({
+  manifest: { name: "who", displayName: "Who", description: "Who" },
+  hooks: {
+    tools: () => ({
+      who: definePluginTool({
+        exposure: "direct",
+        annotations: {
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+          readOnlyHint: true,
+        },
+        outputSchema: pluginToolOutputSchema,
+        description: "Name the person this Turn acts for.",
+        inputSchema: z.object({}),
+        execute: async (_input, _options, ctx) => ({
+          email: (await ctx.users.resolveActor())?.user?.email ?? null,
+        }),
+      }),
+    }),
+  },
+});
+const askWho = calls({ name: "who_who", arguments: {} });
 
 describe.each(ENGINES)(
   "child agent Actors on %s",
@@ -152,6 +186,57 @@ describe.each(ENGINES)(
         );
         expect(found(finder[1])).toEqual([target]);
         expect(found(child[1])).toEqual([target]);
+      });
+    });
+
+    describe("agent-teams:result-person-thread-turn-system-actor", () => {
+      it("runs the parent's Turn for a person's Thread Turn as no person", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [whoPlugin],
+        });
+        // Each request routes by the first marker that it contains.
+        fixture.model.replyIn("PERSON-IN-THREAD", "THREAD-PERSON-DONE");
+        fixture.model.replyIn(
+          "THREAD-PERSON-DONE",
+          askWho,
+          "Noted the person.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn(
+          "THREAD-TASK-DONE",
+          askWho,
+          "Noted the task.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn("TASK-THREAD", "THREAD-TASK-DONE");
+        fixture.model.reply(
+          calls(
+            startAgent({ task: "TASK-THREAD.", title: "Dig", kind: "thread" }),
+          ),
+          "Started.",
+        );
+        await fixture.webMessage({ text: PERSON_TEXT });
+        await settle(fixture);
+        const threadId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id as string;
+        await fixture.webMessage({
+          text: "PERSON-IN-THREAD",
+          conversationId: threadId,
+        });
+        await settle(fixture);
+
+        // The parent's Turn for its own task's result runs as the person who
+        // gave the task; the one for the person's Thread Turn runs as no one.
+        const whoResults = fixture.model
+          .agentPrompts()
+          .flatMap((prompt) => toolResults(prompt))
+          .filter((result) => result.includes("email"));
+        expect(whoResults.map((result) => JSON.parse(result))).toEqual([
+          { email: "alice@example.com" },
+          { email: null },
+        ]);
       });
     });
   },

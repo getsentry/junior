@@ -5,6 +5,9 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
+import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { createUserTokenStore } from "@/chat/capabilities/factory";
+import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationEvents,
@@ -19,6 +22,7 @@ import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
+import { seedLinkedPerson } from "../fixtures/slack-user";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("oauth identity link", () => {
@@ -204,5 +208,37 @@ describe("oauth identity link", () => {
       .select({ provider: juniorIdentities.provider })
       .from(juniorIdentities);
     expect(providers).not.toContainEqual({ provider: "google" });
+  });
+  it("expires tokens that reached no linked identity so the person connects again", async () => {
+    const configured = await createEvalOAuthAccountApp({ id: "unused" });
+    await seedLinkedPerson(configured, {
+      email: "slack.person@example.com",
+      slackUserId: "U0OLD",
+    });
+    const webPerson = await resolveViewerUser(
+      configured,
+      "web.person@example.com",
+    );
+    await seedLinkedPerson(configured, {
+      email: "linked@example.com",
+      linked: { provider: "eval-oauth", subjectId: "linked-account" },
+      slackUserId: "U0LINKED",
+    });
+    const tokens = createUserTokenStore(configured);
+    const saved = { accessToken: "access", refreshToken: "refresh" };
+    const legacyWebKey = legacyWebActorUserId(webPerson!.email);
+    await tokens.set("U0OLD", "eval-oauth", saved);
+    await tokens.set(legacyWebKey, "eval-oauth", saved);
+    await tokens.set("U0LINKED", "eval-oauth", saved);
+
+    await runLegacyUnlinkedOAuthTokenExpiry(configured);
+
+    await expect(tokens.get("U0OLD", "eval-oauth")).resolves.toBeUndefined();
+    await expect(
+      tokens.get(legacyWebKey, "eval-oauth"),
+    ).resolves.toBeUndefined();
+    await expect(tokens.get("U0LINKED", "eval-oauth")).resolves.toMatchObject(
+      saved,
+    );
   });
 });

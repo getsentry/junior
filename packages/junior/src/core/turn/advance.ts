@@ -71,6 +71,7 @@ import {
 } from "@/core/turn/step";
 import { announceWait, expireWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
+import { readEventCursor } from "@/conversation-events/store";
 
 // How often a running step checks that its lease still holds. A cancel or a
 // takeover stops the step's model request and tools within this time.
@@ -105,6 +106,12 @@ export type CompactionRequest = {
   /** The tool declarations that the request sends. */
   tools: Tool[];
   model: ModelSettings;
+  /**
+   * The provider-measured input of this step's last request, whose final
+   * reply was stale. It counted `history` and the request overhead, but not
+   * `newMessages`. Null when no reply was dropped.
+   */
+  staleReplyInputTokens: number | null;
 };
 
 /** A step's model request, as `assemblePrompt` builds it. */
@@ -134,9 +141,13 @@ export type AdvanceTurnOptions = {
   historyOmissions: (turn: ClaimedTurn) => Promise<ReadonlySet<number>>;
   /**
    * Gives the tools of one step of the claimed Turn, from the Turn and all of
-   * its inputs. Core closes them when the step ends.
+   * its inputs, in its wake. Core closes them when the step ends.
    */
-  tools: (turn: ClaimedTurn, inputs: TurnInputRecord[]) => Promise<StepTools>;
+  tools: (
+    turn: ClaimedTurn,
+    inputs: TurnInputRecord[],
+    wake: StepWake,
+  ) => Promise<StepTools>;
   /**
    * Caps the tries of one step, both the retries of a failed invocation and
    * of a failed model request. A commit resets `attempts`, so the cap does
@@ -202,6 +213,16 @@ export type WakeOutcome =
 export type Wake = { conversationId: string };
 
 /**
+ * The wake that a step runs in. `startSeq` is the seq of the Conversation's
+ * next Event when the wake started, so a step can read the Events of its
+ * own wake, as main's run reads the state of its own slice.
+ */
+export type StepWake = { startSeq: number };
+
+/** The bounds of one wake's passes: its deadline, and the wake itself. */
+export type WakeBounds = StepWake & { deadlineAtMs: number };
+
+/**
  * Runs the Turn work of one wake: passes of `runNextStep`, one after another,
  * through the Conversation's Turns in order, until no Turn can run. It
  * yields to a new wake when less than `MIN_STEP_BUDGET_MS` is left before
@@ -226,6 +247,10 @@ export async function advanceConversation(
   const deadlineAtMs =
     Date.now() +
     Math.min(ctx.leaseMs - STEP_DEADLINE_BUFFER_MS, options.timeLimitMs);
+  const bounds: WakeBounds = {
+    deadlineAtMs,
+    startSeq: (await readEventCursor(ctx.executor, conversationId)).nextSeq,
+  };
   // An earlier wake or path can end a Turn and fail to send its Turn-ended
   // message. Most wakes find none.
   await publishEndedTurns(ctx, conversationId);
@@ -245,16 +270,14 @@ export async function advanceConversation(
     return pass;
   };
   // The first pass always runs: the invocation starts with its full budget.
-  let next = passed(
-    await runNextStep(ctx, conversationId, deadlineAtMs, options),
-  );
+  let next = passed(await runNextStep(ctx, conversationId, bounds, options));
   while (
     typeof next !== "string" &&
     deadlineAtMs - Date.now() >= MIN_STEP_BUDGET_MS
   ) {
     next = passed(
       // oxlint-disable-next-line no-await-in-loop -- Each step runs on the history that the step before it committed.
-      await runNextStep(ctx, conversationId, deadlineAtMs, options),
+      await runNextStep(ctx, conversationId, bounds, options),
     );
   }
   if (typeof next !== "string") {
@@ -321,16 +344,17 @@ async function turnEnded(
 /**
  * One pass of the loop: places the waiting inputs, then claims the
  * Conversation's next Turn and runs one step of it, which must end by
- * `deadlineAtMs`, and says what the pass did.
+ * `bounds.deadlineAtMs`, and says what the pass did.
  */
 export async function runNextStep(
   ctx: EndContext & Pick<EngineContext, "owner">,
   conversationId: string,
-  deadlineAtMs: number,
+  bounds: WakeBounds,
   options: AdvanceTurnOptions,
 ): Promise<Pass> {
   const { executor, queue, owner, queueSecret, tracer, reportTurnEnded, log } =
     ctx;
+  const { deadlineAtMs } = bounds;
   await placeInputs(
     { executor, queue, queueSecret, tracer, reportTurnEnded },
     conversationId,
@@ -389,7 +413,7 @@ export async function runNextStep(
         return await runClaimedStep(
           ctx,
           claim,
-          { unread, deadlineAtMs, startedAtMs },
+          { unread, bounds, startedAtMs },
           options,
         );
       } catch (error) {
@@ -431,9 +455,9 @@ async function runClaimedStep(
   claim: ClaimedTurn,
   {
     unread,
-    deadlineAtMs,
+    bounds: { deadlineAtMs, startSeq },
     startedAtMs,
-  }: { unread: UnreadInput[]; deadlineAtMs: number; startedAtMs: number },
+  }: { unread: UnreadInput[]; bounds: WakeBounds; startedAtMs: number },
   {
     client,
     prompt,
@@ -474,6 +498,7 @@ async function runClaimedStep(
       const stepTools = await tools(
         claim,
         await findTurnInputs({ executor }, claim.turnId),
+        { startSeq },
       );
       // A replacement with nothing after it is already as short as the host
       // makes it, so compacting it again would not end.
@@ -490,6 +515,7 @@ async function runClaimedStep(
                   newMessages: request.newMessages,
                   tools: stepTools.definitions.map(toToolDeclaration),
                   model: request.model,
+                  staleReplyInputTokens: claim.staleReplyInputTokens,
                 },
                 signal,
               )

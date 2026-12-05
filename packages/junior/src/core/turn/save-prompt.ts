@@ -3,6 +3,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { appendAgentHistory } from "@/core/history/write";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import {
+  clearStaleReplyMeasure,
   holdsLease,
   promptHistoryEntries,
   type TurnLease,
@@ -30,6 +31,9 @@ export async function savePrompt(
         turn.turnId,
         promptHistoryEntries(turn, prompt),
       );
+      // The History now holds more than a stale reply's request measured.
+      // The step's compaction check ran before this save.
+      await clearStaleReplyMeasure({ executor }, turn.turnId);
       return true;
     }),
   );

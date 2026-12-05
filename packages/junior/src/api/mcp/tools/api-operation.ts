@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import * as z from "zod";
 import type { ApiOperation } from "../../operation";
 import {
   apiToolError,
@@ -8,7 +9,8 @@ import {
 
 /**
  * Register an API operation as an MCP tool. A client error from the
- * operation becomes a tool error.
+ * operation becomes a tool error. MCP output schemas must be objects, so a
+ * union output is listed without one.
  */
 export function registerApiOperationTool(
   server: McpServer,
@@ -21,7 +23,9 @@ export function registerApiOperationTool(
       title: operation.title,
       description: operation.description,
       inputSchema: operation.input,
-      outputSchema: operation.output,
+      ...(operation.output instanceof z.ZodObject
+        ? { outputSchema: operation.output }
+        : undefined),
       annotations: { ...operation.annotations, openWorldHint: false },
     },
     async (input) => {

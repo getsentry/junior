@@ -85,6 +85,9 @@ the variable.
 `createApp({ turnEngine })` sets the Turn engine, `main` or `core`, in code.
 It wins over `JUNIOR_TURN_ENGINE`.
 
+`createApp({ aiGateway: { apiKey } })` sets the AI Gateway API key in code.
+It wins over `AI_GATEWAY_API_KEY`. Vercel OIDC still wins over both.
+
 Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
 
 Guardian action review sends the configured Guardian model a bounded review request with
@@ -258,6 +261,11 @@ Each event automation can start at most 10 runs in a rolling minute. Set
 example, `eventAutomationRunLimit: { maxRuns: 100, windowMs: 3_600_000 }`
 allows 100 runs per hour. When an automation reaches the limit, Junior blocks it, sends
 its creator a direct message, and reports a warning issue to Sentry.
+
+An event, such as a check result on a watched pull request, waits 30 seconds
+for more events before it wakes its agent, so events that arrive close
+together share one turn. Set `limits.eventWaitMs` to change the wait, in ms.
+`0` wakes the agent at once.
 
 Each turn can spend at most $100 of model cost and make at most 1,000 tool
 calls, including later execution slices of the turn. Set

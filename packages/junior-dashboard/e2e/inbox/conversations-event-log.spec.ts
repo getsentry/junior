@@ -7,6 +7,7 @@ import { expect, test } from "../test";
 import { desktop, mobile, screenshot } from "../screenshot";
 import {
   mockDashboardApis,
+  openConversationInApp,
   routeConversationVersion,
   withRequestedMailbox,
 } from "../harness";
@@ -504,7 +505,7 @@ test.describe("new UI", () => {
         },
       }),
     );
-    await page.goto(`${dashboard.baseURL}${api.replace("/api", "")}`);
+    await openConversationInApp(page, dashboard.baseURL, conversationId);
     await chooseTranscriptView(page, "Event log");
     const log = page.getByRole("region", { name: "Conversation event log" });
     const entry = (seq: number) =>
@@ -542,8 +543,11 @@ test.describe("new UI", () => {
     await expect(entry(target)).toHaveAttribute("aria-expanded", "true");
 
     // A link to a far event mounts and reveals its row.
-    await page.goto(
-      `${dashboard.baseURL}${api.replace("/api", "")}?event=1000`,
+    await openConversationInApp(
+      page,
+      dashboard.baseURL,
+      conversationId,
+      "?event=1000",
     );
     const details = page.getByRole("complementary", {
       name: "Event details",

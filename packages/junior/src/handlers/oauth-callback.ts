@@ -444,7 +444,7 @@ export async function GET(
   if (
     account &&
     !isNativeIdentityProvider(provider) &&
-    (linkActor?.platform === "slack" || linkActor?.platform === "web")
+    (linkActor.platform === "slack" || linkActor.platform === "web")
   ) {
     await runBestEffort(
       async () => {
@@ -513,7 +513,7 @@ export async function GET(
   }
 
   // Dashboard-started connections belong to a web actor with no App Home.
-  const webActor = stored.actor?.platform === "web";
+  const webActor = stored.actor.platform === "web";
   if (
     stored.destination?.platform !== "local" &&
     stored.source?.kind !== "web" &&

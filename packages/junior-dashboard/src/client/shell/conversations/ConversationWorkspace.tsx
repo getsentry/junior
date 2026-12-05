@@ -258,7 +258,6 @@ export function ConversationWorkspace(props: {
         <InboxList
           // A failed next page keeps the loaded rows; its Retry row shows it.
           error={feed.isFetchNextPageError ? undefined : feed.error?.message}
-          loading={feed.isPending}
           phone={!sidebarFits}
         />
         {sidebarFits ? null : <PhoneNewButton onClick={openCreate} />}

@@ -305,6 +305,7 @@ export function cardNode(number: number) {
     headRefName: `feat/${number}`,
     headRefOid: "ddd444",
     isDraft: number === 35,
+    isInMergeQueue: false,
     mergeable: "MERGEABLE",
     merged: false,
     number,

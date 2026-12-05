@@ -1,5 +1,9 @@
 import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
-import { requestedConversationIds, withRequestedMailbox } from "./harness";
+import {
+  openConversationInApp,
+  requestedConversationIds,
+  withRequestedMailbox,
+} from "./harness";
 import { mockInboxItems, prReview, rowHead } from "./inbox/inbox-fixture";
 import { expect, test } from "./test";
 import { mockConversationDetail, mockObjectLinks } from "./mock-reports";
@@ -87,8 +91,10 @@ test("refreshes idle reads only when their version moves", async ({
       });
     },
   );
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+  await openConversationInApp(
+    page,
+    dashboard.baseURL,
+    DASHBOARD_QA_CONVERSATION_ID,
   );
   await expect.poll(() => versionReads).toBeGreaterThanOrEqual(1);
   await tick();

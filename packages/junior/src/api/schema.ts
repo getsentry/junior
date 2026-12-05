@@ -104,6 +104,7 @@ export {
   conversationTurnFailureCodeSchema,
   conversationTurnFailureReasonSchema,
   conversationSummaryReportSchema,
+  isEventMessage,
 } from "./schema/conversation";
 export {
   forkConversationBodySchema,
@@ -468,7 +469,6 @@ export {
   automationSummarySchema,
   automationVersionActivateSchema,
   automationVersionListSchema,
-  automationVersionParamsSchema,
   automationVersionSchema,
 } from "./schema/automation";
 export type {

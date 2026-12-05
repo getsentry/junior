@@ -2,9 +2,15 @@ import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
 
+// The base URL and secret that sign and route egress credential tokens.
+const EGRESS_OPTIONS = {
+  deployment: { configuredBaseUrl: "https://junior.example.com" },
+  secrets: { juniorSecret: "test-secret" },
+};
+
 // Each test's app has the sentry plugin, unless the test installs others.
 const testApp = useAppContext(() => ({
-  env: { JUNIOR_STATE_ADAPTER: "memory" },
+  options: EGRESS_OPTIONS,
   pluginConfig: { inlineManifests: [sentryPlugin()] },
 }));
 
@@ -105,7 +111,10 @@ function headerOnlyPlugin() {
 function installPlugins(
   ...plugins: InlinePluginManifestDefinition[]
 ): AppContext {
-  return createTestAppContext({ pluginConfig: { inlineManifests: plugins } });
+  return createTestAppContext({
+    options: EGRESS_OPTIONS,
+    pluginConfig: { inlineManifests: plugins },
+  });
 }
 
 function setSandboxEgressUserActor(userId = ACTOR_ID): void {
@@ -212,17 +221,10 @@ function proxy(
 
 describe("sandbox egress proxy composition", () => {
   beforeEach(async () => {
-    process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
-    process.env["JUNIOR_SECRET"] = "test-secret";
     activeCredentialToken = undefined;
   });
 
   afterEach(async () => {
-    delete process.env["JUNIOR_STATE_ADAPTER"];
-    delete process.env["JUNIOR_BASE_URL"];
-    delete process.env["JUNIOR_SECRET"];
-    delete process.env["SENTRY_BOT_EMAIL"];
     vi.restoreAllMocks();
   });
 
@@ -321,8 +323,7 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("resolves host env bindings for sandbox commands", async () => {
-    process.env["SENTRY_BOT_EMAIL"] =
-      "123+sentry[bot]@users.noreply.github.com";
+    vi.stubEnv("SENTRY_BOT_EMAIL", "123+sentry[bot]@users.noreply.github.com");
 
     await expect(resolveSandboxCommandEnvironment(testApp())).resolves.toEqual({
       SENTRY_AUTHOR_EMAIL: "123+sentry[bot]@users.noreply.github.com",

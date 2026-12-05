@@ -152,7 +152,7 @@ describe("conversation list API", () => {
       );
       expect(invalid.status).toBe(400);
       expect(apiErrorSchema.parse(await invalid.json())).toEqual({
-        error: "Invalid query parameters.",
+        error: "Invalid query parameters. actorEmail: Invalid email address.",
       });
       const invalidCursor = await app.request(
         "http://localhost/api/conversations?cursor=not-a-cursor",

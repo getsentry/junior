@@ -23,12 +23,20 @@ export function registerSearchAutomationsTool(
           "Text to search for in titles, instructions, and skill names.",
         ),
         scope: z
-          .enum(["all", "mine", "attention"])
+          .enum(["all", "mine", "public", "attention"])
           .default("all")
           .describe(
-            "`mine` lists the ones you created. `attention` lists the ones that are blocked, cannot run, or had a problem in their last run.",
+            "`mine` lists the ones you created. `public` lists the ones in public channels. `attention` lists the ones that are blocked, cannot run, or had a problem in their last run.",
           ),
-        state: listQuery.state.describe("Filter by state."),
+        type: listQuery.type.describe(
+          "`scheduled` lists the ones with a schedule, `event` the ones that run on events.",
+        ),
+        state: listQuery.state.describe(
+          "`active`, `blocked`, `paused`, or `completed` lists the ones in that state. `unavailable` lists event automations whose trigger a plugin no longer supports.",
+        ),
+        destination: listQuery.destination.describe(
+          "Only automations that deliver to this destination, by the destinationId of a result.",
+        ),
         skill: listQuery.skill.describe(
           "Only automations that run this skill, by exact name.",
         ),
@@ -45,12 +53,20 @@ export function registerSearchAutomationsTool(
         readOnlyHint: true,
       },
     },
-    async ({ page, q, scope, skill, state }) => {
+    async ({ destination, page, q, scope, skill, state, type }) => {
       const list = await readViewerAutomations(
         app,
         user,
         // oxlint-disable-next-line junior/no-response-schema-parse -- Request input: MCP tool arguments, and the schema sets defaults.
-        automationListQuerySchema.parse({ page, q, scope, skill, state }),
+        automationListQuerySchema.parse({
+          destination,
+          page,
+          q,
+          scope,
+          skill,
+          state,
+          type,
+        }),
       );
       return mcpToolResult({
         automations: list.automations.map((automation) =>

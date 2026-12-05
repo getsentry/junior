@@ -1922,8 +1922,7 @@ Conversation: \`local:test:old-conversation\`
     );
     // Merge conflicts always reach the Watch, so Junior keeps its pull
     // request ready to merge. An approval and a close arrive as Quiet
-    // Events, so later Turns know them. The configured merge still starts a
-    // Turn.
+    // Events, so later Turns know them. A merge starts a Turn.
     expect(subscribe).toHaveBeenCalledWith({
       events: [
         "pull_request.checks.failed",
@@ -1933,6 +1932,9 @@ Conversation: \`local:test:old-conversation\`
         "pull_request.review.approved",
         "pull_request.closed_unmerged",
       ],
+      guidance: {
+        "pull_request.merged": expect.stringContaining("continue it now"),
+      },
       intent: "Report failed checks, requested changes, and merges.",
       quietEvents: [
         "pull_request.review.approved",
@@ -1981,11 +1983,11 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.ready_for_review",
         ]),
         quietEvents: [
-          "pull_request.merged",
           "pull_request.closed_unmerged",
           "pull_request.ready_for_review",
         ],
         guidance: expect.objectContaining({
+          "pull_request.merged": expect.stringContaining("continue it now"),
           "pull_request.checks.recovered": expect.stringContaining(
             "mark it ready with github_updatePullRequest and draft false",
           ),
@@ -2021,7 +2023,8 @@ Conversation: \`local:test:old-conversation\`
       },
       { toolCallId: "call-create-pull-request-default-watch" },
     );
-    // Outcomes that GitHub already announces do not wake the Watch.
+    // An approval and a close, which GitHub already announces, do not wake
+    // the Watch. A merge does, so the rest of the request can go on.
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: [
@@ -2031,15 +2034,17 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.review.commented",
           "pull_request.review_comment.created",
           "pull_request.merge_conflict",
-          "pull_request.review.approved",
           "pull_request.merged",
+          "pull_request.review.approved",
           "pull_request.closed_unmerged",
         ],
         quietEvents: [
           "pull_request.review.approved",
-          "pull_request.merged",
           "pull_request.closed_unmerged",
         ],
+        guidance: {
+          "pull_request.merged": expect.stringContaining("continue it now"),
+        },
         intent: expect.stringContaining(
           "Reply on GitHub to review comments and questions",
         ),

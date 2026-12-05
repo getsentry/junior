@@ -1,67 +1,20 @@
 import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
+import { readUserSettings } from "@/api/user-settings";
+import { upsertIdentity } from "@/chat/identities/sql";
+import { findUserByEmail } from "@/chat/plugins/viewer";
 import { createDashboardApp } from "../src/app";
 import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
 import type { DashboardSession } from "../src/auth";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 let appContext: AppContext;
 beforeEach(() => {
   appContext = createTestAppContext();
 });
-
-const {
-  readUserSettings,
-  readViewerAvatarUrl,
-  resolveViewerUser,
-  updateUserSettings,
-  updateViewerDisplayName,
-} = vi.hoisted(() => ({
-  readUserSettings: vi.fn(async (_app: unknown, _userId: string) => ({
-    autoArchiveDefault: false,
-    autoArchiveGraceHours: 24,
-  })),
-  readViewerAvatarUrl: vi.fn(
-    async (): Promise<string | undefined> => undefined,
-  ),
-  updateUserSettings: vi.fn(
-    async (
-      _app: unknown,
-      _userId: string,
-      settings: {
-        autoArchiveDefault?: boolean;
-        autoArchiveGraceHours?: number;
-      },
-    ) => ({
-      autoArchiveDefault: false,
-      autoArchiveGraceHours: 24,
-      ...settings,
-    }),
-  ),
-  resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
-    email,
-    id: `user:${email}`,
-    identities: [] as [],
-  })),
-  updateViewerDisplayName: vi.fn(
-    async (_app: unknown, id: string, displayName: string) => ({
-      displayName,
-      email: id.slice("user:".length),
-      id,
-      identities: [] as [],
-    }),
-  ),
-}));
-vi.mock("@sentry/junior/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sentry/junior/api")>()),
-  readUserSettings,
-  readViewerAvatarUrl,
-  resolveViewerUser,
-  updateUserSettings,
-  updateViewerDisplayName,
-}));
 
 function dashboard(context: AppContext, session: DashboardSession | null) {
   return createDashboardApp({
@@ -72,9 +25,15 @@ function dashboard(context: AppContext, session: DashboardSession | null) {
   });
 }
 
+/** The settings stored for the User with this email, if any. */
+async function storedSettings(email: string) {
+  const user = await findUserByEmail(appContext, email);
+  return user ? await readUserSettings(appContext, user.id) : undefined;
+}
+
 describe("dashboard routes", () => {
+  useDatabase();
   beforeEach(() => {
-    vi.clearAllMocks();
     resetDashboardEnv();
   });
 
@@ -203,7 +162,9 @@ describe("dashboard routes", () => {
     await expect(page.text()).resolves.toBe("authenticated route");
     expect(handle).toHaveBeenCalledWith(
       expect.objectContaining({ method: "GET" }),
-      expect.objectContaining({ id: "user:person@sentry.io" }),
+      expect.objectContaining({
+        id: (await findUserByEmail(appContext, "person@sentry.io"))?.id,
+      }),
     );
   });
 
@@ -410,10 +371,9 @@ describe("dashboard routes", () => {
         isAdmin: false,
       },
     });
-    expect(resolveViewerUser).toHaveBeenCalledWith(
-      appContext,
-      "dev@example.com",
-    );
+    expect(await findUserByEmail(appContext, "dev@example.com")).toMatchObject({
+      email: "dev@example.com",
+    });
 
     const create = await app.fetch(
       new Request("http://localhost/api/conversations", {
@@ -424,7 +384,8 @@ describe("dashboard routes", () => {
     );
     expect(create.status).toBe(400);
     await expect(create.json()).resolves.toEqual({
-      error: "Invalid request body.",
+      error:
+        "Invalid request body. idempotencyKey: Invalid input: expected string, received undefined.",
     });
   });
 
@@ -546,10 +507,10 @@ describe("dashboard routes", () => {
         name: "New Name",
       },
     });
-    expect(updateViewerDisplayName).toHaveBeenCalledWith(
-      appContext,
-      "user:person@sentry.io",
-      "New Name",
+    expect(await findUserByEmail(appContext, "person@sentry.io")).toMatchObject(
+      {
+        displayName: "New Name",
+      },
     );
 
     const autoArchive = await app.fetch(
@@ -566,16 +527,12 @@ describe("dashboard routes", () => {
     await expect(autoArchive.json()).resolves.toMatchObject({
       autoArchiveDefault: true,
       autoArchiveGraceHours: 72,
-      user: { name: "Person" },
+      user: { name: "New Name" },
     });
-    expect(updateUserSettings).toHaveBeenCalledWith(
-      appContext,
-      "user:person@sentry.io",
-      {
-        autoArchiveDefault: true,
-        autoArchiveGraceHours: 72,
-      },
-    );
+    expect(await storedSettings("person@sentry.io")).toEqual({
+      autoArchiveDefault: true,
+      autoArchiveGraceHours: 72,
+    });
 
     const tooLong = await app.fetch(
       new Request("http://localhost/api/me", {
@@ -585,7 +542,16 @@ describe("dashboard routes", () => {
       }),
     );
     expect(tooLong.status).toBe(400);
-    expect(updateViewerDisplayName).toHaveBeenCalledTimes(1);
+    // The rejected update wrote nothing, and the earlier updates stay stored.
+    expect(await findUserByEmail(appContext, "person@sentry.io")).toMatchObject(
+      {
+        displayName: "New Name",
+      },
+    );
+    expect(await storedSettings("person@sentry.io")).toEqual({
+      autoArchiveDefault: true,
+      autoArchiveGraceHours: 72,
+    });
   });
 
   it("rejects an empty display name", async () => {
@@ -606,7 +572,9 @@ describe("dashboard routes", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid request body." });
-    expect(updateViewerDisplayName).not.toHaveBeenCalled();
+    expect(
+      (await findUserByEmail(appContext, "person@sentry.io"))?.displayName,
+    ).toBeUndefined();
   });
 
   it("keeps mock profile edits process-local", async () => {
@@ -643,7 +611,9 @@ describe("dashboard routes", () => {
         name: "Mock Name",
       },
     });
-    expect(updateViewerDisplayName).not.toHaveBeenCalled();
+    expect(
+      (await findUserByEmail(appContext, "person@sentry.io"))?.displayName,
+    ).toBeUndefined();
 
     await app.fetch(
       new Request("http://localhost/api/me", {
@@ -652,7 +622,7 @@ describe("dashboard routes", () => {
         method: "PATCH",
       }),
     );
-    expect(updateUserSettings).not.toHaveBeenCalled();
+    expect(await storedSettings("person@sentry.io")).toBeUndefined();
 
     const me = await app.fetch(new Request("http://localhost/api/me"));
     expect(await me.json()).toEqual({
@@ -668,7 +638,15 @@ describe("dashboard routes", () => {
   });
 
   it("returns the signed-in identity", async () => {
-    readViewerAvatarUrl.mockResolvedValueOnce("/api/people/avatars/identity-1");
+    await upsertIdentity(appContext, appContext.sql, {
+      avatarUrl: "https://avatars.slack-edge.com/person_512.png",
+      email: "person@sentry.io",
+      emailVerified: true,
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: "U123",
+      providerTenantId: "T123",
+    });
     const app = dashboard(appContext, {
       session: {
         token: "secret-session-token",
@@ -686,17 +664,13 @@ describe("dashboard routes", () => {
       autoArchiveDefault: false,
       autoArchiveGraceHours: 24,
       user: {
-        avatarUrl: "/api/people/avatars/identity-1",
+        avatarUrl: expect.stringMatching(/^\/api\/people\/avatars\//),
         email: "person@sentry.io",
         emailVerified: true,
         isAdmin: false,
         name: "Dashboard User",
       },
     });
-    expect(readViewerAvatarUrl).toHaveBeenCalledWith(
-      appContext,
-      "user:person@sentry.io",
-    );
   });
 
   it("returns safe dashboard config signals", async () => {

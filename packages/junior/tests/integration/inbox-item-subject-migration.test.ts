@@ -47,12 +47,8 @@ describe("inbox item subject migration", () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      // Before the `inbox_questions` migration, a question item keeps its
-      // own content. `inbox-question-migration.test.ts` covers that step.
-      await fixture.sql.execute(
-        `ALTER TABLE junior_inbox_items DISABLE TRIGGER junior_inbox_items_legacy_subject_question`,
-      );
-      // Before that migration, the old dedupe keys of one pull request's asks differ.
+      // Before the `inbox_item_subjects` migration, the old dedupe keys of one
+      // pull request's asks differ.
       await fixture.sql.execute(
         `DROP INDEX "junior_inbox_items_open_subject_key_uidx"`,
       );
@@ -232,7 +228,7 @@ describe("inbox item subject migration", () => {
       ).rejects.toThrow(/duplicate key/);
     } finally {
       // The worker database outlives this test, so undo the schema changes:
-      // the trigger and index that it removed, and the index of the older
+      // the index that it removed, and the index of the older
       // migration that it ran.
       await fixture.sql.execute(
         `DROP INDEX IF EXISTS "junior_inbox_items_open_subject_uidx"`,
@@ -244,9 +240,6 @@ describe("inbox item subject migration", () => {
       );
       await fixture.sql.execute(
         `CREATE UNIQUE INDEX IF NOT EXISTS "junior_inbox_items_open_subject_key_uidx" ON "junior_inbox_items" USING btree ("subject_kind","subject_id") WHERE "junior_inbox_items"."status" = 'open'`,
-      );
-      await fixture.sql.execute(
-        `ALTER TABLE junior_inbox_items ENABLE TRIGGER junior_inbox_items_legacy_subject_question`,
       );
       await fixture.close();
     }

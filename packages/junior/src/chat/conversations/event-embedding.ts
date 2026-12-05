@@ -154,7 +154,7 @@ export async function embedConversationEvents(
 // `MAX_EVENTS_PER_RUN`, while a run fills its limit and the budget lasts.
 // `capped` is set when the last run filled its limit, so events may remain.
 async function embedMissingConversationEvents(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   args: {
     conversationId: string;
     modelId: string;
@@ -187,7 +187,7 @@ async function embedMissingConversationEvents(
  * another run holds the lock, so the queue runs this one again later.
  */
 export async function indexConversationEvents(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     /** The model that embeds the events. Unset stores only lexemes. */
@@ -264,7 +264,7 @@ const indexEventsPayloadSchema = z
  * Conversation that an event write marked.
  */
 export function eventSearchRegistration(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   options: {
     embeddingModelId: string | undefined;
   },

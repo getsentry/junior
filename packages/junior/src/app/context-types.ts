@@ -4,6 +4,7 @@
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import type { AgentSandbox } from "@/chat/agent/sandbox";
 import type { ToolPlan } from "@/chat/agent/tools";
 import type { ChatConfig } from "@/chat/config";
 import type { AppStores } from "@/chat/db";
@@ -100,7 +101,13 @@ export interface AppContext {
    */
   stepToolPlans: WeakMap<
     ClaimedTurn,
-    ToolPlan & { activeMcpCatalogs: ActiveMcpCatalogSummary[] }
+    ToolPlan & {
+      activeMcpCatalogs: ActiveMcpCatalogSummary[];
+      sandbox: Pick<
+        AgentSandbox,
+        "captureRepositoryInstructions" | "sandboxRef"
+      >;
+    }
   >;
   /** Release the SQL pool, the state connection, and lock heartbeats. */
   close(): Promise<void>;

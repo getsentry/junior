@@ -11,6 +11,7 @@ const names = [
   "git-pull-request-draft",
   "git-pull-request-closed",
   "git-merge",
+  "git-merge-queue",
   "workflow",
   "rocket",
   "calendar",

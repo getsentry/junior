@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -22,36 +22,15 @@ import {
 } from "../../fixtures/conversation-work";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { freeLocalPort } from "../../fixtures/local-port";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-const testApp = useAppContext();
-
-// Chat config reads the queue API URL when it loads, so pick the port first.
 // Each test starts its own local queue server on this port.
-const { port, previousQueueApiUrl } = await vi.hoisted(async () => {
-  const { createServer: createPortProbe } = await import("node:net");
-  const probe = createPortProbe();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const address = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  if (!address || typeof address === "string") {
-    throw new Error("No free port for the local queue server");
-  }
-  const previousQueueApiUrl = process.env["JUNIOR_QUEUE_API_URL"];
-  process.env["JUNIOR_QUEUE_API_URL"] = `http://127.0.0.1:${address.port}`;
-  return { port: address.port, previousQueueApiUrl };
-});
-
-// Later test files in this worker read chat config again.
-afterAll(() => {
-  if (previousQueueApiUrl === undefined) {
-    delete process.env["JUNIOR_QUEUE_API_URL"];
-  } else {
-    process.env["JUNIOR_QUEUE_API_URL"] = previousQueueApiUrl;
-  }
-});
+const port = await freeLocalPort();
+const queue = { apiUrl: `http://127.0.0.1:${port}` };
+const testApp = useAppContext({ options: { queue } });
 
 let server: LocalVercelQueueServer | undefined;
 
@@ -131,6 +110,7 @@ describe("conversation work queue consumer", () => {
     expect(consumer.run).not.toHaveBeenCalled();
 
     configured = useConfig(configured, {
+      queue,
       secrets: { juniorSecret: "conversation-work-secret" },
     });
     await appendInboundMessage(configured, {
@@ -151,7 +131,7 @@ describe("conversation work queue consumer", () => {
     // Without the secret, the message cannot be checked, so it is pushed
     // again and does not run.
     vi.stubEnv("JUNIOR_SECRET", undefined);
-    configured = useConfig(configured);
+    configured = useConfig(configured, { queue });
     const pushesBefore = consumer.pushes();
     await consumer.send({
       ...conversationQueueMessage(),
@@ -179,6 +159,7 @@ describe("conversation work queue consumer", () => {
     });
 
     configured = useConfig(configured, {
+      queue,
       secrets: { juniorSecret: "conversation-work-secret" },
     });
     await appendInboundMessage(configured, {

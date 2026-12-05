@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-dashboard",
-  "version": "0.330.0",
+  "version": "0.331.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -75,6 +75,8 @@
     "@vitest/coverage-v8": "catalog:",
     "emojibase-data": "^18.0.0",
     "eslint": "^10.8.0",
+    "happy-dom": "^21.0.4",
+    "msw": "^2.14.6",
     "nitro": "3.0.260522-beta",
     "shadcn": "4.23.0",
     "tailwindcss": "^4.3.0",

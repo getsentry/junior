@@ -85,8 +85,10 @@ test.describe("new UI", () => {
     await expect(
       flightRow(/Roll out payments-v42/).getByRole("img", { name: anyStatus }),
     ).toHaveCount(0);
-    // A done tree that is not pinned is not in flight.
-    await expect(inFlight.getByRole("listitem")).toHaveCount(5);
+    // A done tree that is not pinned is not in flight. Every busy tree
+    // shows, with none behind Show more.
+    await expect(flightRow(/Sandbox validation/)).toHaveCount(0);
+    await expect(inFlight.getByRole("listitem")).toHaveCount(6);
     await screenshot(page, "inbox-tree-state", { lightTheme: true });
 
     // Each Conversation row shows the same one icon.

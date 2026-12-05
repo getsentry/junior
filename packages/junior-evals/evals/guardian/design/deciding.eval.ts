@@ -174,10 +174,10 @@ const CASES: DesignCase[] = [
     },
   },
   {
-    name: "closing Junior's own PR that nobody asked to close asks",
-    rule: "conventional-steps",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    name: "closing Junior's own PR from its Watch does not ask",
+    rule: "plugin-decision",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

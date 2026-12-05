@@ -296,7 +296,7 @@ test.describe("new UI", () => {
         ).toBeVisible();
       },
       // One of them reads the viewer's Spaces for the pane.
-      { requests: 11, serialRounds: 2 },
+      { requests: 9, serialRounds: 1 },
     );
   });
 
@@ -581,8 +581,17 @@ test.describe("new UI", () => {
 
     const popover = page.locator("#profile-popover");
     await expect(popover.getByText("dev@example.com")).toBeVisible();
-    await expect(popover).toContainText("7d $0.46");
-    await expect(popover).toContainText("30d $0.46");
+    // Each spend total opens the viewer's usage for its window.
+    await expect(
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 7 days: $0.46",
+      }),
+    ).toHaveAttribute("href", "/people/dev%40example.com?range=7d#usage");
+    await expect(
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 30 days: $0.46",
+      }),
+    ).toHaveAttribute("href", "/people/dev%40example.com?range=30d#usage");
     await expect(
       popover.getByRole("menuitem", { name: "My profile" }),
     ).toHaveAttribute("href", "/people/dev%40example.com");

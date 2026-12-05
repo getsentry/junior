@@ -96,8 +96,9 @@ Prefer high-fidelity behavior coverage when it is stable.
 - Add UI coverage only for a behavior contract: navigation, interaction,
   accessibility state, request or response shape, auth gating, or a realistic
   failure path.
-- Browser E2E covers critical journeys only, one representative path each.
-  It is not a catalog of states.
+- Browser and mobile E2E cover critical journeys only, one representative
+  path each. They are not a catalog of states. The iOS app's UI tests live in
+  `apps/ios/JuniorUITests/README.md`.
 - Assert the outcome the journey names. Do not fail on unrelated console or
   page errors.
 - Do not assert CSS classes, DOM tag counts, markup, pixel geometry, size, or
@@ -105,8 +106,8 @@ Prefer high-fidelity behavior coverage when it is stable.
 - No fixed sleeps. Wait for the visible state, URL, request, or response.
 - In a spec, use real input and role, label, or text locators. Do not run
   page script. Control time with `page.clock`, not timeout overrides.
-- Dashboard E2E runs with reduced motion, so journeys act on UI that has
-  stopped moving. E2E does not test motion. Visual QA covers it.
+- Dashboard and mobile E2E run with reduced motion, so journeys act on UI
+  that has stopped moving. E2E does not test motion. Visual QA covers it.
 
 ## Exceptions
 
