@@ -5,6 +5,7 @@ import { findOpenTurns } from "@/core/turn/state";
 import { publishWake } from "@/core/turn/wake";
 import type { WriteWhileOtherEngineIdle } from "@/chat/task-execution/state";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import { logException } from "@/chat/logging";
 
 /** True while the Conversation has a queued, running, or waiting core Turn. */
 export async function compat__coreTurnOpen(
@@ -36,19 +37,27 @@ export function compat__whileCoreIdle(
 
 /**
  * Wakes core after main's Run ends when core inputs wait, which core held
- * while the Run held the Conversation (`compat__holdWhileMainRuns`).
+ * while the Run held the Conversation (`compat__holdWhileMainRuns`). Its
+ * failure is logged here, so it never fails the Run that already finished;
+ * core's sweep wakes the waiting inputs later.
  */
 export async function compat__wakeCoreAfterMainRun(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   conversationId: string,
   runEndedAtMs: number,
 ): Promise<void> {
-  const { inputs } = await findWaitingInputs(
-    { executor: app.sql },
-    conversationId,
-  );
-  if (inputs.length === 0) return;
-  await publishWake(createEngineContext(app), conversationId, {
-    idempotencyKey: `main-run-ended:${conversationId}:${runEndedAtMs}`,
-  });
+  try {
+    const { inputs } = await findWaitingInputs(
+      { executor: app.sql },
+      conversationId,
+    );
+    if (inputs.length === 0) return;
+    await publishWake(createEngineContext(app), conversationId, {
+      idempotencyKey: `main-run-ended:${conversationId}:${runEndedAtMs}`,
+    });
+  } catch (error) {
+    logException(error, "conversation.core_wake.failed", {
+      "gen_ai.conversation.id": conversationId,
+    });
+  }
 }
