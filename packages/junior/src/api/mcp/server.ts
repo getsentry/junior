@@ -1,6 +1,6 @@
 /**
  * Own the MCP server behind `/api/mcp`. A tool that the REST API also serves
- * is an API operation, registered by `tools/api-operation.ts`; each other tool
+ * is an operation, registered by `tools/operation.ts`; each other tool
  * lives in its own file under `tools/`.
  *
  * Each request gets a new server and a stateless transport that answers with
