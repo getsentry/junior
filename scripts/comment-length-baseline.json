@@ -50,7 +50,7 @@
     "packages/junior-dashboard/src/client/inbox/RowSnoozeDismiss.tsx": 1,
     "packages/junior-dashboard/src/client/inbox/SnoozeDialog.tsx": 4,
     "packages/junior-dashboard/src/client/inbox/heldRows.ts": 1,
-    "packages/junior-dashboard/src/client/inbox/inboxData.tsx": 2,
+    "packages/junior-dashboard/src/client/inbox/inboxData.tsx": 1,
     "packages/junior-dashboard/src/client/inbox/inboxRowActs.ts": 6,
     "packages/junior-dashboard/src/client/inbox/inboxSnoozes.ts": 2,
     "packages/junior-dashboard/src/client/inbox/rowMotion.ts": 4,
