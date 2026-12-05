@@ -86,7 +86,11 @@ describe("HTTP route names on request spans", () => {
         op: "http.server",
       },
       async () => {
-        await fetchApp(new Request(`http://localhost${path}`, { headers }));
+        // A streamed page ends only after its embedded read.
+        const response = await fetchApp(
+          new Request(`http://localhost${path}`, { headers }),
+        );
+        await response.text();
       },
     );
     await Sentry.flush(2000);
@@ -101,7 +105,11 @@ describe("HTTP route names on request spans", () => {
     ],
     ["/api/plugins/notes/memories", "/api/plugins/notes/*", undefined],
     // The page reads its Conversation detail through the API routes.
-    ["/conversations/internal%3Aquestion-qa", "/conversations/*", undefined],
+    [
+      "/conversations/internal%3Aquestion-qa",
+      "/conversations/:conversationId",
+      undefined,
+    ],
     [
       "/api/internal/sandbox-egress/v1.token.sig/graphql",
       "/api/internal/sandbox-egress/<token>",
