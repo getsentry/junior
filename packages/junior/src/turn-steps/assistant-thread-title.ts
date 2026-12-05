@@ -1,10 +1,20 @@
-// The Slack title of an assistant thread for a core Turn. Main's Slack Turn
-// gives the thread the Conversation title once (chat/providers/slack/turn.ts
-// `titleProjection`); core does it after the Turn, once the title exists.
-import type { Source } from "@sentry/junior-plugin-api";
+// The Slack title of an assistant thread for a core Turn. Main gives the
+// thread the Conversation title once, while the Turn runs: it starts the
+// title when it stores the input (chat/runtime/turn-preparation.ts:271), and
+// sets it on Slack beside its run without waiting for it
+// (chat/providers/slack/turn.ts:1039). Core does both on the step that reads
+// the Turn's first inputs, beside its model request.
 import type { AppContext } from "@/app/context-types";
-import { resolveConversationTitle } from "@/chat/services/conversation-title";
+import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import {
+  resolveConversationTitle,
+  scheduleConversationTitle,
+} from "@/chat/services/conversation-title";
 import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
+import type { EngineContext } from "@/core/engine-context";
+import type { ClaimedTurn } from "@/core/turn/state";
+import { findTurnRequesterSource, readsFirstTurnInputs } from "./requester";
 
 /**
  * Sets the Slack title of the requester's assistant thread to the
@@ -13,12 +23,18 @@ import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
  * assistant thread and gets no title. A channel thread gets none either.
  */
 export async function syncAssistantThreadTitle(
-  app: Pick<AppContext, "conversationTitles" | "slackAdapter" | "stores">,
-  conversationId: string,
-  source: Source | undefined,
+  { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  inputs: readonly unknown[],
 ): Promise<void> {
+  if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
+  const source = await findTurnRequesterSource({ executor }, turn);
   if (source?.kind !== "slack") return;
   if (!source.threadTs || source.threadTs === source.messageTs) return;
+  const { conversationId } = turn;
+  const conversation = coerceThreadConversationState(undefined);
+  await hydrateConversationMessages(app, { conversation, conversationId });
+  scheduleConversationTitle(app, { conversation, conversationId });
   const title = await resolveConversationTitle(app, { conversationId });
   if (!title) return;
   await maybeSyncAssistantTitle({

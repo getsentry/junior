@@ -6,6 +6,7 @@ import {
   queueSlackRateLimit,
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
+import { heldReply } from "../../fixtures/ai-gateway";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
   createEngineFixture,
@@ -142,13 +143,20 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:slack-assistant-thread-title", () => {
     it("gives an assistant thread the Conversation title once, and a channel thread none", async () => {
       const fixture = await createEngineFixture({ engine });
-      fixture.model.reply("First.", "Second.", "Third.");
+      const first = heldReply("First.");
+      fixture.model.reply(first, "Second.", "Third.");
+      const titles = () => slackApiOutbox.calls("assistant.threads.setTitle");
 
       await fixture.directMessage({
         text: "is the deploy done?",
         ts: MENTION_TS,
         threadTs: THREAD_TS,
       });
+      await first.requested;
+      // As main, the title comes while the first Turn runs, before its reply.
+      await vi.waitFor(() => expect(titles()).toHaveLength(1));
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+      first.release();
       await fixture.drain();
       await fixture.directMessage({
         text: "and the rollback?",
@@ -159,8 +167,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "is the deploy done?", ts: CHANNEL_TS });
       await fixture.drain();
 
-      const titles = slackApiOutbox.calls("assistant.threads.setTitle");
-      expect(titles.map((call) => call.params)).toEqual([
+      expect(titles().map((call) => call.params)).toEqual([
         expect.objectContaining({
           channel_id: TEST_DM_CHANNEL_ID,
           thread_ts: fixture.slackTs(THREAD_TS),

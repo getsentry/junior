@@ -3748,7 +3748,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Proved by the parity tests on both engines: an assistant thread gets the Conversation title once, and a later Turn, a channel thread and a top-level DM get none. Main sets it at Turn start (chat/providers/slack/turn.ts titleProjection), from the message's thread_ts. Core sets it after the Turn writes the title (turn-steps/assistant-thread-title.ts), when the requester's Slack thread is not the message itself."
+    "note": "Proved by the parity tests on both engines: an assistant thread gets the Conversation title once, while its first Turn runs and before the reply, and a later Turn, a channel thread and a top-level DM get none. Main starts the title when it stores the input (chat/runtime/turn-preparation.ts:271) and sets it beside its run (chat/providers/slack/turn.ts:1039), from the message's thread_ts. Core does both on the step that reads the Turn's first inputs, beside its model request (turn-steps/assistant-thread-title.ts), when the requester's Slack thread is not the message itself."
   },
   {
     "id": "delivery:slack-processing-reaction-kept-by-addreaction",
