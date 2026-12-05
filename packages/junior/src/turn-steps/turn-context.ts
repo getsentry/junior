@@ -1,5 +1,5 @@
 // The Turn context of a core Turn: main's `<runtime-turn-context>` block,
-// one user message before the inputs of each step that reads new inputs. It
+// one user message before the inputs of the step that starts the prompt. It
 // holds the plugin prompt contributions, such as recalled memories, the
 // Conversation notes, the sender's user customization and timezone, and the
 // session context until the history has it.
@@ -49,6 +49,7 @@ import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
 import { findStepToolPlan } from "./tool-plan";
+import { readsSteeredInputs } from "./steered-inputs";
 import { readTurnConversation } from "./turn-behavior";
 import {
   findTurnRequester,
@@ -327,14 +328,27 @@ async function loadDispatch(
     : undefined;
 }
 
+// As main, only the step that starts the Turn's prompt gets a Turn context.
+// A steered input joins the running prompt as its instruction alone (main's
+// `buildSteeringPiMessage`, chat/agent/prompt.ts:346-363).
+async function stepTurnContext(
+  deps: TurnContextDeps,
+  ctx: PromptBuildContext,
+): Promise<{ text: string | null; contexts: PluginTurnContext[] }> {
+  return (await readsSteeredInputs(deps, ctx))
+    ? { text: null, contexts: [] }
+    : await loadTurnContext(deps, ctx);
+}
+
 /**
  * The fragment of the Turn context, which goes before the inputs. Core runs
- * its load only for a step that reads new inputs. A failed load leaves it
- * out, and the step goes on.
+ * its load only for a step that reads new inputs, and shows it only when
+ * the step starts the Turn's prompt. A failed load leaves it out, and the
+ * step goes on.
  */
 export function turnContextFragment(deps: TurnContextDeps) {
   return fragment("turn-context", {
-    loader: loader("turn-context", (ctx) => loadTurnContext(deps, ctx), {
+    loader: loader("turn-context", (ctx) => stepTurnContext(deps, ctx), {
       optional: true,
       timeoutMs: TURN_CONTEXT_TIMEOUT_MS,
     }),
