@@ -193,6 +193,7 @@ import {
 } from "@/chat/agent/tool-batch";
 import { mapBounded } from "@/chat/fan-out";
 import { loadModelSession } from "@/core/history/base";
+import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
 
 const AGENT_ABORT_SETTLE_GRACE_MS = 5_000;
 
@@ -511,6 +512,12 @@ async function executeAgentRunInPrivacyContext(
     shouldTrace = shouldEmitDevAgentTrace(app);
     const spanContext: LogContext = { modelId: activeModelId };
 
+    const forkPromptLocation = await loadForkPromptLocation(
+      app.sql,
+      conversationId,
+      behavior.promptMode,
+    );
+
     // ── Skill discovery ──────────────────────────────────────────────
     // A Turn with an `only` list gets no skills.
     const availableSkills = behavior.tools.only
@@ -775,6 +782,7 @@ async function executeAgentRunInPrivacyContext(
       conversationPrivacy,
       spaceId: space?.id,
       durability,
+      forkPromptLocation,
       authorization,
       generatedFiles,
       invokedSkillNames,
@@ -840,6 +848,7 @@ async function executeAgentRunInPrivacyContext(
     } = await assemblePrompt(app, {
       activeMcpCatalogs: wiring.activeMcpCatalogs,
       botName: bot.userName,
+      forkPromptLocation,
       promptMode: behavior.promptMode,
       sender: behavior.sender,
       currentActor: actor,
