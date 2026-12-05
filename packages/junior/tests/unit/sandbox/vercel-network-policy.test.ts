@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
@@ -13,10 +13,6 @@ const FORWARD_URL =
   "https://junior.example.com/api/internal/sandbox-egress/signed-token";
 
 describe("toVercelNetworkPolicy", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it("forwards credentialed domains and transforms trace domains", () => {
     expect(
       toVercelNetworkPolicy(testApp(), {
@@ -49,10 +45,15 @@ describe("toVercelNetworkPolicy", () => {
   });
 
   it("fails without a public callback URL for credentialed domains", () => {
-    vi.stubEnv("JUNIOR_BASE_URL", undefined);
-    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", undefined);
-    vi.stubEnv("VERCEL_URL", undefined);
-    const configured = useConfig(testApp());
+    const configured = useConfig(
+      testApp(),
+      {},
+      {
+        JUNIOR_BASE_URL: undefined,
+        VERCEL_PROJECT_PRODUCTION_URL: undefined,
+        VERCEL_URL: undefined,
+      },
+    );
 
     expect(() =>
       toVercelNetworkPolicy(configured, {

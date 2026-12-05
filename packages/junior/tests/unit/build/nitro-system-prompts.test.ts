@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
 import { buildPluginSystemPromptContributions } from "@/chat/prompt";
 import {
@@ -15,7 +15,9 @@ import type {
   BuiltSystemPrompts,
   SystemPromptTable,
 } from "@/chat/system-prompt-table";
-import { juniorNitro, type JuniorNitroOptions } from "@/nitro";
+import { setupJuniorNitro } from "@/build/nitro-setup";
+import type { Env } from "@/config/fields";
+import type { JuniorNitroOptions } from "@/nitro";
 import { useConfig } from "../../fixtures/config";
 import {
   createTestAppContext,
@@ -65,21 +67,29 @@ async function writeSystemPromptPlugin(
   return file;
 }
 
-/** Render the virtual modules that `juniorNitro` injects at build. */
+/**
+ * Render the virtual modules that `juniorNitro` injects at build. By default
+ * the build's env has the runtime's bot name.
+ */
 async function renderBuild(
   tempRoot: string,
   options: JuniorNitroOptions = {},
+  env: Env = { JUNIOR_BOT_NAME: testApp().config.bot.userName },
 ): Promise<{ config: string; systemPrompts: string }> {
   const virtual: Record<string, (() => Promise<string>) | string> = {};
-  await juniorNitro({ plugins: "./plugins", ...options }).nitro.setup({
-    hooks: { hook() {} },
-    options: {
-      output: { serverDir: path.join(tempRoot, ".output", "server") },
-      rootDir: tempRoot,
-      vercel: {},
-      virtual,
-    },
-  });
+  setupJuniorNitro(
+    {
+      hooks: { hook() {} },
+      options: {
+        output: { serverDir: path.join(tempRoot, ".output", "server") },
+        rootDir: tempRoot,
+        vercel: {},
+        virtual,
+      },
+    } as never,
+    { plugins: "./plugins", ...options },
+    env,
+  );
   const render = async (id: string) => {
     const template = virtual[id];
     if (template === undefined) {
@@ -109,7 +119,6 @@ async function importSystemPrompts(code: string): Promise<SystemPromptTable> {
 }
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   for (const tempDir of tempDirs.splice(0)) {
     await fs.rm(tempDir, { recursive: true, force: true });
   }
@@ -161,8 +170,11 @@ describe("juniorNitro system prompts", () => {
   it("builds the system prompts and the runtime bot name from juniorNitro({ botName })", async () => {
     const tempRoot = await makeTempDir();
     await writeSystemPromptPlugin(tempRoot, "return [];");
-    vi.stubEnv("JUNIOR_BOT_NAME", "junior");
-    const named = await renderBuild(tempRoot, { botName: "jr" });
+    const named = await renderBuild(
+      tempRoot,
+      { botName: "jr" },
+      { JUNIOR_BOT_NAME: "junior" },
+    );
     const unnamed = await importSystemPrompts(
       await renderSystemPrompts(tempRoot),
     );
