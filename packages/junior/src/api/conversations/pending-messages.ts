@@ -5,7 +5,7 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
-import { parseContent } from "@/chat/slack/message/content";
+import { slackDisplayText } from "@/chat/slack/message/content";
 import { lookupSlackUser } from "@/chat/slack/user";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import { throwApiError } from "../http";
@@ -50,23 +50,6 @@ const slackMailboxMetadataSchema = z
     platform: z.literal("slack"),
   })
   .passthrough();
-
-/**
- * Project Slack text the way the Turn stores it in history. The SDK text
- * turns `<@U123>` into a bare `@U123` or `@name`, which the dashboard
- * cannot render as a mention.
- */
-function slackDisplayText(
-  message: z.output<typeof slackMailboxMessageSchema>,
-  sdkText: string,
-): string {
-  return parseContent({
-    attachments: [],
-    formatted: { type: "root", children: [] },
-    raw: message.raw,
-    text: sdkText,
-  }).text;
-}
 
 function isoFromMs(value: number): string {
   return new Date(value).toISOString();
@@ -148,7 +131,7 @@ async function projectPendingMessage(
     if (!metadata.success) return undefined;
     if (metadata.data.message.author.isMe === true) return undefined;
     const text = slackDisplayText(
-      metadata.data.message,
+      metadata.data.message.raw,
       message.input.text,
     ).trim();
     if (!text) return undefined;

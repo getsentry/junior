@@ -8,13 +8,17 @@ import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox"
 import type { InboundMessage } from "@/chat/task-execution/state";
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
 import { compat__personMessageId } from "./compat__message-id";
-import { turnInputPayloadSchema } from "./input-payload";
+import {
+  slackInputPayloadSchema,
+  turnInputPayloadSchema,
+} from "./input-payload";
 
 /**
  * Compat: maps unread core person inputs, such as the ones that a stop
  * dropped, to main's mailbox messages, with the metadata fields that the
- * pending messages read. Core keeps no Slack event, so main's receipt cleanup
- * skips a Slack one. Other inputs drop out.
+ * pending messages read. A Slack one gets main's pending text, with the raw
+ * mentions. Core keeps no Slack event, so main's receipt cleanup skips a
+ * Slack one. Other inputs drop out.
  */
 export function compat__personInputMessages(
   conversationId: string,
@@ -27,6 +31,10 @@ export function compat__personInputMessages(
     }
     const { text, actor, receivedAtMs, storedAttachments } =
       turnInputPayloadSchema.parse(input.payload);
+    const shownText =
+      kind === "slack"
+        ? slackInputPayloadSchema.parse(input.payload).compat__slackText
+        : text;
     const message: InboundMessage = {
       conversationId,
       createdAtMs: input.sentAt.getTime(),
@@ -35,7 +43,7 @@ export function compat__personInputMessages(
       inboundMessageId: input.idempotencyKey,
       input: {
         authorIdentityId: input.actorIdentityId ?? undefined,
-        text,
+        text: shownText,
         ...(storedAttachments ? { attachments: storedAttachments } : undefined),
       },
       // Ingress saves main's receive time; other inputs have only the row's.

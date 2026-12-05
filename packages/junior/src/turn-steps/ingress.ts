@@ -60,6 +60,7 @@ import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/convers
 import {
   parseContent,
   replaceTopLevelText,
+  slackDisplayText,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { lookupSlackUser } from "@/chat/slack/user";
@@ -121,6 +122,7 @@ type InputFacts = {
   compat__messageMeta?: TurnInputPayload["compat__messageMeta"];
   compat__heldMessageMeta?: TurnInputPayload["compat__heldMessageMeta"];
   compat__messageId?: TurnInputPayload["compat__messageId"];
+  compat__slackText?: TurnInputPayload["compat__slackText"];
   source: Source;
   text: string;
 };
@@ -149,7 +151,7 @@ async function slackFacts(
   >,
   message: InboundMessage,
   context: IngressContext,
-): Promise<InputFacts> {
+): Promise<InputFacts & Required<Pick<InputFacts, "compat__slackText">>> {
   const { destination } = message;
   const { authorId, metadata } = message.input;
   if (destination?.platform !== "slack" || !authorId) {
@@ -232,6 +234,8 @@ async function slackFacts(
       reviewItemChange: message.input.reviewItemChange,
       text,
     }),
+    // From the raw event and the SDK text, as main's pending messages.
+    compat__slackText: slackDisplayText(saved.message.raw, message.input.text),
     source,
     text,
   };
@@ -655,6 +659,9 @@ async function coreInput(
         : undefined),
       ...(facts.compat__messageId
         ? { compat__messageId: facts.compat__messageId }
+        : undefined),
+      ...(facts.compat__slackText !== undefined
+        ? { compat__slackText: facts.compat__slackText }
         : undefined),
       ...(answer
         ? {

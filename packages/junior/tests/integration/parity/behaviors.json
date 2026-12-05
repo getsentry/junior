@@ -17203,9 +17203,8 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines in parity/queued-messages.test.ts:85, with the pending reader fix in compat__pending-input.ts; MCP getConversation reads the same function. What differs (parity/queued-messages.test.ts:153): a waiting Slack thread message lists main's raw text with the bot's mention and a mentions entry, and core's text without the mention, as both transcripts show it. The decision on this row covers steering, not this text, so the difference has no decision.",
-    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this.",
-    "coreFlag": "known-core-gap"
+    "note": "Covered on both engines in parity/queued-messages.test.ts:85, with the pending reader fix in compat__pending-input.ts; MCP getConversation reads the same function. A waiting Slack thread message lists the raw Slack text with the bot's mention and a mentions entry on both engines (parity/queued-messages.test.ts:150, shared asserts). Main builds it from the raw event with slackDisplayText (src/api/conversations/pending-messages.ts, src/chat/slack/message/content.ts) and resolves the mentions; core ingress saves the same text as compat__slackText, and compat__personInputMessages returns it. Decided 2026-12-05 (Thomas Jiang): \"Match main\" for this text.",
+    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
   },
   {
     "id": "turn-lifecycle:person-input-before-events",

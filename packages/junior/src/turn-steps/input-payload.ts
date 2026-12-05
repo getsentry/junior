@@ -144,6 +144,9 @@ export const turnInputPayloadSchema = z
     // Compat: main's visible message id of a web input, which the API also
     // returns. Other inputs get `compat__personMessageId`'s own id.
     compat__messageId: z.string().min(1).optional(),
+    // Compat: main's pending text of a Slack input, with the raw mentions.
+    // `slackInputPayloadSchema` requires it on a Slack input.
+    compat__slackText: z.string().optional(),
     // A child agent's reply or message to this Conversation, and the child
     // and its Turn that sent it. It is context, not an instruction of its
     // Actor. `stopped` marks the update that reports the child's stop.
@@ -162,6 +165,11 @@ export const turnInputPayloadSchema = z
       text !== "" || slackFiles || storedAttachments,
     { message: "An input needs text or files" },
   );
+
+/** The fields that the payload of every Slack input has. */
+export const slackInputPayloadSchema = z.object({
+  compat__slackText: z.string(),
+});
 
 /** The payload of an inbox row that the host writes and reads. */
 export type TurnInputPayload = z.output<typeof turnInputPayloadSchema>;

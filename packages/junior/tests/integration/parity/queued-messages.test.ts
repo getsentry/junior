@@ -147,16 +147,8 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        // Main shows the raw Slack text, with the bot's mention. Core saves
-        // the text without it, as both transcripts show it.
-        const botMention = expect.objectContaining({ slackUserId: "U0BOT" });
-        const slackText =
-          engine === "main"
-            ? {
-                text: "<@U0BOT> SLACK-QUEUED",
-                mentions: [botMention],
-              }
-            : { text: "SLACK-QUEUED" };
+        // The raw Slack text, with the bot's mention, which the transcript
+        // does not show.
         expect(report.messages).toEqual([
           {
             actorIdentity: {
@@ -183,7 +175,8 @@ describe.each(ENGINES)(
             receivedAt: expect.any(String),
             role: "user",
             source: "slack",
-            ...slackText,
+            text: "<@U0BOT> SLACK-QUEUED",
+            mentions: [expect.objectContaining({ slackUserId: "U0BOT" })],
           },
         ]);
       });
