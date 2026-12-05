@@ -5595,7 +5595,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The deferred move runs 'after the Run that held its Conversation ended', and a Run is main's mailbox run. A running core Turn is likely not seen as a holder, and nothing on core runs the deferred click. Inference: the run check was not traced to its file."
+    "note": "The deferred move runs 'after the Run that held its Conversation ended' (task-execution/store.ts:runDeferredMove, after completeConversationWork), and only main's Run holds it (state.ts:isHeldByRun). A running core Turn is not seen as a holder, and nothing on core runs the deferred click. This needs the same cross-engine hold as one-engine-per-Conversation, so it lands with that slice."
   },
   {
     "id": "intake:slack-dashboard-link-unfurl",
@@ -17284,10 +17284,16 @@
         "line": 41,
         "name": "is working while input waits, then failed when its Turn fails",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
+        "line": 60,
+        "name": "shows a running Turn as active in the detail and the feed, and not once it ends",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Status reads junior_conversations.execution_status, which only main's mailbox writes (store.ts:recordExecutionMetadata); no core/turn-steps/delivery file writes it (grep)."
+    "note": "Main writes execution_status through withExecutionUpdate (packages/junior/src/chat/task-execution/state.ts:722), and projection.ts:301 reads turnActive from it. Readers now read conversationExecutionStatusSql and conversationIsActiveSql (chat/conversations/sql/status.ts), which also see a queued or running core Turn in junior_turns. A core Turn that waits for a sign-in is not active, as main's auth pause leaves execution_status idle (mailbox-turn.ts:286). Main's own writers (store.ts failLostExecution and the queued/ended work flags) read mainExecutionIsActiveSql."
   },
   {
     "id": "turn-lifecycle:steer-queued",
@@ -17703,10 +17709,23 @@
         "line": 292,
         "name": "stops the active Turn and its child agents from Slack's native stop button and keeps the thread",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
+        "line": 60,
+        "name": "shows a running Turn as active in the detail and the feed, and not once it ends",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery.test.ts",
+        "line": 267,
+        "name": "shows a status while a mention's Turn works and clears it after the reply",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "The dashboard indicator follows executionIsActive, which core does not write (inference). The Slack status path is delivery's; see handoffs."
+    "note": "The dashboard indicator and Stop button follow turnActive (projection.ts:301), which now sees core Turns too (see turn-lifecycle:status-working). Slack's working status is Delivery's, and delivery.test.ts covers it on both engines."
   },
   {
     "id": "turn-lifecycle:tool-call-and-cost-limit",
