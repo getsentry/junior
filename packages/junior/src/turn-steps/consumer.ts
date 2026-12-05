@@ -11,7 +11,7 @@ import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
-import { logException, logWarn } from "@/chat/logging";
+import { logWarn } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
@@ -33,7 +33,7 @@ import {
 import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
-import { syncAssistantThreadTitle } from "./assistant-thread-title";
+import { queueAssistantThreadTitle } from "./assistant-thread-title";
 import { compat__seedSlackThreadMessages } from "./compat__thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { gatewayModelSpans } from "./model-spans";
@@ -157,15 +157,9 @@ export async function turnWakeConsumer(
             turn,
             inputs,
           );
-          // As main, the title goes beside the model request, and the
-          // step does not wait for it until it closes.
-          const title = syncAssistantThreadTitle(
-            { executor: engineCtx.executor, app },
-            turn,
-            inputs,
-          ).catch((error: unknown) => {
-            logException(error, "conversation.title.task.failed");
-          });
+          // As main, the title goes beside the run, and nothing waits for
+          // it.
+          await queueAssistantThreadTitle(engineCtx, turn, inputs);
           const built = await tools(turn, inputs, wake);
           const status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
@@ -188,7 +182,6 @@ export async function turnWakeConsumer(
             close: async () => {
               await status?.release();
               await receipts.release();
-              await title;
               await built.close();
             },
           });
