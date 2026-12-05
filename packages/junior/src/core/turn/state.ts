@@ -30,9 +30,9 @@ import {
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { readEventCursor } from "@/conversation-events/store";
 import type { HistoryReplacement } from "@/core/history/items";
-import { appendAgentHistory, replaceAgentHistory } from "@/core/history/write";
+import { appendTurnHistory, replaceAgentHistory } from "@/core/history/write";
 import type { EngineContext } from "@/core/engine-context";
-import type { PromptMessage } from "@/core/prompt/assemble";
+import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
 import {
@@ -683,11 +683,17 @@ export async function commitStep(
       if (rows.length === 0) {
         return undefined;
       }
-      await appendAgentHistory(executor, turn.conversationId, turn.turnId, [
-        ...promptHistoryEntries(turn, prompt),
-        ...stepHistoryEntries(turn, "messages" in step ? step.messages : []),
-        ...afterReplyHistoryEntries(turn, afterReply),
-      ]);
+      await appendTurnHistory(
+        executor,
+        turn.conversationId,
+        turn.turnId,
+        [
+          ...promptHistoryEntries(turn, prompt),
+          ...stepHistoryEntries(turn, "messages" in step ? step.messages : []),
+          ...afterReplyHistoryEntries(turn, afterReply),
+        ],
+        promptHostEvents(prompt),
+      );
       await recordReplies({ executor }, turn);
       if (!wait && outcome === "completed") {
         await recordTurnEnd({ executor }, turn);

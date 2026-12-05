@@ -17,6 +17,18 @@ import {
 } from "@/conversation-events/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 
+/**
+ * A host event that core stores beside a prompt's messages, in the commit
+ * that saves them. Core never reads it back.
+ */
+export type HostEvent = {
+  type: string;
+  schemaVersion: number;
+  payload: Record<string, unknown>;
+  idempotencyKey: string;
+  createdAtMs: number;
+};
+
 /** One agent history item to store, with its idempotency key and time. */
 export type NewAgentHistoryItem = {
   item: AgentHistoryItem;
@@ -49,6 +61,43 @@ export async function appendAgentHistory(
       createdAtMs,
     })),
   );
+}
+
+/**
+ * Appends the host events that one Turn stores with its prompt, in order, at
+ * the current History version. Skips an event whose idempotency key is
+ * already stored. Call it under `withConversationEventLock`.
+ */
+export async function appendHostEvents(
+  executor: JuniorSqlDatabase,
+  conversationId: string,
+  turnId: string,
+  events: readonly HostEvent[],
+): Promise<void> {
+  const pending = await unseenEvents(executor, conversationId, events);
+  if (pending.length === 0) return;
+  await insertEventRows(
+    executor,
+    conversationId,
+    await readEventCursor(executor, conversationId),
+    pending.map((event) => ({ ...event, turnId })),
+  );
+}
+
+/**
+ * Appends a Turn's agent history items, then the host events of its prompt,
+ * as one write. Every commit that stores a prompt uses it, so the events go
+ * wherever the prompt goes. Call it under `withConversationEventLock`.
+ */
+export async function appendTurnHistory(
+  executor: JuniorSqlDatabase,
+  conversationId: string,
+  turnId: string,
+  items: readonly NewAgentHistoryItem[],
+  events: readonly HostEvent[],
+): Promise<void> {
+  await appendAgentHistory(executor, conversationId, turnId, items);
+  await appendHostEvents(executor, conversationId, turnId, events);
 }
 
 /**

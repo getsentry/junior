@@ -83,7 +83,6 @@
   "product-features:inbox-ask-replay-adds-no-second-item",
   "product-features:inbox-no-item-for-non-blocking-scope-choice",
   "product-features:inbox-push-waits-for-slack",
-  "product-features:memory-auto-recall",
   "product-features:memory-dedupe",
   "product-features:memory-forget-and-retire",
   "product-features:memory-provider-result-wins",

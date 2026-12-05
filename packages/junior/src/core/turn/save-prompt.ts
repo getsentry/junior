@@ -1,7 +1,7 @@
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";
-import { appendAgentHistory } from "@/core/history/write";
-import type { PromptMessage } from "@/core/prompt/assemble";
+import { appendTurnHistory } from "@/core/history/write";
+import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { promptHistoryEntries } from "@/core/turn/history-entries";
 import {
   clearStaleReplyMeasure,
@@ -10,10 +10,10 @@ import {
 } from "@/core/turn/state";
 
 /**
- * Saves a model request's new messages, with the inputs it read, to history
- * before the model call, as main saves its prompt. A Turn that then fails or
- * stops keeps its input for the next Turn. False, with no write, when the
- * lease is lost.
+ * Saves a model request's new messages, with the inputs it read and the
+ * host events of its fragments, to history before the model call, as main
+ * saves its prompt. A Turn that then fails or stops keeps its input for the
+ * next Turn. False, with no write, when the lease is lost.
  */
 export async function savePrompt(
   { executor }: Pick<EngineContext, "executor">,
@@ -25,11 +25,12 @@ export async function savePrompt(
       if (!(await holdsLease({ executor }, turn))) {
         return false;
       }
-      await appendAgentHistory(
+      await appendTurnHistory(
         executor,
         turn.conversationId,
         turn.turnId,
         promptHistoryEntries(turn, prompt),
+        promptHostEvents(prompt),
       );
       // The History now holds more than a stale reply's request measured.
       // The step's compaction check ran before this save.
