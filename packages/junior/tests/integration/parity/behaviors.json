@@ -16629,6 +16629,35 @@
     "note": "The parity case asserts each engine's side: main's next Turn gets a long held Event in full, core's gets it as a note cut at 500 characters."
   },
   {
+    "id": "turn-lifecycle:input-handled-rows",
+    "domain": "turn-lifecycle",
+    "area": "turn-end",
+    "behavior": "When a Turn ends, its input Messages get message_handled before the reply's Message and its message_handled. A Turn that ends without a reply, such as with noReply, marks its inputs handled too, so main's projection reads them as answered.",
+    "sources": [
+      "packages/junior/src/chat/conversations/messages.ts:appendConversationMessages (state order: input, then reply)",
+      "packages/junior/src/chat/runtime/delivered-turn-state.ts:17-20 (replied: true after delivery or no-reply completion)",
+      "packages/junior/src/chat/runtime/turn-preparation.ts:238-240 (userMessageAlreadyReplied)"
+    ],
+    "entryPoints": ["any Turn end"],
+    "mainCases": [
+      {
+        "kind": "eval",
+        "file": "packages/junior-evals/src/fixture/history.eval.ts",
+        "line": 207,
+        "name": "matches the rows of a real Slack turn without a reply",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/handled-rows.test.ts",
+        "line": 51,
+        "name": "marks the input handled when the Turn ends without a reply",
+        "path": "switchable"
+      }
+    ],
+    "note": "core: delivery/compat__turn-ended.ts writes the inputs' message_handled first, and at the end of a completed Turn with no reply failure even when it has no reply. Before this, core wrote it after the replies and not at all for a no-reply Turn, so main would read a core no-reply input as unanswered after a rollback."
+  },
+  {
     "id": "turn-lifecycle:interrupts-before-deferred",
     "domain": "turn-lifecycle",
     "area": "grouping-and-batching",

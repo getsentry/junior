@@ -42,6 +42,7 @@ import { buildWebInboundMessage } from "@/chat/conversations/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
+import { evalTurnEngine } from "./engine";
 import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
 import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
@@ -648,7 +649,19 @@ export async function loadHistory(
           { name: NO_REPLY_TOOL_NAME, arguments: {}, result: {} },
           tick(),
         );
-        // A real Turn records the tool start before it saves the call.
+        const save = async (...messages: PiMessage[]) => {
+          agentHistory.push(...messages);
+          agentProvenance.push(...messages.map(() => contextProvenance));
+          await commitMessages(appContext, {
+            conversationId,
+            messages: agentHistory,
+            provenance: agentProvenance,
+          });
+        };
+        // Main records the tool start before it saves the call. Core saves
+        // the model's reply with the call as one step, then runs the call.
+        const core = evalTurnEngine() === "core";
+        if (core) await save(request);
         await recordToolExecutionStarted(appContext, {
           conversationId,
           createdAtMs: request.timestamp,
@@ -656,13 +669,7 @@ export async function loadHistory(
           toolCallId: output.toolCallId,
           toolName: NO_REPLY_TOOL_NAME,
         });
-        agentHistory.push(request, output);
-        agentProvenance.push(contextProvenance, contextProvenance);
-        await commitMessages(appContext, {
-          conversationId,
-          messages: agentHistory,
-          provenance: agentProvenance,
-        });
+        await save(...(core ? [output] : [request, output]));
       }
       await appendConversationMessages(appContext.stores.events, {
         conversation: state,

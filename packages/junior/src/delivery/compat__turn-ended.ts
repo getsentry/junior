@@ -355,6 +355,10 @@ export async function compat__writeTurnEnded(
       ? readTurnAnswer(await loadTurnAgentHistory({ executor }, turn.turnId))
       : undefined;
   const blocked = answer !== undefined && "blocked" in answer;
+  // Only the `fail` try gets here with a row pending. Its replies that gave
+  // up recorded their failure (abandon-replies.ts), and a row still pending
+  // is an agent update's, which is no reply.
+  const replyFailure = await findReplyFailure({ executor }, turn);
   await executor.transaction(async () =>
     createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
@@ -365,17 +369,9 @@ export async function compat__writeTurnEnded(
           turn.turnId,
           undelivered,
           botName,
+          turn.state === "completed" && !replyFailure,
         )),
-        compatEndEvent(
-          turn,
-          endedAt.getTime(),
-          replied,
-          blocked,
-          // Only the `fail` try gets here with a row pending. Its replies
-          // that gave up recorded their failure (abandon-replies.ts), and a
-          // row still pending is an agent update's, which is no reply.
-          await findReplyFailure({ executor }, turn),
-        ),
+        compatEndEvent(turn, endedAt.getTime(), replied, blocked, replyFailure),
       ],
     ),
   );
@@ -404,10 +400,10 @@ async function findAnswerEvents(
 }
 
 /**
- * Main's events for delivered replies: each reply's `message` and its
- * `message_handled`, then `message_handled` for the Turn's input messages.
- * An input message is marked only once its `message` exists, because a
- * `message_handled` before its `message` breaks main's projection.
+ * Main's events for delivered replies, in main's order: `message_handled` for
+ * the Turn's stored input messages, then each reply's `message` and its
+ * `message_handled`. `markInputs` marks the inputs of a Turn with no reply,
+ * as main does (chat/runtime/delivered-turn-state.ts:17-20).
  */
 async function compatReplyEvents(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
@@ -415,8 +411,9 @@ async function compatReplyEvents(
   turnId: string,
   replies: CompatReply[],
   botName: string,
+  markInputs = false,
 ): Promise<NewConversationEvent[]> {
-  if (replies.length === 0) {
+  if (replies.length === 0 && !markInputs) {
     return [];
   }
   const [inputs, requesterSource] = await Promise.all([
@@ -454,6 +451,10 @@ async function compatReplyEvents(
     ),
   );
   return [
+    // A `message_handled` before its `message` breaks main's projection.
+    ...inputMessageIds
+      .filter((id) => storedKeys.has(`message:${id}`))
+      .map(handled),
     ...replies.flatMap((reply, index) => {
       const objectCards = cards[index] ?? [];
       const meta = {
@@ -493,9 +494,6 @@ async function compatReplyEvents(
         handled(message.messageId),
       ];
     }),
-    ...inputMessageIds
-      .filter((id) => storedKeys.has(`message:${id}`))
-      .map(handled),
   ];
 }
 
