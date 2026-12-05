@@ -10,7 +10,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 720,
+        "line": 725,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       }
@@ -785,7 +785,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 771,
+        "line": 776,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -2355,14 +2355,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 637,
+        "line": 642,
         "name": "refuses a spawn from a child agent whose run sees its stop late",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 796,
+        "line": 801,
         "name": "gives no work to child agents while the child is stopped",
         "path": "main-only"
       },
@@ -2623,14 +2623,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 590,
+        "line": 595,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 703,
+        "line": 708,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       }
@@ -3319,7 +3319,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/fork.test.ts",
-        "line": 158,
+        "line": 204,
         "name": "forks a delivered reply once and preserves its old history version",
         "path": "main-only"
       },
@@ -4577,21 +4577,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 590,
+        "line": 595,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 703,
+        "line": 708,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 771,
+        "line": 776,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -6506,7 +6506,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 720,
+        "line": 725,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       }
@@ -12634,7 +12634,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 658,
+        "line": 663,
         "name": "resumes a parent task as the instruction that Guardian reads",
         "path": "main-only"
       },
@@ -18227,7 +18227,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 608,
+        "line": 613,
         "name": "stops a helper that a child agent spawned before its run saw its stop",
         "path": "main-only"
       }
