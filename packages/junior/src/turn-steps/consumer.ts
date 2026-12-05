@@ -151,20 +151,10 @@ export async function turnWakeConsumer(
         placement: createTurnPlacementRules(app),
         prompt,
         modelSettings,
-        // The step's tools come first, and they, the prompt layout and the
-        // model settings read the Slack facts that this saves.
+        // The tools, the prompt layout and the model settings read the Slack
+        // facts and Messages that `beforeInputsRead` saves.
         tools: async (turn, inputs, wake) => {
-          await recordSlackActivity(
-            { executor: engineCtx.executor, app },
-            turn,
-          );
           await joinSlackThreads(app.state, inputs);
-          // Vision and the thread-context loader read the seeded Messages.
-          await compat__seedSlackThreadMessages(
-            { executor: engineCtx.executor, app },
-            turn,
-            inputs,
-          );
           // The thread-context loader reads the image summaries.
           await hydrateTurnVisionContext(
             { executor: engineCtx.executor, app, bot, vision },
@@ -221,8 +211,19 @@ export async function turnWakeConsumer(
         // readers see the task first (`isInheritedForkHistory`), and before
         // `turn_started`, so they do not read it as the Turn's own.
         beforeInputsRead: async (turn, inputs) => {
+          await recordSlackActivity(
+            { executor: engineCtx.executor, app },
+            turn,
+          );
           await compat__writeInputMessages(engineCtx, turn, inputs);
           await commitTurnForkHistory(app, turn.conversationId, inputs);
+          // Vision and the thread-context loader read the seeded Messages,
+          // and `turn_started`'s thread-context cursor goes after them.
+          await compat__seedSlackThreadMessages(
+            { executor: engineCtx.executor, app },
+            turn,
+            inputs,
+          );
           await compat__writeTurnStarted(engineCtx, turn, inputs);
         },
         ...telemetry,

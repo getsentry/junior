@@ -50,7 +50,7 @@ async function* slackThreadMessages(
 export async function compat__seedSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  inputs: readonly TurnInputRecord[],
+  inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],
 ): Promise<void> {
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   const { conversationId } = turn;

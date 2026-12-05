@@ -80,9 +80,9 @@ describe.each(ENGINES)(
         expect(third[1]).not.toContain("chatter between mentions");
       });
 
-      it("shows the first Turn the app message that the thread is under", async () => {
+      it("shows the first Turn the app message that the thread is under, and not the next Turn again", async () => {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.reply("It names checkout.");
+        fixture.model.reply("It names checkout.", "Yes.");
 
         fixture.appMessage({ text: APP_ALERT, ts: THREAD_TS });
         await fixture.mention({
@@ -91,11 +91,20 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
+        await fixture.mention({
+          text: "Is it still failing?",
+          ts: SECOND_MENTION_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
 
         const [context, ...others] = threadContexts(fixture, 0);
         expect(others).toEqual([]);
         expect(context).toContain(APP_ALERT);
         expect(context).not.toContain("Which service");
+        // The second request holds the first Turn's block in its history,
+        // and no new one: the seeded alert is before its cursor.
+        expect(threadContexts(fixture, 1)).toEqual([context]);
       });
       it("shows only the newest replies that fit, with a note", async () => {
         const fixture = await createEngineFixture({ engine });
