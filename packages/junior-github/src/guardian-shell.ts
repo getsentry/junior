@@ -39,10 +39,11 @@ type Token = parse.ParseEntry | { op: "var"; key: string };
 /**
  * The simple commands of a chain, each as its words, or undefined when the
  * command has anything that code cannot read: a variable, a substitution, a
- * heredoc, a glob, a comment, a subshell, a background job, or a newline.
+ * heredoc, a glob, a brace expansion, a comment, a subshell, a background
+ * job, a newline, or a redirect to a file.
  */
 function simpleCommands(command: string): string[][] | undefined {
-  if (/[`\n]|\$\(|<</.test(command)) return undefined;
+  if (/[`\n{]|\$\(|<</.test(command)) return undefined;
   const tokens: Token[] = parse(command, (key) => ({ op: "var", key }));
   const commands: string[][] = [[]];
   for (let index = 0; index < tokens.length; index += 1) {
@@ -56,7 +57,9 @@ function simpleCommands(command: string): string[][] | undefined {
       // A file descriptor before a redirect belongs to it, as in `2>&1`.
       const words = commands.at(-1);
       if (words && /^\d$/.test(words.at(-1) ?? "")) words.pop();
-      if (typeof tokens[index + 1] !== "string") return undefined;
+      const target = tokens[index + 1];
+      const fd = token.op === ">&" && /^\d$/.test(String(target));
+      if (!fd && target !== "/dev/null") return undefined;
       index += 1;
     } else {
       return undefined;

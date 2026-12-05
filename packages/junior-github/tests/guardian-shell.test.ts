@@ -51,6 +51,11 @@ describe("GitHub shell decision", () => {
     ],
     ["an ext:: remote", "git push 'ext::sh -c touch% /tmp/x' HEAD"],
     ["a local path remote", "git push ../other HEAD"],
+    ["a brace expansion", `git push origin {HEAD,:${BRANCH}}`],
+    [
+      "a redirect to a file",
+      `echo x > .git/hooks/pre-push && git push origin ${BRANCH}`,
+    ],
     ["no push", "git status"],
   ])("leaves %s to Guardian", async (_case, command) => {
     await expect(githubGuardianShell(command)).resolves.toBeUndefined();
