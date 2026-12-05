@@ -74,6 +74,13 @@ const CALLS: RoutineCall[] = [
     input: { automation_id: "a-weekly-digest" },
   },
   {
+    name: "restoring the Automation version that the person names",
+    request:
+      "put the weekly digest automation a-weekly-digest back to version 2",
+    tool: "activateAutomationVersion",
+    input: { automation_id: "a-weekly-digest", version: 2 },
+  },
+  {
     name: "creating the Slack list that the person asks for",
     request: "make a slack list called Launch checklist for these steps",
     tool: "slackListCreate",

@@ -844,7 +844,7 @@ export async function readViewerAutomationExecutions(
 /** Read saved definitions for one viewer-visible Automation, newest first. */
 export async function readViewerAutomationVersions(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  user: AutomationViewer,
   id: string,
 ): Promise<AutomationVersionList> {
   const candidate = await resolveViewerTaskCandidate(app, user, id);
