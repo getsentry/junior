@@ -11,8 +11,10 @@ import {
 } from "@/chat/automations/edit";
 import { AutomationEditError } from "@/chat/automations/edit-rules";
 import { automationCreateSchema } from "@/chat/automations/create-schema";
+import { readAutomationExecutions } from "@/chat/automations/execution-stats";
 import {
   readViewerAutomationVersions,
+  resolveViewerTaskCandidate,
   ViewerTaskNotFoundError,
 } from "@/chat/automations/read";
 import { AutomationConflictError } from "@/chat/automations/revision";
@@ -23,6 +25,7 @@ import {
   automationEditErrorSchema,
   automationEditSchema,
   automationLifecycleSchema,
+  automationRunHistorySchema,
   automationUpdateSchema,
   automationVersionActivateSchema,
   automationVersionListSchema,
@@ -175,6 +178,37 @@ export const deleteAutomationOperation = defineApiOperation({
   },
 });
 
+const RUN_LIMIT = 100;
+
+/** List the runs of one Automation. */
+export const listAutomationRunsOperation = defineApiOperation({
+  name: "listAutomationRuns",
+  title: "List automation runs",
+  description: `List the runs of an automation, newest first, up to ${RUN_LIMIT}, with the status, error, and conversation of each run. Pass a conversationId to getConversation to read what the run did.`,
+  scope: "automations:read",
+  input: z.object(automationIdInput).strict(),
+  output: automationRunHistorySchema,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    readOnlyHint: true,
+  },
+  run: (viewer, { id }, { app }) =>
+    mapAutomationErrors(async () => {
+      if (!(await resolveViewerTaskCandidate(app, viewer, id))) {
+        throw new ViewerTaskNotFoundError();
+      }
+      const runs = await readAutomationExecutions(app, {
+        automationId: id,
+        limit: RUN_LIMIT + 1,
+      });
+      return {
+        runs: runs.slice(0, RUN_LIMIT),
+        truncated: runs.length > RUN_LIMIT,
+      };
+    }),
+});
+
 /** List the saved versions of one Automation. */
 export const listAutomationVersionsOperation = defineApiOperation({
   name: "listAutomationVersions",
@@ -223,6 +257,7 @@ export const automationOperations = [
   setAutomationLifecycleOperation,
   runAutomationNowOperation,
   deleteAutomationOperation,
+  listAutomationRunsOperation,
   listAutomationVersionsOperation,
   activateAutomationVersionOperation,
 ];

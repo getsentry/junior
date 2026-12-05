@@ -11,7 +11,7 @@ import { useAppContext } from "../../../../fixtures/app-context";
 const testApp = useAppContext();
 
 describe("listAutomationRuns MCP tool", () => {
-  it("lists the runs of one Automation, newest first, up to the limit", async () => {
+  it("lists the runs of one Automation, newest first", async () => {
     await seedMcpAutomation(testApp(), {
       email: MCP_TEST_VIEWER,
       id: "sched_viewer_digest",
@@ -32,22 +32,16 @@ describe("listAutomationRuns MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const all = await call("listAutomationRuns", { id: "sched_viewer_digest" });
-    const newest = await call("listAutomationRuns", {
+    const result = await call("listAutomationRuns", {
       id: "sched_viewer_digest",
-      limit: 1,
     });
 
-    expect(all.structuredContent).toMatchObject({
+    expect(result.structuredContent).toMatchObject({
       runs: [
         { executionId: "run-1", status: "failed" },
         { executionId: "run-0", status: "completed" },
       ],
       truncated: false,
-    });
-    expect(newest.structuredContent).toMatchObject({
-      runs: [{ executionId: "run-1" }],
-      truncated: true,
     });
   });
 
