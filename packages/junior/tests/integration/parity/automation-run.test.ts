@@ -190,6 +190,32 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("product-features:auto-run-without-outcomes-cannot-reply", () => {
+      it("refuses the run's reply, so it ends with noReply and posts nothing", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [{ name: "reply", arguments: { text: "It is noon." } }],
+          },
+          NO_REPLY,
+          { text: "" },
+        );
+
+        await fixture.scheduledRunDue("Check the current UTC time.", {
+          postsNothing: true,
+        });
+        await fixture.drain();
+
+        expect(fixture.slackMessages()).toEqual([]);
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(2);
+        expect(JSON.stringify(prompts[1]!.messages.at(-1))).toContain(
+          "This Turn cannot send a `reply`.",
+        );
+      });
+    });
+
     describe("product-features:auto-run-posts-only-its-outcome", () => {
       describe("intake:automation-dispatch-carries-skill-outcomes-attribution", () => {
         it("posts its reply once to each outcome Destination in order", async () => {

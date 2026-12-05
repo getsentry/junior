@@ -26,11 +26,15 @@ export function engineAutomations({
     /**
      * The person's one-off Scheduled automation, which posts to the
      * fixture's channel and then to each channel of `alsoTo`, comes due on
-     * the heartbeat route. A string is an instruction task. Returns its id.
+     * the heartbeat route. A string is an instruction task. With
+     * `postsNothing`, it has no outcomes. Returns its id.
      */
     scheduledRunDue: async (
       task: string | AutomationTask,
-      { alsoTo = [] }: { alsoTo?: string[] } = {},
+      {
+        alsoTo = [],
+        postsNothing = false,
+      }: { alsoTo?: string[]; postsNothing?: boolean } = {},
     ): Promise<string> => {
       const creator = await upsertIdentity(app, app.sql, {
         kind: "user",
@@ -53,13 +57,15 @@ export function engineAutomations({
         creatorIdentityId: creator.id,
         credentialMode: "system",
         destination,
-        outcomes: [
-          { action: "send_message", destination },
-          ...alsoTo.map((channelId) => ({
-            action: "send_message" as const,
-            destination: { ...destination, channelId },
-          })),
-        ],
+        outcomes: postsNothing
+          ? []
+          : [
+              { action: "send_message", destination },
+              ...alsoTo.map((channelId) => ({
+                action: "send_message" as const,
+                destination: { ...destination, channelId },
+              })),
+            ],
         nextRunAtMs: dueAtMs,
         schedule: { description: "Once", kind: "one_off", timezone: "UTC" },
         status: "active",
