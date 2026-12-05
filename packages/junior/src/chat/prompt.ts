@@ -636,6 +636,11 @@ function buildContextSection(params: {
   return renderTagBlock("context", body);
 }
 
+// The Slack system prompt of a Quick question's source keeps the source's
+// cached prompt prefix, and this section corrects the rules that it changes.
+const REPLIES_ON_WEB =
+  "This Quick question replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
+
 /**
  * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,
  * and script tools the model can use now, or null when empty. At Turn start,
@@ -650,6 +655,8 @@ export function buildCapabilitySections(params: {
   scriptTools: string;
   toolGuidance: ToolPromptContext[];
   workspaces: PromptWorkspace[];
+  /** A Quick question that has its Slack source's system prompt. */
+  repliesOnWeb?: boolean;
 }): Record<string, string | null> {
   const contents: Record<CapabilitySectionTag, string | null> = {
     [CAPABILITY_SECTION_TAG.availableSkills]: formatAvailableSkillsForPrompt(
@@ -668,6 +675,9 @@ export function buildCapabilitySections(params: {
     // Runtime declarations go in raw, like a tool description.
     [CAPABILITY_SECTION_TAG.scriptTools]: params.scriptTools
       ? escapeClosingTag(params.scriptTools, CAPABILITY_SECTION_TAG.scriptTools)
+      : null,
+    [CAPABILITY_SECTION_TAG.replyPlatform]: params.repliesOnWeb
+      ? REPLIES_ON_WEB
       : null,
   };
   return Object.fromEntries(
