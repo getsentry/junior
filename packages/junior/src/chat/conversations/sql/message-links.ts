@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { JuniorSqlDatabase } from "@/db/db";
 import {
   juniorAttachments,
@@ -122,47 +122,6 @@ async function insertLinks(
       })),
     )
     .onConflictDoNothing();
-}
-
-/**
- * Copy the links of the copied messages into a fork. Copies keep their seq,
- * and the fork gets its own `url` Attachments.
- */
-export async function copyMessageLinks(
-  executor: JuniorSqlDatabase,
-  args: {
-    conversationId: string;
-    seqs: readonly number[];
-    sourceConversationId: string;
-  },
-): Promise<void> {
-  if (args.seqs.length === 0) return;
-  const m = juniorMessageAttachments;
-  const a = juniorAttachments;
-  const links = await executor
-    .db()
-    .select({
-      createdAt: a.createdAt,
-      position: m.position,
-      seq: m.seq,
-      url: a.url,
-    })
-    .from(m)
-    .innerJoin(a, eq(a.id, m.attachmentId))
-    .where(
-      and(
-        eq(m.conversationId, args.sourceConversationId),
-        inArray(m.seq, [...args.seqs]),
-        isNull(a.deleteRequestedAt),
-      ),
-    );
-  await insertLinks(
-    executor,
-    args.conversationId,
-    links.flatMap(({ url, ...link }) =>
-      url === null ? [] : [{ ...link, url }],
-    ),
-  );
 }
 
 /** Delete where purged messages use Attachments, with the messages. */

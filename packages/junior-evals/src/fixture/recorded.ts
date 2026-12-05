@@ -1,14 +1,32 @@
 /**
  * Recorded conversations: JSON event rows exported from a real Conversation.
  *
- * The export drops the event types that forks do not copy and replaces user
+ * The export drops the event types that hold actor state and replaces user
  * ids, emails, team ids, and names. The loader inserts the rows as they are,
- * as a fork copies rows, so a test can continue a real Conversation.
+ * so a test can continue a real Conversation.
  */
 import type { AppContext } from "@/app/context";
-import { UNCOPIED_EVENT_TYPES } from "@/chat/conversations/fork";
 import { readConversationEventRows } from "@/chat/conversations/sql/history";
 import { juniorConversationEvents } from "@/db/schema";
+
+/**
+ * Events that hold credentials, approvals, provider connections, or plugin
+ * state of the recorded actor, or that a loaded recording cannot use.
+ */
+const DROPPED_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "authorization_completed",
+  "authorization_requested",
+  // A loaded request would look like a pending job that never runs.
+  "compaction_prepared",
+  "compaction_requested",
+  "guardian_action_reviewed",
+  // Its source Conversation is not in the recording.
+  "history_base",
+  "mcp_provider_connected",
+  "mcp_provider_connected_unowned",
+  "structured_event",
+  "unknown",
+]);
 
 /** One stored event row, without its Conversation and actor identity. */
 export interface RecordedEventRow {
@@ -178,7 +196,7 @@ export async function exportRecordedConversation(
 }
 
 /**
- * Drop rows that forks do not copy and replace people and workspace
+ * Drop rows that hold actor state and replace people and workspace
  * identifiers with stable placeholders.
  */
 export function sanitizeRecordedEvents(
@@ -186,7 +204,7 @@ export function sanitizeRecordedEvents(
 ): RecordedEventRow[] {
   const sanitize = createSanitizer(webActorIds(rows));
   return rows
-    .filter((row) => !UNCOPIED_EVENT_TYPES.has(row.type))
+    .filter((row) => !DROPPED_EVENT_TYPES.has(row.type))
     .map((row) => ({
       ...row,
       payload: sanitize(row.payload) as Record<string, unknown>,

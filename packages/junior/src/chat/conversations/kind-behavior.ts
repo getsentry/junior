@@ -74,8 +74,8 @@ export type TurnBehavior = {
   conversationMetadata: boolean;
   /**
    * The first request of the Conversation gets the open Conversations that
-   * may cover the same work. A child agent or an Automation run already
-   * knows what it works on.
+   * may cover the same work. A child agent, an Automation run, or a Quick
+   * question already knows what it works on.
    */
   relatedConversations: boolean;
   /**
@@ -147,6 +147,13 @@ const ROOT_RUNTIME_TURN: TurnBehavior = {
   ...ROOT,
   relatedConversations: false,
   tools: { ...ROOT.tools, settings: false },
+};
+
+// A Quick question asks about its inherited history, so other work about the
+// same topic, such as its own source, is only noise.
+const QUICK_QUESTION: TurnBehavior = {
+  ...ROOT,
+  relatedConversations: false,
 };
 
 // A person's Turn in a Thread runs like a Turn on a root, and reports to the
@@ -319,7 +326,7 @@ export function turnBehavior(args: {
       return args.personInput ? ROOT : ROOT_RUNTIME_TURN;
     // The fork note of a Quick question tells the model that it is read-only.
     case "quick_question":
-      return args.personInput ? ROOT : ROOT_RUNTIME_TURN;
+      return args.personInput ? QUICK_QUESTION : ROOT_RUNTIME_TURN;
     case "automation":
       return args.personInput ? PERSON_IN_AUTOMATION : AUTOMATION_RUN;
     case "task":
