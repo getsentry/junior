@@ -315,6 +315,20 @@ export async function installGateway(
     );
   };
 
+  // A request that no test scripts waits for the rule lock, so a scripted
+  // rule that the emulator matches by no field answers only its own request.
+  const forwardDefault = async (
+    request: Request,
+    body: ArrayBuffer | string | undefined,
+  ) => {
+    const answered = ruleLock.then(async () => await forward(request, body));
+    ruleLock = answered.then(
+      () => undefined,
+      () => undefined,
+    );
+    return await answered;
+  };
+
   mswServer.use(
     http.all("https://ai-gateway.vercel.sh/*", async ({ request }) => {
       const body =
@@ -353,7 +367,9 @@ export async function installGateway(
       if (objectIndex >= 0) {
         const { value } = objects.splice(objectIndex, 1)[0]!;
         const answered = ruleLock.then(async () => {
-          await setModelRules([{ reply: [{ type: "object", value }] }]);
+          await setModelRules([
+            { times: 1, reply: [{ type: "object", value }] },
+          ]);
           return await forward(request, body);
         });
         ruleLock = answered.then(
@@ -366,9 +382,11 @@ export async function installGateway(
         visionPrompts.push(agentPrompt(messages));
         const summary = imageSummaries.shift();
         // A test that scripts no summary gets the emulator's default answer.
-        if (summary === undefined) return await forward(request, body);
+        if (summary === undefined) return await forwardDefault(request, body);
         const described = ruleLock.then(async () => {
-          await setModelRules([{ reply: [{ type: "text", text: summary }] }]);
+          await setModelRules([
+            { times: 1, reply: [{ type: "text", text: summary }] },
+          ]);
           return await forward(request, body);
         });
         ruleLock = described.then(
@@ -381,7 +399,7 @@ export async function installGateway(
         messages?.model !== AGENT_MODEL &&
         messages?.model !== REFUSAL_FALLBACK_MODEL
       ) {
-        return await forward(request, body);
+        return await forwardDefault(request, body);
       }
 
       const prompt = agentPrompt(messages);
