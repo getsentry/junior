@@ -15993,12 +15993,13 @@
     "id": "tools-guardian:sign-in-link-reuse",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "Within 10 minutes, a Turn that needs the same sign-in again, for the same person, provider and scope, reuses the private link that it already sent; a used link or an older one gets a new link. Only a link that existed when the run started is reused, so two calls in one step that need the same MCP sign-in send two links.",
+    "behavior": "Within 10 minutes, a Turn that needs the same sign-in again, for the same person, provider and scope, reuses the private link that it already sent; a used link or an older one gets a new link. Only a link that existed when the run started is reused, so two calls in one step that need the same MCP sign-in send two links, and so does a later Turn after the person's next message.",
     "sources": [
       "packages/junior/src/chat/services/pending-auth.ts:14-39",
       "packages/junior/src/chat/services/mcp-auth-orchestration.ts:231-246",
+      "packages/junior/src/chat/agent/tools.ts:456",
       "packages/junior/src/turn-steps/mcp-sign-in.ts:coreMcpTurn",
-      "packages/junior/src/chat/mcp/oauth-provider.ts:attemptInProgress"
+      "packages/junior/src/core/turn/step.ts:batchStart"
     ],
     "entryPoints": ["plugin or MCP sign-in"],
     "mainCases": [
@@ -16008,10 +16009,17 @@
         "line": 674,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 693,
+        "name": "sends a new link when a later step needs the sign-in after the person's next message",
+        "path": "switchable"
       }
     ],
-    "note": "Main reads its pending auth when the run starts (src/chat/agent/tools.ts:456) and reuses only that link (src/chat/services/mcp-auth-orchestration.ts:231-246). Decided 2026-12-05 (Thomas Jiang): \"Match main\". Core reads the Turn's newest request once per provider in each step (coreMcpTurn in src/turn-steps/mcp-sign-in.ts), so a link that the step sent is not reused in it. A second call that starts after the first opened the sign-in attempt used to fail with McpProviderError on the attempt's verifier check. That check now asks for authorization (attemptInProgress in src/chat/mcp/oauth-provider.ts), so the second call posts the attempt's link again, as main's calls that share one connect do. The parity case runs two searchMcpTools calls in one step and expects two links and the reply after the sign-in on both engines. Making the verifier check a plain Error again fails the core side. Main's other reuse rules have only a unit test (tests/unit/services/pending-auth.test.ts); core-only case: tests/integration/turn-auth-gate.test.ts:174.",
-    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". Core reuses a link only when the sign-in existed at the start of the step, so a second call in the same step posts a second link."
+    "note": "Main reads its pending auth when the run starts (src/chat/agent/tools.ts:456) and reuses only that link, and only for the same Turn (src/chat/services/pending-auth.ts:36; src/chat/services/mcp-auth-orchestration.ts:231-246). A link that the run sent is not reused in it, and main's next Turn after the person's message sends a new one. Every request of a core Turn comes after the Turn started, so core reuses no MCP link in a Turn (coreMcpTurn in src/turn-steps/mcp-sign-in.ts). Main's two calls of one step share one connect because Pi starts a batch's calls after it prepared all of them; core's parallel batch now starts its calls together after every before hook ended (batchStart in src/core/turn/step.ts), so both calls get the 401 and each posts a link. Parity cases: two searchMcpTools calls in one step, and a later step of the Turn that the person's next message woke on core; both expect two links and the reply after the sign-in on both engines. Starting each call right after its own hook fails the first case on core; reusing the Turn's newest request fails the second on core. Main's other reuse rules have only a unit test (tests/unit/services/pending-auth.test.ts); core-only case: tests/integration/turn-auth-gate.test.ts:174.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". Core reuses a link only when it existed when the Turn started, as main reuses only the pending auth that its run started with, so a second call in one step and a later step after the person's next message each post a link."
   },
   {
     "id": "turn-lifecycle:acp-prompt-exclusive",

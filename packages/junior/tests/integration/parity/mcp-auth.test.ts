@@ -689,6 +689,28 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(links()).toHaveLength(2);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
+
+    it("sends a new link when a later step needs the sign-in after the person's next message", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "Try the budget again.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      // Main's new Turn sends its own link. Core's woken Turn does too,
+      // though the first link's attempt is still open.
+      expect(links()).toHaveLength(2);
+      await approveLatest();
+      expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
   });
 
   describe("tools-guardian:mcp-auth-per-person", () => {

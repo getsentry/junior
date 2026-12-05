@@ -5,10 +5,9 @@ import type {
   OAuthClientMetadata,
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
-import {
-  UnauthorizedError,
-  type OAuthClientProvider,
-  type OAuthDiscoveryState,
+import type {
+  OAuthClientProvider,
+  OAuthDiscoveryState,
 } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { PluginMcpOAuthClientConfig } from "@sentry/junior-plugin-api";
 import {
@@ -250,7 +249,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       existing?.authorizationUrl &&
       existing.authorizationUrl !== authorizationUrl.toString()
     ) {
-      throw attemptInProgress();
+      throw new Error("MCP OAuth authorization attempt is already initialized");
     }
     await this.ensureSession({
       authorizationUrl: authorizationUrl.toString(),
@@ -260,7 +259,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   async saveCodeVerifier(codeVerifier: string): Promise<void> {
     const existing = await getMcpAuthSession(this.app, this.authSessionId);
     if (existing?.codeVerifier && existing.codeVerifier !== codeVerifier) {
-      throw attemptInProgress();
+      throw new Error("MCP OAuth authorization attempt is already initialized");
     }
     await this.ensureSession({ codeVerifier });
   }
@@ -420,13 +419,4 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     }
     return session;
   }
-}
-
-// Another call of the same step opened this attempt first. Its link still
-// signs the person in, so this call needs authorization too, as when both
-// calls share one connect. The attempt keeps its first verifier and URL.
-function attemptInProgress(): UnauthorizedError {
-  return new UnauthorizedError(
-    "MCP OAuth authorization attempt is already initialized",
-  );
 }

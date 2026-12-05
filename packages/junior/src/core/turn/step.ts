@@ -566,11 +566,12 @@ async function finishToolCalls(
 ): Promise<StepResult> {
   // A Turn stopped during a before hook must start no tool.
   throwIfLeaseLost(input.signal);
+  const batch = batchStart(checked.length);
   const results = sequential
     ? await runInOrder(checked, hooks, input)
     : await Promise.all(
         // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
-        checked.map((check) => runToolCall(check, hooks, input)),
+        checked.map((check) => runToolCall(check, hooks, input, batch)),
       );
   // A tool that the lost lease aborted returns an error result. Those results
   // must not reach the history, so the step throws as it does for an aborted
@@ -722,10 +723,38 @@ function replaced(
   return { call, run: { status: "replaced", result } };
 }
 
+// The start of a parallel batch's calls: they start together once every
+// call's before hook ended, as Pi starts a batch's calls after it prepared
+// all of them. Two calls that connect the same MCP provider then share one
+// connect, as on main.
+type BatchStart = { hookEnded: () => void; started: Promise<void> };
+
+function batchStart(count: number): BatchStart {
+  let left = count;
+  let open: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  if (left <= 0) open();
+  return {
+    hookEnded: () => {
+      left -= 1;
+      if (left <= 0) open();
+    },
+    started,
+  };
+}
+
+const UNBATCHED: BatchStart = {
+  hookEnded: () => {},
+  started: Promise.resolve(),
+};
+
 function runToolCall(
   check: CheckedToolCall,
   { beforeCall, afterCall }: ToolExecutionHooks,
   input: ToolBatchInput,
+  batch: BatchStart = UNBATCHED,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
   return input.tracer.withSpan(
@@ -742,8 +771,8 @@ function runToolCall(
     async (span) => {
       const run =
         "run" in check
-          ? check.run
-          : await startToolCall(check, beforeCall, span, input);
+          ? (batch.hookEnded(), check.run)
+          : await startToolCall(check, beforeCall, span, input, batch);
       const { status, result } = run;
       span.setAttribute("app.tool_call.outcome", status);
       if ("thrown" in run) {
@@ -784,7 +813,25 @@ async function startToolCall(
   beforeCall: ToolExecutionHooks["beforeCall"],
   span: Span,
   input: ToolBatchInput,
+  batch: BatchStart,
 ): Promise<ToolCallRun> {
+  let run: ToolCallRun | undefined;
+  try {
+    run = await beforeCallRun(check, beforeCall, span, input);
+  } finally {
+    batch.hookEnded();
+  }
+  await batch.started;
+  return run ?? (await executeBeforeDeadline(check, input));
+}
+
+// The call's run when `beforeCall` ends it, or undefined when it must run.
+async function beforeCallRun(
+  check: ReadyToolCall,
+  beforeCall: ToolExecutionHooks["beforeCall"],
+  span: Span,
+  input: ToolBatchInput,
+): Promise<ToolCallRun | undefined> {
   if (input.signal.aborted) {
     return notStartedRun(check.call);
   }
@@ -804,7 +851,7 @@ async function startToolCall(
       return { status: "replaced", result: before.value.result };
     }
   }
-  return executeBeforeDeadline(check, input);
+  return undefined;
 }
 
 /** Finds the call's tool and checks its arguments, without running it. */

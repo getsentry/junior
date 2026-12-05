@@ -64,7 +64,7 @@ export async function openMcpSignIn(
   return {
     waiter,
     input: {
-      coreTurn: coreMcpTurn(deps, turn, userId),
+      coreTurn: coreMcpTurn(turn),
       destination,
       channelId:
         destination.platform === "slack" ? destination.channelId : undefined,
@@ -162,35 +162,16 @@ const mcpCallArgsSchema = z.object({
   tool_name: z.string().optional(),
 });
 
-// The Turn's newest request for `provider`, read once per step, whose
-// attempt a link can reuse. Main reuses only the pending auth that its run
-// started with (chat/agent/tools.ts:456), not a link that the run sent.
+// Main reuses only the pending auth that its run started with, for the
+// same Turn (chat/agent/tools.ts:456). A core Turn's requests all come after
+// it started, so it reuses none.
 function coreMcpTurn(
-  deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  userId: string,
 ): CoreMcpTurn {
-  const atStepStart = new Map<string, ReturnType<typeof newestRequest>>();
   return {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
-    pendingAuth: async (provider) => {
-      const read =
-        atStepStart.get(provider) ??
-        newestRequest(deps, turn, provider, { userId });
-      atStepStart.set(provider, read);
-      const request = await read;
-      return request?.authSessionId
-        ? {
-            kind: "mcp",
-            authSessionId: request.authSessionId,
-            provider,
-            actorId: userId,
-            sessionId: turn.turnId,
-            linkSentAtMs: request.createdAtMs,
-          }
-        : undefined;
-    },
+    pendingAuth: async () => undefined,
   };
 }
 
