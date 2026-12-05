@@ -59,9 +59,8 @@ const requestedReviewersSchema = z.object({
 });
 
 /**
- * Remove one person from the requested reviewers of a pull request, with a
- * pull requests write token. Does nothing when GitHub does not list them
- * or the pull request is gone.
+ * Remove one person from the requested reviewers of a pull request. Does
+ * nothing when GitHub does not list them or the pull request is gone.
  */
 export async function removeRequestedReviewer(
   env: GitHubInstallationEnv,
@@ -71,9 +70,11 @@ export async function removeRequestedReviewer(
     input.repositoryFullName,
     "review request removal",
   );
+  // The token keeps the App's installed permissions. GitHub answers 422 to
+  // a removal with a `pull_requests: write` token while teams are still
+  // asked to review.
   const token = await issueInstallationToken({
     ...env,
-    permissions: { pull_requests: "write" },
     repositories: [name],
   });
   const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${input.number}`;

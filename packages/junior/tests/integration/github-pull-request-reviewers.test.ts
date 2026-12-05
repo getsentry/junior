@@ -104,11 +104,32 @@ describe("the requested reviewers of a Junior pull request", () => {
                 user: { id: 264270552 },
               }),
         ),
+        // GitHub answers 422 to a removal with a `pull_requests: write`
+        // token while teams are still asked to review.
+        http.post(
+          "https://api.github.com/app/installations/:installationId/access_tokens",
+          async ({ request }) =>
+            HttpResponse.json({
+              expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+              token:
+                "permissions" in ((await request.json()) as object)
+                  ? "narrow-token"
+                  : "installed-token",
+            }),
+        ),
         http.delete(`${API}/requested_reviewers`, async ({ request }) => {
           if (github.refuse) {
             return HttpResponse.json(
               { message: "Resource not accessible by integration" },
               { status: 403 },
+            );
+          }
+          if (
+            request.headers.get("authorization") !== "Bearer installed-token"
+          ) {
+            return HttpResponse.json(
+              { message: "Validation Failed" },
+              { status: 422 },
             );
           }
           removed.push(await request.json());
