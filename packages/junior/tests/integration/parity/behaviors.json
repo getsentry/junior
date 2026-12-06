@@ -1064,6 +1064,27 @@
     "note": "Core gets listWatches and stopWatchingResources through executeTool. The parity test checks on both engines that the parent lists a child's Watch tagged child_agent and stops it by id. The note on the child, a null id, and a child's refused stop stay main-only."
   },
   {
+    "id": "agent-teams:parent-task-is-request",
+    "domain": "agent-teams",
+    "area": "delegation",
+    "behavior": "A child Turn's request text is its parent's task or message, so the child's plugin hooks, memory recall and MCP sign-in read it. The task still unlocks no skill.",
+    "sources": [
+      "src/chat/agent/prompt.ts:turnRequestText",
+      "src/turn-steps/requester.ts:instructionText"
+    ],
+    "entryPoints": ["child Turn"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/request-text.test.ts",
+        "line": 73,
+        "name": "gives a child's hooks its parent's task as request text",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/request-text.test.ts. The userPrompt hook contract (junior-plugin-api src/prompt.ts UserPromptContext.text) names a parent agent's task as request text. Without the parent_message case in instructionText, core's child hooks read \"\". tools-guardian:only-person-text-invokes keeps the task from unlocking skills."
+  },
+  {
     "id": "agent-teams:person-and-parent-input-separate",
     "domain": "agent-teams",
     "area": "threads",
@@ -11264,6 +11285,42 @@
       }
     ],
     "note": "Covered on both engines in automation-run.test.ts with the fixture's skills option and a skill task for scheduledRunDue. A skill-mode run can load its manual-only skill, and an instruction run gets Unknown skill for it. A run whose skill is gone blocks before the dispatch, with no model request, and DMs the creator. The Event automation path (event-automation-blocking.test.ts) is main-only."
+  },
+  {
+    "id": "product-features:auto-run-instructions-are-request",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "An Automation run's instructions are its request: a `$name` in them unlocks a manual-only skill, and plugin hooks, memory recall and MCP sign-in read them as the request text. The task and Event text around them asks nothing.",
+    "sources": [
+      "src/chat/agent/skills.ts:skillInvocationText",
+      "src/chat/agent/prompt.ts:turnRequestText",
+      "src/turn-steps/requester.ts:instructionText"
+    ],
+    "entryPoints": ["dispatch of an instruction Automation"],
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/agent/skill-invocation.test.ts",
+        "line": 96,
+        "name": "reads only the instructions of an Automation run",
+        "path": "main-only"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/agent/skill-invocation.test.ts",
+        "line": 120,
+        "name": "reads an Automation run's instructions, and no Watch Event text",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/request-text.test.ts",
+        "line": 41,
+        "name": "unlocks a skill that the instructions name, and gives hooks the instructions as request text",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/request-text.test.ts. Core reads an Automation input's `<instructions>` through instructionText in src/turn-steps/requester.ts, which the skill unlock (turn-steps/skills.ts) and the request text (turn-steps/turn-context.ts requestText, used by prompt hooks, tool hooks and MCP sign-in) share. With instructionText returning \"\" for an Automation input, core gets Unknown skill and an empty hook text."
   },
   {
     "id": "product-features:auto-tool-saves-automation-annotation",

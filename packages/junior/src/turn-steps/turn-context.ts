@@ -53,7 +53,7 @@ import { readsSteeredInputs } from "./steered-inputs";
 import { readTurnConversation } from "./turn-behavior";
 import {
   findTurnRequester,
-  isInstructionInput,
+  instructionText,
   type TurnRequester,
 } from "./requester";
 import { inputSource } from "./input-source";
@@ -137,17 +137,18 @@ export type TurnContextDeps = Pick<EngineContext, "executor"> & {
 };
 
 /**
- * Main's request text: what people typed, and what a runtime input asks.
- * Other input, such as an Event, asks nothing.
+ * Main's request text: what people typed, a parent agent's task, an
+ * Automation run's instructions, and what a runtime input asks. Other input,
+ * such as an Event, asks nothing.
  */
 export function requestText(
   inputs: Array<Pick<UnreadInput, "payload" | "source">>,
 ): string {
   return inputs
     .map(({ payload, source }) => {
-      const { text, runtimeInput } = turnInputPayloadSchema.parse(payload);
-      if (runtimeInput) return runtimeInput.requestText ?? "";
-      return isInstructionInput(inputSource(source)) ? text : "";
+      const parsed = turnInputPayloadSchema.parse(payload);
+      if (parsed.runtimeInput) return parsed.runtimeInput.requestText ?? "";
+      return instructionText(parsed, inputSource(source));
     })
     .map((text) => text.trim())
     .filter(Boolean)

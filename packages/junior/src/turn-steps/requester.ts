@@ -18,6 +18,7 @@ import {
 import { combineTurnWatch } from "@/chat/events/turn-watch";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import { mapBounded } from "@/chat/fan-out";
+import { readTaskInstructions } from "@/chat/task-input";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
 import { findInputsReadBefore, findUnreadInputs } from "@/core/turn/inbox";
@@ -32,6 +33,32 @@ import { inputSource } from "./input-source";
  */
 export function isInstructionInput(source: Source): boolean {
   return isPersonSource(source) || source.kind === "local";
+}
+
+/** True when the input is an Automation run's dispatch. */
+export function isAutomationRunInput(source: Source): boolean {
+  return (
+    source.kind === "scheduled_automation" || source.kind === "event_automation"
+  );
+}
+
+/**
+ * The text that an input's author asked for, as main's request text: a
+ * person's or the CLI's text, a parent agent's task or message, or the
+ * instructions of an Automation run. The task and Event text around an
+ * Automation's instructions asks nothing.
+ */
+export function instructionText(
+  { text }: Pick<TurnInputPayload, "text">,
+  source: Source,
+): string {
+  if (isAutomationRunInput(source)) {
+    return readTaskInstructions(text) ?? "";
+  }
+  if (source.kind === "parent_message") {
+    return text;
+  }
+  return isInstructionInput(source) ? text : "";
 }
 
 /**
