@@ -266,44 +266,30 @@ function apiOperationHandler<
 }
 
 /**
- * The method and path of an operation's `api` route on a router that is
- * mounted at `basePath`, such as `/api/automations`.
- */
-export function operationRoute(
-  basePath: `/api/${string}`,
-  operation: SignedInOperation,
-): { method: ApiOverrides["method"]; path: string } {
-  const route = operation.api;
-  if (!route?.path.startsWith(basePath)) {
-    throw new Error(
-      `Operation ${operation.name} has no route under ${basePath}.`,
-    );
-  }
-  return {
-    method: route.method,
-    path: route.path.slice(basePath.length) || "/",
-  };
-}
-
-/**
- * Serve an operation at its `api` route for the signed-in viewer, on a
- * router that is mounted at `basePath`.
+ * Serve an operation at its `api` route for the signed-in viewer. Each
+ * operation names its full path, so the API serves every operation from
+ * the one registry.
  */
 export function serveOperation<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
 >(
   router: Hono<JuniorApiEnv>,
-  basePath: `/api/${string}`,
   operation: SignedInOperation<TInput, TOutput>,
   services: OperationServices,
 ): void {
-  const { method, path } = operationRoute(basePath, operation);
+  const route = operation.api;
+  if (!route) return;
   const handler = apiOperationHandler(operation, services);
-  const maxSize = operation.api?.bodyLimit;
-  if (maxSize) {
-    router.on(method, path, requireViewer, bodyLimit({ maxSize }), handler);
+  if (route.bodyLimit) {
+    router.on(
+      route.method,
+      route.path,
+      requireViewer,
+      bodyLimit({ maxSize: route.bodyLimit }),
+      handler,
+    );
   } else {
-    router.on(method, path, requireViewer, handler);
+    router.on(route.method, route.path, requireViewer, handler);
   }
 }

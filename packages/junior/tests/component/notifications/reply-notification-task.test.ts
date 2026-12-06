@@ -16,7 +16,6 @@ import {
   resolveViewerUser,
   type JuniorApiVariables,
 } from "@/api";
-import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import { notificationSettingsSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
@@ -110,11 +109,10 @@ async function viewerMessagesApp() {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: createMemoryAttachmentStorage(),
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
