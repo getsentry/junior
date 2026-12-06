@@ -9313,15 +9313,15 @@
       },
       {
         "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/scheduler/creation.eval.ts",
-        "line": 143,
+        "file": "packages/junior-evals/evals/integration/coding/scheduled-automations.eval.ts",
+        "line": 9,
         "name": "when asked for nightly fix PRs, omit success notifications by default",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/scheduler/creation.eval.ts",
-        "line": 169,
+        "line": 143,
         "name": "when asked to schedule clear recurring work, create it in the active channel",
         "path": "switchable"
       },
