@@ -1,3 +1,4 @@
+import { http } from "msw";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -10,6 +11,7 @@ import {
 } from "../../fixtures/engine";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { mswServer } from "../../msw/server";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -188,6 +190,64 @@ describe.each(ENGINES)(
           },
         ]);
         expect(fixture.model.agentRequests()).toBe(1);
+      });
+
+      it("keeps a timer that waits in a Turn of its own at the stop, as a note for the next person Turn", async () => {
+        // With no Event wait, the timer takes a Turn of its own at once.
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { eventWaitMs: 0 },
+        });
+        fixture.model.reply(REPLY, "Back.");
+        // The first reply's post waits, so on core the next Turn waits for
+        // the first Turn's end work and does not start.
+        let posted!: () => void;
+        const postRequested = new Promise<void>((resolve) => {
+          posted = resolve;
+        });
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        mswServer.use(
+          http.post(
+            "https://slack.com/api/chat.postMessage",
+            async () => {
+              posted();
+              await released;
+              // Falls through to the Slack handler, which records the post.
+              return undefined;
+            },
+            { once: true },
+          ),
+        );
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await postRequested;
+        const conversationId = fixture.conversationId(THREAD_TS);
+        await fixture.settleNewWork(() =>
+          fixture.timerFires({ conversationId, intent: "TIMER-QUEUED" }),
+        );
+        // On core, a timer that still waits for placement would pass without
+        // the fix in src/core/turn/schedule.ts:stopTurnsInTransaction. Main
+        // has no core inputs.
+        const [, timer] = await fixture.turnInputs(conversationId);
+        expect(Boolean(timer?.turnId)).toBe(engine === "core");
+        await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
+        release();
+        await fixture.drain();
+
+        await fixture.mention({
+          text: "anything new?",
+          ts: LAST_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(fixture.model.agentRequests()).toBe(2);
+        const prompt = messageTexts(fixture.model.agentPrompts().at(-1)!).join(
+          "\n",
+        );
+        expect(prompt.split("TIMER-QUEUED")).toHaveLength(2);
       });
     });
 

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -14,13 +14,13 @@ import {
   createAndEnqueueConversation,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
+import { spawnChildAgent } from "@/chat/child-agents/create";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { placeInputs } from "@/core/turn/schedule";
+import type { ToolDefinition } from "@/core/tool";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
-import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { createEventInboundMessage } from "@/chat/events/notification";
@@ -40,7 +40,6 @@ import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/conversation-stop";
 import { useAppContext } from "../../../fixtures/app-context";
-import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { deferred } from "../../../fixtures/conversation-work";
 import { spawnInput } from "../../../fixtures/child-agents";
 import { createRecordingDelivery } from "../../../fixtures/recording-delivery";
@@ -535,115 +534,10 @@ describe("conversation stop API on the core Turn engine", () => {
     });
   });
 
-  it("keeps an Event that its own Turn holds unstarted at the stop, as a note for the next person Turn", async () => {
-    const configured = patchConfig(testApp(), {
-      turnEngine: "core",
-      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
-      bot: { ...testApp().config.bot, eventWaitMs: 0 },
-    });
-    const fixture = await createConversationFixture(configured);
-    const { actor, conversationStore, queue, state } = fixture;
-    const send = vi.spyOn(configured.queue, "send");
-    onTestFinished(() => send.mockRestore());
-    const created = await createAndEnqueueConversation(
-      configured,
-      {
-        actor,
-        idempotencyKey: "core-stop-queued",
-        message: "Check the deploy.",
-      },
-      { conversationStore, queue, state },
-    );
-    const engineCtx = createEngineContext(configured);
-    const rules = createTurnPlacementRules(configured);
-    await placeInputs(engineCtx, created.conversationId, rules);
-    // The first Turn ended, so the Event takes a Turn of its own.
-    await configured.sql
-      .db()
-      .update(juniorTurns)
-      .set({ state: "completed", endedAt: new Date() })
-      .where(eq(juniorTurns.conversationId, created.conversationId));
-    await appendAndEnqueueInboundMessage(configured, {
-      message: createEventInboundMessage({
-        event: {
-          eventKey: "checks-failed-queued",
-          eventType: "pull_request.checks.failed",
-          identifier: "getsentry/junior#1563",
-          namespace: "github",
-          occurredAtMs: Date.now(),
-          trustedSummary: "The subscribed check failed.",
-        },
-        subscription: { conversationId: created.conversationId, id: "watch-1" },
-        text: "The subscribed check failed.",
-      }),
-      queue,
-      state,
-    });
-    await placeInputs(engineCtx, created.conversationId, rules);
-    const [eventInput] = await configured.sql
-      .db()
-      .select({ turnId: juniorTurnInbox.turnId, state: juniorTurns.state })
-      .from(juniorTurnInbox)
-      .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
-      .where(
-        and(
-          eq(juniorTurnInbox.conversationId, created.conversationId),
-          eq(
-            juniorTurnInbox.idempotencyKey,
-            "event:watch-1:checks-failed-queued",
-          ),
-        ),
-      );
-    expect(eventInput).toMatchObject({ state: "queued" });
-
-    await stopRequest(configured, fixture, created.conversationId, actor.email);
-    await appendAndEnqueueWebMessage(
-      configured,
-      {
-        actor,
-        conversationId: created.conversationId,
-        idempotencyKey: "core-stop-queued-person",
-        message: "What failed?",
-      },
-      { conversationStore, queue, state },
-    );
-    const requests: string[] = [];
-    const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
-    const wake = await turnWakeConsumer(createEngineContext(configured), {
-      app: configured,
-      client: () => ({
-        complete: (request, signal) => {
-          requests.push(JSON.stringify(request.context.messages));
-          return model.complete(request, signal);
-        },
-      }),
-      bot: configured.config.bot,
-      tools: withStepClient(staticTools([])),
-      delivery: createRecordingDelivery().delivery,
-      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
-    });
-    const [, message] = send.mock.calls
-      .filter(([topic]) => topic === TURN_WAKE_TOPIC)
-      .at(-1)!;
-    await wake.handler(message, {
-      consumerGroup: "test",
-      createdAt: new Date(),
-      deliveryCount: 1,
-      messageId: "core-stop-queued-wake",
-      topicName: TURN_WAKE_TOPIC,
-    });
-
-    expect(requests).toEqual([
-      expect.stringMatching(
-        /was stopped when this input arrived.*The subscribed check failed\..*What failed\?/s,
-      ),
-    ]);
-    await expect(
-      stoppedConversationMessageTexts(configured, created.conversationId),
-    ).resolves.toEqual(["The subscribed check failed."]);
-  });
-
-  it("stops a child agent that a stopped core Turn spawned before its step saw the stop", async () => {
+  // Parity case for the step that a stop cuts:
+  // parity/child-agent-stop-trees.test.ts. Only an injected fault makes
+  // the wake throw after a spawn, so this failure path is core-only.
+  it("stops a child agent that a cut step spawned after the stop, also when its wake then throws", async () => {
     const configured = patchConfig(testApp(), {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
@@ -661,26 +555,59 @@ describe("conversation stop API on the core Turn engine", () => {
       },
       { conversationStore, queue, state },
     );
+    const [input] = await configured.sql
+      .db()
+      .select({ sentAt: juniorTurnInbox.sentAt })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
     const started = deferred();
     const release = deferred();
-    const model = fakeModelClient([{ type: "text", text: "Done." }]);
+    let childId = "";
+    // The step's tool waits for the stop, then spawns as `startAgent` does.
+    const spawnTool = (turnId: string): ToolDefinition => ({
+      name: "spawn",
+      description: "Spawns a child agent.",
+      parameters: { type: "object", properties: {} },
+      replay: "never",
+      execute: async () => {
+        started.resolve();
+        await release.promise;
+        ({ childConversationId: childId } = await spawnChildAgent(
+          configured,
+          {
+            actor: spawnInput.actor,
+            idempotencyKey: "core-late-spawn-child",
+            input: "Check the deploy.",
+            parentConversationId: created.conversationId,
+            parentToolCallId: "core-late-spawn-child",
+            parentTurnId: turnId,
+          },
+          { conversationStore, queue, state },
+        ));
+        return { content: [{ type: "text", text: "Spawned." }] };
+      },
+    });
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
-      client: () => ({
-        complete: async (request, signal) => {
-          started.resolve();
-          await release.promise;
-          return model.complete(request, signal);
-        },
-      }),
+      client: () =>
+        fakeModelClient([{ type: "toolCall", name: "spawn", arguments: {} }]),
       bot: configured.config.bot,
-      tools: withStepClient(staticTools([])),
+      // Injected fault: the tools of the step that spawned fail to close,
+      // so the wake throws.
+      tools: withStepClient(async (turn, ...rest) => ({
+        ...(await staticTools([spawnTool(turn.turnId)])(turn, ...rest)),
+        close: () => {
+          if (childId) throw new Error("close failed");
+        },
+      })),
       delivery: createRecordingDelivery().delivery,
       compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
     });
     const [, message] = send.mock.calls
       .filter(([topic]) => topic === TURN_WAKE_TOPIC)
       .at(-1)!;
+    // The Turn starts after its input's sent time.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     const step = wake.handler(message, {
       consumerGroup: "test",
       createdAt: new Date(),
@@ -689,30 +616,18 @@ describe("conversation stop API on the core Turn engine", () => {
       topicName: TURN_WAKE_TOPIC,
     });
     await started.promise;
-    const stoppedAtMs = Date.now();
-    // The step's spawn raced the stop: the stop read the tree before the
-    // spawn committed, so it reached only the root.
-    const missed = await startChildAgent(configured, {
-      actor: spawnInput.actor,
-      conversationStore,
-      idempotencyKey: "core-late-spawn-child",
-      nowMs: stoppedAtMs + 1_000,
-      parentConversationId: created.conversationId,
-      queue,
-      state,
-    });
+    // A stop sent before the Turn started, as a late Slack stop is, so the
+    // spawn's own stop check lets the spawn through.
+    const stoppedAtMs = input!.sentAt.getTime();
     await stopConversationTree(configured, [created.conversationId], {
       queue,
       state,
       stoppedAtMs,
     });
-    await expect(
-      getConversationStoppedAtMs(configured, missed),
-    ).resolves.toBeUndefined();
     release.resolve();
-    await step;
 
-    await expect(getConversationStoppedAtMs(configured, missed)).resolves.toBe(
+    await expect(step).rejects.toThrow("close failed");
+    await expect(getConversationStoppedAtMs(configured, childId)).resolves.toBe(
       stoppedAtMs,
     );
   });

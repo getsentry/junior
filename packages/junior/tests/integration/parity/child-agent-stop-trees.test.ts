@@ -4,11 +4,13 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, vi } from "vitest";
+import { conversationChildAgentsReportSchema } from "@/api/schema/child-agent";
 import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
+  THREAD_TS,
   calls,
   listAgents,
   messageAgent,
@@ -31,6 +33,10 @@ import {
 } from "../../msw/handlers/eval-mcp-auth";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const STOP_TS = "1712345.000200";
+// The Slack person that the fixture mentions as, in the dashboard.
+const SLACK_PERSON_EMAIL = "testuser@example.com";
 
 // An MCP provider that each person signs in to.
 const budgetPlugin = defineJuniorPlugin({
@@ -61,6 +67,32 @@ async function status(fixture: Fixture, conversationId: string) {
     {},
   );
   return ((await response.json()) as { status: unknown }).status;
+}
+
+/**
+ * A plugin whose hook holds each `startAgent` call until `release`, so a
+ * stop can come between the call's start and its spawn.
+ */
+function spawnGate() {
+  let held!: () => void;
+  const spawnHeld = new Promise<void>((resolve) => {
+    held = resolve;
+  });
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const plugin = defineJuniorPlugin({
+    manifest: { name: "gate", displayName: "Gate", description: "Gate" },
+    hooks: {
+      beforeToolExecute: async ({ tool }) => {
+        if (tool.name !== "startAgent") return;
+        held();
+        await released;
+      },
+    },
+  });
+  return { plugin, spawnHeld, release };
 }
 
 // The text of a request's current instruction, its last message.
@@ -158,6 +190,49 @@ describe.each(ENGINES)(
         expect(promptWith(prompts, "GRANDCHILD-DONE")).toBeUndefined();
         expect(await status(fixture, childId)).toBe("stopped");
         expect(await status(fixture, grandchildId)).toBe("stopped");
+      });
+
+      it("stops a child agent that the stopped root's step spawns after the stop", async () => {
+        const gate = spawnGate();
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [gate.plugin],
+        });
+        // The stop was sent before the root's Turn started, as a late Slack
+        // event is, so core's spawn check lets the spawn through, and only
+        // the stop at the step's end reaches the child. Main's check sees
+        // the stop on its run and refuses the spawn.
+        fixture.pinSlackTs(THREAD_TS, "1700000000.000100");
+        fixture.pinSlackTs(STOP_TS, "1700000000.000200");
+        const late = heldReply("LATE-DONE");
+        fixture.model.replyIn("TASK-LATE", late.step, ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-LATE.", name: "late" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await gate.spawnHeld;
+        await fixture.threadMessage({
+          text: "stop",
+          ts: STOP_TS,
+          threadTs: THREAD_TS,
+        });
+        gate.release();
+        // A child that the stop missed would wait at its held reply.
+        await settle(fixture);
+
+        const { agents } = conversationChildAgentsReportSchema.parse(
+          await (
+            await fixture.dashboardRequest(
+              SLACK_PERSON_EMAIL,
+              `${conversationPath(fixture.conversationId(THREAD_TS))}/agents`,
+            )
+          ).json(),
+        );
+        expect(agents.map((agent) => agent.status)).toEqual(
+          engine === "core" ? ["stopped"] : [],
+        );
       });
     });
 

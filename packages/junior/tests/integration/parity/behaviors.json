@@ -1119,14 +1119,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 165,
+        "line": 240,
         "name": "runs a parent's message to a Thread after the person's running Turn, in a Turn of its own",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 213,
+        "line": 288,
         "name": "ends a person's sign-in pause in a Thread when the parent's message arrives",
         "path": "switchable"
       }
@@ -2584,7 +2584,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 269,
+        "line": 344,
         "name": "does not run a grandchild's message that a tree stop skipped once new work ends the stop",
         "path": "switchable"
       }
@@ -19964,17 +19964,17 @@
       },
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/api/conversations/stop-core.test.ts",
-        "line": 538,
-        "name": "keeps an Event that its own Turn holds unstarted at the stop, as a note for the next person Turn",
-        "path": "core-only"
+        "file": "packages/junior/tests/integration/parity/turn-lifecycle.test.ts",
+        "line": 195,
+        "name": "keeps a timer that waits in a Turn of its own at the stop, as a note for the next person Turn",
+        "path": "switchable"
       }
     ],
     "mergedIds": [
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation', eventType timer.fired, and main's eventWatchId and trustedSummary (main: src/chat/conversations/session-stop.ts:saveHeldInput, eventBatchMessageMeta; core: src/turn-steps/compat__held-input.ts takes the Event meta that ingress stores). Watch Events, agent messages and child results while stopped, and an Event already waiting at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has. An Event already in a Turn that never started is kept the same way: core's stop treats an unread input that no attempt took as waiting (src/core/turn/schedule.ts:stopTurnsInTransaction), as main keeps every pending Event as held input."
+    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation', eventType timer.fired, and main's eventWatchId and trustedSummary (main: src/chat/conversations/session-stop.ts:saveHeldInput, eventBatchMessageMeta; core: src/turn-steps/compat__held-input.ts takes the Event meta that ingress stores). A timer that fired before the stop and waits in a queued Turn of its own, which core never started because the earlier Turn's end work (its held reply post) was not done, reaches the next person Turn as one note on both engines (parity/turn-lifecycle.test.ts, the second case of this row): core's stop treats an unread input that no attempt took as waiting (src/core/turn/schedule.ts:stopTurnsInTransaction), as main keeps every pending Event as held input. On core the case checks that the timer has a Turn before the stop, since a timer that still waits for placement passes without that fix. Watch Events, agent messages and child results while stopped, and an Event that waits for placement at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
@@ -20317,21 +20317,27 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 110,
+        "line": 142,
         "name": "stops each running child agent below a root that a person stops",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
+        "line": 195,
+        "name": "stops a child agent that the stopped root's step spawns after the stop",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/stop-core.test.ts",
-        "line": 646,
-        "name": "stops a child agent that a stopped core Turn spawned before its step saw the stop",
+        "line": 540,
+        "name": "stops a child agent that a cut step spawned after the stop, also when its wake then throws",
         "path": "core-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:stop-root-cascades"],
-    "note": "Parity case: parity/child-agent-stop-trees.test.ts:109, with shared asserts on both engines: a person's dashboard stop of a root ends the next step of its running child and grandchild, and both read stopped. On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:226 stopCoreTurns), and child work runs in core inboxes (src/turn-steps/tool-context.ts:213-228). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:331-341). Gap, not reachable in a parity case: main also stops the children that a stopped parent spawned before its run saw the stop, with stopChildAgentsOf, which only main's work path calls (src/chat/app/conversation-work.ts:132), so such a child is likely not stopped on core (inferred). That spawn must commit between the stop's tree read (src/chat/child-agents/stop.ts:stopChildAgentsBelow) and its stop write (src/chat/conversations/stop.ts:stopConversationAndChildAgents), inside one stop request, so no Slack, dashboard, or model input can place it there; main's cases build it with direct calls (api/conversations/stop.test.ts:525, 573). Core stops a child that a cut step spawned after the stop when the wake ends with lease_lost (src/turn-steps/consumer.ts calls stopChildAgentsOf), as main's run does when it sees its stop late (src/chat/app/conversation-work.ts)."
+    "note": "Parity cases: parity/child-agent-stop-trees.test.ts, with shared asserts on both engines. A person's dashboard stop of a root ends the next step of its running child and grandchild, and both read stopped. On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:stopCoreTurns), and child work runs in core inboxes (src/turn-steps/tool-context.ts). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:isStoppedInTurn). A child that a stopped parent's step spawns after the stop's tree read is stopped too: the second parity case holds the root's startAgent call in a plugin's beforeToolExecute hook while a Slack stop, sent before the root's Turn started, arrives, and every child of the root then reads stopped. Core's spawn check lets that spawn through, and the consumer stops the late child in a finally after any wake that ran a step (src/turn-steps/consumer.ts calls stopChildAgentsOf), as main's run does when it sees its stop late, also on its failure path (src/chat/app/conversation-work.ts). Main's spawn check sees the stop request on its run and refuses that spawn, so main's own late-child stop is proven by its main-only cases (api/conversations/stop.test.ts:525, 573). Core's failure path, where the wake throws after the spawn, is core-only (api/conversations/stop-core.test.ts): only an injected fault, tools that fail to close, makes the wake throw there."
   },
   {
     "id": "turn-lifecycle:turn-continues-past-time-limit",

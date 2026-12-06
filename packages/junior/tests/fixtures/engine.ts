@@ -970,6 +970,7 @@ export async function createEngineFixture({
           actorIdentityId: juniorTurnInbox.actorIdentityId,
           groupKey: juniorTurnInbox.groupKey,
           payload: juniorTurnInbox.payload,
+          turnId: juniorTurnInbox.turnId,
         })
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId))
