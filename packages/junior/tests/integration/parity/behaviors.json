@@ -3546,7 +3546,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 381,
+        "line": 379,
         "name": "runs the session tasks of a Turn that ends after a flip",
         "path": "switchable"
       }
@@ -3574,7 +3574,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 409,
+        "line": 407,
         "name": "reads the old engine's step facts on the new engine",
         "path": "switchable"
       }

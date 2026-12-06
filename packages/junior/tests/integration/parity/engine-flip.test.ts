@@ -339,42 +339,40 @@ describe.each(ENGINES)(
         expect(read).not.toContain("WEB-NEW");
       });
 
-      // Main's Run is the old engine's work only on a flip from main.
-      it.runIf(engine === "main")(
-        "keeps the Conversation working when a cancel drops only the new engine's input",
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            flippable: true,
-          });
-          const step = heldReply("FIRST-DONE");
-          fixture.model.reply(step);
-          const first = await webPost(fixture, "/api/conversations", {
-            idempotencyKey: "first",
-            message: "WEB-FIRST",
-            visibility: "private",
-          });
-          await step.requested;
-          const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+      // The old engine's Turn still runs, so neither engine's cancel settles
+      // the status: core's (`settleDroppedWork`) or main's (`endedWork`).
+      it("keeps the Conversation working when a cancel drops only the new engine's input", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          flippable: true,
+        });
+        const step = heldReply("FIRST-DONE");
+        fixture.model.reply(step);
+        const first = await webPost(fixture, "/api/conversations", {
+          idempotencyKey: "first",
+          message: "WEB-FIRST",
+          visibility: "private",
+        });
+        await step.requested;
+        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
 
-          fixture.flipEngine();
-          const later = await webPost(fixture, `${path}/messages`, {
-            idempotencyKey: "new",
-            message: "WEB-NEW",
-          });
-          await fixture.webRequest(`${path}/pending-messages`, {
-            method: "DELETE",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ inboundMessageIds: [later.messageId] }),
-          });
-          const status = await conversationStatus(fixture, path);
-          step.release();
-          await fixture.drain();
+        fixture.flipEngine();
+        const later = await webPost(fixture, `${path}/messages`, {
+          idempotencyKey: "new",
+          message: "WEB-NEW",
+        });
+        await fixture.webRequest(`${path}/pending-messages`, {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ inboundMessageIds: [later.messageId] }),
+        });
+        const status = await conversationStatus(fixture, path);
+        step.release();
+        await fixture.drain();
 
-          expect(status).toBe("working");
-          expect(fixture.model.agentRequests()).toBe(1);
-        },
-      );
+        expect(status).toBe("working");
+        expect(fixture.model.agentRequests()).toBe(1);
+      });
     });
 
     describe("delivery:turn-end-task-across-flip", () => {

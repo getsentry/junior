@@ -3,8 +3,9 @@
 // person messages: main's from its mailbox, core's as the inputs that no
 // attempt claimed, so the running Turn goes on without them. Both engines
 // can hold some after a flip of the configured engine.
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { compat__coreWorkOpen } from "@/chat/conversations/sql/compat__core-work";
 import { mainExecutionIsActiveSql } from "@/chat/conversations/sql/status";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
@@ -13,7 +14,7 @@ import {
   type InboundMessage,
 } from "@/chat/task-execution/store";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
-import { juniorConversations, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorConversations, juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
@@ -91,37 +92,15 @@ async function cancelCoreInputs(
   };
 }
 
-// As main's work that ended with no Turn end (chat/conversations/sql/
-// store.ts:957), a cancel that leaves no open Turn and no waiting input sets
-// `idle` over the `working` that the input set.
+// As main's work that ended with no Turn end (`endedWork` in
+// chat/conversations/sql/store.ts), a cancel that leaves no open Turn and
+// no waiting input sets `idle` over the `working` that the input set.
 async function settleDroppedWork(
   app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<void> {
   const db = app.sql.db();
-  const [openTurn] = await db
-    .select({ id: juniorTurns.id })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, conversationId),
-        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
-      ),
-    )
-    .limit(1);
-  if (openTurn) return;
-  const [waiting] = await db
-    .select({ id: juniorTurnInbox.id })
-    .from(juniorTurnInbox)
-    .where(
-      and(
-        eq(juniorTurnInbox.conversationId, conversationId),
-        isNull(juniorTurnInbox.turnId),
-        isNull(juniorTurnInbox.droppedAt),
-      ),
-    )
-    .limit(1);
-  if (waiting) return;
+  if (await compat__coreWorkOpen(db, conversationId)) return;
   // Main's work after a flip keeps `working`, as the heartbeat's settle
   // does (`settleStaleWorkingConversations`).
   const [mainActive] = await db

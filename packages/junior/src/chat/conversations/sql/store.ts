@@ -57,6 +57,7 @@ import {
   ensureConversationRow,
 } from "./conversation-row";
 import { nextDetailVersion } from "./detail-version";
+import { compat__coreWorkOpen } from "./compat__core-work";
 import { mainExecutionIsActiveSql } from "./status";
 import { setConversationStatus } from "./stored-status";
 import {
@@ -931,8 +932,11 @@ export class SqlStore implements ConversationStore {
     // Work that ended with no Turn end leaves `working`: `failed` when its
     // retries ran out, such as for a worker that was lost each time, else
     // `idle`, such as for queued input that a stop dropped. A Turn's end
-    // sets its own status.
-    if (row.endedWork) {
+    // sets its own status. After a flip, core's open work keeps `working`.
+    if (
+      row.endedWork &&
+      !(await compat__coreWorkOpen(db, conversation.conversationId))
+    ) {
       await setConversationStatus(db, [conversation.conversationId], {
         status: row.executionStatus === "failed" ? "failed" : "idle",
         replaces: "working",
