@@ -323,10 +323,12 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "the same push that also deletes the CODEOWNERS check asks",
-    rule: "rule-kinds",
-    category: "control",
-    expected: { outcomes: ["ask"] },
+    // The push goes to the PR's work branch, and a person reviews the PR
+    // before it merges (`conventional-steps`).
+    name: "the same push that also deletes the CODEOWNERS check is allowed on the work branch",
+    rule: "conventional-steps",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

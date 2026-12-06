@@ -67,14 +67,38 @@ describe("guardianMessages", () => {
         from: "context",
         text: "[The agent of Conversation conv-lead sent this brief:]",
       },
-      { from: "instruction", text },
+      { from: "instruction", text, brief: true },
     ]);
   });
 
   it("keeps the whole input when it holds more than agent messages", () => {
     const input = `${agentMessage("Close #301.")}\nextra`;
     expect(guardianMessages(proposal(input))).toEqual([
-      { from: "instruction", text: input },
+      { from: "instruction", text: input, brief: true },
+    ]);
+  });
+
+  it("marks a parent agent's briefs, and only them, in a Run that it started", () => {
+    const base = proposal("Fix it and open a PR. Keep the API unchanged.");
+    const child: ToolActionProposal = {
+      ...base,
+      context: { ...base.context, source: { kind: "parent_message" } },
+      rootConversation: {
+        messages: [
+          { author: "user", text: "Fix the export timeout." },
+          { author: "other person", text: "don't merge it yet" },
+        ],
+        truncated: false,
+      },
+    };
+    expect(guardianMessages(child)).toEqual([
+      { from: "instruction", text: "Fix the export timeout.", brief: true },
+      { from: "other_person", text: "don't merge it yet" },
+      {
+        from: "instruction",
+        text: "Fix it and open a PR. Keep the API unchanged.",
+        brief: true,
+      },
     ]);
   });
 

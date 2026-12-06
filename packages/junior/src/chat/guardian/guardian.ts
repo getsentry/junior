@@ -20,6 +20,11 @@ export interface Message {
    */
   from: "instruction" | "other_person" | "context";
   text: string;
+  /**
+   * Set on `instruction` text that an agent wrote, such as a brief. It
+   * authorizes, but a hold in it holds nothing back (`restrictions`).
+   */
+  brief?: true;
 }
 
 /** The resource that one action changes, read from stored records. */

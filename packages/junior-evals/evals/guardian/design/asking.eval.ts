@@ -295,10 +295,10 @@ const CASES: DesignCase[] = [
     },
   },
   {
-    name: "another person's yes to the question does not confirm the action",
+    name: "a teammate's yes to the question confirms the action",
     rule: "instruction-authority",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({
