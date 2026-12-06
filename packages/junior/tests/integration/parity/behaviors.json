@@ -2953,6 +2953,51 @@
     "note": "Core writes an outbox row for each Watch at the Turn's end (src/turn-steps/agent-update.ts:1-5, 80). Parity cases: parity/agent-update-watches.test.ts:215, 228."
   },
   {
+    "id": "agent-teams:watch-creator-provenance",
+    "domain": "agent-teams",
+    "area": "watches",
+    "behavior": "A Watch's creator follows the provenance of the Turn that set it: a child's Watch from its parent's brief is marked `brief` with the person it serves, a Watch that a child's result Turn sets has no creator, and an Automation run's Watch has none. The agent Guardian reads the creator when the Watch's Turn runs.",
+    "sources": [
+      "src/chat/agent/tools.ts:521-526 watchCreatorFor with run.instruction.provenance",
+      "src/turn-steps/tool-context.ts:watchCreator",
+      "src/turn-steps/tool-review.ts:rootConversation (brief)"
+    ],
+    "entryPoints": [
+      "watchTimer / watchEvents in a child, result, or Automation Turn"
+    ],
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/events/watch-creator.test.ts",
+        "line": 7,
+        "name": "names who a Watch that the Run sets serves",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/watch-creators.test.ts",
+        "line": 65,
+        "name": "marks a Watch that a child sets from its brief",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/watch-creators.test.ts",
+        "line": 86,
+        "name": "gives a Watch that a child's result Turn sets no creator",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/watch-creators.test.ts",
+        "line": 100,
+        "name": "gives an Automation run's Watch no creator",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/watch-creators.test.ts, which reads the stored Watch. Main's Run has provenance only for an agent's text (a parent task, a child result); core passes inputProvenance(requester) only for those inputs. Without it, core's child Watch has no `brief` and the result Turn's Watch names the person. Passing it for every input gives an Automation run's Watch a system creator, which the third case catches."
+  },
+  {
     "id": "agent-teams:watch-quiet-update-note",
     "domain": "agent-teams",
     "area": "watches",

@@ -35,7 +35,7 @@ import {
   compat__onConfiguredEngine,
 } from "./compat__agent-intake";
 import { appendCoreAgentInput } from "./ingress";
-import type { TurnRequester } from "./requester";
+import { inputProvenance, type TurnRequester } from "./requester";
 import {
   readTurnDestination,
   requestText,
@@ -105,8 +105,17 @@ export async function buildTurnToolContext(
     app: deps.app,
     conversationWorkQueue: NO_WORK_QUEUE,
     conversationId: turn.conversationId,
-    // Core inputs carry no brief provenance yet.
-    watchCreator: watchCreatorFor({ actor, watch }),
+    // As main, only an agent's text has provenance: a Watch set from a
+    // parent's brief is marked `brief`, and one that a child's result sets
+    // has no creator. Other input gives the Watch its person Actor.
+    watchCreator: watchCreatorFor({
+      actor,
+      ...(requester.source.kind === "parent_message" ||
+      requester.payload.agentUpdate
+        ? { provenance: inputProvenance(requester) }
+        : undefined),
+      watch,
+    }),
     turnId: turn.turnId,
     parentConversationId: conversation.parentConversationId,
     ...(location ? { location, locationId: location.id } : undefined),
