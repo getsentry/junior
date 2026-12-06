@@ -15,7 +15,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts). Core takes no parent messages, so a timer subject is checked for the Turn's own Conversation only and never comes from an ancestor."
+    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts). Core takes no parent messages, so a timer subject is checked for the Turn's own Conversation only and never comes from an ancestor. No parity case yet. What would prove it: a root with a creator-granted timer after a person signs in to eval-auth, then timer → child → grandchild, where the child's result Turn gets \"Authorization is required\". That needs the timer-grant fixture of intake:timer-creator-credentials extended to a child chain."
   },
   {
     "id": "agent-teams:archive-closes-child-todos",
@@ -1111,7 +1111,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Core writes parent messages to its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage) with delivery defer (src/chat/child-agents/parent-message.ts:61). parity/child-agent-stop-trees.test.ts:164 passes on both engines: parent input that arrives during a person's Turn in a Thread runs after it, in a Turn of its own. Gap: parity/child-agent-stop-trees.test.ts:211 (coreGap). Main's new input supersedes the Thread's Turn that waits for the person's sign-in (src/chat/task-execution/conversation-turn.ts:599-611), so the sign-in pause ends. Core's placement ignores a waiting Turn of another group (src/core/turn/place.ts:66-98 assignTurn), so it runs the parent's input in a new Turn and the person's Turn keeps waiting for the sign-in."
+    "note": "Core writes parent messages to its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage) with delivery defer (src/chat/child-agents/parent-message.ts:61). parity/child-agent-stop-trees.test.ts:165 passes on both engines: parent input that arrives during a person's Turn in a Thread runs after it, in a Turn of its own. Gap: parity/child-agent-stop-trees.test.ts:212 (coreGap). Main's new input supersedes the Thread's Turn that waits for the person's sign-in (src/chat/task-execution/conversation-turn.ts:599-611), so the sign-in pause ends. Core's placement ignores a waiting Turn of another group (src/core/turn/place.ts:66-98 assignTurn), so it runs the parent's input in a new Turn and the person's Turn keeps waiting for the sign-in."
   },
   {
     "id": "agent-teams:person-input-ends-thread-stop",
@@ -3761,7 +3761,8 @@
         "name": "resumes from the last save when the worker stops checking in",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Core's sweep sends a lost reply again (src/delivery/sweep.ts:sweepDeliveries). No parity case yet. What would prove it: a lost-worker fixture that rolls back the dead run's transaction. Today a lost worker keeps its transaction open, so core's delivery stream advisory lock stays held and the drain hangs."
   },
   {
     "id": "delivery:reply-one-per-message",
@@ -4331,7 +4332,7 @@
     ],
     "entryPoints": ["any reply"],
     "mainCases": [],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. On core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply waits only behind a retried reply to the same Destination. A Conversation with one Destination is unchanged."
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. On core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply waits only behind a retried reply to the same Destination. A Conversation with one Destination is unchanged. No parity case yet. What would prove it: a fixture that runs a second core delivery, such as a sweep, while the first send is held. Main merges a second message into the running Turn, and the fixture queue never runs two core deliveries at once, so a case without it passes even with the stream lock removed."
   },
   {
     "id": "delivery:slack-reply-outbound-normalization",
@@ -15396,7 +15397,7 @@
         "note": "proxy side only"
       }
     ],
-    "note": "A sandbox call's auth_required signal stops the call (src/turn-steps/tools.ts:376-379; src/turn-steps/auth-signal.ts:29), and the auth gate sends the person's link and parks the Turn (src/turn-steps/auth-gate.ts:147-205). No parity case yet."
+    "note": "A sandbox call's auth_required signal stops the call (src/turn-steps/tools.ts:376-379; src/turn-steps/auth-signal.ts:29), and the auth gate sends the person's link and parks the Turn (src/turn-steps/auth-gate.ts:147-205). No parity case yet. What would prove it: a sandbox fixture that routes command HTTP through the app's egress proxy route. The local sandbox provider ignores the network policy and has no egress proxy, so a bash command cannot trigger auth_required."
   },
   {
     "id": "tools-guardian:plugin-tools-namespaced-deferred",
@@ -16009,7 +16010,8 @@
         "name": "returns the preparing message to plugin bash callers",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "No parity case yet. What would prove it: a sandbox provider fixture that builds Workspace snapshots and can hold a build step. The local sandbox provider builds none (createWorkspaceSnapshotBuilder throws), so no Turn can hold a Workspace whose snapshot is building."
   },
   {
     "id": "tools-guardian:sandbox-shared-across-engines",
