@@ -28,9 +28,18 @@ import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
 import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
 import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
 import { createSearchRoutes } from "./api/search/routes";
-import { createServiceAccountRoutes } from "./api/service-accounts/routes";
-import { createCacheWarmingRoutes } from "./api/cache-warming/routes";
-import { createGatewayProviderRoutes } from "./api/gateway-providers/routes";
+import {
+  createServiceAccountRoutes,
+  SERVICE_ACCOUNTS_API_PATH,
+} from "./api/service-accounts/routes";
+import {
+  CACHE_WARMING_API_PATH,
+  createCacheWarmingRoutes,
+} from "./api/cache-warming/routes";
+import {
+  createGatewayProviderRoutes,
+  GATEWAY_PROVIDERS_API_PATH,
+} from "./api/gateway-providers/routes";
 import { createUserPageRoutes } from "./api/user-pages/routes";
 import {
   AUTOMATIONS_API_PATH,
@@ -107,7 +116,6 @@ export interface JuniorApiOptions {
 
 /** Create Junior's production REST API for authenticated dashboard consumers. */
 export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
-  const { bot } = options.app.config;
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/api/health", async () =>
@@ -200,18 +208,9 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/personal-tokens",
     createPersonalTokenRoutes({ app: options.app }),
   );
-  app.route(
-    "/api/service-accounts",
-    createServiceAccountRoutes({ app: options.app, botName: bot.userName }),
-  );
-  app.route(
-    "/api/cache-warming",
-    createCacheWarmingRoutes({ app: options.app, models: bot }),
-  );
-  app.route(
-    "/api/gateway-providers",
-    createGatewayProviderRoutes({ app: options.app, warmed: bot }),
-  );
+  app.route(SERVICE_ACCOUNTS_API_PATH, createServiceAccountRoutes(services));
+  app.route(CACHE_WARMING_API_PATH, createCacheWarmingRoutes(services));
+  app.route(GATEWAY_PROVIDERS_API_PATH, createGatewayProviderRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
