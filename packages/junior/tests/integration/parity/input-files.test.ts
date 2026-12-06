@@ -88,12 +88,16 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
         event_ts: "1712345.000150",
       };
 
-      await fixture.slackEvent({ ...message, type: "app_mention" });
-      await fixture.slackEvent({
-        ...message,
-        type: "message",
-        channel_type: "channel",
-        files: [PDF_FILE],
+      // Slack sends both copies at once, so both arrive before a worker
+      // takes the mention.
+      await fixture.together(async () => {
+        await fixture.slackEvent({ ...message, type: "app_mention" });
+        await fixture.slackEvent({
+          ...message,
+          type: "message",
+          channel_type: "channel",
+          files: [PDF_FILE],
+        });
       });
       await fixture.drain();
 
