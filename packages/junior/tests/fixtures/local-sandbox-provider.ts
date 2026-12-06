@@ -42,6 +42,8 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
   const directories: string[] = [];
   const named = new Map<string, string>();
   const snapshots = new Map<string, string>();
+  // The ports that each Sandbox directory serves a Preview of.
+  const previewPorts = new Map<string, Set<number>>();
   let latestRoot: string | undefined;
   let sequence = 0;
   let created = 0;
@@ -99,6 +101,11 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
 
   const session = (root: string, sandboxId: string): SandboxSession => {
     latestRoot = root;
+    const ports = previewPorts.get(root) ?? new Set<number>();
+    previewPorts.set(root, ports);
+    // A Preview URL names the Sandbox and the port, and serves nothing.
+    const previewUrl = (port: number) =>
+      `https://${sandboxId.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}-${port}.preview.localhost`;
     return {
       sandboxId,
       sessionId: `${sandboxId}:session`,
@@ -115,6 +122,11 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
         readdir: async (filePath) => await fs.readdir(hostPath(root, filePath)),
         stat: async (filePath) => await fs.stat(hostPath(root, filePath)),
       },
+      createPreview: async (port) => {
+        ports.add(port);
+        return previewUrl(port);
+      },
+      previewUrls: () => [...ports].map(previewUrl),
       extendTimeout: async () => {},
       mkDir: async (dirPath) => {
         await fs.mkdir(hostPath(root, dirPath), { recursive: true });
