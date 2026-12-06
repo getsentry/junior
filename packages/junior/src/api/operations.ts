@@ -4,6 +4,7 @@
  */
 import { automationOperations } from "./automations/operations";
 import { cacheWarmingOperations } from "./cache-warming/operations";
+import { connectionOperations } from "./connections/operations";
 import { codeOperations } from "./code/operations";
 import { conversationOperations } from "./conversations/operations";
 import { gatewayProviderOperations } from "./gateway-providers/operations";
@@ -13,8 +14,10 @@ import { locationOperations } from "./locations/operations";
 import { notificationOperations } from "./notifications/operations";
 import { peopleOperations } from "./people/operations";
 import { serviceAccountOperations } from "./service-accounts/operations";
+import { personalTokenOperations } from "./personal-tokens/operations";
 import { searchOperations } from "./search/operations";
 import { spaceOperations } from "./spaces/operations";
+import { userCustomizationOperations } from "./user-customization/operations";
 import { userPageOperations } from "./user-pages/operations";
 import { workspaceOperations } from "./workspaces/operations";
 import type { SignedInOperation } from "./operation";
@@ -32,6 +35,9 @@ export const operations: readonly SignedInOperation[] = [
   ...serviceAccountOperations,
   ...cacheWarmingOperations,
   ...gatewayProviderOperations,
+  ...personalTokenOperations,
+  ...connectionOperations,
+  ...userCustomizationOperations,
   ...codeOperations,
   ...locationOperations,
   ...searchOperations,
