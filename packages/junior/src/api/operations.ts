@@ -8,6 +8,7 @@ import { conversationOperations } from "./conversations/operations";
 import { inboxItemOperations } from "./inbox-items/operations";
 import { inboxSnoozeOperations } from "./inbox-snoozes/operations";
 import { locationOperations } from "./locations/operations";
+import { notificationOperations } from "./notifications/operations";
 import { peopleOperations } from "./people/operations";
 import { searchOperations } from "./search/operations";
 import { spaceOperations } from "./spaces/operations";
@@ -24,6 +25,7 @@ export const operations: readonly SignedInOperation[] = [
   ...workspaceOperations,
   ...spaceOperations,
   ...peopleOperations,
+  ...notificationOperations,
   ...codeOperations,
   ...locationOperations,
   ...searchOperations,
