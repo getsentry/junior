@@ -54,7 +54,7 @@ export interface OperationOverrides<
     toOutput(
       result: z.input<TOutput>,
       context: TContext,
-    ): z.input<TOverrideOutput>;
+    ): z.input<TOverrideOutput> | Promise<z.input<TOverrideOutput>>;
   };
 }
 

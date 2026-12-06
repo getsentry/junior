@@ -20,7 +20,10 @@ import {
   ViewerTaskNotFoundError,
 } from "@/chat/automations/read";
 import { automationResultFields } from "@/chat/automations/result";
-import { AutomationConflictError } from "@/chat/automations/revision";
+import {
+  AutomationConflictError,
+  automationRevision,
+} from "@/chat/automations/revision";
 import { automationTaskSchema } from "@/chat/automations/task";
 import {
   automationToolContext,
@@ -29,7 +32,12 @@ import {
   requireToolCaller,
 } from "@/chat/automations/tool-access";
 import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
+import {
+  automationToolResult,
+  automationToolResultSchema,
+} from "@/chat/automations/tool-support";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import type { Viewer } from "@/api/viewer";
 import { removedCardSchema } from "@/chat/conversations/cards";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -461,7 +469,7 @@ export const activateAutomationVersionOperation = defineOperation({
   }),
   output: automationEditSchema,
   annotations: writeAnnotations,
-  run: (viewer, { id, ...input }, { app }) =>
+  run: (viewer: Viewer, { id, ...input }, { app }) =>
     mapAutomationErrors(() =>
       activateViewerAutomationVersion(app, viewer, id, input),
     ),
@@ -470,6 +478,63 @@ export const activateAutomationVersionOperation = defineOperation({
     path: "/api/automations/:id/versions/:version/activate",
   },
   mcp: { title: "Restore automation version", scope: "automations:manage" },
+  agent: {
+    ...agentAutomationWrite,
+    description:
+      "Restore a saved version of a scheduled or event automation, so its settings match that version again. This saves a new version, so the history stays. A version that delivers to another destination, or a one-time schedule, cannot be restored. A non-creator who restores a version switches it to system credentials.",
+    input: {
+      schema: z
+        .object({
+          automation_id: z
+            .string()
+            .min(1)
+            .describe(
+              "ID of the automation, from searchAutomations or its dashboard URL.",
+            ),
+          version: z
+            .number()
+            .int()
+            .positive()
+            .describe(
+              "Version number to restore, from listAutomationVersions.",
+            ),
+        })
+        .strict(),
+      // The agent restores over whatever version is current now.
+      toInput: async ({ automation_id, version }, context) => {
+        const current = await requireToolAutomation(
+          context.app,
+          await requireToolCaller(automationToolContext(context)),
+          automation_id,
+        );
+        return {
+          id: automation_id,
+          version,
+          revision: automationRevision(current.task),
+        };
+      },
+    },
+    output: {
+      schema: automationToolResultSchema,
+      // The reply shows the changed Automation as a card.
+      toOutput: async ({ id }, context) =>
+        automationToolResult(
+          context.app,
+          context.conversationId,
+          await requireToolAutomation(
+            context.app,
+            await requireToolCaller(automationToolContext(context)),
+            id,
+          ),
+          buildEventCatalog(context.app),
+          "changed",
+        ),
+    },
+    // Only people in this organization see an Automation.
+    guardian: ({ automation_id }) => ({
+      target: { ref: `Automation ${automation_id}`, audience: "internal" },
+    }),
+  },
 });
 
 /** Every Automation operation that MCP serves. */

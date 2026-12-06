@@ -117,7 +117,9 @@ export function createAgentOperationTool<
           ),
           services,
         );
-        return agent.output ? agent.output.toOutput(result, context) : result;
+        return agent.output
+          ? await agent.output.toOutput(result, context)
+          : result;
       } catch (error) {
         if (error instanceof HTTPException && error.status < 500) {
           throw new ToolInputError(error.message);
