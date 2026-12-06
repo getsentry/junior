@@ -1,5 +1,9 @@
 import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
-import { listAutomationVersionsOperation } from "@/api/automations/operations";
+import {
+  deleteAutomationOperation,
+  listAutomationVersionsOperation,
+  runAutomationNowOperation,
+} from "@/api/automations/operations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
@@ -87,10 +91,8 @@ import {
   type AutomationToolContext,
 } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
 import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -294,12 +296,12 @@ const STATIC_TOOL_BINDERS = {
     ),
   deleteAutomation: (run) =>
     withDisabledReason(
-      createDeleteAutomationTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(deleteAutomationOperation, run.context),
       run.automationDisabledReason,
     ),
   runAutomationNow: (run) =>
     withDisabledReason(
-      createRunAutomationNowTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(runAutomationNowOperation, run.context),
       run.automationDisabledReason,
     ),
 

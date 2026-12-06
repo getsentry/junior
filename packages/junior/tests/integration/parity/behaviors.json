@@ -9427,7 +9427,7 @@
     "domain": "product-features",
     "area": "automations-runs",
     "behavior": "Deleting an Automation dismisses the open Inbox items that its running run added.",
-    "sources": ["packages/junior/src/chat/automations/tools/delete.ts"],
+    "sources": ["packages/junior/src/api/automations/operations.ts"],
     "entryPoints": ["deleteAutomation", "dashboard delete"],
     "mainCases": [
       {
@@ -9677,7 +9677,7 @@
     "behavior": "Reschedule, pause, resume (clearing stale block reasons), and delete change the existing Automation and create no new one; completed one-offs and trigger-type changes are refused.",
     "sources": [
       "packages/junior/src/chat/automations/tools/update.ts",
-      "packages/junior/src/chat/automations/tools/delete.ts",
+      "packages/junior/src/api/automations/operations.ts",
       ".agents/skills/verify-junior/features/automations.md#manage"
     ],
     "entryPoints": ["updateAutomation / deleteAutomation"],
@@ -9940,7 +9940,7 @@
     "area": "automations-manage",
     "behavior": "runAutomationNow marks an active Scheduled automation due at once without changing its next scheduled time; a blocked one is refused, event Automations cannot run now, and a creator-credentials Automation runs now only for its creator.",
     "sources": [
-      "packages/junior/src/chat/automations/tools/run-now.ts",
+      "packages/junior/src/api/automations/operations.ts",
       ".agents/skills/verify-junior/features/automations.md#run-now"
     ],
     "entryPoints": ["runAutomationNow tool"],

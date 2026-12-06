@@ -38,10 +38,8 @@ import {
   type AutomationRowStats,
   type AutomationRunRecord,
 } from "@/chat/automations/execution-stats";
-import {
-  isAutomationCreator,
-  type AutomationViewer,
-} from "@/chat/automations/creator";
+import { isAutomationCreator } from "@/chat/automations/creator";
+import type { Viewer } from "@/api/viewer";
 import {
   identityAvatarUrl,
   readUserAvatarUrls,
@@ -418,7 +416,7 @@ function automationListItem(
       );
 }
 
-function viewerTeamIds(viewer: AutomationViewer): string[] {
+function viewerTeamIds(viewer: Viewer): string[] {
   return [
     ...new Set(
       viewer.identities
@@ -439,7 +437,7 @@ function viewerTeamIds(viewer: AutomationViewer): string[] {
  */
 export async function resolveViewerTaskCandidate(
   app: Pick<AppContext, "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
   id: string,
 ): Promise<TaskCandidate | undefined> {
   const [row] = await app.sql
@@ -469,6 +467,8 @@ export async function resolveViewerTaskCandidate(
   const { task } = candidate;
   if (task.status === "deleted") return undefined;
   if (candidate.ownedByViewer) return candidate;
+  // People in a channel or DM manage the Automations that deliver there,
+  // also private ones.
   if (
     viewer.location?.teamId === task.destination.teamId &&
     viewer.location.channelId === task.destination.channelId
@@ -532,7 +532,7 @@ function automationExecutionStatusSixHours(
  */
 export async function readTaskCandidates(
   app: Pick<AppContext, "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
   ids: readonly string[],
 ): Promise<TaskCandidate[]> {
   const stored = ids.length
@@ -844,7 +844,7 @@ export async function readViewerAutomationExecutions(
 /** Read saved definitions for one viewer-visible Automation, newest first. */
 export async function readViewerAutomationVersions(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: AutomationViewer,
+  user: Viewer,
   id: string,
 ): Promise<AutomationVersionList> {
   const candidate = await resolveViewerTaskCandidate(app, user, id);

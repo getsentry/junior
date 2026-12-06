@@ -16,7 +16,7 @@ import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { invalidRequestMessage, jsonResponse, throwApiError } from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
 import type { AuthenticatedApiEnv, JuniorApiEnv } from "./route";
-import { requireViewer } from "./viewer";
+import { requireViewer, type Viewer } from "./viewer";
 
 /** Services that every distribution gives an operation. */
 export interface OperationServices {
@@ -91,7 +91,7 @@ export interface McpOverrides<
 export interface AgentOverrides<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer,
+  TViewer extends Viewer,
   TOverrideInput extends z.ZodObject,
   TOverrideOutput extends z.ZodObject,
 > extends OperationOverrides<
@@ -109,18 +109,27 @@ export interface AgentOverrides<
   source?: AnyToolDefinition["source"];
   /** The viewer that the Turn acts as. Throws a repairable error when none. */
   viewer(context: ToolRuntimeContext): Promise<TViewer>;
+  /** `review` sends each call to Guardian before it runs. */
+  approvalMode?: AnyToolDefinition["approvalMode"];
+  /** `sequential` runs the call alone in its step. */
+  executionMode?: AnyToolDefinition["executionMode"];
+  /** Describe one call for Guardian from stored records. */
+  guardian?(
+    input: z.output<TOverrideInput>,
+    context: ToolRuntimeContext,
+  ): ReturnType<NonNullable<AnyToolDefinition["guardian"]>>;
 }
 
 /**
  * One unit of work that a viewer can run. `input` holds the route params,
  * the query, and the request body as one object. `output` is an object, or a
  * union of objects that MCP lists with no output schema. `run` reports a
- * client error with `throwApiError`. `TViewer` must take a User.
+ * client error with `throwApiError`. REST and MCP pass a User as `TViewer`.
  */
 export interface Operation<
   TInput extends z.ZodObject = z.ZodObject,
   TOutput extends OperationOutput = OperationOutput,
-  TViewer = User,
+  TViewer extends Viewer = User,
   TMcpInput extends z.ZodObject = z.ZodObject,
   TMcpOutput extends z.ZodObject = z.ZodObject,
   TAgentInput extends z.ZodObject = z.ZodObject,
@@ -159,7 +168,7 @@ export type SignedInOperation<
 export function defineOperation<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer = User,
+  TViewer extends Viewer = User,
   TMcpInput extends z.ZodObject = z.ZodObject,
   TMcpOutput extends z.ZodObject = z.ZodObject,
   TAgentInput extends z.ZodObject = z.ZodObject,

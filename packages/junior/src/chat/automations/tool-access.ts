@@ -8,11 +8,8 @@ import { isUserActor, type UserActor } from "@/chat/actor";
 import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import {
-  destinationFilterValue,
-  type AutomationDestination,
-  type AutomationViewer,
-} from "./creator";
+import { destinationFilterValue, type AutomationDestination } from "./creator";
+import type { Viewer } from "@/api/viewer";
 import { readAutomationCollection } from "./collection";
 import { requireAutomationCreator, type AutomationCreator } from "./create";
 import { deleteAutomation } from "./edit";
@@ -47,7 +44,7 @@ export interface AutomationToolContext {
 export interface AutomationToolCaller {
   actor: UserActor;
   resolved?: ResolvedActor;
-  viewer: AutomationViewer;
+  viewer: Viewer;
 }
 
 /**
@@ -154,7 +151,7 @@ export async function requireToolCaller(
 /** Resolve the viewer that an Automation operation runs as in this Turn. */
 export async function automationToolViewer(
   context: ToolRuntimeContext,
-): Promise<AutomationViewer> {
+): Promise<Viewer> {
   return (await requireToolCaller(automationToolContext(context))).viewer;
 }
 
