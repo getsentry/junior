@@ -3745,7 +3745,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 52,
+        "line": 57,
         "name": "is working while input waits, then failed when its Turn fails",
         "path": "main-only"
       }
@@ -11775,7 +11775,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 224,
+        "line": 229,
         "name": "needs input while a question waits, until a person dismisses it",
         "path": "main-only"
       },
@@ -17486,7 +17486,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 52,
+        "line": 57,
         "name": "is working while input waits, then failed when its Turn fails",
         "path": "main-only"
       },
@@ -19380,7 +19380,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 267,
+        "line": 272,
         "name": "is idle, not done, after a result while a Watch is live",
         "path": "main-only"
       },
@@ -19408,7 +19408,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 161,
+        "line": 166,
         "name": "is stopped after a stop, until new work ends it",
         "path": "main-only"
       }
@@ -19430,7 +19430,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 52,
+        "line": 57,
         "name": "is working while input waits, then failed when its Turn fails",
         "path": "main-only"
       },
