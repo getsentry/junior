@@ -61,6 +61,11 @@ export interface RuntimeLimits {
    * agent. The default is 30000. 0 wakes it at once.
    */
   eventWaitMs?: number;
+  /**
+   * Least time in ms that a Slack progress status shows before a newer one
+   * replaces it. The default is 1200.
+   */
+  statusMinVisibleMs?: number;
   /** Run slices one turn may use. */
   maxSlicesPerTurn?: number;
   /** Tool calls one turn may make. */

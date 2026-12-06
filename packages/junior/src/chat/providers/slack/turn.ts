@@ -775,6 +775,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           threadTs: assistantThreadContext?.threadTs,
           getSlackAdapter: deps.getSlackAdapter,
           loadingMessages: bot.loadingMessages,
+          minVisibleMs: bot.statusMinVisibleMs,
         });
         // `running`: an error fails the Turn. `settled`: the result is
         // delivered or chosen silent, so a later error only logs and never

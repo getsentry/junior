@@ -73,6 +73,7 @@ export async function showStepStatus(
     turnId: string;
     inputs: readonly Pick<TurnInputRecord, "source">[];
     loadingMessages: string[];
+    minVisibleMs: number;
   },
 ): Promise<StepStatus | undefined> {
   const target = slackStatusTarget(args.inputs);
@@ -91,6 +92,7 @@ export async function showStepStatus(
         threadTs: target.threadTs,
         getSlackAdapter: () => app.slackAdapter(),
         loadingMessages: args.loadingMessages,
+        minVisibleMs: args.minVisibleMs,
       });
       created.update(progress);
       return created;

@@ -64,6 +64,8 @@ const DEFAULT_ASSISTANT_LOADING_MESSAGES = [
   "Untangling the spaghetti carefully",
   "Rattling the command line",
 ] as const;
+/** Least time a Slack progress status shows, so people can read it. */
+const DEFAULT_STATUS_MIN_VISIBLE_MS = 1_200;
 
 const DEFAULT_MODEL_ID = resolveGatewayModel("anthropic/claude-opus-5.5").id;
 const DEFAULT_FAST_MODEL_ID = resolveGatewayModel("openai/gpt-6-luna").id;
@@ -128,6 +130,7 @@ export const limitsSchema = z.strictObject({
       optionCheck("limits.eventWaitMs must be a non-negative integer"),
     )
     .optional(),
+  statusMinVisibleMs: positiveLimit("statusMinVisibleMs").optional(),
   eventAutomationRunLimit: z
     .strictObject({
       maxRuns: positiveLimit("eventAutomationRunLimit.maxRuns").optional(),
@@ -181,6 +184,7 @@ export const botSchema = z.strictObject({
   loadingMessages: z
     .array(z.string())
     .default(() => [...DEFAULT_ASSISTANT_LOADING_MESSAGES]),
+  statusMinVisibleMs: positiveInt.default(DEFAULT_STATUS_MIN_VISIBLE_MS),
   maxAgentDepth: z.number().int().nonnegative().default(2),
   maxSlicesPerTurn: positiveInt.default(MAX_SLICES_PER_TURN),
   maxToolCallsPerTurn: positiveInt.default(MAX_TOOL_CALLS_PER_TURN),
@@ -323,6 +327,7 @@ export function deriveBot(
       limits.eventAutomationRunLimit?.windowMs ??
       bot.eventAutomationRunWindowMs,
     eventWaitMs: limits.eventWaitMs ?? bot.eventWaitMs,
+    statusMinVisibleMs: limits.statusMinVisibleMs ?? bot.statusMinVisibleMs,
     maxSlicesPerTurn: limits.maxSlicesPerTurn ?? bot.maxSlicesPerTurn,
     maxToolCallsPerTurn: limits.maxToolCallsPerTurn ?? bot.maxToolCallsPerTurn,
     maxTurnCostUsd: limits.maxTurnCostUsd ?? bot.maxTurnCostUsd,

@@ -63,6 +63,7 @@ function createFakeScheduler() {
   };
 }
 
+const MIN_VISIBLE_MS = 1200;
 const firstGenericStatus = "Consulting the orb";
 const secondSearchingStatus = "Searching sources";
 const secondReadingStatus = "Reading source files";
@@ -79,6 +80,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     const statuses: string[] = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         statuses.push(text);
       },
@@ -99,6 +101,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     const statuses: string[] = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         statuses.push(text);
       },
@@ -121,6 +124,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     let resolveThinking: (() => void) | undefined;
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         if (text !== firstGenericStatus) {
           return;
@@ -148,6 +152,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     let resolveReviewing: (() => void) | undefined;
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         if (text !== secondReviewingStatus) {
           return;
@@ -166,7 +171,7 @@ describe("createAssistantStatusScheduler", () => {
     reporter.update();
     await flushAsyncWork();
 
-    scheduler.advance(1200);
+    scheduler.advance(MIN_VISIBLE_MS);
     const result = reporter.update(makeAssistantStatus("reviewing"));
     expect(result).toBeUndefined();
     await flushAsyncWork();
@@ -182,6 +187,7 @@ describe("createAssistantStatusScheduler", () => {
       loadingMessages?: string[] | undefined;
     }> = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text, loadingMessages) => {
         calls.push({ text, loadingMessages });
       },
@@ -213,6 +219,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     const statuses: string[] = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         statuses.push(text);
       },
@@ -228,7 +235,7 @@ describe("createAssistantStatusScheduler", () => {
 
     reporter.update(makeAssistantStatus("searching"));
     reporter.update(makeAssistantStatus("searching"));
-    scheduler.advance(1200);
+    scheduler.advance(MIN_VISIBLE_MS);
     await flushAsyncWork();
 
     expect(statuses).toEqual([firstGenericStatus, secondSearchingStatus]);
@@ -238,6 +245,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     const statuses: string[] = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         statuses.push(text);
       },
@@ -252,7 +260,7 @@ describe("createAssistantStatusScheduler", () => {
     await flushAsyncWork();
 
     reporter.update(makeAssistantStatus("reading", "source files"));
-    scheduler.advance(1000);
+    scheduler.advance(MIN_VISIBLE_MS - 200);
     await flushAsyncWork();
     expect(statuses).toEqual([firstGenericStatus]);
 
@@ -265,6 +273,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     const statuses: string[] = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         statuses.push(text);
       },
@@ -281,7 +290,7 @@ describe("createAssistantStatusScheduler", () => {
     reporter.update(makeAssistantStatus("searching", "docs"));
     reporter.update(makeAssistantStatus("reviewing"));
 
-    scheduler.advance(1200);
+    scheduler.advance(MIN_VISIBLE_MS);
     await flushAsyncWork();
 
     expect(statuses).toEqual([firstGenericStatus, secondReviewingStatus]);
@@ -292,6 +301,7 @@ describe("createAssistantStatusScheduler", () => {
     const statuses: string[] = [];
     let resolveThinking: (() => void) | undefined;
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         if (text === firstGenericStatus) {
           await new Promise<void>((resolve) => {
@@ -326,6 +336,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     const statuses: string[] = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         statuses.push(text);
       },
@@ -340,7 +351,7 @@ describe("createAssistantStatusScheduler", () => {
     await flushAsyncWork();
 
     reporter.update(makeAssistantStatus("reviewing"));
-    scheduler.advance(1200);
+    scheduler.advance(MIN_VISIBLE_MS);
     await flushAsyncWork();
 
     await reporter.clear();
@@ -352,6 +363,7 @@ describe("createAssistantStatusScheduler", () => {
     const scheduler = createFakeScheduler();
     const statuses: string[] = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text) => {
         statuses.push(text);
       },
@@ -378,6 +390,7 @@ describe("createAssistantStatusScheduler", () => {
       loadingMessages?: string[] | undefined;
     }> = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text, loadingMessages) => {
         calls.push({ text, loadingMessages });
       },
@@ -391,7 +404,7 @@ describe("createAssistantStatusScheduler", () => {
     reporter.update();
     await flushAsyncWork();
 
-    scheduler.advance(1200);
+    scheduler.advance(MIN_VISIBLE_MS);
     reporter.update(makeAssistantStatus("reviewing", "results"));
     await flushAsyncWork();
 
@@ -414,6 +427,7 @@ describe("createAssistantStatusScheduler", () => {
       loadingMessages?: string[] | undefined;
     }> = [];
     const reporter = createAssistantStatusScheduler({
+      minVisibleMs: MIN_VISIBLE_MS,
       sendStatus: async (text, loadingMessages) => {
         calls.push({ text, loadingMessages });
       },

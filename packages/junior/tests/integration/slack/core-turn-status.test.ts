@@ -71,6 +71,7 @@ describe("Slack status of a core step", () => {
       turnId,
       inputs,
       loadingMessages: ["Thinking"],
+      minVisibleMs: testApp().config.bot.statusMinVisibleMs,
     });
 
     await status?.release();
@@ -85,6 +86,7 @@ describe("Slack status of a core step", () => {
       turnId,
       inputs,
       loadingMessages: ["Thinking"],
+      minVisibleMs: testApp().config.bot.statusMinVisibleMs,
     });
 
     await cancelTurns(

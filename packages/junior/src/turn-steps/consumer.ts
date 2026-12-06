@@ -131,6 +131,7 @@ export async function turnWakeConsumer(
             turnId: turn.turnId,
             inputs,
             loadingMessages: bot.loadingMessages,
+            minVisibleMs: bot.statusMinVisibleMs,
           });
           const receipts = await showStepReceipts(app, engineCtx, turn, inputs);
           return receipts.watch({
