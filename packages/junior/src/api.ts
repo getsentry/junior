@@ -16,7 +16,10 @@ import {
   CONNECTIONS_API_PATH,
   createConnectionRoutes,
 } from "./api/connections/routes";
-import { createNotificationRoutes } from "./api/notifications/routes";
+import {
+  createNotificationRoutes,
+  NOTIFICATIONS_API_PATH,
+} from "./api/notifications/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse, throwApiError } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
@@ -201,13 +204,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(INBOX_SNOOZES_API_PATH, createInboxSnoozeRoutes(services));
   app.route("/api/code", createCodeRoutes({ app: options.app }));
   app.route(CONNECTIONS_API_PATH, createConnectionRoutes(services));
-  app.route(
-    "/api/notifications",
-    createNotificationRoutes({
-      agentName: bot.userName,
-      app: options.app,
-    }),
-  );
+  app.route(NOTIFICATIONS_API_PATH, createNotificationRoutes(services));
   app.route(PERSONAL_TOKENS_API_PATH, createPersonalTokenRoutes(services));
   app.route(
     "/api/service-accounts",
