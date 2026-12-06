@@ -4428,19 +4428,6 @@
     "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread. The case of a reply into a thread that another Conversation owns has no parity case. Parity case: parity/automation-run.test.ts:149, with shared asserts on both engines."
   },
   {
-    "id": "delivery:subscribed-event-auth-failure-reply",
-    "domain": "delivery",
-    "area": "private-delivery",
-    "behavior": "A Slack Turn with no person (an app/subscribed message) that needs authorization posts a fixed reply asking someone to connect the provider in the thread, and the Turn fails.",
-    "sources": [
-      "packages/junior/src/chat/providers/slack/turn.ts (outcome.status === \"awaiting_auth\" && !actor)"
-    ],
-    "entryPoints": ["subscribed Slack message by an app"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Main posts a fixed 'needs user authorization' reply and fails the Turn (src/chat/providers/slack/turn.ts:1375-1400). Core gives the model main's missing-authorization text as a tool error, and the Turn goes on (src/turn-steps/auth-gate.ts:166-174). No test found for this branch. No parity case yet."
-  },
-  {
     "id": "delivery:web-turn-reply-transcript-only",
     "domain": "delivery",
     "area": "dashboard",
@@ -12765,7 +12752,7 @@
         "path": "main-only"
       }
     ],
-    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that an allowed Slack bot's Turn gets the 'cannot start an authorization flow' tool error from searchMcpTools, no one gets a sign-in link, and the model's answer posts. An Automation run that needs a sign-in (main blocks the dispatch at src/chat/agent-dispatch/work.ts:403-432) has no parity case. Parity case: parity/mcp-auth.test.ts:589, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/mcp-auth.test.ts checks on both engines that an allowed Slack bot's Turn gets the 'cannot start an authorization flow' tool error from searchMcpTools, no one gets a sign-in link, and the model's answer posts. An Automation run that needs a sign-in (main blocks the dispatch at src/chat/agent-dispatch/work.ts:403-432) has no parity case. Parity case: parity/mcp-auth.test.ts:589, with shared asserts on both engines. A Slack Turn with no person never pauses for a sign-in, so main's fixed 'needs user authorization' reply (src/chat/providers/slack/turn.ts:1375-1400) can't be reached. The Actor is missing only for a dispatch (turn.ts:414), and a dispatch turns interactive auth off (src/chat/agent-dispatch/types.ts:107, src/chat/providers/slack/dispatch-turn.ts:110). A bot-authored message turns it off too (turn.ts:1176-1178), and without interactive auth there is no pause (src/chat/agent/tools.ts:462). Such a Turn gets this row's tool error on both engines."
   },
   {
     "id": "tools-guardian:auto-select-skill",

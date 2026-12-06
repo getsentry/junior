@@ -14,7 +14,6 @@
   "delivery:slack-reply-invalid-destination",
   "delivery:slack-reply-ordered-per-conversation",
   "delivery:slack-reply-retry-exhausted",
-  "delivery:subscribed-event-auth-failure-reply",
   "intake:acp-session-and-prompt",
   "intake:event-author-trust",
   "intake:github-activity-publishes-events",
