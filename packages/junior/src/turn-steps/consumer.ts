@@ -1,6 +1,8 @@
 // Runs the core Turn engine on this deployment: the queue consumer of wakes,
 // with the host's prompt layouts and model settings, and the model client,
 // bot settings and tools that the host passes in.
+import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
+import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
@@ -8,6 +10,8 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
+import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
+import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
@@ -20,7 +24,11 @@ import {
 import { createWakeConsumer } from "@/core/turn/wake";
 import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
-import { compat__writeInputsRead } from "./compat__inputs-read";
+import {
+  compat__writeInputMessages,
+  compat__writeTurnStarted,
+} from "./compat__inputs-read";
+import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { hydrateTurnVisionContext } from "./vision-context";
@@ -46,11 +54,11 @@ const MAX_ATTEMPTS = 4;
 
 /** The model client of core Turns on this deployment: the AI Gateway. */
 export function createGatewayModelClient(
-  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
 ): ModelClient {
   return modelClient({
     spans: gatewayModelSpans,
-    apiKey: getGatewayApiKey,
+    apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
     send: modelStreamFor(app),
     tracer: engineTracer,
@@ -96,48 +104,84 @@ export async function turnWakeConsumer(
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
     listThreadReplies: (input) => listThreadReplies(app, input),
   });
-  return createWakeConsumer(engineCtx, async (message) =>
-    recordWakeOutcome(
-      await advanceConversation(
-        engineCtx,
-        { conversationId: message.conversationId },
-        {
-          placement: createTurnPlacementRules(app),
-          client,
-          prompt,
-          modelSettings,
-          // The step's tools come first, and they, the prompt layout and the
-          // model settings read the Slack facts that this saves.
-          tools: async (turn, inputs) => {
-            await recordSlackActivity(
-              { executor: engineCtx.executor, app },
-              turn,
-            );
-            // The thread-context loader reads the image summaries.
-            await hydrateTurnVisionContext(
-              { executor: engineCtx.executor, app, bot, vision },
-              turn,
-              inputs,
-            );
-            const built = await tools(turn, inputs);
-            return { ...built, hooks: withToolPayloadAttributes(built.hooks) };
-          },
-          maxAttempts: MAX_ATTEMPTS,
-          compactHistory: turnCompaction({
-            app,
-            client,
-            bot,
-            backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
-          }),
-          beforeInputsRead: (turn, inputs) =>
-            compat__writeInputsRead(engineCtx, turn, inputs),
-          ...telemetry,
-          withStepContext: compat__touchDetailAfterStep(
-            engineCtx,
-            telemetry.withStepContext,
-          ),
+  return createWakeConsumer(engineCtx, async (message) => {
+    const outcome = await advanceConversation(
+      engineCtx,
+      { conversationId: message.conversationId },
+      {
+        placement: createTurnPlacementRules(app),
+        client,
+        prompt,
+        modelSettings,
+        // The step's tools come first, and they, the prompt layout and the
+        // model settings read the Slack facts that this saves.
+        tools: async (turn, inputs, wake) => {
+          await recordSlackActivity(
+            { executor: engineCtx.executor, app },
+            turn,
+          );
+          // The thread-context loader reads the image summaries.
+          await hydrateTurnVisionContext(
+            { executor: engineCtx.executor, app, bot, vision },
+            turn,
+            inputs,
+          );
+          const built = await tools(turn, inputs, wake);
+          const status = await showStepStatus(app, engineCtx, {
+            turnId: turn.turnId,
+            inputs,
+            loadingMessages: bot.loadingMessages,
+          });
+          const receipts = await showStepReceipts(app, engineCtx, turn, inputs);
+          return receipts.watch({
+            ...built,
+            hooks: withToolPayloadAttributes({
+              ...built.hooks,
+              afterCall: async (input) => {
+                const end = built.hooks?.afterCall
+                  ? await built.hooks.afterCall(input)
+                  : { result: input.result };
+                await status?.afterCall(input.call, end.result);
+                return end;
+              },
+            }),
+            close: async () => {
+              await status?.release();
+              await receipts.release();
+              await built.close();
+            },
+          });
         },
-      ),
-    ),
-  );
+        historyOmissions: (turn) =>
+          findRefusedReplySeqs(engineCtx, turn.conversationId),
+        maxAttempts: MAX_ATTEMPTS,
+        // Main's run gives each execution slice this time.
+        timeLimitMs: bot.turnTimeoutMs,
+        compactHistory: turnCompaction({
+          app,
+          client,
+          bot,
+          backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
+        }),
+        // A fork's History base goes first, so its own events never share a
+        // seq with the inherited history (`appendHistoryBase`).
+        beforeInputsRead: async (turn, inputs) => {
+          await commitTurnForkHistory(app, turn.conversationId, inputs);
+          await compat__writeInputMessages(engineCtx, turn, inputs);
+          await compat__writeTurnStarted(engineCtx, turn, inputs);
+        },
+        ...telemetry,
+        withStepContext: compat__touchDetailAfterStep(
+          engineCtx,
+          telemetry.withStepContext,
+        ),
+      },
+    );
+    recordWakeOutcome(outcome);
+    // Main's Turn that waits, such as for a sign-in, is not running, so the
+    // thread messages that it held get their reply decision now.
+    if (outcome === "waiting") {
+      await routeHeldSlackMessages(app, engineCtx, message.conversationId);
+    }
+  });
 }

@@ -33,7 +33,7 @@ describe("createPluginModel", () => {
     const onCost = vi.fn(async () => undefined);
 
     const result = await createPluginModel(
-      testApp().config.bot,
+      testApp().config,
       "test-plugin",
       {},
       { onCost },
@@ -53,7 +53,7 @@ describe("createPluginModel", () => {
   });
 
   it("uses the host default model when requested", async () => {
-    await createPluginModel(testApp().config.bot, "test-plugin", {
+    await createPluginModel(testApp().config, "test-plugin", {
       structuredModel: "default",
     }).completeObject({ prompt: "extract", schema });
 
@@ -68,7 +68,7 @@ describe("createPluginModel", () => {
     controller.abort();
 
     await expect(
-      createPluginEmbedder(testApp().config.bot, "test-plugin", {
+      createPluginEmbedder(testApp().config, "test-plugin", {
         signal: controller.signal,
       }).embedTexts({ texts: ["remember this"] }),
     ).rejects.toThrow("AI provider error");
@@ -78,11 +78,9 @@ describe("createPluginModel", () => {
   it("asks the decision model one choice question", async () => {
     const onCost = vi.fn(async () => undefined);
 
-    const result = await createPluginDecider(
-      testApp().config.bot,
-      "test-plugin",
-      { onCost },
-    ).decide({
+    const result = await createPluginDecider(testApp().config, "test-plugin", {
+      onCost,
+    }).decide({
       criteria: { allow: "Safe change.", block: "Risky change." },
       instructions: "Judge the eval change.",
       state: "+ expect(reply).toBe('done')",

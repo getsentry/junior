@@ -48,7 +48,8 @@ import {
   CodeChangeSubtitle,
   CodeChangeTitle,
 } from "./CodeChangeTitle";
-import { useCodeChangeFacts } from "./InboxItemSubjectPreview";
+import { useCodeChangeCard } from "./InboxItemSubjectPreview";
+import { useItemFollowsSubjectState } from "./queries";
 import { inboxItemKind } from "./inboxModel";
 import { itemKindActions } from "./InboxItemActions";
 import {
@@ -451,10 +452,13 @@ function InboxRowBody(
   const comfortable = density === "comfortable";
   const openItems =
     bundle?.items.filter((item) => item.status === "open") ?? [];
-  // A row for one item shows the live size of the code change it is about.
-  const itemSize = useCodeChangeFacts(
-    props.itemTitle ? bundle?.newest.subject : undefined,
-  );
+  // A row for one item shows the live size of the code change it is about,
+  // and reads the item again when the change's state moves.
+  const rowItem = props.itemTitle ? bundle?.newest : undefined;
+  const codeChange = useCodeChangeCard(rowItem?.subject);
+  const itemSize =
+    codeChange?.facts?.type === "code_change" ? codeChange.facts : undefined;
+  useItemFollowsSubjectState(rowItem?.id, codeChange?.status);
   const annotations = conversation?.sidebarAnnotations ?? NO_ANNOTATIONS;
   // An item row's title already names its ask, so it shows no pill.
   const asks = props.itemTitle ? [] : askPills(openItems, annotations);

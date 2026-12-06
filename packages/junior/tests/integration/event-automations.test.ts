@@ -1,9 +1,10 @@
+import { deleteAutomationOperation } from "@/api/automations/operations";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { searchAutomationsOperation } from "@/api/automations/operations";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import {
   context,
@@ -309,11 +310,7 @@ describe("event automations", () => {
       title: "Answer the review",
     });
     await execute(
-      createDeleteAutomationTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
+      createAgentOperationTool(deleteAutomationOperation, context(appContext)),
       { automation_id: created.automation.id },
     );
     expect(await getInboxItem(db, item!.id)).toMatchObject({
@@ -667,11 +664,7 @@ describe("event automations", () => {
     ).rejects.toThrow(/"message\.posted" is not an event for this source/);
 
     const listed = (await execute(
-      createSearchAutomationsTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
+      createAgentOperationTool(searchAutomationsOperation, context(appContext)),
       {},
     )) as {
       automations: unknown[];

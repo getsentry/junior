@@ -308,6 +308,52 @@ describe("conversation stats API", () => {
         });
       }
 
+      // Spend with no person splits by root: an Automation run and its Task,
+      // and an Event Turn in a Conversation that a person started.
+      const overheadAt = new Date("2026-06-03T09:00:00.000Z");
+      await fixture.sql
+        .db()
+        .insert(juniorConversations)
+        .values([
+          {
+            conversationId: "automation:run",
+            kind: "automation",
+            rootConversationId: "automation:run",
+            createdAt: overheadAt,
+            lastActivityAt: overheadAt,
+            updatedAt: overheadAt,
+            executionStatus: "idle",
+          },
+          {
+            conversationId: "automation:run:task",
+            kind: "task",
+            parentConversationId: "automation:run",
+            rootConversationId: "automation:run",
+            createdAt: overheadAt,
+            lastActivityAt: overheadAt,
+            updatedAt: overheadAt,
+            executionStatus: "idle",
+          },
+        ]);
+      for (const [conversationId, costUsd] of [
+        ["automation:run", 0.004],
+        ["automation:run:task", 0.001],
+        ["slack:C2:person-0", 0.002],
+      ] as const) {
+        await store.recordExecution({
+          conversationId,
+          createdAtMs: overheadAt.getTime(),
+          execution: {
+            runId: `turn-overhead-${conversationId}`,
+            status: "idle",
+            updatedAtMs: overheadAt.getTime(),
+          },
+          lastActivityAtMs: overheadAt.getTime(),
+          metrics: { durationMs: 10, usage: { cost: { total: costUsd } } },
+          updatedAtMs: overheadAt.getTime(),
+        });
+      }
+
       // Two merged code changes split the cost of their conversation tree.
       for (const [number, mergedAt] of [
         [7, "2026-06-15T11:58:00.000Z"],
@@ -332,7 +378,7 @@ describe("conversation stats API", () => {
           createJuniorApi({ app: testApp() }).request(
             "http://localhost/api/conversations/stats",
           ),
-        { statements: 5, serialRounds: 1 },
+        { statements: 6, serialRounds: 1 },
       );
       expect(response.status).toBe(200);
       const report = conversationStatsReportSchema.parse(await response.json());
@@ -419,40 +465,58 @@ describe("conversation stats API", () => {
         }),
       );
       // Turns of a verified person are theirs. A Turn whose Actor has no
-      // verified email is spend with no person.
+      // verified email is overhead.
       expect(report.personSpendDays).toHaveLength(90);
       expect(report.personSpendDays.slice(-2)).toEqual([
         {
+          automationCostUsd: 0,
           date: "2026-06-14",
+          eventCostUsd: 0,
           medianPersonCostUsd: 0.0015,
+          otherCostUsd: 0,
           people: 1,
           personCostUsd: 0.0015,
-          unattributedCostUsd: 0,
         },
         {
+          automationCostUsd: 0,
           date: "2026-06-15",
+          eventCostUsd: 0,
           medianPersonCostUsd: 0.003,
+          otherCostUsd: 0.001,
           people: 1,
           personCostUsd: 0.003,
-          unattributedCostUsd: 0.001,
         },
       ]);
       expect(
         report.personSpendDays.find((day) => day.date === "2026-06-01"),
       ).toEqual({
+        automationCostUsd: 0,
         date: "2026-06-01",
+        eventCostUsd: 0,
         medianPersonCostUsd: 0.003,
+        otherCostUsd: 0,
         people: 3,
         personCostUsd: 0.015,
-        unattributedCostUsd: 0,
+      });
+      expect(
+        report.personSpendDays.find((day) => day.date === "2026-06-03"),
+      ).toEqual({
+        automationCostUsd: 0.005,
+        date: "2026-06-03",
+        eventCostUsd: 0.002,
+        otherCostUsd: 0,
+        people: 0,
+        personCostUsd: 0,
       });
       expect(
         report.personSpendDays.find((day) => day.date === "2026-06-08"),
       ).toEqual({
+        automationCostUsd: 0,
         date: "2026-06-08",
+        eventCostUsd: 0,
+        otherCostUsd: 0.002,
         people: 0,
         personCostUsd: 0,
-        unattributedCostUsd: 0.002,
       });
       expect(report.metricHours).toHaveLength(7 * 24);
       expect(report.metricSixHours).toHaveLength(7 * 4);
@@ -543,7 +607,7 @@ describe("conversation stats API", () => {
       const later = await measureSql(() =>
         readConversationStatsFromSql(testApp()),
       );
-      expect(later.sql.statements).toBe(5);
+      expect(later.sql.statements).toBe(6);
       expect(later.result.guardian.metricHours?.at(0)).toEqual(
         report.guardian.metricHours?.at(0),
       );
@@ -648,7 +712,7 @@ describe("conversation stats API", () => {
       const reloaded = await measureSql(() =>
         Promise.all([readStats(), readStats()]),
       );
-      expect(reloaded.sql.statements).toBe(5);
+      expect(reloaded.sql.statements).toBe(6);
       const [first] = reloaded.result;
       expect(reloaded.result).toEqual([first, first]);
       expect(first?.metricDays.at(-1)?.conversations).toBe(1);
@@ -670,7 +734,7 @@ describe("conversation stats API", () => {
         return reports;
       });
       expect(stale.result).toEqual([first, first]);
-      expect(stale.sql.statements).toBe(5);
+      expect(stale.sql.statements).toBe(6);
 
       const refreshed = await readStats();
       expect(refreshed.generatedAt).toBe("2026-06-18T09:00:00.000Z");

@@ -31,6 +31,7 @@ import { LeaveConversationDialog } from "../../conversations/LeaveConversationDi
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
 import { useRenameConversation } from "../../conversations/useRenameConversation";
 import { conversationShowsThinking } from "../../conversations/transcript";
+import { useAnswerAwaitsTurn } from "../../inbox/viewerItemActions";
 import {
   ConversationCatchUpContext,
   useConversationCatchUp,
@@ -131,7 +132,7 @@ import {
   useReadPositionAtOpen,
 } from "../../conversations/transcriptReadPosition";
 import { TranscriptLoading } from "../../conversations/TranscriptLoading";
-import { recordTranscriptShown } from "../../sentry";
+import { recordContentShown } from "../../sentry";
 import {
   readConversationLink,
   unheldLinkStart,
@@ -265,6 +266,7 @@ export function ConversationPage(props: {
     () => readConversationLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
+  const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.snapshot);
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
   // the rest of the visit. It can come before the unread page loads.
   const [showLatest, setShowLatest] = useState(false);
@@ -442,7 +444,7 @@ export function ConversationPage(props: {
   const transcript = history.data;
   const transcriptShown = !transcriptPending && Boolean(transcript);
   useEffect(() => {
-    if (transcriptShown) recordTranscriptShown();
+    if (transcriptShown) recordContentShown("Conversation transcript shown");
   }, [conversationId, transcriptShown]);
   const outlineEvents =
     transcript?.eventHistory.status === "available"
@@ -899,7 +901,7 @@ export function ConversationPage(props: {
                       responding={
                         !detail.error &&
                         !history.newer &&
-                        conversationShowsThinking(detail)
+                        conversationShowsThinking(detail, answerAwaitsTurn)
                       }
                       onOpenSubagentTranscript={onOpenSubagentTranscript}
                       search={search}

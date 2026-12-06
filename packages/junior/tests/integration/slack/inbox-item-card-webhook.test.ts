@@ -1,4 +1,4 @@
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,13 +7,13 @@ import {
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
 import { defineJuniorPlugins } from "@/app";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
+import { actOnInboxItem } from "@/inbox/actions";
 import {
-  closeInboxItem,
   getInboxItem,
   INBOX_ITEM_REPLIED_REASON,
   insertInboxItem,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorInboxItems } from "@/db/schema";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
@@ -191,20 +191,12 @@ describe("Slack webhook: Inbox item cards", () => {
         "ana@example.com chose *Ship it*",
       );
     }
+    // The late clicks get no note: their cards show the answer.
     expect(
-      slackApiOutbox.calls("chat.postEphemeral").map((call) => call.params),
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          text: "Inbox item is closed.",
-          user: "U123",
-        }),
-        expect.objectContaining({
-          text: "Inbox item is closed.",
-          user: "U456",
-        }),
-      ]),
-    );
+      slackApiOutbox
+        .calls("chat.postEphemeral")
+        .map((call) => call.params["text"]),
+    ).toEqual(["This card changed. Use the updated card."]);
   });
 
   it("records a click in the Automation run that owns the card thread", async () => {

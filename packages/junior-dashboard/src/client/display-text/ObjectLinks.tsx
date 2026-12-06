@@ -2,6 +2,7 @@ import type {
   ConversationDetailReport,
   OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
+import { objectPresentation } from "@sentry/junior-plugin-api";
 import {
   createContext,
   useContext,
@@ -11,6 +12,7 @@ import {
 } from "react";
 
 import { HoverPreview } from "../components/ui/hover-preview";
+import { ObjectIcon } from "../components/ObjectIcon";
 import { ObjectCard } from "../conversations/ObjectCard";
 import {
   ObjectPreviewsContext,
@@ -106,6 +108,39 @@ function labelRepeatsTitle(card: OwnedObjectAnnotation): boolean {
   return card.title.startsWith(label);
 }
 
+/**
+ * Lead a link label in running text with the state icon of a pull request or
+ * an open or closed issue. Other labels stay plain text. A card without a
+ * state, such as a saved one, shows no icon: gray would read as a draft.
+ */
+export function ObjectStateLabel(props: {
+  card: OwnedObjectAnnotation;
+  children: ReactNode;
+}) {
+  const { card } = props;
+  const showsState =
+    card.status !== undefined &&
+    (card.objectType === "code_change" ||
+      (card.objectType === "task" &&
+        objectPresentation(card).tone !== "neutral"));
+  if (!showsState) return props.children;
+  // A browser may break a line right after an icon. The nowrap parent of the
+  // icon and the label's first letter stops that. The label still wraps.
+  return (
+    <span className="whitespace-nowrap">
+      <ObjectIcon
+        // One em keeps the icon to the size of the text around it.
+        className="mr-[0.25em] size-[1em]"
+        decorative
+        facts={card.facts}
+        objectType={card.objectType}
+        status={card.status}
+      />
+      <span className="whitespace-normal">{props.children}</span>
+    </span>
+  );
+}
+
 /** Return the thumbnail of a video or image page, the only part it shows alone. */
 export function mediaThumbnail(
   card: OwnedObjectAnnotation,
@@ -166,7 +201,9 @@ export function ObjectTitleLink(props: {
       href={props.href}
       reserveHeight={props.reserveHeight}
     >
-      {objectLinkText(props.card)}
+      <ObjectStateLabel card={props.card}>
+        {objectLinkText(props.card)}
+      </ObjectStateLabel>
     </ObjectLinkPreview>
   );
 }

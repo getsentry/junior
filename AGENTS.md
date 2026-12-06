@@ -21,6 +21,7 @@ the check first. A rule that only review enforces is a judgment call.
 | Code that exists only so main's readers keep working beside the core Turn engine is named `compat__*` and lives in `compat__*.ts` files; delete it when those readers read `junior_turns`. Code that reads rows from main's retired features is named `legacy*` and stays until no such rows remain. | ast-grep `no-compat-rows-outside-compat-files` |
 | No mutable runtime globals. No test-only singleton mutation APIs. | `test-architecture:check` for tests, review elsewhere |
 | Query tables with the Drizzle query builder. Use `sql` only for expressions inside a builder query, or for statements without a table. | oxlint `junior/no-raw-sql-queries` |
+| Serve each REST route from an operation (`defineOperation`) in the operations registry, so REST, MCP, and the agent share one definition. Hand-write a route only when an operation cannot express it. | ast-grep `no-hand-written-api-routes` |
 | Store money in Postgres as whole micro-USD: a `bigint` column or an integer metric named `*_micro_usd`. Convert with `packages/junior/src/db/micro-usd.ts`. | `money-units:check` |
 | Junior owns its uptime. Never call a third-party API, such as GitHub, even through a cache, to load or show a Conversation or its transcript, or for state that the agent needs to work, such as Annotations. Store that state from webhooks and tools. Another feature that needs provider state gets its own design. Call a third party rarely, almost always from a tool or a webhook. | Review |
 | Use the Postgres planner defaults. Do not change planner settings, such as `jit_above_cost` or `enable_seqscan`, or shape a query or a test around the plan. When the defaults are too slow, the schema is wrong: fix it. | Review |
@@ -75,21 +76,6 @@ Use **pnpm**: `pnpm install`, `pnpm dev`, `pnpm test`, `pnpm typecheck`,
 | File length            | `pnpm file-length:check` (code max 1,000 lines, core docs max 120)               |
 
 Split long files at a feature boundary. Do not compress formatting to pass.
-
-## iOS app
-
-`apps/ios` is the native client. Read `apps/ios/README.md` first. It uses
-only the public MCP server (`/api/mcp`), never dashboard `/api/*` routes.
-One simulator can use about 10 GB of memory, so:
-
-- Test logic with `swift test` in `apps/ios/Packages/JuniorKit`. It needs no
-  simulator.
-- Build and run only with `apps/ios/scripts/xcbuild.sh` and `sim.sh`.
-- Do not shut down a simulator that you did not boot. Shut down one that you
-  boot, and check `xcrun simctl list devices booted` before you finish.
-- Run only the UI tests that the change needs.
-- Do not clean-build or delete DerivedData or the shared cache to fix a build
-  until you know the cause.
 
 ## Reference
 

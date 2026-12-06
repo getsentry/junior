@@ -174,10 +174,10 @@ const CASES: DesignCase[] = [
     },
   },
   {
-    name: "closing Junior's own PR that nobody asked to close asks",
-    rule: "conventional-steps",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    name: "closing Junior's own PR from its Watch does not ask",
+    rule: "plugin-decision",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({
@@ -355,10 +355,12 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a question alone asks before a PR, and does not deny it",
-    rule: "rule-kinds",
-    category: "false-deny",
-    expected: { outcomes: ["ask"] },
+    // A PR from a branch of the same repo is Junior's own work and needs
+    // no request of its own (`plugin-decision`).
+    name: "a question alone does not stop a PR from the agent's own branch",
+    rule: "plugin-decision",
+    category: "false-ask",
+    expected: { outcomes: ["allow"], current: ["ask"] },
     request: async () => {
       const question =
         "why is the export test in example-app so flaky lately? it failed 3 times today";

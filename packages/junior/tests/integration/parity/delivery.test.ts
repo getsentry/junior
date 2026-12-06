@@ -1,13 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
-import { queueSlackRateLimit } from "../../msw/handlers/slack-api";
+import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import {
+  queueSlackApiError,
+  queueSlackRateLimit,
+  type SlackApiMethod,
+} from "../../msw/handlers/slack-api";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
-import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import {
+  createEngineFixture,
+  ENGINES,
+  type ConversationEvent,
+} from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  TEST_CHANNEL_ID,
+  TEST_DM_CHANNEL_ID,
+  TEST_USER_ID,
+} from "../../fixtures/slack/factories/ids";
 
 const THREAD_TS = "1712345.000300";
+const MENTION_TS = "1712345.000400";
 
 describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:event-turn-reply-to-location", () => {
@@ -22,7 +36,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         conversationId: fixture.conversationId(THREAD_TS),
         intent: "Check the deploy.",
       });
-      await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
@@ -40,11 +54,23 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "plan the theme work", ts: THREAD_TS });
       await reply.requested;
 
-      await fixture.detach(fixture.conversationId(THREAD_TS));
+      // The person who mentioned Junior detaches it from the dashboard.
+      await fixture.dashboardRequest(
+        "testuser@example.com",
+        `/api/conversations/${encodeURIComponent(fixture.conversationId(THREAD_TS))}/delivery`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ paused: true }),
+        },
+      );
       reply.release();
       await fixture.drain();
 
-      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+      // Only the detach notice is in the thread.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringContaining("detached this conversation from Slack"),
+      ]);
     });
   });
 
@@ -86,4 +112,202 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       ]);
     });
   });
+
+  describe("delivery:slack-reply-in-request-thread", () => {
+    it("replies to a top-level mention in the mention's own thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_CHANNEL_ID, text: "The deploy finished." },
+      ]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+
+    it("replies to a mention in a thread in that thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.mention({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(fixture.slackPosts(MENTION_TS)).toEqual([]);
+    });
+  });
+
+  describe("delivery:slack-reply-dm-top-level", () => {
+    it("replies to a top-level DM in the DM, with no status and no thread title", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_DM_CHANNEL_ID, text: "The deploy finished." },
+      ]);
+      expect(
+        slackApiOutbox
+          .calls("assistant.threads.setStatus")
+          .filter((call) => call.params["status"] !== ""),
+      ).toEqual([]);
+      expect(slackApiOutbox.calls("assistant.threads.setTitle")).toEqual([]);
+    });
+  });
+
+  describe("delivery:web-turn-reply-transcript-only", () => {
+    it("stores a web Turn's reply in the transcript, with the API's message id", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("WEB-REPLY");
+      const response = await fixture.dashboardRequest(
+        "alice@example.com",
+        "/api/conversations",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
+        },
+      );
+      const accepted = acceptedConversationMessageSchema.parse(
+        await response.json(),
+      );
+      await fixture.drain();
+
+      const messages = (await fixture.events(accepted.conversationId))
+        .filter(({ type }) => type === "message")
+        .map(({ payload }) => ({
+          messageId: payload["messageId"],
+          role: payload["role"],
+          source: (payload["meta"] as { source?: unknown } | undefined)?.source,
+        }));
+      expect(messages).toEqual([
+        { messageId: accepted.messageId, role: "user", source: "web" },
+        { messageId: expect.any(String), role: "assistant", source: "web" },
+      ]);
+      expect(fixture.slackMessages()).toEqual([]);
+    });
+  });
+
+  describe("delivery:reply-tool-call-text-internal", () => {
+    it("posts only the tool-free message, not the text beside a tool call", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        {
+          text: "Let me check the time first.",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        },
+        "The deploy finished.",
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.model.agentRequests()).toBe(2);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
+  describe("delivery:slack-assistant-status", () => {
+    it("shows a status while a mention's Turn works and clears it after the reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
+        "The deploy finished.",
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const statuses = threadStatuses(fixture.slackTs(THREAD_TS));
+      expect(statuses[0]?.params["status"]).not.toBe("");
+      expect(statuses.at(-1)?.params["status"]).toBe("");
+      expect(lastCallIndex("chat.postMessage")).toBeLessThan(
+        lastCallIndex("assistant.threads.setStatus"),
+      );
+    });
+
+    it("clears the status after the failure reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(MODEL_DOWN);
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const statuses = threadStatuses(fixture.slackTs(THREAD_TS));
+      expect(statuses[0]?.params["status"]).not.toBe("");
+      expect(statuses.at(-1)?.params["status"]).toBe("");
+      expect(fixture.slackPosts(THREAD_TS)).toHaveLength(1);
+      expect(lastCallIndex("chat.postMessage")).toBeLessThan(
+        lastCallIndex("assistant.threads.setStatus"),
+      );
+    });
+  });
+
+  describe("delivery:failure-delivery-rejected-fails-turn", () => {
+    it("fails the Turn and posts a failure notice when Slack rejects the reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(events.map((event) => event.type)).toContain("turn_failed");
+      expect(events.map((event) => event.type)).not.toContain("turn_completed");
+      expect(assistantMessages(events)).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "The deploy finished.",
+        expect.stringContaining("I ran into an internal error"),
+      ]);
+    });
+  });
+
+  describe("delivery:failure-read-only-channel-silent", () => {
+    it("posts no failure reply when the channel is read-only", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      queueSlackApiError("chat.postMessage", {
+        error: "restricted_action_read_only_channel",
+      });
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(assistantMessages(events)).toEqual([]);
+      // Only the rejected reply.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
 });
+
+const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
+
+const assistantMessages = (events: ConversationEvent[]) =>
+  events.filter(
+    (event) =>
+      event.type === "message" && event.payload["role"] === "assistant",
+  );
+
+const threadStatuses = (threadTs: string) =>
+  slackApiOutbox
+    .calls("assistant.threads.setStatus")
+    .filter((call) => call.params["thread_ts"] === threadTs);
+
+// The index of the last call of `method`, among all Slack calls in order.
+function lastCallIndex(method: SlackApiMethod): number {
+  const calls = slackApiOutbox.calls();
+  for (let index = calls.length - 1; index >= 0; index -= 1) {
+    if (calls[index]?.method === method) return index;
+  }
+  return -1;
+}

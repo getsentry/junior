@@ -4,7 +4,7 @@
  * call, whose input the results do not show, counts too.
  */
 import type { AppContext } from "@/app/context";
-import { listReplyActionItems } from "@/chat/inbox-items/store";
+import { listReplyActionItems } from "@/inbox/store";
 import { listTodos } from "@/chat/todos/store";
 import type { Todo } from "@/chat/todos/types";
 

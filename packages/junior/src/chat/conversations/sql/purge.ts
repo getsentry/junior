@@ -17,14 +17,14 @@ import {
   inboxItemOwnedByConversation,
   inboxItemOwnedByConversations,
   joinInboxItemOwner,
-} from "@/chat/inbox-items/owner";
+} from "@/inbox/owner";
 import { pgTable, text } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { requestAttachmentDeletion } from "@/chat/attachments/store";
-import { inboxItemAddedByAnyAutomation } from "@/chat/inbox-items/access";
-import { itemQuestion } from "@/chat/inbox-items/question-content";
-import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
+import { inboxItemAddedByAnyAutomation } from "@/inbox/access";
+import { itemQuestion } from "@/inbox/question-content";
+import { dismissOpenInboxItems } from "@/inbox/store";
 import { purgePluginConversationContent } from "@/chat/plugins/purge-conversations";
 import { purgeTurns } from "@/core/turn/purge";
 import {
@@ -37,6 +37,7 @@ import {
 } from "@/db/schema";
 import { touchConversationDetail } from "./detail-version";
 import { withConversationEventLock } from "@/conversation-events/lock";
+import { PURGED_SEARCH_WATERMARK } from "@/conversation-events/search-watermark";
 import { deleteMessageLinks } from "./message-links";
 import { withConversationMutationLock } from "./store";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
@@ -384,6 +385,8 @@ export async function purgeConversationTree(
             .update(juniorConversations)
             .set({
               transcriptPurgedAt: new Date(args.nowMs),
+              // The next event starts again at seq 0.
+              ...PURGED_SEARCH_WATERMARK,
               ...(scrubMetadata
                 ? {
                     title: null,

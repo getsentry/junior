@@ -12,14 +12,12 @@ import {
   versionsSchema,
 } from "@/api/schema";
 import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import {
-  closeInboxItem,
-  insertInboxItem,
-  takeInboxItem,
-} from "@/chat/inbox-items/store";
+import { insertInboxItem, takeInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { appendInboundMessage } from "@/chat/task-execution/store";
 import {
   appendVisibleHistory,
@@ -533,6 +531,37 @@ describe("versions API", () => {
     });
     expect(changed(withReply, await read())).toEqual([]);
   });
+  it("moves the feed when a row outside the page starts to need a person", async () => {
+    const { app } = await authenticatedApi();
+    const db = testApp().sql.db();
+    // One older root, behind a full page of newer ones.
+    const nowMs = Date.now();
+    await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
+    await db
+      .update(juniorConversations)
+      .set({ lastActivityAt: new Date(nowMs - 60 * 60_000) })
+      .where(eq(juniorConversations.conversationId, OWN));
+    for (let index = 0; index < 50; index += 1) {
+      const conversationId = `slack:CVERSIONS:newer-${index}`;
+      await recordRoot(testApp(), conversationId, "private", SLACK_ACTOR);
+      await db
+        .update(juniorConversations)
+        .set({ lastActivityAt: new Date(nowMs - index * 60_000) })
+        .where(eq(juniorConversations.conversationId, conversationId));
+    }
+    const taskId = `${OWN}:child`;
+    await createChild(testApp(), {
+      childConversationId: taskId,
+      parentConversationId: OWN,
+    });
+    const before = await readVersions(app, []);
+    // A Task's status moves no root's activity, so the root stays off the
+    // page, but it now joins the first page as a row that needs a person.
+    await setConversationStatus(db, [taskId], { status: "needs_input" });
+    const after = await readVersions(app, []);
+    expect(feedMoved(before, after)).toEqual(["needsPerson"]);
+  });
+
   it("reads a token for each Conversation on screen in one statement", async () => {
     const { app } = await authenticatedApi();
     await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);

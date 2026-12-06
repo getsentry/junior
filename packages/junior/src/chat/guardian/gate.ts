@@ -42,6 +42,11 @@ import {
   truncateMiddle,
 } from "@/chat/guardian/proposal-tool";
 import { guardianMessages } from "@/chat/guardian/request";
+import {
+  countReview,
+  type AttemptState,
+  type ToolActionRejectionCounts,
+} from "@/chat/guardian/rejection-counts";
 import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
 import {
   mcpCallGuardian,
@@ -402,6 +407,8 @@ function boundedScript(
 
 const MAX_VISIBLE_DENIAL_INPUT_CHARS = 4_000;
 const MAX_CONSECUTIVE_REJECTIONS = 3;
+/** The agent Guardian also stops a Turn after this many (`deny-limit`). */
+const MAX_TURN_REJECTIONS = 20;
 
 function canonicalJson(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -666,19 +673,23 @@ export function createToolActionReview(options: {
   /** Escalate unavailable review to the owning agent-run boundary. */
   onFatal(error: ToolActionReviewUnavailableError): void;
   priorRejections?: ToolActionPriorRejection[];
+  /** The counts of the Turn's earlier steps, when core runs them. */
+  rejectionCounts?: ToolActionRejectionCounts;
 }): ToolActionReview {
   const priorRejections = [...(options.priorRejections ?? [])];
   const pendingRejections = new Map<string, ToolActionRejectionMarker>();
-  let consecutiveRejections = 0;
+  const counts = {
+    ...(options.rejectionCounts ?? { consecutive: 0, turn: 0 }),
+  };
+  const maxTurnRejections = options.context.agentReviews
+    ? MAX_TURN_REJECTIONS
+    : Infinity;
   /**
    * Rejection state of each attempt, so an attempt counts only once. Pi runs
    * a `codemode` call alone, so no other attempt changes the count while
    * its batches run.
    */
-  const attempts = new Map<
-    string,
-    { before: number; exhausted: boolean; rejected: boolean }
-  >();
+  const attempts = new Map<string, AttemptState>();
 
   /**
    * Prepare each action, send the proposals of the batch to Guardian at
@@ -817,11 +828,9 @@ export function createToolActionReview(options: {
   };
 
   /**
-   * Count each attempt in the batch once, in batch order. An attempt with a
-   * rejection adds one to the count from before the attempt, also when it
-   * has allowed actions or spans several batches. An attempt with only
-   * allowed actions resets the count. Skipped and unavailable actions do
-   * not change it. Return the attempt state of each action.
+   * Count each attempt in the batch once, in batch order, with
+   * `countReview`. Skipped and unavailable actions do not change the
+   * counts. Return the attempt state of each action.
    */
   const countAttempts = (
     actions: readonly ToolAction[],
@@ -832,7 +841,7 @@ export function createToolActionReview(options: {
       let state = attempts.get(id);
       if (!state) {
         state = {
-          before: consecutiveRejections,
+          before: counts.consecutive,
           exhausted: false,
           rejected: false,
         };
@@ -842,17 +851,16 @@ export function createToolActionReview(options: {
     });
     for (const [index, state] of states.entries()) {
       const step = steps[index]!;
-      if (step.kind !== "reviewed" || state.rejected) {
+      if (
+        step.kind !== "reviewed" ||
+        !countReview(counts, state, step.decision.decision)
+      ) {
         continue;
       }
-      if (step.decision.decision === "allow") {
-        // A later action of the same attempt can still add one.
-        consecutiveRejections = 0;
-        continue;
-      }
-      state.rejected = true;
-      consecutiveRejections = state.before + 1;
-      if (consecutiveRejections < MAX_CONSECUTIVE_REJECTIONS) {
+      if (
+        counts.consecutive < MAX_CONSECUTIVE_REJECTIONS &&
+        counts.turn < maxTurnRejections
+      ) {
         continue;
       }
       state.exhausted = true;

@@ -5,10 +5,7 @@ import {
   eventAutomationSchema,
   eventAutomationTriggerSchema,
 } from "@/chat/event-automations/types";
-import {
-  scheduledAutomationEditSchema,
-  eventAutomationEditSchema,
-} from "@/chat/automations/edit-schema";
+import { automationKindEditSchema } from "@/chat/automations/edit-schema";
 import {
   eventMatchFieldsSchema,
   eventReachSchema,
@@ -17,6 +14,7 @@ import {
   type EventTriggerDescription,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { nextCursorSchema } from "./page";
 import {
   automationSkillNameSchema,
   automationTaskSchema,
@@ -276,6 +274,22 @@ export const automationExecutionListSchema = z
   })
   .strict();
 
+/** A page of the runs of one Automation, newest first. */
+export const automationRunHistorySchema = z
+  .object({
+    runs: z.array(automationExecutionSchema),
+    nextCursor: nextCursorSchema,
+  })
+  .strict();
+
+/** The position after the last run of a page of one Automation's runs. */
+export const automationRunCursorSchema = z
+  .object({
+    executedAtMs: z.number().int(),
+    executionId: z.string().min(1),
+  })
+  .strict();
+
 export const automationRunSchema = automationExecutionSchema
   .extend({
     kind: z.enum(["scheduled", "event"]),
@@ -363,10 +377,6 @@ export const automationVersionListSchema = z
   })
   .strict();
 
-export const automationVersionParamsSchema = automationParamsSchema
-  .extend({ version: z.coerce.number().int().positive() })
-  .strict();
-
 export type AutomationVersion = z.output<typeof automationVersionSchema>;
 export type ListedAutomationVersion = z.output<
   typeof listedAutomationVersionSchema
@@ -384,6 +394,7 @@ export type AutomationExecutionList = z.output<
 >;
 export type AutomationRun = z.output<typeof automationRunSchema>;
 export type AutomationRunList = z.output<typeof automationRunListSchema>;
+export type AutomationRunHistory = z.output<typeof automationRunHistorySchema>;
 export type AutomationRunWindows = z.output<typeof automationRunWindowsSchema>;
 export type AutomationSummary = z.output<typeof automationSummarySchema>;
 export type AutomationListItem = z.output<typeof automationListItemSchema>;
@@ -392,7 +403,12 @@ export type AutomationListPage = z.output<typeof automationListPageSchema>;
 
 export type AutomationListQuery = z.output<typeof automationListQuerySchema>;
 
-const automationRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
+const automationRevisionSchema = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .describe(
+    "settings.revision from getAutomation. The change fails when the settings changed after that read, so read them again first.",
+  );
 
 /** Make a saved version active. The revision is the edit read revision. */
 export const automationVersionActivateSchema = z
@@ -402,7 +418,9 @@ export const automationVersionActivateSchema = z
 /** Pause and resume do not start work. */
 export const automationLifecycleSchema = z
   .object({
-    action: z.enum(["pause", "resume"]),
+    action: z
+      .enum(["pause", "resume"])
+      .describe("pause stops future runs. resume restarts them."),
     revision: automationRevisionSchema,
   })
   .strict();
@@ -439,21 +457,10 @@ export const automationEditSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-/** Partial edits require the revision returned by the edit read. */
-export const automationUpdateSchema = z.discriminatedUnion("kind", [
-  scheduledAutomationEditSchema
-    .extend({
-      kind: z.literal("scheduled"),
-      revision: automationRevisionSchema,
-    })
-    .strict(),
-  eventAutomationEditSchema
-    .extend({
-      kind: z.literal("event"),
-      revision: automationRevisionSchema,
-    })
-    .strict(),
-]);
+/** One partial edit. It needs the revision of the edit read. */
+export const automationUpdateSchema = automationKindEditSchema.safeExtend({
+  revision: automationRevisionSchema,
+});
 
 export const automationEditErrorSchema = z
   .object({
@@ -472,17 +479,21 @@ export type AutomationUpdate = z.output<typeof automationUpdateSchema>;
  * each event once, and `anyResourceFields` gives the filters of every
  * resource type, for a trigger with no identifier.
  */
-export const automationEventCatalogSchema = z.array(
-  z
-    .object({
-      namespace: z.string(),
-      displayName: z.string(),
-      events: z.record(z.string(), z.object({ reach: eventReachSchema })),
-      anyResourceFields: eventMatchFieldsSchema,
-      resourceTypes: z.array(pluginEventTypeSchema),
-    })
-    .strict(),
-);
+export const automationEventCatalogSchema = z
+  .object({
+    namespaces: z.array(
+      z
+        .object({
+          namespace: z.string(),
+          displayName: z.string(),
+          events: z.record(z.string(), z.object({ reach: eventReachSchema })),
+          anyResourceFields: eventMatchFieldsSchema,
+          resourceTypes: z.array(pluginEventTypeSchema),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 export const automationScheduleIntentSchema = scheduleIntentSchema;
 export const automationSchedulePreviewSchema = scheduledAutomationSchema
   .pick({ schedule: true })

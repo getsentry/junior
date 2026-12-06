@@ -26,12 +26,12 @@ import { inboxCounts } from "./inboxCounts";
 import { useLinkedInboxItems } from "./inboxListState";
 import { useInboxSnoozes } from "./inboxSnoozes";
 import {
-  useClosingInboxItemIds,
   useLinkedConversationTitles,
   useInboxItemData,
   useInboxItemStates,
   useInboxItemsData,
 } from "./queries";
+import { useClosedByViewerInboxItemIds } from "./viewerItemActions";
 import { useInboxCountData, scrollPages } from "./inboxQueries";
 import {
   inboxBundles,
@@ -51,7 +51,9 @@ export type ConversationRow = {
 const activityAt = (conversation: Conversation) =>
   conversation.lastMessageAt ?? conversation.lastProgressAt;
 
-const IN_FLIGHT_LIMIT = 5;
+// The idle roots that Show more adds under In flight. Conversations lists
+// every one.
+const IDLE_ROWS_LIMIT = 10;
 
 // Asks from Conversations outside the loaded feed, such as an Automation
 // run, take their place by time among the feed rows. Appended, they would
@@ -183,9 +185,9 @@ function useBuildInboxData(input: {
       }),
     [],
   );
-  // The viewer's actions in flight already took their items out. A read
-  // that the server answered before an action lands has them still open.
-  const closing = useClosingInboxItemIds();
+  // The viewer's actions already took their items out. A read that the
+  // server answered before an action lands has them still open.
+  const closing = useClosedByViewerInboxItemIds();
   // The server leaves snoozed items out of `loaded`, so a linked item joins
   // only once the snoozes show that none hides it.
   const linkedAwake =
@@ -350,9 +352,8 @@ function useBuildInboxData(input: {
   // tree waits on the viewer, works, or watches for an Event or Timer. A child,
   // such as a Space's Thread, shows in its Space, not here. Pins come first,
   // busy or not, in the viewer's order, then the busy roots in
-  // `attentionOrder`, as a Space's Threads show them. Collapsed, every pin
-  // shows, each one click away, and busy roots fill the rows left, up to
-  // IN_FLIGHT_LIMIT.
+  // `attentionOrder`, as a Space's Threads show them. None of them hide:
+  // the pane scrolls. Show more adds the newest idle roots below them.
   const pinned = pinnedFirst(
     conversations.filter((conversation) => conversation.pinnedAt),
   );
@@ -375,10 +376,14 @@ function useBuildInboxData(input: {
         !conversation.pinnedAt,
     ),
   );
-  const inFlightFor = (unpinnedBusy: Conversation[]) => [
-    ...inFlightPinned,
-    ...unpinnedBusy,
-  ];
+  const inFlight = [...inFlightPinned, ...busyRows];
+  const inFlightIds = new Set(inFlight.map((conversation) => conversation.id));
+  const idleRows = newestFirst(
+    conversations.filter(
+      (conversation) =>
+        inFlightRoot(conversation) && !inFlightIds.has(conversation.id),
+    ),
+  ).slice(0, IDLE_ROWS_LIMIT);
 
   // Each badge counts its page's rows (`inboxCounts`). A row that leaves
   // after a read shows its items closed counts no more.
@@ -410,6 +415,12 @@ function useBuildInboxData(input: {
     closedElsewhere,
     conversationById,
     conversationRows,
+    /**
+     * `conversationRows` hold the first feed page. A list waits on this, not
+     * on its own feed query: for one render, that query can show the page
+     * loaded while these rows do not have it yet.
+     */
+    conversationsLoaded: !conversationsPending,
     counts,
     feed,
     /** The notices that fold into each ask's row, by the ask's id. */
@@ -421,12 +432,10 @@ function useBuildInboxData(input: {
     includedId: linkedId,
     includedExtra,
     includeItem,
+    /** The newest idle roots that In flight's Show more adds. */
+    idleRows,
     /** Every in-flight Conversation, in pane order. */
-    inFlight: inFlightFor(busyRows),
-    /** Collapsed In flight: every pin, and busy rows up to the limit. */
-    inFlightCollapsed: inFlightFor(
-      busyRows.slice(0, Math.max(0, IN_FLIGHT_LIMIT - inFlightPinned.length)),
-    ),
+    inFlight,
     /** The pins that In flight shows, in the viewer's stored order. */
     inFlightPinned,
     isPinned,

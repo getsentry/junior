@@ -2,7 +2,7 @@
 // automated input, and Events wait out a batching window. A stop or the
 // automated-Turn limit holds Events, as main's `enqueueAutomatedInput`
 // does, and keeps them as Conversation notes for the next Turn. A stop also
-// drops a person's input sent by it.
+// drops a person's input or a parent message sent by it.
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -13,7 +13,6 @@ import {
   getConversationHolds,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import type { EngineContext } from "@/core/engine-context";
 import type {
@@ -35,6 +34,8 @@ const isEvent = (input: WaitingInput) => input.source.kind === "event";
 const isPerson = (input: WaitingInput) => isPersonInput(input.source.kind);
 const isParentMessage = (input: WaitingInput) =>
   input.source.kind === "parent_message";
+const isWork = (input: WaitingInput) =>
+  isPerson(input) || isParentMessage(input);
 
 /** What the rules decide, and when an input ends the stop or the limit. */
 type Decided = {
@@ -47,7 +48,7 @@ type Decided = {
 
 /**
  * Decides the waiting inputs of one Conversation, given its holds and the
- * time now. Events wait until `EVENT_WAIT_MS` after the oldest waiting
+ * time now. Events wait `eventWaitMs` after the oldest waiting
  * Event arrived, as main's delayed wake does, so Events that arrive close
  * together share a Turn. An Event's sent time is when it occurred, which a
  * late webhook puts outside the window.
@@ -57,6 +58,7 @@ export function decidePlacement({
   storedParent,
   stoppedAtMs,
   atTurnLimit = false,
+  eventWaitMs,
   nowMs,
 }: {
   inputs: WaitingInput[];
@@ -64,6 +66,7 @@ export function decidePlacement({
   storedParent?: string | undefined;
   stoppedAtMs: number | undefined;
   atTurnLimit?: boolean;
+  eventWaitMs: number;
   nowMs: number;
 }): Decided {
   const decisions = new Map<string, PlacementDecision>();
@@ -91,11 +94,13 @@ export function decidePlacement({
     return { inputIds, reason };
   };
   if (stoppedAtMs !== undefined) {
+    // New work ends the stop, as main's `endStopForParentMessage` and its
+    // person resume do. A replayed parent message is no new input.
     const resumers = inputs.filter(
-      (input) => isPerson(input) && input.sentAt.getTime() > stoppedAtMs,
+      (input) => isWork(input) && input.sentAt.getTime() > stoppedAtMs,
     );
     for (const input of inputs) {
-      if (isPerson(input) && !resumers.includes(input)) {
+      if (isWork(input) && !resumers.includes(input)) {
         decisions.set(input.inputId, { kind: "drop" });
       } else if (!isEvent(input)) {
         place(input);
@@ -128,7 +133,7 @@ export function decidePlacement({
   const windowEndMs =
     events.length > 0
       ? Math.min(...events.map((input) => input.receivedAt.getTime())) +
-        EVENT_WAIT_MS
+        eventWaitMs
       : undefined;
   for (const input of inputs) {
     if (isEvent(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
@@ -161,6 +166,7 @@ export function createTurnPlacementRules(
           ? await readStoredParent(context, conversationId)
           : undefined,
         ...(await getConversationHolds(app, conversationId)),
+        eventWaitMs: app.config.bot.eventWaitMs,
         nowMs: context.nowMs,
       });
       if (kept) {

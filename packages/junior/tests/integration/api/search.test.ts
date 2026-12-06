@@ -10,7 +10,8 @@ import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { reembedMemories } from "@/chat/memory/reembed";
 import { memoryDb } from "@/chat/memory/store";
 import { createPluginEmbedder } from "@/chat/plugins/model";
@@ -193,7 +194,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
-    embedder: createPluginEmbedder(testApp().config.bot, "memory"),
+    embedder: createPluginEmbedder(testApp().config, "memory"),
   });
   if (Object.keys(changes).length > 0) {
     await db

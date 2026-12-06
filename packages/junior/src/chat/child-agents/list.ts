@@ -9,12 +9,14 @@ import {
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { conversationLastTurnOutcomeSql } from "@/chat/conversations/sql/status";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import {
   conversationStatusColumn,
   type StoredConversationStatus,
 } from "@/chat/conversations/sql/stored-status";
 import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
+import { listPendingConversationSenders } from "@/delivery/conversation-pending";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import {
   listActiveMailboxTurns,
@@ -236,6 +238,38 @@ export async function listUnreportedSiblingAgents(
     await listAnsweredLoopChildren(app, running, parentMessages),
   );
   return running.filter((child) => !answered.has(child.childConversationId));
+}
+
+/**
+ * List the other child agents of one core parent that have not reported
+ * yet: they still run, or their update waits in the outbox. An update in the
+ * parent's inbox has reported, and a stopped child's waiting update drops in
+ * `starterUpdateInput`. Call it under the parent's child agent lock, so of
+ * two siblings that report at once only the first names the other.
+ */
+export async function listUnreportedCoreSiblingAgents(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  parentConversationId: string,
+  childConversationId: string,
+): Promise<ChildAgent[]> {
+  const [children, pending] = await Promise.all([
+    listChildAgents(app, parentConversationId),
+    listPendingConversationSenders(app, parentConversationId),
+  ]);
+  const unreported = await mapBounded(children, async (child) => {
+    if (child.childConversationId === childConversationId) {
+      return false;
+    }
+    if (child.running) {
+      return true;
+    }
+    return (
+      pending.has(child.childConversationId) &&
+      (await getConversationStoppedAtMs(app, child.childConversationId)) ===
+        undefined
+    );
+  });
+  return children.filter((_, index) => unreported[index]);
 }
 
 /** One child agent below a Conversation, at any depth. */

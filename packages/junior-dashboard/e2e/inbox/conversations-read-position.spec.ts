@@ -19,7 +19,8 @@ test.describe("new UI", () => {
       lastReadSeq: 20,
     });
     const { reported } = mock;
-    // The page shell starts the first read before the client loads.
+    // The server cannot read this mocked Conversation, so the end of the
+    // page has no detail and the shell reads it before the client loads.
     let releaseClient!: () => void;
     const clientHeld = new Promise<void>((resolve) => {
       releaseClient = resolve;

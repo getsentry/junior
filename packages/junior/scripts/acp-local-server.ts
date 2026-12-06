@@ -80,7 +80,6 @@ const { createApp } = built;
 // context, so the app and the harness use one state.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
-  env: process.env,
   paths: resolveAppPaths(),
   sandboxProvider: createSandboxProvider,
 });

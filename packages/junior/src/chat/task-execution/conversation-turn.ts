@@ -40,7 +40,6 @@ import {
   createTurnLifecycle,
   type TurnAnswerText,
 } from "@/chat/conversations/turn-lifecycle";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { withHeldInput } from "@/chat/conversations/held-input";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
@@ -195,6 +194,7 @@ export function createConversationTurnWorker(
     if (resolved.kind === "mailbox") {
       const delayMs = getEventBatchDelayMs(
         resolved.batch.map((entry) => entry.message),
+        app.config.bot.eventWaitMs,
       );
       if (delayMs > 0) return { status: "deferred", delayMs };
     }
@@ -465,10 +465,6 @@ export function createConversationTurnWorker(
               }
               throw error;
             }
-            await indexEndedTurnEvents(app, {
-              conversationId: context.conversationId,
-              turnId,
-            });
             return { status: "completed" };
           };
 
@@ -503,13 +499,15 @@ export function createConversationTurnWorker(
               },
             });
           }
-          await persistConversationMessages(app, {
-            conversation,
-            conversationId: context.conversationId,
-          });
+          // A fork's History base goes first, so its own events never share
+          // a seq with the inherited history (`appendHistoryBase`).
           await commitParentMessageFork(app, {
             conversationId: context.conversationId,
             inputs: resolved.batch.map((entry) => entry.message),
+          });
+          await persistConversationMessages(app, {
+            conversation,
+            conversationId: context.conversationId,
           });
           await lifecycle.start({
             conversationId: context.conversationId,

@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
 import { useAppContext } from "../../fixtures/app-context";
+import { mswServer } from "../../msw/server";
 
 const testApp = useAppContext({
   env: { JUNIOR_BASE_URL: "https://junior.example.com" },
@@ -18,46 +20,13 @@ const testApp = useAppContext({
   },
 });
 
-const ORIGINAL_FETCH = globalThis.fetch;
-const { closeMock, finishAuthMock, transportOptions } = vi.hoisted(() => ({
-  closeMock: vi.fn(),
-  finishAuthMock: vi.fn(),
-  transportOptions: [] as Array<{ fetch?: typeof fetch }>,
-}));
 const SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
   channelId: "C123",
 } as const;
 
-vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
-  StreamableHTTPClientTransport: class StreamableHTTPClientTransport {
-    constructor(_url: URL, options: { fetch?: typeof fetch } = {}) {
-      transportOptions.push(options);
-    }
-
-    async finishAuth(code: string) {
-      return await finishAuthMock(code, transportOptions.at(-1));
-    }
-
-    async close() {
-      return await closeMock();
-    }
-  },
-}));
-
 describe("createMcpOAuthClientProvider", () => {
-  beforeEach(() => {
-    closeMock.mockReset();
-    closeMock.mockResolvedValue(undefined);
-    finishAuthMock.mockReset();
-    transportOptions.length = 0;
-  });
-
-  afterEach(() => {
-    globalThis.fetch = ORIGINAL_FETCH;
-  });
-
   it("creates isolated lazy authorization attempts for the same turn", async () => {
     const { getMcpAuthSession } = await import("@/chat/mcp/auth-store");
     const { createMcpOAuthClientProvider } = await import("@/chat/mcp/oauth");
@@ -122,33 +91,39 @@ describe("createMcpOAuthClientProvider", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("sanitizes and bounds provider errors from the callback exchange", async () => {
+  it("sanitizes provider errors from the callback exchange", async () => {
     const secrets = [
       "https://auth.example.com/authorize?code=authorization-code",
       "access-token-value",
       "client-secret-value",
       "<script>alert('provider')</script>",
     ];
-    let cancelled = false;
-    const prefix = new TextEncoder().encode(secrets.join(" "));
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(prefix);
-      },
-      cancel() {
-        cancelled = true;
-      },
-    });
-    globalThis.fetch = vi.fn(
-      async () => new Response(body, { status: 502 }),
-    ) as typeof fetch;
-    finishAuthMock.mockImplementation(
-      async (_code: string, options: { fetch?: typeof fetch } | undefined) => {
-        const response = await options?.fetch?.(
-          "https://mcp.example.com/token",
-        );
-        throw new Error(await response?.text());
-      },
+    // The token exchange fails with the secrets in its body. Bounding the
+    // body is tested with fetchWithBoundedOAuthErrorBodies.
+    mswServer.use(
+      http.get(
+        "https://mcp.example.com/.well-known/oauth-protected-resource",
+        () =>
+          HttpResponse.json({
+            resource: "https://mcp.example.com/",
+            authorization_servers: ["https://mcp.example.com"],
+          }),
+      ),
+      http.get(
+        "https://mcp.example.com/.well-known/oauth-authorization-server",
+        () =>
+          HttpResponse.json({
+            issuer: "https://mcp.example.com",
+            authorization_endpoint: "https://mcp.example.com/authorize",
+            token_endpoint: "https://mcp.example.com/token",
+            response_types_supported: ["code"],
+            code_challenge_methods_supported: ["S256"],
+          }),
+      ),
+      http.post(
+        "https://mcp.example.com/token",
+        () => new HttpResponse(secrets.join(" "), { status: 502 }),
+      ),
     );
 
     const { createMcpOAuthClientProvider, finalizeMcpAuthorization } =
@@ -162,6 +137,7 @@ describe("createMcpOAuthClientProvider", () => {
       userMessage: "use /demo",
     });
     await authProvider.saveCodeVerifier("code-verifier");
+    await authProvider.saveClientInformation({ client_id: "demo-client" });
 
     const error = await finalizeMcpAuthorization(
       testApp(),
@@ -182,7 +158,5 @@ describe("createMcpOAuthClientProvider", () => {
       expect((error as Error).message).not.toContain(secret);
       expect(JSON.stringify(error)).not.toContain(secret);
     }
-    expect(cancelled).toBe(true);
-    expect(closeMock).toHaveBeenCalledOnce();
   });
 });

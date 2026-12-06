@@ -108,7 +108,7 @@ function createPluginCliHost(args: {
       return async (...actionArgs) => {
         const pluginName = args.plugin.manifest.name;
         const result = await withCliAppContext(
-          { pluginSet: args.pluginSet },
+          { env: process.env, pluginSet: args.pluginSet },
           async (context) =>
             await handler(
               {

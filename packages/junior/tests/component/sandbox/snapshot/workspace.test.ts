@@ -2,19 +2,6 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sandboxCreateMock, sandboxGetMock } = vi.hoisted(() => ({
-  sandboxCreateMock: vi.fn(),
-  sandboxGetMock: vi.fn(),
-}));
-
-vi.mock("@vercel/sandbox", () => ({
-  FileSystem: class {},
-  Sandbox: {
-    create: sandboxCreateMock,
-    get: sandboxGetMock,
-  },
-}));
-
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import * as profile from "@/chat/sandbox/snapshot/profile";
@@ -30,10 +17,19 @@ import { createWorkspace } from "@/chat/workspaces/store";
 import { juniorSnapshots } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
 import { useDatabase } from "../../../fixtures/sql";
+import { fakeVercelSandboxProvider } from "../../../fixtures/vercel-sandbox";
 
 useDatabase();
 
-const testApp = useAppContext();
+const sandboxCreateMock = vi.fn();
+const sandboxGetMock = vi.fn();
+
+const testApp = useAppContext({
+  sandboxProvider: fakeVercelSandboxProvider({
+    create: sandboxCreateMock,
+    get: sandboxGetMock,
+  }),
+});
 
 const abortSignalTimeout = AbortSignal.timeout.bind(AbortSignal);
 

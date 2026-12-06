@@ -4,17 +4,14 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpAutomation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-mockMcpDashboardConfig();
-
 describe("getAutomation MCP tool", () => {
-  it("returns one Automation with its newest runs first", async () => {
+  it("returns one Automation, its settings, and its newest runs first", async () => {
     await seedMcpAutomation(testApp(), {
       email: MCP_TEST_VIEWER,
       id: "sched_viewer_digest",
@@ -42,6 +39,17 @@ describe("getAutomation MCP tool", () => {
       automation: expect.objectContaining({
         id: "sched_viewer_digest",
         lastRunStatus: "failed",
+        title: "Weekly digest",
+      }),
+      settings: expect.objectContaining({
+        id: "sched_viewer_digest",
+        kind: "scheduled",
+        ownedByViewer: true,
+        revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+        task: {
+          kind: "instruction",
+          instruction: "Post the weekly issue digest.",
+        },
         title: "Weekly digest",
       }),
       runs: [

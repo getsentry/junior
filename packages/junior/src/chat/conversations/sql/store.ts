@@ -100,9 +100,13 @@ export async function withConversationMutationLock<T>(
   conversationId: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  return await executor.withLock(
-    `${CONVERSATION_MUTATION_LOCK_PREFIX}:${conversationId}`,
-    async () => await executor.transaction(callback),
+  // The lock joins the transaction, so the callback needs no savepoint.
+  return await executor.transaction(
+    async () =>
+      await executor.withLock(
+        `${CONVERSATION_MUTATION_LOCK_PREFIX}:${conversationId}`,
+        callback,
+      ),
   );
 }
 
@@ -376,15 +380,13 @@ export class SqlStore implements ConversationStore {
     title?: string;
     visibility?: ConversationPrivacy;
     kind?: TopLevelConversationKind;
-    spaceId?: string | undefined;
   }): Promise<void> {
     const nowMs = args.nowMs ?? now();
     const activityAtMs = args.activityAtMs ?? nowMs;
     const sessionSource = normalizeSessionSource(args.sessionSource);
     await this.withConversationMutation(args.conversationId, async () => {
-      const existing = await this.get({
-        conversationId: args.conversationId,
-      });
+      const stored = await this.readConversationRow(args.conversationId);
+      const existing = stored ? conversationFromRow(stored) : undefined;
       if (existing && args.destination && !keepsStoredDestination(existing)) {
         assertSameConversationDestination({
           conversationId: args.conversationId,
@@ -428,10 +430,8 @@ export class SqlStore implements ConversationStore {
             updatedAtMs: current.execution.updatedAtMs ?? nowMs,
           },
           ...(args.visibility ? { visibility: args.visibility } : undefined),
-          ...(!existing && args.spaceId
-            ? { spaceId: args.spaceId }
-            : undefined),
         },
+        stored,
       });
     });
   }
@@ -514,6 +514,7 @@ export class SqlStore implements ConversationStore {
           ...(args.visibility ? { visibility: args.visibility } : undefined),
           execution,
         },
+        stored: existingRow,
       });
       if (args.metrics && args.execution.runId) {
         await replaceConversationMetrics(this.executor, {
@@ -733,8 +734,10 @@ export class SqlStore implements ConversationStore {
     conversation: Conversation;
     /** A new child's Destination row, copied from its parent. */
     destinationId?: string | undefined;
+    /** The row as read under this write's mutation lock, if it exists. */
+    stored?: ConversationReadRow | undefined;
   }): Promise<void> {
-    const { conversation } = args;
+    const { conversation, stored } = args;
     if (
       !kindAllowsParent(conversation.kind, !!conversation.parentConversationId)
     ) {
@@ -746,10 +749,7 @@ export class SqlStore implements ConversationStore {
     // parent can omit Destination. Later updates may omit Destination because
     // onConflict keeps the existing destination_id.
     if (!conversation.parentConversationId && !conversation.destination) {
-      const existing = await this.get({
-        conversationId: conversation.conversationId,
-      });
-      if (!existing) {
+      if (!stored && !(await this.get(conversation))) {
         throw new Error(
           `Conversation ${conversation.conversationId} requires a destination at create`,
         );
@@ -769,6 +769,7 @@ export class SqlStore implements ConversationStore {
           : undefined),
       }),
       conversation.updatedAtMs,
+      stored?.destination,
     );
     const destinationId = upsertedDestination?.id ?? args.destinationId;
     // A root takes the visibility of its Destination. A child copies its
@@ -792,6 +793,7 @@ export class SqlStore implements ConversationStore {
       this.app,
       this.executor,
       conversation,
+      stored?.conversation,
     );
     const rootConversationId = conversation.parentConversationId
       ? sql<string | null>`(

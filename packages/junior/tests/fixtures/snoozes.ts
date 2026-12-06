@@ -4,11 +4,11 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
-import type { InboxSnoozeSubjectBody } from "@/api/schema/inbox-snooze";
+import type { InboxSnoozeSubjectBody } from "@/inbox/snoozes/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
 import { mswServer } from "../msw/server";
 import type { ConversationFixture } from "./conversation";
 

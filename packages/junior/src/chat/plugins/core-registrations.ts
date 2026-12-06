@@ -7,7 +7,7 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import {
   EVENT_SEARCH_REGISTRATION_NAME,
-  eventSearchTaskRegistration,
+  eventSearchRegistration,
 } from "@/chat/conversations/event-embedding";
 import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
 import {
@@ -75,7 +75,7 @@ export function coreRegistrations(
   >,
 ): PluginRegistration[] {
   return [
-    eventSearchTaskRegistration(app, {
+    eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
     }),
     memoryRegistration(app),

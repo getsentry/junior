@@ -80,12 +80,15 @@ export function SystemActivityLoading(props: { range: TimeRangeDays }) {
             }
           />
           <ChartCardLoading
-            description="Overhead is spend with no verified person, such as Automation runs."
+            description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
             title="Spend by Actor"
             trailing={
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                <LegendLoading labels={["People", "Overhead"]} values />
-                <Skeleton className="-my-1.5 h-7 w-36" />
+                <LegendLoading
+                  labels={["People", "Automations", "Events", "Other"]}
+                  values
+                />
+                <Skeleton className="h-7 w-36" />
               </div>
             }
           />

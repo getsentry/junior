@@ -152,7 +152,7 @@ async function captureAgentRequest(): Promise<AnthropicRequest> {
   // Any other request would make the measurement depend on the network.
   server.listen({ onUnhandledRequest: "error" });
   try {
-    await runUpgrade({ info: () => undefined });
+    await runUpgrade({ info: () => undefined }, { env: process.env });
     const exitCode = await runChat(["-p", PROMPT], {
       error: (line) => void process.stderr.write(`${line}\n`),
       input: process.stdin,

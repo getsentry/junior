@@ -934,7 +934,7 @@ describe("Automations API", () => {
       ).request("http://localhost/api/automations/sched_tasks_api", {
         method: "DELETE",
       });
-      expect(deletedScheduled.status).toBe(204);
+      expect(deletedScheduled.status).toBe(200);
       const [deletedScheduledAutomation] = await fixture.sql.query<{
         status: string;
       }>("SELECT status FROM junior_automations WHERE id = $1", [
@@ -946,7 +946,7 @@ describe("Automations API", () => {
         "http://localhost/api/automations/event_automations_api",
         { method: "DELETE" },
       );
-      expect(deletedEvent.status).toBe(204);
+      expect(deletedEvent.status).toBe(200);
       await expect(
         getEventAutomation(fixture.sql.db(), "event_automations_api"),
       ).resolves.toMatchObject({

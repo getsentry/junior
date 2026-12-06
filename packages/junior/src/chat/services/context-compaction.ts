@@ -73,6 +73,7 @@ import {
   estimateReplacementTokens,
   measuredReplacementTokens,
 } from "@/chat/services/context-compaction-tokens";
+import { estimateMessagesTokens } from "@/chat/services/token-estimate";
 import {
   withCompactionSpan,
   type CompactionMode,
@@ -120,6 +121,12 @@ export interface ActiveContextCompactionArgs {
    * usage counts them, so a replacement estimate must count them too.
    */
   requestOverheadTokens?: number;
+  /**
+   * The provider-measured input of an earlier request that held
+   * `piMessages` and the request overhead, such as a core step's request
+   * whose reply steering made stale. Main has none.
+   */
+  measuredInputTokens?: number | undefined;
   runtimeContextMessages?: PiMessage[];
   signal?: AbortSignal | undefined;
   /** True when the runtime context message at `index` belongs to this Turn. */
@@ -594,16 +601,38 @@ function loadCompactionSource(
     ...(args.pendingMessages ?? []).map((entry) => entry.message),
   ];
   if (messages.length > 0) {
-    return {
-      estimatedTokens: estimateHistoryTokens(
-        [...messages, ...(args.appendedLater ?? [])],
-        args.modelId,
-        args.requestOverheadTokens,
-      ),
-      messages,
-    };
+    return { estimatedTokens: estimateSourceTokens(args), messages };
   }
   return { reason: "missing_context" };
+}
+
+/**
+ * Estimates the history, pending and appended messages with the request
+ * overhead. A measured input replaces the estimate of what it counted.
+ */
+export function estimateSourceTokens(
+  args: Pick<
+    ActiveContextCompactionArgs,
+    | "appendedLater"
+    | "measuredInputTokens"
+    | "modelId"
+    | "pendingMessages"
+    | "piMessages"
+    | "requestOverheadTokens"
+  >,
+) {
+  const pending = (args.pendingMessages ?? []).map((entry) => entry.message);
+  const later = [...pending, ...(args.appendedLater ?? [])];
+  if (args.measuredInputTokens !== undefined) {
+    return (
+      args.measuredInputTokens + estimateMessagesTokens(later, args.modelId)
+    );
+  }
+  return estimateHistoryTokens(
+    [...args.piMessages, ...later],
+    args.modelId,
+    args.requestOverheadTokens,
+  );
 }
 
 /**

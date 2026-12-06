@@ -27,6 +27,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { syncTodoInboxItems } from "./inbox-items";
 import { renderTodosSnapshot } from "./prompt";
 import { todoRef } from "./tool-output";
+import { findUnreadAgentUpdates } from "@/turn-steps/child-stops";
 import {
   isOpenTodoStatus,
   OPEN_TODO_STATUSES,
@@ -454,9 +455,24 @@ type ChildWorkEnd = {
  * input out of the mailbox, so a read sees every result there.
  */
 async function readChildStops(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   conversationId: string,
 ): Promise<ChildWorkEnd[]> {
+  if (app.config.turnEngine === "core") {
+    // On core, the stopped result waits as an inbox row until a Turn reads it.
+    return (await findUnreadAgentUpdates(app, conversationId)).flatMap(
+      (update) =>
+        update.stopped
+          ? [
+              {
+                atMs: update.sentAtMs,
+                childConversationId: update.senderConversationId,
+                status: "dropped" as const,
+              },
+            ]
+          : [],
+    );
+  }
   const work = await getConversationWorkState({
     state: app.state,
     conversationId,

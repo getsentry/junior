@@ -1,17 +1,26 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
+import {
+  canBecomeSpaceRoot,
+  canMoveToSpace,
+  isSpaceRootConversation,
+} from "@/chat/conversations/kind-behavior";
 import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import {
   postSlackMovedNotice,
   postSlackThreadNotice,
 } from "@/chat/slack/detach-notice";
-import { setConversationSpace } from "@/chat/spaces/conversations";
+import {
+  readSpaceRefs,
+  setConversationSpace,
+} from "@/chat/spaces/conversations";
+import { makeSpaceRoot, removeSpaceFromRoot } from "@/chat/spaces/space-root";
 import { readSpace, type Space } from "@/chat/spaces/store";
 import { throwApiError } from "../http";
 import type {
   SetConversationSpaceBody,
   SetConversationSpaceResponse,
+  SetConversationSpaceRootBody,
 } from "../schema/conversation-space";
 import { readConversationAccessFromSql } from "./access";
 
@@ -106,4 +115,77 @@ export async function setConversationSpaceForViewer(
     });
   }
   return response;
+}
+
+/**
+ * Make one root Conversation the root of a new Space, or turn its Space back
+ * into a plain Conversation. Only a participant changes it. The new Space
+ * keeps the root's visibility, and its Participants become the members. Only
+ * a member removes a Space. That deletes the Space's instructions and
+ * configuration, and the root keeps its children.
+ */
+export async function setConversationSpaceRootForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
+  viewer: User,
+  conversationId: string,
+  body: SetConversationSpaceRootBody,
+): Promise<SetConversationSpaceResponse> {
+  const [conversation, access] = await Promise.all([
+    app.stores.conversations.get({ conversationId }),
+    readConversationAccessFromSql(app.sql.db(), [conversationId], viewer).then(
+      (byId) => byId.get(conversationId),
+    ),
+  ]);
+  if (!conversation || !access?.isParticipant) {
+    throwApiError(404, "Conversation not found.");
+  }
+  const spaceRoot = isSpaceRootConversation(conversation);
+  if (!body.spaceRoot) {
+    if (body.name !== undefined) {
+      throwApiError(400, "A name is only for a new Space.");
+    }
+    if (!conversation.spaceId) return { space: null };
+    if (!spaceRoot) {
+      throwApiError(
+        409,
+        "Only a Space's root turns back into a plain conversation.",
+      );
+    }
+    const space = await readSpace(app, viewer.id, conversation.spaceId);
+    if (!space?.viewerIsMember) {
+      throwApiError(403, "Join the Space to turn it back.");
+    }
+    const removed = await removeSpaceFromRoot(app, {
+      conversationId,
+      spaceId: space.id,
+    });
+    if (!removed) throwApiError(409, "It changed. Reload and try again.");
+    return { space: null };
+  }
+  if (spaceRoot && conversation.spaceId) {
+    const ref = (await readSpaceRefs(app.sql.db(), [conversation.spaceId])).get(
+      conversation.spaceId,
+    );
+    return { space: ref ?? null };
+  }
+  if (!canBecomeSpaceRoot(conversation)) {
+    throwApiError(
+      409,
+      "Only a top-level conversation that is in no Space can become a Space.",
+    );
+  }
+  if (conversation.archivedAtMs !== undefined) {
+    throwApiError(409, "Restore the conversation before you make it a Space.");
+  }
+  const name = body.name ?? conversation.title;
+  if (!name?.trim()) {
+    throwApiError(400, "This conversation has no title. Name the Space.");
+  }
+  const spaceId = await makeSpaceRoot(app, {
+    conversationId,
+    creatorUserId: viewer.id,
+    ...(body.name ? { name: body.name } : undefined),
+  });
+  if (!spaceId) throwApiError(409, "It changed. Reload and try again.");
+  return { space: { id: spaceId, name } };
 }

@@ -1,6 +1,6 @@
 /** Shared setup for the Conversation status and tree state tests. */
 import { type AppContext } from "@/app/context";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "./questions";
 import { eq, max } from "drizzle-orm";
 import { Hono } from "hono";

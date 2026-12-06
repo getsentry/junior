@@ -9,7 +9,12 @@ export const SPACE_NAME_MAX_CHARS = 80;
  */
 export const SPACE_INSTRUCTIONS_MAX_CHARS = 2000;
 
-const spaceNameSchema = z.string().trim().min(1).max(SPACE_NAME_MAX_CHARS);
+/** A Space name that a person chooses. */
+export const spaceNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(SPACE_NAME_MAX_CHARS);
 const spaceInstructionsSchema = z
   .string()
   .trim()
@@ -20,9 +25,10 @@ const spaceInstructionsSchema = z
 /** Who can read a Space. Only members read a private Space. */
 export const spaceVisibilitySchema = z.enum(["public", "private"]);
 
-export const spaceParamsSchema = z
-  .object({ spaceId: z.string().uuid() })
-  .strict();
+/** The `:spaceId` route param, which an operation input extends. */
+export const spaceIdFields = { spaceId: z.string().uuid() };
+
+export const spaceParamsSchema = z.object(spaceIdFields).strict();
 
 export const spaceListQuerySchema = z
   .object({

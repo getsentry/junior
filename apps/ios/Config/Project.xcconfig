@@ -1,0 +1,19 @@
+// Build settings for every target, in Debug, Test, and Release. XcodeGen's presets
+// set the rest; a setting here replaces its preset.
+#include "../Signing.xcconfig"
+
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+
+// For local builds only. A beta takes the latest server release tag
+// (fastlane/Fastfile), so releases do not change this file.
+MARKETING_VERSION = 0.325.0
+CURRENT_PROJECT_VERSION = 1
+
+// Ad-hoc "Sign to Run Locally" for the simulator, so the Keychain works.
+CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+
+// The UI tests' build: `#if TESTING` code compiles only in it.
+OTHER_SWIFT_FLAGS[config=Test] = $(inherited) -DTESTING

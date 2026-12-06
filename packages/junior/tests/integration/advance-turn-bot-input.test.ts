@@ -49,7 +49,7 @@ describe("advanceTurn with a Slack bot's input", () => {
       initialMessage: message,
       isDM: false,
     });
-    const built = buildSlackInboundMessage({
+    const built = buildSlackInboundMessage(testApp(), {
       conversationId: harness.conversationId,
       installation: { teamId },
       message,

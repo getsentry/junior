@@ -20,7 +20,7 @@ import {
   eventAutomationDispatchId,
 } from "@/chat/agent-dispatch/context";
 import { automationReplyAttribution } from "@/chat/automations/reply-attribution";
-import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
+import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import {

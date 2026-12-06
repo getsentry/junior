@@ -204,22 +204,17 @@ export function getPluginTools(
       locationId: context.locationId,
       ...(slackContext ? { slack: slackContext } : undefined),
       userText: context.userText,
-      decider: createPluginDecider(context.app.config.bot, pluginName, {
+      decider: createPluginDecider(context.app.config, pluginName, {
         onCost,
       }),
-      embedder: createPluginEmbedder(context.app.config.bot, pluginName, {
+      embedder: createPluginEmbedder(context.app.config, pluginName, {
         onCost,
       }),
       egress: context.egress,
       ...(mcp ? { mcp } : undefined),
-      model: createPluginModel(
-        context.app.config.bot,
-        pluginName,
-        plugin.model,
-        {
-          onCost,
-        },
-      ),
+      model: createPluginModel(context.app.config, pluginName, plugin.model, {
+        onCost,
+      }),
       events,
       sandbox,
       state: createPluginState(context.app, pluginName),

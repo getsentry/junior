@@ -29,6 +29,10 @@ const SANDBOX_PATH =
 export interface LocalSandboxProvider extends SandboxProvider {
   /** A file of the latest Sandbox, or undefined when it has none there. */
   readFile(sandboxPath: string): Promise<Buffer | undefined>;
+  /** Delete a path of the latest Sandbox, as a change outside Junior does. */
+  removePath(sandboxPath: string): Promise<void>;
+  /** How many Sandboxes the provider made. */
+  created(): number;
   /** Delete every directory that the provider made. */
   close(): Promise<void>;
 }
@@ -40,6 +44,7 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
   const snapshots = new Map<string, string>();
   let latestRoot: string | undefined;
   let sequence = 0;
+  let created = 0;
 
   const makeDirectory = async () => {
     const directory = await fs.mkdtemp(
@@ -152,6 +157,7 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
       isCommandStreamInterrupted: () => false,
     },
     async createSession(input) {
+      created += 1;
       const root = await makeDirectory();
       const snapshot = input.snapshotId && snapshots.get(input.snapshotId);
       if (snapshot) {
@@ -190,6 +196,14 @@ export function createLocalSandboxProvider(): LocalSandboxProvider {
         .readFile(hostPath(latestRoot, sandboxPath))
         .catch(() => undefined);
     },
+    async removePath(sandboxPath) {
+      if (!latestRoot) throw new Error("No Sandbox to change");
+      await fs.rm(hostPath(latestRoot, sandboxPath), {
+        recursive: true,
+        force: true,
+      });
+    },
+    created: () => created,
     async close() {
       await Promise.all(
         directories

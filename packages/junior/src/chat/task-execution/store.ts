@@ -5,6 +5,7 @@ import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import {
   CONVERSATION_QUEUE_SCHEMA_VERSION,
@@ -379,18 +380,24 @@ async function enqueueAfterAppend(
  * message, as `appendAndEnqueueInboundMessage` saves it.
  */
 export async function isInboundMessageSaved(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     inboundMessageId: string;
+    /** The Slack message's id, which a request that core answered keeps. */
+    messageId: string;
     state: StateAdapter;
   },
 ): Promise<boolean> {
   if (app.config.turnEngine === "core") {
-    return await hasInput(createEngineContext(app), {
-      conversationId: args.conversationId,
-      idempotencyKey: args.inboundMessageId,
-    });
+    // Core ingress answers some requests with no input, as handled Messages.
+    return (
+      (await hasInput(createEngineContext(app), {
+        conversationId: args.conversationId,
+        idempotencyKey: args.inboundMessageId,
+      })) ||
+      (await compat__isMessageHandled(app, args.conversationId, args.messageId))
+    );
   }
   const work = await getConversationWorkState({
     conversationId: args.conversationId,
@@ -422,6 +429,8 @@ export async function appendAndEnqueueInboundMessage(
 
     /** The bot's Slack user id, which core strips from a mention's text. */
     slackBotUserId?: string | undefined;
+    /** Core settles the Slack receipt of a message that is not a mention. */
+    slackReceipt?: true;
     state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueInboundMessageResult> {
@@ -429,6 +438,7 @@ export async function appendAndEnqueueInboundMessage(
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
+      ...(args.slackReceipt ? { slackReceipt: true } : undefined),
       state: args.state,
     });
   }

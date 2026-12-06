@@ -28,6 +28,7 @@ import {
   parseOAuthTokenResponse,
 } from "@/chat/plugins/auth/oauth-request";
 import { resolvePluginOAuthAccount } from "@/chat/plugins/credential-hooks";
+import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
@@ -308,8 +309,8 @@ export async function GET(
 
   await stateAdapter.delete(stateKey);
 
-  const clientId = process.env[providerConfig.clientIdEnv]?.trim();
-  const clientSecret = process.env[providerConfig.clientSecretEnv]?.trim();
+  const clientId = pluginEnvValue(app, providerConfig.clientIdEnv);
+  const clientSecret = pluginEnvValue(app, providerConfig.clientSecretEnv);
   if (!clientId || !clientSecret) {
     return htmlErrorResponse(
       options.botName,
@@ -444,7 +445,7 @@ export async function GET(
   if (
     account &&
     !isNativeIdentityProvider(provider) &&
-    (linkActor?.platform === "slack" || linkActor?.platform === "web")
+    (linkActor.platform === "slack" || linkActor.platform === "web")
   ) {
     await runBestEffort(
       async () => {
@@ -498,6 +499,7 @@ export async function GET(
       );
     }
     resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
+      kind: "plugin",
       provider,
       userId: stored.userId,
     });
@@ -512,7 +514,7 @@ export async function GET(
   }
 
   // Dashboard-started connections belong to a web actor with no App Home.
-  const webActor = stored.actor?.platform === "web";
+  const webActor = stored.actor.platform === "web";
   if (
     stored.destination?.platform !== "local" &&
     stored.source?.kind !== "web" &&

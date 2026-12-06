@@ -450,7 +450,14 @@ async function loadCurrentProjection(
       conversationId,
       base.throughSeq,
     );
-    if (later.every((event) => event.historyVersion === base.historyVersion)) {
+    // Only a full read puts in the source rows of a History base.
+    if (
+      later.every(
+        (event) =>
+          event.historyVersion === base.historyVersion &&
+          event.data.type !== "history_base",
+      )
+    ) {
       const tail = projectConversationEvents(later);
       return {
         messages: [...base.messages, ...tail.messages],
@@ -655,7 +662,12 @@ export async function recordAuthorizationRequested(
     actorId: string;
     authorizationId: string;
     delivery: "private_link_sent" | "private_link_reused";
-    link?: { turnId: string; scope?: string; expiresAtMs: number };
+    link?: {
+      turnId: string;
+      scope?: string;
+      expiresAtMs: number;
+      authSessionId?: string;
+    };
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
@@ -804,6 +816,8 @@ export async function recordToolExecutionStarted(
   args: {
     conversationId: string;
     createdAtMs?: number;
+    /** Writes the start once per key. Undefined writes it each time. */
+    idempotencyKey: string | undefined;
     toolCallId: string;
     toolName: string;
   },
@@ -815,6 +829,7 @@ export async function recordToolExecutionStarted(
         toolCallId: args.toolCallId,
         toolName: args.toolName,
       },
+      idempotencyKey: args.idempotencyKey,
       createdAtMs: args.createdAtMs ?? Date.now(),
     },
   ]);

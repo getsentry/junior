@@ -1,0 +1,18 @@
+id: no-plugin-env-process-reads
+language: TypeScript
+severity: error
+message: "Do not read process.env in plugin credentials, OAuth, MCP auth, or sandbox egress. loadConfig copies the env once. Read a plugin manifest env var with pluginEnvValue(app, name)."
+files:
+  - packages/junior/src/chat/credentials/**/*.ts
+  - packages/junior/src/chat/mcp/**/*.ts
+  - packages/junior/src/chat/oauth-flow.ts
+  - packages/junior/src/chat/plugins/**/*.ts
+  - packages/junior/src/chat/sandbox/egress/**/*.ts
+  - packages/junior/src/chat/services/*-auth-orchestration.ts
+  - packages/junior/src/handlers/mcp-oauth-callback.ts
+  - packages/junior/src/handlers/oauth-callback.ts
+ignores:
+  # Expands `${NAME}` in `mcp.url` when the manifest loads, before an app exists.
+  - packages/junior/src/chat/plugins/manifest.ts
+rule:
+  pattern: process.env

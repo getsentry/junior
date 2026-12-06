@@ -5,6 +5,7 @@
 // `policies/security.md`). `ast-grep/rules/no-secret-env-reads.yml` blocks
 // `process.env` reads of them everywhere.
 import * as z from "zod";
+import { aiGatewaySchema, readAiGatewayEnv } from "@/config/ai-gateway";
 import {
   attachmentStorageEnvNames,
   attachmentStorageSchema,
@@ -44,6 +45,7 @@ import {
   readKillSwitchesEnv,
 } from "@/config/kill-switches";
 import { memorySchema, readMemoryEnv } from "@/config/memory";
+import { pluginEnvSchema, readPluginEnv } from "@/config/plugin-env";
 import { queueEnvNames, queueSchema, readQueueEnv } from "@/config/queue";
 import {
   readSandboxEnv,
@@ -65,6 +67,7 @@ import {
 import { readWebPushEnv, webPushSchema } from "@/config/web-push";
 
 const configObjectSchema = z.strictObject({
+  aiGateway: aiGatewaySchema,
   /** Object storage for attachments and public artifacts. */
   attachmentStorage: attachmentStorageSchema.default({
     provider: "vercel-blob",
@@ -77,6 +80,7 @@ const configObjectSchema = z.strictObject({
   eventEmbeddings: eventEmbeddingsSchema,
   experimental: experimentalSchema,
   memory: memorySchema,
+  pluginEnv: pluginEnvSchema,
   queue: queueSchema,
   functionMaxDurationSeconds: functionMaxDurationSecondsSchema,
   limits: limitsSchema.optional(),
@@ -152,11 +156,13 @@ const ENV_NAMES: Record<string, string> = {
 // env var. Groups read in this order, so the first error is the same one.
 function readEnv(env: Env): ConfigInput {
   return {
+    aiGateway: readAiGatewayEnv(env),
     attachmentStorage: readAttachmentStorage(env),
     bot: readBotEnv(env),
     deployment: readDeploymentEnv(env),
     development: readDevelopmentEnv(env),
     memory: readMemoryEnv(env),
+    pluginEnv: readPluginEnv(env),
     queue: readQueueEnv(env),
     ...readKillSwitchesEnv(env),
     ...readTurnEngineEnv(env),

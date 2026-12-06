@@ -1,13 +1,18 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
 import { logException, logWarn } from "@/chat/logging";
-import type { EngineContext, EngineLogger } from "@/core/engine-context";
+import type {
+  EngineContext,
+  EngineLogger,
+  RecordTurnEnd,
+} from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
 import {
   requestAfterTurnEnded,
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
+import { recordAgentUpdate } from "./agent-update";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
@@ -30,9 +35,23 @@ export const engineLogger: EngineLogger = {
   },
 };
 
+/**
+ * The host's facts of a core Turn that completed or failed, written in the
+ * commit that ends it: a child agent's update, with its outbox row bound for
+ * the parent, and the automated-Turn count with its hold.
+ */
+export function turnEndRecorder(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+): RecordTurnEnd {
+  return async ({ executor }, turn) => {
+    await recordAgentUpdate(app, { executor, state: app.state }, turn);
+    await countTowardAutomatedTurnLimit(app, { executor }, turn);
+  };
+}
+
 /** Builds the context that core's Turn engine runs with. */
 export function createEngineContext(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   {
     backgroundCompaction,
   }: {
@@ -57,9 +76,9 @@ export function createEngineContext(
     // then too. The queue sends the message again 30 s after that, and the
     // claim of that delivery finds the lease expired.
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
+    recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: async (report) => {
       await telemetry(report);
-      await countTowardAutomatedTurnLimit(app, { executor: app.sql }, report);
       if (backgroundCompaction) {
         await requestAfterTurnEnded(
           { ...backgroundCompaction, bot: app.config.bot },

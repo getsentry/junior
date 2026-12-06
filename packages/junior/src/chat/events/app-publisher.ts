@@ -16,7 +16,7 @@ import {
   collectInboxSnoozeMatchKeys,
   fireInboxSnoozeTriggers,
   hasInboxSnoozeMatch,
-} from "@/chat/inbox-snoozes/triggers";
+} from "@/inbox/snoozes/triggers";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";

@@ -1,23 +1,20 @@
-import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
+import { createSearchInboxItemsTool } from "@/inbox/tools/search";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import {
-  closeInboxItem,
-  getInboxItem,
-  insertInboxItem,
-} from "@/chat/inbox-items/store";
+import { actOnInboxItem } from "@/inbox/actions";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import {
   juniorAutomations,
   juniorConversationParticipants,
   juniorIdentities,
   juniorInboxItems,
 } from "@/db/schema";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
+import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
@@ -119,7 +116,7 @@ function automationRun(conversationId: string, turnId?: string): Context {
 async function legacyCopy(id: string) {
   const [row] = await testApp()
     .sql.db()
-    .select({ title: juniorInboxItems.title })
+    .select({ request: juniorInboxItems.request })
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.id, id));
   return row;
@@ -214,9 +211,9 @@ describe("inbox item tools", () => {
       assignees: ["ana@example.com"],
       visibility: "public",
     });
-    expect(await legacyCopy(added.item.id)).toMatchObject({
-      title: "Approve the acme entry again?",
-    });
+    expect(
+      JSON.stringify((await legacyCopy(added.item.id))?.request),
+    ).toContain("Approve the acme entry again?");
     // A later run changes the choices of the question by its id.
     const changed = await execute(second.update, {
       id: added.item.id,

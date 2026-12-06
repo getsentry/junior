@@ -12,7 +12,7 @@ new RuleTester({
   languageOptions: { parserOptions: { lang: "ts" } },
 }).run("pull-request-ask-one-decider", pullRequestAskOneDeciderRule, {
   valid: [
-    "const title = `${pullRequestAsk(action)} · #${number}`;",
+    "const ask = PULL_REQUEST_ASKS.labels[action];",
     `const label = "Pull request";`,
     "// A requester, such as on Ready to merge, holds no reviewer role.",
     "const title = `Merge conflict · #${number}`;",

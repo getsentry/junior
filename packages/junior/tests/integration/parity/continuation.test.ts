@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
 import {
-  coreGap,
+  defineJuniorPlugin,
+  definePluginTool,
+  pluginToolOutputSchema,
+} from "@sentry/junior-plugin-api";
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import {
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
@@ -11,8 +16,67 @@ const THREAD_TS = "1712345.000100";
 const REPLY = "Here is the deploy status.";
 const STEER = "actually check the other service";
 const TIMEOUT = { status: 408, message: "Request timed out" };
-// Core times a step by its queue lease and ignores `turnTimeoutMs`, so each
-// test that sets it is a core gap.
+
+/** A plugin whose sequential `bump` tool counts its runs. */
+function counterPlugin() {
+  const runs = { count: 0 };
+  const plugin = defineJuniorPlugin({
+    manifest: {
+      name: "counter",
+      displayName: "Counter",
+      description: "Counts",
+    },
+    hooks: {
+      tools: () => ({
+        bump: definePluginTool({
+          exposure: "direct",
+          executionMode: "sequential",
+          annotations: {
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false,
+            readOnlyHint: true,
+          },
+          outputSchema: pluginToolOutputSchema,
+          description: "Count a run.",
+          inputSchema: z.object({}),
+          execute: () => {
+            runs.count += 1;
+            return { count: runs.count };
+          },
+        }),
+      }),
+    },
+  });
+  return { plugin, runs };
+}
+
+/** A plugin whose `slow` tool runs until the abort, then throws. */
+const slowPlugin = defineJuniorPlugin({
+  manifest: { name: "slowpoke", displayName: "Slow", description: "Slow" },
+  hooks: {
+    tools: () => ({
+      slow: definePluginTool({
+        exposure: "direct",
+        annotations: {
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+          readOnlyHint: true,
+        },
+        outputSchema: pluginToolOutputSchema,
+        description: "Run a slow job.",
+        inputSchema: z.object({}),
+        execute: (_input, { signal }) =>
+          new Promise<never>((_resolve, reject) => {
+            signal?.addEventListener("abort", () =>
+              reject(new Error("slow job aborted")),
+            );
+          }),
+      }),
+    }),
+  },
+});
 
 const turnOutcomes = (events: ConversationEvent[]) =>
   events
@@ -95,193 +159,240 @@ describe.each(ENGINES)(
         ]);
       });
 
-      it(
-        "keeps a steering message that the Turn took when it continues in a new slice",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 1_500 },
-          });
+      it("keeps a steering message that the Turn took when it continues in a new slice", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_500 },
+        });
 
-          const step = heldReply({
-            text: "",
-            toolCalls: [{ name: "systemTime", arguments: {} }],
-          });
-          // The step after the steering outlives the time limit.
-          fixture.model.reply(step, heldReply(REPLY), REPLY);
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        // The step after the steering outlives the time limit.
+        fixture.model.reply(step, heldReply(REPLY), REPLY);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await step.requested;
-          await fixture.mention({
-            text: STEER,
-            ts: "1712345.000200",
-            threadTs: THREAD_TS,
-          });
-          step.release();
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+        await fixture.mention({
+          text: STEER,
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        step.release();
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(3);
-          expect(
-            messageTexts(fixture.model.agentPrompts()[2]!)
-              .join("\n")
-              .split(STEER),
-          ).toHaveLength(2);
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(3);
+        expect(
+          messageTexts(fixture.model.agentPrompts()[2]!)
+            .join("\n")
+            .split(STEER),
+        ).toHaveLength(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
 
     describe("model-prompt:provider-retry-shared-deadline", () => {
-      it(
-        "stops a retried model request at the time limit that the first request started",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 3_000 },
-          });
-          const failure = heldReply({ text: "", error: TIMEOUT });
-          const nextSlice = heldReply(REPLY);
-          // The retry waits out a 2 s backoff, then outlives the time limit.
-          fixture.model.reply(failure, heldReply(REPLY), nextSlice);
+      it("stops a retried model request at the time limit that the first request started", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 3_000 },
+        });
+        const failure = heldReply({ text: "", error: TIMEOUT });
+        const nextSlice = heldReply(REPLY);
+        // The retry waits out a 2 s backoff, then outlives the time limit.
+        fixture.model.reply(failure, heldReply(REPLY), nextSlice);
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await failure.requested;
-          const startedAtMs = Date.now();
-          failure.release();
-          const drained = fixture.drain();
-          // Core never sends it, so the wait ends.
-          await Promise.race([
-            nextSlice.requested,
-            new Promise((resolve) => setTimeout(resolve, 6_000)),
-          ]);
-          const elapsedMs = Date.now() - startedAtMs;
-          nextSlice.release();
-          await drained;
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await failure.requested;
+        const startedAtMs = Date.now();
+        failure.release();
+        const drained = fixture.drain();
+        await Promise.race([
+          nextSlice.requested,
+          new Promise((resolve) => setTimeout(resolve, 10_000)),
+        ]);
+        const elapsedMs = Date.now() - startedAtMs;
+        nextSlice.release();
+        await drained;
 
-          // A retry with a time limit of its own would end 5 s after the start.
-          expect(elapsedMs).toBeLessThan(4_000);
+        // Main's retry ends at the first request's time limit. Core retries
+        // in a new invocation with its own time limit, so it ends 5 s or
+        // more after the start.
+        expect(elapsedMs >= 4_000).toBe(engine === "core");
 
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
+    });
+
+    describe("turn-lifecycle:timed-out-tool-target", () => {
+      it("names the tool in main's timed-out result for a plugin call that throws after the time limit", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000 },
+          plugins: [slowPlugin],
+        });
+        fixture.model.reply(
+          { text: "", toolCalls: [{ name: "slowpoke_slow", arguments: {} }] },
+          REPLY,
+        );
+
+        await fixture.mention({ text: "run the slow job", ts: THREAD_TS });
+        await fixture.drain();
+
+        const prompt = JSON.stringify(
+          fixture.model.agentPrompts()[1]!.messages,
+        );
+        expect(prompt).toContain('\\"timed_out\\":true');
+        // Main sees the call throw after the abort and names its target.
+        // Core stops waiting at the deadline, so it has no target.
+        expect(prompt.includes('\\"target\\":\\"slowpoke_slow\\"')).toBe(
+          engine === "main",
+        );
+        expect(prompt.includes('\\"target\\"')).toBe(engine === "main");
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
 
     describe("turn-lifecycle:turn-continues-past-time-limit", () => {
-      it(
-        "gives the model a timed-out result for a tool that the time limit stopped",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 1_000 },
-          });
-          fixture.model.reply(
-            {
-              text: "",
-              toolCalls: [{ name: "bash", arguments: { command: "sleep 30" } }],
-            },
-            REPLY,
-          );
+      it("gives the model a timed-out result for a tool that the time limit stopped", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000 },
+        });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [{ name: "bash", arguments: { command: "sleep 30" } }],
+          },
+          REPLY,
+        );
 
-          await fixture.mention({ text: "run the slow job", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "run the slow job", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(2);
-          expect(
-            JSON.stringify(fixture.model.agentPrompts()[1]!.messages),
-          ).toContain('\\"timed_out\\":true');
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(2);
+        expect(
+          JSON.stringify(fixture.model.agentPrompts()[1]!.messages),
+        ).toContain('\\"timed_out\\":true');
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
 
-      it(
-        "continues in a new slice and posts one reply",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 1_000 },
-          });
-          // The first request outlives the time limit, so the slice stops it.
-          fixture.model.reply(heldReply(REPLY), REPLY);
+      it("gives a later call of a sequential batch no result when the time limit stops the call before it", async () => {
+        const counter = counterPlugin();
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000 },
+          plugins: [counter.plugin],
+        });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              { name: "bash", arguments: { command: "sleep 30" } },
+              { name: "counter_bump", arguments: {} },
+            ],
+          },
+          REPLY,
+        );
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "run the slow job", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(2);
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
-          expect(
-            events.filter((event) => event.type === "turn_started"),
-          ).toHaveLength(1);
-          expect(turnOutcomes(events)).toEqual(["success"]);
-        },
-      );
+        expect(counter.runs.count).toBe(0);
+        const prompt = JSON.stringify(
+          fixture.model.agentPrompts()[1]!.messages,
+        );
+        expect(prompt).toContain('\\"timed_out\\":true');
+        expect(prompt).toContain("No result provided");
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
+
+      it("continues in a new slice and posts one reply", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000 },
+        });
+        // The first request outlives the time limit, so the slice stops it.
+        fixture.model.reply(heldReply(REPLY), REPLY);
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(fixture.model.agentRequests()).toBe(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(
+          events.filter((event) => event.type === "turn_started"),
+        ).toHaveLength(1);
+        expect(turnOutcomes(events)).toEqual(["success"]);
+      });
     });
 
     describe("turn-lifecycle:slice-limit", () => {
-      it(
-        "fails the Turn, with no reply, when its last slice runs out of time",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({
-            engine,
-            limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
-          });
-          fixture.model.reply(heldReply(REPLY));
+      it("fails the Turn, with no reply, when its last slice runs out of time", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
+        });
+        // Main fails at its slice limit. Core has no slices: the time limit
+        // cuts off each try, and the Turn fails when the step has no tries
+        // left (MAX_ATTEMPTS in src/turn-steps/consumer.ts).
+        const requests = engine === "main" ? 1 : 4;
+        fixture.model.reply(
+          ...Array.from({ length: requests }, () => heldReply(REPLY)),
+        );
 
-          await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(fixture.model.agentRequests()).toBe(1);
-          expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
-          expect(events.map((event) => event.type)).toContain("turn_failed");
-        },
-      );
+        expect(fixture.model.agentRequests()).toBe(requests);
+        // Both post main's execution-limit note.
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          expect.stringContaining("reached its execution limit"),
+        ]);
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(
+          events.find((event) => event.type === "turn_failed")?.payload,
+        ).toEqual({
+          turnId: expect.any(String),
+          eventId: expect.any(String),
+          failureCode: "agent_run_failed",
+        });
+      });
     });
 
     describe("model-prompt:agents-md-context", () => {
-      it(
-        "gives the model the AGENTS.md that a step checked out",
-        coreGap(engine),
-        async () => {
-          const fixture = await createEngineFixture({ engine });
-          fixture.model.reply(
-            {
-              text: "",
-              toolCalls: [
-                {
-                  name: "bash",
-                  arguments: {
-                    command:
-                      'mkdir -p repos/app/.git && echo "Use pnpm." > repos/app/AGENTS.md',
-                  },
+      it("gives the model the AGENTS.md that a step checked out", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              {
+                name: "bash",
+                arguments: {
+                  command:
+                    'mkdir -p repos/app/.git && echo "Use pnpm." > repos/app/AGENTS.md',
                 },
-              ],
-            },
-            REPLY,
-          );
+              },
+            ],
+          },
+          REPLY,
+        );
 
-          await fixture.mention({ text: "check the repo", ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: "check the repo", ts: THREAD_TS });
+        await fixture.drain();
 
-          const prompt = messageTexts(fixture.model.agentPrompts()[1]!).join(
-            "\n",
-          );
-          expect(prompt).toContain(
-            "# AGENTS.md instructions for /vercel/sandbox/repos/app",
-          );
-          expect(prompt).toContain("Use pnpm.");
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        },
-      );
+        const prompt = messageTexts(fixture.model.agentPrompts()[1]!).join(
+          "\n",
+        );
+        expect(prompt).toContain(
+          "# AGENTS.md instructions for /vercel/sandbox/repos/app",
+        );
+        expect(prompt).toContain("Use pnpm.");
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      });
     });
   },
 );

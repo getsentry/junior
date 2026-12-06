@@ -243,10 +243,9 @@ export function withToolPayloadAttributes(
 ): ToolExecutionHooks {
   return {
     ...hooks,
-    afterCall: async (call, result, signal, returned) => {
-      const end = hooks?.afterCall
-        ? await hooks.afterCall(call, result, signal, returned)
-        : { result };
+    afterCall: async (input) => {
+      const { call, result, returned } = input;
+      const end = hooks?.afterCall ? await hooks.afterCall(input) : { result };
       return {
         result: end.result,
         spanAttributes: {

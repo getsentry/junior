@@ -117,7 +117,7 @@ export async function runSnapshotCreate(
     return;
   }
   await withCliAppContext(
-    { pluginSet: options.pluginSet },
+    { env: process.env, pluginSet: options.pluginSet },
     async (context) => await createSnapshot(context, log),
   );
 }

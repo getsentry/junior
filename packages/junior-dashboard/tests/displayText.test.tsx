@@ -308,15 +308,39 @@ describe("display text object links", () => {
     );
   }
 
+  // The label drops the state icon, so labels compare as text.
   function anchors(html: string) {
     return [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map(
-      ([anchor, href, label]) => ({ anchor, href, label }),
+      ([anchor, href, label]) => ({
+        anchor,
+        href,
+        label: label?.replace(
+          /<span class="whitespace-nowrap"><svg.*?<\/svg><span class="whitespace-normal">(.*)<\/span><\/span>/,
+          "$1",
+        ),
+      }),
     );
   }
 
   function cardCount(html: string, name: string) {
     return html.split(`aria-label="${name}"`).length - 1;
   }
+
+  it("leads a pull request link with its state icon only when its state is known", () => {
+    const [link] = anchors(render(`Opened ${PR} for review.`));
+    expect(link?.anchor).toContain("<svg");
+    const stateless = annotations.map((annotation) =>
+      annotation.url === PR ? { ...annotation, status: undefined } : annotation,
+    );
+    const [plain] = anchors(
+      markup(
+        <KnownObjectsProvider annotations={stateless}>
+          <DisplayText text={`Opened ${PR} for review.`} />
+        </KnownObjectsProvider>,
+      ),
+    );
+    expect(plain?.anchor).not.toContain("<svg");
+  });
 
   it("shows a bare URL in a sentence or a list as a plain link with its title", () => {
     for (const text of [`Opened ${PR} for review.`, `- ${PR}`, `> ${PR}`]) {
@@ -504,15 +528,17 @@ describe("display text object links", () => {
     ]) {
       const html = render(text);
       expect(cardCount(html, "Pull request: Retry checkout writes")).toBe(1);
-      expect(html).toContain(">Retry checkout writes (#7)</a>");
+      expect(anchors(html)).toContainEqual(
+        expect.objectContaining({ label: "Retry checkout writes (#7)" }),
+      );
     }
   });
 
   it("keeps the text of a labeled link", () => {
     const html = render(`See [the fix](${PR}).`);
-    expect(html).toMatch(
-      /<a [^>]*href="https:\/\/github.com\/acme\/app\/pull\/7"[^>]*>the fix/,
-    );
+    expect(anchors(html)).toEqual([
+      expect.objectContaining({ href: PR, label: "the fix" }),
+    ]);
     expect(html).not.toContain("acme/app#7");
     expect(html).not.toContain('aria-label="Pull request: ');
   });

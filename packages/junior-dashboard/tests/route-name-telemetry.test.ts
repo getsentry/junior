@@ -1,30 +1,14 @@
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { scrubPrivateSentrySpan } from "@/chat/sentry-payload-filter";
 import { resetDashboardEnv } from "./dashboard-test-helpers";
-import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { createTestBuild } from "../../junior/tests/fixtures/test-build";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 beforeEach(() => {
   createTestAppContext();
 });
-
-vi.mock("@sentry/junior/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sentry/junior/api")>()),
-  resolveViewerUser: async (_app: unknown, email: string) => ({
-    email,
-    id: `user:${email}`,
-    identities: [],
-  }),
-}));
 
 type SentItem = {
   attributes: Record<string, { value: unknown }>;
@@ -33,6 +17,7 @@ type SentItem = {
 };
 
 describe("HTTP route names on request spans", () => {
+  useDatabase();
   const sent: SentItem[] = [];
   let fetchApp: (request: Request) => Promise<Response>;
   let closeApp: (() => Promise<void>) | undefined;
@@ -59,21 +44,12 @@ describe("HTTP route names on request spans", () => {
     // the server entry that loads instrumentation first.
     const { Hono } = await import("hono");
     const { createDashboardApp } = await import("../src/app");
-    vi.doMock("#junior/config", () => ({
-      botName: "junior",
-      createDashboardApp,
-      functionMaxDurationSeconds: undefined,
-      dashboard: undefined,
-      pluginRuntimeRegistrations: [],
-      pluginSet: undefined,
-      plugins: undefined,
-    }));
-    mockBuiltSystemPrompts();
     const { createApp, defineJuniorPlugins } = await import("@sentry/junior");
     const { defineJuniorPlugin } = await import("@sentry/junior-plugin-api");
     const notes = new Hono();
     notes.get("/memories", (c) => c.json({ ok: true }));
     const { app, context } = await createApp({
+      build: await createTestBuild({ createDashboardApp }),
       allowedDomains: ["sentry.io"],
       // Mock reports keep the conversation route off the database.
       dashboard: { authRequired: false, mockConversations: true },
@@ -94,8 +70,6 @@ describe("HTTP route names on request spans", () => {
 
   afterAll(async () => {
     await closeApp?.();
-    vi.doUnmock("#junior/config");
-    vi.doUnmock("#junior/system-prompts");
     await Sentry.getClient()?.close();
   });
 
@@ -112,7 +86,11 @@ describe("HTTP route names on request spans", () => {
         op: "http.server",
       },
       async () => {
-        await fetchApp(new Request(`http://localhost${path}`, { headers }));
+        // A streamed page ends only after its embedded read.
+        const response = await fetchApp(
+          new Request(`http://localhost${path}`, { headers }),
+        );
+        await response.text();
       },
     );
     await Sentry.flush(2000);
@@ -126,6 +104,12 @@ describe("HTTP route names on request spans", () => {
       undefined,
     ],
     ["/api/plugins/notes/memories", "/api/plugins/notes/*", undefined],
+    // The page reads its Conversation detail through the API routes.
+    [
+      "/conversations/internal%3Aquestion-qa",
+      "/conversations/:conversationId",
+      undefined,
+    ],
     [
       "/api/internal/sandbox-egress/v1.token.sig/graphql",
       "/api/internal/sandbox-egress/<token>",

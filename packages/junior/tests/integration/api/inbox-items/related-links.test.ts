@@ -1,19 +1,18 @@
 import type { AppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { githubPlugin } from "@sentry/junior-github";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import { insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
+import { recordCodeChange } from "@/chat/code/store";
+import { sql } from "drizzle-orm";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
-import type {
-  InboxItemNoticeRequest,
-  InboxItemRequest,
-} from "@/chat/inbox-items/request";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import { ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import {
@@ -225,14 +224,15 @@ describe("inbox item related links", () => {
     });
 
     // The page reads its items, then the related work of the whole page at
-    // once: the linked work and the access of the linked Conversations.
-    // More items do not add statements.
+    // once: the linked work and the access of the linked Conversations,
+    // then the headlines of the related items. More items do not add
+    // statements.
     const list = await (
       await expectSqlBudget(
         () => api(testApp(), fixture, ana)("?sort=waiting"),
         {
           statements: 9,
-          serialRounds: 5,
+          serialRounds: 6,
         },
       )
     ).json();
@@ -315,6 +315,65 @@ describe("inbox item related links", () => {
     });
   });
 
+  it("names the other open item about the same pull request by its headline", async () => {
+    const created = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const app = created.context;
+    const fixture = await createConversationFixture(app);
+    await slackConversation(app, ROLLOUT_ID, "CPUB", "public");
+    const ana = await user(app, "ana@example.com");
+    const now = Date.parse("2026-10-01T12:00:00.000Z");
+    await recordCodeChange(app.sql.db(), "github", {
+      conversationIds: [],
+      number: 57,
+      openedAt: new Date(now),
+      providerId: "pr-57",
+      repository: { name: "getsentry/junior", providerId: "repository-1" },
+      state: "open",
+      title: "Fix the thing",
+      updatedAt: new Date(now),
+    });
+    // The opener's row names the Conversation that owns both items.
+    await app.sql
+      .db()
+      .execute(
+        sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', 57, 'identity:opener', ${ROLLOUT_ID}, 'pr-57', now(), now())`,
+      );
+    const add = async (kind: string, nowMs: number) =>
+      (await insertInboxItem(app, app.sql.db(), {
+        assignedToEveryone: false,
+        assigneeUserIds: [ana.id],
+        body: "About the pull request.",
+        conversationIds: [ROLLOUT_ID],
+        kind: "action",
+        nowMs,
+        owner: { id: ROLLOUT_ID, kind: "conversation" },
+        subject: { id: "pr-57", kind },
+        title: "Stored title",
+      }))!;
+    const review = await add("github:pull_request", now);
+    const conflict = await add("github:merge_conflict", now + 1_000);
+
+    const list = await (await api(app, fixture, ana)("")).json();
+    const listed = (id: string) =>
+      list.items.find((item: { id: string }) => item.id === id);
+    // Each names the other as every surface names an item: its ask, then
+    // its pull request.
+    expect(listed(review.id).related.items).toEqual([
+      {
+        id: conflict.id,
+        title: "Merge conflict · getsentry/junior#57 Fix the thing",
+      },
+    ]);
+    expect(listed(conflict.id).related.items).toEqual([
+      {
+        id: review.id,
+        title: "Review requested · getsentry/junior#57 Fix the thing",
+      },
+    ]);
+  });
+
   it("keeps a quiet Conversation's related work next to a busy one on the page", async () => {
     const fixture = await createConversationFixture(testApp());
     for (const id of [ROLLOUT_ID, LATENCY_ID, BUSY_ID]) {
@@ -356,8 +415,8 @@ describe("inbox item related links", () => {
       await expectSqlBudget(
         () => api(testApp(), fixture, ana)("?sort=waiting"),
         {
-          statements: 8,
-          serialRounds: 5,
+          statements: 9,
+          serialRounds: 6,
         },
       )
     ).json();
