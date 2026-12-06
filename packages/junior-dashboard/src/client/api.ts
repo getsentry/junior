@@ -47,11 +47,9 @@ import {
   pluginsSchema,
   skillDetailReportSchema,
   skillReportsSchema,
+  userPageListSchema,
 } from "@sentry/junior/api/schema";
-import {
-  pluginUserPageLinksSchema,
-  type CodeChangeState,
-} from "@sentry/junior-plugin-api";
+import type { CodeChangeState } from "@sentry/junior-plugin-api";
 
 import {
   dashboardBootstrapSchema,
@@ -125,7 +123,9 @@ export function usePluginUserPagesData() {
   return useQuery({
     queryKey: ["dashboard", "plugin-user-pages"],
     queryFn: ({ signal }) =>
-      fetchDashboardJson(pluginUserPageLinksSchema, "/api/user-pages", signal),
+      fetchDashboardJson(userPageListSchema, "/api/user-pages", signal).then(
+        ({ pages }) => pages,
+      ),
     retry: false,
     staleTime: dashboardMetadataStaleTimeMs,
   });

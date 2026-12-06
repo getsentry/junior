@@ -639,16 +639,18 @@ test.describe("new UI", () => {
   }) => {
     await page.route("**/api/user-pages", (route) =>
       route.fulfill({
-        json: [
-          {
-            description: "Deploy checklists that a fixture plugin owns.",
-            id: "checklists",
-            label: "Checklists",
-            navigation: "profile",
-            pluginDisplayName: "Fixture",
-            pluginName: "fixture",
-          },
-        ],
+        json: {
+          pages: [
+            {
+              description: "Deploy checklists that a fixture plugin owns.",
+              id: "checklists",
+              label: "Checklists",
+              navigation: "profile",
+              pluginDisplayName: "Fixture",
+              pluginName: "fixture",
+            },
+          ],
+        },
       }),
     );
     const checklists = Array.from({ length: 24 }, (_, index) => ({
