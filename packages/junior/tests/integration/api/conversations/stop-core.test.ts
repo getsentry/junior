@@ -40,6 +40,7 @@ import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/conversation-stop";
 import { useAppContext } from "../../../fixtures/app-context";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
+import { deferred } from "../../../fixtures/conversation-work";
 import { spawnInput } from "../../../fixtures/child-agents";
 
 const testApp = useAppContext();
@@ -652,8 +653,8 @@ describe("conversation stop API on the core Turn engine", () => {
       },
       { conversationStore, queue, state },
     );
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    const started = deferred();
+    const release = deferred();
     const model = fakeModelClient([{ type: "text", text: "Done." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
