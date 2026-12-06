@@ -220,16 +220,37 @@ describe("zodTool", () => {
     );
   });
 
+  it("binds a reused schema to the same JSON Schema on every bind", () => {
+    const inputSchema = z.object({ query: z.string().describe("Text.") });
+    const bind = () =>
+      zodTool({
+        description: "Search things.",
+        inputSchema,
+        outputSchema: juniorToolOutputSchema,
+        execute: async () => ({}),
+      });
+
+    const first = bind();
+    const second = bind();
+
+    expect(second.inputSchema).toEqual(z.toJSONSchema(inputSchema));
+    expect(second.inputSchema).toEqual(first.inputSchema);
+    expect(second.outputSchema).toEqual(z.toJSONSchema(juniorToolOutputSchema));
+  });
+
   it("rejects parser schemas that cannot be represented as JSON Schema", () => {
-    expect(() =>
+    const inputSchema = z.object({
+      value: z.string().transform((value) => value.trim()),
+    });
+    const bind = () =>
       zodTool({
         description: "Transform input.",
-        inputSchema: z.object({
-          value: z.string().transform((value) => value.trim()),
-        }),
+        inputSchema,
         outputSchema: juniorToolOutputSchema,
         execute: async () => ({ value: "hello" }),
-      }),
-    ).toThrow("zodTool() inputSchema must be representable as JSON Schema.");
+      });
+    const error = "zodTool() inputSchema must be representable as JSON Schema.";
+    expect(bind).toThrow(error);
+    expect(bind).toThrow(error);
   });
 });

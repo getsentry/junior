@@ -231,6 +231,32 @@ export function zodToolDefinition<
   return definition as StaticZodToolDefinition<TInputSchema, TOutputSchema>;
 }
 
+// A pure memo, not state: a Zod schema never changes, so neither does its
+// JSON Schema. Tool factories bind the same schemas on every Turn, and the
+// conversion was a large part of a Turn's CPU. Do not change a result: every
+// tool with that schema shares it.
+// ast-grep-ignore: no-module-state -- pure memo keyed on immutable schemas
+const modelJsonSchemas = new WeakMap<ZodTypeAny, JsonSchemaObject>();
+
+function toModelJsonSchema(
+  schema: ZodTypeAny,
+  field: "inputSchema" | "outputSchema",
+): JsonSchemaObject {
+  const memo = modelJsonSchemas.get(schema);
+  if (memo) return memo;
+  let jsonSchema: JsonSchemaObject;
+  try {
+    jsonSchema = z.toJSONSchema(schema) as JsonSchemaObject;
+  } catch (error) {
+    throw new TypeError(
+      `zodTool() ${field} must be representable as JSON Schema.`,
+      { cause: error },
+    );
+  }
+  modelJsonSchemas.set(schema, jsonSchema);
+  return jsonSchema;
+}
+
 /**
  * Define a Junior-owned tool with Zod input parsing and JSON Schema parameters.
  */
@@ -257,26 +283,10 @@ export function zodTool<
 ): AnyToolDefinition {
   const { inputSchema, outputSchema, prepareArguments, execute, ...toolDef } =
     definition;
-  let modelInputSchema: JsonSchemaObject;
-  try {
-    modelInputSchema = z.toJSONSchema(inputSchema) as JsonSchemaObject;
-  } catch (error) {
-    throw new TypeError(
-      "zodTool() inputSchema must be representable as JSON Schema.",
-      { cause: error },
-    );
-  }
-  let modelOutputSchema: JsonSchemaObject | undefined;
-  if (outputSchema) {
-    try {
-      modelOutputSchema = z.toJSONSchema(outputSchema) as JsonSchemaObject;
-    } catch (error) {
-      throw new TypeError(
-        "zodTool() outputSchema must be representable as JSON Schema.",
-        { cause: error },
-      );
-    }
-  }
+  const modelInputSchema = toModelJsonSchema(inputSchema, "inputSchema");
+  const modelOutputSchema = outputSchema
+    ? toModelJsonSchema(outputSchema, "outputSchema")
+    : undefined;
   return {
     ...toolDef,
     inputSchema: modelInputSchema,

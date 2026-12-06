@@ -180,7 +180,7 @@
   "packages/junior/src/chat/tool-support/text-edits.ts": 5,
   "packages/junior/src/chat/tool-support/timed-out-tool-result.ts": 1,
   "packages/junior/src/chat/tool-support/web/network.ts": 1,
-  "packages/junior/src/chat/tool-support/zod-tool.ts": 6,
+  "packages/junior/src/chat/tool-support/zod-tool.ts": 5,
   "packages/junior/src/chat/tools/operator-sql.ts": 1,
   "packages/junior/src/chat/tools/read-conversation-event.ts": 1,
   "packages/junior/src/chat/tools/web/search.ts": 2,
