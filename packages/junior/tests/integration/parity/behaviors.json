@@ -17880,8 +17880,8 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/stop-held-event.test.ts",
-        "line": 32,
-        "name": "holds the Event and runs no Turn on it",
+        "line": 33,
+        "name": "runs its Turn on the Event and saves no held message",
         "path": "main-only"
       },
       {
@@ -17890,10 +17890,18 @@
         "line": 685,
         "name": "leaves a running attempt's timer to its Turn when a stop holds the rest",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/core/turn/schedule.test.ts",
+        "line": 794,
+        "name": "stops the running Turn and the Turn that supersedes it, so no Turn starts",
+        "path": "core-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Main gap, no decision yet: stop-held-event.test.ts:32 is it.fails. A stop that lands after main's claim (src/chat/task-execution/worker.ts:603) and before its ack (src/chat/agent/index.ts:1453-1457) still runs the Turn on the Event and saves no held message. Core drops a running Turn's claimed Event with the cancelled Turn and saves nothing (stopCoreTurns keepWaiting, src/chat/conversations/session-stop.ts:285-302). Core's stop tests use a local Source, not an Event (component/core/turn/schedule.test.ts:794, :978). Case: Event Turn claimed, stop arrives before ack; assert the Event shows as skipped and no Turn answers it."
+    "coreFlag": "intended-difference",
+    "note": "Intended difference. A stop that lands after main's claim (src/chat/task-execution/worker.ts:603) and before its ack (src/chat/agent/index.ts:1453-1457) still runs the Turn on the Event and saves no held message; stop-held-event.test.ts:33 asserts main's side. Core drops a running Turn's claimed Event with the cancelled Turn and saves nothing (stopCoreTurns, src/chat/conversations/session-stop.ts:285-302); schedule.test.ts:794 asserts that the stopped Turn's inputs start no Turn, with a local Source, not an Event.",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\", answering: \"If a stop lands between main's worker claiming an Event and acknowledging it, main still runs the Turn and saves no held message. Core drops the Event along with the cancelled Turn. Keep core's as the target, or fix main too?\""
   },
   {
     "id": "turn-lifecycle:held-input-reaches-next-turn",
