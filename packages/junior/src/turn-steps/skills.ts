@@ -3,7 +3,7 @@
 // read discovery, so they list the same skills.
 import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills, loadableSkills } from "@/chat/agent/skills";
-import { loadConversationSkillNames } from "@/chat/conversations/projection";
+import { loadConversationSkillNames } from "@/conversations/projection";
 import { missingAutomationSkillReason } from "@/automations/skill";
 import {
   findSkillByName,

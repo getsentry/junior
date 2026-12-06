@@ -5,8 +5,8 @@ import type { Actor } from "@sentry/junior-plugin-api";
 import { and, inArray, isNotNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { parentResultActor } from "@/chat/conversations/kind-behavior";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { parentResultActor } from "@/conversations/kind-behavior";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import {
   findSourcedWaitingInputs,
   findUnreadInputsWhere,

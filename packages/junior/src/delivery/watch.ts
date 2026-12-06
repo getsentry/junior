@@ -6,8 +6,8 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
-import { deliverAgentUpdate } from "@/chat/conversations/agent-update-delivery";
-import { updateEventKey } from "@/chat/conversations/watch-events";
+import { deliverAgentUpdate } from "@/conversations/agent-update-delivery";
+import { updateEventKey } from "@/conversations/watch-events";
 import { getWatch } from "@/chat/events/store";
 import { logException } from "@/chat/logging";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";

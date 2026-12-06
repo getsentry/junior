@@ -5,9 +5,9 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { spawnChildAgent } from "@/chat/child-agents/create";
-import { eventIndexLockKey } from "@/chat/conversations/event-embedding";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { purgeConversationTree } from "@/chat/conversations/sql/purge";
+import { eventIndexLockKey } from "@/conversations/event-embedding";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { purgeConversationTree } from "@/conversations/sql/purge";
 import { withLock } from "@/chat/state/locks";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,

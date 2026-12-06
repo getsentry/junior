@@ -28,7 +28,7 @@ import {
 import {
   hydrateConversationMessages,
   persistConversationMessages,
-} from "@/chat/conversations/messages";
+} from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   getPersistedThreadState,

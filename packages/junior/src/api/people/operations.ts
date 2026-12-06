@@ -3,7 +3,7 @@ import * as z from "zod";
 import {
   readableSlackTeamId,
   readConversationAccessFromSql,
-} from "../conversations/access";
+} from "@/conversations/access";
 import {
   defineOperation,
   type SignedInOperation,

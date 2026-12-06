@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { connectionListSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import {
   getMcpStoredOAuthCredentials,

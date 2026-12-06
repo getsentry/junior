@@ -9,7 +9,7 @@ import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
   assertToolChangesObjects,
   saveObjectAnnotations,
-} from "@/chat/conversations/annotation-results";
+} from "@/conversations/annotation-results";
 import { logInfo, logWarn } from "@/chat/logging";
 import {
   runAfterToolExecuteHooks,
@@ -27,7 +27,7 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner } from "@/chat/conversations/work-owner";
+import { resolveWorkOwner } from "@/conversations/work-owner";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";

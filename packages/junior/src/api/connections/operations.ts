@@ -11,7 +11,7 @@ import {
   listConnections,
   startConnection,
 } from "@/chat/credentials/connections";
-import { webActorFromUser } from "@/chat/conversations/web-input";
+import { webActorFromUser } from "@/conversations/web-input";
 import { logInfo } from "@/chat/logging";
 import { throwApiError } from "../http";
 import {

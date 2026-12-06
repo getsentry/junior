@@ -3,7 +3,7 @@ import { createWebSource } from "@sentry/junior-plugin-api";
 import {
   conversationTurnIdForMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import {

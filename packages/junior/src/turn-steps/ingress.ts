@@ -25,15 +25,15 @@ import {
   readParentMessage,
   type ParentMessage,
 } from "@/chat/child-agents/parent-message-input";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
+import { readAgentConfig } from "@/conversations/agent-config";
+import { resolveDestinationVisibility } from "@/conversations/destination-visibility";
 import {
   deliversToLocation,
   isTopLevel,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
-import type { ConversationStore } from "@/chat/conversations/store";
-import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
+} from "@/conversations/kind-behavior";
+import type { ConversationStore } from "@/conversations/store";
+import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import {

@@ -11,13 +11,13 @@ import {
 import type {
   ConversationEvent,
   ConversationEventData,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
 import {
   type ConversationMessageProvenance,
   contextProvenance,
   conversationMessageProvenanceSchema,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 type AuthorizationCompletedEventData = Extract<
   ConversationEventData,
   { type: "authorization_completed" }

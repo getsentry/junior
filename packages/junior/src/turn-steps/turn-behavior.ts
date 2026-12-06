@@ -3,12 +3,9 @@
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
-import {
-  isPersonSource,
-  turnBehavior,
-} from "@/chat/conversations/kind-behavior";
-import { locationSchema, type Location } from "@/chat/conversations/location";
-import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
+import { isPersonSource, turnBehavior } from "@/conversations/kind-behavior";
+import { locationSchema, type Location } from "@/conversations/location";
+import { conversationKindFromRow } from "@/conversations/sql/conversation-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";

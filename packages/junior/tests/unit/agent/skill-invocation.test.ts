@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { restoreActiveSkill, skillInvocationText } from "@/chat/agent/skills";
 import type { AgentRun } from "@/chat/agent/types";
-import { agentInstructionProvenance } from "@/chat/conversations/provenance";
+import { agentInstructionProvenance } from "@/conversations/provenance";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import type { SkillMetadata } from "@/chat/skills";
 import { parentTaskText } from "@/chat/child-agents/parent-message";

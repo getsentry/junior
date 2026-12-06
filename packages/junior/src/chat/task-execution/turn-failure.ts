@@ -1,8 +1,8 @@
 /** End a mailbox Turn that failed on its final attempt. */
 import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
-import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
-import type { ConversationTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import type { ConversationTurnFailureCode } from "@/conversations/history";
+import type { ConversationTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { logException } from "@/chat/logging";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { markTurnFailed } from "@/chat/runtime/turn";

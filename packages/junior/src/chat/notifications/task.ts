@@ -6,7 +6,7 @@ import type {
 import { eq } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations, juniorIdentities } from "@/db/schema";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { projectConversationMessages } from "@/conversations/message-projection";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";

@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Destination, Location } from "@sentry/junior-plugin-api";
-import type {
-  Conversation,
-  ConversationStore,
-} from "@/chat/conversations/store";
+import type { Conversation, ConversationStore } from "@/conversations/store";
 import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import {
   resolveConversationRouting,

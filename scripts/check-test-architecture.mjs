@@ -313,9 +313,9 @@ export const SOURCE_RULES = [
   {
     id: "kind-behavior",
     message:
-      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in chat/conversations/kind-behavior.ts; read turnBehavior instead",
+      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in conversations/kind-behavior.ts; read turnBehavior instead",
     pathPrefix: "packages/junior/src/",
-    exclude: ["packages/junior/src/chat/conversations/kind-behavior.ts"],
+    exclude: ["packages/junior/src/conversations/kind-behavior.ts"],
     count: countKindBranches,
   },
 ];

@@ -9,7 +9,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
-import type { ProviderTenant } from "@/api/conversations/access";
+import type { ProviderTenant } from "@/conversations/access";
 import type { AppContext } from "@/app/context-types";
 import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "@/inbox/subjects";
 import {

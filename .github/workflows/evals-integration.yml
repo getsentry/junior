@@ -50,7 +50,7 @@ jobs:
               - 'packages/junior-google/**'
               - 'packages/junior-sentry/**'
               - 'packages/junior/tests/msw/**'
-              - 'packages/junior/src/chat/conversations/**'
+              - 'packages/junior/src/conversations/**'
               - 'packages/junior/src/chat/prompt.ts'
               - 'packages/junior/src/chat/system-prompt-rules.ts'
               - 'packages/junior/src/chat/discovery.ts'

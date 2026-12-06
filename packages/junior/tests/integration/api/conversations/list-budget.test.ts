@@ -4,9 +4,9 @@ import { conversationFeedSchema } from "@/api/schema";
 import {
   CONVERSATION_FEED_THREAD_LIMIT,
   CONVERSATION_FEED_WAITING_LIMIT,
-} from "@/api/schema/conversation-feed";
+} from "@/conversations/schema/feed";
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";

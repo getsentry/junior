@@ -59,7 +59,7 @@
     "behavior": "archiveAgent refuses a child with unarchived descendants unless apply_to_children is true, which archives the whole subtree with one time.",
     "sources": [
       "src/chat/tools/runtime/archive-agent.ts (unarchived_children)",
-      "src/api/conversations/archive.ts:setConversationArchive"
+      "src/conversations/archive.ts:setConversationArchive"
     ],
     "entryPoints": ["archiveAgent tool"],
     "mainCases": [
@@ -109,7 +109,7 @@
     "area": "archive",
     "behavior": "Auto-archive archives only root Conversations, and only when the whole tree is quiet and no Conversation in it needs a person; done child agents are not auto-archived and a Space's root is never auto-archived.",
     "sources": [
-      "src/api/conversations/auto-archive.ts:rootIsArchivable (root has no Space)",
+      "src/conversations/auto-archive.ts:rootIsArchivable (root has no Space)",
       "design/agent-teams.md tree-auto-archive; Gaps \"auto-archive covers only roots\" (getsentry/junior#4409)"
     ],
     "entryPoints": ["scheduled auto-archive", "manual archive-done"],
@@ -138,8 +138,8 @@
     "area": "child turn rules",
     "behavior": "A child that reaches the consecutive automated-turn limit holds later Watch Events as skipped Messages without a stop; a person's input or new work from its parent ends the hold.",
     "sources": [
-      "src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
-      "src/chat/conversations/session-stop.ts:resumeForPersonInput",
+      "src/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
+      "src/conversations/session-stop.ts:resumeForPersonInput",
       "design/agent-teams.md Gaps tree-stop \"by the limit of automated Turns, sends its parent no stopped\""
     ],
     "entryPoints": ["child Turn end"],
@@ -213,7 +213,7 @@
     "area": "child turn rules",
     "behavior": "A child agent's Turn (Task, or agent Turn in a Thread, or person's Turn in a Thread) runs no session tasks, so it never captures memory.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:CHILD_AGENT_TURN sessionTasks false, PERSON_IN_THREAD sessionTasks false"
+      "src/conversations/kind-behavior.ts:CHILD_AGENT_TURN sessionTasks false, PERSON_IN_THREAD sessionTasks false"
     ],
     "entryPoints": ["child Turn end"],
     "mainCases": [],
@@ -225,7 +225,7 @@
     "area": "child turn rules",
     "behavior": "A child agent's Turn cannot pause for a person's sign-in (interactive-auth disabled); missing auth blocks it instead.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:CHILD_AGENT_TURN waitsForSignIn false",
+      "src/conversations/kind-behavior.ts:CHILD_AGENT_TURN waitsForSignIn false",
       "src/chat/task-execution/conversation-turn.ts:disabledFeatures",
       "design/agent-teams.md Gaps \"a Turn that a parent starts in a child does not wait for a sign-in\""
     ],
@@ -304,7 +304,7 @@
     "area": "child turn rules",
     "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, has no noReply and no reply, and has the Inbox, subscription, settings, and user customization tools disabled with a reason; a Thread lists the tools of both senders with the other sender's disabled.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, THREAD_TOOLS",
+      "src/conversations/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, THREAD_TOOLS",
       "src/chat/tool-support/create-tools.ts:TURN_TOOL_LIMITS, INBOX_LIMIT",
       "design/agent-teams.md one-toolset, ordinary-conversation"
     ],
@@ -334,7 +334,7 @@
     "area": "archive",
     "behavior": "Archiving a Conversation from the dashboard API stops the running work of it and of the archived Conversations below it.",
     "sources": [
-      "src/api/conversations/archive.ts:archiveConversation -> stopArchivedWork (229-230)",
+      "src/conversations/archive.ts:archiveConversation -> stopArchivedWork (229-230)",
       "design/agent-teams.md archive-stops; Gaps \"the dashboard archives a working Conversation and leaves it running\""
     ],
     "entryPoints": ["POST conversation archive"],
@@ -460,7 +460,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Code matches the design Gap, not the Rule.",
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal). Code matches the design Gap, not the Rule.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Every child update, done included, starts a Lead Turn, and the Lead acts on a done result (getsentry/junior#4413, getsentry/junior#4623). The design/lead.md rule that done is only a note is stale."
   },
   {
@@ -469,9 +469,9 @@
     "area": "lead",
     "behavior": "On a Lead Turn that a child, an Event, or an Inbox answer started, the Lead's final text is delivered to its Space like a member's Turn (delivery \"location\").",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:LEAD_RUNTIME_TURN (= LEAD, delivery location)",
+      "src/conversations/kind-behavior.ts:LEAD_RUNTIME_TURN (= LEAD, delivery location)",
       "design/lead.md Rules \"When a child, an Event, or an Inbox answer starts a Turn, final text does not post\"; Gaps \"On a Turn that a child or an Event started, the Lead's final text posts\"",
-      "packages/junior/src/chat/conversations/kind-behavior.ts (LEAD_RUNTIME_TURN inherits delivery=location)",
+      "packages/junior/src/conversations/kind-behavior.ts (LEAD_RUNTIME_TURN inherits delivery=location)",
       "packages/junior/src/chat/task-execution/conversation-turn.ts deliverToProvider",
       "design/lead.md Gap: \"On a Turn that a child or an Event started, the Lead's final text posts. This breaks \\\"quiet by default\\\".\""
     ],
@@ -513,7 +513,7 @@
     "area": "lead",
     "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration and moveConversationToSpace but cannot use them; only a member's Turn changes settings or moves a Conversation.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:LEAD_RUNTIME_TURN",
+      "src/conversations/kind-behavior.ts:LEAD_RUNTIME_TURN",
       "design/lead.md Rules \"Only a member's Turn changes settings or moves a Conversation.\""
     ],
     "entryPoints": ["Lead Turn"],
@@ -569,8 +569,8 @@
     "area": "lead",
     "behavior": "A Space's state rolls up the Lead's children, and stopping the Lead stops its children.",
     "sources": [
-      "src/chat/conversations/stop.ts:stopConversationAndChildAgents",
-      "src/api/conversations/tree-state.ts:readConversationRollUps"
+      "src/conversations/stop.ts:stopConversationAndChildAgents",
+      "src/conversations/tree-state.ts:readConversationRollUps"
     ],
     "entryPoints": ["Lead stop"],
     "mainCases": [
@@ -591,10 +591,10 @@
     "area": "lead",
     "behavior": "A Lead's Turn lists only the steering tools (startAgent, messageAgent, listAgents, stopAgent, archiveAgent, conversation search/read, Inbox tools, watch tools, systemTime, setConfiguration, listSpaces, moveConversationToSpace, noReply) and no sandbox, skill, MCP, plugin, provider, or Automation tool; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:LEAD_TOOLS, LEAD",
+      "src/conversations/kind-behavior.ts:LEAD_TOOLS, LEAD",
       "design/lead.md Rules Tools \"The Lead never lists a tool that writes or runs code\"",
       "packages/junior/src/chat/tool-support/registry.ts:coreToolSlots",
-      "packages/junior/src/chat/conversations/kind-behavior.ts:promptModeTurnTools"
+      "packages/junior/src/conversations/kind-behavior.ts:promptModeTurnTools"
     ],
     "entryPoints": ["Lead Turn", "createTools"],
     "mainCases": [
@@ -638,7 +638,7 @@
     "behavior": "listAgents with a query or filter searches every Conversation the caller may read, its team first, then the person's, with bounded summaries, links, annotations, and a Watch offer for non-team matches.",
     "sources": [
       "src/chat/tools/runtime/list-agents.ts:createListAgentsTool (searches)",
-      "src/chat/conversations/search.ts"
+      "src/conversations/search.ts"
     ],
     "entryPoints": ["listAgents tool"],
     "mainCases": [
@@ -783,7 +783,7 @@
     "behavior": "New work from the parent (a message sent after the stop) ends the stop of the child and of every child below it that stopped no later; a replayed message does not end a later stop, and parent work from before the stop never runs.",
     "sources": [
       "src/chat/child-agents/parent-message.ts:appendParentMessage, endStopForParentMessage",
-      "src/chat/conversations/session-stop.ts:resumeConversationTree",
+      "src/conversations/session-stop.ts:resumeConversationTree",
       "design/agent-teams.md tree-stop \"New work from the parent, or a person's input, ends the stop\"",
       "packages/docs/src/content/docs/start-here/using-junior.md:72"
     ],
@@ -1029,7 +1029,7 @@
     "area": "stop",
     "behavior": "A person's message in a stopped Thread ends its stop (and its subtree's) and runs; a Thread that a person resumed keeps running when its parent's late stop cascade runs.",
     "sources": [
-      "src/chat/conversations/session-stop.ts:resumeForPersonInput",
+      "src/conversations/session-stop.ts:resumeForPersonInput",
       "design/agent-teams.md tree-stop"
     ],
     "entryPoints": ["dashboard message to a Thread"],
@@ -1058,7 +1058,7 @@
     "behavior": "When a person stops a child agent that has waiting input or a running Turn, the parent gets one status=\"stopped\" (\"A person stopped this task/thread.\") as the Actor of the cut work, also across a retry or a redelivery of the stop; the parent's next Turn shows it.",
     "sources": [
       "src/chat/child-agents/stop.ts:reportPersonStopToParent",
-      "src/chat/conversations/stop.ts:stopConversation",
+      "src/conversations/stop.ts:stopConversation",
       "design/agent-teams.md tree-stop \"When a person stops a child, the parent gets stopped\""
     ],
     "entryPoints": ["dashboard Stop on a child", "Slack stop"],
@@ -1128,7 +1128,7 @@
     "area": "threads",
     "behavior": "A person's message in a Thread runs a Turn with the person as Actor (web Source), the parent's Location, the thread prompt mode, and the Inbox tools, and the Thread answers the person there; its end still reports to the parent.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:PERSON_IN_THREAD",
+      "src/conversations/kind-behavior.ts:PERSON_IN_THREAD",
       "design/agent-teams.md ordinary-conversation"
     ],
     "entryPoints": ["dashboard message to a Thread"],
@@ -1177,8 +1177,8 @@
     "area": "archive",
     "behavior": "A participant's message to an archived child restores it and its archived ancestors for everyone, and its archived descendants stay archived; a parent agent's message does not restore it.",
     "sources": [
-      "src/chat/conversations/sql/history.ts:313-336",
-      "src/chat/conversations/sql/conversation-tree.ts:restoreArchivedPath",
+      "src/conversations/sql/history.ts:313-336",
+      "src/conversations/sql/conversation-tree.ts:restoreArchivedPath",
       "design/agent-teams.md auto-restore; Gaps \"a parent's message does not restore an archived child\""
     ],
     "entryPoints": ["dashboard/Slack message to a child"],
@@ -1202,7 +1202,7 @@
     "sources": [
       "src/chat/tools/runtime/report-blocked.ts",
       "src/chat/child-agents/blocked-report.ts:readBlockedReport",
-      "src/chat/conversations/turn-update.ts:TURN_OUTCOME_STATUSES"
+      "src/conversations/turn-update.ts:TURN_OUTCOME_STATUSES"
     ],
     "entryPoints": ["reportBlocked tool", "child Turn end"],
     "mainCases": [
@@ -1229,7 +1229,7 @@
     "area": "results",
     "behavior": "A child Turn that ends cancelled (stopped, or replaced) sends no update; the stop or the new input reports instead.",
     "sources": [
-      "src/chat/conversations/turn-update.ts:TURN_OUTCOME_STATUSES cancelled undefined"
+      "src/conversations/turn-update.ts:TURN_OUTCOME_STATUSES cancelled undefined"
     ],
     "entryPoints": ["child Turn end"],
     "mainCases": [
@@ -1258,7 +1258,7 @@
     "behavior": "The Annotation cards of the child Turn that replied are delivered with the parent's reply and shown on the root.",
     "sources": [
       "src/chat/child-agents/result.ts:enqueueStarterUpdate (sender turnId)",
-      "packages/junior/src/chat/conversations/pending-cards.ts:selectChildResultCards",
+      "packages/junior/src/conversations/pending-cards.ts:selectChildResultCards",
       "packages/junior/src/turn-steps/compat__message-senders.ts (core)"
     ],
     "entryPoints": ["parent reply"],
@@ -1279,8 +1279,8 @@
     "area": "results",
     "behavior": "When a child Turn ends with final text, the parent gets one <agent-result source=\"child_agent\" status=\"done\"> with that text (only the final text, not intermediate output) as automated input that starts a parent Turn.",
     "sources": [
-      "src/chat/conversations/turn-lifecycle.ts:publishTerminal",
-      "src/chat/conversations/agent-update-delivery.ts:deliverToStarter",
+      "src/conversations/turn-lifecycle.ts:publishTerminal",
+      "src/conversations/agent-update-delivery.ts:deliverToStarter",
       "src/chat/child-agents/result.ts:enqueueStarterUpdate, renderResultInput",
       "design/agent-teams.md always-reports, one-update, final-text"
     ],
@@ -1323,7 +1323,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-failed",
@@ -1331,7 +1331,7 @@
     "area": "results",
     "behavior": "A child Turn that fails (model error, or final text cut off by the output limit or an abort) sends the parent status=\"failed\" with the error text; cut-off text is not delivered as a reply.",
     "sources": [
-      "src/chat/conversations/turn-update.ts:failedTurnUpdate",
+      "src/conversations/turn-update.ts:failedTurnUpdate",
       "src/chat/services/turn-result.ts:isCutOffStopReason, CUT_OFF_ERRORS",
       "design/agent-teams.md final-text \"Final text that was cut off ... is a failure\""
     ],
@@ -1413,8 +1413,8 @@
     "area": "watches",
     "behavior": "A Thread whose person's Turn ends with noReply sends its note as status=\"done\" to its parent and to a Watch on it (source=\"watch\"), both as Turn input, not notes.",
     "sources": [
-      "src/chat/conversations/turn-update.ts:readAnswerText",
-      "src/chat/conversations/agent-update-delivery.ts:deliverAgentUpdate"
+      "src/conversations/turn-update.ts:readAnswerText",
+      "src/conversations/agent-update-delivery.ts:deliverAgentUpdate"
     ],
     "entryPoints": ["Thread Turn end"],
     "mainCases": [
@@ -1427,7 +1427,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:result-once-per-turn",
@@ -1435,9 +1435,9 @@
     "area": "results",
     "behavior": "Each child Turn sends exactly one update to its parent, keyed by its Turn id; a retry, a race between workers, or a lost worker after the reply adds no second result.",
     "sources": [
-      "src/chat/conversations/agent-update-delivery.ts:starterMessageKey",
-      "src/chat/conversations/turn-lifecycle.ts:publishTerminal (stored terminal row)",
-      "src/chat/conversations/watch-events.ts:updateEventKey"
+      "src/conversations/agent-update-delivery.ts:starterMessageKey",
+      "src/conversations/turn-lifecycle.ts:publishTerminal (stored terminal row)",
+      "src/conversations/watch-events.ts:updateEventKey"
     ],
     "entryPoints": ["child Turn end"],
     "mainCases": [
@@ -1489,7 +1489,7 @@
     "area": "authority",
     "behavior": "The update of a person's Turn in a Thread reaches the parent as the Event system Actor, so the parent never gets that person's access.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:parentResultActor (source not parent_message/event)",
+      "src/conversations/kind-behavior.ts:parentResultActor (source not parent_message/event)",
       "src/chat/task-execution/conversation-turn.ts:881"
     ],
     "entryPoints": ["person's Turn in a Thread"],
@@ -1512,7 +1512,7 @@
     "behavior": "The parent's Turn for a child's result or message runs as the Actor of the child Turn that sent it, with no spawn grants; input whose author id does not match its Actor, or that names no child of this parent, runs as the Event system Actor.",
     "sources": [
       "src/chat/child-agents/sender-actors.ts:withSenderActors, resultAuthorId",
-      "src/chat/conversations/kind-behavior.ts:parentResultActor",
+      "src/conversations/kind-behavior.ts:parentResultActor",
       "design/agent-teams.md one-actor \"the child's result carries its Turn's Actor back\""
     ],
     "entryPoints": ["child Turn end", "parent Turn"],
@@ -1560,11 +1560,11 @@
     "domain": "agent-teams",
     "area": "results",
     "behavior": "A failed delivery to the starter fails the child Turn's end so it retries (the starter must hear from its child); a failed delivery to another Watch is logged and does not fail the work.",
-    "sources": ["src/chat/conversations/watch-events.ts:publishAgentUpdate"],
+    "sources": ["src/conversations/watch-events.ts:publishAgentUpdate"],
     "entryPoints": ["child Turn end"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: make the parent mailbox append throw once during a child Turn's end and assert one result after retry; make a Watch delivery throw and assert the child Turn still completes."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal). Proving case: make the parent mailbox append throw once during a child Turn's end and assert one result after retry; make a Watch delivery throw and assert the child Turn still completes."
   },
   {
     "id": "agent-teams:result-still-works-is-message",
@@ -1600,7 +1600,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). childAgentStillWorks also reads main's mailbox."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal). childAgentStillWorks also reads main's mailbox."
   },
   {
     "id": "agent-teams:result-text-fenced",
@@ -1639,7 +1639,7 @@
     "sources": [
       "src/inbox/tools/ask-user-question.ts:publishWaiting",
       "src/inbox/plugin.ts:upsert",
-      "src/chat/conversations/agent-update-delivery.ts:187-189 (TODO, waiting returns)",
+      "src/conversations/agent-update-delivery.ts:187-189 (TODO, waiting returns)",
       "design/agent-teams.md asker-asks \"The agent that started it gets a waiting update\"; Gaps \"the parent gets no waiting update. Only a watcher gets it.\""
     ],
     "entryPoints": ["askUserQuestion tool", "plugin Inbox upsert"],
@@ -1690,7 +1690,7 @@
     "area": "watches",
     "behavior": "A Turn that only Watch Events started still reports to the starter, but other Watches on that Conversation skip it, so a watcher is not woken for each Event the Conversation itself watches.",
     "sources": [
-      "src/chat/conversations/turn-lifecycle.ts:publishTerminal (skip: startedByEventsOnly)",
+      "src/conversations/turn-lifecycle.ts:publishTerminal (skip: startedByEventsOnly)",
       "design/agent-teams.md Gaps one-update \"a Turn that only Watch Events started sends no update to a Watch\""
     ],
     "entryPoints": ["child Turn end"],
@@ -1704,7 +1704,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). The cited test covers the starter half; I found no case asserting that a non-starter Watch skips such a Turn."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal). The cited test covers the starter half; I found no case asserting that a non-starter Watch skips such a Turn."
   },
   {
     "id": "agent-teams:result-worker-lost",
@@ -1916,7 +1916,7 @@
     "sources": [
       "src/chat/child-agents/markers.ts:recordSubagentStartedMarker, recordChildAgentEnded",
       "src/chat/child-agents/result.ts:UPDATE_OUTCOMES",
-      "src/api/conversations/events.ts"
+      "src/conversations/events.ts"
     ],
     "entryPoints": [
       "startAgent tool",
@@ -2257,7 +2257,7 @@
     "behavior": "A child reads its root's Location and visibility; it keeps the visibility it was created with when the root's channel later goes private, and a child with no stored visibility runs as private.",
     "sources": [
       "src/chat/task-execution/conversation-turn.ts:createConversationTurnWorker (visibility, destination)",
-      "src/chat/conversations/kind-behavior.ts:copiesRootVisibility",
+      "src/conversations/kind-behavior.ts:copiesRootVisibility",
       "packages/docs/src/content/docs/concepts/conversations.md:70"
     ],
     "entryPoints": ["child Turn"],
@@ -2285,7 +2285,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The parity case checks the child's runtime context: main runs a child's Turns outside its Slack Turn (src/chat/prompt.ts:421, fed at src/chat/agent/index.ts:376), so the child gets no Slack facts, and core reads turnBehavior's slackFacts, which is false for a child (src/chat/conversations/kind-behavior.ts). The kept and private visibility cases stay main-only."
+    "note": "The parity case checks the child's runtime context: main runs a child's Turns outside its Slack Turn (src/chat/prompt.ts:421, fed at src/chat/agent/index.ts:376), so the child gets no Slack facts, and core reads turnBehavior's slackFacts, which is false for a child (src/conversations/kind-behavior.ts). The kept and private visibility cases stay main-only."
   },
   {
     "id": "agent-teams:spawn-separate-turns-per-actor",
@@ -2364,7 +2364,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). On both engines a stop aborts the parent's model request, so its spawn never runs, and the parity test checks that no child starts. Not exercised: a spawn that runs after the stop, where isStoppedInTurn decides. The survey read core's stopTurns as writing no main run stop request (src/chat/conversations/session-stop.ts:219-232)."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). On both engines a stop aborts the parent's model request, so its spawn never runs, and the parity test checks that no child starts. Not exercised: a spawn that runs after the stop, where isStoppedInTurn decides. The survey read core's stopTurns as writing no main run stop request (src/conversations/session-stop.ts:219-232)."
   },
   {
     "id": "agent-teams:spawn-title",
@@ -2393,7 +2393,7 @@
     "area": "watches",
     "behavior": "The agent that started a child gets every update of that child through its stored parent edge, which never expires and no stop or tool cancels.",
     "sources": [
-      "src/chat/conversations/watch-events.ts:starterWatchId",
+      "src/conversations/watch-events.ts:starterWatchId",
       "design/agent-teams.md watch-is-start"
     ],
     "entryPoints": ["child Turn end"],
@@ -2499,7 +2499,7 @@
     "area": "stop",
     "behavior": "A stored stop ends a running child Turn (Task, agent or person Turn in a Thread) at its next step, recorded as a cancelled turn_completed.",
     "sources": [
-      "src/chat/conversations/session-stop.ts:stopConversationTree",
+      "src/conversations/session-stop.ts:stopConversationTree",
       "src/chat/task-execution/conversation-turn.ts (stopSignal)"
     ],
     "entryPoints": ["stopAgent tool", "person stop"],
@@ -2586,7 +2586,7 @@
     "area": "stop",
     "behavior": "A stop keeps the Conversation's Watches; each Conversation that a stop newly stops sends status=\"stopped\" to its Watches (not to its starter), keyed by the stop time so a retry sends it once.",
     "sources": [
-      "src/chat/conversations/session-stop.ts:stopConversationTree (publishAgentUpdate starter:false)",
+      "src/conversations/session-stop.ts:stopConversationTree (publishAgentUpdate starter:false)",
       "design/agent-teams.md tree-stop \"keeps its Watches\""
     ],
     "entryPoints": ["stop"],
@@ -2637,7 +2637,7 @@
     "area": "child turn rules",
     "behavior": "A Task never runs a person's input: a person's input to a Task throws in turnBehavior.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:turnBehavior case task",
+      "src/conversations/kind-behavior.ts:turnBehavior case task",
       "design/agent-teams.md Gaps \"a Task cannot take a person's input\""
     ],
     "entryPoints": ["dashboard or MCP message to a Task"],
@@ -2650,7 +2650,7 @@
     "area": "spawn",
     "behavior": "A Thread gets a Conversation summary after its parent's task; a Task gets none.",
     "sources": [
-      "src/chat/conversations/kind-behavior.ts:CHILD_AGENT_TURN conversationMetadata false, AGENT_IN_THREAD true"
+      "src/conversations/kind-behavior.ts:CHILD_AGENT_TURN conversationMetadata false, AGENT_IN_THREAD true"
     ],
     "entryPoints": ["child Turn"],
     "mainCases": [
@@ -2703,7 +2703,7 @@
     "behavior": "listAgents finds public roots and roots in the same private channel as messageAgent targets, and a child agent finds them too.",
     "sources": [
       "src/chat/tools/runtime/list-agents.ts:createListAgentsTool",
-      "src/chat/conversations/search.ts:searchConversations"
+      "src/conversations/search.ts:searchConversations"
     ],
     "entryPoints": ["listAgents tool"],
     "mainCases": [
@@ -2755,8 +2755,8 @@
     "behavior": "A top-level agent message reaches the target as <agent-message source=\"top_level_agent\"> that runs as the Event system Actor (sender's Actor and credentials never pass), counts as a brief, sends no result back, and is held while the target is stopped.",
     "sources": [
       "src/chat/child-agents/top-level-message.ts:enqueueTopLevelAgentMessage",
-      "src/chat/conversations/kind-behavior.ts:instructionAuthor (brief)",
-      "src/chat/conversations/session-stop.ts:enqueueAutomatedInput"
+      "src/conversations/kind-behavior.ts:instructionAuthor (brief)",
+      "src/conversations/session-stop.ts:enqueueAutomatedInput"
     ],
     "entryPoints": ["messageAgent tool"],
     "mainCases": [
@@ -2818,7 +2818,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal)."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal)."
   },
   {
     "id": "agent-teams:watch-access-fails-closed",
@@ -2826,13 +2826,13 @@
     "area": "watches",
     "behavior": "A Watch on another Conversation is checked again at each delivery; when the watcher can no longer read the target, the update is not delivered and no target text reaches it.",
     "sources": [
-      "src/chat/conversations/agent-update-delivery.ts:deliverAgentUpdate (canReadConversation)",
+      "src/conversations/agent-update-delivery.ts:deliverAgentUpdate (canReadConversation)",
       "design/agent-teams.md watch-access"
     ],
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: watcher Watches a public root, root becomes private to the watcher, target Turn ends; assert no input in the watcher."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal). Proving case: watcher Watches a public root, root becomes private to the watcher, target Turn ends; assert no input in the watcher."
   },
   {
     "id": "agent-teams:watch-quiet-update-note",
@@ -2840,13 +2840,13 @@
     "area": "watches",
     "behavior": "A Watch that marks agent.update as quiet gets a Conversation note that starts no Turn, and no note when the same Conversation already gets a Turn for that update.",
     "sources": [
-      "src/chat/conversations/agent-update-delivery.ts:deliverAgentUpdate (isQuietEvent, turnConversations)",
+      "src/conversations/agent-update-delivery.ts:deliverAgentUpdate (isQuietEvent, turnConversations)",
       "design/agent-teams.md watch-is-start"
     ],
     "entryPoints": ["agent update delivery"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/chat/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn. Main cannot reach it either: createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/chat/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
+    "note": "No agent update on core: grep for publishAgentUpdate/enqueueStarterUpdate/createTurnLifecycle in src/core, src/turn-steps, src/delivery finds nothing; core's Turn end (src/turn-steps/turn-ended.ts turnEndedConsumer -> deliverTurn + compat__writeTurnEnded) never calls ConversationTurnLifecycleService.complete/fail (src/conversations/turn-lifecycle.ts publishTerminal). Proving case: quiet Watch on a child; assert a note and no Turn. Main cannot reach it either: createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
   },
   {
     "id": "delivery:auth-pause-thread-notice",
@@ -2856,7 +2856,7 @@
     "sources": [
       "packages/junior/src/chat/services/auth-pause-response.ts:buildAuthPauseResponse",
       "packages/junior/src/chat/providers/slack/turn.ts postAuthPauseNotice (postsRunNotices)",
-      "packages/junior/src/chat/conversations/kind-behavior.ts:postsRunNotices"
+      "packages/junior/src/conversations/kind-behavior.ts:postsRunNotices"
     ],
     "entryPoints": ["OAuth/MCP auth pause"],
     "mainCases": [
@@ -2884,7 +2884,7 @@
     "area": "reply-semantics",
     "behavior": "A child agent's final text stays in its own Conversation (and goes to its parent as its update); it never posts to its root's Slack Location.",
     "sources": [
-      "packages/junior/src/chat/conversations/kind-behavior.ts (CHILD_AGENT_TURN.delivery=conversation)",
+      "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.delivery=conversation)",
       "packages/junior/src/chat/task-execution/conversation-turn.ts deliverToProvider",
       "design/agent-teams.md `final-text`: \"Only a root delivers it to its Location\""
     ],
@@ -2906,8 +2906,8 @@
     "area": "detach",
     "behavior": "A participant can detach a root Slack-thread Conversation from Slack and attach it again; the first detach posts one notice in the thread (who detached it, a dashboard link, and how to attach again); a repeat detach posts nothing.",
     "sources": [
-      "packages/junior/src/api/conversations/delivery.ts",
-      "packages/junior/src/chat/conversations/delivery-pause.ts:pauseConversationDelivery",
+      "packages/junior/src/conversations/delivery.ts",
+      "packages/junior/src/conversations/delivery-pause.ts:pauseConversationDelivery",
       "packages/junior/src/chat/slack/detach-notice.ts:postSlackDetachNotice"
     ],
     "entryPoints": ["dashboard detach toggle"],
@@ -2929,7 +2929,7 @@
     "area": "detach",
     "behavior": "A child agent reads its root's delivery pause, also under a Lead.",
     "sources": [
-      "packages/junior/src/chat/conversations/delivery-pause.ts:isConversationDeliveryPaused"
+      "packages/junior/src/conversations/delivery-pause.ts:isConversationDeliveryPaused"
     ],
     "entryPoints": ["any reader of the pause"],
     "mainCases": [
@@ -3135,8 +3135,8 @@
     "area": "dashboard",
     "behavior": "A reply that a plugin tool posted for Junior (such as a GitHub PR comment) shows once in the transcript as reply_posted with its URL, also when the tool call retries, and is removed from the model-facing result.",
     "sources": [
-      "packages/junior/src/chat/conversations/tool-replies.ts:recordToolReply",
-      "packages/junior/src/api/conversations/events.ts (reply_posted)",
+      "packages/junior/src/conversations/tool-replies.ts:recordToolReply",
+      "packages/junior/src/conversations/events.ts (reply_posted)",
       "packages/junior/src/chat/plugins/hooks/tools.ts:getPluginTools (recordToolReply, annotateToolResult)"
     ],
     "entryPoints": [
@@ -3164,7 +3164,7 @@
     "sources": [
       "packages/junior/src/chat/no-reply.ts",
       "packages/junior/src/chat/task-execution/conversation-turn.ts:turnAnswerText",
-      "packages/junior/src/chat/conversations/kind-behavior.ts (ROOT.tools.noReply)"
+      "packages/junior/src/conversations/kind-behavior.ts (ROOT.tools.noReply)"
     ],
     "entryPoints": ["any root Turn"],
     "mainCases": [
@@ -3261,8 +3261,8 @@
     "area": "turn-readers",
     "behavior": "The Conversation events API shows a failed Turn with its failure code and a Sentry event link, and groups events by Turn start/end for paging.",
     "sources": [
-      "packages/junior/src/api/conversations/events.ts (turn_failed -> buildSentryEventUrl)",
-      "packages/junior/src/api/conversations/event-page.ts"
+      "packages/junior/src/conversations/events.ts (turn_failed -> buildSentryEventUrl)",
+      "packages/junior/src/conversations/event-page.ts"
     ],
     "entryPoints": ["dashboard transcript API"],
     "mainCases": [
@@ -3315,7 +3315,7 @@
     "domain": "delivery",
     "area": "turn-readers",
     "behavior": "A Quick question at a delivered reply forks history through that reply and the end rows of its Turns, keeps old history versions, rejects unfinished cutoffs, and the fork does not know later Turns.",
-    "sources": ["packages/junior/src/chat/conversations/fork.ts"],
+    "sources": ["packages/junior/src/conversations/fork.ts"],
     "entryPoints": ["Quick question"],
     "mainCases": [
       {
@@ -3347,7 +3347,7 @@
     "area": "turn-readers",
     "behavior": "While a Quick question reads its source's history, its model requests use its source's session and start with its source's cached prefix: completed sign-in notes, and for a Slack source the Slack tools (disabled) and Slack system prompt, with a section that says it replies on the web.",
     "sources": [
-      "packages/junior/src/chat/conversations/fork-prompt.ts:loadForkPromptLocation",
+      "packages/junior/src/conversations/fork-prompt.ts:loadForkPromptLocation",
       "packages/junior/src/core/history/base.ts:loadModelSession"
     ],
     "entryPoints": ["Quick question"],
@@ -3366,7 +3366,7 @@
     "domain": "delivery",
     "area": "turn-readers",
     "behavior": "The Conversation feed's last Message is the latest reply, not a progress acknowledgment.",
-    "sources": ["packages/junior/src/api/conversations (last message)"],
+    "sources": ["packages/junior/src/conversations (last message)"],
     "entryPoints": ["dashboard feed"],
     "mainCases": [
       {
@@ -3386,7 +3386,7 @@
     "behavior": "Each completed Turn updates the Conversation summary (cost, embedding) once, except for Tasks and purged private transcripts.",
     "sources": [
       "packages/junior/src/chat/task-execution/turn-end-tasks.ts:runTurnEndTasks",
-      "packages/junior/src/chat/conversations/metadata"
+      "packages/junior/src/conversations/metadata"
     ],
     "entryPoints": ["end of a Turn"],
     "mainCases": [
@@ -3405,7 +3405,7 @@
         "path": "switchable"
       }
     ],
-    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through chat/conversations/completed-turn.ts. The title is delivery:conversation-title."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through conversations/completed-turn.ts. The title is delivery:conversation-title."
   },
   {
     "id": "delivery:conversation-title",
@@ -3414,7 +3414,7 @@
     "behavior": "After a Turn stores its messages, an untitled Conversation gets one short title from its earliest human message, or from a dispatched run's input; later Turns do not retitle it.",
     "sources": [
       "packages/junior/src/chat/services/conversation-title.ts:scheduleConversationTitle",
-      "packages/junior/src/chat/conversations/messages.ts:persistConversationMessages"
+      "packages/junior/src/conversations/messages.ts:persistConversationMessages"
     ],
     "entryPoints": ["end of a Turn"],
     "mainCases": [
@@ -3434,7 +3434,7 @@
     "area": "turn-readers",
     "behavior": "Conversation status reads `working` while input waits or a Turn runs, `failed` after its latest Turn fails, and `done` again after a later Turn succeeds.",
     "sources": [
-      "packages/junior/src/chat/conversations/sql/stored-status.ts:eventStatus (turn_failed sets failed)",
+      "packages/junior/src/conversations/sql/stored-status.ts:eventStatus (turn_failed sets failed)",
       "packages/docs/.../concepts/conversations.md Status table"
     ],
     "entryPoints": ["dashboard, MCP get-conversation, API", "dashboard", "MCP"],
@@ -3463,7 +3463,7 @@
     "area": "turn-readers",
     "behavior": "Each Slack Turn's thread context shows only untagged thread messages saved since the previous finished Turn, using that Turn's stored cursor.",
     "sources": [
-      "packages/junior/src/chat/conversations/thread-context.ts:loadThreadContextCursor",
+      "packages/junior/src/conversations/thread-context.ts:loadThreadContextCursor",
       "packages/junior/src/chat/slack/thread-context.ts:buildTurnThreadContext"
     ],
     "entryPoints": ["Slack Turn prompt"],
@@ -4074,7 +4074,7 @@
     "area": "slack-cards-files",
     "behavior": "Object previews (Message cards) that a Turn's tools produced attach to its next reply as Slack Work Objects, at most five per post within Slack's metadata limit; a card too large posts as text sections.",
     "sources": [
-      "packages/junior/src/chat/conversations/pending-cards.ts:loadPendingMessageCards",
+      "packages/junior/src/conversations/pending-cards.ts:loadPendingMessageCards",
       "packages/junior/src/chat/slack/reply.ts:sendSlackReply",
       "packages/junior/src/chat/slack/cards.ts:renderSlackCard",
       "design/annotations.md: \"A card that Junior posted in Slack keeps the facts that it had then.\""
@@ -4571,7 +4571,7 @@
     "sources": [
       "packages/junior/src/chat/child-agents/result.ts",
       "packages/junior/src/chat/child-agents/top-level-message.ts",
-      "packages/junior/src/chat/conversations/session-stop.ts:enqueueAutomatedInput"
+      "packages/junior/src/conversations/session-stop.ts:enqueueAutomatedInput"
     ],
     "entryPoints": ["child Turn end", "messageAgent to parent / top-level"],
     "mainCases": [
@@ -6584,8 +6584,8 @@
     "area": "web-api",
     "behavior": "A web input's Actor is the signed-in User: their user id, lowercased email, display name, and the email's local part as user name. Their Identity is resolved, and posting to a Slack root does not link that root's Slack Actor to them.",
     "sources": [
-      "packages/junior/src/chat/conversations/web-input.ts:webActorFromUser",
-      "packages/junior/src/api/conversations/create.ts:actorFromViewer",
+      "packages/junior/src/conversations/web-input.ts:webActorFromUser",
+      "packages/junior/src/conversations/create.ts:actorFromViewer",
       "packages/junior/src/turn-steps/ingress.ts:webFacts"
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
@@ -6613,7 +6613,7 @@
     "area": "web-api",
     "behavior": "A dashboard message with files and no text is accepted.",
     "sources": [
-      "packages/junior/src/chat/conversations/web-input.ts:appendAndEnqueueWebMessage (!text && !uploads -> error)",
+      "packages/junior/src/conversations/web-input.ts:appendAndEnqueueWebMessage (!text && !uploads -> error)",
       "packages/junior/src/turn-steps/input-payload.ts (text min(1))"
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
@@ -6626,8 +6626,8 @@
     "area": "web-api",
     "behavior": "A signed-in viewer's POST /api/conversations creates a root Conversation (public by default, or private, with an optional title) and sends the first message as that viewer. That message starts a Turn.",
     "sources": [
-      "packages/junior/src/api/conversations/create.ts:createConversationForViewer",
-      "packages/junior/src/chat/conversations/web-input.ts:createAndEnqueueConversation",
+      "packages/junior/src/conversations/create.ts:createConversationForViewer",
+      "packages/junior/src/conversations/web-input.ts:createAndEnqueueConversation",
       ".agents/skills/verify-junior/features/composer.md#send-inline"
     ],
     "entryPoints": ["POST /api/conversations"],
@@ -6662,12 +6662,12 @@
     "area": "web-api",
     "behavior": "A dashboard message with no text and no files is refused, and nothing is stored.",
     "sources": [
-      "packages/junior/src/chat/conversations/web-input.ts:buildWebInboundMessage ('Web Message must not be empty')",
-      "packages/junior/src/api/schema/conversation-create.ts (message trim max 32000)"
+      "packages/junior/src/conversations/web-input.ts:buildWebInboundMessage ('Web Message must not be empty')",
+      "packages/junior/src/conversations/schema/create.ts (message trim max 32000)"
     ],
     "entryPoints": ["POST /api/conversations[/:id/messages]"],
     "mainCases": [],
-    "note": "Whitespace fails the body schema's refine (src/api/schema/conversation-create.ts), so the API answers 400 \"Invalid request body.\" before any store, on both engines. The parity test checks that no Conversation and no model request follow."
+    "note": "Whitespace fails the body schema's refine (src/conversations/schema/create.ts), so the API answers 400 \"Invalid request body.\" before any store, on both engines. The parity test checks that no Conversation and no model request follow."
   },
   {
     "id": "intake:web-idempotency",
@@ -6675,7 +6675,7 @@
     "area": "web-api",
     "behavior": "The Conversation id comes from the viewer's email and the client idempotency key, and the message id from the Conversation and the key. A retry returns the same Conversation and message with status duplicate, and adds no second input.",
     "sources": [
-      "packages/junior/src/chat/conversations/web-input.ts:createConversationId, appendAndEnqueueWebMessage (webMessageId)",
+      "packages/junior/src/conversations/web-input.ts:createConversationId, appendAndEnqueueWebMessage (webMessageId)",
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (duplicate)"
     ],
     "entryPoints": [
@@ -6731,8 +6731,8 @@
     "area": "web-api",
     "behavior": "Only a Participant can add a message to an existing Conversation: a reader of a public one gets 403 until they Join. An unknown Conversation gets 404, and one that takes no web messages (not a dashboard root, Slack root, or Thread) gets 409.",
     "sources": [
-      "packages/junior/src/api/conversations/create.ts:requireWebMessageConversation",
-      "packages/junior/src/chat/conversations/web-input.ts:acceptsWebMessages",
+      "packages/junior/src/conversations/create.ts:requireWebMessageConversation",
+      "packages/junior/src/conversations/web-input.ts:acceptsWebMessages",
       ".agents/skills/verify-junior/features/composer.md#read-only"
     ],
     "entryPoints": ["POST /api/conversations/:id/messages"],
@@ -6753,7 +6753,7 @@
     "area": "web-api",
     "behavior": "A dashboard message to an existing Conversation is sent as interrupt input, so a running Turn takes it at its next step.",
     "sources": [
-      "packages/junior/src/api/conversations/routes.ts POST /:conversationId/messages ('A dashboard message steers the running Turn, like a Slack mention.')"
+      "packages/junior/src/conversations/routes.ts POST /:conversationId/messages ('A dashboard message steers the running Turn, like a Slack mention.')"
     ],
     "entryPoints": ["POST /api/conversations/:id/messages"],
     "mainCases": [
@@ -6781,7 +6781,7 @@
     "area": "web-api",
     "behavior": "A dashboard message answers the open Inbox questions it matches and moves the viewer's read position to the end. This also happens when the queue wake fails after the save.",
     "sources": [
-      "packages/junior/src/api/conversations/create.ts:appendConversationMessageForViewer applyAccepted",
+      "packages/junior/src/conversations/create.ts:appendConversationMessageForViewer applyAccepted",
       ".agents/skills/verify-junior/features/inbox.md#waiting"
     ],
     "entryPoints": ["POST /api/conversations/:id/messages"],
@@ -6837,7 +6837,7 @@
     "area": "web-api",
     "behavior": "A Conversation created in a Space starts as a child Thread of the Space's Lead, with the Space's visibility. A different visibility gets 400, and only members can message the Lead.",
     "sources": [
-      "packages/junior/src/api/conversations/create.ts:createConversationForViewer (requireSpaceForWork, getSpaceRoot)",
+      "packages/junior/src/conversations/create.ts:createConversationForViewer (requireSpaceForWork, getSpaceRoot)",
       "design/spaces.md"
     ],
     "entryPoints": ["POST /api/conversations spaceId"],
@@ -6873,7 +6873,7 @@
     "area": "web-api",
     "behavior": "A dashboard message to a Conversation that lives in a Slack thread, by a Slack root or by Continue in Slack, runs a Turn whose reply goes to the Conversation's history and does not post in the Slack thread.",
     "sources": [
-      "packages/junior/src/chat/conversations/web-input.ts:recordWebConversationActivity, appendAndEnqueueWebMessage (retry on moved Destination)",
+      "packages/junior/src/conversations/web-input.ts:recordWebConversationActivity, appendAndEnqueueWebMessage (retry on moved Destination)",
       "packages/junior/src/turn-steps/ingress.ts:webFacts (destination: null)",
       "packages/junior/src/core/turn/outbox.ts:recordReplies (no outbox row without a Destination)"
     ],
@@ -6909,9 +6909,9 @@
     "area": "web-api",
     "behavior": "Files go to attachment storage first: POST /attachment-uploads, then a PUT of the bytes (413 over the size limit). A message names upload ids, which must belong to this viewer, Conversation, and key, or the request gets 400. The message carries those files as attachments.",
     "sources": [
-      "packages/junior/src/api/conversations/routes.ts (/attachment-uploads)",
-      "packages/junior/src/api/conversations/create.ts:verifyUploads",
-      "packages/junior/src/chat/conversations/web-input.ts (recordAttachmentUploads)",
+      "packages/junior/src/conversations/routes.ts (/attachment-uploads)",
+      "packages/junior/src/conversations/create.ts:verifyUploads",
+      "packages/junior/src/conversations/web-input.ts (recordAttachmentUploads)",
       ".agents/skills/verify-junior/features/composer.md#attach"
     ],
     "entryPoints": [
@@ -7504,7 +7504,7 @@
     "area": "turn-context",
     "behavior": "Notes that the runtime attached since the last Turn (such as quiet Watch Events) appear once in the next Turn's <conversation-notes> as facts that give no approval, newest 20 at most, and not again in later Turns.",
     "sources": [
-      "packages/junior/src/chat/conversations/notes.ts:loadTurnConversationNotes, addConversationNote",
+      "packages/junior/src/conversations/notes.ts:loadTurnConversationNotes, addConversationNote",
       "packages/junior/src/chat/prompt.ts:buildConversationNotesSection"
     ],
     "entryPoints": [
@@ -7679,7 +7679,7 @@
     "area": "turn-context",
     "behavior": "After a Turn fails, the next Turn's conversation notes say the previous Turn failed and may not be done, with the Sentry event id and never the raw error; a delivery failure says the reply was not seen.",
     "sources": [
-      "packages/junior/src/chat/conversations/notes.ts:failedTurnNote, loadTurnConversationNotes"
+      "packages/junior/src/conversations/notes.ts:failedTurnNote, loadTurnConversationNotes"
     ],
     "entryPoints": ["provider failure Turn followed by a new message"],
     "mainCases": [
@@ -7716,7 +7716,7 @@
     "sources": [
       "packages/junior/src/chat/turn-answer.ts:readTurnAnswer, isAnswerToolName",
       "packages/junior/src/chat/agent/index.ts:afterToolCall (answer → terminate), 1406",
-      "packages/junior/src/chat/conversations/kind-behavior.ts (gated: only an Automation run)"
+      "packages/junior/src/conversations/kind-behavior.ts (gated: only an Automation run)"
     ],
     "entryPoints": [
       "scheduled Automation run",
@@ -8190,7 +8190,7 @@
     "area": "prompt-mode",
     "behavior": "The Conversation kind picks the prompt mode: a root gets `conversation`, a Thread `thread` (person + agent rule sets with `for` attributes), a Task `child_agent`, an Automation Conversation `automation` (person + automation-run rules), a Lead `lead`; every Turn of a Thread or Automation Conversation keeps one system prompt whoever sent it.",
     "sources": [
-      "packages/junior/src/chat/conversations/kind-behavior.ts:turnBehavior (promptMode)",
+      "packages/junior/src/conversations/kind-behavior.ts:turnBehavior (promptMode)",
       "packages/junior/src/chat/system-prompt-rules.ts:MODE_RULE_SETS, buildJobSection",
       "design/lead.md Intent: \"Code keeps the Lead on track, not only the prompt.\""
     ],
@@ -8595,7 +8595,7 @@
     "behavior": "In a Slack-located Conversation the prompt carries the thread Messages the model has not seen in one evidence-only <thread-context>: the first Turn shows earlier thread messages without the input, later Turns only messages after the previous finished Turn's cursor (a failed or cancelled Turn's cursor is ignored, a retry reads the previous Turn's), with an omitted note when trimmed.",
     "sources": [
       "packages/junior/src/chat/slack/thread-context.ts:buildTurnThreadContext, buildConversationContext",
-      "packages/junior/src/chat/conversations/thread-context.ts:loadThreadContextCursor",
+      "packages/junior/src/conversations/thread-context.ts:loadThreadContextCursor",
       "packages/junior/src/chat/task-execution/conversation-turn.ts (instruction.context only when Location is Slack)",
       "packages/junior/src/chat/agent/prompt.ts:renderThreadContextForPrompt"
     ],
@@ -8825,7 +8825,7 @@
     "behavior": "In a two-sender mode (thread, automation) the Turn context states who sent this Turn's input in <turn-input> (\"A person / An agent / The automation sent the input of this Turn.\"), so only that sender's rules apply.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildTurnInputSection, TURN_INPUT_FACTS",
-      "packages/junior/src/chat/conversations/kind-behavior.ts (sender)"
+      "packages/junior/src/conversations/kind-behavior.ts (sender)"
     ],
     "entryPoints": [
       "person message in a Thread",
@@ -8980,7 +8980,7 @@
     "area": "annotations",
     "behavior": "A plugin tool that changes an object returns objectAnnotations, which Junior saves once per reply as the Conversation's Annotations (Message card references only); a read-only tool returning them is rejected, and background updates add none.",
     "sources": [
-      "packages/junior/src/chat/conversations/annotation-results.ts",
+      "packages/junior/src/conversations/annotation-results.ts",
       "packages/junior/src/chat/plugins/hooks/runner.ts:143",
       "design/annotations.md: \"A read adds no Annotation. A change at the provider, such as a merge, changes no Annotation.\""
     ],
@@ -9094,7 +9094,7 @@
     "area": "todos",
     "behavior": "Auto-archive skips a Conversation while it or a child has an open action, an open To-do for a person, or an answer its starter has not read.",
     "sources": [
-      "packages/junior/src/api/conversations/auto-archive.ts:115",
+      "packages/junior/src/conversations/auto-archive.ts:115",
       "design/inbox.md: \"Auto-archive never hides work that waits for a person.\""
     ],
     "entryPoints": ["auto-archive sweep"],
@@ -9973,12 +9973,12 @@
       "design/automations.md: \"A run posts nothing unless it chooses to.\" / \"It never posts a failure to the Destination.\"",
       ".agents/skills/verify-junior/features/automations.md#no-action",
       "packages/junior/src/automations/dispatch-result.ts:finishedRunReply",
-      "packages/junior/src/chat/conversations/kind-behavior.ts:deliversFinalText / postsRunNotices / AUTOMATION_RUN",
+      "packages/junior/src/conversations/kind-behavior.ts:deliversFinalText / postsRunNotices / AUTOMATION_RUN",
       "packages/junior/src/chat/turn-answer.ts",
       "design/agent-teams.md `automation-answers`: \"Stray text never posts.\"",
       "design/automations.md: \"It never posts a failure to the Destination.\"",
       "packages/junior/src/chat/providers/slack/turn.ts deliverAssistantMessage (dispatch.outcomes loop)",
-      "packages/junior/src/chat/conversations/kind-behavior.ts:deliversFinalText"
+      "packages/junior/src/conversations/kind-behavior.ts:deliversFinalText"
     ],
     "entryPoints": [
       "dispatch Turn end",
@@ -10648,7 +10648,7 @@
       "packages/junior/src/chat/tool-support/create-tools.ts: INBOX_LIMIT",
       "design/inbox-stacks.md: \"An item from a child agent shows in the stack of its root, not on its own.\"",
       "src/chat/tool-support/create-tools.ts:INBOX_LIMIT",
-      "src/chat/conversations/kind-behavior.ts:CHILD_AGENT_TURN inbox false, PERSON_IN_THREAD inbox true",
+      "src/conversations/kind-behavior.ts:CHILD_AGENT_TURN inbox false, PERSON_IN_THREAD inbox true",
       "design/agent-teams.md Gaps asker-asks \"a child agent cannot ask a person\""
     ],
     "entryPoints": ["child agent Turn", "Turn tool list"],
@@ -10713,7 +10713,7 @@
     "area": "inbox-answer",
     "behavior": "The next Turn sees the dismiss as a <conversation-notes> fact, so the agent does not treat the item as open.",
     "sources": [
-      "packages/junior/src/chat/conversations/notes.ts:loadTurnConversationNotes",
+      "packages/junior/src/conversations/notes.ts:loadTurnConversationNotes",
       "packages/junior/src/chat/agent/prompt.ts:587"
     ],
     "entryPoints": ["next Turn after a dismiss"],
@@ -11080,7 +11080,7 @@
     "sources": [
       "packages/junior/src/inbox/actions.ts:closeInboxItemsAnsweredByReply",
       "packages/junior/src/chat/ingress/slack-webhook.ts:499",
-      "packages/junior/src/api/conversations/create.ts:207",
+      "packages/junior/src/conversations/create.ts:207",
       "packages/junior/src/inbox/reply-match.ts:matchReplyToInboxItems",
       ".agents/skills/verify-junior/features/inbox.md#thread-reply",
       ".agents/skills/verify-junior/features/inbox.md#waiting",
@@ -11569,7 +11569,7 @@
       "packages/junior/src/chat/spaces/conversations.ts:setConversationSpace",
       "design/spaces.md: \"It drops its own Destination and Location and uses its Lead's, so a Slack thread no longer gets its replies in Slack.\"",
       "packages/junior/src/chat/slack/detach-notice.ts:postSlackMovedNotice",
-      "packages/junior/src/api/conversations/space.ts",
+      "packages/junior/src/conversations/space.ts",
       "design/spaces.md: \"a Slack thread no longer gets its replies in Slack.\""
     ],
     "entryPoints": [
@@ -11646,7 +11646,7 @@
     "area": "todos",
     "behavior": "Participants can start, close, and reopen a To-do from the Conversation, and the agent sees it as another's change.",
     "sources": [
-      "packages/junior/src/api/conversations/todos.ts",
+      "packages/junior/src/conversations/todos.ts",
       "packages/junior/src/chat/todos/store.ts:setTodoStatusByUser",
       "design/todos.md: \"A person can change the status of a To-do.\""
     ],
@@ -12852,8 +12852,8 @@
     "area": "guardian",
     "behavior": "Each Guardian decision is recorded on the Conversation as guardian_action_reviewed (tool, decision, rule, reason, cost) before the action continues, and readers show it without tool input.",
     "sources": [
-      "packages/junior/src/chat/conversations/projection.ts:recordGuardianActionReviewed",
-      "packages/junior/src/api/conversations/events.ts guardian_action_reviewed",
+      "packages/junior/src/conversations/projection.ts:recordGuardianActionReviewed",
+      "packages/junior/src/conversations/events.ts guardian_action_reviewed",
       ".agents/skills/verify-junior/features/guardian.md#decision-recorded",
       "design/guardian.md: `replayable`"
     ],
@@ -13256,8 +13256,8 @@
     "area": "guardian",
     "behavior": "Guardian model cost is counted against the Conversation and shown in usage and on the System 'Guardian reviews' card.",
     "sources": [
-      "packages/junior/src/api/conversations/auxiliary-costs.ts",
-      "packages/junior/src/api/conversations/guardian-hours.ts",
+      "packages/junior/src/conversations/auxiliary-costs.ts",
+      "packages/junior/src/conversations/guardian-hours.ts",
       ".agents/skills/verify-junior/features/guardian.md#dashboard-activity"
     ],
     "entryPoints": ["dashboard"],
@@ -15186,10 +15186,10 @@
     "area": "tool-results",
     "behavior": "Before a tool call's result is saved, the Conversation gets one tool_execution_started event for it, so the dashboard shows the running call. A call that a batch check refuses, such as a call next to an exclusive tool, gets one too. A failed write of that event does not stop the Turn.",
     "sources": [
-      "packages/junior/src/chat/conversations/projection.ts:recordToolExecutionStarted",
+      "packages/junior/src/conversations/projection.ts:recordToolExecutionStarted",
       "packages/junior/src/chat/agent/index.ts:recordParentToolExecutionStart",
       "@earendil-works/pi-agent-core dist/agent-loop.js:385,421 (tool_execution_start before prepareToolCall)",
-      "packages/junior/src/api/conversations/events.ts (toolStarts)",
+      "packages/junior/src/conversations/events.ts (toolStarts)",
       "packages/junior/src/turn-steps/tool-hooks.ts:recordToolStart (core)"
     ],
     "entryPoints": ["any tool call"],
@@ -15718,7 +15718,7 @@
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:resetAutomatedTurnLimit",
       "packages/junior/src/chat/task-execution/conversation-turn.ts (fromParent -> resetAutomatedTurnLimit)",
-      "packages/junior/src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit (pending person input -> return)",
+      "packages/junior/src/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit (pending person input -> return)",
       "src/chat/task-execution/conversation-turn.ts:resetAutomatedTurnLimit (fromParent)"
     ],
     "entryPoints": ["person Turn", "parent message", "child Turn end"],
@@ -15749,7 +15749,7 @@
     "behavior": "After 25 automated Turns in a row (Events, Automation runs, plugin dispatches, parent messages) with no person Turn, that Conversation holds its automated input and reads needs_input; its child agents keep running. A notice event in the transcript shows on the dashboard, and Slack posts it in the thread.",
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:recordFinishedTurnForAutomatedLimit/isAutomatedTurnSource",
-      "packages/junior/src/chat/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
+      "packages/junior/src/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
       "packages/junior/src/config/bot.ts:40 MAX_CONSECUTIVE_AUTOMATED_TURNS=25",
       "design/automations.md Gaps: 'Junior stops it and posts a stop notice to the Destination'",
       "design/inbox.md Gaps: 'the notice ... is a plain Slack reply'",
@@ -15800,7 +15800,7 @@
     "area": "queued-messages",
     "behavior": "A participant can drop the queued person messages received up to a snapshot time; the running Turn continues, internal and Event input stays, queued Slack receipts are cleared, and non-participants get 404.",
     "sources": [
-      "packages/junior/src/api/conversations/cancel-pending-messages.ts:cancelConversationPendingMessagesForViewer",
+      "packages/junior/src/conversations/cancel-pending-messages.ts:cancelConversationPendingMessagesForViewer",
       "packages/junior/src/chat/task-execution/state.ts:cancelHumanFacingPendingMessages",
       ".agents/skills/verify-junior/features/composer.md#queue-delete",
       "packages/docs/src/content/docs/operate/mcp-server.md:89"
@@ -15852,7 +15852,7 @@
     "area": "steering",
     "behavior": "A dashboard message from the running Turn's author joins that Turn at its next step, and each message stays its own transcript message.",
     "sources": [
-      "packages/junior/src/api/conversations/routes.ts:285-291 ('A dashboard message steers the running Turn', delivery 'interrupt')",
+      "packages/junior/src/conversations/routes.ts:285-291 ('A dashboard message steers the running Turn', delivery 'interrupt')",
       "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain"
     ],
     "entryPoints": ["POST /api/conversations/:id/messages"],
@@ -15893,7 +15893,7 @@
     "area": "stop",
     "behavior": "A person's stop ends the running Turn at its next step with no reply, and the Turn is recorded as cancelled.",
     "sources": [
-      "packages/junior/src/chat/conversations/stop.ts:stopConversation",
+      "packages/junior/src/conversations/stop.ts:stopConversation",
       "packages/junior/src/chat/task-execution/worker.ts:createConversationStopSignal",
       "packages/junior/src/chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn",
       ".agents/skills/verify-junior/features/composer.md#stop"
@@ -15945,7 +15945,7 @@
     "area": "stop",
     "behavior": "The dashboard stop returns the viewer's own queued message text so the composer can restore it, and the Conversation shows Stopped.",
     "sources": [
-      "packages/junior/src/api/conversations/stop.ts:stopConversationTurnForViewer/viewerWebMessages",
+      "packages/junior/src/conversations/viewer-stop.ts:stopConversationTurnForViewer/viewerWebMessages",
       ".agents/skills/verify-junior/features/composer.md#stop"
     ],
     "entryPoints": ["POST /api/conversations/:id/stop"],
@@ -15959,7 +15959,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "On core stopCoreTurns returns pendingMessages: [] (src/chat/conversations/session-stop.ts:219), so no text comes back."
+    "note": "On core stopCoreTurns returns pendingMessages: [] (src/conversations/session-stop.ts:219), so no text comes back."
   },
   {
     "id": "turn-lifecycle:deadline-during-accept",
@@ -16073,7 +16073,7 @@
     "behavior": "Editing a queued message takes it out of the queue and puts its text back in the composer, and Junior never reads the original.",
     "sources": [
       ".agents/skills/verify-junior/features/composer.md#queue-edit",
-      "packages/junior/src/api/conversations/cancel-pending-messages.ts"
+      "packages/junior/src/conversations/cancel-pending-messages.ts"
     ],
     "entryPoints": ["Edit queued message"],
     "mainCases": [],
@@ -16233,7 +16233,7 @@
     "area": "turn-rows",
     "behavior": "The Turn after a failed Turn gets a note in its prompt that the previous Turn failed.",
     "sources": [
-      "packages/junior/src/chat/conversations/notes.ts:loadTurnConversationNotes (turn_failed -> failedTurnNote)"
+      "packages/junior/src/conversations/notes.ts:loadTurnConversationNotes (turn_failed -> failedTurnNote)"
     ],
     "entryPoints": ["next Turn"],
     "mainCases": [
@@ -16338,8 +16338,8 @@
     "area": "stop",
     "behavior": "After a stop ends, the next Turn gets the held automated input as Turn input.",
     "sources": [
-      "packages/junior/src/chat/conversations/session-stop.ts:saveHeldInput ('The next Turn gets it as Turn input (withHeldInput)')",
-      "packages/junior/src/chat/conversations/held-input.ts:withHeldInput"
+      "packages/junior/src/conversations/session-stop.ts:saveHeldInput ('The next Turn gets it as Turn input (withHeldInput)')",
+      "packages/junior/src/conversations/held-input.ts:withHeldInput"
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
@@ -16353,8 +16353,8 @@
     "sources": [
       "packages/junior/src/turn-steps/held-input-notes.ts:writeHeldInputNotes",
       "packages/junior/src/turn-steps/placement-rules.ts:decidePlacement (kept)",
-      "packages/junior/src/chat/conversations/notes.ts:loadTurnConversationNotes",
-      "packages/junior/src/chat/conversations/held-input.ts:withHeldInput"
+      "packages/junior/src/conversations/notes.ts:loadTurnConversationNotes",
+      "packages/junior/src/conversations/held-input.ts:withHeldInput"
     ],
     "entryPoints": ["Watch Events", "timer heartbeat"],
     "mainCases": [],
@@ -16662,7 +16662,7 @@
     "area": "queued-messages",
     "behavior": "A participant sees the accepted messages that no Turn has read yet, with their delivery mode; content is redacted for non-participants of a private Conversation.",
     "sources": [
-      "packages/junior/src/api/conversations/pending-messages.ts:readConversationPendingMessages (reads work.execution.pendingMessages)",
+      "packages/junior/src/conversations/pending-messages.ts:readConversationPendingMessages (reads work.execution.pendingMessages)",
       ".agents/skills/verify-junior/features/composer.md#queue"
     ],
     "entryPoints": [
@@ -16718,7 +16718,7 @@
     "behavior": "A person's input sent after the stop ends it for the Conversation and its child agents, so later Events and results run again.",
     "sources": [
       "packages/junior/src/chat/app/conversation-work.ts:166 (resumeForPersonInput in the worker run)",
-      "packages/junior/src/chat/conversations/session-stop.ts:resumeConversationTree",
+      "packages/junior/src/conversations/session-stop.ts:resumeConversationTree",
       "design/agent-teams.md tree-stop: 'New work from the parent, or a person's input, ends the stop.'"
     ],
     "entryPoints": ["Slack mention", "dashboard message"],
@@ -17006,7 +17006,7 @@
     "area": "stop",
     "behavior": "A person's stop ends the running Turn at its next step with no reply, and the Turn is recorded as cancelled.",
     "sources": [
-      "packages/junior/src/chat/conversations/stop.ts:stopConversation",
+      "packages/junior/src/conversations/stop.ts:stopConversation",
       "packages/junior/src/chat/task-execution/worker.ts:createConversationStopSignal",
       "packages/junior/src/chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn",
       ".agents/skills/verify-junior/features/composer.md#stop"
@@ -17114,7 +17114,7 @@
     "behavior": "A stalled worker that comes back after recovery finished its Turn posts no second reply and does not change the Turn's end.",
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts (token-bound writes)",
-      "packages/junior/src/chat/conversations/turn-lifecycle.ts:turnTerminalKey"
+      "packages/junior/src/conversations/turn-lifecycle.ts:turnTerminalKey"
     ],
     "entryPoints": ["worker crash"],
     "mainCases": [
@@ -17140,8 +17140,8 @@
     "area": "status-and-working-signals",
     "behavior": "A stop sets the Conversation's status to `stopped` until new work ends the stop, and listAgents shows it as `stopped`.",
     "sources": [
-      "packages/junior/src/chat/conversations/session-stop.ts:stopConversationTree (setConversationStatus stopped)",
-      "packages/junior/src/chat/conversations/agent-status.ts:AGENT_STATUSES"
+      "packages/junior/src/conversations/session-stop.ts:stopConversationTree (setConversationStatus stopped)",
+      "packages/junior/src/conversations/agent-status.ts:AGENT_STATUSES"
     ],
     "entryPoints": ["dashboard", "listAgents"],
     "mainCases": [
@@ -17161,7 +17161,7 @@
     "area": "status-and-working-signals",
     "behavior": "A Conversation's status is `working` while a Turn is queued or running, and live views keep polling (turnActive) until it ends.",
     "sources": [
-      "packages/junior/src/chat/conversations/sql/status.ts:conversationIsActiveSql/executionIsActive (execution_status pending|running|paused)",
+      "packages/junior/src/conversations/sql/status.ts:conversationIsActiveSql/executionIsActive (execution_status pending|running|paused)",
       "packages/docs/src/content/docs/concepts/conversations.md (status table)",
       "packages/docs/src/content/docs/operate/mcp-server.md:87 ('turnActive is true while a Turn runs or waits to start')"
     ],
@@ -17184,7 +17184,7 @@
     "area": "queued-messages",
     "behavior": "Only the author can steer their own queued dashboard message; it then joins the running Turn at its next step, or starts the next Turn ahead of deferred input.",
     "sources": [
-      "packages/junior/src/api/conversations/steer-pending-messages.ts:steerConversationPendingMessagesForViewer",
+      "packages/junior/src/conversations/steer-pending-messages.ts:steerConversationPendingMessagesForViewer",
       "packages/junior/src/chat/task-execution/state.ts:steerWebPendingMessages",
       ".agents/skills/verify-junior/features/composer.md#steer"
     ],
@@ -17293,7 +17293,7 @@
     "area": "stop",
     "behavior": "A redelivered stop message or button press stops nothing and posts no second ack; a stop whose claim failed to save can be retried, and one that failed after landing keeps its claim.",
     "sources": [
-      "packages/junior/src/chat/conversations/stop.ts:stopConversation (claimInboundMessage / releaseInboundMessage)",
+      "packages/junior/src/conversations/stop.ts:stopConversation (claimInboundMessage / releaseInboundMessage)",
       "packages/junior/src/chat/task-execution/state.ts:claimInboundMessage"
     ],
     "entryPoints": ["Slack retry"],
@@ -17329,7 +17329,7 @@
     "behavior": "A stop ends a Turn that waits for sign-in, so a later sign-in cannot resume it, unless a worker already resumed it.",
     "sources": [
       "packages/junior/src/chat/task-execution/turn-cancel.ts:cancelSignInWait/cancelSignInPausedTurn",
-      "src/chat/conversations/session-stop.ts:stopConversationTree (cancelSignInWait)"
+      "src/conversations/session-stop.ts:stopConversationTree (cancelSignInWait)"
     ],
     "entryPoints": ["any stop", "stop"],
     "mainCases": [
@@ -17365,12 +17365,12 @@
     "area": "stop",
     "behavior": "While a Conversation is stopped, Events, other agents' messages and child results are saved as skipped messages and start no Turn; Event input already waiting at the stop is held too.",
     "sources": [
-      "packages/junior/src/chat/conversations/session-stop.ts:enqueueAutomatedInput/stopConversationTree (takePendingEventMessages + saveHeldInput)",
+      "packages/junior/src/conversations/session-stop.ts:enqueueAutomatedInput/stopConversationTree (takePendingEventMessages + saveHeldInput)",
       "design/agent-teams.md tree-stop: 'saves automated input as skipped Messages that start no Turn. Only a stop holds input.'",
       "packages/docs/src/content/docs/start-here/using-junior.md:72",
-      "src/chat/conversations/session-stop.ts:enqueueAutomatedInput, saveHeldInput",
+      "src/conversations/session-stop.ts:enqueueAutomatedInput, saveHeldInput",
       "design/agent-teams.md tree-stop \"saves automated input as skipped Messages that start no Turn. Only a stop holds input.\"",
-      "packages/junior/src/chat/conversations/session-stop.ts:enqueueAutomatedInput (isHeld, saveHeldInput)",
+      "packages/junior/src/conversations/session-stop.ts:enqueueAutomatedInput (isHeld, saveHeldInput)",
       "design/agent-teams.md 'While stopped, a Conversation keeps its Watches and saves automated input'",
       "packages/docs/src/content/docs/start-here/using-junior.md 'While the conversation is stopped, Junior saves the events of its resource watches ...'"
     ],
@@ -17424,7 +17424,7 @@
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop keeps waiting (the stop's `keepWaiting` in src/chat/conversations/session-stop.ts) and is held at the next placement. Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
+    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop keeps waiting (the stop's `keepWaiting` in src/conversations/session-stop.ts) and is held at the next placement. Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
@@ -17453,7 +17453,7 @@
     "behavior": "A stop with nothing running reports no work and starts no Turn.",
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts:stopConversationWork ('no_work')",
-      "packages/junior/src/chat/conversations/session-stop.ts:stopCoreTurns",
+      "packages/junior/src/conversations/session-stop.ts:stopCoreTurns",
       "packages/docs/src/content/docs/operate/mcp-server.md:89 ('Neither tool starts a new Turn')"
     ],
     "entryPoints": ["MCP stopConversation", "Slack stop button"],
@@ -17516,7 +17516,7 @@
     "area": "stop",
     "behavior": "Person input sent before a stop but received after it still runs, and does not end the stop.",
     "sources": [
-      "packages/junior/src/chat/conversations/session-stop.ts:resumeForPersonInput ('Known gap: input sent before the stop but received after it still runs, and the Conversation stays stopped')"
+      "packages/junior/src/conversations/session-stop.ts:resumeForPersonInput ('Known gap: input sent before the stop but received after it still runs, and the Conversation stays stopped')"
     ],
     "entryPoints": ["Slack mention"],
     "mainCases": [
@@ -17649,10 +17649,10 @@
     "area": "stop",
     "behavior": "One stop stops the whole tree of child agents below the Conversation, also children that a stopped parent spawned before its run saw the stop.",
     "sources": [
-      "packages/junior/src/chat/conversations/stop.ts:stopConversationAndChildAgents",
+      "packages/junior/src/conversations/stop.ts:stopConversationAndChildAgents",
       "packages/junior/src/chat/child-agents/stop.ts:stopChildAgentsBelow",
       "design/agent-teams.md tree-stop: 'One stop stops the whole tree below it.'",
-      "src/chat/conversations/stop.ts:stopConversation, stopConversationAndChildAgents",
+      "src/conversations/stop.ts:stopConversation, stopConversationAndChildAgents",
       "src/chat/child-agents/stop.ts:stopChildAgentsBelow, stopChildAgentsOf",
       "packages/docs/src/content/docs/start-here/using-junior.md:72 \"it stops the current task and its child agents\""
     ],
@@ -17730,7 +17730,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:stop-root-cascades"],
-    "note": "On core, stopConversationTree calls stopCoreTurns for every Conversation in the tree (src/chat/conversations/session-stop.ts:200), but child work still runs in main's mailbox (src/chat/child-agents/parent-message.ts:134 appendInboundMessage), so a running child is likely not stopped. Parent reporting belongs to agent-teams. [agent-teams:stop-root-cascades] stopConversationTree writes stoppedAt for the whole tree on both engines, then calls stopTurns on core (session-stop.ts:200-201); stopChildAgentsOf runs from main's work path only (stop.ts:61-63 comment), so late-spawned children are not stopped on core (inferred)."
+    "note": "On core, stopConversationTree calls stopCoreTurns for every Conversation in the tree (src/conversations/session-stop.ts:200), but child work still runs in main's mailbox (src/chat/child-agents/parent-message.ts:134 appendInboundMessage), so a running child is likely not stopped. Parent reporting belongs to agent-teams. [agent-teams:stop-root-cascades] stopConversationTree writes stoppedAt for the whole tree on both engines, then calls stopTurns on core (session-stop.ts:200-201); stopChildAgentsOf runs from main's work path only (stop.ts:61-63 comment), so late-spawned children are not stopped on core (inferred)."
   },
   {
     "id": "turn-lifecycle:turn-continues-past-time-limit",
@@ -17818,7 +17818,7 @@
     "area": "turn-rows",
     "behavior": "A Turn ends as turn_completed with outcome success, no_reply, blocked or cancelled, or as turn_failed with a failure code; a stopped or superseded Turn ends as cancelled.",
     "sources": [
-      "packages/junior/src/chat/conversations/turn-lifecycle.ts:complete/fail",
+      "packages/junior/src/conversations/turn-lifecycle.ts:complete/fail",
       "packages/junior/src/chat/task-execution/conversation-turn.ts (outcome: blocked/success/no_reply/failed)",
       "packages/junior/src/delivery/compat__turn-ended.ts:compatEndEvent (core: success/no_reply/cancelled/failed)"
     ],
@@ -17848,8 +17848,8 @@
     "area": "idempotency",
     "behavior": "A Turn records exactly one end (turn_completed or turn_failed), even when two workers race to end it, and its update is built from the stored end.",
     "sources": [
-      "packages/junior/src/chat/conversations/turn-lifecycle.ts:turnTerminalKey ('The two share it, so a Turn ends once')",
-      "packages/junior/src/chat/conversations/turn-lifecycle.ts:publishTerminal",
+      "packages/junior/src/conversations/turn-lifecycle.ts:turnTerminalKey ('The two share it, so a Turn ends once')",
+      "packages/junior/src/conversations/turn-lifecycle.ts:publishTerminal",
       "packages/junior/src/delivery/compat__turn-ended.ts:compatEndEvent"
     ],
     "entryPoints": ["Turn end"],
@@ -17869,10 +17869,10 @@
     "area": "turn-rows",
     "behavior": "Each Turn writes one turn_started row after all its input messages are saved, listing those input message ids. Its thread context cursor is the highest Message seq when the Turn starts: through a Slack Turn's own input, and before a web Turn's.",
     "sources": [
-      "packages/junior/src/chat/conversations/turn-lifecycle.ts:start (turnStartedKey)",
+      "packages/junior/src/conversations/turn-lifecycle.ts:start (turnStartedKey)",
       "packages/junior/src/chat/task-execution/conversation-turn.ts:519 (latestConversationMessageSeq)",
       "packages/junior/src/turn-steps/compat__inputs-read.ts (core: at first step)",
-      "packages/junior/src/api/conversations/event-page.ts:100 ('Input messages are written before their turn_started')"
+      "packages/junior/src/conversations/event-page.ts:100 ('Input messages are written before their turn_started')"
     ],
     "entryPoints": ["Turn start"],
     "mainCases": [

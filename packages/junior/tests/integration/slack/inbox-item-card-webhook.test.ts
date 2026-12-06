@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   pauseConversationDelivery,
   resumeConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
+} from "@/conversations/delivery-pause";
 import { defineJuniorPlugins } from "@/app";
 import { actOnInboxItem } from "@/inbox/actions";
 import {

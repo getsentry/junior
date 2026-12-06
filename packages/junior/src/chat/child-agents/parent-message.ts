@@ -2,12 +2,12 @@ import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import type { AgentInstruction, AgentRun } from "@/chat/agent/types";
-import { agentInstructionProvenance } from "@/chat/conversations/provenance";
-import type { ConversationStore } from "@/chat/conversations/store";
+import { agentInstructionProvenance } from "@/conversations/provenance";
+import type { ConversationStore } from "@/conversations/store";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+} from "@/conversations/stop-state";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { logWarn } from "@/chat/logging";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
@@ -20,7 +20,7 @@ import {
 } from "@/chat/task-execution/store";
 import { commitForkHistory, FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
+import { readAgentConfig } from "@/conversations/agent-config";
 import { renderParentAgentTask } from "@/chat/input-tags";
 import { agentTypeInstructions, type AgentType } from "./agent-types";
 import { readParentMessage, type ParentMessage } from "./parent-message-input";

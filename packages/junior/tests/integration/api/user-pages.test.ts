@@ -9,8 +9,8 @@ import { createJuniorApi } from "@/api";
 import { userPageListSchema } from "@/api/schema";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import type { JuniorApiEnv } from "@/api/route";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import {
   createTestAppContext,

@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { updateConversationSubscription } from "@/api/conversations/subscription";
+import { updateConversationSubscription } from "@/conversations/subscription";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -43,7 +43,7 @@ export const setConversationSubscriptionToolDefinition = zodToolDefinition({
  * not from model arguments, so it cannot change another person's
  * subscription. The registry never offers it to a Turn on a parent message,
  * because an agent wrote its input. Contract:
- * `api/conversations/subscription.ts`.
+ * `conversations/subscription.ts`.
  */
 export function createSetConversationSubscriptionTool(
   context: ToolRuntimeContext,

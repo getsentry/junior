@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
-import type { MessageCard } from "@/chat/conversations/cards";
+import type { MessageCard } from "@/conversations/cards";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { Location } from "@/chat/conversations/location";
-import { commitAcceptedReply } from "@/chat/conversations/projection";
-import type { ProviderConversationReference } from "@/chat/conversations/sql/bindings";
+import type { Location } from "@/conversations/location";
+import { commitAcceptedReply } from "@/conversations/projection";
+import type { ProviderConversationReference } from "@/conversations/sql/bindings";
 import { logException } from "@/chat/logging";
 import {
   markConversationMessage,

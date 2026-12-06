@@ -4,7 +4,7 @@
 // As main, the Turn's prompt gives no removal notice (`prompt.ts:794`); the
 // update after each reply does (`chat/agent/index.ts:1151`).
 import type { AppContext } from "@/app/context-types";
-import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-instructions-events";
+import { recordAgentsInstructionsUpdated } from "@/conversations/agents-instructions-events";
 import { logException } from "@/chat/logging";
 import {
   AGENTS_REMOVAL_NOTICE,

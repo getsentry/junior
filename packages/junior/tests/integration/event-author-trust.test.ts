@@ -9,14 +9,14 @@ import {
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { juniorConversationEvents } from "@/db/schema";
-import { rootConversationIdsForParticipant } from "@/chat/conversations/sql/participants";
+import { rootConversationIdsForParticipant } from "@/conversations/sql/participants";
 import {
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 
 import { defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getConversationWorkState } from "@/chat/task-execution/store";

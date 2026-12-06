@@ -16,7 +16,7 @@ import { conversationDetailReportSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { usersInfoOk } from "../../../fixtures/slack/factories/api";
 import { juniorIdentities } from "@/db/schema";
@@ -702,9 +702,8 @@ describe("conversation detail API", () => {
   it("links a viewer-visible source task from a terminal execution", async () => {
     const { createConfiguredJuniorSqlFixture } =
       await import("../../../fixtures/sql");
-    const { migrateSchema } =
-      await import("@/chat/conversations/sql/migrations");
-    const { createSqlStore } = await import("@/chat/conversations/sql/store");
+    const { migrateSchema } = await import("@/conversations/sql/migrations");
+    const { createSqlStore } = await import("@/conversations/sql/store");
     const { resolveViewerUserFromSql } = await import("@/chat/plugins/viewer");
     const { saveScheduledAutomation } =
       await import("@/automations/schedules/tasks");

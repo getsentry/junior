@@ -230,8 +230,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
     await import("@/chat/task-execution/run-conversation");
   const { createConversationTurnWorker } =
     await import("@/chat/task-execution/conversation-turn");
-  const { resumeForPersonInput } =
-    await import("@/chat/conversations/session-stop");
+  const { resumeForPersonInput } = await import("@/conversations/session-stop");
   const { createLocalConversationWork } =
     await import("@/chat/local/conversation-work");
   const { processConversationWork } =

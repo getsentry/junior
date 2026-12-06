@@ -14,7 +14,7 @@ import {
   resolveConversationPrivacy,
   runWithConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
 import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
 import { modelStreamFor } from "@/chat/pi/model-streams";

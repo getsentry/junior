@@ -5,7 +5,7 @@
  * who wrote each message from the Run's Source and the author labels of the
  * root Conversation, never from what the text says.
  */
-import { instructionAuthor } from "@/chat/conversations/kind-behavior";
+import { instructionAuthor } from "@/conversations/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import type { Message } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";

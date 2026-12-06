@@ -3,8 +3,8 @@
 // getsentry/junior#4554 does for main. Main still gives the next Turn every
 // held input as Turn input, with no bound: an intended difference.
 import { asc, inArray } from "drizzle-orm";
-import { addConversationNote } from "@/chat/conversations/notes";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { addConversationNote } from "@/conversations/notes";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { juniorTurnInbox } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 import type { HostEngineContext } from "./engine-context";

@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
-} from "@/chat/conversations/projection";
-import { resumeConversationTree } from "@/chat/conversations/stop-state";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/projection";
+import { resumeConversationTree } from "@/conversations/stop-state";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,

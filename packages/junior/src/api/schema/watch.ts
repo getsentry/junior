@@ -1,6 +1,6 @@
 import { eventMatchSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { conversationParamsSchema } from "./conversation";
+import { conversationParamsSchema } from "@/conversations/schema/conversation";
 
 /**
  * One active Watch that a Conversation owns: its own, or one that a child agent

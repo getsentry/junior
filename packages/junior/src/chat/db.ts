@@ -1,11 +1,11 @@
 import type { StateAdapter } from "chat";
 import type { ChatConfig } from "@/chat/config";
-import { createSqlStore } from "@/chat/conversations/sql/store";
-import type { ConversationStore } from "@/chat/conversations/store";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import type { ConversationEventStore } from "@/chat/conversations/history";
-import { createSqlConversationMessageSearchStore } from "@/chat/conversations/sql/message-search";
-import type { ConversationMessageSearchStore } from "@/chat/conversations/message-search";
+import { createSqlStore } from "@/conversations/sql/store";
+import type { ConversationStore } from "@/conversations/store";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import type { ConversationEventStore } from "@/conversations/history";
+import { createSqlConversationMessageSearchStore } from "@/conversations/sql/message-search";
+import type { ConversationMessageSearchStore } from "@/conversations/message-search";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";

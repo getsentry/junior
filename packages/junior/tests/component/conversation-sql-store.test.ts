@@ -1,8 +1,8 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { ensureConversationRow } from "@/chat/conversations/sql/conversation-row";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { ensureConversationRow } from "@/conversations/sql/conversation-row";
+import { createSqlStore } from "@/conversations/sql/store";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   appendInboundMessage,
@@ -19,7 +19,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
+import { readConversationFeedFromSql } from "@/conversations/list";
 import { CONVERSATION_ID, inboundMessage } from "../fixtures/conversation-work";
 import {
   createConfiguredJuniorSqlFixture,

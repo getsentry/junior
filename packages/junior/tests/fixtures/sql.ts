@@ -19,7 +19,7 @@ import {
   type JuniorPostgresDatabaseFixture,
   hasJuniorPostgresTestDatabase as hasJuniorPostgresTestDatabaseFixture,
 } from "./postgres/fixture";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { applyMigrations } from "@/db/migrate";
 export type JuniorSqlConversationInsert =
   typeof juniorConversations.$inferInsert;

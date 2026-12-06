@@ -1,14 +1,14 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationArchive } from "@/conversations/archive";
 import {
   acceptedConversationMessageSchema,
   conversationDetailReportSchema,
   conversationFeedSchema,
   spaceListSchema,
 } from "@/api/schema";
-import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-status";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import type { StoredConversationStatus } from "@/conversations/sql/stored-status";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createSpace } from "@/chat/spaces/store";
 import { juniorConversations } from "@/db/schema";

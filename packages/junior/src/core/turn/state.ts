@@ -24,7 +24,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { contextProvenance } from "@/chat/conversations/provenance";
+import { contextProvenance } from "@/conversations/provenance";
 import {
   addAgentTurnUsage,
   agentTurnCostUsd,

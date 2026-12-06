@@ -5,16 +5,16 @@ import type { Source } from "@sentry/junior-plugin-api";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
-} from "@/chat/conversations/sql/subtree";
+} from "@/conversations/sql/subtree";
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
-import { conversationLastTurnOutcomeSql } from "@/chat/conversations/sql/status";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { conversationLastTurnOutcomeSql } from "@/conversations/sql/status";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import {
   conversationStatusColumn,
   type StoredConversationStatus,
-} from "@/chat/conversations/sql/stored-status";
-import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
+} from "@/conversations/sql/stored-status";
+import { TURN_OUTCOME_STATUSES } from "@/conversations/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
 import { listPendingConversationSenders } from "@/delivery/conversation-pending";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";

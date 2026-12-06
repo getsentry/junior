@@ -15,7 +15,7 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   promptModeTurnTools,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";

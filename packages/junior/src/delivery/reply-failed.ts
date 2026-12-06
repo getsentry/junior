@@ -8,9 +8,9 @@ import {
   JUNIOR_NATIVE_EVENT_NAMESPACE,
   replyFailedContentSchema,
   replyFailedEvent,
-} from "@/chat/conversations/structured-events";
+} from "@/conversations/structured-events";
 import { buildTurnFailureResponse } from "@/chat/services/turn-failure-response";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { juniorConversationEvents } from "@/db/schema";

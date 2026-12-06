@@ -3,7 +3,7 @@
 // stop dropped as mailbox messages, and the dashboard puts the viewer's own
 // text back in the composer from them. This builds that shape from the core
 // inputs that a stop dropped.
-import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
+import type { LegacyWebMailboxMetadata } from "@/conversations/web-mailbox";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
 import { turnInputPayloadSchema } from "./input-payload";

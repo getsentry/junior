@@ -8,9 +8,9 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
-import type { ConversationEvent } from "@/chat/conversations/history";
-import { sameActorIdentity } from "@/chat/conversations/provenance";
-import type { Conversation } from "@/chat/conversations/store";
+import type { ConversationEvent } from "@/conversations/history";
+import { sameActorIdentity } from "@/conversations/provenance";
+import type { Conversation } from "@/conversations/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type {
   RootConversation,

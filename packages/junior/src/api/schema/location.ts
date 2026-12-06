@@ -2,8 +2,8 @@ import * as z from "zod";
 import {
   actorIdentitySchema,
   conversationSummaryReportSchema,
-} from "./conversation";
-import { conversationStatsItemSchema } from "./conversation-stats";
+} from "@/conversations/schema/conversation";
+import { conversationStatsItemSchema } from "@/conversations/schema/stats";
 import { dailyConversationActivitySchema } from "../activity";
 import { juniorDestinationKindSchema } from "@/db/schema/destination-kind";
 

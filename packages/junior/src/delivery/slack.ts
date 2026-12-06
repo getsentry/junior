@@ -9,7 +9,7 @@ import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { SlackActionError } from "@/chat/slack/client";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
-import type { MessageCard } from "@/chat/conversations/cards";
+import type { MessageCard } from "@/conversations/cards";
 import { sendSlackReply } from "@/chat/slack/reply";
 import {
   DeliveryRejectedError,

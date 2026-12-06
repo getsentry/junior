@@ -7,7 +7,7 @@
  * consistent.
  */
 import type { AppContext } from "@/app/context-types";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
 import { configValueSchema } from "@/chat/configuration/types";
 import type {
@@ -27,7 +27,7 @@ import {
 import {
   deliversFinalText,
   postsRunNotices,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { AgentRunError, type ExecuteTurn } from "@/chat/runtime/turn-execution";
@@ -48,8 +48,8 @@ import {
   getAgentTurnDiagnosticsAttributes,
   requireTurnFailureEventId,
 } from "@/chat/services/turn-failure-response";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import type { ConversationTurnFailureCode } from "@/conversations/history";
 import {
   recordTurnSummary,
   saveTurnCheckpoint,
@@ -76,8 +76,8 @@ import {
 } from "@/chat/runtime/turn";
 import { buildTurnErrorResponse } from "@/chat/services/turn-limit";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { commitAcceptedReply } from "@/chat/conversations/projection";
+import { hydrateConversationMessages } from "@/conversations/messages";
+import { commitAcceptedReply } from "@/conversations/projection";
 import {
   getPersistedThreadState,
   persistThreadStateById,

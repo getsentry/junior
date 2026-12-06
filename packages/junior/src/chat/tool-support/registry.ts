@@ -27,7 +27,7 @@ import { listAutomationRunsToolDefinition } from "@/automations/tools/list-runs"
 import {
   promptModeTurnTools,
   type TurnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";

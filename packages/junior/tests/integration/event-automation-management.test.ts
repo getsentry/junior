@@ -13,11 +13,11 @@ import {
   teamId,
 } from "../fixtures/event-automations";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { getEventAutomation } from "@/automations/events/store";
 import { juniorAutomations } from "@/db/schema/automations";
 import {

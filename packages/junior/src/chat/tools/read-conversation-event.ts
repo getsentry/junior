@@ -2,13 +2,13 @@ import * as z from "zod";
 import {
   assertCanReadConversationEvents,
   stripReplacementHistory,
-} from "@/chat/conversations/event-access";
+} from "@/conversations/event-access";
 import {
   MAX_CONVERSATION_EVENT_SEQ,
   type ConversationEvent,
-} from "@/chat/conversations/history";
-import { eventFromRow } from "@/chat/conversations/sql/history";
-import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
+} from "@/conversations/history";
+import { eventFromRow } from "@/conversations/sql/history";
+import { CONVERSATIONS_TOOL_SOURCE } from "@/conversations/tool-source";
 import { loadHistoryBaseRow } from "@/core/history/base";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";

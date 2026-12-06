@@ -1,4 +1,4 @@
-import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
+import type { TurnBehavior } from "@/conversations/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolExposure,

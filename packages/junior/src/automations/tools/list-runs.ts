@@ -4,7 +4,7 @@ import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { readRootAutomationRun } from "@/automations/conversation-run";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
-import { searchConversations } from "@/chat/conversations/search";
+import { searchConversations } from "@/conversations/search";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";

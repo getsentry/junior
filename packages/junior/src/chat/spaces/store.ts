@@ -21,13 +21,13 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { isPublicConversation } from "@/conversations/sql/privacy";
 import { makeSpaceRoot } from "@/chat/spaces/space-root";
-import { setConversationTitle } from "@/chat/conversations/sql/title";
+import { setConversationTitle } from "@/conversations/sql/title";
 import {
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   juniorConversationParticipants,
   juniorConversations,
