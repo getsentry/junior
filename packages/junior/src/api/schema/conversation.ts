@@ -1,6 +1,6 @@
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { messageCardRefSchema } from "@/chat/conversations/cards";
-import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
+import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
 import * as z from "zod";
 import { conversationReadPositionSchema } from "./conversation-read-position";
 import { conversationKindSchema } from "./conversation-kind";
@@ -12,6 +12,7 @@ import {
   conversationTurnFailureReasonSchema,
 } from "@/chat/conversations/history";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
+import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { conversationChildAgentTotalsSchema } from "./child-agent-totals";
 import {
@@ -282,6 +283,24 @@ export const conversationSummaryReportSchema = z
     unfinishedWork: z.boolean().optional(),
   })
   .strict();
+
+/**
+ * True for a Turn input that an Event delivered, such as a Watch Event. A
+ * message from another agent and a relay of a person's Inbox change are not:
+ * they show like messages.
+ */
+export function isEventMessage(message: {
+  role: string;
+  eventType?: string | undefined;
+  reviewItemChanges?: readonly unknown[] | undefined;
+}): message is typeof message & { eventType: string } {
+  return (
+    message.role === "user" &&
+    message.eventType !== undefined &&
+    !isAgentMessageEventType(message.eventType) &&
+    !message.reviewItemChanges?.length
+  );
+}
 
 /** One Event listed on a message that holds several Events. */
 export const conversationReportMessageEventSchema = z

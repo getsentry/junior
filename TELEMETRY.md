@@ -70,7 +70,7 @@ attributes. Nested logs and spans inherit them.
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
 | Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool`, `sandbox.*`, `bash`     | `chat/tool-support/`, `chat/sandbox/`                           |
-| Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`) | `core/turn/step.ts` |
+| Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`, `skipped_after_failure`, `skipped_after_deadline`) | `core/turn/step.ts` |
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
 | Core wake, Turn-ended or delivery retry message refused | `turn.wake.queue_message.rejected`, `turn.ended.queue_message.rejected`, `delivery.retry.queue_message.rejected` (warnings; bad or expired signature) | `core/turn/wake.ts`, `core/turn/ended.ts`, `delivery/retry.ts` |
@@ -84,12 +84,11 @@ attributes. Nested logs and spans inherit them.
 | History search floor per result     | `app.event_search.meaning.candidates` (`seq:distance` pairs), `app.event_search.conversation.id`     | `chat/conversations/event-search.ts`                            |
 | Conversation search lost meaning    | span `conversation_embeddings.backfill`, `app.conversation_embeddings.backfill.*`                    | `chat/conversations/embedding-backfill.ts`                      |
 | Related conversations missing/noisy | span `plugin.hook userPrompt` (`related-conversations`), `app.related-conversations.*`, `related_conversations_provider_failed`, `plugin.user_prompt.hook.failed` | `chat/related-conversations/find.ts` |
-| History search index behind         | span `event_search.backfill`, `app.event_search.backfill.*`                                          | `chat/conversations/event-search-backfill.ts`                   |
-| Turn left its events unindexed      | span `event_search.index`, `app.event_search.index.*`                                                | `chat/conversations/event-embedding.ts`                         |
+| History search index behind         | span `event_search.index`, `app.event_search.index.*`, `plugin.heartbeat.failed` (`event-search`)    | `chat/conversations/event-embedding.ts`                         |
 | Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent` (a core Turn: on each tool batch's step), `app.sandbox.bash.wait_ms` on `bash` | `chat/agent/tool-batch.ts`, `turn-steps/step-telemetry.ts` |
 | Automation did not run or post       | `scheduled_automation.*`, `scheduled_automations.heartbeat.*`, `automation.blocked_notice.failed`    | `chat/scheduled-automations/`                                   |
 | Paused Turn did not resume           | `agent.dispatch.lost_lease`, span `turn.state.finish`, `app.turn.checkpoint.rejected`                | `chat/task-execution/`                                          |
-| Inbox item change not delivered     | `inbox_item.*`, span `inbox_item.deliver`                                                          | `chat/inbox-items/`                                            |
+| Inbox item change not delivered     | `inbox_item.*`, span `inbox_item.deliver`                                                          | `inbox/`                                            |
 | Auth parked or resume failed         | `sandbox.egress.credential.*`, `oauth.*`, `agent.continue.*`, `mcp.oauth_callback.failed`            | `chat/oauth-flow.ts`, `handlers/`                               |
 | Egress denied, challenged, or missed | `sandbox.egress.policy.denied`, `sandbox.egress.challenged`, `sandbox.egress.auth_signal.missing`    | `chat/sandbox/sandbox.ts`                                       |
 | Workload identity mint failed        | span `credential.workload_identity.mint`, `sandbox.egress.credential.unavailable`                    | `chat/credentials/workload-identity.ts`                         |
@@ -160,6 +159,27 @@ attributes. Nested logs and spans inherit them.
 - `gen_ai.transcription` has the AI Gateway generation id in
   `gen_ai.response.id`. It and `ai.transcription.failed` keep no signed URL
   and no transcript text.
+
+## Dashboard Load
+
+The dashboard's load metrics are two browser `ui.render` spans. Each starts
+with the open `pageload` or `navigation` span and ends at the first render of
+the page's main content with data.
+
+| Span name                       | Page         |
+| ------------------------------- | ------------ |
+| `Conversation transcript shown` | Conversation |
+| `Inbox list shown`              | Inbox        |
+
+- `app.dashboard.load` is `pageload` or `navigation`.
+- A `pageload` or `navigation` span ends only after every request on the page
+  goes idle, side panels and polls included. Its duration overstates the load
+  time. Use the spans above.
+
+```text
+dataset=spans query='span.op:ui.render span.name:"Inbox list shown"'
+fields=tags[app.dashboard.load],p50(span.duration),p95(span.duration),count()
+```
 
 ## Response Size
 

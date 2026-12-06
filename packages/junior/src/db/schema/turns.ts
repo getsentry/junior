@@ -24,6 +24,12 @@ export type TurnFailureCode =
   | "attempts_exhausted"
   | "model_failed";
 
+/**
+ * Where a waiting Turn's step stopped: before its model request, or at a
+ * tool call.
+ */
+export type TurnWaitKind = "before_request" | "tool_call";
+
 /** The state of a Turn. */
 export type TurnState =
   | "queued"
@@ -68,6 +74,9 @@ export const juniorTurns = pgTable(
       .notNull(),
     // Token counts only. The cost is in `discarded_cost_micro_usd`.
     discardedTokens: jsonb("discarded_tokens").$type<UsageTokens>(),
+    // The provider-measured input of the step's last request, when steering
+    // made its final reply stale. A prompt save or a compaction clears it.
+    staleReplyInputTokens: integer("stale_reply_input_tokens"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
     updatedAt: timestamptz("updated_at").defaultNow().notNull(),
     // Set by the first claim. A Turn that ends while queued never starts.
@@ -84,6 +93,9 @@ export const juniorTurns = pgTable(
     // compares the reasons.
     waitReasons: jsonb("wait_reasons").$type<string[]>(),
     waitUntil: timestamptz("wait_until"),
+    // Where the waiting step stopped. Placement lets an input join only a
+    // Turn that waits at a tool call.
+    waitKind: text("wait_kind").$type<TurnWaitKind>(),
     // Reasons that cleared while the Turn was queued or running, before it
     // could wait on them. Its next step that asks to wait reads them and
     // sets them to null.
@@ -105,6 +117,10 @@ export const juniorTurns = pgTable(
     check(
       "junior_turns_wait_check",
       sql`(${table.state} = 'waiting') = (${table.waitReasons} is not null) and (${table.state} = 'waiting') = (${table.waitUntil} is not null)`,
+    ),
+    check(
+      "junior_turns_wait_kind_check",
+      sql`(${table.state} = 'waiting') = (${table.waitKind} is not null)`,
     ),
     // A lease exists exactly while a step runs.
     check(

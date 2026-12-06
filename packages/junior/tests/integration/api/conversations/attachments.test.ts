@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
@@ -38,11 +38,10 @@ function apiWithViewer(
     });
   }
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: storage,
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: storage },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );

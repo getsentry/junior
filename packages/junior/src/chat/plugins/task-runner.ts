@@ -49,9 +49,9 @@ import {
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
 import {
-  getTurnRecord,
-  type TurnRecord,
-} from "@/chat/task-execution/checkpoint";
+  readCompletedTurn,
+  type CompletedTurn,
+} from "@/chat/conversations/completed-turn";
 import {
   CONVERSATION_METADATA_TASK,
   updateConversationMetadata,
@@ -67,11 +67,9 @@ import {
   type SessionPluginTaskMessage,
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
+import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/chat/fan-out";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
-import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 
 // Plugin task messages that one run sends at once.
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;
@@ -211,26 +209,14 @@ function runTranscriptEntry(
  * runtime turn context. Stripping can drop or rewrite messages, so each
  * surviving message keeps the exact provenance recorded for it.
  */
-async function turnMessagesWithProvenance(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  record: TurnRecord,
-): Promise<
-  Array<{ message: PiMessage; provenance: ConversationMessageProvenance }>
-> {
-  const turnStart = await loadTurnStart(
-    app,
-    record.conversationId,
-    record.turnId,
-  );
-  return savedTurnMessages(record, turnStart).flatMap(
-    ({ message, provenance }) =>
-      stripRuntimeTurnContext([message]).map((stripped) => ({
-        message: stripped,
-        provenance,
-      })),
+function turnMessagesWithProvenance(
+  record: CompletedTurn,
+): Array<{ message: PiMessage; provenance: ConversationMessageProvenance }> {
+  return record.messages.flatMap(({ message, provenance }) =>
+    stripRuntimeTurnContext([message]).map((stripped) => ({
+      message: stripped,
+      provenance,
+    })),
   );
 }
 
@@ -294,7 +280,7 @@ function messageExistedAtRunCompletion(
  */
 async function loadConversationContextTranscriptEntries(
   app: Pick<AppContext, "state" | "stores">,
-  record: TurnRecord,
+  record: CompletedTurn,
   location: Location | undefined,
   visibility: ConversationPrivacy | undefined,
   runActor: Actor | undefined,
@@ -313,7 +299,7 @@ async function loadConversationContextTranscriptEntries(
     if (message.role !== "user") {
       continue;
     }
-    if (!messageExistedAtRunCompletion(message, record.updatedAtMs)) {
+    if (!messageExistedAtRunCompletion(message, record.completedAtMs)) {
       continue;
     }
     const text = sanitizeText(message.text);
@@ -365,15 +351,12 @@ async function loadPluginRun(
   >,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
-  const record = await getTurnRecord(
+  const record = await readCompletedTurn(
     app,
     params.conversationId,
     params.sessionId,
   );
   if (!record) {
-    throw new Error("Completed plugin task session record is unavailable");
-  }
-  if (record.state !== "completed") {
     throw new Error("Completed plugin task session record is not completed");
   }
   const conversationStore = app.stores.conversations;
@@ -407,7 +390,7 @@ async function loadPluginRun(
   const actorUser = runActor
     ? (await readActorIdentity(app, runActor))?.user
     : undefined;
-  const runEntries = (await turnMessagesWithProvenance(app, record))
+  const runEntries = turnMessagesWithProvenance(record)
     .map(({ message, provenance }) =>
       runTranscriptEntry(message, provenance, runActor),
     )
@@ -430,7 +413,7 @@ async function loadPluginRun(
   );
   return pluginRunContextSchema.parse({
     ...(actorUser ? { actorUserId: actorUser.id } : undefined),
-    completedAtMs: record.updatedAtMs,
+    completedAtMs: record.completedAtMs,
     conversationId: record.conversationId,
     destination: routing.destination,
     ...(routing.location ? { locationId: routing.location.id } : undefined),
@@ -460,7 +443,7 @@ function taskPluginContext(
   });
   return {
     db: options.app.sql.db(),
-    embedder: createPluginEmbedder(options.app.config.bot, pluginName, {
+    embedder: createPluginEmbedder(options.app.config, pluginName, {
       onCost,
       signal: options.signal,
     }),
@@ -472,7 +455,7 @@ function taskPluginContext(
     }),
     id: pluginTaskId(message),
     log: createPluginLogger(pluginName),
-    model: createPluginModel(options.app.config.bot, pluginName, plugin.model, {
+    model: createPluginModel(options.app.config, pluginName, plugin.model, {
       onCost,
       signal: options.signal,
     }),
@@ -541,12 +524,12 @@ export async function scheduleSessionCompletedPluginTasks(
     ),
     CONVERSATION_METADATA_TASK,
   ];
-  const record = await getTurnRecord(
+  const record = await readCompletedTurn(
     app,
     coreParams.conversationId,
     coreParams.sessionId,
   );
-  if (!record || record.state !== "completed") {
+  if (!record) {
     throw new Error("Completed plugin task session record is not ready");
   }
   const messages = tasks.map(({ name, plugin }) => ({

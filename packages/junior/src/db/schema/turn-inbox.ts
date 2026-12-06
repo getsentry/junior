@@ -76,9 +76,9 @@ export const juniorTurnInbox = pgTable(
     attemptedAt: timestamptz("attempted_at"),
     // Set when the host's rules drop a waiting input. It never gets a Turn.
     droppedAt: timestamptz("dropped_at"),
-    // Set when the host's rules hold a waiting input with no end time, such
-    // as an Event while the Conversation is stopped. The input still waits.
-    // An input carried into a Turn keeps it, as context of that Turn.
+    // Unused: nothing reads or writes it now. It stays while the previous
+    // release still reads it, and a later migration drops it after that
+    // release.
     heldAt: timestamptz("held_at"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
@@ -116,10 +116,8 @@ export const juniorTurnInbox = pgTable(
       )
       .where(sql`${table.turnId} is null and ${table.droppedAt} is null`),
     // Sweep: waiting inputs that no wake placed.
-    index("junior_turn_inbox_waiting_created_idx")
+    index("junior_turn_inbox_unplaced_idx")
       .on(table.createdAt)
-      .where(
-        sql`${table.turnId} is null and ${table.droppedAt} is null and ${table.heldAt} is null`,
-      ),
+      .where(sql`${table.turnId} is null and ${table.droppedAt} is null`),
   ],
 );

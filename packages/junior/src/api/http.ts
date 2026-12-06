@@ -61,6 +61,23 @@ export function emptyResponse(status: 204 | 200 = 204): Response {
   return new Response(null, noStoreInit({ status }));
 }
 
+/**
+ * Add the first invalid field and its problem to a request error, so a
+ * person or agent can fix the request without guessing.
+ */
+export function invalidRequestMessage(
+  message: string,
+  error: Pick<z.ZodError, "issues">,
+): string {
+  const issue = error.issues[0];
+  if (!issue) return message;
+  const path = issue.path.map(String).join(".");
+  const problem = /[.!?]$/.test(issue.message)
+    ? issue.message
+    : `${issue.message}.`;
+  return `${message} ${path ? `${path}: ` : ""}${problem}`;
+}
+
 /** Stop a request with Junior's stable JSON error contract. */
 export function throwApiError(
   status: ContentfulStatusCode,

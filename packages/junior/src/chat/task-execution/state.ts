@@ -16,7 +16,7 @@ import * as z from "zod";
 import { toOptionalString } from "@/chat/coerce";
 import { parseDestination, sameDestination } from "@/chat/destination";
 import { parseStoredSlackActor, type StoredSlackActor } from "@/chat/actor";
-import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
+import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
 import { connectedRedisState, getStateValues } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { logException } from "@/chat/logging";
@@ -242,6 +242,8 @@ export type StartConversationWorkResult =
 
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
+  /** Core ingress answered the message itself, and started no Turn. */
+  answered: boolean;
 }
 
 export interface AppendAndEnqueueInboundMessageResult extends AppendInboundMessageResult {
@@ -1321,7 +1323,7 @@ async function appendInboundMessageWithAdmission(args: {
       );
       if (existingMessage) {
         if (!existingPending) {
-          return { status: "duplicate" };
+          return { status: "duplicate", answered: false };
         }
         const nextStatus =
           current.execution.status === "idle"
@@ -1345,7 +1347,7 @@ async function appendInboundMessageWithAdmission(args: {
             nowMs,
           ),
         );
-        return { status: "duplicate" };
+        return { status: "duplicate", answered: false };
       }
       if (args.exclusive && hasRunnableWork(current)) {
         return { status: "active" };
@@ -1378,7 +1380,7 @@ async function appendInboundMessageWithAdmission(args: {
             nowMs,
           ),
         );
-        return { status: "duplicate" };
+        return { status: "duplicate", answered: false };
       }
       const message: InboundMessage = {
         ...args.message,
@@ -1423,7 +1425,7 @@ async function appendInboundMessageWithAdmission(args: {
           nowMs,
         ),
       );
-      return { status: "appended" };
+      return { status: "appended", answered: false };
     },
   );
 }
@@ -1498,7 +1500,7 @@ export async function claimInboundMessage(args: {
             args.message.inboundMessageId,
           )
         ) {
-          return { status: "duplicate" };
+          return { status: "duplicate", answered: false };
         }
         claimWritten = true;
         await writeConversation(

@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { and, eq, max, sql } from "drizzle-orm";
+import { and, desc, eq, max, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { closeReadReplyNotice } from "@/chat/inbox-items/reply-notice";
+import { closeReadReplyNotice } from "@/inbox/reply-notice";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEvents,
@@ -49,22 +49,30 @@ export function conversationReadPositionQuery(
     .limit(1);
 }
 
-/** The seq of the latest Message that one of the viewer's Identities wrote. */
+/**
+ * The seq of the latest Message that one of the viewer's Identities wrote.
+ * The detail state reads it on every poll. Each Identity reads its own
+ * newest Message from the end of an index on author and seq. A `max()`
+ * over a join with Identities reads every event that a person wrote in
+ * the Conversation instead.
+ */
 function latestViewerMessageSeq(viewer: User, conversationId: string) {
-  return subqueries
-    .select({ seq: max(juniorConversationEvents.seq) })
+  const newestOwnMessage = subqueries
+    .select({ seq: juniorConversationEvents.seq })
     .from(juniorConversationEvents)
-    .innerJoin(
-      juniorIdentities,
-      eq(juniorIdentities.id, juniorConversationEvents.actorIdentityId),
-    )
     .where(
       and(
         eq(juniorConversationEvents.conversationId, conversationId),
+        eq(juniorConversationEvents.actorIdentityId, juniorIdentities.id),
         eq(juniorConversationEvents.type, "message"),
-        eq(juniorIdentities.userId, viewer.id),
       ),
-    );
+    )
+    .orderBy(desc(juniorConversationEvents.seq))
+    .limit(1);
+  return subqueries
+    .select({ seq: sql<number | null>`max((${newestOwnMessage}))` })
+    .from(juniorIdentities)
+    .where(eq(juniorIdentities.userId, viewer.id));
 }
 
 /**

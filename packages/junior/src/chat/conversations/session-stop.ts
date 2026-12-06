@@ -13,7 +13,7 @@ import {
   eventBatchMessageMeta,
   renderEventBatchInputs,
 } from "@/chat/events/notification";
-import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
+import { eventInboxItemInputs } from "@/inbox/prompt-input";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import {
   appendAndEnqueueInboundMessage,
@@ -232,7 +232,10 @@ export async function stopConversationTree(
  * stopped Turn, else a new id as on main, stands in for main's run.
  */
 async function stopCoreTurns(
-  app: Pick<AppContext, "config" | "queue" | "slackAdapter" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   options: {
     onStopSaved?: (() => void) | undefined;

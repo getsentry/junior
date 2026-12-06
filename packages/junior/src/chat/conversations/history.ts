@@ -11,6 +11,7 @@ import * as z from "zod";
 import type { ConversationStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
+  historyBaseDataSchema,
   historyReplacementDataSchema,
   type HistoryReplacement,
 } from "@/core/history/items";
@@ -72,11 +73,12 @@ const authorizationRequestedEventDataSchema = z
       z.literal("private_link_sent"),
       z.literal("private_link_reused"),
     ]),
-    // A core Turn's request names its Turn, the scope it asked for, and when
-    // its link expires.
+    // A core Turn's request names its Turn, the scope it asked for, when its
+    // link expires, and for MCP, the sign-in attempt that its link opens.
     turnId: z.string().min(1).optional(),
     scope: z.string().min(1).optional(),
     expiresAtMs: z.number().int().nonnegative().optional(),
+    authSessionId: z.string().min(1).optional(),
   })
   .strict();
 
@@ -421,6 +423,7 @@ const appendableConversationEventDataSchema = z.union([
 export const conversationEventDataSchema = z.union([
   appendableConversationEventDataSchema,
   historyReplacementDataSchema,
+  historyBaseDataSchema,
   legacyTurnRoutedEventDataSchema,
   unownedMcpProviderConnectedEventDataSchema,
 ]);
@@ -463,6 +466,7 @@ export const KNOWN_CONVERSATION_EVENT_TYPES = [
   "compaction",
   "compaction_requested",
   "compaction_prepared",
+  "history_base",
 ] as const;
 
 /** One known durable conversation event type name. */
@@ -644,14 +648,20 @@ export interface ConversationEventStore {
   ): Promise<ConversationEvent | undefined>;
   /** Current model-history version, or zero when no event exists. */
   loadCurrentHistoryVersion(conversationId: string): Promise<number>;
-  /** Events of the current history version in `seq` order. */
+  /**
+   * Events of the current history version in `seq` order, with the source
+   * rows of a History base in it.
+   */
   loadCurrentHistory(conversationId: string): Promise<ConversationEvent[]>;
   /** Events after `afterSeq` across history versions in `seq` order. */
   loadEventsAfter(
     conversationId: string,
     afterSeq: number,
   ): Promise<ConversationEvent[]>;
-  /** Events in the history version containing `seq`, when it exists. */
+  /**
+   * Events in the history version containing `seq`, when it exists, with the
+   * source rows of a History base in it.
+   */
   loadHistoryContaining(
     conversationId: string,
     seq: number,
@@ -671,10 +681,10 @@ export interface ConversationEventStore {
     conversationId: string,
     types: readonly KnownConversationEventType[],
   ): Promise<ConversationEvent | undefined>;
-  /** Events of one type in the current history version in `seq` order. */
-  loadCurrentEventsOfType(
+  /** Events of the types in the current history version in `seq` order. */
+  loadCurrentEventsOfTypes(
     conversationId: string,
-    type: KnownConversationEventType,
+    types: readonly KnownConversationEventType[],
   ): Promise<ConversationEvent[]>;
   /**
    * Bounded raw event page for observational/debug reads.

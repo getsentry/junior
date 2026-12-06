@@ -59,12 +59,14 @@ test("edits an Automation in place, preserves list state, and protects the draft
   );
   await page.getByLabel("Time", { exact: true }).fill("10:00");
   expect((await previewRequest).postDataJSON()).toMatchObject({
-    kind: "recurring",
-    frequency: "weekly",
-    time: "10:00",
-    timezone: "America/Los_Angeles",
-    startDate: "2026-08-03",
-    weekdays: ["monday"],
+    schedule: {
+      kind: "recurring",
+      frequency: "weekly",
+      time: "10:00",
+      timezone: "America/Los_Angeles",
+      startDate: "2026-08-03",
+      weekdays: ["monday"],
+    },
   });
   await page.getByRole("button", { name: "Keep saved schedule" }).click();
   await expect(page.getByLabel("Time", { exact: true })).toHaveValue("09:00");

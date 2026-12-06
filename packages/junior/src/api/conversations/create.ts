@@ -21,7 +21,7 @@ import {
   type InboundMessageDelivery,
 } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
+import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { markConversationRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { throwApiError } from "../http";

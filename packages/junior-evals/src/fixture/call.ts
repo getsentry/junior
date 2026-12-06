@@ -72,7 +72,11 @@ export interface Conversation extends HarnessRun {
     input: Input | Input[],
     options?: CallOptions,
   ): Promise<Conversation>;
-  fork(reply: Reply | HistoryReply): Promise<Conversation>;
+  /** Ask a Quick question about `quote`, text of `reply`. */
+  quickQuestion(
+    reply: Reply | HistoryReply,
+    quote: string,
+  ): Promise<Conversation>;
   /**
    * Open a child Conversation of this one, such as a Thread that a startAgent
    * call started. Its `continue()` posts as the person who reads this one.

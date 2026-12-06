@@ -1,0 +1,1 @@
+ALTER TABLE "junior_turns" ADD COLUMN "stale_reply_input_tokens" integer;

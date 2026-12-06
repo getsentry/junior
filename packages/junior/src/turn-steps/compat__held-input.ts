@@ -14,7 +14,7 @@ import type { HostEngineContext } from "./engine-context";
 
 /**
  * Compat: writes the skipped visible message of each held input, which main's
- * readers show. Its id is the one `compat__writeInputsRead` gives the input.
+ * readers show. Its id is the one `compat__writeInputMessages` gives the input.
  */
 export async function compat__writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
@@ -44,7 +44,7 @@ export async function compat__writeHeldInputs(
   await createSqlConversationEventStore(executor, state).append(
     conversationId,
     rows.map((row) => {
-      const messageId = compat__personMessageId(row.inputId);
+      const messageId = compat__personMessageId(row);
       const { text } = turnInputPayloadSchema.parse(row.payload);
       const source = inputSource(row.source);
       return {

@@ -10,7 +10,7 @@ import { codeChangeUrl } from "@/chat/code/links";
 import {
   subjectRecordProvider,
   type SubjectRecord,
-} from "@/chat/inbox-items/subject-links";
+} from "@/inbox/subject-links";
 import { annotationSubject } from "@/chat/plugins/annotations";
 import { readTicketStates } from "@/chat/tickets/store";
 import type { JuniorDatabase } from "@/db/db";

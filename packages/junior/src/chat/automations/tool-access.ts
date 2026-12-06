@@ -5,23 +5,14 @@ import type { Identity, User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { automationListQuerySchema } from "@/api/schema/automation";
 import { isUserActor, type UserActor } from "@/chat/actor";
-import { sanitizeScheduledAutomationPrincipal } from "@/chat/scheduled-automations/identity";
-import type { ScheduledAutomationPrincipal } from "@/chat/scheduled-automations/types";
 import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import {
-  destinationFilterValue,
-  type AutomationDestination,
-  type AutomationViewer,
-} from "./creator";
-import { readAutomationCollection } from "./collection";
+import { destinationFilterValue, type AutomationDestination } from "./creator";
+import type { Viewer } from "@/api/viewer";
+import { requireAutomationCreator, type AutomationCreator } from "./create";
 import { deleteAutomation } from "./edit";
-import {
-  readTaskCandidates,
-  resolveViewerTaskCandidate,
-  type TaskCandidate,
-} from "./read";
+import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 
 type ResolvedActor = { identity: Identity; user?: User };
 
@@ -48,7 +39,7 @@ export interface AutomationToolContext {
 export interface AutomationToolCaller {
   actor: UserActor;
   resolved?: ResolvedActor;
-  viewer: AutomationViewer;
+  viewer: Viewer;
 }
 
 /**
@@ -152,9 +143,16 @@ export async function requireToolCaller(
   };
 }
 
+/** Resolve the viewer that an Automation operation runs as in this Turn. */
+export async function automationToolViewer(
+  context: ToolRuntimeContext,
+): Promise<Viewer> {
+  return (await requireToolCaller(automationToolContext(context))).viewer;
+}
+
 /** Require the Destination of this Conversation for a new or moved Automation. */
 export function requireToolDestination(
-  context: AutomationToolContext,
+  context: Pick<AutomationToolContext, "destination">,
 ): AutomationDestination {
   if (!context.destination) {
     throw new ToolInputError(
@@ -164,39 +162,19 @@ export function requireToolDestination(
   return context.destination;
 }
 
-/**
- * Return the creator of a new Automation. It is the caller's stored Identity
- * in the provider and workspace of the Destination, because the Automation
- * stores its creator as an account there.
- */
+/** Return the creator of a new Automation that the tool caller asks for. */
 export function requireToolCreator(
   caller: AutomationToolCaller,
   destination: AutomationDestination,
   kind: TaskCandidate["kind"],
-): { identity: Identity; createdBy: ScheduledAutomationPrincipal } {
-  const matches = (identity: Identity) =>
-    identity.provider === destination.platform &&
-    identity.providerTenantId === destination.teamId;
-  const identity = [
-    caller.resolved?.identity,
-    ...storedIdentities(caller.resolved),
-  ].find((candidate) => candidate && matches(candidate));
-  if (!identity) {
-    throw new ToolInputError(
-      `${kind === "scheduled" ? "Scheduled" : "Event"} automation creator identity is unavailable: the person has no account in the workspace of the destination. No change to the call can fix this in this Turn.`,
-    );
-  }
-  const { actor } = caller;
-  const fullName = actor.fullName ?? identity.displayName;
-  const userName = actor.userName ?? identity.handle;
-  return {
-    identity,
-    createdBy: sanitizeScheduledAutomationPrincipal({
-      slackUserId: identity.providerSubjectId,
-      ...(fullName ? { fullName } : undefined),
-      ...(userName ? { userName } : undefined),
-    }),
-  };
+): AutomationCreator {
+  const { actor, resolved } = caller;
+  return requireAutomationCreator(
+    [...(resolved ? [resolved.identity] : []), ...storedIdentities(resolved)],
+    destination,
+    kind,
+    { fullName: actor.fullName, userName: actor.userName },
+  );
 }
 
 const NOT_FOUND =
@@ -205,7 +183,7 @@ const NOT_FOUND =
 /** Load one Automation that the tool caller can manage. */
 export async function requireToolAutomation(
   app: Pick<AppContext, "sql">,
-  caller: AutomationToolCaller,
+  caller: Pick<AutomationToolCaller, "viewer">,
   id: string,
 ): Promise<TaskCandidate> {
   const candidate = await resolveViewerTaskCandidate(app, caller.viewer, id);
@@ -246,10 +224,17 @@ export const automationSearchInputSchema = z
       )
       .optional(),
     scope: z
-      .enum(["all", "current_conversation", "mine"])
+      .enum(["all", "current_conversation", "mine", "public", "attention"])
       .nullable()
       .describe(
-        "Omit to search everything the requester can find. Set current_conversation (only automations that deliver to this conversation) or mine (only automations the requester created) only when the user limits the search that way.",
+        "Set only when the user limits the search: current_conversation (delivers here), mine (requester created it), public (public channel), or attention (blocked, unavailable trigger, or failed last run).",
+      )
+      .optional(),
+    state: z
+      .enum(["active", "blocked", "paused", "completed", "unavailable"])
+      .nullable()
+      .describe(
+        "Only automations in this state. unavailable: an event automation whose trigger a plugin no longer supports. Omit to find every state.",
       )
       .optional(),
     destination: z
@@ -270,15 +255,13 @@ export const automationSearchInputSchema = z
   .strict();
 
 /**
- * Search Automations with the dashboard Automations search, as the tool
- * caller sees them. Returns them in search order.
+ * Map an agent Automation search to the dashboard list query. The
+ * `current_conversation` scope lists the Automations that deliver here.
  */
-export async function searchToolAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
-  context: AutomationToolContext,
-  caller: AutomationToolCaller,
+export function agentAutomationQuery(
+  context: Pick<AutomationToolContext, "destination">,
   input: z.output<typeof automationSearchInputSchema>,
-): Promise<{ automations: TaskCandidate[]; truncated: boolean }> {
+): z.input<typeof automationListQuerySchema> {
   let destination = input.destination ?? undefined;
   if (input.scope === "current_conversation") {
     const here = destinationFilterValue(requireToolDestination(context));
@@ -289,24 +272,18 @@ export async function searchToolAutomations(
     }
     destination = here;
   }
-  const { rows, total } = await readAutomationCollection(
-    app,
-    caller.viewer,
-    automationListQuerySchema.parse({
-      q: input.query ?? undefined,
-      scope: input.scope === "mine" ? "mine" : "all",
-      type: input.type ?? "all",
-      destination,
-      skill: input.skill ?? undefined,
-      pageSize: MAX_SEARCHED_AUTOMATIONS,
-    }),
-  );
   return {
-    automations: await readTaskCandidates(
-      app,
-      caller.viewer,
-      rows.map((row) => row.id),
-    ),
-    truncated: total > rows.length,
+    q: input.query ?? undefined,
+    scope:
+      input.scope === "mine" ||
+      input.scope === "public" ||
+      input.scope === "attention"
+        ? input.scope
+        : "all",
+    type: input.type ?? "all",
+    state: input.state ?? "all",
+    destination,
+    skill: input.skill ?? undefined,
+    pageSize: MAX_SEARCHED_AUTOMATIONS,
   };
 }

@@ -15,7 +15,6 @@ import {
   exists,
   isNotNull,
   isNull,
-  not,
   or,
   sql,
   type SQL,
@@ -23,7 +22,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
-import { spaceRootIds } from "@/chat/spaces/tree-space";
+import { makeSpaceRoot } from "@/chat/spaces/space-root";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
 import {
   recordWebConversationActivity,
@@ -181,35 +180,24 @@ export async function createSpace(
     visibility: ConversationPrivacy;
   },
 ): Promise<Space> {
-  const executor = app.sql;
-  const id = randomUUID();
-  const now = new Date();
-  await executor.db().insert(juniorSpaces).values({
-    id,
-    instructions: args.instructions,
-    createdByUserId: args.creator.id,
-    createdAt: now,
-    updatedAt: now,
-  });
-  try {
+  const conversationId = `local:web:${randomUUID()}`;
+  // One transaction, so a failed request leaves neither a root with no Space
+  // nor a Space with no root.
+  const id = await app.sql.transaction(async () => {
     await recordWebConversationActivity(app, {
       actor: webActorFromUser(args.creator),
-      conversationId: `local:web:${randomUUID()}`,
-      nowMs: now.getTime(),
-      rootSpaceId: id,
+      conversationId,
+      nowMs: Date.now(),
       rootTitle: args.name,
       rootVisibility: args.visibility,
     });
-  } catch (error) {
-    // The root's writes do not share a transaction with the Space. A Space
-    // with no root cannot be read, so it goes away with the failed request.
-    await executor
-      .db()
-      .delete(juniorSpaces)
-      .where(and(eq(juniorSpaces.id, id), not(exists(spaceRootIds(id)))));
-    throw error;
-  }
-  const space = await readSpace(app, args.creator.id, id);
+    return await makeSpaceRoot(app, {
+      conversationId,
+      creatorUserId: args.creator.id,
+      instructions: args.instructions,
+    });
+  });
+  const space = id ? await readSpace(app, args.creator.id, id) : undefined;
   if (!space) throw new Error("The Space was not saved");
   return space;
 }

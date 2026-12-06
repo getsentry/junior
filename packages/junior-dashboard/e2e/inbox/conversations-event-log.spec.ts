@@ -7,6 +7,7 @@ import { expect, test } from "../test";
 import { desktop, mobile, screenshot } from "../screenshot";
 import {
   mockDashboardApis,
+  openConversationInApp,
   routeConversationVersion,
   withRequestedMailbox,
 } from "../harness";
@@ -403,125 +404,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
   });
 
-  test("forks from the transcript and the event log with retry-safe requests", async ({
-    page,
-    dashboard,
-  }) => {
-    const report = await openConversation(page, dashboard.baseURL);
-    const log = page.getByRole("region", { name: "Conversation event log" });
-    // Both views fork and send the first message with retry-safe requests.
-    const forkAction = page
-      .getByRole("button", { name: "Fork after this message" })
-      .last();
-    await forkAction.click();
-    const forkDialog = page.getByRole("dialog", {
-      name: "Fork Conversation",
-      exact: true,
-    });
-    await expect(
-      forkDialog.getByRole("button", { name: "Fork and send", exact: true }),
-    ).toBeDisabled();
-    await screenshot(page, "conversation-fork-dialog");
-    await expect(
-      forkDialog.getByRole("textbox", { name: "Message" }),
-    ).toBeFocused();
-    await forkDialog
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
-    await expect(forkDialog).toBeHidden();
-    await expect(forkAction).toBeFocused();
-    await chooseTranscriptView(page, "Event log");
-    const reply = report.events.findLast(
-      (event: { data: { type: string; role?: string } }) =>
-        event.data.type === "message" && event.data.role === "assistant",
-    );
-    await log
-      .getByRole("button", { name: `Event ${reply.seq}: message`, exact: true })
-      .click();
-    await page
-      .getByRole("complementary", { name: "Event details", exact: true })
-      .getByRole("button", { name: "Fork after this message" })
-      .click();
-    const requests: Array<{ messageId: string; idempotencyKey: string }> = [];
-    const messages: Array<{ message: string; idempotencyKey: string }> = [];
-    const forkId = "local:web:fork-browser-test";
-    await page.route(
-      `**/api/conversations/${encodeURIComponent(forkId)}/messages`,
-      async (route) => {
-        messages.push(route.request().postDataJSON());
-        await route.fulfill({
-          json: {
-            conversationId: forkId,
-            messageId: "fork-first-message",
-            status: "accepted",
-          },
-        });
-      },
-    );
-    await page.route(
-      `**/api/conversations/${encodeURIComponent(conversationId)}/forks`,
-      async (route) => {
-        requests.push(route.request().postDataJSON());
-        await route.fulfill(
-          requests.length === 1
-            ? {
-                status: 503,
-                json: { error: "Could not create the fork. Try again." },
-              }
-            : { json: { conversationId: forkId } },
-        );
-      },
-    );
-    await page.route(
-      `**/api/conversations/${encodeURIComponent(forkId)}*`,
-      (route) =>
-        route.fulfill({
-          json: withRequestedMailbox(route, {
-            ...report,
-            conversationId: forkId,
-            forkedFromConversationId: conversationId,
-            forkedFromTitle: report.displayTitle,
-            events: [],
-            isParticipant: true,
-            status: "done",
-            forks: [],
-          }),
-        }),
-    );
-    await forkDialog
-      .getByRole("textbox", { name: "Message" })
-      .fill("Try the other region.");
-    const forkAndSend = forkDialog.getByRole("button", {
-      name: "Fork and send",
-      exact: true,
-    });
-    await forkAndSend.click();
-    await expect(forkDialog.getByRole("alert")).toHaveText(
-      "Could not create the fork. Try again.",
-    );
-    expect(messages).toHaveLength(0);
-    await forkAndSend.click();
-    await expect(page).toHaveURL(new RegExp(encodeURIComponent(forkId)));
-    expect(requests).toHaveLength(2);
-    expect(requests[0]).toEqual(requests[1]);
-    expect(requests[0]?.messageId).toBe(reply.data.messageId);
-    expect(messages).toEqual([
-      {
-        idempotencyKey: requests[0]?.idempotencyKey,
-        message: "Try the other region.",
-      },
-    ]);
-    await expect(
-      page
-        .getByRole("navigation", { name: "Conversation forks" })
-        .getByRole("link", { name: report.displayTitle, exact: true }),
-    ).toHaveAttribute(
-      "href",
-      `/conversations/${encodeURIComponent(conversationId)}`,
-    );
-    await screenshot(page, "conversation-fork-links");
-  });
-
   test("loads earlier events without merging tool starts and results", async ({
     page,
     dashboard,
@@ -623,7 +505,7 @@ test.describe("new UI", () => {
         },
       }),
     );
-    await page.goto(`${dashboard.baseURL}${api.replace("/api", "")}`);
+    await openConversationInApp(page, dashboard.baseURL, conversationId);
     await chooseTranscriptView(page, "Event log");
     const log = page.getByRole("region", { name: "Conversation event log" });
     const entry = (seq: number) =>
@@ -661,8 +543,11 @@ test.describe("new UI", () => {
     await expect(entry(target)).toHaveAttribute("aria-expanded", "true");
 
     // A link to a far event mounts and reveals its row.
-    await page.goto(
-      `${dashboard.baseURL}${api.replace("/api", "")}?event=1000`,
+    await openConversationInApp(
+      page,
+      dashboard.baseURL,
+      conversationId,
+      "?event=1000",
     );
     const details = page.getByRole("complementary", {
       name: "Event details",

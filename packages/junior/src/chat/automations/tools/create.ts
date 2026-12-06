@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { declaredEventKeys, type TaskOutcome } from "@sentry/junior-plugin-api";
+import { declaredEventKeys } from "@sentry/junior-plugin-api";
 import {
   taskOutcomeInputSchema,
   type TaskOutcomeInput,
@@ -10,15 +10,11 @@ import {
   automationInstructionToolSchema,
 } from "@/chat/automations/edit-schema";
 import { requireAutomationSkill } from "@/chat/automations/edit-rules";
-import {
-  automationTaskDescription,
-  type AutomationTask,
-} from "@/chat/automations/task";
+import { createAutomation } from "@/chat/automations/create";
 import type { SkillMetadata } from "@/chat/skills";
 import {
   requireToolCaller,
   requireToolCreator,
-  type AutomationToolCaller,
   type AutomationToolContext,
 } from "@/chat/automations/tool-access";
 import {
@@ -27,51 +23,19 @@ import {
   automationDeliveryTarget,
 } from "@/chat/automations/tool-destination";
 import {
-  automationIdForToolCall,
   automationSkillToolSchema,
   automationToolResult,
   automationToolResultSchema,
   automationTriggerSchema,
   newAutomationTask,
   triggerKind,
-  type AutomationTriggerInput,
 } from "@/chat/automations/tool-support";
-import type { AutomationDestination } from "@/chat/automations/creator";
-import type { TaskCandidate } from "@/chat/automations/read";
-import { sameDestination } from "@/chat/destination";
-import {
-  createEventAutomation,
-  getEventAutomation,
-} from "@/chat/event-automations/store";
 import { requireEventAutomationTrigger } from "@/chat/event-automations/tool-support";
-import type { EventAutomation } from "@/chat/event-automations/types";
 import type { EventCatalog } from "@/chat/events/catalog";
-import { resolveUserTimezone } from "@/chat/identities/timezone";
-import { logInfo } from "@/chat/logging";
-import { completeText } from "@/chat/core-model";
-import {
-  compileScheduleIntent,
-  scheduleIntentFromTool,
-  ScheduleIntentError,
-} from "@/chat/scheduled-automations/schedule-intent";
-import {
-  createScheduledAutomation,
-  readScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import { scheduledAutomationAttributes } from "@/chat/scheduled-automations/telemetry";
-import { getConversationAccess } from "@/chat/scheduled-automations/tool-support";
-import { SCHEDULED_AUTOMATION_SYSTEM_ACTOR } from "@/chat/scheduled-automations/types";
-import {
-  requireSlackChannelMessageScope,
-  slackChannelMessageTrigger,
-} from "@/chat/slack/channel-message-events";
-import {
-  resolveTaskTitle,
-  SHORT_TITLE_MAX_LENGTH,
-} from "@/chat/services/short-title";
-import { resolveTaskOutcomes } from "@/chat/task-outcomes";
+import { scheduleIntentFromTool } from "@/chat/scheduled-automations/schedule-intent";
+import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
+import { SHORT_TITLE_MAX_LENGTH } from "@/chat/services/short-title";
 import { zodTool } from "@/chat/tool-support/zod-tool";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
 
 // An outcome's `current_conversation` is the Automation's destination. When
@@ -88,131 +52,6 @@ function describeDelivery(input: {
     input.destination && input.destination !== "current_conversation";
   if (!elsewhere || !postsToDestination) return "";
   return `Its send_message outcomes with destination current_conversation post to ${input.destination}, the automation's destination, not to this conversation.`;
-}
-
-type NewAutomation = {
-  creator: ReturnType<typeof requireToolCreator>;
-  credentialMode: "creator" | "system";
-  destination: AutomationDestination;
-  /** Visibility of the Destination, not of this Conversation. */
-  visibility: "public" | "private" | undefined;
-  id: string;
-  nowMs: number;
-  task: AutomationTask;
-  outcomes: TaskOutcome[];
-  title: string | undefined;
-};
-
-/** Compile a schedule in the timezone that the request or creator uses. */
-async function compileSchedule(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
-  caller: AutomationToolCaller,
-  creator: NewAutomation["creator"],
-  destination: AutomationDestination,
-  trigger: Extract<AutomationTriggerInput, { type: "schedule" }>,
-  nowMs: number,
-) {
-  const timezone =
-    trigger.schedule.timezone ??
-    (await resolveUserTimezone(app, {
-      db: app.sql.db(),
-      nowMs,
-      slack: {
-        teamId: destination.teamId,
-        userId: creator.createdBy.slackUserId,
-      },
-      ...(caller.resolved?.user
-        ? { userId: caller.resolved.user.id }
-        : undefined),
-    }));
-  try {
-    return compileScheduleIntent({
-      defaultTimezone: timezone,
-      intent: scheduleIntentFromTool(trigger.schedule),
-      nowMs,
-    });
-  } catch (error) {
-    if (error instanceof ScheduleIntentError) {
-      throw new ToolInputError(error.message);
-    }
-    throw error;
-  }
-}
-
-async function createScheduled(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
-  context: AutomationToolContext,
-  next: NewAutomation,
-  compiled: Awaited<ReturnType<typeof compileSchedule>>,
-): Promise<TaskCandidate> {
-  const { destination, nowMs } = next;
-  const task = await createScheduledAutomation(app, app.sql.db(), {
-    id: next.id,
-    createdAtMs: nowMs,
-    updatedAtMs: nowMs,
-    createdBy: next.creator.createdBy,
-    creatorIdentityId: next.creator.identity.id,
-    conversationAccess: getConversationAccess(destination, next.visibility),
-    credentialMode: next.credentialMode,
-    destination,
-    executionActor: SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
-    nextRunAtMs: compiled.nextRunAtMs,
-    originalRequest: context.userText,
-    schedule: compiled.schedule,
-    status: "active",
-    outcomes: next.outcomes,
-    task: next.task,
-    ...(next.title ? { title: next.title } : undefined),
-  });
-  logInfo(
-    "scheduled_automation.create.completed",
-    scheduledAutomationAttributes(task),
-  );
-  return { kind: "scheduled", task, ownedByViewer: true };
-}
-
-async function createEvent(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  next: NewAutomation,
-  trigger: EventAutomation["trigger"],
-): Promise<TaskCandidate> {
-  const task = await createEventAutomation(
-    app,
-    app.sql.db(),
-    requireSlackChannelMessageScope({
-      id: next.id,
-      destinationVisibility:
-        next.visibility === "public" ? "public" : "private",
-      createdAtMs: next.nowMs,
-      createdBy: next.creator.createdBy,
-      creatorIdentityId: next.creator.identity.id,
-      credentialMode: next.credentialMode,
-      destination: next.destination,
-      outcomes: next.outcomes,
-      task: next.task,
-      ...(next.title ? { title: next.title } : undefined),
-      trigger,
-    }),
-  );
-  return { kind: "event", task, ownedByViewer: true };
-}
-
-/** Read the Automation that an earlier attempt of this tool call created. */
-async function readReplayedAutomation(
-  app: Pick<AppContext, "sql">,
-  kind: TaskCandidate["kind"],
-  id: string,
-): Promise<TaskCandidate | undefined> {
-  const db = app.sql.db();
-  if (kind === "scheduled") {
-    const task = await readScheduledAutomation(db, id);
-    return task ? { kind, task, ownedByViewer: true } : undefined;
-  }
-  const task = await getEventAutomation(db, id);
-  // A deleted event automation is created again with the same ID.
-  return task && task.status !== "deleted"
-    ? { kind, task, ownedByViewer: true }
-    : undefined;
 }
 
 /**
@@ -383,71 +222,36 @@ export function createAutomationTool(
       if (!toolCallId) {
         throw new Error("Automation creation requires a tool-call identity.");
       }
-      const id = automationIdForToolCall({
-        kind,
-        creatorSlackUserId: createdBy.slackUserId,
-        destination,
-        toolCallId,
-      });
-      const requireOwnAutomation = (candidate: TaskCandidate) => {
-        if (
-          !sameDestination(candidate.task.destination, destination) ||
-          candidate.task.createdBy.slackUserId !== createdBy.slackUserId
-        ) {
-          throw new ToolInputError(
-            "Automation operation identity is invalid. No change to the call can fix this in this Turn.",
-          );
-        }
-        return automationToolResult(
-          app,
-          context.conversationId,
-          candidate,
-          catalog,
-          "created",
-        );
-      };
-      // Replaying a durable tool call returns its original Automation.
-      const replayed = await readReplayedAutomation(app, kind, id);
-      if (replayed) return requireOwnAutomation(replayed);
-      const nowMs = context.now?.() ?? Date.now();
-      const compiled =
-        input.trigger.type === "schedule"
-          ? await compileSchedule(
-              app,
-              caller,
-              creator,
-              destination,
-              input.trigger,
-              nowMs,
-            )
-          : undefined;
-      const next: NewAutomation = {
+      const created = await createAutomation(app, {
         creator,
         destination,
         visibility,
-        id,
-        nowMs,
+        // Replaying a durable tool call returns its original Automation.
+        operationKey: toolCallId,
         task,
+        trigger:
+          input.trigger.type === "schedule"
+            ? {
+                type: "schedule",
+                schedule: scheduleIntentFromTool(input.trigger.schedule),
+              }
+            : { type: "event", trigger: eventTrigger! },
         credentialMode: input.credential_mode ?? "system",
-        outcomes: await resolveTaskOutcomes(
-          app,
-          input.outcomes,
-          destination,
-          createdBy.slackUserId,
-        ),
-        title: await resolveTaskTitle(app, {
-          signal: options.signal,
-          completeText,
-          cost: { conversationId: context.conversationId },
-          instruction: automationTaskDescription(task),
-          modelId: context.titleModelId,
-          title: input.title,
-        }),
-      };
-      return requireOwnAutomation(
-        compiled
-          ? await createScheduled(app, context, next, compiled)
-          : await createEvent(app, next, eventTrigger!),
+        outcomes: input.outcomes,
+        title: input.title ?? undefined,
+        titleCost: { conversationId: context.conversationId },
+        titleModelId: context.titleModelId,
+        userId: caller.resolved?.user?.id,
+        originalRequest: context.userText,
+        nowMs: context.now?.() ?? Date.now(),
+        signal: options.signal,
+      });
+      return automationToolResult(
+        app,
+        context.conversationId,
+        created,
+        catalog,
+        "created",
       );
     },
   });

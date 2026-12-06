@@ -40,7 +40,7 @@ const EMBEDDING_WRITE_CONCURRENCY = 4;
 
 /** Create the embedder of the `modelId` model that charges its cost to `cost`. */
 export function createConversationEmbedder(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     cost: ConversationModelCost;
     /** The bot's `embeddingModelId`. */

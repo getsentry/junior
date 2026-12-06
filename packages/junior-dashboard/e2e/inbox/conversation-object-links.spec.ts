@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { desktop, screenshot } from "../screenshot";
 import { expect, test } from "../test";
+import { openConversationInApp } from "../harness";
 import { mockConversationDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
@@ -66,8 +67,9 @@ test.describe("new UI", () => {
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
-    // A bare URL in a sentence is a plain link with the title, and no status.
-    // The sidebar lists the same pull request by its title too.
+    // A bare URL in a sentence is a plain link with the title. A saved card
+    // has no state, so the link shows no state icon. The sidebar lists the
+    // same pull request by its title too.
     const link = page
       .getByRole("paragraph")
       .filter({ hasText: "Opened the update pull request" })
@@ -721,9 +723,7 @@ test.describe("new UI", () => {
         updatedAt: now,
       },
     ]);
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
-    );
+    await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
     const linkedWork = page.getByTestId("conversation-side-panel");
     // A Doc needs nobody, so only the full list shows it.
     const showAll = linkedWork
@@ -743,7 +743,7 @@ test.describe("new UI", () => {
       (url) => url.pathname === "/api/objects",
       (route) => route.fulfill({ json: { objects: [] } }),
     );
-    await page.reload();
+    await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
     await showAll.click();
     await expect(linkedWork.getByRole("link", { name: DOC_URL })).toBeVisible();
     await expect(linkedWork).not.toContainText("Release 4.2 checklist");
@@ -779,9 +779,7 @@ test.describe("new UI", () => {
       const url = new URL(request.url());
       if (url.pathname === "/api/objects") requests.push(url);
     });
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
-    );
+    await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
     await expect(page.getByText("More release notes.").first()).toBeAttached();
     await expect(
       page

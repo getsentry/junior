@@ -9,10 +9,13 @@
 // Every part of it is safe to repeat: every path in `advanceConversation`
 // runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
-import { inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { AgentTurnUsage } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
+import { appendAgentHistory } from "@/core/history/write";
+import type { PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
@@ -20,17 +23,21 @@ import {
   findSourcedWaitingInputs,
   findUnreadInputs,
   findWaitingInputs,
+  payloadWithoutTurnScoped,
   type SourcedUnreadInput,
   type TurnInput,
   type UnreadInput,
 } from "@/core/turn/inbox";
+import { cancelTurns, findStoppableTurnIds } from "@/core/turn/cancel";
 import {
-  cancelTurns,
   createTurn,
   failTurn,
   findOpenTurn,
   findOpenTurns,
   findTurn,
+  holdsLease,
+  promptHistoryEntries,
+  stepHistoryEntries,
   supersedeTurn,
   type TurnFailure,
   type TurnLease,
@@ -134,14 +141,13 @@ export async function placeInputs(
       if (inputs.length === 0) {
         return undefined;
       }
-      const { decisions, carry } = await rules.decide(conversationId, inputs, {
+      const { decisions } = await rules.decide(conversationId, inputs, {
         executor,
         nowMs,
       });
       const plan = planPlacement({
         inputs,
         decisions,
-        carry,
         openTurns: await findOpenTurns({ executor }, conversationId),
       });
       return {
@@ -153,7 +159,7 @@ export async function placeInputs(
     }),
   );
   if (placed?.dropped.length) {
-    await rules.dropped?.(placed.dropped);
+    await rules.dropped(placed.dropped);
   }
   if (placed?.ended.length) {
     await publishEndedTurns(
@@ -196,17 +202,13 @@ async function applyPlacement(
     plan.drop.length > 0
       ? await db
           .update(juniorTurnInbox)
-          .set({ droppedAt: sql`now()` })
+          .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
           .where(inArray(juniorTurnInbox.id, plan.drop))
           .returning({
             payload: juniorTurnInbox.payload,
             source: juniorTurnInbox.source,
           })
       : [];
-  await update(plan.hold, {
-    heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
-  });
-  await update(plan.unhold, { heldAt: null });
   if (plan.resume) {
     await resumeTurns({ executor }, inArray(juniorTurns.id, plan.resume));
   }
@@ -235,20 +237,12 @@ async function applyPlacement(
       turnId: turnOf("create" in step ? step.create : step.join),
     });
   }
-  if (plan.carry) {
-    // The database keeps one group key per Turn, so a carried input takes
-    // the Turn's. Its hold time marks it as context of the Turn.
-    await update(plan.carry.inputIds, {
-      turnId: turnOf(plan.carry.turn),
-      groupKey: plan.carry.groupKey,
-      heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
-    });
-  }
   return { ended, dropped };
 }
 
 // Takes inputs of an ended Turn off it, so they wait again and the next
-// placement places them. Call it under the Conversation lock.
+// placement places them. The end keeps their Turn-scoped payload. Call it
+// under the Conversation lock.
 async function returnInputs(
   { executor }: Pick<EngineContext, "executor">,
   inputs: Array<Pick<UnreadInput, "inputId">>,
@@ -280,7 +274,7 @@ async function dropInputs(
   await executor
     .db()
     .update(juniorTurnInbox)
-    .set({ droppedAt: sql`now()` })
+    .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
     .where(
       inArray(
         juniorTurnInbox.id,
@@ -290,30 +284,94 @@ async function dropInputs(
 }
 
 /**
- * Ends a running Turn as failed and, in the same commit, returns its inputs
- * that arrived after its last claim to wait; it drops the rest. A crash
- * after the commit loses no input: the sweep finds the waiting input.
- * `discarded` is the usage of a failed model reply that the Turn drops.
- * False when the lease is lost, and then nothing changes.
+ * Drops a Conversation's waiting inputs that `where` matches, under its
+ * lock, so no placement takes them. An input that a Turn took stays.
+ */
+export async function dropWaitingInputsWhere(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  where: SQL,
+): Promise<void> {
+  await executor.transaction(() =>
+    withConversationEventLock(executor, conversationId, async () => {
+      await executor
+        .db()
+        .update(juniorTurnInbox)
+        .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
+        .where(
+          and(
+            eq(juniorTurnInbox.conversationId, conversationId),
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+            where,
+          ),
+        );
+    }),
+  );
+}
+
+/**
+ * Ends a running Turn as failed and, in one commit, appends `prompt` and the
+ * step's `messages` to history and returns inputs that came after its last
+ * claim to wait; it drops the rest. A crash after the commit loses no input.
+ * `discarded` is the usage of a dropped model reply. False, with no change,
+ * when the lease is lost.
  */
 export async function endFailedTurn(
-  { executor }: Pick<EngineContext, "executor">,
-  lease: TurnLease & { conversationId: string },
+  {
+    executor,
+    recordTurnEnd,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
+  lease: TurnLease & { conversationId: string; stepSeq: number },
   endReason: string,
   failure: TurnFailure,
-  discarded?: AgentTurnUsage,
+  {
+    discarded,
+    prompt,
+    messages,
+  }: {
+    discarded?: AgentTurnUsage;
+    /**
+     * Non-empty only when the Turn fails after prompt assembly, such as on
+     * the context-limit `TurnFailedError`. Saved entries are not added again.
+     */
+    prompt: PromptMessage[];
+    /**
+     * The results of a tool batch that failed the Turn. `prompt` is the
+     * step's unsaved input and `messages` its tool results, so they never
+     * hold the same entry.
+     */
+    messages: ToolResultMessage[];
+  },
 ): Promise<boolean> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
-      if (
-        !(await failTurn({ executor }, lease, endReason, failure, discarded))
-      ) {
+      // Every lease change takes this lock, so the lease holds until the end.
+      if (!(await holdsLease({ executor }, lease))) {
         return false;
+      }
+      if (prompt.length > 0 || messages.length > 0) {
+        await appendAgentHistory(executor, lease.conversationId, lease.turnId, [
+          ...promptHistoryEntries(lease, prompt),
+          ...stepHistoryEntries(lease, messages),
+        ]);
       }
       const leftovers = (
         await findUnreadInputs({ executor }, lease.turnId)
       ).filter((input) => input.attemptedAt === null);
+      const ended = await failTurn(
+        { executor },
+        lease,
+        endReason,
+        failure,
+        leftovers.map((input) => input.inputId),
+        discarded,
+      );
+      if (!ended) {
+        throw new Error(`Turn ${lease.turnId} lost its lease under the lock`);
+      }
       await returnInputs({ executor }, leftovers);
+      await recordTurnEnd({ executor }, lease);
       return true;
     }),
   );
@@ -335,8 +393,8 @@ export type StoppedTurns = {
 /**
  * Stops a Conversation's work by sent time, in one commit under the lock.
  * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
- * accepts wait; unclaimed carried inputs and waiting ones that `keepWaiting`
- * accepts stay, in neither list; the rest drop. Then it wakes.
+ * accepts wait; waiting ones that `keepWaiting` accepts stay, in neither
+ * list; the rest drop. Then it wakes.
  */
 export async function stopTurns(
   {
@@ -353,13 +411,13 @@ export async function stopTurns(
   conversationId: string,
   {
     sentAtOrBeforeMs,
-    canMove = () => true,
-    keepWaiting = () => false,
+    canMove,
+    keepWaiting,
   }: {
     sentAtOrBeforeMs?: number | undefined;
-    canMove?: ((input: SourcedUnreadInput) => boolean) | undefined;
-    keepWaiting?: ((input: SourcedUnreadInput) => boolean) | undefined;
-  } = {},
+    canMove: (input: SourcedUnreadInput) => boolean;
+    keepWaiting: (input: SourcedUnreadInput) => boolean;
+  },
 ): Promise<StoppedTurns> {
   const afterCutoff = (input: SourcedUnreadInput) =>
     sentAtOrBeforeMs !== undefined &&
@@ -371,23 +429,24 @@ export async function stopTurns(
         { executor },
         conversationId,
       );
-      const turnIds = await cancelTurns({ executor }, conversationId);
+      const turnIds = await findStoppableTurnIds({ executor }, conversationId);
       const unread: SourcedUnreadInput[] = [];
       for (const turnId of turnIds) {
         // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
         unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
       }
-      // No transcript shows a carried input that no attempt claimed, so it
-      // keeps `held_at` and waits for the next Turn, as held input does.
-      const carried = unread.filter(
-        (input) => input.heldAt !== null && input.attemptedAt === null,
-      );
       const kept = waiting.filter(
         (input) => !afterCutoff(input) && keepWaiting(input),
       );
       const stays = (input: SourcedUnreadInput) =>
-        carried.includes(input) || kept.includes(input) || afterCutoff(input);
-      await returnInputs({ executor }, unread.filter(stays));
+        kept.includes(input) || afterCutoff(input);
+      const handedBack = unread.filter(stays);
+      await cancelTurns(
+        { executor },
+        turnIds,
+        handedBack.map((input) => input.inputId),
+      );
+      await returnInputs({ executor }, handedBack);
       await dropInputs(
         { executor },
         waiting.filter((input) => !stays(input)),
@@ -396,9 +455,7 @@ export async function stopTurns(
       return {
         turnIds,
         dropped: all.filter((input) => !stays(input)),
-        returned: all.filter(
-          (input) => afterCutoff(input) && !carried.includes(input),
-        ),
+        returned: all.filter(afterCutoff),
         keptAny: kept.length > 0,
       };
     }),

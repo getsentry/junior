@@ -20,13 +20,13 @@ export {
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
   userInputQuestionText,
-} from "../chat/inbox-items/user-input-request";
-export { ASK_TOOL_NAMES, inboxItemQuestion } from "../chat/inbox-items/request";
+} from "../inbox/user-input-request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
 export type {
   UserInputAnswer,
   UserInputField,
   UserInputRequest,
-} from "../chat/inbox-items/user-input-request";
+} from "../inbox/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 export type { AutomationCard } from "../chat/automations/card";
 export type { AutomationTask } from "../chat/automations/task";
@@ -104,6 +104,7 @@ export {
   conversationTurnFailureCodeSchema,
   conversationTurnFailureReasonSchema,
   conversationSummaryReportSchema,
+  isEventMessage,
 } from "./schema/conversation";
 export {
   forkConversationBodySchema,
@@ -421,11 +422,14 @@ export type { SpaceConfigurationReport } from "./schema/space-configuration";
 export {
   setConversationSpaceBodySchema,
   setConversationSpaceResponseSchema,
+  setConversationSpaceRootBodySchema,
 } from "./schema/conversation-space";
 export type {
   SetConversationSpaceBody,
   SetConversationSpaceResponse,
+  SetConversationSpaceRootBody,
 } from "./schema/conversation-space";
+export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
@@ -468,7 +472,6 @@ export {
   automationSummarySchema,
   automationVersionActivateSchema,
   automationVersionListSchema,
-  automationVersionParamsSchema,
   automationVersionSchema,
 } from "./schema/automation";
 export type {
@@ -523,12 +526,12 @@ export {
   inboxItemListSchema,
   inboxItemSchema,
   inboxItemWaitingConversationsSchema,
-} from "./schema/inbox-item";
+} from "../inbox/schema";
 export type {
   InboxItemActionBody,
   InboxItemChangeRecord,
   InboxItemPayload,
-} from "./schema/inbox-item";
+} from "../inbox/schema";
 export {
   INBOX_SNOOZE_MAX_TRIGGERS,
   inboxSnoozeCreateSchema,
@@ -536,7 +539,7 @@ export {
   inboxSnoozeSchema,
   inboxSnoozeSubjectSchema,
   inboxSnoozeWakesClearSchema,
-} from "./schema/inbox-snooze";
+} from "../inbox/snoozes/schema";
 export type {
   InboxSnoozeCreateBody,
   InboxSnoozeResource,
@@ -544,7 +547,7 @@ export type {
   InboxSnoozeTrigger,
   InboxSnoozeWake,
   InboxViewerSnooze,
-} from "./schema/inbox-snooze";
+} from "../inbox/snoozes/schema";
 export { searchQuerySchema, searchReportSchema } from "./schema/search";
 export type {
   SearchAutomation,

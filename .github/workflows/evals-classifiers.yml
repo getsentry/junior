@@ -42,7 +42,7 @@ jobs:
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
               - 'packages/junior/src/chat/pi/client.ts'
-              - 'packages/junior/src/chat/inbox-items/reply-match.ts'
+              - 'packages/junior/src/inbox/reply-match.ts'
               - 'packages/junior-github/src/tool-support/pull-request-description.ts'
       - id: decision
         env:
@@ -113,6 +113,8 @@ jobs:
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
+          # Sends model spans. See packages/junior-evals/evals/github-actions.md.
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:classifiers
       - name: Require classifier eval results
         id: results

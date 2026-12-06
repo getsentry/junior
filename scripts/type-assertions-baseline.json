@@ -54,7 +54,6 @@
   "packages/junior/src/api/mcp/oauth/scopes.ts": 1,
   "packages/junior/src/api/people/profile.query.ts": 2,
   "packages/junior/src/api/reporting-window.ts": 2,
-  "packages/junior/src/api/workspaces/routes.ts": 1,
   "packages/junior/src/build/rolldown-workarounds.ts": 1,
   "packages/junior/src/chat/agent-dispatch/store.ts": 2,
   "packages/junior/src/chat/child-agents/agent-types.ts": 1,
@@ -194,6 +193,5 @@
   "packages/junior/src/db/postgres-json.ts": 3,
   "packages/junior/src/db/postgres.ts": 3,
   "packages/junior/src/handlers/oauth-callback.ts": 1,
-  "packages/junior/src/nitro.ts": 1,
   "packages/junior/src/plugin-module.ts": 5
 }

@@ -27,7 +27,7 @@ import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
   insertInboxItem as insertStoredInboxItem,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
@@ -472,7 +472,7 @@ export async function insertMemory(
       userId: identity.userId,
     },
     {
-      embedder: createPluginEmbedder(app.config.bot, "memory"),
+      embedder: createPluginEmbedder(app.config, "memory"),
       now: nextMemoryMs,
     },
   );

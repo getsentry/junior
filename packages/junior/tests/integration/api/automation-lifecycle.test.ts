@@ -9,7 +9,7 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { setupAutomationEditApi as setup } from "../../fixtures/automation-edit-api";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -127,7 +127,7 @@ describe("Automation lifecycle API", () => {
               headers: { "test-viewer": "reader@example.com" },
             })
           ).status,
-        ).toBe(204);
+        ).toBe(200);
         expect((await app.request(`${url}/edit`)).status).toBe(404);
         // No run can act on the question now, so it closes. The row stays.
         expect(await getInboxItem(testApp().sql.db(), item!.id)).toMatchObject({
@@ -194,6 +194,23 @@ describe("Automation lifecycle API", () => {
         nextRunAtMs: undefined,
       });
       expect((await lifecycle("resume")).status).toBe(400);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test("runs only an active scheduled Automation now", async () => {
+    const { app, fixture, url } = await setup(testApp(), "event");
+    try {
+      const run = (viewer: string) =>
+        app.request(`${url}/run`, {
+          method: "POST",
+          headers: { "test-viewer": viewer },
+        });
+      expect((await run("foreign@example.com")).status).toBe(404);
+      const event = await run("creator@example.com");
+      expect(event.status).toBe(400);
+      expect(await event.json()).toMatchObject({ code: "invalid_edit" });
     } finally {
       await fixture.close();
     }

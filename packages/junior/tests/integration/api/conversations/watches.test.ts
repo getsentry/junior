@@ -22,6 +22,7 @@ import {
 } from "../../../fixtures/child-agents";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
 
@@ -30,7 +31,8 @@ const testApp = useAppContext();
 const NOW_MS = Date.now();
 
 async function requestWatches(app: AppContext, conversationId: string) {
-  return await createJuniorApi({ app: app }).request(
+  const api = await signedInJuniorApi(app, "reader@example.com");
+  return await api.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
   );
 }

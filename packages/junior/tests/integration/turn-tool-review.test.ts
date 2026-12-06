@@ -5,7 +5,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { buildAgentDispatchInboundMessage } from "@/chat/agent-dispatch/work";
 import { bindScheduledAutomationCredentialSubject } from "@/chat/credentials/subject";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
@@ -62,9 +62,11 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
         gated: false,
         ctx: { executor: appContext.sql },
         turnId: turn.turnId,
+        recordStart: async () => {},
         review: await createTurnToolReview(
           { executor: appContext.sql, app },
           turn,
+          { startSeq: 0 },
           await findTurnRequester(
             { app: appContext, executor: appContext.sql },
             turn,
@@ -106,6 +108,8 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
         },
         workspace: { writeFiles: async () => {} },
       }),
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
       close: () => {},
     }),
   });
@@ -148,10 +152,10 @@ async function runAfterEventWindow(harness: TurnHarness) {
     .db()
     .update(juniorTurnInbox)
     .set({
-      createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
+      createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
     .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
-  await harness.advanceTime(EVENT_WAIT_MS / 1000);
+  await harness.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
 

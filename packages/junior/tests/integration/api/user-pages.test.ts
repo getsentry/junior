@@ -4,9 +4,9 @@ import { describe, expect, test } from "vitest";
 import {
   defineJuniorPlugin,
   pluginUserPageContentSchema,
-  pluginUserPageLinksSchema,
 } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
+import { userPageListSchema } from "@/api/schema";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import type { JuniorApiEnv } from "@/api/route";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -90,36 +90,17 @@ function authenticatedApi(appContext: AppContext, email: string) {
 }
 
 describe("plugin user page API", () => {
-  test("discovers registered pages without exposing their reader", async () => {
-    const appContext = createTestAppContext({ plugins: [plugin()] });
+  test("requires an authenticated viewer to list or read pages", async () => {
+    const api = createJuniorApi({
+      app: createTestAppContext({ plugins: [plugin()] }),
+    });
 
-    const response = await createJuniorApi({ app: appContext }).request(
+    for (const url of [
       "http://localhost/api/user-pages",
-    );
-
-    expect(response.status).toBe(200);
-    expect(
-      notesPages(pluginUserPageLinksSchema.parse(await response.json())),
-    ).toEqual([
-      {
-        description: "Personal facts Junior remembers about you.",
-        id: "memories",
-        label: "Memories",
-        navigation: "profile",
-        pluginDisplayName: "Notes",
-        pluginName: "notes",
-      },
-    ]);
-  });
-
-  test("requires an authenticated viewer to read a page", async () => {
-    const appContext = createTestAppContext({ plugins: [plugin()] });
-
-    const response = await createJuniorApi({ app: appContext }).request(
       "http://localhost/api/user-pages/notes/memories",
-    );
-
-    expect(response.status).toBe(401);
+    ]) {
+      expect((await api.request(url)).status).toBe(401);
+    }
   });
 
   test("passes validated search and pagination state to the page reader", async () => {
@@ -241,11 +222,19 @@ describe("plugin user page API", () => {
         appContext,
         "viewer@example.com",
       ).request("http://localhost/api/user-pages");
+      // The list shows page metadata, not the page reader.
       expect(
-        notesPages(pluginUserPageLinksSchema.parse(await hidden.json())).map(
-          (page) => page.id,
-        ),
-      ).toEqual(["memories"]);
+        notesPages(userPageListSchema.parse(await hidden.json()).pages),
+      ).toEqual([
+        {
+          description: "Personal facts Junior remembers about you.",
+          id: "memories",
+          label: "Memories",
+          navigation: "profile",
+          pluginDisplayName: "Notes",
+          pluginName: "notes",
+        },
+      ]);
       expect(
         (
           await authenticatedApi(appContext, "viewer@example.com").request(
@@ -265,7 +254,7 @@ describe("plugin user page API", () => {
         "viewer@example.com",
       ).request("http://localhost/api/user-pages");
       expect(
-        notesPages(pluginUserPageLinksSchema.parse(await listed.json())).map(
+        notesPages(userPageListSchema.parse(await listed.json()).pages).map(
           (page) => [page.id, page.navigation],
         ),
       ).toEqual([

@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginTickets } from "@sentry/junior-plugin-api";
-import { subjectRecordKinds } from "@/chat/inbox-items/subject-links";
+import { subjectRecordKinds } from "@/inbox/subject-links";
 import { recordAnnotatedTicket, recordDeletedTicket } from "./store";
 
 /** Return one plugin's view of Junior's Tickets. */

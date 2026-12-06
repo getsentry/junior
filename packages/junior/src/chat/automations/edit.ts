@@ -4,12 +4,17 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { getFirstRunAtMs } from "@/chat/scheduled-automations/cadence";
-import { AutomationEditError, requireCredentialStart } from "./edit-rules";
+import {
+  AutomationEditError,
+  requireAutomationSkill,
+  requireCredentialStart,
+} from "./edit-rules";
 import { requireAutomationTaskText } from "./instruction-references";
+import type { AutomationCreate } from "./create-schema";
 import type { AutomationEditFields } from "./edit-schema";
 import type { TaskOutcome, User } from "@sentry/junior-plugin-api";
 import type { AutomationEdit, AutomationUpdate } from "@/api/schema/automation";
-import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
+import { dismissOpenInboxItems } from "@/inbox/store";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import {
   deleteEventAutomation,
@@ -18,6 +23,8 @@ import {
   type StoredEventAutomation,
 } from "@/chat/event-automations/store";
 import { editEventAutomation } from "@/chat/event-automations/edit";
+import { requireEventAutomationTrigger } from "@/chat/event-automations/tool-support";
+import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
 import type { EventAutomation } from "@/chat/event-automations/types";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
@@ -30,13 +37,15 @@ import {
   type ScheduleIntent,
 } from "@/chat/scheduled-automations/schedule-intent";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import type { AutomationViewer } from "./creator";
+import { createAutomation, requireAutomationCreator } from "./create";
+import type { Viewer } from "@/api/viewer";
 import { automationRevision, requireAutomationRevision } from "./revision";
 import {
   resolveViewerTaskCandidate,
   ViewerTaskNotFoundError,
   type TaskCandidate,
 } from "./read";
+import { resolveToolDestination } from "./tool-destination";
 import {
   automationDefinition,
   readAutomationVersion,
@@ -55,7 +64,7 @@ type OwnedAutomation =
 /** Creators and public Destination readers can manage. Others get not found. */
 async function requireEditableAutomation(
   app: Pick<AppContext, "sql">,
-  user: User,
+  user: Viewer,
   id: string,
 ): Promise<TaskCandidate> {
   const candidate = await resolveViewerTaskCandidate(app, user, id);
@@ -68,7 +77,7 @@ async function requireEditableAutomation(
  * account for the Destination provider and workspace.
  */
 export function automationEditor(
-  viewer: AutomationViewer,
+  viewer: Viewer,
   automation: TaskCandidate,
 ): EventAutomation["createdBy"] | undefined {
   if (automation.ownedByViewer) return automation.task.createdBy;
@@ -123,6 +132,75 @@ function editView(
   };
 }
 
+/**
+ * Create an Automation for an API request. The viewer is its creator, and it
+ * delivers to the public Slack channel that the request names.
+ */
+export async function createViewerAutomation(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "gatewayProviderCopies"
+    | "paths"
+    | "plugins"
+    | "skillDiscovery"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  user: User,
+  input: AutomationCreate,
+): Promise<AutomationEdit> {
+  const { destination, visibility } = await resolveToolDestination(
+    app,
+    {},
+    { viewer: user },
+    input.destination,
+  );
+  const creator = requireAutomationCreator(
+    user.identities,
+    destination,
+    input.kind,
+    {},
+  );
+  requireAutomationTaskText(input.task, { creator: creator.createdBy });
+  await requireAutomationSkill(app, input.task, undefined);
+  const created = await createAutomation(app, {
+    creator,
+    destination,
+    visibility,
+    // Keeps API keys apart from the tool-call IDs of the agent tool.
+    operationKey: `api:${input.idempotencyKey}`,
+    task: input.task,
+    // The schema requires the field of the kind.
+    trigger:
+      input.kind === "scheduled"
+        ? { type: "schedule", schedule: input.schedule! }
+        : {
+            type: "event",
+            trigger: requireEventAutomationTrigger(
+              buildEventCatalog(app),
+              slackChannelMessageTrigger(input.trigger!, destination.channelId),
+              // API requests send filters as their plugin declares them.
+              { inputKeys: false },
+            ),
+          },
+    credentialMode: input.credentialMode ?? "system",
+    outcomes: input.outcomes,
+    title: input.title,
+    // An API request has no Conversation to pay for a generated title, so
+    // its cost stays on the span.
+    titleCost: { owner: "none" },
+    titleModelId: app.config.bot.fastModelId,
+    userId: user.id,
+    nowMs: Date.now(),
+  });
+  return editView(created, true);
+}
+
 /** Load exact editable values by ID, independent of list filters. */
 export async function readViewerAutomationEdit(
   app: Pick<AppContext, "sql">,
@@ -163,7 +241,7 @@ async function saveViewerEdit(
     AppContext,
     "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
   >,
-  user: User,
+  user: Viewer,
   current: TaskCandidate,
   input: AutomationUpdate,
   restored?: RestoredValues,
@@ -283,7 +361,7 @@ export async function activateViewerAutomationVersion(
     AppContext,
     "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
   >,
-  user: User,
+  user: Viewer,
   id: string,
   input: { version: number; revision: string },
 ): Promise<AutomationEdit> {
@@ -314,7 +392,7 @@ export async function activateViewerAutomationVersion(
     );
   const title = definition.title ?? undefined;
   if (saved.kind === "scheduled" && current.kind === "scheduled") {
-    const update: Extract<AutomationUpdate, { kind: "scheduled" }> = {
+    const update: AutomationUpdate = {
       kind: "scheduled",
       revision: input.revision,
       ...fields,
@@ -329,7 +407,7 @@ export async function activateViewerAutomationVersion(
     return saveViewerEdit(app, user, current, update, restored);
   }
   if (saved.kind === "event" && current.kind === "event") {
-    const update: Extract<AutomationUpdate, { kind: "event" }> = {
+    const update: AutomationUpdate = {
       kind: "event",
       revision: input.revision,
       ...fields,
@@ -460,6 +538,19 @@ export async function runAutomationNow(
   };
 }
 
+/** Queue one scheduled Automation that the viewer can manage to run now. */
+export async function runViewerAutomationNow(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  user: Viewer,
+  id: string,
+): Promise<AutomationEdit> {
+  const next = await runAutomationNow(
+    app,
+    await requireEditableAutomation(app, user, id),
+  );
+  return editView(next, next.ownedByViewer);
+}
+
 /**
  * Take the step that a person picked on an Automation alert: Run again or
  * Pause. The person must be able to manage the Automation.
@@ -484,7 +575,7 @@ export async function takeViewerAutomationAlertStep(
 /** Delete one Automation from the dashboard. */
 export async function deleteViewerTask(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  user: Viewer,
   id: string,
 ): Promise<void> {
   if (

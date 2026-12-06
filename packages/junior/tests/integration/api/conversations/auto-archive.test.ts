@@ -23,7 +23,8 @@ import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import {
   juniorConversationParticipants,
   juniorConversations,

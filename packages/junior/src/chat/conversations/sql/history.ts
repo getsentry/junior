@@ -43,6 +43,7 @@ import {
   isAgentHistoryData,
 } from "@/core/history/rows";
 import { restoreArchivedPath } from "./conversation-tree";
+import { withHistoryBaseRows } from "@/core/history/base";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import {
   insertEventRows,
@@ -69,6 +70,11 @@ type PersistedConversationEvent = {
   idempotencyKey?: string | undefined;
   createdAtMs: number;
 };
+
+// Main's model history also reads completed sign-ins
+// (`projectConversationEvents`), so a fork reads its source's too, and the
+// fork's prompt starts with the source's cached prefix.
+const MODEL_HOST_EVENT_TYPES = ["authorization_completed"] as const;
 
 const messageHistoryEventTypes = [
   "message",
@@ -236,11 +242,18 @@ class SqlConversationEventStore implements ConversationEventStore {
         const newestCreatedAtMs = Math.max(
           ...pending.map((event) => event.createdAtMs),
         );
+        const cursor = await readEventCursor(this.executor, conversationId);
         await ensureConversationRow(
           this.executor,
           conversationId,
           newestCreatedAtMs,
-          options,
+          {
+            ...options,
+            events: {
+              nextSeq: cursor.nextSeq,
+              types: pending.map((event) => event.data.type),
+            },
+          },
         );
         const newRows: NewEventRow[] = [];
         /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
@@ -260,7 +273,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         const rows = await insertEventRows(
           this.executor,
           conversationId,
-          await readEventCursor(this.executor, conversationId),
+          cursor,
           newRows,
         );
         await touchConversationDetail(this.executor.db(), [conversationId]);
@@ -431,7 +444,9 @@ class SqlConversationEventStore implements ConversationEventStore {
         ),
       )
       .orderBy(asc(juniorConversationEvents.seq));
-    return rows.map(eventFromRow);
+    return (
+      await withHistoryBaseRows(this.executor, rows, MODEL_HOST_EVENT_TYPES)
+    ).map(eventFromRow);
   }
 
   async loadByIdempotencyKey(
@@ -501,9 +516,13 @@ class SqlConversationEventStore implements ConversationEventStore {
       )
       .orderBy(asc(juniorConversationEvents.seq));
     if (rows.length === 0) return undefined;
-    return rows
-      .filter((row) => throughSeq === undefined || row.seq <= throughSeq)
-      .map(eventFromRow);
+    return (
+      await withHistoryBaseRows(
+        this.executor,
+        rows.filter((row) => throughSeq === undefined || row.seq <= throughSeq),
+        MODEL_HOST_EVENT_TYPES,
+      )
+    ).map(eventFromRow);
   }
 
   async loadLatestStructuredEvent(
@@ -625,9 +644,9 @@ class SqlConversationEventStore implements ConversationEventStore {
     return row ? eventFromRow(row) : undefined;
   }
 
-  async loadCurrentEventsOfType(
+  async loadCurrentEventsOfTypes(
     conversationId: string,
-    type: KnownConversationEventType,
+    types: readonly KnownConversationEventType[],
   ): Promise<ConversationEvent[]> {
     const db = this.executor.db();
     // One statement, as in `loadCurrentHistory`. Older versions stay out of
@@ -645,7 +664,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         and(
           eq(juniorConversationEvents.conversationId, conversationId),
           eq(juniorConversationEvents.historyVersion, currentHistoryVersion),
-          eq(juniorConversationEvents.type, type),
+          inArray(juniorConversationEvents.type, [...types]),
         ),
       )
       .orderBy(asc(juniorConversationEvents.seq));

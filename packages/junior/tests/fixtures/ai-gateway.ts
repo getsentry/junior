@@ -119,6 +119,39 @@ function agentPrompt(body: MessagesBody): AgentPrompt {
   return { system, messages: body.messages ?? [], tools: body.tools ?? [] };
 }
 
+/**
+ * The request body that the emulator takes. The agent model takes system
+ * messages after the first message, as AI Gateway does, but the emulator
+ * rejects them. So their blocks move to the end of the system prompt, as
+ * pi-ai does for a model without that support.
+ */
+function emulatorBody(
+  body: ArrayBuffer | undefined,
+  messages: MessagesBody,
+): ArrayBuffer | string | undefined {
+  const system = (messages.messages ?? []).filter(
+    (message) => message.role === "system",
+  );
+  if (system.length === 0) return body;
+  const blocks = system.flatMap((message) =>
+    typeof message.content === "string"
+      ? [{ type: "text", text: message.content }]
+      : message.content,
+  );
+  return JSON.stringify({
+    ...messages,
+    system: [
+      ...(typeof messages.system === "string"
+        ? [{ type: "text", text: messages.system }]
+        : (messages.system ?? [])),
+      ...blocks,
+    ],
+    messages: (messages.messages ?? []).filter(
+      (message) => message.role !== "system",
+    ),
+  });
+}
+
 /** The text blocks of a prompt's messages, in order. */
 export function messageTexts(prompt: AgentPrompt): string[] {
   return prompt.messages.flatMap((message) =>
@@ -134,13 +167,25 @@ export function messageTexts(prompt: AgentPrompt): string[] {
 export interface AgentStep {
   /** The reply text, or a function of the request that returns it. */
   text: string | ((prompt: AgentPrompt) => string);
-  /** Tool calls after the text. */
-  toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }>;
+  /** Tool calls after the text. Arguments can read the request. */
+  toolCalls?: Array<{
+    name: string;
+    arguments:
+      | Record<string, unknown>
+      | ((prompt: AgentPrompt) => Record<string, unknown>);
+    /** The call's id, such as an earlier call's id that a replay reuses. */
+    id?: string;
+  }>;
   /** Fail the request with this error instead. */
   error?: { status: number; message: string };
   /** Answer after `release()`; call `onRequest` when the request comes. */
   hold?: { onRequest(): void; release(): void; until: Promise<void> };
+  /** The worker that sends this request dies: the request gets no answer. */
+  lostWorker?: true;
 }
+
+/** A model request whose worker dies before the answer, as a killed one. */
+export const LOST_WORKER: AgentStep = { text: "", lostWorker: true };
 
 /**
  * A reply that waits until `release()`, or until the client aborts its
@@ -183,8 +228,11 @@ function replyEvents(
     ...(step.toolCalls ?? []).map((call, index) => ({
       type: "tool_call" as const,
       name: call.name,
-      arguments: call.arguments,
-      id: `toolu_parity_${request}_${index}`,
+      arguments:
+        typeof call.arguments === "function"
+          ? call.arguments(prompt)
+          : call.arguments,
+      id: call.id ?? `toolu_parity_${request}_${index}`,
     })),
   ];
 }
@@ -194,25 +242,41 @@ function replyEvents(
  * agent model answers each request with the next step of the script, after
  * `reply()`. Other models get the emulator's default answers.
  */
-export async function installGateway() {
+export async function installGateway(
+  options: {
+    /** Ends the worker of a request that a `lostWorker` step answers. */
+    loseWorker?: () => void;
+  } = {},
+) {
   const emulator = await startGatewayEmulator();
   const script: AgentStep[] = [];
   // Steps for the requests whose messages contain a text, such as a child
   // agent's task, which runs beside its parent in any order.
   const routes: Array<{ match: string; steps: AgentStep[] }> = [];
   const holds: Array<() => void> = [];
+  const lostRequests: Array<() => void> = [];
+  // The answers of the decision model's next requests, in order.
+  const decisions: Array<Record<string, unknown>> = [];
   const prompts: AgentPrompt[] = [];
+  // The AI Gateway session of each agent request, by `x-session-affinity`.
+  const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
   let ruleLock = Promise.resolve();
 
-  const forward = async (request: Request, body: ArrayBuffer | undefined) => {
+  const forward = async (
+    request: Request,
+    body: ArrayBuffer | string | undefined,
+  ) => {
     const url = new URL(request.url);
+    // The body can differ from the request's, so fetch sets its length.
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
     return await fetch(
       bypass(new URL(url.pathname + url.search, emulator.url), {
         method: request.method,
-        headers: request.headers,
+        headers,
         body,
         signal: request.signal,
       }),
@@ -229,12 +293,32 @@ export async function installGateway() {
         body && new URL(request.url).pathname.endsWith("/messages")
           ? (JSON.parse(new TextDecoder().decode(body)) as MessagesBody)
           : undefined;
+      const answers = new URL(request.url).pathname.endsWith("/decision-model")
+        ? decisions.shift()
+        : undefined;
+      if (answers) {
+        const decided = ruleLock.then(async () => {
+          await setModelRules([
+            {
+              match: { task: "decision" },
+              reply: [{ type: "decision", answers }],
+            },
+          ]);
+          return await forward(request, body);
+        });
+        ruleLock = decided.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await decided;
+      }
       if (messages?.model !== AGENT_MODEL) {
         return await forward(request, body);
       }
 
       const prompt = agentPrompt(messages);
       prompts.push(prompt);
+      sessions.push(request.headers.get("x-session-affinity"));
       const texts = messageTexts(prompt);
       const route = routes.find(
         ({ match, steps }) =>
@@ -242,6 +326,14 @@ export async function installGateway() {
       );
       const step = (route?.steps ?? script).shift();
       if (!step) unexpected.push(`agent model request ${prompts.length}`);
+      if (step?.lostWorker) {
+        if (!options.loseWorker) throw new Error("No worker to lose");
+        options.loseWorker();
+        // A dead worker sends nothing more, so its request ends only when
+        // the test is over, and with no answer.
+        await new Promise<void>((resolve) => lostRequests.push(resolve));
+        return HttpResponse.error();
+      }
       if (step?.hold) {
         step.hold.onRequest();
         holds.push(step.hold.release);
@@ -260,7 +352,7 @@ export async function installGateway() {
           : { reply: replyEvents(step, prompt, prompts.length) };
       const turn = ruleLock.then(async () => {
         await setModelRules([{ match: { model: AGENT_MODEL }, ...rule }]);
-        return await forward(request, body);
+        return await forward(request, emulatorBody(body, messages));
       });
       ruleLock = turn.then(
         () => undefined,
@@ -294,14 +386,27 @@ export async function installGateway() {
         ),
       });
     },
+    /**
+     * Answer the decision model's next requests in order, such as
+     * `{ route: "stay_quiet" }`. Other requests get the emulator's defaults.
+     */
+    decide(...answers: Array<Record<string, unknown>>): void {
+      decisions.push(...answers);
+    },
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
       for (const release of holds.splice(0)) release();
+    },
+    /** Fail the requests of dead workers, so their runs can end. */
+    failLostRequests: () => {
+      for (const fail of lostRequests.splice(0)) fail();
     },
     /** How many requests the agent model got. */
     agentRequests: () => prompts.length,
     /** What each agent model request sent, oldest first. */
     agentPrompts: (): readonly AgentPrompt[] => prompts,
+    /** The AI Gateway session of each agent model request, oldest first. */
+    agentSessions: (): readonly (string | null)[] => sessions,
     /** Agent requests that had no step left, since the last call. */
     takeUnexpected: () => unexpected.splice(0),
   };

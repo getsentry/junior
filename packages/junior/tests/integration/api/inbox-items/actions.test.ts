@@ -2,15 +2,16 @@ import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import webPush from "web-push";
+import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { useConfig } from "../../../fixtures/config";
 import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
 import { recordCodeChange } from "@/chat/code/store";
-import {
-  closeInboxItem,
-  getInboxItem,
-  insertInboxItem,
-} from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { juniorIdentities, juniorQuestions } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import {
@@ -302,13 +303,18 @@ describe("inbox item actions API", () => {
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
     });
     expect(submitted.status).toBe(200);
-    expect(await submitted.json()).toMatchObject({
+    const submittedItem = await submitted.json();
+    expect(submittedItem).toMatchObject({
       status: "done",
       canAct: false,
       answeredBy: { email: "ana@example.com" },
       closedBy: { email: "ana@example.com" },
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
     });
+    // The close returns the item without a read, the same as a read of it.
+    expect(submittedItem).toEqual(
+      await (await inboxItemsApi(testApp(), fixture, ana).get(`/${id}`)).json(),
+    );
     // The question holds the answer, who gave it, and when.
     const answered = (await getInboxItem(testApp().sql.db(), id))!;
     expect(
@@ -391,13 +397,16 @@ describe("inbox item actions API", () => {
     // same visibility as open items.
     await new Promise((resolve) => setTimeout(resolve, 2));
     const notice = calList.items.find((item: any) => item.kind === "notice");
-    expect(
-      (
-        await inboxItemsApi(testApp(), fixture, ana).act(notice.id, {
-          action: "dismiss",
-        })
-      ).status,
-    ).toBe(200);
+    const dismissed = await inboxItemsApi(testApp(), fixture, ana).act(
+      notice.id,
+      { action: "dismiss" },
+    );
+    expect(dismissed.status).toBe(200);
+    expect(await dismissed.json()).toEqual(
+      await (
+        await inboxItemsApi(testApp(), fixture, ana).get(`/${notice.id}`)
+      ).json(),
+    );
     const closedPage = await (
       await inboxItemsApi(testApp(), fixture, ana).get(
         "?status=done,dismissed&limit=1",
@@ -470,6 +479,108 @@ describe("inbox item actions API", () => {
       snoozed: 0,
       todos: 0,
     });
+  });
+
+  it("keeps only the first close when two assignees act at once", async () => {
+    const fixture = await createConversationFixture(testApp());
+    await slackConversation(testApp(), "slack:CPUB:1.000001");
+    const ana = await user(testApp(), "ana@example.com");
+    const ben = await user(testApp(), "ben@example.com");
+    const id = await addItem(testApp(), {
+      kind: "action",
+      title: "Review acme entry",
+      body: "The acme entry changed its license.",
+      assignees: ["ana@example.com", "ben@example.com"],
+      request: REQUEST,
+    });
+
+    const [answered, dismissed] = await Promise.all([
+      inboxItemsApi(testApp(), fixture, ana).act(id, {
+        action: "submit",
+        answer: { values: { decision: ["Approve"] } },
+      }),
+      inboxItemsApi(testApp(), fixture, ben).act(id, { action: "dismiss" }),
+    ]);
+    expect([answered.status, dismissed.status].sort()).toEqual([200, 409]);
+    const won = answered.status === 200 ? answered : dismissed;
+    const winner = answered.status === 200 ? ana : ben;
+    const item = (await getInboxItem(testApp().sql.db(), id))!;
+    expect(item).toMatchObject({
+      closedBy: { userId: winner.id },
+      status: winner === ana ? "done" : "dismissed",
+    });
+    expect(await won.json()).toEqual(
+      await (
+        await inboxItemsApi(testApp(), fixture, winner).get(`/${id}`)
+      ).json(),
+    );
+    // The question holds the answer only when the answer won.
+    expect(
+      await testApp()
+        .sql.db()
+        .select({
+          by: juniorQuestions.answeredByUserId,
+          closedAt: juniorQuestions.closedAt,
+        })
+        .from(juniorQuestions)
+        .where(eq(juniorQuestions.id, item.subject.id)),
+    ).toEqual([
+      { by: winner === ana ? ana.id : null, closedAt: item.closedAt },
+    ]);
+  });
+
+  it("answers the item of a dashboard Conversation within its SQL budget", async () => {
+    const keys = webPush.generateVAPIDKeys();
+    const app = useConfig(testApp(), {
+      webPush: {
+        privateKey: keys.privateKey,
+        publicKey: keys.publicKey,
+        subject: "mailto:junior@example.com",
+      },
+    });
+    const fixture = await createConversationFixture(app);
+    const viewer = (await resolveViewerUser(app, fixture.actor.email))!;
+    const { conversationId } = await createAndEnqueueConversation(
+      app,
+      {
+        actor: { ...fixture.actor, userId: viewer.id },
+        idempotencyKey: "acme",
+        message: "Check the acme entry.",
+      },
+      { queue: fixture.queue },
+    );
+    const item = await insertInboxItem(app, app.sql.db(), {
+      assignedToEveryone: false,
+      assigneeUserIds: [viewer.id],
+      body: "The acme entry changed its license.",
+      conversationIds: [conversationId],
+      kind: "action",
+      nowMs: Date.now(),
+      owner: { id: conversationId, kind: "conversation" },
+      request: REQUEST,
+      subject: { id: "ask:acme", kind: "question" },
+      title: "Review acme entry",
+    });
+
+    await seedDashboardScale(app);
+    // One read of the item before the close. The card and the push reuse
+    // the closed item while the message saves. They run beside the message,
+    // so the rounds hold the order where all three of their rounds start
+    // after the message is saved.
+    const submitted = await expectSqlBudget(
+      () =>
+        inboxItemsApi(app, fixture, viewer).act(item!.id, {
+          action: "submit",
+          answer: { values: { decision: ["Approve"] } },
+        }),
+      { statements: 27, serialRounds: 21 },
+    );
+    expect(submitted.status).toBe(200);
+    expect(
+      (await pendingMessages(app, conversationId)).map(
+        (message) => message.input.reviewItemChange,
+      ),
+    ).toContainEqual({ kind: "submitted", reviewItemId: item!.id });
   });
 
   it("names the root and the child that added an item the viewer can see", async () => {

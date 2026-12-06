@@ -46,9 +46,9 @@ function failingTools(
   tools: ToolDefinition[] = [],
 ): AdvanceTurnOptions["tools"] {
   const build = staticTools(tools);
-  return (turn, inputs) => {
+  return (turn, inputs, wake) => {
     const failure = failures.shift();
-    return failure ? Promise.reject(failure) : build(turn, inputs);
+    return failure ? Promise.reject(failure) : build(turn, inputs, wake);
   };
 }
 
@@ -144,8 +144,12 @@ describe("the failure reports of a core Turn's steps", () => {
 
     const { bot } = testApp().config;
     const op = (span: (typeof spans)[number]) => span.attributes?.["sentry.op"];
+    // Each step also writes the Slack status, in its own `http.client` span.
     const childOps = (parent: (typeof spans)[number] | undefined) =>
-      spans.filter((span) => span.parent_span_id === parent?.span_id).map(op);
+      spans
+        .filter((span) => span.parent_span_id === parent?.span_id)
+        .map(op)
+        .filter((childOp) => childOp !== "http.client");
     const agents = spans.filter((span) => op(span) === "gen_ai.invoke_agent");
     // A step is one model request or one tool batch: the tool call, the
     // batch that runs it, then the reply.

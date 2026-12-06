@@ -1,32 +1,34 @@
+import type { JuniorApp, JuniorAppOptions } from "@/app";
 import { type AppContext } from "@/app/context";
 import * as acp from "@agentclientprotocol/sdk";
 import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-client";
 import type { StateAdapter } from "chat";
 import type { Hono } from "hono";
-import { vi } from "vitest";
 import { completeAcpAuthorization } from "@/api/acp/auth";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { mockBuiltSystemPrompts } from "./built-system-prompts";
+import { createTestApp } from "./test-app";
+import { createTestBuild } from "./test-build";
 
 export const ACP_TEST_URL = "http://junior.test/api/acp";
 
 /**
- * Supply dashboard browser authentication and the build-time system prompts
- * for ACP integration tests. Both use `botName`, as a build does.
+ * Create an app whose build has a dashboard that needs no sign-in and answers
+ * 404 for every page. The build's system prompts use `botName`.
  */
-export function mockAcpDashboardConfig(botName = "junior"): void {
-  vi.doMock("#junior/config", () => ({
-    botName,
-    createDashboardApp: () => ({
-      fetch: () => new Response("Not Found", { status: 404 }),
+export async function createAcpTestApp({
+  botName = "junior",
+  ...options
+}: JuniorAppOptions & { botName?: string } = {}): Promise<JuniorApp> {
+  return await createTestApp({
+    ...options,
+    build: await createTestBuild({
+      botName,
+      createDashboardApp: () => ({
+        fetch: () => new Response("Not Found", { status: 404 }),
+      }),
+      dashboard: { authRequired: false, baseURL: "http://junior.test" },
     }),
-    dashboard: { authRequired: false, baseURL: "http://junior.test" },
-    functionMaxDurationSeconds: undefined,
-    pluginSet: undefined,
-    plugins: undefined,
-    pluginRuntimeRegistrations: [],
-  }));
-  mockBuiltSystemPrompts(botName);
+  });
 }
 
 /** Read the browser verification code shown by an ACP URL elicitation. */

@@ -7,7 +7,7 @@ import {
 import {
   searchInboxItemsForUser,
   type InboxItemSearchMatch,
-} from "@/chat/inbox-items/search";
+} from "@/inbox/search";
 import {
   searchPublicMemories,
   type MemorySearchMatch,

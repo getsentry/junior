@@ -24,6 +24,7 @@ import {
   onTestFinished,
 } from "vitest";
 import { createFreshAppContext } from "../fixtures/app-context";
+import { patchConfig } from "../fixtures/config";
 import * as z from "zod";
 import { githubPlugin } from "@sentry/junior-github";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
@@ -483,23 +484,29 @@ describe("sandbox egress proxy integration", () => {
     // Since the fixture has no `oauth` section, the broker throws CredentialUnavailableError
     // for the missing-env-token case. This should be normalized to an egress credential error
     // before reaching the proxy, and the proxy should return the canonical auth-required 401.
-    vi.stubEnv("SANDBOX_EGRESS_TEST_TOKEN", undefined); // remove env token so broker has no credential
+    // Remove the env token, so the broker has no credential.
+    const app = patchConfig(modules.app, {
+      pluginEnv: {
+        ...modules.app.config.pluginEnv,
+        SANDBOX_EGRESS_TEST_TOKEN: "",
+      },
+    });
 
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
-      modules.app,
+      app,
       {
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,
       },
     );
-    const networkPolicy = buildVercelNetworkPolicy(modules.app, {
+    const networkPolicy = buildVercelNetworkPolicy(app, {
       credentialToken,
     });
     const forwardURL = forwardUrlFor(networkPolicy, PROVIDER_HOST);
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
-      modules.app,
+      app,
       proxiedRequest({ forwardURL }),
       { verifyOidc: async () => ({ sandbox_id: EGRESS_ID }) },
     );
@@ -523,7 +530,7 @@ describe("sandbox egress proxy integration", () => {
 
     // Auth signal should be recorded in state
     const signal = await modules.session.consumeSandboxEgressAuthRequiredSignal(
-      modules.app,
+      app,
       EGRESS_ID,
     );
     expect(signal).toMatchObject({

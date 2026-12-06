@@ -296,7 +296,7 @@ test.describe("new UI", () => {
         ).toBeVisible();
       },
       // One of them reads the viewer's Spaces for the pane.
-      { requests: 11, serialRounds: 2 },
+      { requests: 9, serialRounds: 1 },
     );
   });
 
@@ -581,8 +581,17 @@ test.describe("new UI", () => {
 
     const popover = page.locator("#profile-popover");
     await expect(popover.getByText("dev@example.com")).toBeVisible();
-    await expect(popover).toContainText("7d $0.46");
-    await expect(popover).toContainText("30d $0.46");
+    // Each spend total opens the viewer's usage for its window.
+    await expect(
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 7 days: $0.46",
+      }),
+    ).toHaveAttribute("href", "/people/dev%40example.com?range=7d#usage");
+    await expect(
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 30 days: $0.46",
+      }),
+    ).toHaveAttribute("href", "/people/dev%40example.com?range=30d#usage");
     await expect(
       popover.getByRole("menuitem", { name: "My profile" }),
     ).toHaveAttribute("href", "/people/dev%40example.com");
@@ -731,13 +740,9 @@ test.describe("new UI", () => {
     expect(markdown).toContain("# Advisor review");
     expect(markdown).toContain("Review the dashboard plan before editing.");
     expect(markdown).toContain("Review complete; no blocking issues found.");
-    // Child Conversations cannot be forked, so their replies offer only copy.
     await expect(
       drawer.getByText("Review complete; no blocking issues found."),
     ).toBeVisible();
-    await expect(
-      drawer.getByRole("button", { name: "Fork after this message" }),
-    ).toHaveCount(0);
     const reply = drawer
       .getByRole("article")
       .filter({ hasText: "Review complete; no blocking issues found." });

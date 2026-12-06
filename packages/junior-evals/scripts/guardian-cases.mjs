@@ -12,14 +12,6 @@ if (!arm || !out || files.length === 0) {
   );
 }
 
-// A failed single-call case throws
-// "Guardian decided <decision> (... rule=<rule>) ...".
-function failedDecision(message) {
-  const match = /Guardian decided (\w+) \([^)]*rule=([\w-]+)/.exec(message);
-  if (!match) return clean(message).slice(0, 200);
-  return match[2] === "none" ? match[1] : `${match[1]} (${match[2]})`;
-}
-
 const clean = (text) => String(text).replace(/[\t\n]+/g, " ");
 const rows = [
   ["arm", "results", "file", "case", "expected", "decided", "pass"],
@@ -33,14 +25,13 @@ for (const file of files) {
         ? output.decisions.map((sample) => sample.join(", ")).join(" / ")
         : output.decision
           ? `${output.decision}${output.rule && output.rule !== "none" ? ` (${output.rule})` : ""}`
-          : failedDecision(test.failureMessages?.[0] ?? "");
+          : // A case that could not decide, such as a timeout, has no output.
+            clean(test.failureMessages?.[0] ?? "").slice(0, 200);
       const expected = output.expected
         ? output.expected.join(", ")
         : output.expectedDecision
           ? [output.expectedDecision].flat().join("|")
-          : (/; expected ([a-z| ]+?)\s*$/m
-              .exec(test.failureMessages?.[0] ?? "")?.[1]
-              ?.replaceAll(" or ", "|") ?? "");
+          : "";
       rows.push([
         arm,
         path.basename(file),

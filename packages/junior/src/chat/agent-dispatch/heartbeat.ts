@@ -2,18 +2,17 @@ import type { AppContext } from "@/app/context-types";
 import { backfillCacheWarmingGaps } from "@/chat/cache-warming/backfill";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
-import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
-import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
+import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
-import { runInboxSnoozeTimers } from "@/chat/inbox-snoozes/triggers";
+import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
 import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import {
   createPluginEventPublisher,
   type AppEventPublisher,
 } from "@/chat/plugins/hooks/routes";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
+import type { ShowInboxItem } from "@/inbox/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { logException, logInfo, logWarn } from "@/chat/logging";
 import { settleStaleWorkingConversations } from "@/chat/conversations/sql/stored-status";
@@ -282,21 +281,9 @@ export async function runHeartbeat(args: {
     logException(error, "conversation_embeddings.backfill.failed");
   }
   try {
-    await runEventSearchBackfill(args.app, {
-      ...(isEventEmbeddingsEnabled(args.app)
-        ? {
-            embedder: createConversationEmbedder(args.app, {
-              // The cost stays on the span, like the embedding backfill above.
-              cost: { owner: "none" },
-              modelId: args.app.config.bot.embeddingModelId,
-              operation: "conversation_embedding",
-            }),
-          }
-        : undefined),
-      nowMs: args.nowMs,
-    });
+    await runLegacyUnlinkedOAuthTokenExpiry(args.app);
   } catch (error) {
-    // The claim expires, and a later heartbeat tries again.
-    logException(error, "event_search.backfill.failed");
+    // The cursor stays, and a later heartbeat continues.
+    logException(error, "identities.legacy_unlinked_oauth_tokens.failed");
   }
 }

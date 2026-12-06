@@ -7,9 +7,14 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { SlackDestination } from "@sentry/junior-plugin-api";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
+import { SlackActionError } from "@/chat/slack/client";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
+import type { MessageCard } from "@/chat/conversations/cards";
 import { sendSlackReply } from "@/chat/slack/reply";
-import { DeliveryRetryableError } from "@/delivery/deliver";
+import {
+  DeliveryRejectedError,
+  DeliveryRetryableError,
+} from "@/delivery/deliver";
 
 /**
  * Creates the sender of replies to Slack Destinations. A Slack failure that a
@@ -25,6 +30,7 @@ export function createSlackSender(
     conversationId: string;
     destination: SlackDestination;
     text: string;
+    cards?: MessageCard[];
   }): Promise<{
     providerMessageId?: string;
     providerConversationId?: string;
@@ -37,6 +43,7 @@ export function createSlackSender(
         installation: { teamId },
         task: async () =>
           sendSlackReply(app, {
+            cards: reply.cards,
             channelId,
             threadTs,
             conversationId: reply.conversationId,
@@ -55,6 +62,16 @@ export function createSlackSender(
       if (isRetryableSlackPostError(error)) {
         throw new DeliveryRetryableError("Slack did not take the reply", {
           cause: error,
+        });
+      }
+      // As main, a read-only channel gets no failure notice either.
+      if (
+        error instanceof SlackActionError &&
+        error.code === "read_only_channel"
+      ) {
+        throw new DeliveryRejectedError("The Slack channel is read-only", {
+          cause: error,
+          notify: false,
         });
       }
       throw error;

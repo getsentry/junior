@@ -10,9 +10,11 @@ import type {
   StoredTokens,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
-import { useAppContext } from "../../fixtures/app-context";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
-const ORIGINAL_ENV = { ...process.env };
 const ORIGINAL_FETCH = globalThis.fetch;
 const SENTRY_SCOPE = "event:read org:read project:read team:read";
 const USER_CREDENTIAL_CONTEXT = {
@@ -63,9 +65,9 @@ function createMockTokenStore(
   };
 }
 
-function createBroker(tokenStore?: UserTokenStore) {
+function createBroker(tokenStore?: UserTokenStore, app = testApp()) {
   return createOAuthBearerBroker(
-    testApp(),
+    app,
     SENTRY_MANIFEST,
     SENTRY_MANIFEST.credentials as OAuthBearerCredentials,
     { userTokenStore: tokenStore ?? createMockTokenStore() },
@@ -73,12 +75,17 @@ function createBroker(tokenStore?: UserTokenStore) {
 }
 
 afterEach(() => {
-  process.env = { ...ORIGINAL_ENV };
   globalThis.fetch = ORIGINAL_FETCH;
   vi.restoreAllMocks();
 });
 
-const testApp = useAppContext();
+const testApp = useAppContext({
+  env: {
+    SENTRY_AUTH_TOKEN: undefined,
+    SENTRY_CLIENT_ID: "client-id",
+    SENTRY_CLIENT_SECRET: "client-secret",
+  },
+});
 
 describe("sentry credential broker (oauth-bearer plugin)", () => {
   it("issues a lease from a per-user OAuth token", async () => {
@@ -112,8 +119,10 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("falls back to a static env token when no per-user token exists", async () => {
-    process.env["SENTRY_AUTH_TOKEN"] = "static-env-token";
-    const broker = createBroker();
+    const broker = createBroker(
+      undefined,
+      createTestAppContext({ env: { SENTRY_AUTH_TOKEN: "static-env-token" } }),
+    );
     const lease = await broker.issue({
       context: SYSTEM_CREDENTIAL_CONTEXT,
       reason: "test:env-fallback",
@@ -134,8 +143,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("merges plugin-level API headers with token-backed credential headers", async () => {
-    process.env["SENTRY_AUTH_TOKEN"] = "static-env-token";
-    process.env["SENTRY_EXTRA_AUTH"] = "ExtraHeader value";
     const manifest: PluginManifest = {
       ...SENTRY_MANIFEST,
       domains: ["uploads.sentry.io", "us.sentry.io"],
@@ -146,7 +153,12 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
     };
 
     const broker = createOAuthBearerBroker(
-      testApp(),
+      createTestAppContext({
+        env: {
+          SENTRY_AUTH_TOKEN: "static-env-token",
+          SENTRY_EXTRA_AUTH: "ExtraHeader value",
+        },
+      }),
       manifest,
       manifest.credentials as OAuthBearerCredentials,
       { userTokenStore: createMockTokenStore() },
@@ -179,7 +191,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("throws CredentialUnavailableError when no credentials are available", async () => {
-    delete process.env["SENTRY_AUTH_TOKEN"];
     const broker = createBroker();
 
     await expect(
@@ -191,8 +202,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("retains the refresh token when refreshing near expiry without rotation", async () => {
-    process.env["SENTRY_CLIENT_ID"] = "client-id";
-    process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
     const refreshTokenExpiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
 
     const tokenStore = createMockTokenStore({
@@ -247,8 +256,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
     const now = new Date("2026-06-01T12:00:00Z");
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(now);
-    process.env["SENTRY_CLIENT_ID"] = "client-id";
-    process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
     const oldRefreshTokenExpiresAt = now.getTime() + 30 * 24 * 60 * 60 * 1000;
 
     const tokenStore = createMockTokenStore({
@@ -283,8 +290,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("uses tokens refreshed by another request before refreshing a stale token", async () => {
-    process.env["SENTRY_CLIENT_ID"] = "client-id";
-    process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
     const staleToken: StoredTokens = {
       accessToken: "old-access-token",
       refreshToken: "old-refresh-token",
@@ -333,9 +338,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("does not issue a stale lease when token refresh is rejected", async () => {
-    process.env["SENTRY_CLIENT_ID"] = "client-id";
-    process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
-
     const tokenStore = createMockTokenStore({
       "U123:sentry": {
         accessToken: "old-access-token",
@@ -362,9 +364,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("surfaces operational token refresh failures", async () => {
-    process.env["SENTRY_CLIENT_ID"] = "client-id";
-    process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
-
     const tokenStore = createMockTokenStore({
       "U123:sentry": {
         accessToken: "old-access-token",
@@ -403,9 +402,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("bounds oversized token refresh error bodies", async () => {
-    process.env["SENTRY_CLIENT_ID"] = "client-id";
-    process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
-
     const tokenStore = createMockTokenStore({
       "U123:sentry": {
         accessToken: "old-access-token",
@@ -441,9 +437,6 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
   });
 
   it("sanitizes provider failures while reading refresh error bodies", async () => {
-    process.env["SENTRY_CLIENT_ID"] = "client-id";
-    process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
-
     const tokenStore = createMockTokenStore({
       "U123:sentry": {
         accessToken: "old-access-token",

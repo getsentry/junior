@@ -3,26 +3,23 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Message, StateAdapter } from "chat";
 import { logException } from "@/chat/logging";
-import {
-  canAnswerInboxItem,
-  isPluginInboxItem,
-} from "@/chat/inbox-items/access";
+import { canAnswerInboxItem, isPluginInboxItem } from "@/inbox/access";
 import {
   actOnInboxItem,
   readInboxItemForUser,
   InboxItemActionError,
   reviewItemChange,
   type InboxItemAction,
-} from "@/chat/inbox-items/actions";
+} from "@/inbox/actions";
 import {
   deliverInboxItemChange,
   type InboxItemDelivery,
-} from "@/chat/inbox-items/changes";
+} from "@/inbox/changes";
 import {
   renderInboxItemMessage,
   inboxItemChangeRecord,
-} from "@/chat/inbox-items/messages";
-import type { InboxItem } from "@/chat/inbox-items/store";
+} from "@/inbox/messages";
+import type { InboxItem } from "@/inbox/store";
 import { parseSlackChannelId } from "@/chat/slack/ids";
 import {
   openSlackModal,
@@ -48,14 +45,14 @@ import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   buttonUserInputField,
   type UserInputAnswer,
-} from "@/chat/inbox-items/user-input-request";
+} from "@/inbox/user-input-request";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import {
   buildSlackInteractionInput,
   type SlackInteractionInputFacts,
 } from "./slack-interaction-input";
 import type { SlackInteractivePayload } from "./slack-payload";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemQuestion } from "@/inbox/request";
 
 /** What an Inbox item interaction handler needs from Slack ingress. */
 export interface SlackInboxItemServices {
@@ -106,21 +103,25 @@ function resolveActingUser(
   });
 }
 
-/** Show the current state of an item, such as after a click on a stale card. */
+/**
+ * Show the current state of an item, such as after a click on a stale card.
+ * Return the item, or undefined when the User cannot read it.
+ */
 async function refreshCards(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   services: SlackInboxItemServices,
   user: User,
   itemId: string,
-): Promise<void> {
+): Promise<InboxItem | undefined> {
   const item = await readInboxItemForUser(app, user, itemId).catch(
     () => undefined,
   );
-  if (!item) return;
+  if (!item) return undefined;
   await syncInboxItemSlackCards(app, {
     getSlackAdapter: () => services.adapter,
     itemId: item.id,
   });
+  return item;
 }
 
 /**
@@ -128,8 +129,8 @@ async function refreshCards(
  * answer as Slack input from the person, like a typed reply. A dismiss, or
  * an answer or action on a plugin item, starts no Turn, so the thread gets
  * the same recorded Message as the other linked Conversations, from
- * `actOnInboxItem`. An expected failure, such as an item that is already
- * closed, goes to the person as an ephemeral message.
+ * `actOnInboxItem`. An expected failure goes to the person as an ephemeral
+ * message, except a conflict on a closed item: its refreshed card shows that.
  */
 async function act(
   app: Pick<
@@ -196,8 +197,21 @@ async function act(
     });
   } catch (error) {
     if (!(error instanceof InboxItemActionError)) throw error;
-    await tellPerson(app, target, actor.slackUserId, error.message);
-    await refreshCards(app, services, actor.user, args.itemId);
+    const refreshed = await refreshCards(
+      app,
+      services,
+      actor.user,
+      args.itemId,
+    );
+    // A step that fails after the close, such as an Automation alert's
+    // Run again, is not a conflict, so it still gets a note.
+    if (
+      error.code !== "conflict" ||
+      !refreshed ||
+      refreshed.status === "open"
+    ) {
+      await tellPerson(app, target, actor.slackUserId, error.message);
+    }
     return;
   }
   if (recordOnly || !item.conversationIds.includes(conversationId)) return;

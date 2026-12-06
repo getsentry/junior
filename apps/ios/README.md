@@ -3,16 +3,19 @@
 A native SwiftUI client for Junior, laid out like the dashboard (the `classic`
 shell): Conversations, the Inbox, Automations, and the drawer, in dark and light
 themes. On a phone it has the mobile layout; on an iPad, each list shows beside
-the open item. It uses only the MCP server at `/api/mcp` and its OAuth sign-in.
+the open item. It uses only the MCP server at `/api/mcp` and its OAuth sign-in,
+never the dashboard's `/api/*` routes.
 
 ## Layout
 
 | Path                    | What it holds                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `Packages/JuniorKit`    | Logic with no UI: the MCP client and OAuth, tool result models, Markdown, display rules, and the demo.        |
-| `Junior`                | The SwiftUI app. `Theme/` mirrors the dashboard tokens; each feature has its own folder.                       |
+| `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
+| `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorConversations`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
 | `JuniorUITests`         | UI journeys against the mock MCP server.                                                                       |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
+| `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
 | `fastlane/`             | The signed TestFlight build that `.github/workflows/ios-beta.yml` runs.                                        |
 | `scripts/`              | `mock-server.mjs`, `bundle-mock-server.mjs`, `export-demo-data.mjs`, `xcbuild.sh`, `sim.sh`, `device.sh`, `generate-icons.mjs`, and the CI steps in `.github/workflows/ios*.yml`. |
 
@@ -39,22 +42,7 @@ browser.
    cd apps/ios/Packages/JuniorKit && swift test
    ```
 
-3. Build the app, open screens on a simulator, and save screenshots:
-
-   ```bash
-   apps/ios/scripts/sim.sh shots /tmp/junior-shots "home|/|dark" "inbox|/inbox|light"
-   ```
-
-   A shot is `name|dashboard path|theme`. The app opens the path like the web
-   router does. `?drawer=1` opens the drawer; `?details=1` and `?rename=1`
-   open a Conversation's details and rename prompt. UI tests call
-   `POST /__reset` on the mock server first, so writes do not carry over.
-
-4. Run UI tests, one suite or test at a time:
-
-   ```bash
-   apps/ios/scripts/sim.sh ui-test NavigationUITests/testAnswerQuestion
-   ```
+3. Run the UI tests and take screenshots as `JuniorUITests/README.md` shows.
 
 In `apps/ios`, `make init` installs the tools and `make xcode` makes and opens the Xcode project.
 
@@ -73,22 +61,28 @@ boots, and deletes the device that it created. To use a simulator that is
 already booted, set `JUNIOR_IOS_REUSE_UDID`; the script installs the app there,
 removes it at the end, and does not shut that simulator down.
 
+- Build and run only with `scripts/xcbuild.sh` and `sim.sh`.
+- Do not shut down a simulator that you did not boot. Shut down one that you
+  boot, and check `xcrun simctl list devices booted` before you finish.
+- Do not clean-build or delete DerivedData or the shared cache to fix a build
+  until you know the cause.
+
 ## Logs
 
 Logs use the subsystem `io.sentry.junior`. Message text shows only in a debugger.
 Stream with `log stream --level debug --predicate 'subsystem == "io.sentry.junior"'`,
 use Console.app with the iPhone connected, or use Settings › Copy logs.
 
-## Launch arguments
+## Launch settings
 
-| Argument          | Effect                                                        |
-| ----------------- | ------------------------------------------------------------- |
-| `-JuniorServer`   | Dashboard origin. The default is the last server signed in to, else `https://junior-prod.sentry.dev`. |
-| `-JuniorOpen`     | A dashboard path to open, such as `/inbox?item=qa-rollout`.  |
-| `-JuniorTheme`    | `dark`, `light`, or `system`.                                 |
-| `-JuniorFixedNow` | An ISO time used as "now", for screenshots of the mock data.  |
-| `-JuniorAccessToken` | Debug builds: start signed in with this token (the mock takes `mock-access-token`). |
-| `-JuniorSignOut`  | Debug builds: start signed out.                               |
+`LaunchEnvironment` (`Modules/JuniorState`) names and describes each
+environment variable that the app reads, such as `JUNIOR_SERVER` and
+`JUNIOR_OPEN`. `LaunchArgument` does the same for each flag, such as
+`-JuniorSignOut`; a flag is on when it is passed. The Junior scheme lists each
+one, turned off. In debug builds, Settings › Debug menu changes the ones that
+work while the app runs, and saves them. A setting passed at launch wins over a
+saved value. The UI tests read `UITestEnvironment`, which the JuniorUITests
+scheme lists.
 
 ## Sign-in
 
@@ -104,15 +98,15 @@ runs an older Junior rejects the app's client ID.
 ## Design sources
 
 - Colors and type come from `packages/junior-dashboard/src/tailwind.css`
-  (`Theme/Tokens.swift`, `Theme/Typography.swift`). Inter and Outfit are
+  (`Modules/JuniorComponents/Theme/Tokens.swift` and `Typography.swift`). Inter and Outfit are
   bundled under the SIL Open Font License.
 - Icons are the dashboard's own Lucide icons, Octicons, and Slack and GitHub
-  marks. Regenerate `Theme/IconPaths.swift` with
+  marks. Regenerate `Modules/JuniorComponents/Theme/IconPaths.swift` with
   `node apps/ios/scripts/generate-icons.mjs` after you add an icon name.
 
 ## Not in the public API
 
-MCP has user and assistant messages but no tool calls, so transcripts show no
-activity rows. It has no read position (the app opens at the latest message),
-no attachments, no spend, and no way to answer an Inbox item or change an
-Automation; those open on the web.
+MCP has Messages but no tool calls. Like tool calls, Event messages, which MCP
+marks with `events`, show only in the dashboard: each run of them is one link
+there. The app opens at the latest message. MCP has no attachment downloads, no spend, and
+no way to answer an Inbox item or change an Automation; those open on the web.

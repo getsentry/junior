@@ -16,11 +16,8 @@ import {
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import {
-  inboxItemRequestSchema,
-  type InboxItemRequest,
-} from "@/chat/inbox-items/request";
-import { USER_INPUT_LIMITS } from "@/chat/inbox-items/user-input-request";
+import { inboxItemRequestSchema, type InboxItemRequest } from "@/inbox/request";
+import { USER_INPUT_LIMITS } from "@/inbox/user-input-request";
 import { eventAutomationTriggerSchema } from "@/chat/event-automations/types";
 import { mapBounded } from "@/chat/fan-out";
 import {
@@ -28,8 +25,8 @@ import {
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
+} from "@/inbox/store";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
@@ -314,8 +311,6 @@ function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
     ...(alert.steps
       ? { request: stepsRequest(alert.body, alert.steps) }
       : undefined),
-    // The item's name comes from the Automation (`subject-heads.ts`).
-    title: "",
   };
   // The Automation is the subject, so it has at most one open alert. A
   // newer alert changes that item.

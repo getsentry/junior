@@ -3,7 +3,6 @@
     "id",
     "kind",
     "status",
-    "title",
     "body",
     "request",
     "answer",
@@ -57,7 +56,6 @@
   "subject": [
     "actions",
     "ask",
-    "dismissNote",
     "id",
     "kind",
     "label",

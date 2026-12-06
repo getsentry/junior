@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CredentialBroker } from "@/chat/credentials/broker";
 import { mintWorkloadIdentityToken } from "@/chat/credentials/workload-identity";
 import { resolvePluginCommandEnv } from "@/chat/plugins/command-env";
+import type { PluginEnvSource } from "@/chat/plugins/plugin-env";
 import { workloadIdentityHeader } from "../workload-identity-manifest";
 import type { PluginManifest, WorkloadIdentityCredentials } from "../types";
 
@@ -14,6 +15,7 @@ import type { PluginManifest, WorkloadIdentityCredentials } from "../types";
  * each request so long-lived secrets never sit in shared host state.
  */
 export function createWorkloadIdentityBroker(
+  app: PluginEnvSource,
   manifest: PluginManifest,
   credentials: WorkloadIdentityCredentials,
 ): CredentialBroker {
@@ -27,7 +29,7 @@ export function createWorkloadIdentityBroker(
       return {
         id: randomUUID(),
         provider: manifest.name,
-        env: resolvePluginCommandEnv(manifest),
+        env: resolvePluginCommandEnv(app, manifest),
         headerTransforms: credentials.domains.map((domain) => ({
           domain,
           headers: { [header]: `Bearer ${minted.token}` },

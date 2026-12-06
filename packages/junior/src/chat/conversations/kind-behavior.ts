@@ -74,10 +74,16 @@ export type TurnBehavior = {
   conversationMetadata: boolean;
   /**
    * The first request of the Conversation gets the open Conversations that
-   * may cover the same work. A child agent or an Automation run already
-   * knows what it works on.
+   * may cover the same work. A child agent, an Automation run, or a Quick
+   * question already knows what it works on.
    */
   relatedConversations: boolean;
+  /**
+   * The runtime context states the Slack channel facts of the Turn's Slack
+   * Location. A child agent keeps its root's Location, but it does not run
+   * in that Slack thread, so it gets none.
+   */
+  slackFacts: boolean;
   tools: {
     agents: AgentTools;
     inbox: boolean;
@@ -122,6 +128,7 @@ const ROOT: TurnBehavior = {
   sessionTasks: true,
   conversationMetadata: true,
   relatedConversations: true,
+  slackFacts: true,
   tools: {
     agents: "children",
     inbox: true,
@@ -142,6 +149,13 @@ const ROOT_RUNTIME_TURN: TurnBehavior = {
   tools: { ...ROOT.tools, settings: false },
 };
 
+// A Quick question asks about its inherited history, so other work about the
+// same topic, such as its own source, is only noise.
+const QUICK_QUESTION: TurnBehavior = {
+  ...ROOT,
+  relatedConversations: false,
+};
+
 // A person's Turn in a Thread runs like a Turn on a root, and reports to the
 // parent like every Turn of a child. Its child agents run as the person, like
 // every child agent runs as the Actor of the Turn that started it.
@@ -151,6 +165,7 @@ const PERSON_IN_THREAD: TurnBehavior = {
   sender: "person",
   sessionTasks: false,
   relatedConversations: false,
+  slackFacts: false,
   tools: { ...ROOT.tools, agents: "children_and_parent" },
 };
 
@@ -168,6 +183,7 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   // Only its parent reads a Task, so a Task has no summary.
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: false,
   tools: {
     agents: "children_and_parent",
     inbox: false,
@@ -212,6 +228,7 @@ const AUTOMATION_RUN: TurnBehavior = {
   sessionTasks: true,
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: true,
   tools: {
     ...ROOT.tools,
     settings: false,
@@ -307,6 +324,9 @@ export function turnBehavior(args: {
         return args.personInput ? PERSON_IN_THREAD : AGENT_IN_THREAD;
       }
       return args.personInput ? ROOT : ROOT_RUNTIME_TURN;
+    // The fork note of a Quick question tells the model that it is read-only.
+    case "quick_question":
+      return args.personInput ? QUICK_QUESTION : ROOT_RUNTIME_TURN;
     case "automation":
       return args.personInput ? PERSON_IN_AUTOMATION : AUTOMATION_RUN;
     case "task":
@@ -368,6 +388,21 @@ export function canMoveToSpace(
 }
 
 /**
+ * Return whether a person can make a Conversation the root of a new Space: a
+ * `thread` that is a root with no Space. A Lead, an Automation run, or a
+ * Quick question stays as it is, and a child is in the Space of its tree.
+ */
+export function canBecomeSpaceRoot(
+  conversation: Pick<Conversation, "kind" | "parentConversationId" | "spaceId">,
+): boolean {
+  return (
+    conversation.kind === "thread" &&
+    isTopLevel(conversation) &&
+    conversation.spaceId === undefined
+  );
+}
+
+/**
  * Return whether a Conversation copies its root's visibility: it has a
  * parent. A root takes the visibility of its Destination or Space.
  */
@@ -423,8 +458,8 @@ export function isTopLevel(
 
 /**
  * Return whether a Conversation of this kind may have this parent edge. A
- * `thread` may have a parent, a Task must, and an Automation run or a Lead
- * never does.
+ * `thread` may have a parent, a Task must, and an Automation run, a Lead, or
+ * a Quick question never does.
  */
 export function kindAllowsParent(
   kind: ConversationKind,
@@ -437,6 +472,7 @@ export function kindAllowsParent(
       return hasParent;
     case "automation":
     case "lead":
+    case "quick_question":
       return !hasParent;
   }
 }

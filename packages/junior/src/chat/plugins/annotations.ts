@@ -46,7 +46,7 @@ import {
   INBOX_SUBJECT_KINDS,
   pluginSubjectKind,
   type InboxItemSubject,
-} from "@/chat/inbox-items/subjects";
+} from "@/inbox/subjects";
 
 const table = juniorConversationAnnotations;
 const otherRow = alias(juniorConversationAnnotations, "other_annotation");

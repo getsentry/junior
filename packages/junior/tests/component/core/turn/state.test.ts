@@ -30,6 +30,7 @@ import {
 import { useAppContext } from "../../../fixtures/app-context";
 import { engineLogger } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
+import { MOVE_EVERY_INPUT } from "../../../fixtures/turn-engine";
 
 useDatabase();
 
@@ -56,6 +57,8 @@ describe("Turn state", () => {
       tracer: engineTracer,
       owner: "worker-a",
       leaseMs: LEASE_MS,
+      // Core records nothing of its own when a Turn ends.
+      recordTurnEnd: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),
@@ -149,6 +152,8 @@ describe("Turn state", () => {
         leaseEpoch: 1,
         attempts: 1,
         resumedFrom: [],
+        tookOverExpiredLease: false,
+        staleReplyInputTokens: null,
       },
     ]);
     const turn = await readTurn();
@@ -174,6 +179,8 @@ describe("Turn state", () => {
       leaseEpoch: 2,
       attempts: 2,
       resumedFrom: [],
+      tookOverExpiredLease: true,
+      staleReplyInputTokens: null,
     });
     const running = await readTurn();
     expect(running).toMatchObject({
@@ -187,12 +194,18 @@ describe("Turn state", () => {
     await expect(holdsLease(engineCtx, taken!)).resolves.toBe(true);
     await expect(holdsLease(engineCtx, stale)).resolves.toBe(false);
     await expect(
-      commitStep(engineCtx, stale, finishedStep(), []),
+      commitStep(engineCtx, stale, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(
-      failTurn(engineCtx, stale, "late", {
-        failureCode: "model_failed",
-      }),
+      failTurn(
+        engineCtx,
+        stale,
+        "late",
+        {
+          failureCode: "model_failed",
+        },
+        [],
+      ),
     ).resolves.toBe(false);
     await expect(readTurn()).resolves.toEqual(running);
     await expect(loadHistory()).resolves.toEqual({ types: [], messages: [] });
@@ -223,11 +236,17 @@ describe("Turn state", () => {
     const claimed = (await claim())!;
 
     await expect(
-      failTurn(engineCtx, claimed, "Model request failed", {
-        failureCode: "model_failed",
-        failureReason: "rate_limit",
-        eventId: "0123456789abcdef0123456789abcdef",
-      }),
+      failTurn(
+        engineCtx,
+        claimed,
+        "Model request failed",
+        {
+          failureCode: "model_failed",
+          failureReason: "rate_limit",
+          eventId: "0123456789abcdef0123456789abcdef",
+        },
+        [],
+      ),
     ).resolves.toBe(true);
     const failed = await readTurn();
     expect(failed).toMatchObject({
@@ -245,7 +264,9 @@ describe("Turn state", () => {
   it("cancels a running Turn and fences out its lease holder", async () => {
     const claimed = (await claim())!;
 
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+    await expect(
+      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ).resolves.toMatchObject({
       turnIds: [turnId],
     });
     const cancelled = await readTurn();
@@ -262,7 +283,9 @@ describe("Turn state", () => {
   });
 
   it("cancels a queued Turn so no worker can claim it", async () => {
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+    await expect(
+      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ).resolves.toMatchObject({
       turnIds: [turnId],
     });
     const cancelled = await readTurn();
@@ -286,7 +309,7 @@ describe("Turn state", () => {
     const messages = [toolCallReply(), toolResult()];
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "continue", messages }, []),
+      commitStep(engineCtx, claimed, { outcome: "continue", messages }, [], []),
     ).resolves.toBe("continue");
 
     await expect(readTurn()).resolves.toMatchObject({
@@ -320,6 +343,7 @@ describe("Turn state", () => {
       first,
       { outcome: "continue", messages: [toolCallReply(), toolResult()] },
       [],
+      [],
     );
 
     await expect(claim("worker-b")).resolves.toEqual({
@@ -329,6 +353,8 @@ describe("Turn state", () => {
       leaseEpoch: 2,
       attempts: 1,
       resumedFrom: [],
+      tookOverExpiredLease: false,
+      staleReplyInputTokens: null,
     });
     const running = await readTurn();
     expect(running).toMatchObject({ state: "running", leaseOwner: "worker-b" });
@@ -337,7 +363,7 @@ describe("Turn state", () => {
     expect(running.startedAt).toEqual(startedAt);
 
     await expect(
-      commitStep(engineCtx, first, finishedStep(), []),
+      commitStep(engineCtx, first, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(readTurn()).resolves.toEqual(running);
   });
@@ -347,7 +373,13 @@ describe("Turn state", () => {
     const messages = [finalReply()];
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "completed", messages }, []),
+      commitStep(
+        engineCtx,
+        claimed,
+        { outcome: "completed", messages },
+        [],
+        [],
+      ),
     ).resolves.toBe("completed");
 
     const completed = await readTurn();
@@ -367,11 +399,19 @@ describe("Turn state", () => {
 
     await expect(claim()).resolves.toBeUndefined();
     await expect(
-      failTurn(engineCtx, claimed, "late", {
-        failureCode: "model_failed",
-      }),
+      failTurn(
+        engineCtx,
+        claimed,
+        "late",
+        {
+          failureCode: "model_failed",
+        },
+        [],
+      ),
     ).resolves.toBe(false);
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({
+    await expect(
+      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+    ).resolves.toEqual({
       turnIds: [],
       dropped: [],
       returned: [],
@@ -382,11 +422,17 @@ describe("Turn state", () => {
   it("rejects a second commit of the same step, and appends nothing", async () => {
     const claimed = (await claim())!;
     const messages = [toolCallReply(), toolResult()];
-    await commitStep(engineCtx, claimed, { outcome: "continue", messages }, []);
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages },
+      [],
+      [],
+    );
     const committed = await readTurn();
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "continue", messages }, []),
+      commitStep(engineCtx, claimed, { outcome: "continue", messages }, [], []),
     ).resolves.toBeUndefined();
 
     expect(committed.stepSeq).toBe(1);
@@ -412,13 +458,14 @@ describe("Turn state", () => {
         first,
         { outcome: "continue", messages: [toolCallReply(), toolResult()] },
         [input],
+        [],
       ),
     ).resolves.toBe("continue");
     const second = (await claim())!;
 
     // The input again, as a step that read it a second time would pass it.
     await expect(
-      commitStep(engineCtx, second, finishedStep(), [input]),
+      commitStep(engineCtx, second, finishedStep(), [input], []),
     ).resolves.toBe("completed");
 
     const events = await createSqlConversationEventStore(
@@ -449,11 +496,11 @@ describe("Turn state", () => {
 
   it("rejects a commit after cancel, and appends nothing", async () => {
     const claimed = (await claim())!;
-    await stopTurns(engineCtx, CONVERSATION_ID);
+    await stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
     const cancelled = await readTurn();
 
     await expect(
-      commitStep(engineCtx, claimed, finishedStep(), []),
+      commitStep(engineCtx, claimed, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(readTurn()).resolves.toEqual(cancelled);
     await expect(loadHistory()).resolves.toEqual({ types: [], messages: [] });

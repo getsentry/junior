@@ -1,7 +1,6 @@
 // The requester of a core Turn: the input whose Actor and Source every step
 // acts for. The sandbox's credentials, the plugin hook context, and the action
-// review all take it from here, so an Event carried into a person's Turn never
-// acts for the person.
+// review all take it from here.
 import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
@@ -56,6 +55,8 @@ export function inputProvenance(input: {
 /** An input of a Turn, with what a step needs to act for its Actor. */
 export type SourcedTurnInput = {
   actorIdentityId: string;
+  /** The input's key in its Conversation, which binds its sealed fields. */
+  idempotencyKey: string;
   payload: TurnInputPayload;
   source: Source;
 };
@@ -164,6 +165,7 @@ export async function findTurnRequester(
     .db()
     .select({
       actorIdentityId: juniorTurnInbox.actorIdentityId,
+      idempotencyKey: juniorTurnInbox.idempotencyKey,
       payload: juniorTurnInbox.payload,
       source: juniorTurnInbox.source,
     })

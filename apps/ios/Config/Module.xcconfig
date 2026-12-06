@@ -1,0 +1,8 @@
+// Build settings for each module target.
+
+// The modules are Swift only, so nothing reads an Objective-C header. With
+// it off, XcodeGen adds no script to copy the header. That script fails an
+// incremental build under ENABLE_USER_SCRIPT_SANDBOXING, because ditto writes
+// a temporary file next to the header, which is not a declared output.
+SWIFT_INSTALL_OBJC_HEADER = NO
+SWIFT_OBJC_INTERFACE_HEADER_NAME =

@@ -14,9 +14,9 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Deployment**: a revision sent to a target environment.
 - **Conversation**: the durable container for visible history and execution
   state, keyed by a unique `conversationId`. Parent is optional and separate
-  from Location. Its `kind` is `thread`, `automation`, `lead`, or `task`,
-  and never changes. `automation` is a top-level Conversation for an
-  Automation run. A `thread` may have a parent.
+  from Location. Its `kind` is `thread`, `automation`, `lead`, `task`, or
+  `quick_question`, and never changes. `automation` is a top-level
+  Conversation for an Automation run. A `thread` may have a parent.
   A Conversation is the default. Slack is a Destination attached to it. Do not
   say "web Conversation".
 - **Visibility**: `public` or `private`, stored on each Conversation. Anyone
@@ -205,6 +205,8 @@ Canonical words for Junior code and docs. One concept, one word.
   the leading one) event. Not `model_item` or `model_message`.
 - **History replacement**: a compaction that sets later history.
   **History version**: the internal partition loaded after it.
+- **History base**: a fork's event that the model reads as the agent history
+  of its source through one seq. The fork stores no copy of that history.
 - **Message**: normalized chat content stored for display, privacy, delivery,
   and search. **Message update**: later state stored as `message_updated`.
 - **Reply**: a destination-visible Message owned by delivery or reply-policy
@@ -212,8 +214,8 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Quiet message**: a Message in older history that Junior stored but did
   not deliver. A `noReply` note is not a Message.
 - **Transcript**: a reporting view of Messages and history. Not storage.
-- **Quick question**: a hidden, read-only fork that asks about text in one
-  Reply. Keep as fork makes it a normal fork.
+- **Quick question**: a root Conversation of kind `quick_question`: a
+  hidden, read-only fork that asks about text in one Reply.
 - **Agent binding**: a parent-scoped name for one child Conversation.
 - **Parent message**: a task or message from a parent to a child. It waits
   in the child's mailbox as other input does, and runs as the Actor of the

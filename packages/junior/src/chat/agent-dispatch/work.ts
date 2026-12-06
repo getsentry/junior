@@ -10,7 +10,6 @@ import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
@@ -348,7 +347,10 @@ async function readDispatchTurnResult(
       resultMessageTs,
     };
   }
-  if (!session) {
+  // The Turn starts with a `running` summary that it does not wait for. A
+  // worker that dies before its first checkpoint leaves only that summary,
+  // and resume needs a checkpoint, so the Turn has not started.
+  if (!session || (!storedSession && session.state === "running")) {
     return { outcome: "not_started" };
   }
   switch (session.state) {
@@ -592,10 +594,6 @@ export function createAgentDispatchConversationWorker(
       const blockingError = getDispatchBlockingError(error);
       if (blockingError) {
         await persistBlockedDispatchTurn(app, dispatch, blockingError);
-        await indexEndedTurnEvents(app, {
-          conversationId: context.conversationId,
-          turnId: getDispatchTurnId(dispatch.id),
-        });
         await acknowledge();
         return { status: "completed" };
       }
@@ -607,10 +605,6 @@ export function createAgentDispatchConversationWorker(
         dispatch.id,
         error instanceof Error ? error.message : "Dispatch turn failed",
       );
-      await indexEndedTurnEvents(app, {
-        conversationId: context.conversationId,
-        turnId: getDispatchTurnId(dispatch.id),
-      });
       await acknowledge();
       return { status: "completed" };
     }

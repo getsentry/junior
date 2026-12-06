@@ -14,6 +14,7 @@ import {
   loadUserCustomization,
   type PromptHookContext,
 } from "@/chat/agent/prompt";
+import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
 import { ownLocalDestination } from "@/chat/conversations/destination";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { locationSchema, type Location } from "@/chat/conversations/location";
@@ -22,6 +23,7 @@ import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messa
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
+import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import {
   resolveSlackConversationContext,
   type SlackConversationContext,
@@ -97,6 +99,24 @@ export async function readTurnDestination(
 }
 
 /**
+ * Main's configuration of a Turn: the install defaults, the channel or DM of
+ * a Slack Destination, then the Conversation's Space.
+ */
+export async function resolveTurnConfiguration(
+  app: AppContext,
+  conversationId: string,
+  destination: Destination,
+): Promise<Record<string, unknown>> {
+  return await resolveConversationConfiguration(app, {
+    conversationId,
+    locationConfiguration:
+      destination.platform === "slack"
+        ? getLocationConfigurationService(app, destination)
+        : undefined,
+  });
+}
+
+/**
  * What the Turn context reads: the database and the app's services. Without
  * attachment storage, as in the local CLI, the Turn has no file tools that
  * store attachments, as on main.
@@ -108,7 +128,7 @@ export type TurnContextDeps = Pick<EngineContext, "executor"> & {
 
 /**
  * Main's request text: what people typed, and what a runtime input asks.
- * Other input, such as an Event carried into a person's Turn, asks nothing.
+ * Other input, such as an Event, asks nothing.
  */
 export function requestText(
   inputs: Array<Pick<UnreadInput, "payload" | "source">>,
@@ -201,11 +221,13 @@ async function loadTurnContext(
     readTurnConversation(deps, ctx.turn, requester.requester),
   ]);
   const { actor } = context;
+  const includeSessionContext = !hasRuntimeTurnContext(ctx.history);
   const [
     pluginPromptContributions,
     conversationNotes,
     userCustomization,
     askerTimezone,
+    configuration,
   ] = await Promise.all([
     getPluginUserPromptContributions(deps.app, {
       context,
@@ -216,16 +238,27 @@ async function loadTurnContext(
     loadNotes(deps.app, ctx, requester.inputs),
     isUserActor(actor) ? loadUserCustomization(deps.app, context) : undefined,
     loadAskerTimezone(deps.app, actor, context),
+    // Only the session context shows the configuration.
+    includeSessionContext
+      ? resolveTurnConfiguration(
+          deps.app,
+          ctx.turn.conversationId,
+          context.destination,
+        )
+      : undefined,
   ]);
   return buildTurnContextPrompt({
     askerTimezone,
+    configuration,
     conversationNotes,
     disabledTools: findStepToolPlan(deps.app, ctx.turn)?.disabledTools,
-    includeSessionContext: !hasRuntimeTurnContext(ctx.history),
+    includeSessionContext,
     pluginPromptContributions,
     userCustomization,
     runtime: {
-      slackConversation: slackConversation(requester.inputs, location),
+      slackConversation: behavior.slackFacts
+        ? slackConversation(requester.inputs, location)
+        : undefined,
     },
     actor: isUserActor(actor) ? actor : undefined,
     referenceFiles: listReferenceFiles(deps.app.paths.home),

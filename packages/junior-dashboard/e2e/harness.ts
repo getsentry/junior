@@ -30,6 +30,28 @@ const BUILT_INSTRUMENTATION = pathToFileURL(
 ).href;
 
 /**
+ * Open a Conversation from another page, as a link in the app does. A direct
+ * load reads its first detail on the server, where `page.route` cannot answer
+ * it. Here the client reads it.
+ */
+export async function openConversationInApp(
+  page: Page,
+  baseURL: string,
+  conversationId: string,
+  search = "",
+): Promise<void> {
+  await page.goto(`${baseURL}/conversations/new`);
+  await page.getByRole("heading", { name: "What do you need?" }).waitFor();
+  await page.evaluate(
+    (url) => {
+      history.pushState(null, "", url);
+      dispatchEvent(new PopStateEvent("popstate"));
+    },
+    `/conversations/${encodeURIComponent(conversationId)}${search}`,
+  );
+}
+
+/**
  * Add the mailbox that a first detail read asks for, so a mocked detail report
  * answers that read the way the server does. The mailbox is empty by default.
  */
@@ -501,16 +523,18 @@ export async function mockDashboardApis(
   }
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({
-      json: [
-        {
-          description: "Public memories Junior can use across conversations.",
-          id: "memories",
-          label: "Memories",
-          navigation: "profile",
-          pluginDisplayName: "Memory",
-          pluginName: "memory",
-        },
-      ],
+      json: {
+        pages: [
+          {
+            description: "Public memories Junior can use across conversations.",
+            id: "memories",
+            label: "Memories",
+            navigation: "profile",
+            pluginDisplayName: "Memory",
+            pluginName: "memory",
+          },
+        ],
+      },
     });
   });
   await page.route("**/api/memory/conversations/*/memories", async (route) => {
