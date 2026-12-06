@@ -631,6 +631,23 @@ export type StoppedTurns = {
   returned: SourcedUnreadInput[];
 };
 
+/** Which waiting and unread inputs a stop keeps, moves or drops. */
+export type StopTurnsOptions = {
+  sentAtOrBeforeMs?: number | undefined;
+  canMove: (input: SourcedUnreadInput) => boolean;
+  keepWaiting: (input: SourcedUnreadInput) => boolean;
+  /**
+   * Host writes that must commit with the stop, because a retry finds no
+   * dropped input to write them for.
+   */
+  inTransaction?: (
+    stopped: Pick<StoppedTurns, "turnIds" | "dropped">,
+  ) => Promise<void>;
+};
+
+/** A committed stop, before `settleStoppedTurns` wakes its Conversation. */
+export type UnsettledStop = StoppedTurns & { keptAny: boolean };
+
 /**
  * Stops a Conversation's work by sent time, in one commit under the lock.
  * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
@@ -638,6 +655,76 @@ export type StoppedTurns = {
  * list; the rest drop. Then it wakes.
  */
 export async function stopTurns(
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
+  >,
+  conversationId: string,
+  options: StopTurnsOptions,
+): Promise<StoppedTurns> {
+  const stopped = await ctx.executor.transaction(() =>
+    stopTurnsInTransaction(ctx, conversationId, options),
+  );
+  return await settleStoppedTurns(ctx, conversationId, stopped);
+}
+
+/**
+ * The writes of `stopTurns`, for a host that commits them with its own
+ * writes. Call `settleStoppedTurns` after the commit.
+ */
+export async function stopTurnsInTransaction(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  { sentAtOrBeforeMs, canMove, keepWaiting, inTransaction }: StopTurnsOptions,
+): Promise<UnsettledStop> {
+  const afterCutoff = (input: SourcedUnreadInput) =>
+    sentAtOrBeforeMs !== undefined &&
+    input.sentAt.getTime() > sentAtOrBeforeMs &&
+    canMove(input);
+  return await withConversationEventLock(executor, conversationId, async () => {
+    const waiting = await findSourcedWaitingInputs(
+      { executor },
+      conversationId,
+    );
+    const turnIds = await findStoppableTurnIds({ executor }, conversationId);
+    const unread: SourcedUnreadInput[] = [];
+    for (const turnId of turnIds) {
+      // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
+      unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
+    }
+    const kept = waiting.filter(
+      (input) => !afterCutoff(input) && keepWaiting(input),
+    );
+    const stays = (input: SourcedUnreadInput) =>
+      kept.includes(input) || afterCutoff(input);
+    const handedBack = unread.filter(stays);
+    await cancelTurns(
+      { executor },
+      turnIds,
+      handedBack.map((input) => input.inputId),
+    );
+    await returnInputs({ executor }, handedBack);
+    await dropInputs(
+      { executor },
+      waiting.filter((input) => !stays(input)),
+    );
+    const all = [...unread, ...waiting];
+    const dropped = all.filter((input) => !stays(input));
+    await inTransaction?.({ turnIds, dropped });
+    return {
+      turnIds,
+      dropped,
+      returned: all.filter(afterCutoff),
+      keptAny: kept.length > 0,
+    };
+  });
+}
+
+/**
+ * Sends what a committed stop owes the queue: the stopped Turns' ends, and a
+ * wake for the inputs that stay waiting.
+ */
+export async function settleStoppedTurns(
   {
     executor,
     queue,
@@ -650,67 +737,8 @@ export async function stopTurns(
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded" | "log"
   >,
   conversationId: string,
-  {
-    sentAtOrBeforeMs,
-    canMove,
-    keepWaiting,
-    inTransaction,
-  }: {
-    sentAtOrBeforeMs?: number | undefined;
-    canMove: (input: SourcedUnreadInput) => boolean;
-    keepWaiting: (input: SourcedUnreadInput) => boolean;
-    /**
-     * Host writes that must commit with the stop, because a retry finds no
-     * dropped input to write them for.
-     */
-    inTransaction?: (
-      stopped: Pick<StoppedTurns, "turnIds" | "dropped">,
-    ) => Promise<void>;
-  },
+  stopped: UnsettledStop,
 ): Promise<StoppedTurns> {
-  const afterCutoff = (input: SourcedUnreadInput) =>
-    sentAtOrBeforeMs !== undefined &&
-    input.sentAt.getTime() > sentAtOrBeforeMs &&
-    canMove(input);
-  const stopped = await executor.transaction(() =>
-    withConversationEventLock(executor, conversationId, async () => {
-      const waiting = await findSourcedWaitingInputs(
-        { executor },
-        conversationId,
-      );
-      const turnIds = await findStoppableTurnIds({ executor }, conversationId);
-      const unread: SourcedUnreadInput[] = [];
-      for (const turnId of turnIds) {
-        // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
-        unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
-      }
-      const kept = waiting.filter(
-        (input) => !afterCutoff(input) && keepWaiting(input),
-      );
-      const stays = (input: SourcedUnreadInput) =>
-        kept.includes(input) || afterCutoff(input);
-      const handedBack = unread.filter(stays);
-      await cancelTurns(
-        { executor },
-        turnIds,
-        handedBack.map((input) => input.inputId),
-      );
-      await returnInputs({ executor }, handedBack);
-      await dropInputs(
-        { executor },
-        waiting.filter((input) => !stays(input)),
-      );
-      const all = [...unread, ...waiting];
-      const dropped = all.filter((input) => !stays(input));
-      await inTransaction?.({ turnIds, dropped });
-      return {
-        turnIds,
-        dropped,
-        returned: all.filter(afterCutoff),
-        keptAny: kept.length > 0,
-      };
-    }),
-  );
   for (const turnId of stopped.turnIds) {
     // The stop is committed, so a failed send does not fail it, and the
     // caller still gets the input it dropped. The next wake or the sweep
