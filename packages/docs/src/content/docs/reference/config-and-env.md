@@ -275,6 +275,11 @@ and tells the model to reply with what it finished and what is left. A child
 agent sends that reply to its parent as its result. If the model calls more
 tools after that, the turn fails with an execution-limit error.
 
+A model request that fails with a temporary error, such as a timeout, is tried
+again up to 3 times, after 2, 4, and 8 seconds. Set
+`limits.providerRetryDelayMs` to change the first wait, in ms. Each later wait
+is twice as long. A provider's `Retry-After` can make a wait longer.
+
 ## Remote ACP
 
 Every Junior app mounts `GET`, `POST`, and `DELETE /api/acp`. No app option

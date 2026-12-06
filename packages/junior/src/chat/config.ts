@@ -67,6 +67,12 @@ export interface RuntimeLimits {
   maxToolCallsPerTurn?: number;
   /** Model spend in whole USD one turn may use. */
   maxTurnCostUsd?: number;
+  /**
+   * Wait in ms before the first retry of a failed model request. Each later
+   * retry waits twice as long, and a provider's Retry-After can make a wait
+   * longer. The default is 2000.
+   */
+  providerRetryDelayMs?: number;
   /** Agent turn deadline in ms. The function duration still caps it. */
   turnTimeoutMs?: number;
 }

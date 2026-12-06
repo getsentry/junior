@@ -103,7 +103,9 @@ describe.each(ENGINES)(
     describe("agent-teams:result-worker-lost", () => {
       it("tells the parent once that a child stopped when every try of its worker dies", async () => {
         const { fixture, run } = await delegate(
-          engine,
+          // Main retries each lost request after a backoff that is not
+          // under test.
+          { engine, limits: { providerRetryDelayMs: 1 } },
           calls(startAgent({ task: "TASK-LOST." })),
         );
         // Main gives up after its retries, and core after its last attempt.

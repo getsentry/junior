@@ -738,6 +738,7 @@ describe("loadConfig", () => {
           contextWindowTokens: 2_000,
           eventAutomationRunLimit: { maxRuns: 2 },
           eventWaitMs: 0,
+          providerRetryDelayMs: 10,
           turnTimeoutMs: 5_000,
         },
       },
@@ -748,6 +749,7 @@ describe("loadConfig", () => {
       eventAutomationRunWindowMs: 60_000,
       eventWaitMs: 0,
       maxEventAutomationRuns: 2,
+      providerRetryDelayMs: 10,
       turnTimeoutMs: 5_000,
     });
   });

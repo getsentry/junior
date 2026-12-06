@@ -8303,7 +8303,7 @@
     "id": "model-prompt:provider-retry-backoff",
     "domain": "model-prompt",
     "area": "provider-retry",
-    "behavior": "A retryable provider failure (SDK-retryable, 408, or capacity) whose history ends at a user or tool result is retried up to 3 times after 2 s, 4 s, 8 s (Retry-After honored up to 60 s); the failed reply is dropped and the Turn continues from the last safe boundary.",
+    "behavior": "A retryable provider failure (SDK-retryable, 408, or capacity) whose history ends at a user or tool result is retried up to 3 times after 2 s, 4 s, 8 s by default, where `limits.providerRetryDelayMs` sets the first wait (Retry-After honored up to 60 s); the failed reply is dropped and the Turn continues from the last safe boundary.",
     "sources": [
       "packages/junior/src/chat/services/provider-retry.ts:nextProviderRetry",
       "packages/junior/src/chat/agent/index.ts:1686-1730"

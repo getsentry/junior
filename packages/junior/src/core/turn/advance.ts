@@ -157,6 +157,11 @@ export type AdvanceTurnOptions = {
    */
   maxAttempts: number;
   /**
+   * The wait before the first retry of a failed model request. Each later
+   * retry waits twice as long.
+   */
+  modelRetryDelayMs: number;
+  /**
    * The longest time that one `advanceConversation` call runs steps. Its
    * deadline is this long after it starts, or `STEP_DEADLINE_BUFFER_MS`
    * before its lease ends when that comes first.
@@ -467,6 +472,7 @@ async function runClaimedStep(
     historyOmissions,
     tools,
     maxAttempts,
+    modelRetryDelayMs: firstRetryDelayMs,
     beforeInputsRead,
     traceSection = (_section, run) => run(),
     captureFailure,
@@ -692,6 +698,7 @@ async function runClaimedStep(
         result.failure,
         claim.attempts,
         maxAttempts,
+        firstRetryDelayMs,
       );
       if (delayMs !== undefined) {
         const retried = await retryStep(ctx, claim, {
@@ -872,9 +879,8 @@ function findTurnFailedError(error: unknown): TurnFailedError | undefined {
   return undefined;
 }
 
-// Main's provider backoff: 2 s, 4 s, 8 s, before jitter. With jitter, the
-// longest wait is 90 s, well inside the sweep's stale window.
-const MODEL_RETRY_BASE_DELAY_MS = 2_000;
+// Main's provider backoff: by default 2 s, 4 s, 8 s, before jitter. With
+// jitter, the longest wait is 90 s, well inside the sweep's stale window.
 const MODEL_RETRY_MAX_DELAY_MS = 60_000;
 
 /**
@@ -886,11 +892,12 @@ function modelRetryDelayMs(
   failure: ModelFailure,
   attempts: number,
   maxAttempts: number,
+  firstDelayMs: number,
 ): number | undefined {
   if (!failure.retryable || attempts >= maxAttempts) {
     return undefined;
   }
-  const backoffMs = MODEL_RETRY_BASE_DELAY_MS * 2 ** (attempts - 1);
+  const backoffMs = firstDelayMs * 2 ** (attempts - 1);
   const delayMs = Math.min(
     MODEL_RETRY_MAX_DELAY_MS,
     Math.max(backoffMs, failure.retryAfterMs ?? 0),

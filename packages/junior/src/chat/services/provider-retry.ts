@@ -13,12 +13,16 @@ import {
   trimTrailingAssistantMessages,
 } from "@/chat/pi/transcript";
 
-const PROVIDER_RETRY_DELAYS_MS = [2_000, 4_000, 8_000] as const;
+const MAX_PROVIDER_RETRIES = 3;
 const MAX_PROVIDER_RETRY_DELAY_MS = 60_000;
 
-/** Apply Junior's retry budget to a retryable Pi assistant failure. */
+/**
+ * Apply Junior's retry budget to a retryable Pi assistant failure. The first
+ * retry waits `firstDelayMs`, and each later one waits twice as long.
+ */
 export function nextProviderRetry(args: {
   attempt: number;
+  firstDelayMs: number;
   failure?: AssistantMessage | undefined;
   messages: PiMessage[];
 }):
@@ -28,11 +32,11 @@ export function nextProviderRetry(args: {
       providerError: ProviderError;
     }
   | undefined {
-  const backoffMs = PROVIDER_RETRY_DELAYS_MS[args.attempt];
   const errorMessage = args.failure?.errorMessage;
-  if (backoffMs === undefined || !args.failure || !errorMessage) {
+  if (args.attempt >= MAX_PROVIDER_RETRIES || !args.failure || !errorMessage) {
     return undefined;
   }
+  const backoffMs = args.firstDelayMs * 2 ** args.attempt;
 
   const providerError = createProviderError(errorMessage, {
     retryable: true,

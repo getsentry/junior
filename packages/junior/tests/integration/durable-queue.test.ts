@@ -394,7 +394,7 @@ describe("durable queue contract", () => {
       // Its resume must find the reply and answer in the same thread.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0050" });
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 2_500)),
+        q.next(almostSpentStartedAtMs(q.app, 1_000)),
       ).resolves.toEqual({
         status: "yielded",
       });
@@ -422,7 +422,7 @@ describe("durable queue contract", () => {
       // The failure notice must reach the same thread with the footer.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0060" });
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 2_500)),
+        q.next(almostSpentStartedAtMs(q.app, 1_000)),
       ).resolves.toEqual({
         status: "yielded",
       });
@@ -478,7 +478,7 @@ describe("durable queue contract", () => {
 
       await expect(q.send()).resolves.toMatchObject({ status: 200 });
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 2_500)),
+        q.next(almostSpentStartedAtMs(q.app, 1_000)),
       ).resolves.toEqual({
         status: "yielded",
       });
@@ -504,7 +504,7 @@ describe("durable queue contract", () => {
       expect(q.wakes.hasQueuedMessages()).toBe(true);
 
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 2_500)),
+        q.next(almostSpentStartedAtMs(q.app, 1_000)),
       ).resolves.toEqual({
         status: "yielded",
       });
@@ -732,7 +732,7 @@ describe("durable queue contract", () => {
         onRequest: () => slackSeen.resolve(),
         waitFor: releaseSlack.promise,
       });
-      const remainingMs = 2_500;
+      const remainingMs = 1_000;
       const startedAtMs = almostSpentStartedAtMs(testApp(), remainingMs);
       const deadlineAtMs = startedAtMs + requestBudgetMs(testApp());
       const q = await slack({

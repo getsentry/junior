@@ -155,6 +155,7 @@ export async function turnWakeConsumer(
         historyOmissions: (turn) =>
           findRefusedReplySeqs(engineCtx, turn.conversationId),
         maxAttempts: MAX_ATTEMPTS,
+        modelRetryDelayMs: bot.providerRetryDelayMs,
         // Main's run gives each execution slice this time.
         timeLimitMs: bot.turnTimeoutMs,
         compactHistory: turnCompaction({

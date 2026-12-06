@@ -233,8 +233,8 @@ describe("agent dispatch recovery", () => {
               softYieldAfterMs: deliveries === 2 ? 0 : undefined,
             },
           ),
-        // The first slice gets only 2.5s of the host request.
-        deliveries === 1 ? Date.now() - requestBudgetMs + 2_500 : Date.now(),
+        // The first slice gets only 1 s of the host request.
+        deliveries === 1 ? Date.now() - requestBudgetMs + 1_000 : Date.now(),
       );
     }
 

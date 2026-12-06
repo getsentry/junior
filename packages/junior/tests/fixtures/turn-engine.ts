@@ -243,6 +243,7 @@ export async function startTurnEngine(
           ? step.tools
           : staticTools(step.tools ?? []),
       maxAttempts: MAX_ATTEMPTS,
+      modelRetryDelayMs: app.config.bot.providerRetryDelayMs,
       // The lease limits each call unless the step sets a shorter time.
       timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure

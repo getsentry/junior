@@ -158,6 +158,7 @@ describe("provider retry helpers", () => {
 
     const retry = nextProviderRetry({
       attempt: 0,
+      firstDelayMs: 2_000,
       failure: failedAssistant,
       messages: [user, failedAssistant],
     });
@@ -194,6 +195,7 @@ describe("provider retry helpers", () => {
     expect(
       nextProviderRetry({
         attempt: 0,
+        firstDelayMs: 2_000,
         failure: failedAssistant,
         messages: [user, failedAssistant],
       }),
@@ -213,14 +215,32 @@ describe("provider retry helpers", () => {
       }),
     );
     expect(
-      nextProviderRetry({ attempt: 0, failure, messages: [user, failure] }),
+      nextProviderRetry({
+        attempt: 0,
+        firstDelayMs: 2_000,
+        failure,
+        messages: [user, failure],
+      }),
     ).toMatchObject({
       delayMs: 2000,
       messages: [user],
       providerError: { kind: "capacity", retryable: true },
     });
     expect(
-      nextProviderRetry({ attempt: 3, failure, messages: [user, failure] }),
+      nextProviderRetry({
+        attempt: 2,
+        firstDelayMs: 10,
+        failure,
+        messages: [user, failure],
+      }),
+    ).toMatchObject({ delayMs: 40 });
+    expect(
+      nextProviderRetry({
+        attempt: 3,
+        firstDelayMs: 2_000,
+        failure,
+        messages: [user, failure],
+      }),
     ).toBeUndefined();
   });
 
@@ -246,6 +266,7 @@ describe("provider retry helpers", () => {
     expect(
       nextProviderRetry({
         attempt: 0,
+        firstDelayMs: 2_000,
         failure: failedAssistant,
         messages: [user, failedAssistant],
       }),
@@ -308,6 +329,7 @@ describe("provider retry helpers", () => {
       expect(
         nextProviderRetry({
           attempt: 0,
+          firstDelayMs: 2_000,
           failure,
           messages: [user, failure],
         }),
@@ -389,6 +411,7 @@ describe("provider retry helpers", () => {
     ) =>
       nextProviderRetry({
         attempt: 0,
+        firstDelayMs: 2_000,
         failure: failedAssistant,
         messages: [user, failedAssistant],
         ...overrides,

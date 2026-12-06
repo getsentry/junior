@@ -486,7 +486,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       serveCiMcp();
       const fixture = await createEngineFixture({
         engine,
-        limits: { turnTimeoutMs: 3_000 },
+        limits: { turnTimeoutMs: 1_500 },
         plugins: [ciPlugin],
       });
       mockGuardianModel(["deny", "deny", "deny"]);
@@ -514,6 +514,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       serveCiMcp();
       const fixture = await createEngineFixture({
         engine,
+        limits: { providerRetryDelayMs: 1 },
         plugins: [ciPlugin],
       });
       mockGuardianModel(["deny", "deny", "deny"]);

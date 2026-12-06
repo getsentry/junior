@@ -1707,6 +1707,7 @@ async function executeAgentRunInPrivacyContext(
 
               const providerRetry = nextProviderRetry({
                 attempt: providerRetryAttempt,
+                firstDelayMs: bot.providerRetryDelayMs,
                 failure: lastAssistant,
                 messages: currentAgentMessages(),
               });

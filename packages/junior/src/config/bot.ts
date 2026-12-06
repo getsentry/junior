@@ -17,6 +17,8 @@ const DEFAULT_AGENT_TURN_TIMEOUT_MS = 12 * 60 * 1000;
 const MAX_SLICES_PER_TURN = 100;
 /** How long an event waits for more events before it wakes its agent. */
 export const DEFAULT_EVENT_WAIT_MS = 30_000;
+/** The wait before the first retry of a failed model request. */
+const DEFAULT_PROVIDER_RETRY_DELAY_MS = 2_000;
 /**
  * Max model spend in USD for one turn, including later execution slices of
  * that turn. Sentry span estimates put a child agent that made 250 tool calls
@@ -137,6 +139,7 @@ export const limitsSchema = z.strictObject({
   maxSlicesPerTurn: positiveLimit("maxSlicesPerTurn").optional(),
   maxToolCallsPerTurn: positiveLimit("maxToolCallsPerTurn").optional(),
   maxTurnCostUsd: positiveLimit("maxTurnCostUsd").optional(),
+  providerRetryDelayMs: positiveLimit("providerRetryDelayMs").optional(),
   turnTimeoutMs: positiveLimit("turnTimeoutMs").optional(),
 });
 
@@ -193,6 +196,7 @@ export const botSchema = z.strictObject({
     EVENT_AUTOMATION_RUN_WINDOW_MS,
   ),
   eventWaitMs: z.number().int().nonnegative().default(DEFAULT_EVENT_WAIT_MS),
+  providerRetryDelayMs: positiveInt.default(DEFAULT_PROVIDER_RETRY_DELAY_MS),
   // Clamped to the function duration in `derive`.
   turnTimeoutMs: z.number().int().optional(),
 });
@@ -326,6 +330,8 @@ export function deriveBot(
     maxSlicesPerTurn: limits.maxSlicesPerTurn ?? bot.maxSlicesPerTurn,
     maxToolCallsPerTurn: limits.maxToolCallsPerTurn ?? bot.maxToolCallsPerTurn,
     maxTurnCostUsd: limits.maxTurnCostUsd ?? bot.maxTurnCostUsd,
+    providerRetryDelayMs:
+      limits.providerRetryDelayMs ?? bot.providerRetryDelayMs,
     // A turn timeout limit is not raised to the minimum, only capped.
     turnTimeoutMs:
       limits.turnTimeoutMs === undefined
