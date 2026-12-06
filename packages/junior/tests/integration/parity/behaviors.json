@@ -7537,8 +7537,24 @@
       "packages/junior/src/chat/system-prompt.ts:readBuiltSystemPromptTable, buildDeploymentSystemPrompt"
     ],
     "entryPoints": ["deployment start / first Turn"],
-    "mainCases": [],
-    "note": "Core reads it once in buildTurnPromptLayouts, main per Turn; same function."
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
+        "line": 314,
+        "name": "reads each Turn's system prompt from the build's table",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
+        "line": 344,
+        "name": "builds each Turn's system prompt from the registered plugins with no build",
+        "path": "engine-neutral"
+      }
+    ],
+    "note": "Shared code: both engines read the system prompt through src/chat/system-prompt.ts:34-46. The build-table read and the no-build path have unit tests. The throw when a build bundles #junior/config but not #junior/system-prompts (src/app/build.ts:41) has no test: reaching it needs a #junior/ module mock, which the junior-module-mocks check forbids.",
+    "engineNeutral": true
   },
   {
     "id": "model-prompt:cache-warming-eligibility-and-breaker",
@@ -9143,8 +9159,45 @@
       "packages/docs/src/content/docs/start-here/overview.md (App files: SOUL.md, WORLD.md)"
     ],
     "entryPoints": ["build", "nitro dev / CLI / tests (per-call read)"],
-    "mainCases": [],
-    "note": "Shared system-prompt code; unit tests only (tests/unit/build/nitro-system-prompts.test.ts)."
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
+        "line": 223,
+        "name": "fails the build when SOUL.md exists but can't be read",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
+        "line": 235,
+        "name": "fails the build when SOUL.md is empty",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
+        "line": 246,
+        "name": "builds the default personality when SOUL.md is missing",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
+        "line": 271,
+        "name": "fails the build when WORLD.md exists but can't be read",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
+        "line": 286,
+        "name": "builds no World section when WORLD.md is %s",
+        "path": "engine-neutral"
+      }
+    ],
+    "note": "Shared code: both engines load SOUL.md and WORLD.md through src/chat/prompt.ts. Unit tests cover each SOUL.md and WORLD.md case at build and at runtime.",
+    "engineNeutral": true
   },
   {
     "id": "model-prompt:summary-failure",
@@ -15987,8 +16040,17 @@
       "packages/junior/src/chat/sandbox/snapshot/job-runner.ts"
     ],
     "entryPoints": ["Workspace snapshot"],
-    "mainCases": [],
-    "note": "engine-neutral by design (snapshot job, not a Turn). Proving case: setup script prints auth env and curls a plugin domain with the placeholder; assert no credential."
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/sandbox/snapshot/workspace.test.ts",
+        "line": 123,
+        "name": "runs the setup script with no credential route and no credential env",
+        "path": "engine-neutral"
+      }
+    ],
+    "note": "Shared code outside a Turn: the Workspace snapshot job runs the setup script. The component test checks that the credential route is removed before the setup command starts, and that its env holds no credential. It passes removeCredentialRoute: true itself, so it does not prove the value that src/chat/sandbox/snapshot/job-runner.ts:160 passes.",
+    "engineNeutral": true
   },
   {
     "id": "tools-guardian:skill-added-by-deploy",
@@ -16232,8 +16294,31 @@
       "AGENTS.md: tool-error-classification:check"
     ],
     "entryPoints": ["any tool call"],
-    "mainCases": [],
-    "note": "Core reports an unexpected tool failure to Sentry as agent.tool_call.failed and skips main's expected failures (src/turn-steps/step-telemetry.ts:206-224, with main's isExpectedToolFailure at src/chat/tool-support/tool-error-handler.ts:52-58). No parity case yet."
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts",
+        "line": 103,
+        "name": "expects %s",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts",
+        "line": 107,
+        "name": "does not expect an error from a system call",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts",
+        "line": 71,
+        "name": "leaves Guardian errors to their owning boundary",
+        "path": "engine-neutral"
+      }
+    ],
+    "note": "Shared classifier: isExpectedToolFailure (src/chat/tool-support/tool-error-handler.ts:52-58) expects input errors, plugin input errors, MCP tool errors and plugin denials, and no other error. Guardian rejections never reach it: main rethrows them first (tool-error-handler.ts:99-105), and core returns them as a replaced result (src/core/turn/step.ts:853-855).",
+    "engineNeutral": true
   },
   {
     "id": "tools-guardian:tool-error-to-model",

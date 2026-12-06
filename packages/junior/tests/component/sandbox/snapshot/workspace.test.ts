@@ -120,6 +120,83 @@ describe("Workspace snapshot completion", () => {
     expect(builder.delete).not.toHaveBeenCalled();
   });
 
+  it("runs the setup script with no credential route and no credential env", async () => {
+    const workspace = await createWorkspace(testApp(), {
+      name: `snapshot-setup-credentials-${randomUUID()}`,
+      setupScript: "printenv",
+      repos: [],
+    });
+    const value = profile.create(testApp(), SANDBOX_RUNTIME, workspace);
+    if (!value) throw new Error("Workspace snapshot profile is missing");
+    await setWorkspaceSnapshotBuild(
+      testApp(),
+      workspace.id,
+      {
+        id: randomUUID(),
+        status: "building",
+        phase: "dependencies_installed",
+        profileHash: value.hash,
+        startedAt: new Date(),
+        sandboxName: "setup-credentials-builder",
+        commandId: null,
+        error: null,
+      },
+      { insertIfMissing: true },
+    );
+    const steps: unknown[] = [];
+    sandboxGetMock.mockImplementation(
+      async ({ resume }: { resume: boolean }) => {
+        expect(resume).toBe(true);
+        return {
+          currentSession: () => ({
+            sessionId: "setup-credentials-session",
+            createdAt: new Date(),
+            update: vi.fn(async (params: unknown) => {
+              steps.push({ update: params });
+            }),
+          }),
+          runCommand: vi.fn(async (command: { env: object }) => {
+            steps.push({ setupEnv: Object.keys(command.env).sort() });
+            return { cmdId: "setup-command" };
+          }),
+        };
+      },
+    );
+
+    // Each snapshot job does one step: the first prepares the repositories,
+    // and the next starts the setup script.
+    for (let job = 0; job < 2; job++) {
+      await expect(
+        resolveWorkspaceSnapshot(testApp(), {
+          workspace,
+          runtime: SANDBOX_RUNTIME,
+          shouldStop: () => true,
+          applyNetworkPolicy: async () => {
+            steps.push("credential route added");
+          },
+          prepareRepositories: async () => {
+            steps.push("repositories prepared");
+          },
+          // The snapshot job removes the credential route.
+          removeCredentialRoute: true,
+        }),
+      ).rejects.toSatisfy(isWorkspaceSnapshotNotReadyError);
+    }
+
+    expect(steps).toEqual([
+      "credential route added",
+      "repositories prepared",
+      { update: { networkPolicy: "allow-all" } },
+      {
+        setupEnv: [
+          "JUNIOR_REPOS_ROOT",
+          "JUNIOR_WORKSPACE_ROOT",
+          "NODE_OPTIONS",
+        ],
+      },
+    ]);
+  });
+
   it("saves stdout and stderr when a setup command fails", async () => {
     const workspace = await createWorkspace(testApp(), {
       name: `snapshot-setup-failure-${randomUUID()}`,
