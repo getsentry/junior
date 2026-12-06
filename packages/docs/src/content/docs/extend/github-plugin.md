@@ -8,6 +8,7 @@ prerequisites:
 related:
   - /concepts/credentials-and-oauth/
   - /concepts/watches/
+  - /concepts/code-changes/
   - /reference/config-and-env/
   - /reference/runtime-commands/
 ---

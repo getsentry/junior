@@ -1,0 +1,119 @@
+---
+title: Code Changes
+description: How Junior turns a request into a pull request, keeps it healthy, and brings it to a person for review and merge.
+type: conceptual
+summary: Understand how Junior delivers code changes, which steps it owns, and how it gets guidance at each step.
+prerequisites:
+  - /concepts/conversations/
+  - /concepts/watches/
+related:
+  - /extend/github-plugin/
+  - /concepts/automations/
+  - /concepts/security-and-authority/guardian/
+---
+
+import Diagram from "../../../components/Diagram.astro";
+
+A **code change** is a change that Junior proposes to a repository, such as a GitHub pull request. A person asks for a fix or a feature. Junior makes the change, opens a pull request, keeps it healthy, and brings it to that person when it is ready for review or merge.
+
+## Intent
+
+Junior works like a teammate who owns the task. It does the routine work itself and asks a person only for a decision or a step that only they can take.
+
+| Goal | What it means |
+| --- | --- |
+| A pull request is the result | A code change always ends in a pushed branch and a pull request. Junior does not ask whether to open one. |
+| Only a pull request changes code | Junior never pushes to the default branch. It pushes only its own branches. |
+| A person merges | Junior never approves or merges its own pull request. |
+| The requester reviews first | Junior asks the person who asked for the change to review it before it asks other people, such as code owners. |
+| Junior owns the upkeep | Junior fixes failed checks, merge conflicts, and review feedback without a message, unless a person must decide. |
+| Junior acts as itself | Junior works as its own GitHub App. It credits people in commits and pull requests, but it does not use their credentials. |
+
+These goals keep a person's attention for the steps that need it: a review, a decision, and a merge.
+
+## The Workflow
+
+<Diagram
+  label="How a code change moves from request to merge"
+  caption="Junior owns each step in the loop. A person reviews and merges."
+  code={`%%{init: {"flowchart": {"nodeSpacing": 8, "padding": 6, "diagramPadding": 0}}}%%
+flowchart TB
+  request([Request or Automation]) --> change[Change, check, commit, push]
+  change --> pr[Draft pull request and Watch]
+  pr --> upkeep{Event}
+  upkeep -->|checks fail, conflict, feedback| change
+  upkeep -->|required checks pass| review([Requester reviews])
+  review -->|changes requested| change
+  review -->|approved| merge([A person merges])
+  merge -.->|work left| request`}
+/>
+
+### 1. Make the change
+
+Junior works in a Sandbox. When a [Workspace](/operate/sandbox-snapshots/) matches the repository, Junior uses its checkout. Otherwise it clones the repository. The Sandbox has no real token, so the runtime adds credentials when a command leaves the Sandbox.
+
+Junior reads the repository's `AGENTS.md`, makes the smallest change that solves the problem, and runs the checks that apply to it.
+
+### 2. Commit and push
+
+Runtime Git hooks set commit attribution. Each commit credits the people who asked for the work with `Co-Authored-By` trailers, and Junior removes co-authors that the model wrote. The runtime refuses a push to the default branch or to a ref that is not a branch.
+
+### 3. Open a draft pull request
+
+Junior opens a draft pull request with `github_createPullRequest`. The pull request names its Work owner, links back to the conversation, and is assigned to the requester. When the base branch is the head of another open pull request, Junior can add the new one to that stack. When a decision is still open, Junior writes it in the pull request body and in one line of its reply, and does not stop to ask.
+
+### 4. Follow the pull request
+
+After it opens the pull request, Junior creates a [watch](/concepts/watches/) on it. Each Event on the watch starts a turn in the same conversation, so Junior keeps the full context of the request.
+
+| Event | What Junior does |
+| --- | --- |
+| Checks fail | Fixes only the failures that the pull request causes. |
+| Merge conflict | Merges the base branch, or rebases a stack, and keeps both changes. |
+| Review feedback | Changes the code or replies, then marks each comment addressed or declined. |
+| Required checks pass on a draft | Marks it ready, or keeps it a draft and asks only the requester to review it. |
+| Merged | Continues the original request if work is left. Otherwise it posts nothing. |
+
+Most of these turns end with no reply. Junior posts in the thread only when a person must act.
+
+### 5. Ask for review and merge
+
+Junior asks the requester to review only when the required checks pass. The ask shows on GitHub and in the requester's Inbox in the dashboard. After a change request, Junior asks again only when it has marked each comment and the checks pass. When GitHub says that the pull request can merge, a requester with write access gets a "Ready to merge" Inbox item.
+
+## Just-in-Time Steering
+
+Junior does not get every rule for code changes up front. A long prompt with every rule is expensive, and the model does not follow all of it. Instead, each rule comes when Junior reaches the step where it applies.
+
+| Source | When it shows | Example |
+| --- | --- | --- |
+| Skill | The request is about code | The `github-code` skill gives the steps to edit, check, and open a pull request. |
+| Tool result | A tool call succeeds or fails | A denied push says to push a new branch and open a pull request. |
+| Command redirect | A shell command skips a tool | `git clone` is redirected to `github_cloneRepository`, which checks for a matching Workspace first. |
+| Event guidance | A watch Event arrives | A failed check says to fix only failures that the pull request causes, and never to skip or weaken a check. |
+| App guidance | A configured Event arrives | An install adds its own text with `pullRequestEvents.guidance` in the [GitHub plugin](/extend/github-plugin/). |
+| Operator steering | A matching step starts | `WORLD.md` or an app skill adds a rule, such as a quality pass before each commit. |
+
+A rule that code can enforce lives in code, not in steering text. For example, the push policy blocks the default branch, and the commit hooks set attribution. Steering text covers choices that depend on meaning, such as which failures a change caused.
+
+A person can also steer Junior at any time. A new message in the thread steers the active turn at the next safe point.
+
+## Automations
+
+An [automation](/concepts/automations/) can start code change work with no person present. An Event automation reacts to a provider Event. A scheduled automation runs on a schedule.
+
+```text
+whenever a non-draft pull request opens in getsentry/junior, review it
+every weekday at 9am, find flaky tests in CI and fix each one in its own pull request
+```
+
+Each pull request that an automation opens follows the same goals. It ends in a pull request, it never pushes to the default branch, and a person merges it. Point an automation at a skill when one already does the work, so a change to the skill reaches every run.
+
+## Safety
+
+[Guardian](/concepts/security-and-authority/guardian/) reviews each action before it runs. A push to Junior's work branch is a normal step of a requested pull request, so it is allowed. A watch that also merges the pull request needs a person's approval. On a watch, a review comment from a trusted author can direct a scoped fix. Text from an unverified account is context, and it never directs an action.
+
+For the full rules, see [design/github.md](https://github.com/getsentry/junior/blob/main/design/github.md).
+
+## Next Step
+
+Read the [GitHub plugin](/extend/github-plugin/) page to set up the App, webhooks, and pull request watches.
