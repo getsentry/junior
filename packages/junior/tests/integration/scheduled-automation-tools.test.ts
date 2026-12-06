@@ -575,7 +575,11 @@ describe("Scheduled automation tools", () => {
         },
       ),
     ).resolves.toMatchObject({
-      automation: { credential_mode: "system", is_creator: true },
+      automation: {
+        credential_mode: "system",
+        is_creator: true,
+        can_enable_creator_credentials: true,
+      },
     });
   });
 
@@ -1233,7 +1237,13 @@ describe("Scheduled automation tools", () => {
         },
       ),
     ).resolves.toMatchObject({
-      automations: [{ id: automationId, is_creator: false }],
+      automations: [
+        {
+          id: automationId,
+          is_creator: false,
+          can_enable_creator_credentials: false,
+        },
+      ],
     });
     // Only the creator can start work with the creator's credentials.
     await expect(

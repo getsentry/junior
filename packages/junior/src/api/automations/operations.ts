@@ -640,7 +640,7 @@ export const searchAutomationsOperation = defineOperation({
   agent: {
     ...agentAutomationRead,
     description:
-      "List and search scheduled and event automations. It finds the requester's automations, automations in public channels, and automations that deliver to this conversation. Each result says whether the requester is the creator (is_creator); only the creator can change its credential use. For an event automation, warn when trigger.available is false and explain trigger.problems: the automation stays stored, but a plugin no longer supports its resource type, an event, or a filter. Update the trigger to fix it.",
+      "List and search scheduled and event automations. It finds the requester's automations, automations in public channels, and automations that deliver to this conversation. For an event automation, warn when trigger.available is false and explain trigger.problems: the automation stays stored, but a plugin no longer supports its resource type, an event, or a filter. Update the trigger to fix it.",
     input: {
       schema: automationSearchInputSchema,
       toInput: (input, context) =>
