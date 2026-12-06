@@ -7,13 +7,20 @@
  */
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { invalidRequestMessage, jsonResponse, throwApiError } from "./http";
+import {
+  emptyResponse,
+  invalidRequestMessage,
+  jsonResponse,
+  throwApiError,
+} from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
 import type { AuthenticatedApiEnv, JuniorApiEnv } from "./route";
 import { requireViewer, type Viewer } from "./viewer";
@@ -21,6 +28,7 @@ import { requireViewer, type Viewer } from "./viewer";
 /** Services that every distribution gives an operation. */
 export interface OperationServices {
   app: AppContext;
+  attachmentStorage: AttachmentStorage;
   queue: ConversationWorkQueue;
 }
 
@@ -70,6 +78,10 @@ export interface ApiOverrides {
    * fields from the query, and other methods read them from the JSON body.
    */
   path: `/api/${string}`;
+  /** `204` answers with no body. */
+  status?: 204;
+  /** The largest request body in bytes, for a route that takes large text. */
+  bodyLimit?: number;
 }
 
 /** How MCP serves an operation as a tool. */
@@ -232,10 +244,13 @@ function apiOperationHandler<
         input.error,
       );
     }
-    return jsonResponse(
-      operation.output,
-      await operation.run(context.get("viewer"), input.data, services),
+    const result = await operation.run(
+      context.get("viewer"),
+      input.data,
+      services,
     );
+    if (operation.api?.status === 204) return emptyResponse();
+    return jsonResponse(operation.output, result);
   };
 }
 
@@ -273,10 +288,11 @@ export function serveOperation<
   services: OperationServices,
 ): void {
   const { method, path } = operationRoute(basePath, operation);
-  router.on(
-    method,
-    path,
-    requireViewer,
-    apiOperationHandler(operation, services),
-  );
+  const handler = apiOperationHandler(operation, services);
+  const maxSize = operation.api?.bodyLimit;
+  if (maxSize) {
+    router.on(method, path, requireViewer, bodyLimit({ maxSize }), handler);
+  } else {
+    router.on(method, path, requireViewer, handler);
+  }
 }

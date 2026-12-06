@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 import {
   readAutomationEventCatalog,
   previewAutomationSchedule,
@@ -7,7 +6,11 @@ import { zValidator } from "@hono/zod-validator";
 import { readViewerAutomationEdit } from "@/chat/automations/edit";
 import { Hono } from "hono";
 import { jsonResponse } from "@/api/http";
-import { operationRoute, serveOperation } from "@/api/operation";
+import {
+  operationRoute,
+  serveOperation,
+  type OperationServices,
+} from "@/api/operation";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema } from "@/api/schema/response";
 import {
@@ -43,16 +46,14 @@ import {
   readViewerAutomationSummary,
   ViewerTaskNotFoundError,
 } from "@/chat/automations/read";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 
 /** Where the API mounts these routes. */
 export const AUTOMATIONS_API_PATH = "/api/automations";
 
 /** Create authenticated native task list and action routes. */
-export function createAutomationRoutes(options: {
-  app: AppContext;
-  queue: ConversationWorkQueue;
-}): Hono<JuniorApiEnv> {
+export function createAutomationRoutes(
+  options: OperationServices,
+): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   serveOperation(
     app,

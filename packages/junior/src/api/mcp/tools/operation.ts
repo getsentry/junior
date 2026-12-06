@@ -22,7 +22,7 @@ export function registerMcpOperationTool(
     z.ZodObject,
     z.ZodObject
   >,
-  { app, queue, user }: McpToolContext,
+  { app, attachmentStorage, queue, user }: McpToolContext,
 ): void {
   server.registerTool(
     operation.name,
@@ -39,7 +39,7 @@ export function registerMcpOperationTool(
     },
     async (input) => {
       try {
-        const services = { app, queue };
+        const services = { app, attachmentStorage, queue };
         const result = await operation.run(
           user,
           mcp.input

@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { jsonResponse } from "@/api/http";
 import type { JuniorApiEnv } from "@/api/route";
@@ -31,7 +30,7 @@ import {
   readSubjectLinks,
   subjectKey,
 } from "@/chat/inbox-items/subject-links";
-import { serveOperation } from "@/api/operation";
+import { serveOperation, type OperationServices } from "@/api/operation";
 import {
   getInboxItemOperation,
   INBOX_ITEM_ERROR_STATUS,
@@ -54,20 +53,15 @@ function actionErrorResponse(error: unknown): Response {
 export const INBOX_ITEMS_API_PATH = "/api/inbox-items";
 
 /** Create the authenticated Inbox routes. */
-export function createInboxItemRoutes(services: {
-  app: AppContext;
-  delivery: InboxItemDelivery;
-}): Hono<JuniorApiEnv> {
+export function createInboxItemRoutes(
+  services: OperationServices & { delivery: InboxItemDelivery },
+): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
-  const operationServices = {
-    app: services.app,
-    queue: services.delivery.queue,
-  };
   serveOperation(
     app,
     INBOX_ITEMS_API_PATH,
     searchInboxItemsOperation,
-    operationServices,
+    services,
   );
   app.get(
     "/count",
@@ -144,12 +138,7 @@ export function createInboxItemRoutes(services: {
       ),
     });
   });
-  serveOperation(
-    app,
-    INBOX_ITEMS_API_PATH,
-    getInboxItemOperation,
-    operationServices,
-  );
+  serveOperation(app, INBOX_ITEMS_API_PATH, getInboxItemOperation, services);
   app.post(
     "/:id/actions",
     requireViewer,
