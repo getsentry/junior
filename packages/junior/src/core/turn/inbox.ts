@@ -470,24 +470,30 @@ function notRead({ executor }: Pick<EngineContext, "executor">) {
 }
 
 /**
- * Replaces the payload of a stored input that did not drop and that no
- * history event has read, when `where` matches its row. A source that sends
- * one input twice uses it to keep the copy with more content.
+ * Sets `fields` in the payload of a stored input that did not drop and that
+ * no attempt has claimed, when `where` matches its row. Its other fields
+ * stay. A source that sends one input twice uses it to keep the content
+ * that only the later copy has.
  */
-export async function replaceUnreadInputPayload(
+export async function mergeUnclaimedInputPayload(
   { executor }: Pick<EngineContext, "executor">,
-  input: Pick<TurnInput, "conversationId" | "idempotencyKey" | "payload">,
+  input: Pick<TurnInput, "conversationId" | "idempotencyKey">,
+  fields: Record<string, unknown>,
   where: SQL,
 ): Promise<void> {
   await executor
     .db()
     .update(juniorTurnInbox)
-    .set({ payload: input.payload })
+    .set({
+      payload: sql`${juniorTurnInbox.payload} || ${JSON.stringify(fields)}::jsonb`,
+    })
     .where(
       and(
         eq(juniorTurnInbox.conversationId, input.conversationId),
         eq(juniorTurnInbox.idempotencyKey, input.idempotencyKey),
         isNull(juniorTurnInbox.droppedAt),
+        // An attempt builds its prompt before the event that reads it.
+        isNull(juniorTurnInbox.attemptedAt),
         notRead({ executor }),
         where,
       ),

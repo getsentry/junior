@@ -6694,12 +6694,12 @@
     "id": "intake:slack-redelivery-dedupe",
     "domain": "intake",
     "area": "slack-dedupe",
-    "behavior": "A repeat of one Slack message, from a Slack retry or from the message plus app_mention pair, becomes one input. Its id is slack:<team>:<conversation>:<ts>. When the stored copy has no files, no Turn read it yet, and a later copy has files, the later copy's content replaces it, so its files reach the model. A copy without files never removes them.",
+    "behavior": "A repeat of one Slack message, from a Slack retry or from the message plus app_mention pair, becomes one input. Its id is slack:<team>:<conversation>:<ts>. When the stored copy has no files, no Turn took it yet, and a later copy has files, the stored copy gets those files, so they reach the model, and keeps its own times. A copy without files never removes them.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (slackInboundMessageId)",
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
       "packages/junior/src/chat/task-execution/state.ts:upgradedPendingMessage (a pending twin with files replaces one without)",
-      "packages/junior/src/turn-steps/input-redelivery.ts:keepFilesOfDuplicateInput (core replaces an unread payload with no files)",
+      "packages/junior/src/turn-steps/input-redelivery.ts:keepFilesOfDuplicateInput (core adds the files to an unclaimed payload with none)",
       "packages/docs/src/content/docs/concepts/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
@@ -6717,6 +6717,13 @@
         "line": 331,
         "name": "upgrades a still-pending twin payload that adds file attachments",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/core/turn/input-fields.test.ts",
+        "line": 98,
+        "name": "merges fields into an unclaimed input's payload and keeps its others",
+        "path": "core-only"
       },
       {
         "kind": "integration-test",

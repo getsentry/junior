@@ -1,8 +1,11 @@
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineQueue, type EngineContext } from "@/core/engine-context";
-import { markInputsAttempted } from "@/core/turn/inbox";
+import {
+  markInputsAttempted,
+  mergeUnclaimedInputPayload,
+} from "@/core/turn/inbox";
 import {
   appendInput,
   dropUnclaimedInputsWhere,
@@ -89,6 +92,42 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
       groupKey: turnGroupKey("identity:actor", LOCAL_SOURCE),
     });
   }
+
+  // A Slack message's copy that has its files adds them
+  // (`turn-steps/input-redelivery.ts`).
+  it("merges fields into an unclaimed input's payload and keeps its others", async () => {
+    await append({ text: "Message event-1", receivedAtMs: 1 });
+    const readPayload = async () =>
+      (
+        await fixture.sql
+          .db()
+          .select({ payload: juniorTurnInbox.payload })
+          .from(juniorTurnInbox)
+      )[0]!.payload;
+    const merge = (fields: Record<string, unknown>) =>
+      mergeUnclaimedInputPayload(
+        engineCtx,
+        { conversationId: CONVERSATION_ID, idempotencyKey: "event-1" },
+        fields,
+        sql`true`,
+      );
+
+    await merge({ files: ["a.pdf"] });
+    await expect(readPayload()).resolves.toEqual({
+      text: "Message event-1",
+      receivedAtMs: 1,
+      files: ["a.pdf"],
+    });
+
+    // An attempt builds its prompt before the event that reads the input.
+    const [input] = await fixture.sql
+      .db()
+      .select({ id: juniorTurnInbox.id })
+      .from(juniorTurnInbox);
+    await markInputsAttempted(engineCtx, [input!.id]);
+    await merge({ files: ["b.pdf"] });
+    await expect(readPayload()).resolves.toMatchObject({ files: ["a.pdf"] });
+  });
 
   it("keeps the first attempt time of an input", async () => {
     await append({ text: "Message event-1" });
