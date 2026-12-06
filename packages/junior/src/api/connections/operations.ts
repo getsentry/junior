@@ -14,7 +14,11 @@ import {
 import { webActorFromUser } from "@/chat/conversations/web-input";
 import { logInfo } from "@/chat/logging";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import {
   connectionListSchema,
   connectionParamsSchema,
@@ -28,11 +32,7 @@ export const listConnectionsOperation = defineOperation({
   description: "List the plugin accounts that you can connect.",
   input: z.object({}),
   output: connectionListSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, _input, { app }) => ({
     connections: await listConnections(
       app,
