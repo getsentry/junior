@@ -9,6 +9,11 @@ export default defineConfig({
   site: "https://junior.sentry.dev",
   redirects: {
     "/concepts/conversation-status": "/concepts/conversations/lifecycle",
+    "/concepts/execution-model": "/concepts/conversations/execution-model",
+    "/concepts/credentials-and-oauth":
+      "/concepts/security-and-authority/credentials-and-oauth",
+    "/concepts/data-and-privacy":
+      "/concepts/security-and-authority/data-and-privacy",
     "/extend/memory-plugin": "/operate/memory",
     "/get-started": "/start-here/quickstart",
     "/get-started/index": "/start-here/quickstart",
@@ -96,40 +101,37 @@ export default defineConfig({
           label: "Concepts",
           items: [
             {
-              label: "How Junior Works",
+              label: "Conversations",
               items: [
+                { label: "Overview", link: "/concepts/conversations/" },
                 {
-                  label: "Execution Model",
-                  link: "/concepts/execution-model/",
-                },
-                { label: "Conversations", link: "/concepts/conversations/" },
-                {
-                  label: "Conversation Lifecycle",
+                  label: "Lifecycle",
                   link: "/concepts/conversations/lifecycle/",
                 },
                 {
-                  label: "Skills & Plugins",
-                  link: "/concepts/skills-and-plugins/",
+                  label: "Execution Model",
+                  link: "/concepts/conversations/execution-model/",
                 },
+              ],
+            },
+            {
+              label: "Skills & Plugins",
+              items: [
+                { label: "Overview", link: "/concepts/skills-and-plugins/" },
                 {
                   label: "Just-in-Time Steering",
-                  link: "/concepts/just-in-time-steering/",
+                  link: "/concepts/skills-and-plugins/just-in-time-steering/",
                 },
               ],
             },
+            { label: "Watches", link: "/concepts/watches/" },
+            { label: "Automations", link: "/concepts/automations/" },
+            { label: "Code Changes", link: "/concepts/code-changes/" },
             {
-              label: "Background Work",
-              items: [
-                { label: "Watches", link: "/concepts/watches/" },
-                { label: "Automations", link: "/concepts/automations/" },
-                { label: "Code Changes", link: "/concepts/code-changes/" },
-              ],
-            },
-            {
-              label: "Security & Privacy",
+              label: "Security & Authority",
               items: [
                 {
-                  label: "Security & Authority",
+                  label: "Overview",
                   link: "/concepts/security-and-authority/",
                 },
                 {
@@ -138,11 +140,11 @@ export default defineConfig({
                 },
                 {
                   label: "Credentials & OAuth",
-                  link: "/concepts/credentials-and-oauth/",
+                  link: "/concepts/security-and-authority/credentials-and-oauth/",
                 },
                 {
                   label: "Data & Privacy",
-                  link: "/concepts/data-and-privacy/",
+                  link: "/concepts/security-and-authority/data-and-privacy/",
                 },
               ],
             },

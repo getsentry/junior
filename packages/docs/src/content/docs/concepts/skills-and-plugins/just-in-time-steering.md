@@ -9,6 +9,7 @@ related:
   - /concepts/code-changes/
   - /concepts/watches/
   - /extend/build-a-plugin/
+prev: "Skills & Plugins"
 ---
 
 Junior does not read every rule at the start of a turn. Each rule comes at the step where it applies: when Junior picks a skill, calls a tool, or gets an Event. This is **just-in-time steering**.
@@ -61,4 +62,4 @@ Keep each rule short. Say what to do and, when it is not obvious, why.
 
 ## Next Step
 
-Read [Code Changes](/concepts/code-changes/) to see steering at each step of a pull request.
+Read [Watches](/concepts/watches/) to see how Events reach a conversation, or [Code Changes](/concepts/code-changes/) to see steering at each step of a pull request.

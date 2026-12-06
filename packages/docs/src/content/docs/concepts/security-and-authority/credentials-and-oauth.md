@@ -51,4 +51,4 @@ Junior asks the user to reconnect when access is missing or stale. Users should 
 
 ## Next Step
 
-Read [Security & Authority](/concepts/security-and-authority/) for the full security model, or configure a provider such as the [Sentry Plugin](/extend/sentry-plugin/).
+Read [Data & Privacy](/concepts/security-and-authority/data-and-privacy/) for what Junior stores and who can see it, or configure a provider such as the [Sentry Plugin](/extend/sentry-plugin/).
