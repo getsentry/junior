@@ -138,7 +138,7 @@ jobs:
       VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
       GUARDIAN_DESIGN_ARM: ${{ matrix.arm }}
       # Experiment: sample each design case live, to measure pass rates.
-      GUARDIAN_DESIGN_SAMPLES: "3"
+      GUARDIAN_DESIGN_SAMPLES: "6"
       ROACH_MODE: "record"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
