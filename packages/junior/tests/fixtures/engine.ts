@@ -50,6 +50,7 @@ import { freeLocalPort } from "./local-port";
 import { engineAutomations } from "./engine-automations";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
+import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createEngineHolds } from "./engine-holds";
@@ -199,8 +200,15 @@ export async function createEngineFixture({
     void tracked.finally(() => background.delete(tracked));
   };
   let appWorkQueue: ConversationWorkQueue | undefined;
-  // Sandboxes are temp directories on this host, on both engines.
-  const sandbox = createLocalSandboxProvider();
+  // Sandboxes are temp directories on this host, on both engines. Their
+  // credentialed requests go through the app's sandbox egress.
+  let egressApp: Parameters<typeof executeSandboxEgressRequest>[0] | undefined;
+  const sandbox = createLocalSandboxProvider({
+    egress: async (request) => {
+      if (!egressApp) throw new Error("The app is not deployed yet");
+      return await executeSandboxEgressRequest(egressApp, request);
+    },
+  });
   const paths =
     skills || referenceFiles
       ? await testAppPaths({ skills, referenceFiles })
@@ -256,6 +264,7 @@ export async function createEngineFixture({
     }),
     waitUntil: (task) => track(typeof task === "function" ? task() : task),
   });
+  egressApp = deployed.context;
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;

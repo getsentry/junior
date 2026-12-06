@@ -10731,7 +10731,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in automation-run.test.ts: a run's reportBlocked blocks the Automation, DMs only its creator once (also after another heartbeat), adds one open Automation alert to their Inbox, and posts nothing to the Destination. Parity case: parity/automation-run.test.ts:459, with shared asserts on both engines. A missing authorization does not block a run on either engine. Main's block (src/chat/agent-dispatch/work.ts:416-457) runs only when AuthorizationFlowDisabledError or PluginCredentialFailureError ends the Turn, and Pi gives a tool's error to the model as its result, so neither does. A plugin tool or an MCP provider that needs a sign-in fails with a tool error, and the model decides whether to answer or call reportBlocked (tools-guardian:auth-disabled-turn-continues)."
+    "note": "Covered on both engines in automation-run.test.ts: a run's reportBlocked blocks the Automation, DMs only its creator once (also after another heartbeat), adds one open Automation alert to their Inbox, and posts nothing to the Destination. Parity case: parity/automation-run.test.ts:459, with shared asserts on both engines. A missing authorization does not block a run on either engine. Main's block (src/chat/agent-dispatch/work.ts:416-457) runs only when AuthorizationFlowDisabledError or PluginCredentialFailureError ends the Turn, and Pi gives a tool's error to the model as its result, so neither does. A plugin tool, a sandbox command, or an MCP provider that needs a sign-in fails with a tool error, and the model decides whether to answer or call reportBlocked (tools-guardian:auth-disabled-turn-continues)."
   },
   {
     "id": "product-features:auto-run-reply-completes",
@@ -13094,13 +13094,13 @@
     "id": "tools-guardian:auth-disabled-bot-plugin-answers",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "When another Slack app's bot asks for a plugin tool that needs a sign-in, the call fails with 'Authorization is required for <provider>, but this turn cannot start an authorization flow.', no one gets a sign-in link, and the model's answer posts in the thread.",
+    "behavior": "When another Slack app's bot asks for a plugin tool or a sandbox command that needs a sign-in, the call fails with 'Authorization is required for <provider>, but this turn cannot start an authorization flow.', no one gets a sign-in link, and the model's answer posts in the thread.",
     "sources": [
       "packages/junior/src/chat/providers/slack/turn.ts:1174-1178",
       "packages/junior/src/chat/services/plugin-auth-orchestration.ts:205-207",
       "packages/junior/src/turn-steps/auth-gate.ts:withAuthGate"
     ],
-    "entryPoints": ["plugin tool", "bot app_mention"],
+    "entryPoints": ["plugin tool", "bash", "bot app_mention"],
     "mainCases": [
       {
         "kind": "unit-test",
@@ -13110,7 +13110,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Parity case: parity/sign-in-without-person.test.ts, a bot's Turn through a plugin tool, with shared asserts on both engines. Main's silent end (src/chat/providers/slack/runtime.ts:850-852, 1239-1241) runs only when AuthorizationFlowDisabledError ends the Turn, and the error reaches the model as the tool's result, so it is not reached. The MCP case is tools-guardian:auth-disabled-no-prompt."
+    "note": "Parity case: parity/sign-in-without-person.test.ts, a bot's Turn through a plugin tool and a sandbox command, with shared asserts on both engines. Main's silent end (src/chat/providers/slack/runtime.ts:850-852, 1239-1241) runs only when AuthorizationFlowDisabledError ends the Turn, and the error reaches the model as the tool's result, so it is not reached. The MCP case is tools-guardian:auth-disabled-no-prompt."
   },
   {
     "id": "tools-guardian:auth-disabled-no-prompt",
@@ -13152,7 +13152,7 @@
     "id": "tools-guardian:auth-disabled-turn-continues",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "In a Turn that cannot start a sign-in, such as an Automation run on system credentials, a plugin tool that needs a sign-in fails with 'Authorization is required for <provider>, but this turn cannot start an authorization flow.', and an MCP provider fails with 'MCP provider connect failed'. The Turn goes on, and the model's answer posts.",
+    "behavior": "In a Turn that cannot start a sign-in, such as an Automation run on system credentials, a plugin tool or a sandbox command that needs a sign-in fails with 'Authorization is required for <provider>, but this turn cannot start an authorization flow.', and an MCP provider fails with 'MCP provider connect failed'. The Turn goes on, and the model's answer posts.",
     "sources": [
       "packages/junior/src/chat/services/plugin-auth-orchestration.ts:296-315 (maybeHandleAuthSignal)",
       "packages/junior/src/chat/services/mcp-auth-orchestration.ts:132-134",
@@ -13161,6 +13161,7 @@
     ],
     "entryPoints": [
       "plugin tool",
+      "bash",
       "searchMcpTools",
       "scheduled Automation run"
     ],
@@ -13180,7 +13181,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Parity case: parity/sign-in-without-person.test.ts, an Automation run on system credentials through a plugin tool and an MCP provider, with shared asserts on both engines. Main's AuthorizationFlowDisabledError reaches Pi as the tool's error, so main's dispatch block (src/chat/agent-dispatch/work.ts:416-457) is not reached. Main gives '<provider> credentials are required. Please connect your <provider> account and try again.' (plugin-auth-orchestration.test.ts:433) only with interactive auth on and no actor, and every Turn that cannot wait turns interactive auth off (agent-dispatch/types.ts:107, providers/slack/turn.ts:1176, task-execution/conversation-turn.ts:390-392)."
+    "note": "Parity case: parity/sign-in-without-person.test.ts, an Automation run on system credentials through a plugin tool, a sandbox command (through the local Sandbox's egress fixture), and an MCP provider, with shared asserts on both engines. Main's AuthorizationFlowDisabledError reaches Pi as the tool's error, so main's dispatch block (src/chat/agent-dispatch/work.ts:416-457) is not reached. Main gives '<provider> credentials are required. Please connect your <provider> account and try again.' (plugin-auth-orchestration.test.ts:433) only with interactive auth on and no actor, and every Turn that cannot wait turns interactive auth off (agent-dispatch/types.ts:107, providers/slack/turn.ts:1176, task-execution/conversation-turn.ts:390-392)."
   },
   {
     "id": "tools-guardian:auto-select-skill",

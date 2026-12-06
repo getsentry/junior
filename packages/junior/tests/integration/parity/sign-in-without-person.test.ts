@@ -1,10 +1,11 @@
 // A sign-in that a Turn with no person behind it cannot start, on each
-// engine: a plugin tool or an MCP provider fails with a tool error, the Turn
-// goes on, and the model's answer posts. Main's code that blocks a dispatch
-// or ends a bot's Turn on that error is not reached.
+// engine: a plugin tool, a sandbox command, or an MCP provider fails with a
+// tool error, the Turn goes on, and the model's answer posts. Main's code
+// that blocks a dispatch or ends a bot's Turn on that error is not reached.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
 import { toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
@@ -19,6 +20,20 @@ import {
   EVAL_MCP_SERVER_URL,
 } from "../../msw/handlers/eval-mcp-auth";
 import { mswServer } from "../../msw/server";
+
+// The eval OAuth provider at a domain that never resolves, so a Sandbox
+// request reaches it only through the fixture's egress.
+const ISSUES_HOST = "issues.example.test";
+const sandboxIssuesPlugin = defineJuniorPlugin({
+  manifest: {
+    ...evalOAuthPlugin.manifest,
+    credentials: {
+      type: "oauth-bearer",
+      domains: [ISSUES_HOST],
+      authTokenEnv: "EVAL_OAUTH_ACCESS_TOKEN",
+    },
+  },
+});
 
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
@@ -49,6 +64,15 @@ const PLUGIN_TOOL = {
   step: call("evalOauth_issues", {}),
   error: DISABLED("eval-oauth"),
 };
+const SANDBOX_COMMAND = {
+  via: "a sandbox command",
+  plugin: sandboxIssuesPlugin,
+  // The public placeholder asks the egress for the credential.
+  step: call("bash", {
+    command: `curl -sS --max-time 10 -H "Authorization: Bearer ${HOST_MANAGED_CREDENTIAL_PLACEHOLDER}" http://${ISSUES_HOST}/api/issues`,
+  }),
+  error: DISABLED("eval-oauth"),
+};
 const MCP_PROVIDER = {
   via: "an MCP provider",
   plugin: budgetPlugin,
@@ -71,7 +95,7 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:auth-disabled-turn-continues", () => {
-      it.each([PLUGIN_TOOL, MCP_PROVIDER])(
+      it.each([PLUGIN_TOOL, SANDBOX_COMMAND, MCP_PROVIDER])(
         "gives an Automation run on system credentials main's error from $via, and posts its answer",
         async ({ plugin, step, error }) => {
           const fixture = await createEngineFixture({
@@ -107,7 +131,7 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:auth-disabled-bot-plugin-answers", () => {
-      it.each([PLUGIN_TOOL])(
+      it.each([PLUGIN_TOOL, SANDBOX_COMMAND])(
         "gives another app's bot main's error from $via, and posts the answer",
         async ({ plugin, step, error }) => {
           const fixture = await createEngineFixture({
