@@ -125,13 +125,11 @@ export const juniorConversations = pgTable(
     // every other Conversation in the Space has it as its root and reads it
     // from there (`rootSpaceIdSql`), so they can never disagree with it.
     spaceId: text("space_id").references(() => juniorSpaces.id),
-    // Who may read the Conversation (policies/conversation-access.md).
-    // Public: anyone. Private: only its root's Participants. Every row of a
-    // tree has the same value: a child copies its root's when it is created,
-    // and it never changes after that. A root takes the first known
-    // visibility of its Destination or Space. Null
-    // reads as private: no known visibility yet, or a writer of an older
-    // deploy left it null.
+    // Who may read the Conversation (policies/conversation-access.md). Every
+    // row of a tree has its root's value; only `publishTreeVisibility`
+    // changes a known one, from private to public. A root takes the first
+    // known visibility of its Destination or Space. Null reads as private:
+    // no known visibility yet, or a writer of an older deploy left it null.
     visibility: text("visibility").$type<ConversationPrivacy>(),
     transcriptPurgedAt: timestamptz("transcript_purged_at"),
     /**

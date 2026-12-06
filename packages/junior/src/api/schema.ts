@@ -199,6 +199,8 @@ export type {
   ConversationDeliveryBody,
   ConversationDeliveryResponse,
 } from "./schema/conversation-delivery";
+export { publishConversationResponseSchema } from "./schema/conversation-publish";
+export type { PublishConversationResponse } from "./schema/conversation-publish";
 export {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,

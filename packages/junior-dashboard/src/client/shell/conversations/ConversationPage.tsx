@@ -50,8 +50,10 @@ import {
 } from "../../conversations/conversationRoutes";
 import { ConversationHeader } from "./ConversationHeader";
 import { eventDetailsTrigger, turnContextTrigger } from "./panelTriggers";
-import { ContinueInSlackDialog } from "../../conversations/ContinueInSlackDialog";
-import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
+import {
+  ConversationMenuDialogs,
+  type ConversationMenuDialog,
+} from "../../conversations/ConversationMenuDialogs";
 import { isSpaceRoot, spaceRootMenuState } from "../../spaces/spaceRoot";
 import { useSpaceActions } from "../../spaces/SpaceActions";
 import { useSpaceData } from "../../spaces/queries";
@@ -249,8 +251,7 @@ export function ConversationPage(props: {
   useReportEventLogShown(view === "raw");
   const [search, setSearch] = useState("");
   const searchMatch = useTranscriptSearchMatch(search);
-  const [continueInSlackOpen, setContinueInSlackOpen] = useState(false);
-  const [movingToSpace, setMovingToSpace] = useState(false);
+  const [menuDialog, setMenuDialog] = useState<ConversationMenuDialog>();
   const [pinRequestVersion, setPinRequestVersion] = useState(0);
   const conversationId = props.conversationId;
   const summaries = props.data?.conversations.conversations ?? [];
@@ -771,13 +772,14 @@ export function ConversationPage(props: {
                       setArchived(true);
                     else setConfirmChildArchive(true);
                   },
-                  continueInSlack: () => setContinueInSlackOpen(true),
+                  continueInSlack: () => setMenuDialog("continue-in-slack"),
                   delivery: (paused) => delivery.mutate(paused),
                   editSpace: spaceRoot ? spaceActions.edit : undefined,
                   eventLog: () => onViewChange(view === "raw" ? "rich" : "raw"),
                   leave: () => setConfirmLeave(true),
-                  moveToSpace: () => setMovingToSpace(true),
+                  moveToSpace: () => setMenuDialog("move-to-space"),
                   pin: (pinned) => pin.mutate(pinned),
+                  publish: () => setMenuDialog("publish"),
                   rename: () => setRenaming(true),
                   subscription: (subscribed) => subscription.mutate(subscribed),
                 },
@@ -981,20 +983,15 @@ export function ConversationPage(props: {
         onClose={() => setSubagentTarget(undefined)}
         target={subagentTarget}
       />
-      {continueInSlackOpen ? (
-        <ContinueInSlackDialog
-          conversationId={conversationId}
-          onClose={() => setContinueInSlackOpen(false)}
-        />
-      ) : null}
       {spaceActions.dialogs}
-      {movingToSpace ? (
-        <MoveToSpaceDialog
-          conversationId={conversationId}
-          current={conversation?.space ?? null}
-          onClose={() => setMovingToSpace(false)}
-        />
-      ) : null}
+      <ConversationMenuDialogs
+        conversationId={conversationId}
+        dialog={menuDialog}
+        onClose={() => setMenuDialog(undefined)}
+        // Only a root with a Slack thread reports its Delivery state.
+        slackThread={conversationDetail?.deliveryPaused !== undefined}
+        space={conversation?.space ?? null}
+      />
     </div>
   );
 }

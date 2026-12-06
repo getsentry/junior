@@ -85,8 +85,9 @@ Only these sit on top of the tree:
   members. No data goes from it to a Conversation outside the Space.
 - A Space's visibility is its root's visibility. It is set when the root is
   created and never changes.
-  Only public work moves, and only into a public Space. Private work never
-  becomes public.
+  Only public work moves, and only into a public Space. Private work becomes
+  public only when a person publishes it
+  ([Conversation visibility](./conversation-visibility.md)).
 
 ## Gaps
 

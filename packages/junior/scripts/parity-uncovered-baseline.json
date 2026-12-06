@@ -18,7 +18,6 @@
   "agent-teams:wait-for-waiting-on",
   "agent-teams:wait-not-poll",
   "agent-teams:watch-quiet-update-note",
-  "delivery:detach-suppresses-event-replies",
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:failure-notice-final-attempt-only",
   "delivery:failure-notice-runtime-failure",

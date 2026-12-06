@@ -6,6 +6,7 @@ import {
   queueSlackRateLimit,
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
+import { heldReply } from "../../fixtures/ai-gateway";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
   createEngineFixture,
@@ -41,6 +42,34 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         "I'll check the deploy in an hour.",
         "The deploy finished.",
+      ]);
+    });
+  });
+
+  describe("delivery:detach-suppresses-event-replies", () => {
+    it("keeps a running Turn's reply out of a thread it was detached from", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const reply = heldReply("Here's the plan.");
+      fixture.model.reply(reply);
+      await fixture.mention({ text: "plan the theme work", ts: THREAD_TS });
+      await reply.requested;
+
+      // The person who mentioned Junior detaches it from the dashboard.
+      await fixture.dashboardRequest(
+        "testuser@example.com",
+        `/api/conversations/${encodeURIComponent(fixture.conversationId(THREAD_TS))}/delivery`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ paused: true }),
+        },
+      );
+      reply.release();
+      await fixture.drain();
+
+      // Only the detach notice is in the thread.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringContaining("detached this conversation from Slack"),
       ]);
     });
   });

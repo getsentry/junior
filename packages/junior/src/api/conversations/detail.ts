@@ -415,6 +415,12 @@ async function readConversationDetailFromSql(
     ...(canInviteToConversation(access)
       ? { canInvite: true as const }
       : undefined),
+    ...(isRoot &&
+    report.isParticipant &&
+    access?.visibility !== "public" &&
+    !record.conversation.spaceId
+      ? { canPublish: true as const }
+      : undefined),
     ...(isRoot && leaveEndsAccess(access)
       ? { leaveEndsAccess: true as const }
       : undefined),

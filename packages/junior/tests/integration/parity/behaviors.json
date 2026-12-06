@@ -2947,14 +2947,25 @@
     "id": "delivery:detach-suppresses-event-replies",
     "domain": "delivery",
     "area": "detach",
-    "behavior": "While a Conversation is detached, its Event Turn replies stay in the transcript and do not post to the Slack thread; the pause is read at reply time, so a detach during a Turn takes effect for its later replies.",
+    "behavior": "While a Conversation is detached or published, its Turn replies stay in the transcript and do not post to the Slack thread; the pause is read at reply time, so a detach during a Turn keeps its reply out too. A Slack mention attaches it again before its Turn starts.",
     "sources": [
-      "packages/junior/src/chat/task-execution/conversation-turn.ts deliverAssistantMessage (isConversationDeliveryPaused)"
+      "packages/junior/src/chat/task-execution/conversation-turn.ts deliverAssistantMessage (isConversationDeliveryPaused)",
+      "packages/junior/src/chat/providers/slack/turn.ts deliverAssistantMessage (isConversationDeliveryPaused)",
+      "packages/junior/src/delivery/deliver.ts (isConversationDeliveryPaused)"
     ],
-    "entryPoints": ["Watch event / child result on a detached root"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "No test found. delivery/deliver.ts never reads the pause (inference: moot today because core event inputs have no Destination)."
+    "entryPoints": [
+      "Slack mention on a root",
+      "Watch event / child result on a detached root"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery.test.ts",
+        "line": 50,
+        "name": "keeps a running Turn's reply out of a thread it was detached from",
+        "path": "switchable"
+      }
+    ]
   },
   {
     "id": "delivery:event-turn-reply-to-location",

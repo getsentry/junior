@@ -5,10 +5,11 @@ import {
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
 import type { AppContext } from "@/app/context-types";
-import { runBestEffort } from "@/chat/logging";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
-import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { postSlackDetachNotice } from "@/chat/slack/detach-notice";
+import {
+  postSlackDetachNotice,
+  postSlackThreadNotice,
+} from "@/chat/slack/detach-notice";
 import { throwApiError } from "../http";
 import type {
   ConversationDeliveryBody,
@@ -53,22 +54,17 @@ export async function setConversationDeliveryForViewer(
     const detached = await pauseConversationDelivery(app, conversationId);
     const location = conversation.location;
     if (detached && location?.provider === "slack") {
-      // Best-effort: the detach is saved, and a retry would not post again.
-      await runBestEffort(
-        () =>
-          runWithSlackInstallation(app, {
-            adapter: app.slackAdapter(),
-            installation: { teamId: location.teamId },
-            task: () =>
-              postSlackDetachNotice(app, {
-                actorName: viewer.displayName ?? viewer.email,
-                conversationId,
-                location,
-              }),
+      await postSlackThreadNotice(app, {
+        conversationId,
+        failureEvent: "conversation.detach_notice.failed",
+        location,
+        post: () =>
+          postSlackDetachNotice(app, {
+            actorName: viewer.displayName ?? viewer.email,
+            conversationId,
+            location,
           }),
-        "conversation.detach_notice.failed",
-        { "app.conversation.id": conversationId },
-      );
+      });
     }
     if (detached) await pushConversationInboxItemsNow(app, conversationId);
   } else if (await resumeConversationDelivery(app, conversationId)) {

@@ -28,6 +28,7 @@ export {
   hasRunnableConversationWork,
   isFinalAttempt,
   isInvalidConversationRecordError,
+  moveConversationToFinalDestination,
   moveIdleConversationDestination,
   releaseInboundMessage,
   withIdleConversation,

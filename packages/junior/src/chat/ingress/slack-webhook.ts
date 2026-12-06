@@ -92,6 +92,14 @@ function slackEventLogContext(
   };
 }
 
+/**
+ * The lock that Slack ingress holds while it routes and stores a message of
+ * one thread. A change to the thread's owner takes it too.
+ */
+export function slackIngressLockKey(threadId: string): string {
+  return `slack:ingress:${threadId}`;
+}
+
 export interface SlackWebhookServices {
   app: AppContext;
   getUserTokenStore?: () => UserTokenStore;
@@ -501,7 +509,7 @@ async function handleSlackEvent(args: {
           const threadTs = event.thread_ts;
           const routed = await withLock(
             state,
-            `slack:ingress:slack:${channelId}:${threadTs}`,
+            slackIngressLockKey(`slack:${channelId}:${threadTs}`),
             async () => {
               const canonicalThreadId = `slack:${channelId}:${threadTs}`;
               const conversationId = await resolveSlackConversationId(
@@ -585,7 +593,7 @@ async function handleSlackEvent(args: {
           // The task runs after the lock is released, also when routing throws.
           const routed = await withLock(
             state,
-            `slack:ingress:${normalizeMessageThreadId(message).threadId}`,
+            slackIngressLockKey(normalizeMessageThreadId(message).threadId),
             () =>
               routeParsedMessage(args.services.app, {
                 adapter,
@@ -641,7 +649,7 @@ async function persistSlackMentionWithLock(
   try {
     const routed = await withLock(
       args.state,
-      `slack:ingress:${threadId}`,
+      slackIngressLockKey(threadId),
       () =>
         persistSlackMessage(app, {
           adapter: args.adapter,

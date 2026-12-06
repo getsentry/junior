@@ -25,6 +25,7 @@ import {
   continueConversationInSlackBodySchema,
   continueConversationInSlackResponseSchema,
 } from "../schema/conversation-continue-in-slack";
+import { publishConversationResponseSchema } from "../schema/conversation-publish";
 import {
   conversationDeliveryBodySchema,
   conversationDeliveryResponseSchema,
@@ -94,6 +95,7 @@ import {
   createConversationForViewer,
 } from "./create";
 import { setConversationDeliveryForViewer } from "./delivery";
+import { publishConversationForViewer } from "./publish";
 import { forkConversationForViewer } from "./fork";
 import { readConversationOutline } from "./outline";
 import { requireConversationPendingMessages } from "./pending-messages";
@@ -482,6 +484,22 @@ export const setConversationDeliveryOperation = defineOperation({
   },
 });
 
+/** Make one private root Conversation and its children public. */
+export const publishConversationOperation = defineOperation({
+  name: "publishConversation",
+  description:
+    "Make one of your private conversations public, with its child agents. It leaves its Slack thread for good.",
+  input: conversationIdOnly,
+  output: publishConversationResponseSchema,
+  annotations: writeAnnotations,
+  run: (viewer, { conversationId }, services) =>
+    publishConversationForViewer(services.app, viewer, conversationId),
+  api: {
+    method: "POST",
+    path: "/api/conversations/:conversationId/publish",
+  },
+});
+
 /** Add a person to one Conversation as a Participant. */
 export const inviteToConversationOperation = defineOperation({
   name: "inviteToConversation",
@@ -687,6 +705,7 @@ export const conversationOperations: readonly SignedInOperation[] = [
   listConversationTodosOperation,
   listConversationWatchesOperation,
   listQueuedMessagesOperation,
+  publishConversationOperation,
   reorderPinnedConversationsOperation,
   sendConversationMessageOperation,
   setConversationDeliveryOperation,

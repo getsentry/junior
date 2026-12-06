@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Bell,
   FolderInput,
+  Globe,
   LogOut,
   MessageSquareShare,
   MessagesSquare,
@@ -48,6 +49,8 @@ export type ConversationMenu = {
     leave?: (() => void) | undefined;
     /** Set where the menu can move the Conversation to a Space. */
     moveToSpace?: (() => void) | undefined;
+    /** Set where the menu can confirm making the Conversation public. */
+    publish?: (() => void) | undefined;
     pin(pinned: boolean): void;
     rename(): void;
     subscription(subscribed: boolean): void;
@@ -60,6 +63,7 @@ export type ConversationMenu = {
     | Pick<
         ConversationDetailReport,
         | "canContinueInSlack"
+        | "canPublish"
         | "deliveryPaused"
         | "isParticipant"
         | "leaveEndsAccess"
@@ -196,6 +200,14 @@ export function useConversationMenuItems(
       key: "move-to-space",
       label: "Move to Space",
       onClick: actions.moveToSpace,
+    });
+  }
+  if (actions.publish && detail?.canPublish) {
+    actItems.push({
+      icon: Globe,
+      key: "publish",
+      label: "Make public",
+      onClick: actions.publish,
     });
   }
   actItems.push({

@@ -21,7 +21,9 @@ Canonical words for Junior code and docs. One concept, one word.
   say "web Conversation".
 - **Visibility**: `public` or `private`, stored on each Conversation. Anyone
   can read a public Conversation. Only its Participants can read a private
-  one. Every Conversation in a tree has its root's visibility.
+  one. Every Conversation in a tree has its root's visibility. A
+  Participant can publish a private root, which makes its tree public and
+  drops its Location. Nothing makes a Conversation private again.
 - **Space root**: the root Conversation of a Space, of any kind. Each Space
   has one. The Space's other Conversations are its child agents.
 - **Lead**: a root Conversation of kind `lead`. It finds, starts, and steers
