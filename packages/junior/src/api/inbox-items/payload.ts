@@ -12,7 +12,6 @@ import {
   questionLinks,
   subjectKindActionLabel,
   subjectKindActions,
-  subjectKindDismissNote,
   subjectKindLabel,
   subjectTodo,
 } from "@/chat/inbox-items/subjects";
@@ -56,7 +55,6 @@ function subjectPayload(
   app: Pick<AppContext, "config" | "plugins">,
   item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
-  viewer: User,
 ): InboxItemPayload["subject"] {
   const { subject } = item;
   const view = views.get(subjectKey(subject));
@@ -64,12 +62,6 @@ function subjectPayload(
   const object = view?.object;
   const plugins = app.plugins;
   const label = subjectKindLabel(subject.kind, plugins);
-  const dismissNote = subjectKindDismissNote(
-    subject.kind,
-    plugins,
-    object,
-    viewer,
-  );
   const actions = subjectKindActions(subject.kind, plugins);
   const objectType = url && readLinkObjectType(app, url);
   const snoozeUrl = url ?? questionLinks(item)[0];
@@ -89,7 +81,6 @@ function subjectPayload(
       : undefined),
     ...(label ? { label } : undefined),
     ...(item.ask ? { ask: item.ask } : undefined),
-    ...(dismissNote ? { dismissNote } : undefined),
     ...(url ? { url } : undefined),
     ...(object ? { object } : undefined),
     ...(objectType ? { objectType } : undefined),
@@ -209,7 +200,7 @@ function inboxItemPayload(
     kind: item.kind,
     owner: item.owner,
     status: item.status,
-    subject: subjectPayload(app, item, views, viewer),
+    subject: subjectPayload(app, item, views),
     title: inboxItemHeadline(item),
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
