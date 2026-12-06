@@ -12,7 +12,10 @@ import {
   createConversationRoutes,
 } from "./api/conversations/routes";
 import { createCodeRoutes } from "./api/code/routes";
-import { createConnectionRoutes } from "./api/connections/routes";
+import {
+  CONNECTIONS_API_PATH,
+  createConnectionRoutes,
+} from "./api/connections/routes";
 import { createNotificationRoutes } from "./api/notifications/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse, throwApiError } from "./api/http";
@@ -23,7 +26,10 @@ import { createLocationRoutes } from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
 import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
 import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
-import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
+import {
+  createPersonalTokenRoutes,
+  PERSONAL_TOKENS_API_PATH,
+} from "./api/personal-tokens/routes";
 import { createSearchRoutes } from "./api/search/routes";
 import { createServiceAccountRoutes } from "./api/service-accounts/routes";
 import { createCacheWarmingRoutes } from "./api/cache-warming/routes";
@@ -33,7 +39,10 @@ import {
   AUTOMATIONS_API_PATH,
   createAutomationRoutes,
 } from "./api/automations/routes";
-import { createUserCustomizationRoutes } from "./api/user-customization/routes";
+import {
+  createUserCustomizationRoutes,
+  USER_CUSTOMIZATION_API_PATH,
+} from "./api/user-customization/routes";
 import {
   INBOX_ITEMS_API_PATH,
   createInboxItemRoutes,
@@ -191,7 +200,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   );
   app.route(INBOX_SNOOZES_API_PATH, createInboxSnoozeRoutes(services));
   app.route("/api/code", createCodeRoutes({ app: options.app }));
-  app.route("/api/connections", createConnectionRoutes({ app: options.app }));
+  app.route(CONNECTIONS_API_PATH, createConnectionRoutes(services));
   app.route(
     "/api/notifications",
     createNotificationRoutes({
@@ -199,10 +208,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       app: options.app,
     }),
   );
-  app.route(
-    "/api/personal-tokens",
-    createPersonalTokenRoutes({ app: options.app }),
-  );
+  app.route(PERSONAL_TOKENS_API_PATH, createPersonalTokenRoutes(services));
   app.route(
     "/api/service-accounts",
     createServiceAccountRoutes({ app: options.app, botName: bot.userName }),
@@ -223,8 +229,8 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(SPACES_API_PATH, createSpaceRoutes(services));
   app.route("/api/user-pages", createUserPageRoutes({ app: options.app }));
   app.route(
-    "/api/user-customization",
-    createUserCustomizationRoutes({ app: options.app }),
+    USER_CUSTOMIZATION_API_PATH,
+    createUserCustomizationRoutes(services),
   );
   app.route(AUTOMATIONS_API_PATH, createAutomationRoutes(services));
   app.route(WORKSPACES_API_PATH, createWorkspaceRoutes(services));

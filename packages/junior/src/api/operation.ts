@@ -222,7 +222,7 @@ async function readJsonBody(
   try {
     return JSON.parse(text);
   } catch (error) {
-    throwApiError(400, "Invalid request body.", error);
+    throwApiError(400, "Malformed JSON in request body", error);
   }
 }
 
