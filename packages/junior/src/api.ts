@@ -13,7 +13,10 @@ import {
 } from "./api/conversations/routes";
 import { createCodeRoutes } from "./api/code/routes";
 import { createConnectionRoutes } from "./api/connections/routes";
-import { createNotificationRoutes } from "./api/notifications/routes";
+import {
+  createNotificationRoutes,
+  NOTIFICATIONS_API_PATH,
+} from "./api/notifications/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse, throwApiError } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
@@ -22,7 +25,7 @@ import { JUNIOR_VERSION } from "./version";
 import { createLocationRoutes } from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
 import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
-import { createPeopleRoutes } from "./api/people/routes";
+import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
 import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
 import { createSearchRoutes } from "./api/search/routes";
 import {
@@ -113,7 +116,6 @@ export interface JuniorApiOptions {
 
 /** Create Junior's production REST API for authenticated dashboard consumers. */
 export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
-  const { bot } = options.app.config;
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/api/health", async () =>
@@ -201,13 +203,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(INBOX_SNOOZES_API_PATH, createInboxSnoozeRoutes(services));
   app.route("/api/code", createCodeRoutes({ app: options.app }));
   app.route("/api/connections", createConnectionRoutes({ app: options.app }));
-  app.route(
-    "/api/notifications",
-    createNotificationRoutes({
-      agentName: bot.userName,
-      app: options.app,
-    }),
-  );
+  app.route(NOTIFICATIONS_API_PATH, createNotificationRoutes(services));
   app.route(
     "/api/personal-tokens",
     createPersonalTokenRoutes({ app: options.app }),
@@ -217,7 +213,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(GATEWAY_PROVIDERS_API_PATH, createGatewayProviderRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
-  app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
+  app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
   app.route("/api/locations", createLocationRoutes({ app: options.app }));
   app.route("/api/search", createSearchRoutes({ app: options.app }));
   app.route(SPACES_API_PATH, createSpaceRoutes(services));

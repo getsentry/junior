@@ -9,6 +9,7 @@ import type {
   CodeChangeInput,
 } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
+import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import {
   apiErrorSchema,
   codeOverviewReportSchema,
@@ -227,7 +228,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi({ app: app });
+      const api = await signedInJuniorApi(app, "reader@example.com");
 
       const report = codeRepositoryReportSchema.parse(
         await (
