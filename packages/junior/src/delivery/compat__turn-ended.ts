@@ -21,6 +21,7 @@ import {
   type ConversationStatusWrite,
 } from "@/chat/conversations/sql/stored-status";
 import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { mapBounded } from "@/chat/fan-out";
@@ -365,6 +366,10 @@ export async function compat__writeTurnEnded(
   // up recorded their failure (abandon-replies.ts), and a row still pending
   // is an agent update's, which is no reply.
   const replyFailure = await findReplyFailure({ executor }, turn);
+  const liveWatch =
+    turn.state === "completed" &&
+    (await listWatches({ state }, { conversationId: turn.conversationId }))
+      .length > 0;
   const end = compatEndEvent(
     turn,
     endedAt.getTime(),
@@ -389,21 +394,24 @@ export async function compat__writeTurnEnded(
       compatEndStatus(end, {
         awaitingAnswer:
           !blocked && history !== undefined && asksPerson(history),
+        liveWatch,
       }),
     ),
   );
 }
 
 // As main's `finishTurn` (chat/runtime/turn-execution.ts), the status that a
-// completed Turn sets knows what only the Turn knows: an open question.
+// completed Turn sets knows what only the Turn knows: an open question, or
+// a live Watch that will start more work.
 function compatEndStatus(
   end: NewConversationEvent,
-  facts: { awaitingAnswer: boolean },
+  facts: { awaitingAnswer: boolean; liveWatch: boolean },
 ): { status?: ConversationStatusWrite } {
   if (end.data.type !== "turn_completed") return {};
   const status = turnEndStatus({
     outcome: end.data.outcome,
     ...(facts.awaitingAnswer ? { awaitingAnswer: true } : undefined),
+    ...(facts.liveWatch ? { liveWatch: true } : undefined),
   });
   return status ? { status: { status, endedTurnId: end.data.turnId } } : {};
 }

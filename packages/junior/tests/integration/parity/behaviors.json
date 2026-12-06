@@ -11551,7 +11551,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 74,
+        "line": 80,
         "name": "needs input after a Turn that asked a question ends",
         "path": "switchable"
       }
@@ -19076,6 +19076,34 @@
       }
     ],
     "note": "Covered on both engines in worker-lost.test.ts: a worker stalls in a model request, the heartbeat recovers its Turn, and when the stalled worker gets its answer it posts nothing and leaves the Turn completed, or failed after 8 lost workers. The same stalled worker, released before recovery, posts its answer, so the case reaches the post."
+  },
+  {
+    "id": "turn-lifecycle:status-live-watch-idle",
+    "domain": "turn-lifecycle",
+    "area": "status-and-working-signals",
+    "behavior": "A Turn that ends with a result while the Conversation has a live Watch sets its status to `idle`, not `done`, since the Watch will start more work.",
+    "sources": [
+      "packages/junior/src/chat/runtime/turn-execution.ts:executeTurn (listWatches before the save)",
+      "packages/junior/src/chat/conversations/sql/stored-status.ts:turnEndStatus"
+    ],
+    "entryPoints": ["dashboard", "listAgents", "MCP getConversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
+        "line": 267,
+        "name": "is idle, not done, after a result while a Watch is live",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 94,
+        "name": "is idle, not done, after a Turn that ends while a Watch is live",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core reads the live Watches when it writes main's Turn end (delivery/compat__turn-ended.ts), after delivery, not before the result's save as main does."
   },
   {
     "id": "turn-lifecycle:status-stop-done",
