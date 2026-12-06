@@ -1,23 +1,27 @@
 import * as z from "zod";
 
-const conversationRowSchema = z
-  .object({
-    conversationId: z.string().min(1),
-    inboxItemId: z.string().min(1).optional(),
-  })
-  .strict();
-// An item whose owner is not a Conversation, such as an Automation alert,
-// has a row of its own.
-const itemRowSchema = z.object({ inboxItemId: z.string().min(1) }).strict();
+// A Conversation's row has `conversationId`, and one item in it adds
+// `inboxItemId`. An item whose owner is not a Conversation, such as an
+// Automation alert, has a row of its own with `inboxItemId` alone.
+const rowFields = {
+  conversationId: z.string().min(1).optional(),
+  inboxItemId: z.string().min(1).optional(),
+};
+
+function namesRow(row: { conversationId?: string; inboxItemId?: string }) {
+  return row.conversationId !== undefined || row.inboxItemId !== undefined;
+}
+
+const rowMessage = { message: "Set conversationId, inboxItemId, or both." };
 
 /**
- * The Inbox row of a snooze: one Conversation, one item in it, or one item
- * on its own.
+ * The Inbox row of a snooze: one Conversation, one item in it, or one
+ * item on its own.
  */
-export const inboxSnoozeSubjectSchema = z.union([
-  conversationRowSchema,
-  itemRowSchema,
-]);
+export const inboxSnoozeSubjectSchema = z
+  .object(rowFields)
+  .strict()
+  .refine(namesRow, rowMessage);
 
 /**
  * An Event that ends a snooze: `wake` shows the item again, and `resolve`
@@ -79,10 +83,9 @@ const snoozeUntil = {
  * itself.
  */
 export const inboxSnoozeCreateSchema = z
-  .union([
-    conversationRowSchema.extend(snoozeUntil).strict(),
-    itemRowSchema.extend(snoozeUntil).strict(),
-  ])
+  .object({ ...rowFields, ...snoozeUntil })
+  .strict()
+  .refine(namesRow, rowMessage)
   .refine(
     (body) =>
       (body.untilClosed === true) !==

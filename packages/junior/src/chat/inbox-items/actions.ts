@@ -24,12 +24,7 @@ import { subjectKindActions, subjectTodo } from "./subjects";
 import { answerAutomationAlert } from "./automation-answer";
 import { legacyChoiceAction } from "./plugin";
 import { runPluginInboxItemAction } from "./plugin-action";
-import {
-  hasAssigneeRoles,
-  dismissPluginInboxItem,
-  leavePluginInboxItem,
-  takeOverPluginClose,
-} from "./plugin-dismiss";
+import { hasAssigneeRoles, leavePluginInboxItem } from "./plugin-dismiss";
 import { matchReplyToInboxItems } from "./reply-match";
 import { closeHandledReplyNotices } from "./reply-notice";
 import {
@@ -242,11 +237,7 @@ export async function actOnInboxItem(
     hasAssigneeRoles(app, item)
   ) {
     const left = await leavePluginItemOnDismiss(app, item, user, nowMs);
-    if (left === "closed") {
-      // The dismiss took over the close that its removal caused.
-      closedNow = true;
-      closed = await readInboxItemForUser(app, user, item.id);
-    } else if (left !== "close") {
+    if (left !== "close") {
       await deliverInboxItemChange(app, {
         delivery: args.delivery,
         item: left,
@@ -341,34 +332,19 @@ export async function actOnInboxItem(
 }
 
 /**
- * Dismiss an `assigneeRoles` item for one assignee: the plugin removes them
- * on its provider first, and a refusal fails the dismiss. Return the item
- * when others stay, `close` when they were the only one, and `closed` when
- * the provider's webhook closed it first and this dismiss took that over.
+ * Dismiss an `assigneeRoles` item for one assignee. Return the item when
+ * others stay, and `close` when they were the only one.
  */
 async function leavePluginItemOnDismiss(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "sql">,
   item: InboxItem,
   user: User,
   nowMs: number,
-): Promise<InboxItem | "close" | "closed"> {
+): Promise<InboxItem | "close"> {
   if (!canActOnInboxItem(item, user.id)) {
     throw new InboxItemActionError(
       "forbidden",
       "Only an assignee can act on this item.",
-    );
-  }
-  try {
-    await dismissPluginInboxItem(app, { item, nowMs, user });
-  } catch (error) {
-    logWarn("inbox_item.plugin_dismiss.failed", {
-      "app.inbox_item.id": item.id,
-      "exception.message":
-        error instanceof Error ? error.message : String(error),
-    });
-    throw new InboxItemActionError(
-      "conflict",
-      "The provider did not remove you, so you stay on this item. Try again.",
     );
   }
   const outcome = await leavePluginInboxItem(app, {
@@ -377,15 +353,6 @@ async function leavePluginItemOnDismiss(
     userId: user.id,
   });
   if (outcome === "closed") {
-    // The provider's webhook for this removal can close the item first,
-    // when it left nobody on it. That close is this dismiss.
-    const taken = await takeOverPluginClose(app, {
-      item,
-      nowMs: Date.now(),
-      sinceMs: nowMs,
-      userId: user.id,
-    });
-    if (taken) return "closed";
     throw new InboxItemActionError("conflict", "Inbox item is closed.");
   }
   if (outcome === "last") return "close";

@@ -1,8 +1,11 @@
+import {
+  deleteAutomationOperation,
+  runAutomationNowOperation,
+} from "@/api/automations/operations";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
+import { searchAutomationsOperation } from "@/api/automations/operations";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import {
   context,
@@ -81,12 +84,9 @@ describe("event automation management", () => {
     expect(created).not.toHaveProperty("data");
 
     const listed = (await execute(
-      createSearchAutomationsTool(
-        appContext,
-        automationToolContext(
-          context(appContext, "U999", "C123", "public", "1700000000.200000"),
-        ),
-        buildEventCatalog(appContext),
+      createAgentOperationTool(
+        searchAutomationsOperation,
+        context(appContext, "U999", "C123", "public", "1700000000.200000"),
       ),
       {},
     )) as {
@@ -105,10 +105,9 @@ describe("event automation management", () => {
     const search = async (input: Record<string, unknown>) =>
       (
         (await execute(
-          createSearchAutomationsTool(
-            appContext,
-            automationToolContext(context(appContext, "U999", "COTHER")),
-            buildEventCatalog(appContext),
+          createAgentOperationTool(
+            searchAutomationsOperation,
+            context(appContext, "U999", "COTHER"),
           ),
           input,
         )) as { automations: Array<{ id: string }> }
@@ -123,10 +122,9 @@ describe("event automation management", () => {
     // Only a matching event starts an event automation.
     await expect(
       execute(
-        createRunAutomationNowTool(
-          appContext,
-          automationToolContext(context(appContext, "U999", "COTHER")),
-          buildEventCatalog(appContext),
+        createAgentOperationTool(
+          runAutomationNowOperation,
+          context(appContext, "U999", "COTHER"),
         ),
         { automation_id: created.automation.id },
       ),
@@ -164,10 +162,9 @@ describe("event automation management", () => {
       automation: { status: "active" },
     });
     await execute(
-      createDeleteAutomationTool(
-        appContext,
-        automationToolContext(context(appContext, "U999", "COTHER")),
-        buildEventCatalog(appContext),
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        context(appContext, "U999", "COTHER"),
       ),
       { automation_id: created.automation.id },
     );
@@ -273,11 +270,12 @@ describe("event automation management", () => {
       "Address the requested changes.",
     );
 
+    // With no plugins, no plugin supports the stored trigger.
+    const withoutPlugins = { ...appContext, plugins: [] };
     const listed = (await execute(
-      createSearchAutomationsTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        {},
+      createAgentOperationTool(
+        searchAutomationsOperation,
+        context(withoutPlugins),
       ),
       {},
     )) as {
@@ -339,7 +337,8 @@ describe("event automation management", () => {
       appContext,
       "Address the requested changes.",
     );
-    const tools = automationToolContext(context(appContext));
+    const runtime = context(appContext);
+    const tools = automationToolContext(runtime);
     await execute(
       createUpdateAutomationTool(
         appContext,
@@ -348,10 +347,9 @@ describe("event automation management", () => {
       ),
       { automation_id: created.automation.id, status: "paused" },
     );
-    const search = createSearchAutomationsTool(
-      appContext,
-      tools,
-      buildEventCatalog(appContext),
+    const search = createAgentOperationTool(
+      searchAutomationsOperation,
+      runtime,
     );
     const ids = async (input: Record<string, unknown>) =>
       (
@@ -500,10 +498,9 @@ describe("event automation management", () => {
     );
 
     const deleted = await execute(
-      createDeleteAutomationTool(
-        appContext,
-        automationToolContext(context(appContext, "U999")),
-        buildEventCatalog(appContext),
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        context(appContext, "U999"),
       ),
       {
         automation_id: created.automation.id,
@@ -558,11 +555,12 @@ describe("event automation management", () => {
         },
       ),
     ).rejects.toThrow("Automation was not found.");
+    // With no plugins, no plugin supports the stored trigger.
+    const withoutPlugins = { ...appContext, plugins: [] };
     const listed = (await execute(
-      createSearchAutomationsTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
+      createAgentOperationTool(
+        searchAutomationsOperation,
+        context(withoutPlugins),
       ),
       {},
     )) as {

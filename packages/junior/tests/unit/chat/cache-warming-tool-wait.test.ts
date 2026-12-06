@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
-import { createJuniorApi } from "@/api";
 import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS } from "@/chat/cache-warming/model";
 import type { ModelRequest } from "@/chat/cache-warming/request";
@@ -8,6 +7,7 @@ import { createToolWaitWarmer } from "@/chat/cache-warming/tool-wait";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import * as Sentry from "@/chat/sentry";
 import { useAppContext } from "../../fixtures/app-context";
+import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import { deferred } from "../../fixtures/conversation-work";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
@@ -234,9 +234,9 @@ describe("tool wait cache warming", () => {
     await warmer.record(request(), message("stop"));
     await warmupsSettled();
 
-    const response = await createJuniorApi({ app: testApp() }).request(
-      "http://localhost/api/cache-warming/savings?days=1",
-    );
+    const response = await (
+      await signedInJuniorApi(testApp(), "reader@example.com")
+    ).request("http://localhost/api/cache-warming/savings?days=1");
     const { totals } = cacheWarmingSavingsReportSchema.parse(
       await response.json(),
     );
@@ -271,9 +271,9 @@ describe("tool wait cache warming", () => {
     const resumed = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await resumed.record(request(), message("stop"));
 
-    const response = await createJuniorApi({ app: testApp() }).request(
-      "http://localhost/api/cache-warming/savings?days=1",
-    );
+    const response = await (
+      await signedInJuniorApi(testApp(), "reader@example.com")
+    ).request("http://localhost/api/cache-warming/savings?days=1");
     const { totals } = cacheWarmingSavingsReportSchema.parse(
       await response.json(),
     );
@@ -296,9 +296,9 @@ describe("tool wait cache warming", () => {
     const next = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await next.record(request(), message("stop"));
 
-    const response = await createJuniorApi({ app: testApp() }).request(
-      "http://localhost/api/cache-warming/savings?days=1",
-    );
+    const response = await (
+      await signedInJuniorApi(testApp(), "reader@example.com")
+    ).request("http://localhost/api/cache-warming/savings?days=1");
     const { totals } = cacheWarmingSavingsReportSchema.parse(
       await response.json(),
     );

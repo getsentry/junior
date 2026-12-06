@@ -2,7 +2,8 @@
 // model sends it, before the Turn's next model request ends.
 import { describe, expect, it } from "vitest";
 import { heldReply } from "../../fixtures/ai-gateway";
-import { coreGap, createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { coreGap } from "../../fixtures/engine-cases";
 
 const THREAD_TS = "1712345.002100";
 const STEER_TS = "1712345.002200";

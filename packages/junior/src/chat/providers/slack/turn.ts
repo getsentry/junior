@@ -7,7 +7,6 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import type { Message, Thread } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
@@ -1403,10 +1402,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   failureCode: "agent_run_failed",
                   turnId,
                 });
-                await indexEndedTurnEvents(deps.app, {
-                  conversationId,
-                  turnId,
-                });
               }
               runState = "released";
               return;
@@ -1494,8 +1489,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 "plugin.session.completed_task_schedule.failed",
               );
             }
-          } else if (conversationId) {
-            await indexEndedTurnEvents(deps.app, { conversationId, turnId });
           }
         } catch (error) {
           if (runState === "settled") {
@@ -1567,7 +1560,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               outcome: "cancelled",
               turnId,
             });
-            await indexEndedTurnEvents(deps.app, { conversationId, turnId });
             return;
           }
           const classifiedFailure =

@@ -341,7 +341,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/agent-team-results.test.ts",
-        "line": 432,
+        "line": 433,
         "name": "ends a stopped child's markers as aborted when the stop comes after a flip",
         "path": "switchable"
       }
@@ -1056,7 +1056,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/watches.test.ts",
-        "line": 76,
+        "line": 78,
         "name": "returns the watches of the Conversation and of its child agents",
         "path": "main-only"
       }
@@ -1098,14 +1098,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 164,
+        "line": 165,
         "name": "runs a parent's message to a Thread after the person's running Turn, in a Turn of its own",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 211,
+        "line": 212,
         "name": "ends a person's sign-in pause in a Thread when the parent's message arrives",
         "path": "switchable"
       }
@@ -2049,14 +2049,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/child-agents.test.ts",
-        "line": 62,
+        "line": 66,
         "name": "returns child agent state from each child's Conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/child-agents.test.ts",
-        "line": 208,
+        "line": 214,
         "name": "returns the agent tree of a nested child Conversation",
         "path": "main-only"
       }
@@ -2563,7 +2563,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 268,
+        "line": 269,
         "name": "does not run a grandchild's message that a tree stop skipped once new work ends the stop",
         "path": "switchable"
       }
@@ -3447,7 +3447,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/fork.test.ts",
-        "line": 221,
+        "line": 223,
         "name": "forks a delivered reply once and preserves its old history version",
         "path": "main-only"
       },
@@ -3707,7 +3707,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
-        "line": 15,
+        "line": 16,
         "name": "posts a tool-free message before the Turn's next model request ends",
         "path": "switchable"
       }
@@ -3838,7 +3838,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/notifications/reply-notification-task.test.ts",
-        "line": 696,
+        "line": 692,
         "name": "does not push outside the user's working hours",
         "path": "main-only"
       }
@@ -4951,14 +4951,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 317,
+        "line": 316,
         "name": "limits runs for each event automation, not for its trigger",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 190,
+        "line": 191,
         "name": "runs the chosen skill and blocks when it is no longer installed",
         "path": "main-only"
       }
@@ -4980,7 +4980,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 112,
+        "line": 113,
         "name": "delivers the current automation card and retains its reference in web history",
         "path": "main-only"
       }
@@ -10017,28 +10017,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 384,
+        "line": 383,
         "name": "creates a channel task from a thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2536,
+        "line": 2551,
         "name": "manages automations from dashboard Conversations",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1740,
+        "line": 1751,
         "name": "stores the canonical channel of a Slack channel reference",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1342,
+        "line": 1352,
         "name": "binds tasks to the raw conversation channel, not the assistant context channel",
         "path": "main-only"
       }
@@ -10089,14 +10089,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 647,
+        "line": 644,
         "name": "rejects event types that the plugin did not register",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 795,
+        "line": 788,
         "name": "saves filters in the case of event data",
         "path": "main-only"
       },
@@ -10174,7 +10174,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 585,
+        "line": 582,
         "name": "creates clear recurring tasks without a second confirmation",
         "path": "main-only"
       }
@@ -10197,28 +10197,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1515,
+        "line": 1524,
         "name": "stores system credential mode by default in channels",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1631,
+        "line": 1642,
         "name": "updates credential availability and allows only the creator to enable it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1567,
+        "line": 1576,
         "name": "keeps creator credentials to runs the creator authorized",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-management.test.ts",
-        "line": 369,
+        "line": 367,
         "name": "keeps creator credentials bound to creator-authorized execution",
         "path": "main-only"
       },
@@ -10272,13 +10272,13 @@
     "domain": "product-features",
     "area": "automations-runs",
     "behavior": "Deleting an Automation dismisses the open Inbox items that its running run added.",
-    "sources": ["packages/junior/src/chat/automations/tools/delete.ts"],
+    "sources": ["packages/junior/src/api/automations/operations.ts"],
     "entryPoints": ["deleteAutomation", "dashboard delete"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 270,
+        "line": 271,
         "name": "dismisses an item that a running run added when its Automation is deleted",
         "path": "main-only"
       }
@@ -10308,21 +10308,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 325,
+        "line": 322,
         "name": "fans one event out to every matching task and deduplicates retries",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 751,
+        "line": 744,
         "name": "dispatches one task for every selected event type",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 836,
+        "line": 829,
         "name": "matches tasks only within the event's Slack workspace",
         "path": "main-only"
       },
@@ -10336,7 +10336,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 416,
+        "line": 414,
         "name": "counts each event once, however many resources it is published for",
         "path": "main-only"
       },
@@ -10372,7 +10372,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 317,
+        "line": 316,
         "name": "limits runs for each event automation, not for its trigger",
         "path": "main-only"
       },
@@ -10399,7 +10399,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-management.test.ts",
-        "line": 270,
+        "line": 267,
         "name": "reports when a stored task trigger is not currently available",
         "path": "main-only"
       },
@@ -10437,7 +10437,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2098,
+        "line": 2111,
         "name": "claims due runs idempotently",
         "path": "engine-neutral",
         "note": "Claim is a SQL write before any dispatch."
@@ -10509,35 +10509,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1168,
+        "line": 1163,
         "name": "lets anyone in the workspace manage a public-channel task from another channel",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1388,
+        "line": 1397,
         "name": "keeps private tasks to their channel and their creator",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2137,
+        "line": 2150,
         "name": "searches the requester's tasks and the active conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-management.test.ts",
-        "line": 64,
+        "line": 67,
         "name": "lists in one channel and manages public tasks by id from another",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-management.test.ts",
-        "line": 236,
+        "line": 233,
         "name": "keeps private task updates in the owning channel or DM",
         "path": "main-only"
       },
@@ -10565,7 +10565,7 @@
     "behavior": "Reschedule, pause, resume (clearing stale block reasons), and delete change the existing Automation and create no new one; completed one-offs and trigger-type changes are refused.",
     "sources": [
       "packages/junior/src/chat/automations/tools/update.ts",
-      "packages/junior/src/chat/automations/tools/delete.ts",
+      "packages/junior/src/api/automations/operations.ts",
       ".agents/skills/verify-junior/features/automations.md#manage"
     ],
     "entryPoints": ["updateAutomation / deleteAutomation"],
@@ -10573,28 +10573,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 972,
+        "line": 969,
         "name": "edits and deletes a task from the same Slack destination",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1961,
+        "line": 1972,
         "name": "clears stale block reasons when resuming a task",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2080,
+        "line": 2093,
         "name": "removes deleted tasks from scheduler listings",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-management.test.ts",
-        "line": 495,
+        "line": 493,
         "name": "deletes an event automation",
         "path": "main-only"
       },
@@ -10637,14 +10637,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2228,
+        "line": 2237,
         "name": "moves a creator-owned task to the current conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2374,
+        "line": 2389,
         "name": "rejects unauthorized and cross-workspace moves, and moves during a run",
         "path": "main-only"
       },
@@ -10695,7 +10695,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 82,
+        "line": 83,
         "name": "blocks an event automation after a blocked run and tells its creator once",
         "path": "main-only"
       },
@@ -10775,7 +10775,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 82,
+        "line": 83,
         "name": "blocks an event automation after a blocked run and tells its creator once",
         "path": "main-only"
       }
@@ -10830,7 +10830,7 @@
     "area": "automations-manage",
     "behavior": "runAutomationNow marks an active Scheduled automation due at once without changing its next scheduled time; a blocked one is refused, event Automations cannot run now, and a creator-credentials Automation runs now only for its creator.",
     "sources": [
-      "packages/junior/src/chat/automations/tools/run-now.ts",
+      "packages/junior/src/api/automations/operations.ts",
       ".agents/skills/verify-junior/features/automations.md#run-now"
     ],
     "entryPoints": ["runAutomationNow tool"],
@@ -10838,14 +10838,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1996,
+        "line": 2007,
         "name": "marks an active task due immediately without changing its scheduled next run",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2051,
+        "line": 2061,
         "name": "does not run-now a blocked task",
         "path": "main-only"
       }
@@ -11064,21 +11064,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1798,
+        "line": 1809,
         "name": "uses the creator's Slack timezone and saves it on the user",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1829,
+        "line": 1840,
         "name": "uses the saved user timezone when Slack has no valid timezone",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1858,
+        "line": 1869,
         "name": "uses JUNIOR_TIMEZONE when the creator has no timezone",
         "path": "main-only"
       },
@@ -11113,49 +11113,49 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 353,
+        "line": 352,
         "name": "accepts a structured relative one-off schedule",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 825,
+        "line": 822,
         "name": "computes relative one-off runs from the trusted clock",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 878,
+        "line": 875,
         "name": "rejects malformed local dates",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 906,
+        "line": 903,
         "name": "rejects unsupported recurring frequencies",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 935,
+        "line": 932,
         "name": "rejects weekly schedules without weekdays",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 953,
+        "line": 950,
         "name": "rejects recurring fields that contradict the selected frequency",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1131,
+        "line": 1126,
         "name": "converts recurring tasks to one-off tasks with a full schedule replacement",
         "path": "main-only"
       }
@@ -11190,7 +11190,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 190,
+        "line": 191,
         "name": "runs the chosen skill and blocks when it is no longer installed",
         "path": "main-only"
       }
@@ -11211,7 +11211,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 112,
+        "line": 113,
         "name": "delivers the current automation card and retains its reference in web history",
         "path": "main-only"
       },
@@ -11239,7 +11239,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2725,
+        "line": 2740,
         "name": "rejects automation writes from a Turn that no person started",
         "path": "main-only"
       }
@@ -11662,14 +11662,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/notifications/reply-notification-task.test.ts",
-        "line": 408,
+        "line": 404,
         "name": "turns dashboard replies into one notice for the starter, and closes it when they read the latest",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/notifications/reply-notification-task.test.ts",
-        "line": 566,
+        "line": 562,
         "name": "adds no reply notice when an item waits on the starter or a provider Event started the Turn, and closes it when they act on an item",
         "path": "main-only"
       }
@@ -13843,14 +13843,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 625,
+        "line": 622,
         "name": "returns the existing task when a create tool call is replayed",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 658,
+        "line": 655,
         "name": "allows separate create calls to make equivalent tasks",
         "path": "main-only"
       },
@@ -14958,7 +14958,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 456,
+        "line": 462,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
@@ -16766,21 +16766,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 755,
+        "line": 761,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 778,
+        "line": 784,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 796,
+        "line": 802,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -17021,7 +17021,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 630,
+        "line": 636,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -17045,14 +17045,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 676,
+        "line": 682,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 695,
+        "line": 701,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
@@ -18458,14 +18458,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/pending-messages.test.ts",
-        "line": 25,
+        "line": 26,
         "name": "returns accepted web mailbox rows before history commit",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/pending-messages.test.ts",
-        "line": 216,
+        "line": 217,
         "name": "redacts mailbox content for non-participants on private conversations",
         "path": "main-only"
       }
@@ -19631,7 +19631,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 109,
+        "line": 110,
         "name": "stops each running child agent below a root that a person stops",
         "path": "switchable"
       }

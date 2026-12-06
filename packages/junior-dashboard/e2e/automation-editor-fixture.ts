@@ -83,47 +83,49 @@ export async function mockAutomationEditor(
   }
   await page.route("**/api/automations/event-catalog", (route) =>
     route.fulfill({
-      json: [
-        {
-          namespace: "github",
-          displayName: "GitHub",
-          events: {
-            "issue.closed": { reach: { anyOf: ["state"] } },
-            "issue.opened": { reach: "all" },
-          },
-          anyResourceFields: {
-            state: {
-              kind: "string",
-              description: "Issue state",
-              enum: ["open", "closed"],
-              events: ["issue.closed", "issue.opened"],
+      json: {
+        namespaces: [
+          {
+            namespace: "github",
+            displayName: "GitHub",
+            events: {
+              "issue.closed": { reach: { anyOf: ["state"] } },
+              "issue.opened": { reach: "all" },
             },
-            closedBy: {
-              kind: "string",
-              description: "Login of who closed the issue",
-              events: ["issue.closed"],
-            },
-          },
-          resourceTypes: [
-            {
-              type: "issue",
-              supportedEvents: ["issue.closed", "issue.opened"],
-              matchFields: {
-                state: {
-                  kind: "string",
-                  description: "Issue state",
-                  enum: ["open", "closed"],
-                },
-                closedBy: {
-                  kind: "string",
-                  description: "Login of who closed the issue",
-                  events: ["issue.closed"],
-                },
+            anyResourceFields: {
+              state: {
+                kind: "string",
+                description: "Issue state",
+                enum: ["open", "closed"],
+                events: ["issue.closed", "issue.opened"],
+              },
+              closedBy: {
+                kind: "string",
+                description: "Login of who closed the issue",
+                events: ["issue.closed"],
               },
             },
-          ],
-        },
-      ],
+            resourceTypes: [
+              {
+                type: "issue",
+                supportedEvents: ["issue.closed", "issue.opened"],
+                matchFields: {
+                  state: {
+                    kind: "string",
+                    description: "Issue state",
+                    enum: ["open", "closed"],
+                  },
+                  closedBy: {
+                    kind: "string",
+                    description: "Login of who closed the issue",
+                    events: ["issue.closed"],
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
     }),
   );
   await page.route(url, async (route) => {

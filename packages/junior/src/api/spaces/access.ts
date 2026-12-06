@@ -1,19 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { readSpace, type Space } from "@/chat/spaces/store";
-import { jsonResponse, throwApiError } from "../http";
-import {
-  spaceParamsSchema,
-  spaceSchema,
-  type SpaceReport,
-} from "../schema/space";
-import { validateRequest } from "../validation";
-
-/** Validate the `:spaceId` route parameter. */
-export const spaceParamsValidator = validateRequest(
-  "param",
-  spaceParamsSchema,
-  "Invalid route parameters.",
-);
+import { throwApiError } from "../http";
+import type { SpaceReport } from "../schema/space";
 
 /** Write one Space as the API reports it. */
 export function spaceReport(space: Space): SpaceReport {
@@ -53,18 +41,4 @@ export async function requireMemberSpace(
     throwApiError(403, "Join the Space to change it.");
   }
   return space;
-}
-
-/** Respond with the Space as the viewer sees it now. */
-export async function spaceResponse(
-  app: Pick<AppContext, "sql">,
-  viewerUserId: string,
-  spaceId: string,
-  init?: ResponseInit,
-): Promise<Response> {
-  return jsonResponse(
-    spaceSchema,
-    spaceReport(await requireSpace(app, viewerUserId, spaceId)),
-    init,
-  );
 }

@@ -413,9 +413,6 @@ describe("the ask of a Junior pull request", () => {
           ).json()) as { items: Array<{ id: string }> }
         ).items.map((item) => item.id),
       ).toEqual([review!.id]);
-      // Pat is the requester, with no review request now, so their dismiss
-      // changes nothing on GitHub and says nothing more.
-      expect(items[0]!.subject).not.toHaveProperty("dismissNote");
       expect(cardReads).toBe(1);
 
       // Pat's approval is dismissed while the patch that the approval
@@ -440,7 +437,6 @@ describe("the ask of a Junior pull request", () => {
         subject: { ask: "Ready to merge" },
       });
       expect(JSON.stringify(again.items[0])).not.toContain('"approved"');
-      expect(again.items[0]!.subject).not.toHaveProperty("dismissNote");
       expect(cardReads).toBe(1);
     } finally {
       await fixture.close();

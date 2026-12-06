@@ -23,7 +23,8 @@ import {
   messageTexts,
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
-import { coreGap, createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { coreGap } from "../../fixtures/engine-cases";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,

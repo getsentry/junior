@@ -387,11 +387,7 @@ describe("reply notification task", () => {
 
     await expect(
       completeDashboardTurn(testApp(), "The deploy finished."),
-    ).resolves.toEqual([
-      "event-search.indexEvents",
-      "memory.processSession",
-      "notifications.notifyReply",
-    ]);
+    ).resolves.toEqual(["memory.processSession", "notifications.notifyReply"]);
 
     expect(pushes).toHaveLength(1);
     expect(pushes[0]!.headers.get("content-encoding")).toBe("aes128gcm");

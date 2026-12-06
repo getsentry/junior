@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
-import { onTestFinished, vi, type TestOptions } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import {
@@ -43,6 +43,7 @@ import {
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { watchCoreQueueDelays } from "./core-queue-delays";
+import { readUnindexedEventTypes } from "./event-search";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
@@ -94,22 +95,6 @@ const WEB_VIEWER_EMAIL = "alice@example.com";
 export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
-
-/**
- * Test options for a test of a known core gap: the core run must fail. When
- * core closes the gap, that run fails, so the marker must go.
- */
-export function coreGap(engine: Engine): TestOptions {
-  return { fails: engine === "core" };
-}
-
-/**
- * Test options for a test that main fails at times through a known race that
- * cutover removes: main's run is skipped, and core's run stays required.
- */
-export function mainRace(engine: Engine): TestOptions {
-  return { skip: engine === "main" };
-}
 
 /** One stored Conversation event, as the dashboard transcript reads it. */
 export interface ConversationEvent {
@@ -993,5 +978,8 @@ export async function createEngineFixture({
         .from(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, conversationId))
         .orderBy(asc(juniorConversationEvents.seq)),
+    /** Types of a Conversation's searchable events that have no lexemes. */
+    unindexedEvents: (conversationId: string) =>
+      readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
   };
 }

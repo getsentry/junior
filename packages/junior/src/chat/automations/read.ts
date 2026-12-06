@@ -38,10 +38,8 @@ import {
   type AutomationRowStats,
   type AutomationRunRecord,
 } from "@/chat/automations/execution-stats";
-import {
-  isAutomationCreator,
-  type AutomationViewer,
-} from "@/chat/automations/creator";
+import { isAutomationCreator } from "@/chat/automations/creator";
+import type { Viewer } from "@/api/viewer";
 import {
   identityAvatarUrl,
   readUserAvatarUrls,
@@ -418,7 +416,7 @@ function automationListItem(
       );
 }
 
-function viewerTeamIds(viewer: AutomationViewer): string[] {
+function viewerTeamIds(viewer: Viewer): string[] {
   return [
     ...new Set(
       viewer.identities
@@ -427,6 +425,18 @@ function viewerTeamIds(viewer: AutomationViewer): string[] {
         .filter((teamId): teamId is string => Boolean(teamId)),
     ),
   ];
+}
+
+// People in a channel or DM manage the Automations that deliver there, also
+// private ones.
+function deliversToViewerLocation(
+  viewer: Viewer,
+  task: { destination: { teamId: string; channelId: string } },
+): boolean {
+  return (
+    viewer.location?.teamId === task.destination.teamId &&
+    viewer.location.channelId === task.destination.channelId
+  );
 }
 
 /**
@@ -439,7 +449,7 @@ function viewerTeamIds(viewer: AutomationViewer): string[] {
  */
 export async function resolveViewerTaskCandidate(
   app: Pick<AppContext, "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
   id: string,
 ): Promise<TaskCandidate | undefined> {
   const [row] = await app.sql
@@ -469,11 +479,7 @@ export async function resolveViewerTaskCandidate(
   const { task } = candidate;
   if (task.status === "deleted") return undefined;
   if (candidate.ownedByViewer) return candidate;
-  if (
-    viewer.location?.teamId === task.destination.teamId &&
-    viewer.location.channelId === task.destination.channelId
-  )
-    return candidate;
+  if (deliversToViewerLocation(viewer, task)) return candidate;
   const destinations = await destinationDetails(app, [task.destination]);
   const destination = destinations.get(destinationKey(task.destination));
   const publicToViewer =
@@ -532,7 +538,7 @@ function automationExecutionStatusSixHours(
  */
 export async function readTaskCandidates(
   app: Pick<AppContext, "sql">,
-  viewer: AutomationViewer,
+  viewer: Viewer,
   ids: readonly string[],
 ): Promise<TaskCandidate[]> {
   const stored = ids.length
@@ -580,33 +586,37 @@ type ViewerAutomationPage<List> = Omit<List, "nextCursor"> & {
  */
 export function readViewerAutomations(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  viewer: Viewer,
   input?: AutomationListQuery,
 ): Promise<ViewerAutomationPage<AutomationList>>;
 export function readViewerAutomations(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  viewer: Viewer,
   input: AutomationListQuery,
   after: AutomationActivityPosition | undefined,
 ): Promise<ViewerAutomationPage<AutomationListPage>>;
 export async function readViewerAutomations(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  viewer: Viewer,
   input: AutomationListQuery = automationListQuerySchema.parse({}),
   after?: AutomationActivityPosition,
 ): Promise<ViewerAutomationPage<AutomationListPage>> {
   if (input.sort !== "activity") {
-    const { rows, ...page } = await readAutomationCollection(app, user, input);
+    const { rows, ...page } = await readAutomationCollection(
+      app,
+      viewer,
+      input,
+    );
     return {
       automations: await readAutomationListItems(
         app,
-        user,
+        viewer,
         rows.map((row) => row.id),
       ),
       ...page,
     };
   }
-  const selection = await selectViewerAutomations(app, user, input);
+  const selection = await selectViewerAutomations(app, viewer, input);
   // The counts and options do not depend on the page, so they load while
   // the page and its rows do. Later pages skip them.
   const [facets, { automations, next }] = await Promise.all([
@@ -615,7 +625,7 @@ export async function readViewerAutomations(
       async ({ rows, next }) => ({
         automations: await readAutomationListItems(
           app,
-          user,
+          viewer,
           rows.map((row) => row.id),
         ),
         next,
@@ -637,11 +647,11 @@ export async function readViewerAutomations(
  */
 async function readAutomationListItems(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: User,
+  viewer: Viewer,
   ids: string[],
 ): Promise<AutomationListItem[]> {
   const [{ selected, destinations, creators }, stats] = await Promise.all([
-    readTaskCandidates(app, user, ids).then(async (selected) => {
+    readTaskCandidates(app, viewer, ids).then(async (selected) => {
       const [destinations, creators] = await Promise.all([
         destinationDetails(
           app,
@@ -657,6 +667,7 @@ async function readAutomationListItems(
     .filter(
       (candidate) =>
         candidate.ownedByViewer ||
+        deliversToViewerLocation(viewer, candidate.task) ||
         destinations.get(destinationKey(candidate.task.destination))
           ?.visibility === "public",
     )
@@ -844,7 +855,7 @@ export async function readViewerAutomationExecutions(
 /** Read saved definitions for one viewer-visible Automation, newest first. */
 export async function readViewerAutomationVersions(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  user: AutomationViewer,
+  user: Viewer,
   id: string,
 ): Promise<AutomationVersionList> {
   const candidate = await resolveViewerTaskCandidate(app, user, id);

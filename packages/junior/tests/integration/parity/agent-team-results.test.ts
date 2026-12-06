@@ -22,7 +22,8 @@ import {
   messageTexts,
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
-import { createEngineFixture, ENGINES, mainRace } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { mainRace } from "../../fixtures/engine-cases";
 
 // Past main's work lease, and past core's lease and the sweep's stall time.
 const WORKER_LEASE_GONE_SECONDS = 601;

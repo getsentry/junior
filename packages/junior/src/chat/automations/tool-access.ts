@@ -8,19 +8,11 @@ import { isUserActor, type UserActor } from "@/chat/actor";
 import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import {
-  destinationFilterValue,
-  type AutomationDestination,
-  type AutomationViewer,
-} from "./creator";
-import { readAutomationCollection } from "./collection";
+import { destinationFilterValue, type AutomationDestination } from "./creator";
+import type { Viewer } from "@/api/viewer";
 import { requireAutomationCreator, type AutomationCreator } from "./create";
 import { deleteAutomation } from "./edit";
-import {
-  readTaskCandidates,
-  resolveViewerTaskCandidate,
-  type TaskCandidate,
-} from "./read";
+import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 
 type ResolvedActor = { identity: Identity; user?: User };
 
@@ -47,7 +39,7 @@ export interface AutomationToolContext {
 export interface AutomationToolCaller {
   actor: UserActor;
   resolved?: ResolvedActor;
-  viewer: AutomationViewer;
+  viewer: Viewer;
 }
 
 /**
@@ -151,6 +143,13 @@ export async function requireToolCaller(
   };
 }
 
+/** Resolve the viewer that an Automation operation runs as in this Turn. */
+export async function automationToolViewer(
+  context: ToolRuntimeContext,
+): Promise<Viewer> {
+  return (await requireToolCaller(automationToolContext(context))).viewer;
+}
+
 /** Require the Destination of this Conversation for a new or moved Automation. */
 export function requireToolDestination(
   context: Pick<AutomationToolContext, "destination">,
@@ -184,7 +183,7 @@ const NOT_FOUND =
 /** Load one Automation that the tool caller can manage. */
 export async function requireToolAutomation(
   app: Pick<AppContext, "sql">,
-  caller: AutomationToolCaller,
+  caller: Pick<AutomationToolCaller, "viewer">,
   id: string,
 ): Promise<TaskCandidate> {
   const candidate = await resolveViewerTaskCandidate(app, caller.viewer, id);
@@ -256,15 +255,13 @@ export const automationSearchInputSchema = z
   .strict();
 
 /**
- * Search Automations with the dashboard Automations search, as the tool
- * caller sees them. Returns them in search order.
+ * Map an agent Automation search to the dashboard list query. The
+ * `current_conversation` scope lists the Automations that deliver here.
  */
-export async function searchToolAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
-  context: AutomationToolContext,
-  caller: AutomationToolCaller,
+export function agentAutomationQuery(
+  context: Pick<AutomationToolContext, "destination">,
   input: z.output<typeof automationSearchInputSchema>,
-): Promise<{ automations: TaskCandidate[]; truncated: boolean }> {
+): z.input<typeof automationListQuerySchema> {
   let destination = input.destination ?? undefined;
   if (input.scope === "current_conversation") {
     const here = destinationFilterValue(requireToolDestination(context));
@@ -275,30 +272,18 @@ export async function searchToolAutomations(
     }
     destination = here;
   }
-  const { rows, total } = await readAutomationCollection(
-    app,
-    caller.viewer,
-    automationListQuerySchema.parse({
-      q: input.query ?? undefined,
-      scope:
-        input.scope === "mine" ||
-        input.scope === "public" ||
-        input.scope === "attention"
-          ? input.scope
-          : "all",
-      type: input.type ?? "all",
-      state: input.state ?? "all",
-      destination,
-      skill: input.skill ?? undefined,
-      pageSize: MAX_SEARCHED_AUTOMATIONS,
-    }),
-  );
   return {
-    automations: await readTaskCandidates(
-      app,
-      caller.viewer,
-      rows.map((row) => row.id),
-    ),
-    truncated: total > rows.length,
+    q: input.query ?? undefined,
+    scope:
+      input.scope === "mine" ||
+      input.scope === "public" ||
+      input.scope === "attention"
+        ? input.scope
+        : "all",
+    type: input.type ?? "all",
+    state: input.state ?? "all",
+    destination,
+    skill: input.skill ?? undefined,
+    pageSize: MAX_SEARCHED_AUTOMATIONS,
   };
 }

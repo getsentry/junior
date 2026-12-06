@@ -6,6 +6,7 @@
  * starts only at a Turn's end, so the two never count the same requests.
  */
 import type { AppContext } from "@/app/context-types";
+import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
 import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
@@ -21,7 +22,6 @@ import {
   cachedPrefixTokens,
   connectedState,
   KEY_PREFIX,
-  providerCacheTtlMs,
   sendWarmup,
   cacheTtlMs,
   warmupTiming,

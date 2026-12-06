@@ -429,6 +429,7 @@ export type {
   SetConversationSpaceResponse,
   SetConversationSpaceRootBody,
 } from "./schema/conversation-space";
+export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,

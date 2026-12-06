@@ -1,47 +1,18 @@
 import { Hono } from "hono";
-import type { AppContext } from "@/app/context-types";
-import { jsonResponse, throwApiError } from "../http";
+import { serveOperation, type OperationServices } from "../operation";
 import type { JuniorApiEnv } from "../route";
-import {
-  locationDetailReportSchema,
-  locationDirectoryReportSchema,
-  locationParamsSchema,
-} from "../schema/location";
-import { validateRequest } from "../validation";
-import {
-  readLocationDetailFromSql,
-  readLocationDirectoryFromSql,
-} from "./query";
+import { locationOperations } from "./operations";
 
-/** Create the HTTP routes owned by the locations API. */
-export function createLocationRoutes(options: {
-  app: AppContext;
-}): Hono<JuniorApiEnv> {
+/** Where the API mounts these routes. */
+export const LOCATIONS_API_PATH = "/api/locations";
+
+/** Create the routes for the location directory. */
+export function createLocationRoutes(
+  services: OperationServices,
+): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
-
-  app.get("/", async () =>
-    jsonResponse(
-      locationDirectoryReportSchema,
-      await readLocationDirectoryFromSql(options.app.sql.db()),
-    ),
-  );
-
-  app.get(
-    "/:locationId",
-    validateRequest("param", locationParamsSchema, "Invalid route parameters."),
-    async (context) => {
-      const { locationId } = context.req.valid("param");
-      const viewer = context.get("viewer");
-      const report = await readLocationDetailFromSql(
-        options.app,
-        options.app.sql.db(),
-        locationId,
-        viewer ? { viewer } : {},
-      );
-      if (!report) throwApiError(404, "Location not found.");
-      return jsonResponse(locationDetailReportSchema, report);
-    },
-  );
-
+  for (const operation of locationOperations) {
+    serveOperation(app, LOCATIONS_API_PATH, operation, services);
+  }
   return app;
 }

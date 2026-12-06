@@ -1,3 +1,4 @@
+import type { OperationServices } from "./api/operation";
 import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
@@ -6,29 +7,63 @@ import {
   REVALIDATED_READ_PATHS,
   revalidateContent,
 } from "./api/content-version";
-import { createConversationRoutes } from "./api/conversations/routes";
-import { createCodeRoutes } from "./api/code/routes";
+import {
+  CONVERSATIONS_API_PATH,
+  createConversationRoutes,
+} from "./api/conversations/routes";
+import { CODE_API_PATH, createCodeRoutes } from "./api/code/routes";
 import { createConnectionRoutes } from "./api/connections/routes";
-import { createNotificationRoutes } from "./api/notifications/routes";
+import {
+  createNotificationRoutes,
+  NOTIFICATIONS_API_PATH,
+} from "./api/notifications/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse, throwApiError } from "./api/http";
-import { createLocationRoutes } from "./api/locations/routes";
+import { buildOpenApiDocument } from "./api/openapi";
+import { operations } from "./api/operations";
+import { JUNIOR_VERSION } from "./version";
+import {
+  createLocationRoutes,
+  LOCATIONS_API_PATH,
+} from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
-import { createSpaceArchiveRoutes } from "./api/spaces/archive";
-import { createSpaceConfigurationRoutes } from "./api/spaces/configuration";
-import { createSpaceRoutes } from "./api/spaces/space";
-import { createPeopleRoutes } from "./api/people/routes";
+import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
+import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
 import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
-import { createSearchRoutes } from "./api/search/routes";
-import { createServiceAccountRoutes } from "./api/service-accounts/routes";
-import { createCacheWarmingRoutes } from "./api/cache-warming/routes";
-import { createGatewayProviderRoutes } from "./api/gateway-providers/routes";
-import { createUserPageRoutes } from "./api/user-pages/routes";
-import { createAutomationRoutes } from "./api/automations/routes";
+import { createSearchRoutes, SEARCH_API_PATH } from "./api/search/routes";
+import {
+  createServiceAccountRoutes,
+  SERVICE_ACCOUNTS_API_PATH,
+} from "./api/service-accounts/routes";
+import {
+  CACHE_WARMING_API_PATH,
+  createCacheWarmingRoutes,
+} from "./api/cache-warming/routes";
+import {
+  createGatewayProviderRoutes,
+  GATEWAY_PROVIDERS_API_PATH,
+} from "./api/gateway-providers/routes";
+import {
+  createUserPageRoutes,
+  USER_PAGES_API_PATH,
+} from "./api/user-pages/routes";
+import {
+  AUTOMATIONS_API_PATH,
+  createAutomationRoutes,
+} from "./api/automations/routes";
 import { createUserCustomizationRoutes } from "./api/user-customization/routes";
-import { createInboxItemRoutes } from "./api/inbox-items/routes";
-import { createInboxSnoozeRoutes } from "./api/inbox-snoozes/routes";
-import { createWorkspaceRoutes } from "./api/workspaces/routes";
+import {
+  INBOX_ITEMS_API_PATH,
+  createInboxItemRoutes,
+} from "./api/inbox-items/routes";
+import {
+  createInboxSnoozeRoutes,
+  INBOX_SNOOZES_API_PATH,
+} from "./api/inbox-snoozes/routes";
+import {
+  createWorkspaceRoutes,
+  WORKSPACES_API_PATH,
+} from "./api/workspaces/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
 import {
@@ -87,7 +122,6 @@ export interface JuniorApiOptions {
 
 /** Create Junior's production REST API for authenticated dashboard consumers. */
 export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
-  const { bot } = options.app.config;
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/api/health", async () =>
@@ -99,6 +133,11 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       await readRuntimeInfoReport(options.app),
     ),
   );
+  const openApiDocument = buildOpenApiDocument(operations, {
+    title: `${options.app.config.bot.userName} API`,
+    version: JUNIOR_VERSION,
+  });
+  app.get("/api/openapi.json", (context) => context.json(openApiDocument));
   app.get("/api/plugins", async () =>
     jsonResponse(pluginsSchema, await readPlugins(options.app)),
   );
@@ -146,19 +185,19 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
+  const services: OperationServices = {
+    app: options.app,
+    attachmentStorage: options.app.attachmentStorage,
+    queue,
+  };
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: options.app,
-      attachmentStorage: options.app.attachmentStorage,
-      queue,
-      waitUntil,
-    }),
+    CONVERSATIONS_API_PATH,
+    createConversationRoutes({ ...services, waitUntil }),
   );
   app.route(
-    "/api/inbox-items",
+    INBOX_ITEMS_API_PATH,
     createInboxItemRoutes({
-      app: options.app,
+      ...services,
       delivery: {
         queue,
         show: createInboxItemShow(options.app, () =>
@@ -167,59 +206,30 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       },
     }),
   );
-  app.route(
-    "/api/inbox/snoozes",
-    createInboxSnoozeRoutes({ app: options.app }),
-  );
-  app.route("/api/code", createCodeRoutes({ app: options.app }));
+  app.route(INBOX_SNOOZES_API_PATH, createInboxSnoozeRoutes(services));
+  app.route(CODE_API_PATH, createCodeRoutes(services));
   app.route("/api/connections", createConnectionRoutes({ app: options.app }));
-  app.route(
-    "/api/notifications",
-    createNotificationRoutes({
-      agentName: bot.userName,
-      app: options.app,
-    }),
-  );
+  app.route(NOTIFICATIONS_API_PATH, createNotificationRoutes(services));
   app.route(
     "/api/personal-tokens",
     createPersonalTokenRoutes({ app: options.app }),
   );
-  app.route(
-    "/api/service-accounts",
-    createServiceAccountRoutes({ app: options.app, botName: bot.userName }),
-  );
-  app.route(
-    "/api/cache-warming",
-    createCacheWarmingRoutes({ app: options.app, models: bot }),
-  );
-  app.route(
-    "/api/gateway-providers",
-    createGatewayProviderRoutes({ app: options.app, warmed: bot }),
-  );
+  app.route(SERVICE_ACCOUNTS_API_PATH, createServiceAccountRoutes(services));
+  app.route(CACHE_WARMING_API_PATH, createCacheWarmingRoutes(services));
+  app.route(GATEWAY_PROVIDERS_API_PATH, createGatewayProviderRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
-  app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
-  app.route("/api/locations", createLocationRoutes({ app: options.app }));
-  app.route("/api/search", createSearchRoutes({ app: options.app }));
-  app.route("/api/spaces", createSpaceRoutes({ app: options.app }));
-  app.route(
-    "/api/spaces",
-    createSpaceArchiveRoutes({ app: options.app, queue }),
-  );
-  app.route(
-    "/api/spaces",
-    createSpaceConfigurationRoutes({ app: options.app }),
-  );
-  app.route("/api/user-pages", createUserPageRoutes({ app: options.app }));
+  app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
+  app.route(LOCATIONS_API_PATH, createLocationRoutes(services));
+  app.route(SEARCH_API_PATH, createSearchRoutes(services));
+  app.route(SPACES_API_PATH, createSpaceRoutes(services));
+  app.route(USER_PAGES_API_PATH, createUserPageRoutes(services));
   app.route(
     "/api/user-customization",
     createUserCustomizationRoutes({ app: options.app }),
   );
-  app.route(
-    "/api/automations",
-    createAutomationRoutes({ app: options.app, queue }),
-  );
-  app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));
+  app.route(AUTOMATIONS_API_PATH, createAutomationRoutes(services));
+  app.route(WORKSPACES_API_PATH, createWorkspaceRoutes(services));
   app.notFound(() =>
     jsonResponse(
       apiErrorSchema,

@@ -6,12 +6,9 @@
  * from the subject when Junior shows it (`resolve-subjects.ts`).
  */
 import type {
-  ObjectAnnotation,
   PluginInboxKindAction,
   PluginInboxSubjectKind,
-  PluginInboxViewer,
   PluginRegistration,
-  User,
 } from "@sentry/junior-plugin-api";
 
 /** What an Inbox item is about. */
@@ -89,24 +86,17 @@ export function subjectLink(subject: InboxItemSubject): string | undefined {
   return webLink(subject.id);
 }
 
-// The registered plugin kind of a stored kind, and the viewer's handle on
-// that plugin's provider. A plugin's provider Identities carry its name,
-// such as `github`.
+// The registered plugin kind of a stored kind.
 function registeredSubjectKind(
   kind: string,
   plugins: readonly PluginRegistration[],
-  viewer: User | undefined,
-): { registered?: PluginInboxSubjectKind; viewer: PluginInboxViewer } {
+): PluginInboxSubjectKind | undefined {
   const plugin = subjectKindPlugin(kind);
-  if (!plugin) return { viewer: {} };
+  if (!plugin) return undefined;
   const own = kind.slice(plugin.length + 1);
-  const registered = plugins
+  return plugins
     .find((registration) => registration.manifest.name === plugin)
     ?.inboxSubjects?.find((subject) => subject.kind === own);
-  const handle = viewer?.identities.find(
-    (identity) => identity.provider === plugin,
-  )?.handle;
-  return { registered, viewer: handle ? { handle } : {} };
 }
 
 /**
@@ -118,25 +108,7 @@ export function subjectKindLabel(
   kind: string,
   plugins: readonly PluginRegistration[],
 ): string | undefined {
-  return registeredSubjectKind(kind, plugins, undefined).registered?.label;
-}
-
-/**
- * Return what else the viewer's dismiss of a stored plugin kind changes on
- * the provider, or undefined when it changes nothing there.
- */
-export function subjectKindDismissNote(
-  kind: string,
-  plugins: readonly PluginRegistration[],
-  object: ObjectAnnotation | undefined,
-  viewer: User,
-): string | undefined {
-  const { registered, viewer: reader } = registeredSubjectKind(
-    kind,
-    plugins,
-    viewer,
-  );
-  return registered?.dismissNote?.(object, reader);
+  return registeredSubjectKind(kind, plugins)?.label;
 }
 
 /**
@@ -147,9 +119,7 @@ export function subjectKindActions(
   kind: string,
   plugins: readonly PluginRegistration[],
 ): readonly PluginInboxKindAction[] {
-  return (
-    registeredSubjectKind(kind, plugins, undefined).registered?.actions ?? []
-  );
+  return registeredSubjectKind(kind, plugins)?.actions ?? [];
 }
 
 /** Return the label of a kind action by its id, such as Resume. */
