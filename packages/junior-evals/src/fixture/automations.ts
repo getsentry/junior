@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context";
 import {
   getEventAutomation,
   type StoredEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 
 /** Read one event automation by id. A deleted one has the `deleted` status. */
 export async function readEventAutomation(
