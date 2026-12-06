@@ -14957,7 +14957,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 462,
+        "line": 511,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
@@ -16766,21 +16766,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 761,
+        "line": 810,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 784,
+        "line": 833,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 802,
+        "line": 851,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -17021,7 +17021,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 636,
+        "line": 685,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -17045,14 +17045,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 682,
+        "line": 731,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 701,
+        "line": 750,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }

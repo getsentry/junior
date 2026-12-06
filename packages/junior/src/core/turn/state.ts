@@ -125,11 +125,13 @@ export async function endTurns(
 /**
  * Records that the Turn-ended message of each of `turnIds` was sent, and
  * returns the ids that this call recorded. It is the only writer of
- * `end_published_at`.
+ * `end_published_at`. A `resent` message moves the send time of a Turn
+ * whose end work is not done, so the sweep waits again before it resends.
  */
 export async function markEndsPublished(
   { executor }: Pick<EngineContext, "executor">,
   turnIds: readonly string[],
+  { resent = false }: { resent?: boolean } = {},
 ): Promise<string[]> {
   if (turnIds.length === 0) {
     return [];
@@ -141,7 +143,9 @@ export async function markEndsPublished(
     .where(
       and(
         inArray(juniorTurns.id, [...turnIds]),
-        isNull(juniorTurns.endPublishedAt),
+        resent
+          ? isNull(juniorTurns.endHandledAt)
+          : isNull(juniorTurns.endPublishedAt),
       ),
     )
     .returning({ id: juniorTurns.id });

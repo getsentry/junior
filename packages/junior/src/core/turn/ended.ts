@@ -277,10 +277,15 @@ export async function findStaleUnhandledEnds(
   }));
 }
 
-/** Sends again the Turn-ended message of a Turn whose end work is not done. */
+/**
+ * Sends again the Turn-ended message of a Turn whose end work is not done,
+ * and moves its send time, so the next sweep waits the full stale time and
+ * resends do not use up the work's tries.
+ */
 export async function resendUnhandledEnd(
-  ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
+  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
   message: TurnEndedMessage,
 ): Promise<void> {
   await publishTurnEnded(ctx, message);
+  await markEndsPublished(ctx, [message.turnId], { resent: true });
 }

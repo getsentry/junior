@@ -489,6 +489,9 @@ describe("Turn sweep", () => {
       ...nothing,
       ends: [turnId],
     });
+    // The resend moved the send time, so a sweep before the end work runs
+    // sends nothing.
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
     await harness.runUntilIdle();
 
     await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
@@ -498,8 +501,6 @@ describe("Turn sweep", () => {
       { text: "Three.", destination: harness.destination },
       { text: "Still three.", destination: harness.destination },
     ]);
-    // The resend moved the send time, so the next sweep sends nothing.
-    await expect(sweep([turnId])).resolves.toEqual(nothing);
   });
 
   it("leaves replies that wait behind a reply still retried, and sends one message per stream", async () => {

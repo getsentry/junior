@@ -5,7 +5,11 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
+import {
+  heldReply,
+  messageTexts,
+  type AgentPrompt,
+} from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -415,6 +419,51 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(count(prompts[3]!, "<context>")).toBe(1);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
+
+    // Main checks restored providers only when a run starts, so only core
+    // waits here. The steering message must still read as steered after
+    // the wait clears, as main reads it at the next step.
+    it.runIf(engine === "core")(
+      "keeps a steering message steered when the Turn it joined waits for a restored provider's sign-in first",
+      async () => {
+        const { fixture, approveLatest } = await budgetFixture(engine);
+        const step = heldReply(call("systemTime", {}));
+        fixture.model.reply(searchBudget, searchBudget, DONE, step, DONE);
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
+        await approveLatest();
+
+        await fixture.mention({
+          text: "check the deploy",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await step.requested;
+        revokeEvalMcpGrant();
+        const steer = "actually check the other service";
+        await fixture.mention({
+          text: steer,
+          ts: "1712345.000300",
+          threadTs: THREAD_TS,
+        });
+        step.release();
+        await fixture.drain();
+        // The step that takes the steering waits for the sign-in first.
+        expect(fixture.model.agentPrompts()).toHaveLength(4);
+
+        await approveLatest();
+
+        const prompts = fixture.model.agentPrompts().map(messageTexts);
+        expect(prompts).toHaveLength(5);
+        const turnContexts = (texts: string[]) =>
+          texts.filter((text) => text.includes("<runtime-turn-context>"))
+            .length;
+        // No Turn context of its own and no author name.
+        expect(turnContexts(prompts[4]!)).toBe(turnContexts(prompts[3]!));
+        expect(prompts[4]!.at(-1)).toContain(steer);
+        expect(prompts[4]!.at(-1)).not.toContain("author_name=");
+      },
+    );
 
     // The waiting Turn stopped before its request, so the new input runs as
     // a Turn of its own.
