@@ -77,9 +77,18 @@ export async function compat__writeTurnStarted(
 function inputMessage(input: UnreadInput, firstOfTurn: boolean) {
   const messageId = compat__personMessageId(input);
   const payload = turnInputPayloadSchema.parse(input.payload);
-  const sender = parentMessageSender(inputSource(input.source));
-  const meta = payload.compat__messageMeta && {
+  const source = inputSource(input.source);
+  const sender = parentMessageSender(source);
+  // A child's update runs as the person's Identity, so it names its Event
+  // type, as main's does. Guardian then reads it as an Event, not as the
+  // person's own message.
+  const eventType =
+    payload.agentUpdate && source.kind === "event"
+      ? { eventType: source.eventType }
+      : undefined;
+  const meta = (payload.compat__messageMeta || eventType) && {
     ...payload.compat__messageMeta,
+    ...eventType,
     ...(firstOfTurn && payload.actor.platform === "web"
       ? { replied: false }
       : undefined),

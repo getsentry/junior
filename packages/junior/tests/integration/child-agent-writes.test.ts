@@ -369,7 +369,7 @@ describe("spawn and messageAgent", () => {
     },
   );
 
-  it("shows a child's Guardian only its parent's tasks as the user", async () => {
+  it("shows a child's Guardian only its parent's tasks as the brief", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
     try {
@@ -383,13 +383,13 @@ describe("spawn and messageAgent", () => {
 
       // An agent writes the child's instructions, so Guardian reads no actor.
       // A Turn records its input before it runs, so it reads its own task.
-      // Each parent task and message counts as the user, and nothing else.
+      // Each parent task and message counts as the brief, and nothing else.
       const { messages } = await readRootConversation(testApp(), {
         actor: undefined,
         conversationId: childId,
       });
       expect(messages.map((entry) => entry.author)).toEqual(
-        messages.map(() => "user"),
+        messages.map(() => "brief"),
       );
       for (const task of ["List the published images.", "Check it again."]) {
         expect(messages.some((entry) => entry.text.includes(task))).toBe(true);

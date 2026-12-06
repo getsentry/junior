@@ -2,8 +2,8 @@
  * Reads the authority of an action from the `message` events of the Run's
  * own Conversation, never one above it; compaction never rewrites them. A
  * message is the user's only when its stored author Identity belongs to the
- * person behind the Run's Actor or, in a Run that an agent started, when the
- * parent agent sent it. Others are context (`design/guardian.md`).
+ * person behind the Run's Actor. A parent agent's message, in a Run that an
+ * agent started, is the brief. Others are context (`design/guardian.md`).
  */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
@@ -12,9 +12,10 @@ import type { ConversationEvent } from "@/chat/conversations/history";
 import { sameActorIdentity } from "@/chat/conversations/provenance";
 import type { Conversation } from "@/chat/conversations/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
-import type {
-  RootConversation,
-  RootConversationMessage,
+import {
+  canAuthorize,
+  type RootConversation,
+  type RootConversationMessage,
 } from "@/chat/guardian/proposal";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { isParentMessageAuthor } from "./parent-message";
@@ -98,14 +99,14 @@ function messageLabel(
   if (data.role !== "user") {
     return "system";
   }
-  // In a Run that an agent started, a parent message is the instruction.
+  // In a Run that an agent started, a parent message is the brief.
   if (
     !actor &&
     isParentMessageAuthor(
       messageAuthorSchema.safeParse(data.meta?.["author"]).data,
     )
   ) {
-    return "user";
+    return "brief";
   }
   // An Event Turn input, such as a child agent result, is not a person.
   if (data.meta?.["eventType"] !== undefined) {
@@ -131,11 +132,6 @@ function messageLabel(
 function renderedChars(message: RootConversationMessage): number {
   const lines = message.text.split("\n").length;
   return message.text.length + lines * (message.author.length + 2);
-}
-
-/** Only these labels can authorize an action. */
-function canAuthorize(message: RootConversationMessage): boolean {
-  return message.author === "user";
 }
 
 /** Use one line break, so a label cannot hide inside another line. */
@@ -269,7 +265,7 @@ export async function readRootConversation(
   let chars = pinned[0] ? renderedChars(pinned[0]) : 0;
   for (let index = all.length - 1; index >= 0; index -= 1) {
     const message = all[index]!;
-    if (!canAuthorize(message)) {
+    if (!canAuthorize(message.author)) {
       continue;
     }
     // Stop at the first one that does not fit. An older message must never
@@ -283,7 +279,7 @@ export async function readRootConversation(
   let contextMessages = 0;
   for (let index = all.length - 1; index >= 0; index -= 1) {
     const message = all[index]!;
-    if (canAuthorize(message) || contextMessages >= MAX_ROOT_MESSAGES) {
+    if (canAuthorize(message.author) || contextMessages >= MAX_ROOT_MESSAGES) {
       continue;
     }
     if (chars + renderedChars(message) > MAX_ROOT_CONVERSATION_CHARS) {
