@@ -114,6 +114,8 @@ describe("Guardian action review", () => {
         description: "Acme API",
         configKeys: [],
         reviewContext: "The Docs space is public.",
+        // The token env var is also in command env, as in the Sentry plugin.
+        commandEnv: { ACME_TOKEN: "host_managed_credential" },
         credentials: {
           type: "oauth-bearer",
           domains: ["api.acme.test", "uploads.acme.test"],
@@ -121,10 +123,31 @@ describe("Guardian action review", () => {
         },
       },
       {
+        name: "forge",
+        displayName: "Forge",
+        description: "Placeholders in command env",
+        configKeys: [],
+        domains: ["api.forge.test"],
+        commandEnv: {
+          FORGE_TOKEN: "ghp_host_managed_credential",
+          FORGE_KEY: "host_managed_credential",
+          FORGE_READ_ONLY: "1",
+        },
+      },
+      {
         name: "plain",
         displayName: "Plain",
         description: "No credential",
         configKeys: [],
+        domains: ["api.plain.test"],
+        commandEnv: { PLAIN_READ_ONLY: "1" },
+      },
+      {
+        name: "offline",
+        displayName: "Offline",
+        description: "Placeholder with no egress domains",
+        configKeys: [],
+        commandEnv: { OFFLINE_TOKEN: "host_managed_credential" },
       },
     ]);
 
@@ -134,6 +157,12 @@ describe("Guardian action review", () => {
         plugin: "acme",
         text: expect.stringContaining(
           "`$ACME_TOKEN` in the Sandbox holds a placeholder. The runtime adds the real credential only to Sandbox requests to `api.acme.test`, `uploads.acme.test`",
+        ),
+      },
+      {
+        plugin: "forge",
+        text: expect.stringContaining(
+          "`$FORGE_KEY`, `$FORGE_TOKEN` in the Sandbox hold placeholders. The runtime adds the real credential only to Sandbox requests to `api.forge.test`",
         ),
       },
     ]);

@@ -16,6 +16,10 @@
  */
 
 import type { PluginManifest } from "@/chat/plugins/types";
+import {
+  sandboxCredentialDomains,
+  sandboxPlaceholderEnvVars,
+} from "@/chat/sandbox/egress/credential-request";
 
 /** One named reason that Guardian may block an action. */
 export interface GuardianBlockRule {
@@ -203,15 +207,15 @@ export function guardianPluginFacts(
     if (manifest.reviewContext) {
       facts.push({ plugin: manifest.name, text: manifest.reviewContext });
     }
-    // Only token credentials put a placeholder env var in the Sandbox.
-    const credentials = manifest.credentials;
-    if (credentials?.type === "oauth-bearer" && credentials.authTokenEnv) {
-      const domains = credentials.domains
-        .map((domain) => `\`${domain}\``)
-        .join(", ");
+    const envVars = sandboxPlaceholderEnvVars(manifest);
+    const domains = sandboxCredentialDomains(manifest);
+    if (envVars.length > 0 && domains.length > 0) {
+      const one = envVars.length === 1;
+      const names = envVars.map((name) => `\`$${name}\``).join(", ");
+      const hosts = domains.map((domain) => `\`${domain}\``).join(", ");
       facts.push({
         plugin: manifest.name,
-        text: `\`$${credentials.authTokenEnv}\` in the Sandbox holds a placeholder. The runtime adds the real credential only to Sandbox requests to ${domains}, so sending this variable to them does not expose a secret.`,
+        text: `${names} in the Sandbox ${one ? "holds a placeholder" : "hold placeholders"}. The runtime adds the real credential only to Sandbox requests to ${hosts}, so sending ${one ? "this variable" : "these variables"} to them does not expose a secret.`,
       });
     }
     return facts;
