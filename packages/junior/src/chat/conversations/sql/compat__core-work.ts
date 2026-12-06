@@ -36,7 +36,9 @@ export async function compat__coreWorkOpen(
 /**
  * Moves the Conversation's execution time to `atMs`, as main's execution
  * writes do at a Turn's start and end. listAgents orders by it, and the API
- * shows it as `lastProgressAt`. It never moves back.
+ * shows it as `lastProgressAt`. It never moves back. As main's next Turn
+ * does, it also ends a `failed` execution that main left when its retries
+ * ran out, which auto-archive and reports would read forever.
  */
 export async function compat__recordCoreProgress(
   db: JuniorDatabase,
@@ -48,6 +50,7 @@ export async function compat__recordCoreProgress(
     .update(conversation)
     .set({
       executionUpdatedAt: sql`greatest(coalesce(${conversation.executionUpdatedAt}, ${conversation.updatedAt}), ${new Date(atMs)})`,
+      executionStatus: sql`case when ${conversation.executionStatus} = 'failed' then 'idle' else ${conversation.executionStatus} end`,
     })
     .where(eq(conversation.conversationId, conversationId));
 }
