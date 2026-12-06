@@ -226,6 +226,7 @@ describe("Slack webhook Turn engine switch", () => {
             slackFileIds: [],
             slackTs: "1712345.0001",
             source: "slack",
+            trustedAuthor: true,
           },
         },
         destination: {
