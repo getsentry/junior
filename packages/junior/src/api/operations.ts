@@ -17,8 +17,10 @@ import { serviceAccountOperations } from "./service-accounts/operations";
 import { personalTokenOperations } from "./personal-tokens/operations";
 import { searchOperations } from "./search/operations";
 import { spaceOperations } from "./spaces/operations";
+import { systemOperations } from "./system/operations";
 import { userCustomizationOperations } from "./user-customization/operations";
 import { userPageOperations } from "./user-pages/operations";
+import { versionOperations } from "./versions/operations";
 import { workspaceOperations } from "./workspaces/operations";
 import type { SignedInOperation } from "./operation";
 
@@ -42,4 +44,6 @@ export const operations: readonly SignedInOperation[] = [
   ...locationOperations,
   ...searchOperations,
   ...userPageOperations,
+  ...systemOperations,
+  ...versionOperations,
 ];
