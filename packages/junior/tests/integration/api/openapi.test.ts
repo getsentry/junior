@@ -20,6 +20,8 @@ describe("OpenAPI document", () => {
     const response = await api.request("http://localhost/api/openapi.json");
     expect(response.status).toBe(200);
     const document = (await response.json()) as Document;
+    const again = await api.request("http://localhost/api/openapi.json");
+    expect(await again.json()).toEqual(document);
 
     for (const operation of operations) {
       const { api: route } = operation;
