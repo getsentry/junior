@@ -45,6 +45,8 @@ import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
 import { queueAssistantThreadTitle } from "./assistant-thread-title";
 import { compat__seedSlackThreadMessages } from "./compat__thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
+import { findTurnRequesterSource } from "./requester";
+import { inSourceSlackWorkspace } from "./slack-installation";
 import { gatewayModelSpans } from "./model-spans";
 import {
   recordWakeOutcome,
@@ -240,7 +242,15 @@ export async function turnWakeConsumer(
           app,
           engineCtx,
           { delivery, botName: bot.userName, compat__mainWorkQueue },
-          compat__touchDetailAfterStep(engineCtx, telemetry.withStepContext),
+          compat__touchDetailAfterStep(engineCtx, (turn, run) =>
+            telemetry.withStepContext(turn, async () =>
+              inSourceSlackWorkspace(
+                app,
+                await findTurnRequesterSource(engineCtx, turn),
+                run,
+              ),
+            ),
+          ),
         ),
       },
     );

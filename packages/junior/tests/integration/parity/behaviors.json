@@ -4241,6 +4241,28 @@
     "engineNeutral": true
   },
   {
+    "id": "delivery:slack-tool-installation-token",
+    "domain": "delivery",
+    "area": "slack-reply",
+    "behavior": "A Slack Turn's own Slack calls, such as a tool's, use the installation token of the requester's workspace for the whole Turn, and not the env bot token.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/slack-work.ts:runWithSlackInstallation (the whole Turn)",
+      "packages/junior/src/chat/slack/client.ts:resolveSlackToken"
+    ],
+    "entryPoints": ["Slack tool call", "automated-Turn limit notice"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-installation-token.test.ts",
+        "line": 21,
+        "name": "calls Slack from a tool with the token of the workspace's installation",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: tests/integration/parity/slack-installation-token.test.ts:21: with no env bot token, a tool's addReaction uses the workspace's installation token. Core binds it for each step (src/turn-steps/consumer.ts withStepContext) and for the limit notice (src/turn-steps/automated-turn-limit-notice.ts), from the Turn requester's Slack Source (src/turn-steps/slack-installation.ts). The limit notice is not in the case: an automated Turn's requester is not a Slack person, so neither engine binds it there.",
+    "decision": "Decided 2026-12-06 (Thomas Jiang): match main. Bind the installation token for the whole Turn."
+  },
+  {
     "id": "delivery:slack-reply-invalid-destination",
     "domain": "delivery",
     "area": "delivery-retries",

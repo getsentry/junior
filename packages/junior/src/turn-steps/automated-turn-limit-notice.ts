@@ -9,13 +9,17 @@ import type { EngineContext } from "@/core/engine-context";
 import { juniorConversations, juniorTurns } from "@/db/schema";
 import { settledTurnReplies } from "@/delivery/turn-replies";
 import { findTurnRequesterSource } from "./requester";
+import { inSourceSlackWorkspace } from "./slack-installation";
 
 /**
  * Records and posts the limit notice of a Turn whose end set the hold, once
  * the Turn's replies are sent.
  */
 export async function noticeAutomatedTurnLimit(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   ctx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<void> {
@@ -49,9 +53,12 @@ export async function noticeAutomatedTurnLimit(
     nowMs: held.endedAt.getTime(),
     turnId,
   });
-  await postAutomatedTurnLimitNotice(app, {
-    conversationId: held.conversationId,
-    notice,
-    source: await findTurnRequesterSource(ctx, { turnId }),
-  });
+  const source = await findTurnRequesterSource(ctx, { turnId });
+  await inSourceSlackWorkspace(app, source, () =>
+    postAutomatedTurnLimitNotice(app, {
+      conversationId: held.conversationId,
+      notice,
+      source,
+    }),
+  );
 }
