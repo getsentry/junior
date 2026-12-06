@@ -7,6 +7,7 @@ import {
 } from "@earendil-works/pi-ai/compat";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
+import { withKeptSystemPrompt } from "./kept-system-prompt";
 
 /** A pi-ai `streamSimple` function that one app owns. */
 export type ModelStream = typeof streamSimple;
@@ -21,14 +22,16 @@ function isMessagesModel(
  * Build the model stream of one app. Messages calls carry the `only` list of
  * the providers that the app enables, and call pi-ai's Messages stream
  * directly: pi-ai's own provider registration uses dynamic `import()`, which
- * rolldown breaks. Other APIs use pi-ai's `streamSimple`.
+ * rolldown breaks. Other APIs use pi-ai's `streamSimple`. Each request
+ * sends its kept system prompt (`kept-system-prompt.ts`).
  */
 export function modelStreamFor(
   app: Pick<AppContext, "state" | "gatewayProviderCopies">,
 ): ModelStream {
   const messages = withEnabledGatewayProviders(app, streamSimpleAnthropic);
-  return (model, context, options) =>
+  return withKeptSystemPrompt(app, (model, context, options) =>
     isMessagesModel(model)
       ? messages(model, normalizeContext(context), options)
-      : streamSimple(model, context, options);
+      : streamSimple(model, context, options),
+  );
 }
