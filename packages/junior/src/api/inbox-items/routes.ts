@@ -16,8 +16,8 @@ import {
 } from "@/chat/inbox-items/actions";
 import type { InboxItemDelivery } from "@/chat/inbox-items/changes";
 import { clearInboxWakeReasons } from "@/chat/inbox-snoozes/store";
-import { serveOperation, type OperationServices } from "@/api/operation";
-import { INBOX_ITEM_ERROR_STATUS, inboxItemOperations } from "./operations";
+import type { OperationServices } from "@/api/operation";
+import { INBOX_ITEM_ERROR_STATUS } from "./operations";
 import { inboxItemPayloads } from "./payload";
 
 function actionErrorResponse(error: unknown): Response {
@@ -39,9 +39,6 @@ export function createInboxItemRoutes(
   services: OperationServices & { delivery: InboxItemDelivery },
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
-  for (const operation of inboxItemOperations) {
-    serveOperation(app, INBOX_ITEMS_API_PATH, operation, services);
-  }
   app.post(
     "/:id/actions",
     requireViewer,

@@ -1,4 +1,4 @@
-import type { OperationServices } from "./api/operation";
+import { serveOperation, type OperationServices } from "./api/operation";
 import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
@@ -11,68 +11,21 @@ import {
   CONVERSATIONS_API_PATH,
   createConversationRoutes,
 } from "./api/conversations/routes";
-import { CODE_API_PATH, createCodeRoutes } from "./api/code/routes";
-import {
-  CONNECTIONS_API_PATH,
-  createConnectionRoutes,
-} from "./api/connections/routes";
-import {
-  createNotificationRoutes,
-  NOTIFICATIONS_API_PATH,
-} from "./api/notifications/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse, throwApiError } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
-import {
-  createLocationRoutes,
-  LOCATIONS_API_PATH,
-} from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
-import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
 import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
-import {
-  createPersonalTokenRoutes,
-  PERSONAL_TOKENS_API_PATH,
-} from "./api/personal-tokens/routes";
-import { createSearchRoutes, SEARCH_API_PATH } from "./api/search/routes";
 import {
   createServiceAccountRoutes,
   SERVICE_ACCOUNTS_API_PATH,
 } from "./api/service-accounts/routes";
 import {
-  CACHE_WARMING_API_PATH,
-  createCacheWarmingRoutes,
-} from "./api/cache-warming/routes";
-import {
-  createGatewayProviderRoutes,
-  GATEWAY_PROVIDERS_API_PATH,
-} from "./api/gateway-providers/routes";
-import {
-  createUserPageRoutes,
-  USER_PAGES_API_PATH,
-} from "./api/user-pages/routes";
-import {
-  AUTOMATIONS_API_PATH,
-  createAutomationRoutes,
-} from "./api/automations/routes";
-import {
-  createUserCustomizationRoutes,
-  USER_CUSTOMIZATION_API_PATH,
-} from "./api/user-customization/routes";
-import {
   INBOX_ITEMS_API_PATH,
   createInboxItemRoutes,
 } from "./api/inbox-items/routes";
-import {
-  createInboxSnoozeRoutes,
-  INBOX_SNOOZES_API_PATH,
-} from "./api/inbox-snoozes/routes";
-import {
-  createWorkspaceRoutes,
-  WORKSPACES_API_PATH,
-} from "./api/workspaces/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
 import {
@@ -215,27 +168,15 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       },
     }),
   );
-  app.route(INBOX_SNOOZES_API_PATH, createInboxSnoozeRoutes(services));
-  app.route(CODE_API_PATH, createCodeRoutes(services));
-  app.route(CONNECTIONS_API_PATH, createConnectionRoutes(services));
-  app.route(NOTIFICATIONS_API_PATH, createNotificationRoutes(services));
-  app.route(PERSONAL_TOKENS_API_PATH, createPersonalTokenRoutes(services));
   app.route(SERVICE_ACCOUNTS_API_PATH, createServiceAccountRoutes(services));
-  app.route(CACHE_WARMING_API_PATH, createCacheWarmingRoutes(services));
-  app.route(GATEWAY_PROVIDERS_API_PATH, createGatewayProviderRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
-  app.route(LOCATIONS_API_PATH, createLocationRoutes(services));
-  app.route(SEARCH_API_PATH, createSearchRoutes(services));
-  app.route(SPACES_API_PATH, createSpaceRoutes(services));
-  app.route(USER_PAGES_API_PATH, createUserPageRoutes(services));
-  app.route(
-    USER_CUSTOMIZATION_API_PATH,
-    createUserCustomizationRoutes(services),
-  );
-  app.route(AUTOMATIONS_API_PATH, createAutomationRoutes(services));
-  app.route(WORKSPACES_API_PATH, createWorkspaceRoutes(services));
+  // Hand-written routes come first, so a static path such as
+  // `/api/conversations/stats` wins over an operation's `/:conversationId`.
+  for (const operation of operations) {
+    serveOperation(app, operation, services);
+  }
   app.notFound(() =>
     jsonResponse(
       apiErrorSchema,
