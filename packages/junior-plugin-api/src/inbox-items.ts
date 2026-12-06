@@ -1,7 +1,5 @@
-import type { PluginAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
 import type { PluginContext } from "./context";
-import type { ObjectAnnotation } from "./object-annotations";
 import type { EventPublisher } from "./events";
 import type { PluginState } from "./state";
 import type { PluginEventToolContext } from "./tools";
@@ -14,17 +12,6 @@ import type { PluginEventToolContext } from "./tools";
 export interface PluginInboxSubjectKind {
   kind: string;
   label: string;
-  /**
-   * Say what else a dismiss by the person who reads the item changes on
-   * the provider, such as `Also removes you from the reviewers on GitHub.`
-   * The Inbox shows it on Dismiss. `object` is the live card, unset when
-   * the kind has none or its read failed. Return undefined when their
-   * dismiss changes nothing there.
-   */
-  dismissNote?: (
-    object: ObjectAnnotation | undefined,
-    viewer: PluginInboxViewer,
-  ) => string | undefined;
   /**
    * The subject id is the provider id of a code change that this plugin
    * records (`codeLinks`), such as a GitHub pull request id. Junior then
@@ -55,8 +42,8 @@ export interface PluginInboxSubjectKind {
   /**
    * Each assignee holds a role on the object, such as a GitHub assignee, so
    * they are on the item without the owner Conversation. Nobody can take it.
-   * A dismiss first calls `inboxItemDismissed` to remove the person's role,
-   * and fails when the hook fails. With nobody left, the item closes.
+   * A dismiss removes only the person who dismissed it, and changes nothing
+   * on the provider. With nobody left, the item closes.
    */
   assigneeRoles?: boolean;
 }
@@ -105,14 +92,6 @@ export interface PluginInboxSubjectOwner {
   conversationId: string;
   subjectId: string;
   table: string;
-}
-
-/**
- * The person who reads an item. `handle` is their account of the plugin's
- * provider, such as a GitHub login, when they linked one.
- */
-export interface PluginInboxViewer {
-  handle?: string;
 }
 
 /**
@@ -214,28 +193,6 @@ export class PluginInboxItemOwnerError extends Error {
 /** Inbox items of a plugin, for the Conversation that each item belongs to. */
 export interface PluginConversationInboxItems {
   forConversation(conversationId: string): PluginInboxItems;
-}
-
-/**
- * A person dismissed an item of a subject kind with `assigneeRoles`. The
- * plugin removes them from the object on the provider, such as from a
- * GitHub issue's assignees.
- */
-export interface InboxItemDismissedHookContext extends PluginContext {
-  /** Annotations of the Conversation that the item belongs to. */
-  annotations: PluginAnnotations;
-  /** Junior's native code index, as from a plugin route. */
-  codeChanges: PluginCodeChanges;
-  /** The Conversation that the item belongs to. */
-  conversationId: string;
-  /**
-   * The person's account of the plugin's provider, such as a GitHub login.
-   * Unset when they linked none.
-   */
-  handle?: string;
-  nowMs: number;
-  /** The subject of the item, with the plugin's own kind. */
-  subject: PluginInboxItemSubject;
 }
 
 /** A person ran an action of the kind of an item that this plugin added. */

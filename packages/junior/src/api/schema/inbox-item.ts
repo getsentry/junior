@@ -154,12 +154,6 @@ export const inboxItemSchema = z
          * from where its plugin stores it. Unset when its kind stores none.
          */
         ask: z.string().min(1).optional(),
-        /**
-         * What else the viewer's Dismiss changes on the provider, such as
-         * `Also removes you from the reviewers on GitHub.` Unset when it
-         * changes nothing there.
-         */
-        dismissNote: z.string().min(1).optional(),
         /** The label that a plugin kind registered, such as `Pull request`. */
         label: z.string().min(1).optional(),
         /**
