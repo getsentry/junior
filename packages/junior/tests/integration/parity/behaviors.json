@@ -4394,7 +4394,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 468,
+        "line": 493,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -19146,7 +19146,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 127,
+        "line": 162,
         "name": "drops all waiting person input, also input sent after the stop time",
         "path": "switchable"
       }
@@ -19472,7 +19472,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 304,
+        "line": 329,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       }

@@ -67,8 +67,8 @@ export type PlacementRules = {
  * The rule for which Turn takes an input; the host's group key says who may
  * share one. An input joins its group's Turn that waits at a tool call, and
  * ignores other waiting Turns. An interrupt joins its group's started Turn or
- * supersedes another's. Any input joins its group's last Turn in line until
- * it starts, if that Turn takes its kind of input, else needs a new Turn.
+ * supersedes another's. Any input joins its group's last Turn of its kind
+ * until that Turn starts, else needs a new Turn.
  */
 function assignTurn(
   input: { groupKey: string; delivery: MailboxDelivery },
@@ -102,7 +102,11 @@ function assignTurn(
   // and waiting interrupts run first
   // (src/chat/task-execution/attempt-selection.ts:135).
   const interrupt = input.delivery !== "defer";
-  const last = live.at(-1);
+  // An interrupt's Turn can go ahead of Turns of deferred input, so the
+  // last Turn of its kind need not be the last in line.
+  const last = interrupt
+    ? [...live].reverse().find((turn) => turn.interrupt)
+    : live.at(-1);
   if (
     last &&
     !last.started &&

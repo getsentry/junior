@@ -205,6 +205,26 @@ describe("planPlacement", () => {
     ]);
   });
 
+  it("puts later interrupts of the same group in the Turn that went ahead of deferred input", () => {
+    const waiting = inputs(
+      ["a2", "A", "interrupt"],
+      ["a3", "A", "interrupt"],
+      ["a4", "A", "steer"],
+    );
+
+    const plan = planPlacement({
+      inputs: waiting,
+      decisions: placeAll(waiting),
+      openTurns: [turn("turn-a", "A", false)],
+    });
+
+    expect(plan.steps).toEqual([
+      { inputId: "a2", create: "new:0", priority: 0 },
+      { inputId: "a3", join: "new:0" },
+      { inputId: "a4", join: "new:0" },
+    ]);
+  });
+
   it("drops and holds as the rules decide, and wakes at the earliest hold", () => {
     const waiting = inputs(
       ["gone", "A"],

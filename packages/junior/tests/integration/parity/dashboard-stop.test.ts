@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
 import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
 import { heldReply } from "../../fixtures/ai-gateway";
+import { useAppContext } from "../../fixtures/app-context";
+import { failFirstEventInsert } from "../../fixtures/event-insert-fault";
 import {
   createEngineFixture,
   ENGINES,
@@ -11,6 +13,8 @@ import {
 } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const testApp = useAppContext();
 
 async function post(fixture: Fixture, path: string, body: unknown) {
   const response = await fixture.webRequest(path, {
@@ -112,6 +116,37 @@ describe.each(ENGINES)(
           conversationId = first.conversationId;
           await stop(fixture, conversationPath(conversationId));
         });
+        await fixture.drain();
+
+        expect(fixture.model.agentPrompts()).toHaveLength(0);
+        expect(await transcript(fixture, conversationId)).toEqual([
+          "user: WEB-FIRST",
+          "turn_started",
+          "turn_completed: cancelled",
+        ]);
+      });
+      it("still ends that message as cancelled when the stop's first try fails to save it", async () => {
+        // Injected fault: the first write of the stopped Turn's rows fails.
+        await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("NEVER");
+        let conversationId = "";
+        let firstStopFailed = false;
+        await fixture.together(async () => {
+          const first = await post(fixture, "/api/conversations", {
+            idempotencyKey: "first",
+            message: "WEB-FIRST",
+            visibility: "private",
+          });
+          conversationId = first.conversationId;
+          const path = conversationPath(conversationId);
+          await stop(fixture, path).catch(() => {
+            firstStopFailed = true;
+          });
+          // The person stops again after the first stop fails.
+          await stop(fixture, path);
+        });
+        expect(firstStopFailed).toBe(engine === "core");
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);

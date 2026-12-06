@@ -26,6 +26,7 @@ import {
   TEST_DM_CHANNEL_ID,
   TEST_USER_ID,
 } from "../../fixtures/slack/factories/ids";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
 
 const testApp = useAppContext();
 
@@ -246,6 +247,30 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         releaseTitle();
       }
       await fixture.drain();
+    });
+    it("posts the reply once when the title cannot be set", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("First.");
+      // Injected faults: core's queue refuses every title send, and Slack
+      // refuses main's title.
+      mswServer.use(
+        http.post(
+          new RegExp(`/api/v3/topic/${ASSISTANT_THREAD_TITLE_TOPIC}$`),
+          () => new HttpResponse(null, { status: 400 }),
+        ),
+        http.post("https://slack.com/api/assistant.threads.setTitle", () =>
+          HttpResponse.json({ ok: false, error: "internal_error" }),
+        ),
+      );
+
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["First."]);
     });
   });
 

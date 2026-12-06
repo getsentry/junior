@@ -654,10 +654,18 @@ export async function stopTurns(
     sentAtOrBeforeMs,
     canMove,
     keepWaiting,
+    inTransaction,
   }: {
     sentAtOrBeforeMs?: number | undefined;
     canMove: (input: SourcedUnreadInput) => boolean;
     keepWaiting: (input: SourcedUnreadInput) => boolean;
+    /**
+     * Host writes that must commit with the stop, because a retry finds no
+     * dropped input to write them for.
+     */
+    inTransaction?: (
+      stopped: Pick<StoppedTurns, "turnIds" | "dropped">,
+    ) => Promise<void>;
   },
 ): Promise<StoppedTurns> {
   const afterCutoff = (input: SourcedUnreadInput) =>
@@ -693,9 +701,11 @@ export async function stopTurns(
         waiting.filter((input) => !stays(input)),
       );
       const all = [...unread, ...waiting];
+      const dropped = all.filter((input) => !stays(input));
+      await inTransaction?.({ turnIds, dropped });
       return {
         turnIds,
-        dropped: all.filter((input) => !stays(input)),
+        dropped,
         returned: all.filter(afterCutoff),
         keptAny: kept.length > 0,
       };

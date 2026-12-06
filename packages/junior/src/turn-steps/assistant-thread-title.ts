@@ -66,11 +66,18 @@ export async function queueAssistantThreadTitle(
   const source = await findTurnRequesterSource(ctx, turn);
   if (source?.kind !== "slack" || !isDmChannel(source.channelId)) return;
   if (!source.threadTs || source.threadTs === source.messageTs) return;
-  await titleTopic.publish(
-    ctx,
-    { conversationId: turn.conversationId, turnId: turn.turnId },
-    { idempotencyKey: `assistant-thread-title:${turn.turnId}` },
-  );
+  try {
+    await titleTopic.publish(
+      ctx,
+      { conversationId: turn.conversationId, turnId: turn.turnId },
+      { idempotencyKey: `assistant-thread-title:${turn.turnId}` },
+    );
+  } catch (error) {
+    // As main, a title that fails does not fail the Turn.
+    logException(error, "conversation.title.task.failed", {
+      "gen_ai.conversation.id": turn.conversationId,
+    });
+  }
 }
 
 /**

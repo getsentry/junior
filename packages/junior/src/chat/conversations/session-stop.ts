@@ -297,20 +297,21 @@ async function stopCoreTurns(
       // An Event waiting at the stop is held at the next placement, as main
       // saves it as held input.
       keepWaiting: (input) => input.source.kind === "event",
+      // Compat: with no Turn running, main runs a web input that waits at
+      // the stop as a Turn that ends cancelled, which main's readers show.
+      inTransaction: (stopped) =>
+        compat__writeStoppedTurn(
+          { executor: app.sql, state: app.state },
+          conversationId,
+          stopped.turnIds,
+          stopped.dropped.filter((input) => input.attemptedAt === null),
+        ),
     },
   );
   // As main's stop, clear the receipt of input that no attempt claimed: no
   // Turn reads it, so no Turn settles its receipt.
   const unclaimed = dropped.filter((input) => input.attemptedAt === null);
   await clearSlackReceipts(app, unclaimed);
-  // Compat: with no Turn running, main runs a web input that waits at the
-  // stop as a Turn that ends cancelled, which main's readers show.
-  await compat__writeStoppedTurn(
-    { executor: app.sql, state: app.state },
-    conversationId,
-    turnIds,
-    unclaimed,
-  );
   const stoppedWork = turnIds.length > 0 || dropped.length > 0;
   // The stop is committed, so a failed resume must not let a retry apply
   // its cutoff again.
