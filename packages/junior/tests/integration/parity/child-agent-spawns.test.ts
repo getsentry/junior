@@ -1,9 +1,11 @@
 // What startAgent refuses or replays, and what a spawned child gets from
 // its parent: the active-child cap, the depth limit, replays of one call, a
-// stopped parent, titles, and the parent's Actor and agent config, on each
-// engine.
+// stopped parent, titles, the parent's Actor and agent config, and a spawn
+// whose transaction rolls back, on each engine.
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { juniorConversations } from "@/db/schema/conversations";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -20,9 +22,15 @@ import {
   toolResults,
 } from "../../fixtures/agent-teams";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
+import { useAppContext } from "../../fixtures/app-context";
+import { failFirstCommit } from "../../fixtures/commit-fault";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const CAP = 8;
+
+const testApp = useAppContext();
+// Past both engines' worker leases, so the heartbeat takes the work over.
+const WORKER_LEASE_GONE_SECONDS = 601;
 
 describe.each(ENGINES)(
   "child agent spawns on %s",
@@ -379,6 +387,62 @@ describe.each(ENGINES)(
           delivery: "started",
         });
         expect(promptWith(all, "MORE-WORK")).toBeDefined();
+      });
+    });
+
+    describe("agent-teams:spawn-rollback-retry", () => {
+      it("drops a spawn's task when the spawn's transaction rolls back, and runs it once on the retry", async () => {
+        const spawn = calls({
+          ...startAgent({ task: "TASK-ROLLBACK.", name: "rollback" }),
+          id: "toolu_spawn_rollback",
+        });
+        const { fixture, run } = await delegate(engine, spawn, spawn);
+        fixture.model.replyIn(
+          "TASK-ROLLBACK",
+          "Rollback done.",
+          ...SPARE_STEPS,
+        );
+        // Injected fault: the first spawn's transaction fails at its commit,
+        // after it wrote the child's task.
+        await failFirstCommit(
+          testApp().sql,
+          "junior_conversations",
+          "new.parent_conversation_id is not null",
+        );
+
+        await run();
+        // Past both engines' worker leases, so the heartbeat finds any task
+        // that waits with no wake.
+        await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
+        await fixture.heartbeat();
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(rootResults(prompts, 1)).toEqual(["commit failed"]);
+        const [retried] = rootResults(prompts, 2);
+        const childId = JSON.parse(retried!).conversation_id as string;
+        expect(
+          await testApp()
+            .sql.db()
+            .select({ id: juniorConversations.conversationId })
+            .from(juniorConversations)
+            .where(
+              eq(
+                juniorConversations.parentConversationId,
+                fixture.conversationId(THREAD_TS),
+              ),
+            ),
+        ).toEqual([{ id: childId }]);
+        // The task runs once, in one request that holds it once.
+        const task = prompts.filter((prompt) =>
+          promptWith([prompt], "TASK-ROLLBACK"),
+        );
+        expect(task).toHaveLength(1);
+        expect(
+          messageTexts(task[0]!).filter((text) =>
+            text.includes("TASK-ROLLBACK"),
+          ),
+        ).toHaveLength(1);
       });
     });
   },

@@ -1,7 +1,8 @@
-// A person's stop of a tree of child agents, and a parent's input to a
-// Thread while a person's Turn runs or waits for sign-in there, on each
-// engine.
+// A person's stop of a tree of child agents, a grandchild's message that
+// the stop skipped, and a parent's input to a Thread while a person's Turn
+// runs or waits for sign-in there, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, vi } from "vitest";
 import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -261,6 +262,94 @@ describe.each(ENGINES)(
           );
         },
       );
+    });
+
+    describe("agent-teams:stop-grandchild-rerun-gap", () => {
+      it("does not run a grandchild's message that a tree stop skipped once new work ends the stop", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const helper = heldReply(calls(listAgents));
+        const leadSends = heldReply(
+          calls(messageAgent("helper", "SKIPPED-HELPER")),
+        );
+        const leadSent = heldReply("Lead done.");
+        // Earlier routes win, and later requests of a Conversation hold its
+        // earlier texts.
+        fixture.model.replyIn("NEWER-HELPER", "Newer done.", ...SPARE_STEPS);
+        fixture.model.replyIn(
+          "MORE-LEAD",
+          calls(messageAgent("helper", "NEWER-HELPER")),
+          "Lead sent more.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn(
+          "RESUME",
+          calls(messageAgent("lead", "MORE-LEAD")),
+          "Resumed.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn("SKIPPED-HELPER", "Skipped ran.", ...SPARE_STEPS);
+        fixture.model.replyIn(
+          "TASK-HELPER",
+          helper.step,
+          "Helper done.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn(
+          "TASK-LEAD",
+          calls(startAgent({ task: "TASK-HELPER.", name: "helper" })),
+          leadSends.step,
+          leadSent.step,
+          ...SPARE_STEPS,
+        );
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-LEAD.", name: "lead" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        const rootId = await fixture.webMessage({ text: PERSON_TEXT });
+        // The lead's message waits while the helper's Turn runs, and the
+        // person stops the tree before that Turn ends.
+        const stopped = Promise.all([
+          helper.requested,
+          leadSends.requested,
+        ]).then(async () => {
+          leadSends.release();
+          await leadSent.requested;
+          await fixture.webRequest(`${conversationPath(rootId)}/stop`, {
+            method: "POST",
+          });
+          helper.release();
+          leadSent.release();
+        });
+        await fixture.drain();
+        await stopped;
+        await settle(fixture);
+        const skippedBefore = requestsWith(
+          fixture.model.agentPrompts(),
+          "SKIPPED-HELPER",
+        );
+
+        installTestClock().set(Date.now() + 1000);
+        await fixture.webMessage({ text: "RESUME", conversationId: rootId });
+        await settle(fixture);
+        await settle(fixture);
+
+        const prompts = fixture.model.agentPrompts();
+        // The lead's message waited behind the helper's Turn, and its newer
+        // message ends the helper's stop.
+        expect(
+          resultsIn(prompts, "TASK-LEAD").map((result) => JSON.parse(result)),
+        ).toEqual([
+          expect.not.objectContaining({ delivery: expect.anything() }),
+          expect.objectContaining({ delivery: "queued" }),
+          expect.objectContaining({ delivery: "started" }),
+        ]);
+        expect(skippedBefore).toBe(0);
+        expect(requestsWith(prompts, "NEWER-HELPER")).toBe(1);
+        // The message that the stop skipped never runs, also with the newer
+        // one.
+        expect(requestsWith(prompts, "SKIPPED-HELPER")).toBe(0);
+      });
     });
   },
 );

@@ -20,6 +20,7 @@ import {
   type ConversationEvent,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { rateLimitSlackPosts } from "../../fixtures/slack-post-faults";
 import {
   TEST_CHANNEL_ID,
   TEST_DM_CHANNEL_ID,
@@ -460,6 +461,42 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(assistantMessages(events)).toEqual([]);
       // Only the rejected reply.
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
+
+  describe("delivery:slack-reply-retry-exhausted", () => {
+    it("gives up a reply that Slack keeps rate-limiting, and posts the next reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.replyIn("and the canary?", "SECOND-ANSWER");
+      fixture.model.replyIn(
+        "is the deploy done?",
+        ...Array(4).fill("FIRST-ANSWER"),
+      );
+      const limit = rateLimitSlackPosts("FIRST-ANSWER");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "and the canary?",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(limit.tries()).toBeGreaterThan(1);
+      // Slack took no post of the first reply. The failure notice and the
+      // next reply post in order.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringMatching(/^I ran into an internal error/),
+        "SECOND-ANSWER",
+      ]);
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(
+        events
+          .map((event) => event.type)
+          .filter(
+            (type) => type === "turn_failed" || type === "turn_completed",
+          ),
+      ).toEqual(["turn_failed", "turn_completed"]);
     });
   });
 });
