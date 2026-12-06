@@ -22,7 +22,7 @@ import { JUNIOR_VERSION } from "./version";
 import { createLocationRoutes } from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
 import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
-import { createPeopleRoutes } from "./api/people/routes";
+import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
 import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
 import { createSearchRoutes } from "./api/search/routes";
 import { createServiceAccountRoutes } from "./api/service-accounts/routes";
@@ -217,7 +217,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   );
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
-  app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
+  app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
   app.route("/api/locations", createLocationRoutes({ app: options.app }));
   app.route("/api/search", createSearchRoutes({ app: options.app }));
   app.route(SPACES_API_PATH, createSpaceRoutes(services));
