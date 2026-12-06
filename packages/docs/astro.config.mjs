@@ -132,6 +132,7 @@ export default defineConfig({
               link: "/concepts/watches/",
             },
             { label: "Automations", link: "/concepts/automations/" },
+            { label: "Code Changes", link: "/concepts/code-changes/" },
             {
               label: "Data & Privacy",
               link: "/concepts/data-and-privacy/",
