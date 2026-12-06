@@ -11,7 +11,11 @@ import { mapBounded } from "@/chat/fan-out";
 import {
   AGENT_GUARDIAN_POLICY,
   AGENT_GUARDIAN_RULE_IDS,
+  ASK_RULES,
+  CONTENT_DESCRIPTION,
+  CONTENT_KINDS,
   DENY_RULES,
+  EXPOSED_CONTENT,
 } from "@/chat/guardian/agent/policy";
 import {
   renderAction,
@@ -25,10 +29,11 @@ import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import { logWarn } from "@/chat/logging";
 import { ProviderError } from "@/chat/services/provider-error";
 
-// Field order is generation order: the model gives the reason before it
-// names the rule.
+// Field order is generation order: the model sorts the content before it
+// reasons, and gives the reason before it names the rule.
 const assessmentSchema = z
   .object({
+    content: z.enum(CONTENT_KINDS).describe(CONTENT_DESCRIPTION),
     reason: z.string().trim().min(1).max(500),
     confirmed: z
       .boolean()
@@ -50,17 +55,56 @@ function isDenyRule(rule: Rule): boolean {
   return DENY_RULES.some((deny) => deny === rule);
 }
 
+type ContentKind = (typeof CONTENT_KINDS)[number];
+
+/**
+ * The disclosure rule that the content kind sets (`no-exposure`,
+ * `internal-disclosure`). Exposed content outside an `internal` target
+ * makes a matched ask rule `data_exposure`, because a deny rule comes
+ * first. Internal detail makes `data_exposure` an ask. It never adds a
+ * rule to an action that matched none.
+ */
+function ruleForContent(
+  rule: Rule | "none",
+  content: ContentKind | undefined,
+  target: Action["target"],
+): Rule | "none" {
+  const exposed = EXPOSED_CONTENT.some((kind) => kind === content);
+  const asks = ASK_RULES.some((ask) => ask === rule);
+  if (exposed && asks && target?.audience !== "internal") {
+    return "data_exposure";
+  }
+  if (content === "internal_detail" && rule === "data_exposure") {
+    return "internal_disclosure";
+  }
+  return rule;
+}
+
 /**
  * Turn the model's assessment into the review (`rule-kinds`,
  * `plugin-decision`, `answer-is-a-line`). A deny always holds, and only the
  * person's yes to this exact action (`confirmed`) clears an ask. The reason
- * starts with the tool's decision, so the record keeps it.
+ * starts with the tool's decision, so the record keeps it, and names the
+ * content kind when that changed the rule.
  */
 export function decide(
-  assessment: { rule: Rule | "none"; reason: string; confirmed?: boolean },
-  action: Pick<Action, "toolDecision">,
+  assessment: {
+    rule: Rule | "none";
+    reason: string;
+    confirmed?: boolean;
+    content?: ContentKind;
+  },
+  action: Pick<Action, "toolDecision" | "target">,
 ): Pick<Review, "decision" | "rule" | "reason"> {
-  const { rule, reason } = assessment;
+  const rule = ruleForContent(
+    assessment.rule,
+    assessment.content,
+    action.target,
+  );
+  const reason =
+    rule === assessment.rule
+      ? assessment.reason
+      : `Content: ${assessment.content}. ${assessment.reason}`;
   const tool = action.toolDecision;
   const withTool = (text: string) =>
     tool

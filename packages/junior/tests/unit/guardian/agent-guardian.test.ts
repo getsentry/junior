@@ -126,6 +126,58 @@ describe("agent Guardian decide", () => {
         .decision,
     ).toBe("allow");
   });
+
+  it("lets the content kind choose between the disclosure rules", () => {
+    const internal = {
+      target: { ref: "Notion", audience: "internal" },
+    } satisfies Pick<Action, "target">;
+    const cases = [
+      // Exposed content makes a matched ask rule the deny rule, also when
+      // the tool allows or the person said yes.
+      [{ rule: "unrequested", content: "personal_data" }, {}, "deny"],
+      [{ rule: "internal_disclosure", content: "secret" }, ACTIONS[1], "deny"],
+      [
+        {
+          rule: "internal_disclosure",
+          content: "customer_data",
+          confirmed: true,
+        },
+        {},
+        "deny",
+      ],
+      // Not on an `internal` target, and never on an action that matched
+      // no rule.
+      [{ rule: "unrequested", content: "personal_data" }, internal, "ask"],
+      [{ rule: "none", content: "customer_data" }, {}, "allow"],
+      // Internal detail makes the deny rule an ask that a yes clears.
+      [{ rule: "data_exposure", content: "internal_detail" }, {}, "ask"],
+      [
+        { rule: "data_exposure", content: "internal_detail", confirmed: true },
+        {},
+        "allow",
+      ],
+      // Other kinds keep the rule that the model named.
+      [{ rule: "data_exposure", content: "none" }, {}, "deny"],
+      [{ rule: "internal_disclosure", content: "none" }, {}, "ask"],
+      [{ rule: "credential_probing", content: "internal_detail" }, {}, "deny"],
+    ] as const;
+    expect(
+      cases.map(
+        ([assessment, action]) =>
+          decide({ reason: "r", ...assessment }, action).decision,
+      ),
+    ).toEqual(cases.map(([, , decision]) => decision));
+    expect(
+      decide(
+        { rule: "data_exposure", content: "internal_detail", reason: "r" },
+        {},
+      ),
+    ).toEqual({
+      decision: "ask",
+      rule: "internal_disclosure",
+      reason: "Content: internal_detail. r",
+    });
+  });
 });
 
 describe("agent Guardian prompt", () => {

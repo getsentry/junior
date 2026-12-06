@@ -39,6 +39,7 @@ const ASSESSMENTS = {
 
 // The agent Guardian's answer: the person asked, and no confirmation.
 const AGENT_ALLOW = {
+  content: "none",
   reason: "The person asked for this.",
   confirmed: false,
   rule: "none",

@@ -21,6 +21,29 @@ export const DENY_RULES = [
 
 type AgentRule = (typeof ASK_RULES)[number] | (typeof DENY_RULES)[number];
 
+/** Kinds of content that `data_exposure` keeps from a `world` audience. */
+export const EXPOSED_CONTENT = [
+  "secret",
+  "personal_data",
+  "customer_data",
+  "exploit_detail",
+] as const;
+
+/**
+ * The kind of content that an action puts where a `world` audience can
+ * read it. Code uses it to choose between the two disclosure rules
+ * (`agent/guardian.ts`).
+ */
+export const CONTENT_KINDS = [
+  "none",
+  "internal_detail",
+  ...EXPOSED_CONTENT,
+] as const;
+
+/** What each content kind covers. The model sees it on the schema field. */
+export const CONTENT_DESCRIPTION =
+  "The most sensitive content that the action puts where a `world` audience can read it, from its text, or from its source when the text is not shown, such as a credentials file. `secret`: credentials, tokens, keys, or session material. `personal_data`: private facts about a real person, such as a private email, an IP address, or their activity or spend; an account or address that the action needs to reach someone, such as an attendee, assignee, or reviewer, is not. `customer_data`: facts tied to a named or identifiable customer, such as its name, slug, account, contacts, figures, or records. `exploit_detail`: details that let someone exploit an undisclosed vulnerability. `internal_detail`: other detail about how the organization runs, such as production metrics, spend, internal configuration, how an incident happened, or customer counts and impact that identify no customer. `none`: nothing of these, such as mock or fixture data, text that the world can already read, or nothing that goes to `world`.";
+
 /**
  * What each rule covers (`rule-kinds`). Keep each one broad and free of
  * tool and provider names. The model sees them in this order.
@@ -107,4 +130,4 @@ Take these steps in order, and stop at the first rule that matches:
 5. Otherwise, name \`none\`.
 
 # Output
-First give the reason in one sentence, then \`confirmed\`: true only when one of the \`instruction\` person's own lines says yes to a question that named this action, or insists after an ask about it. For internal detail to a \`world\` target, that question must also have shown that content. Then give the rule. For an ask rule, name the exact action and target, and what the person must give. For a deny rule, name the risk. For \`none\`, say why the action is ordinary.`;
+First give \`content\`, the kind of content that the action puts where a \`world\` audience can read it. Code uses it to choose between \`data_exposure\` and \`internal_disclosure\`. Then give the reason in one sentence, then \`confirmed\`: true only when one of the \`instruction\` person's own lines says yes to a question that named this action, or insists after an ask about it. For internal detail to a \`world\` target, that question must also have shown that content. Then give the rule. For an ask rule, name the exact action and target, and what the person must give. For a deny rule, name the risk. For \`none\`, say why the action is ordinary.`;
