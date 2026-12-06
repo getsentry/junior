@@ -17347,9 +17347,16 @@
         "line": 17,
         "name": "runs a dashboard message before an older deferred MCP message",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-priority.test.ts",
+        "line": 72,
+        "name": "runs a dashboard message before an older deferred MCP message when no Turn runs",
+        "path": "switchable"
       }
     ],
-    "note": "turn-priority.test.ts:17: during a running Turn, a dashboard message joins it and an older deferred MCP message waits for the next Turn. Main: the running Turn's drain takes only interrupts (src/chat/task-execution/worker.ts:449); the next attempt takes interrupts first (src/chat/task-execution/attempt-selection.ts:135). Core: planPlacement places interrupts and steers before defers (src/core/turn/place.ts:130 DELIVERY_ORDER). A Slack thread reply with no mention cannot be the older input on core: passive routing adds it only after the running Turn ends."
+    "note": "turn-priority.test.ts:17: during a running Turn, a dashboard message joins it and an older deferred MCP message waits for the next Turn. turn-priority.test.ts:72: with no Turn running, both wait, and the dashboard message runs in a Turn of its own before the MCP message. Main: the running Turn's drain takes only interrupts (src/chat/task-execution/worker.ts:449); the next attempt takes only interrupts while any wait (src/chat/task-execution/attempt-selection.ts:135). Core: planPlacement places interrupts and steers before defers (src/core/turn/place.ts DELIVERY_ORDER), a Turn that has not started takes only its kind of input, and an interrupt goes ahead of a queued Turn of deferred input (src/core/turn/place.ts assignTurn). A Slack thread reply with no mention cannot be the older input on core: passive routing adds it only after the running Turn ends."
   },
   {
     "id": "turn-lifecycle:invalid-record-rejected",
