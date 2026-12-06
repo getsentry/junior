@@ -15,6 +15,7 @@
 import {
   activateAutomationVersionOperation,
   deleteAutomationOperation,
+  searchAutomationsOperation,
   listAutomationVersionsOperation,
   runAutomationNowOperation,
 } from "@/api/automations/operations";
@@ -25,7 +26,6 @@ import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
-import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
 import {
   promptModeTurnTools,
   type TurnBehavior,
@@ -187,7 +187,9 @@ const CORE_TOOLS = {
   listWatches: always(listWatchesToolDefinition),
   stopWatchingResources: always(stopWatchingResourcesToolDefinition),
   createAutomation: RUN_BUILT,
-  searchAutomations: always(searchAutomationsToolDefinition),
+  searchAutomations: always(
+    agentOperationToolDefinition(searchAutomationsOperation),
+  ),
   updateAutomation: RUN_BUILT,
   deleteAutomation: always(
     agentOperationToolDefinition(deleteAutomationOperation),

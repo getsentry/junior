@@ -3,10 +3,10 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import {
   deleteAutomationOperation,
   runAutomationNowOperation,
+  searchAutomationsOperation,
 } from "@/api/automations/operations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -325,10 +325,9 @@ describe("Scheduled automation tools", () => {
       runAutomationNowOperation,
       createContext(testApp()).runtime,
     );
-    const listTool = createSearchAutomationsTool(
-      testApp(),
-      createContext(testApp()),
-      NO_EVENTS,
+    const listTool = createAgentOperationTool(
+      searchAutomationsOperation,
+      createContext(testApp()).runtime,
     );
     const schema = createTool.inputSchema as {
       properties?: Record<string, unknown>;
@@ -510,10 +509,9 @@ describe("Scheduled automation tools", () => {
     expect(created).not.toHaveProperty("data");
 
     const listed = await executeTool(
-      createSearchAutomationsTool(
-        testApp(),
-        createContext(testApp()),
-        NO_EVENTS,
+      createAgentOperationTool(
+        searchAutomationsOperation,
+        createContext(testApp()).runtime,
       ),
       {},
     );
@@ -533,10 +531,9 @@ describe("Scheduled automation tools", () => {
     expect(listed).not.toHaveProperty("cards");
 
     const sameChannelOtherThread = await executeTool(
-      createSearchAutomationsTool(
-        testApp(),
-        createContext(testApp()),
-        NO_EVENTS,
+      createAgentOperationTool(
+        searchAutomationsOperation,
+        createContext(testApp()).runtime,
       ),
       {},
     );
@@ -1035,7 +1032,7 @@ describe("Scheduled automation tools", () => {
     ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(
-      createSearchAutomationsTool(testApp(), context, NO_EVENTS),
+      createAgentOperationTool(searchAutomationsOperation, context.runtime),
       {},
     );
     expect(listed).toMatchObject({ automations: [] });
@@ -1227,7 +1224,10 @@ describe("Scheduled automation tools", () => {
     // Anyone in the workspace can find and manage a public-channel task.
     await expect(
       executeTool(
-        createSearchAutomationsTool(testApp(), readerElsewhere, NO_EVENTS),
+        createAgentOperationTool(
+          searchAutomationsOperation,
+          readerElsewhere.runtime,
+        ),
         {
           query: automationId,
         },
@@ -1371,10 +1371,9 @@ describe("Scheduled automation tools", () => {
 
     // Any context that resolves to the same DM channel can list and manage.
     const listed = await executeTool(
-      createSearchAutomationsTool(
-        testApp(),
-        createContext(testApp(), { channelId: "DDM" }),
-        NO_EVENTS,
+      createAgentOperationTool(
+        searchAutomationsOperation,
+        createContext(testApp(), { channelId: "DDM" }).runtime,
       ),
       {},
     );
@@ -2176,29 +2175,28 @@ describe("Scheduled automation tools", () => {
       result.automations.map((task) => task.id).sort();
     // By default, search finds the requester's tasks and every task here.
     const all = await executeTool(
-      createSearchAutomationsTool(testApp(), creator, NO_EVENTS),
+      createAgentOperationTool(searchAutomationsOperation, creator.runtime),
       {},
     );
     expect(ids(all)).toHaveLength(3);
     expect(all).toMatchObject({ truncated: false });
     const here = await executeTool(
-      createSearchAutomationsTool(testApp(), creator, NO_EVENTS),
+      createAgentOperationTool(searchAutomationsOperation, creator.runtime),
       { scope: "current_conversation" },
     );
     expect(ids(here)).toEqual(
       [mine.automation.id, theirs.automation.id].sort(),
     );
     const own = await executeTool(
-      createSearchAutomationsTool(testApp(), otherActor, NO_EVENTS),
+      createAgentOperationTool(searchAutomationsOperation, otherActor.runtime),
       { scope: "mine" },
     );
     expect(ids(own)).toEqual([theirs.automation.id]);
 
     const found = await executeTool(
-      createSearchAutomationsTool(
-        testApp(),
-        createContext(testApp(), { channelId: "CTARGET" }),
-        NO_EVENTS,
+      createAgentOperationTool(
+        searchAutomationsOperation,
+        createContext(testApp(), { channelId: "CTARGET" }).runtime,
       ),
       {
         destination: `${TEST_TEAM_ID}:CSOURCE`,
@@ -2226,16 +2224,13 @@ describe("Scheduled automation tools", () => {
       `https://junior.example/automations/${mine.automation.id}`,
     ]) {
       const byId = await executeTool(
-        createSearchAutomationsTool(
-          testApp(),
-          createContext(testApp(), { channelId: "CTARGET" }),
-          NO_EVENTS,
+        createAgentOperationTool(
+          searchAutomationsOperation,
+          createContext(testApp(), { channelId: "CTARGET" }).runtime,
         ),
         { query },
       );
-      expect(byId.automations.map((task: { id: string }) => task.id)).toEqual([
-        mine.automation.id,
-      ]);
+      expect(ids(byId)).toEqual([mine.automation.id]);
     }
   });
 
@@ -2319,13 +2314,19 @@ describe("Scheduled automation tools", () => {
     });
 
     await expect(
-      executeTool(createSearchAutomationsTool(testApp(), source, NO_EVENTS), {
-        scope: "current_conversation",
-      }),
+      executeTool(
+        createAgentOperationTool(searchAutomationsOperation, source.runtime),
+        {
+          scope: "current_conversation",
+        },
+      ),
     ).resolves.toMatchObject({ automations: [] });
     await expect(
       executeTool(
-        createSearchAutomationsTool(testApp(), publicTarget, NO_EVENTS),
+        createAgentOperationTool(
+          searchAutomationsOperation,
+          publicTarget.runtime,
+        ),
         {
           scope: "current_conversation",
         },
@@ -2834,7 +2835,10 @@ describe("Scheduled automation tool execution modes", () => {
     const context = createContext(testApp());
 
     const createTool = createAutomationTool(testApp(), context, NO_EVENTS);
-    const listTool = createSearchAutomationsTool(testApp(), context, NO_EVENTS);
+    const listTool = createAgentOperationTool(
+      searchAutomationsOperation,
+      context.runtime,
+    );
     const updateTool = createUpdateAutomationTool(
       testApp(),
       context,

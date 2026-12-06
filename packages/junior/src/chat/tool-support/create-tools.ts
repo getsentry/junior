@@ -2,6 +2,7 @@ import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import {
   activateAutomationVersionOperation,
   deleteAutomationOperation,
+  searchAutomationsOperation,
   listAutomationVersionsOperation,
   runAutomationNowOperation,
 } from "@/api/automations/operations";
@@ -93,7 +94,6 @@ import {
 } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
@@ -291,7 +291,7 @@ const STATIC_TOOL_BINDERS = {
   stopWatchingResources: (run) => createStopWatchingResourcesTool(run.context),
   searchAutomations: (run) =>
     withDisabledReason(
-      createSearchAutomationsTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(searchAutomationsOperation, run.context),
       run.automationDisabledReason,
     ),
   deleteAutomation: (run) =>

@@ -3,7 +3,7 @@ import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
+import { searchAutomationsOperation } from "@/api/automations/operations";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
@@ -235,7 +235,8 @@ describe("event automation blocking", () => {
         "The skill unknown-check is not installed.",
       );
       const { automation } = await create("release-check");
-      const tools = automationToolContext(context(app));
+      const runtime = context(app);
+      const tools = automationToolContext(runtime);
       const update = (input: Record<string, unknown>) =>
         execute(
           createUpdateAutomationTool(app, tools, buildEventCatalog(app)),
@@ -245,12 +246,9 @@ describe("event automation blocking", () => {
           },
         );
       const search = (skill: string) =>
-        execute(
-          createSearchAutomationsTool(app, tools, buildEventCatalog(app)),
-          {
-            skill,
-          },
-        ) as Promise<{
+        execute(createAgentOperationTool(searchAutomationsOperation, runtime), {
+          skill,
+        }) as Promise<{
           automations: Array<{ id: string; task: unknown }>;
         }>;
       await update({ context: "Only check getsentry/junior." });

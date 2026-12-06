@@ -3,7 +3,7 @@ import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
+import { searchAutomationsOperation } from "@/api/automations/operations";
 import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import {
@@ -664,11 +664,7 @@ describe("event automations", () => {
     ).rejects.toThrow(/"message\.posted" is not an event for this source/);
 
     const listed = (await execute(
-      createSearchAutomationsTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
+      createAgentOperationTool(searchAutomationsOperation, context(appContext)),
       {},
     )) as {
       automations: unknown[];

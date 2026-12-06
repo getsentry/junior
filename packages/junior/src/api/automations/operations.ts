@@ -15,6 +15,8 @@ import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import { pageInputFields } from "@/api/schema/page";
 import { readAutomationExecutions } from "@/chat/automations/execution-stats";
 import {
+  readTaskCandidates,
+  readViewerAutomations,
   readViewerAutomationVersions,
   resolveViewerTaskCandidate,
   ViewerTaskNotFoundError,
@@ -26,6 +28,8 @@ import {
 } from "@/chat/automations/revision";
 import { automationTaskSchema } from "@/chat/automations/task";
 import {
+  agentAutomationQuery,
+  automationSearchInputSchema,
   automationToolContext,
   automationToolViewer,
   requireToolAutomation,
@@ -33,20 +37,26 @@ import {
 } from "@/chat/automations/tool-access";
 import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
 import {
+  automationSearchResultSchema,
   automationToolResult,
   automationToolResultSchema,
+  compactAutomation,
 } from "@/chat/automations/tool-support";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import type { Viewer } from "@/api/viewer";
 import { removedCardSchema } from "@/chat/conversations/cards";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { jsonResponse } from "../http";
+import { jsonResponse, throwApiError } from "../http";
+import { mcpAutomation, mcpAutomationSchema } from "../mcp/automation";
+import { attachAutomationMentions } from "./mentions";
 import { defineOperation } from "../operation";
 import {
   automationEditErrorSchema,
   automationEditSchema,
   automationLifecycleSchema,
+  automationListPageSchema,
+  automationListQuerySchema,
   automationRunCursorSchema,
   automationRunHistorySchema,
   automationUpdateSchema,
@@ -54,6 +64,17 @@ import {
   automationVersionListSchema,
   eventTriggerDescriptionSchema,
 } from "../schema/automation";
+
+/** Position after the last row of a `sort=activity` page. */
+const automationListCursorSchema = z
+  .object({
+    activityAtMs: z.number().int().nonnegative(),
+    id: z.string().min(1),
+  })
+  .strict();
+
+// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
+const listQuery = automationListQuerySchema.shape;
 
 // The route param, which MCP takes as an input field.
 const automationIdInput = {
@@ -72,13 +93,24 @@ function agentAutomationInput(description: string) {
   };
 }
 
-// The agent tools that change an Automation go through Guardian one at a time.
-const agentAutomationWrite = {
+// Every agent Automation tool is deferred and acts as the Turn's caller.
+const agentAutomationRead = {
   exposure: "deferred" as const,
   source: AUTOMATIONS_TOOL_SOURCE,
   viewer: automationToolViewer,
+};
+
+// The agent tools that change an Automation go through Guardian one at a time.
+const agentAutomationWrite = {
+  ...agentAutomationRead,
   approvalMode: "review" as const,
   executionMode: "sequential" as const,
+};
+
+const readAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: true,
 };
 
 const writeAnnotations = {
@@ -307,11 +339,7 @@ export const listAutomationRunsOperation = defineOperation({
     })
     .strict(),
   output: automationRunHistorySchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: (viewer, { id, cursor, limit }, { app }) =>
     mapAutomationErrors(async () => {
       if (!(await resolveViewerTaskCandidate(app, viewer, id))) {
@@ -384,34 +412,18 @@ export const listAutomationVersionsOperation = defineOperation({
     "List the saved versions of an automation, newest first, with the version that matches its current settings.",
   input: z.object(automationIdInput).strict(),
   output: automationVersionListSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: (viewer: Viewer, { id }, { app }) =>
     mapAutomationErrors(() => readViewerAutomationVersions(app, viewer, id)),
   api: { method: "GET", path: "/api/automations/:id/versions" },
   mcp: { title: "List automation versions", scope: "automations:read" },
   agent: {
-    exposure: "deferred",
-    source: AUTOMATIONS_TOOL_SOURCE,
+    ...agentAutomationRead,
     description:
       "Return the saved versions of one scheduled or event automation, newest first, with what each version ran and which one matches its settings now. Each edit that changes the settings saves a version.",
-    viewer: automationToolViewer,
-    input: {
-      schema: z
-        .object({
-          automation_id: z
-            .string()
-            .min(1)
-            .describe(
-              "ID of the automation, from searchAutomations or its dashboard URL.",
-            ),
-        })
-        .strict(),
-      toInput: ({ automation_id }) => ({ id: automation_id }),
-    },
+    input: agentAutomationInput(
+      "ID of the automation, from searchAutomations or its dashboard URL.",
+    ),
     output: {
       schema: z
         .object({
@@ -533,8 +545,124 @@ export const activateAutomationVersionOperation = defineOperation({
   },
 });
 
+/** Search the Automations that the viewer can see. */
+export const searchAutomationsOperation = defineOperation({
+  name: "searchAutomations",
+  description:
+    "Search the automations that you can see, newest first. An automation is a saved instruction or skill that runs on a schedule or on events.",
+  input: automationListQuerySchema,
+  output: automationListPageSchema,
+  annotations: readAnnotations,
+  run: async (viewer: Viewer, query, { app }) => {
+    if (query.cursor && query.sort !== "activity") {
+      throwApiError(400, "A cursor pages only sort=activity.");
+    }
+    const after = query.cursor
+      ? decodePageCursor(
+          automationListCursorSchema,
+          query.cursor,
+          "Invalid Automation list cursor.",
+        )
+      : undefined;
+    const { next, ...list } = await readViewerAutomations(
+      app,
+      viewer,
+      query,
+      after,
+    );
+    return {
+      ...list,
+      automations: await attachAutomationMentions(
+        app,
+        app.sql,
+        list.automations,
+      ),
+      ...(next
+        ? { nextCursor: encodePageCursor(automationListCursorSchema, next) }
+        : undefined),
+    };
+  },
+  api: { method: "GET", path: "/api/automations" },
+  mcp: {
+    title: "Search automations",
+    scope: "automations:read",
+    input: {
+      schema: z
+        .object({
+          q: listQuery.q.describe(
+            "Text to search for in titles, instructions, and skill names.",
+          ),
+          scope: z
+            .enum(["all", "mine", "public", "attention"])
+            .default("all")
+            .describe(
+              "`mine` lists the ones you created. `public` lists the ones in public channels. `attention` lists the ones that are blocked, cannot run, or had a problem in their last run.",
+            ),
+          type: listQuery.type.describe(
+            "`scheduled` lists the ones with a schedule, `event` the ones that run on events.",
+          ),
+          state: listQuery.state.describe(
+            "`active`, `blocked`, `paused`, or `completed` lists the ones in that state. `unavailable` lists event automations whose trigger a plugin no longer supports.",
+          ),
+          destination: listQuery.destination.describe(
+            "Only automations that deliver to this destination, by the destinationId of a result.",
+          ),
+          skill: listQuery.skill.describe(
+            "Only automations that run this skill, by exact name.",
+          ),
+          page: listQuery.page.describe("Page number, from 1."),
+        })
+        .strict(),
+      toInput: (input) => input,
+    },
+    output: {
+      schema: z
+        .object({
+          automations: z.array(mcpAutomationSchema),
+          total: z.number().int().describe("Matches across every page."),
+        })
+        .strict(),
+      toOutput: ({ automations, total }, { app }) => ({
+        automations: automations.map((automation) =>
+          mcpAutomation(app, automation),
+        ),
+        total: total ?? automations.length,
+      }),
+    },
+  },
+  agent: {
+    ...agentAutomationRead,
+    description:
+      "List and search scheduled and event automations. It finds the requester's automations, automations in public channels, and automations that deliver to this conversation. Each result says whether the requester is the creator (is_creator); only the creator can change its credential use. For an event automation, warn when trigger.available is false and explain trigger.problems: the automation stays stored, but a plugin no longer supports its resource type, an event, or a filter. Update the trigger to fix it.",
+    input: {
+      schema: automationSearchInputSchema,
+      toInput: (input, context) =>
+        agentAutomationQuery(automationToolContext(context), input),
+    },
+    output: {
+      schema: automationSearchResultSchema,
+      // The agent result reads each stored Automation for its compact form.
+      toOutput: async ({ automations, total }, { app }, viewer) => {
+        const catalog = buildEventCatalog(app);
+        const candidates = await readTaskCandidates(
+          app,
+          viewer,
+          automations.map((automation) => automation.id),
+        );
+        return {
+          automations: candidates.map((candidate) =>
+            compactAutomation(app, candidate, catalog),
+          ),
+          truncated: (total ?? 0) > automations.length,
+        };
+      },
+    },
+  },
+});
+
 /** Every Automation operation that MCP serves. */
 export const automationOperations = [
+  searchAutomationsOperation,
   createAutomationOperation,
   updateAutomationOperation,
   setAutomationLifecycleOperation,

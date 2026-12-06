@@ -10,14 +10,9 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
 import type { Viewer } from "@/api/viewer";
-import { readAutomationCollection } from "./collection";
 import { requireAutomationCreator, type AutomationCreator } from "./create";
 import { deleteAutomation } from "./edit";
-import {
-  readTaskCandidates,
-  resolveViewerTaskCandidate,
-  type TaskCandidate,
-} from "./read";
+import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 
 type ResolvedActor = { identity: Identity; user?: User };
 
@@ -260,15 +255,13 @@ export const automationSearchInputSchema = z
   .strict();
 
 /**
- * Search Automations with the dashboard Automations search, as the tool
- * caller sees them. Returns them in search order.
+ * Map an agent Automation search to the dashboard list query. The
+ * `current_conversation` scope lists the Automations that deliver here.
  */
-export async function searchToolAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
-  context: AutomationToolContext,
-  caller: AutomationToolCaller,
+export function agentAutomationQuery(
+  context: Pick<AutomationToolContext, "destination">,
   input: z.output<typeof automationSearchInputSchema>,
-): Promise<{ automations: TaskCandidate[]; truncated: boolean }> {
+): z.input<typeof automationListQuerySchema> {
   let destination = input.destination ?? undefined;
   if (input.scope === "current_conversation") {
     const here = destinationFilterValue(requireToolDestination(context));
@@ -279,30 +272,18 @@ export async function searchToolAutomations(
     }
     destination = here;
   }
-  const { rows, total } = await readAutomationCollection(
-    app,
-    caller.viewer,
-    automationListQuerySchema.parse({
-      q: input.query ?? undefined,
-      scope:
-        input.scope === "mine" ||
-        input.scope === "public" ||
-        input.scope === "attention"
-          ? input.scope
-          : "all",
-      type: input.type ?? "all",
-      state: input.state ?? "all",
-      destination,
-      skill: input.skill ?? undefined,
-      pageSize: MAX_SEARCHED_AUTOMATIONS,
-    }),
-  );
   return {
-    automations: await readTaskCandidates(
-      app,
-      caller.viewer,
-      rows.map((row) => row.id),
-    ),
-    truncated: total > rows.length,
+    q: input.query ?? undefined,
+    scope:
+      input.scope === "mine" ||
+      input.scope === "public" ||
+      input.scope === "attention"
+        ? input.scope
+        : "all",
+    type: input.type ?? "all",
+    state: input.state ?? "all",
+    destination,
+    skill: input.skill ?? undefined,
+    pageSize: MAX_SEARCHED_AUTOMATIONS,
   };
 }

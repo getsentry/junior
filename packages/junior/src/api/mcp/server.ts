@@ -17,7 +17,6 @@ import { registerMcpOperationTool } from "./tools/operation";
 import { registerCreateConversationTool } from "./tools/create-conversation";
 import { registerGetAutomationTool } from "./tools/get-automation";
 import { registerGetConversationTool } from "./tools/get-conversation";
-import { registerSearchAutomationsTool } from "./tools/search-automations";
 import { registerListConversationMessagesTool } from "./tools/list-conversation-messages";
 import { registerMarkConversationReadTool } from "./tools/mark-conversation-read";
 import { registerSearchConversationsTool } from "./tools/search-conversations";
@@ -41,10 +40,7 @@ const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
     registerSendMessageTool,
   ],
   "inbox_items:read": [],
-  "automations:read": [
-    registerSearchAutomationsTool,
-    registerGetAutomationTool,
-  ],
+  "automations:read": [registerGetAutomationTool],
   "automations:manage": [],
   "automations:write": [],
 };
