@@ -16,11 +16,16 @@ import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { startLocationThread } from "@/chat/conversations/sql/location";
+import {
+  turnEndStatus,
+  type ConversationStatusWrite,
+} from "@/chat/conversations/sql/stored-status";
 import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { mapBounded } from "@/chat/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
+import { asksPerson } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnDestination, findTurnInputs } from "@/core/turn/inbox";
@@ -350,15 +355,23 @@ export async function compat__writeTurnEnded(
     settled.some((row) => row.state === "sent" || row.state === "skipped");
   // As main, a Turn that ends on `reportBlocked` ends as blocked
   // (chat/task-execution/conversation-turn.ts:833).
-  const answer =
+  const history =
     turn.state === "completed"
-      ? readTurnAnswer(await loadTurnAgentHistory({ executor }, turn.turnId))
+      ? await loadTurnAgentHistory({ executor }, turn.turnId)
       : undefined;
+  const answer = history && readTurnAnswer(history);
   const blocked = answer !== undefined && "blocked" in answer;
   // Only the `fail` try gets here with a row pending. Its replies that gave
   // up recorded their failure (abandon-replies.ts), and a row still pending
   // is an agent update's, which is no reply.
   const replyFailure = await findReplyFailure({ executor }, turn);
+  const end = compatEndEvent(
+    turn,
+    endedAt.getTime(),
+    replied,
+    blocked,
+    replyFailure,
+  );
   await executor.transaction(async () =>
     createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
@@ -371,10 +384,28 @@ export async function compat__writeTurnEnded(
           botName,
           turn.state === "completed" && !replyFailure,
         )),
-        compatEndEvent(turn, endedAt.getTime(), replied, blocked, replyFailure),
+        end,
       ],
+      compatEndStatus(end, {
+        awaitingAnswer:
+          !blocked && history !== undefined && asksPerson(history),
+      }),
     ),
   );
+}
+
+// As main's `finishTurn` (chat/runtime/turn-execution.ts), the status that a
+// completed Turn sets knows what only the Turn knows: an open question.
+function compatEndStatus(
+  end: NewConversationEvent,
+  facts: { awaitingAnswer: boolean },
+): { status?: ConversationStatusWrite } {
+  if (end.data.type !== "turn_completed") return {};
+  const status = turnEndStatus({
+    outcome: end.data.outcome,
+    ...(facts.awaitingAnswer ? { awaitingAnswer: true } : undefined),
+  });
+  return status ? { status: { status, endedTurnId: end.data.turnId } } : {};
 }
 
 // The `reply` answer events among a Turn's skipped outbox rows.

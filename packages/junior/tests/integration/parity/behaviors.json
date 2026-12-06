@@ -11546,12 +11546,17 @@
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
         "line": 224,
         "name": "needs input while a question waits, until a person dismisses it",
-        "path": "engine-neutral",
-        "note": "Status reads junior_inbox_items rows, not Turn state."
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 74,
+        "name": "needs input after a Turn that asked a question ends",
+        "path": "switchable"
       }
     ],
-    "engineNeutral": true,
-    "note": "The waiting agent.update to a parent (publishAgentUpdate) is an agent-teams handoff."
+    "note": "The stored status comes from the Turn's end, not from junior_inbox_items: main's finishTurn passes awaitingAnswer (chat/runtime/turn-execution.ts), and core's compat__writeTurnEnded reads the same askUserQuestion result from the Turn's agent history (delivery/compat__turn-ended.ts). The waiting agent.update to a parent (publishAgentUpdate) is an agent-teams handoff."
   },
   {
     "id": "product-features:inbox-ask-recommended-choice-first",
