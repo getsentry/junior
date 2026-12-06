@@ -5,6 +5,7 @@
 import { automationOperations } from "./automations/operations";
 import { conversationOperations } from "./conversations/operations";
 import { inboxItemOperations } from "./inbox-items/operations";
+import { inboxSnoozeOperations } from "./inbox-snoozes/operations";
 import type { SignedInOperation } from "./operation";
 
 /** Every operation, as REST and MCP see it. */
@@ -12,4 +13,5 @@ export const operations: readonly SignedInOperation[] = [
   ...conversationOperations,
   ...automationOperations,
   ...inboxItemOperations,
+  ...inboxSnoozeOperations,
 ];

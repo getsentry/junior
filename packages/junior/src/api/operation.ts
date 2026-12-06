@@ -78,8 +78,8 @@ export interface ApiOverrides {
    * fields from the query, and other methods read them from the JSON body.
    */
   path: `/api/${string}`;
-  /** `204` answers with no body. */
-  status?: 204;
+  /** `201` answers a created resource, and `204` answers with no body. */
+  status?: 201 | 204;
   /** The largest request body in bytes, for a route that takes large text. */
   bodyLimit?: number;
 }
@@ -249,8 +249,9 @@ function apiOperationHandler<
       input.data,
       services,
     );
-    if (operation.api?.status === 204) return emptyResponse();
-    return jsonResponse(operation.output, result);
+    const status = operation.api?.status;
+    if (status === 204) return emptyResponse();
+    return jsonResponse(operation.output, result, { status: status ?? 200 });
   };
 }
 
