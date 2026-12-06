@@ -94,6 +94,8 @@ export function mountCoreQueueRoutes(
         client: (wrapSend) => createGatewayModelClient(context, wrapSend),
         bot: chatConfig.bot,
         attachmentStorage,
+        delivery,
+        compat__mainWorkQueue: args.conversationWorkQueue,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,

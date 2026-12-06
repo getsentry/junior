@@ -3,11 +3,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { appendTurnHistory } from "@/core/history/write";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { promptHistoryEntries } from "@/core/turn/history-entries";
-import {
-  clearStaleReplyMeasure,
-  holdsLease,
-  type TurnLease,
-} from "@/core/turn/state";
+import { holdsLease, type TurnLease } from "@/core/turn/state";
 
 /**
  * Saves a model request's new messages, with the inputs it read and the
@@ -32,9 +28,6 @@ export async function savePrompt(
         promptHistoryEntries(turn, prompt),
         promptHostEvents(prompt),
       );
-      // The History now holds more than a stale reply's request measured.
-      // The step's compaction check ran before this save.
-      await clearStaleReplyMeasure({ executor }, turn.turnId);
       return true;
     }),
   );

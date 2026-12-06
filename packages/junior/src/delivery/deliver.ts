@@ -366,9 +366,9 @@ function retryKey(rowId: string, attempts: number): string {
 
 /**
  * Sends the stream's first pending row, if this transaction gets the
- * stream's lock, the row's Turn has ended and its retry wait is over. A
- * retryable failure leaves the row pending, so the stream's rows after it
- * wait.
+ * stream's lock and its retry wait is over. A row bound for a Watch or a
+ * Conversation also waits for its Turn's end. A retryable failure leaves
+ * the row pending, so the stream's rows after it wait.
  */
 async function sendNextRow(
   app: DeliveryApp,
@@ -412,8 +412,20 @@ async function sendNextRow(
     )
     .orderBy(asc(juniorTurnOutbox.eventSeq))
     .limit(1);
-  // The row's Turn is still running. Its end sends the message that sends it.
-  if (!row || row.turnState === "queued" || row.turnState === "running") {
+  if (!row) {
+    return { kind: "idle" };
+  }
+  const toWatch = watchDestinationSchema.safeParse(row.destination);
+  const toConversation = conversationDestinationSchema.safeParse(
+    row.destination,
+  );
+  // A reply goes out while its Turn runs, as main posts each tool-free
+  // message (src/chat/agent/index.ts:1011-1028). A Watch or another
+  // Conversation gets its rows after the Turn ends, whose message sends them.
+  if (
+    (row.turnState === "queued" || row.turnState === "running") &&
+    (toWatch.success || toConversation.success)
+  ) {
     return { kind: "idle" };
   }
   // A redelivered message during the wait sends nothing early. Its retry
@@ -425,7 +437,6 @@ async function sendNextRow(
       idempotencyKey: retryKey(row.id, row.attempts),
     };
   }
-  const toWatch = watchDestinationSchema.safeParse(row.destination);
   if (toWatch.success) {
     return {
       kind: "watch",
@@ -435,9 +446,6 @@ async function sendNextRow(
       watchId: toWatch.data.watchId,
     };
   }
-  const toConversation = conversationDestinationSchema.safeParse(
-    row.destination,
-  );
   if (toConversation.success) {
     return await sendToConversation(
       app,

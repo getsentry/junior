@@ -156,7 +156,6 @@ describe("Turn state", () => {
         resumedFrom: [],
         resumed: false,
         tookOverExpiredLease: false,
-        staleReplyInputTokens: null,
       },
     ]);
     const turn = await readTurn();
@@ -184,7 +183,6 @@ describe("Turn state", () => {
       resumedFrom: [],
       resumed: false,
       tookOverExpiredLease: true,
-      staleReplyInputTokens: null,
     });
     const running = await readTurn();
     expect(running).toMatchObject({
@@ -396,7 +394,6 @@ describe("Turn state", () => {
       resumedFrom: [],
       resumed: false,
       tookOverExpiredLease: false,
-      staleReplyInputTokens: null,
     });
     const running = await readTurn();
     expect(running).toMatchObject({ state: "running", leaseOwner: "worker-b" });

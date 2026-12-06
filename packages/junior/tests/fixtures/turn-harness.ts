@@ -367,6 +367,8 @@ export async function createTurnHarness(
         typeof tools === "function" ? tools : staticTools(tools),
       ),
       attachmentStorage,
+      delivery: recording.delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
     }),
   );
   queue.mount(

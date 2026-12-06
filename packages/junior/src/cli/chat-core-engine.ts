@@ -142,6 +142,8 @@ export async function runCoreEnginePrompt(
       app,
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
+      delivery: NO_DELIVERY,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
       tools: createTurnTools(
         {
           executor: engineCtx.executor,

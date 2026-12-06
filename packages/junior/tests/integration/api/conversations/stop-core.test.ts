@@ -21,6 +21,7 @@ import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
@@ -42,6 +43,7 @@ import { useAppContext } from "../../../fixtures/app-context";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { deferred } from "../../../fixtures/conversation-work";
 import { spawnInput } from "../../../fixtures/child-agents";
+import { createRecordingDelivery } from "../../../fixtures/recording-delivery";
 
 const testApp = useAppContext();
 
@@ -163,6 +165,8 @@ describe("conversation stop API on the core Turn engine", () => {
       }),
       bot: configured.config.bot,
       tools: withStepClient(staticTools([])),
+      delivery: createRecordingDelivery().delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
     });
     const runWake = async () => {
       const [, message] = send.mock.calls
@@ -502,6 +506,8 @@ describe("conversation stop API on the core Turn engine", () => {
       }),
       bot: configured.config.bot,
       tools: withStepClient(staticTools([])),
+      delivery: createRecordingDelivery().delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
     });
 
     await wake.handler(wakeMessage, {
@@ -613,6 +619,8 @@ describe("conversation stop API on the core Turn engine", () => {
       }),
       bot: configured.config.bot,
       tools: withStepClient(staticTools([])),
+      delivery: createRecordingDelivery().delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
     });
     const [, message] = send.mock.calls
       .filter(([topic]) => topic === TURN_WAKE_TOPIC)
@@ -667,6 +675,8 @@ describe("conversation stop API on the core Turn engine", () => {
       }),
       bot: configured.config.bot,
       tools: withStepClient(staticTools([])),
+      delivery: createRecordingDelivery().delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
     });
     const [, message] = send.mock.calls
       .filter(([topic]) => topic === TURN_WAKE_TOPIC)

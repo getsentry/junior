@@ -4,7 +4,7 @@
 // failTurn fails it. cancelTurns ends an open Turn. completed, failed and
 // cancelled are final. A lease covers one step. `not_before` holds a backoff.
 import { randomUUID } from "node:crypto";
-import type { AssistantMessage, UserMessage } from "@earendil-works/pi-ai";
+import type { UserMessage } from "@earendil-works/pi-ai";
 import {
   and,
   eq,
@@ -23,7 +23,6 @@ import {
   addAgentTurnUsage,
   agentTurnCostUsd,
   type AgentTurnUsage,
-  extractGenAiUsageSummary,
 } from "@/chat/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { readEventCursor } from "@/conversation-events/store";
@@ -213,12 +212,6 @@ export type ClaimedTurn = TurnLease & {
    * lost its worker and did not release the Turn.
    */
   tookOverExpiredLease: boolean;
-  /**
-   * The provider-measured input of this step's last request, whose final
-   * reply was stale. That request held the History that this step reads.
-   * Null when no reply was dropped.
-   */
-  staleReplyInputTokens: number | null;
 };
 
 // Writers take the Conversation lock before the Turn row, in that order, so
@@ -512,7 +505,6 @@ export async function claimTurn(
         conversationId: juniorTurns.conversationId,
         stepSeq: juniorTurns.stepSeq,
         attempts: juniorTurns.attempts,
-        staleReplyInputTokens: juniorTurns.staleReplyInputTokens,
         resumedFrom: sql<
           string[]
         >`coalesce(${juniorTurns.resumedWaitReasons}, '[]'::jsonb)`,
@@ -561,8 +553,8 @@ type CommittableStep = Exclude<
 /**
  * Commits a step in one transaction: the prompt's new messages and read
  * inputs, the step's messages, `afterReply` and facts, an outbox row per new
- * reply and the `discarded` usage. A continuing Turn queues again. A `stale`
- * final reply is not committed. Undefined, with no write, on a lost lease.
+ * reply and the `discarded` usage. A continuing Turn queues again. Undefined,
+ * with no write, on a lost lease.
  */
 export async function commitStep(
   {
@@ -581,12 +573,7 @@ export async function commitStep(
     facts: [],
   },
 ): Promise<
-  | "continue"
-  | "completed"
-  | "superseded"
-  | "stale"
-  | { cancelled: string[] }
-  | undefined
+  "continue" | "completed" | "superseded" | { cancelled: string[] } | undefined
 > {
   const nextStep = {
     stepSeq: sql`${juniorTurns.stepSeq} + 1`,
@@ -619,11 +606,6 @@ export async function commitStep(
         outcome === "waiting" && "wait" in step && !cleared.length
           ? step.wait
           : undefined;
-      if (outcome === "stale") {
-        return (await requeueStep({ executor }, turn, step, discarded))
-          ? outcome
-          : undefined;
-      }
       const fence = and(
         leaseFence(turn),
         eq(juniorTurns.conversationId, turn.conversationId),
@@ -694,15 +676,14 @@ export async function commitStep(
  * A completed step ends the Turn, and a waiting step makes it wait, only when
  * the commit reads every unread input. The scheduler can add an input after
  * the step read them, and the Conversation lock keeps more out until the
- * commit ends. A final reply that missed one is `stale`, so the Turn ends with
- * one reply to every input. A wait that missed one continues instead.
+ * commit ends. A step that missed one continues, so the next step answers it.
  */
 async function commitOutcome(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
   step: CommittableStep,
   prompt: PromptMessage[],
-): Promise<"continue" | "completed" | "waiting" | "superseded" | "stale"> {
+): Promise<"continue" | "completed" | "waiting" | "superseded"> {
   if (step.outcome !== "continue") {
     const read = new Set(
       prompt.flatMap((entry) =>
@@ -730,79 +711,10 @@ async function commitOutcome(
   if (await isSuperseded({ executor }, turnId)) {
     return "superseded";
   }
-  // A tool batch already ran its tools, so only a model reply is dropped.
-  return step.outcome === "completed" && finalReplyOf(step)
-    ? "stale"
-    : "continue";
-}
-
-/** Drops the measure of a stale reply's request, once History outgrows it. */
-export async function clearStaleReplyMeasure(
-  { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
-): Promise<void> {
-  await executor
-    .db()
-    .update(juniorTurns)
-    .set({ staleReplyInputTokens: null })
-    .where(eq(juniorTurns.id, turnId));
-}
-
-// The request's size as the provider counted it. Output is not part of it.
-function measuredInputTokens(
-  reply: AssistantMessage | undefined,
-): number | null {
-  if (!reply) return null;
-  const { input, cacheRead, cacheWrite } = reply.usage;
-  return input + cacheRead + cacheWrite || null;
-}
-
-function finalReplyOf(step: CommittableStep): AssistantMessage | undefined {
-  if (!("messages" in step)) return undefined;
-  const [message] = step.messages;
-  return message?.role === "assistant" ? message : undefined;
-}
-
-/**
- * Queues the Turn for the same step again, with nothing committed, after a
- * stale final reply. The attempt does not count: the step did not fail. The
- * dropped reply's usage adds to the Turn's discarded usage, and its measured
- * input stays for the step's compaction check.
- */
-async function requeueStep(
-  { executor }: Pick<EngineContext, "executor">,
-  turn: TurnLease & { conversationId: string; stepSeq: number },
-  step: CommittableStep,
-  discarded: AgentTurnUsage | undefined,
-): Promise<boolean> {
-  const rows = await executor
-    .db()
-    .update(juniorTurns)
-    .set({
-      ...(await discardedUsageUpdate(
-        { executor },
-        turn,
-        addAgentTurnUsage(
-          discarded,
-          extractGenAiUsageSummary(finalReplyOf(step)),
-        ),
-      )),
-      staleReplyInputTokens: measuredInputTokens(finalReplyOf(step)),
-      state: "queued",
-      attempts: 0,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      updatedAt: sql`now()`,
-    })
-    .where(
-      and(
-        leaseFence(turn),
-        eq(juniorTurns.conversationId, turn.conversationId),
-        eq(juniorTurns.stepSeq, turn.stepSeq),
-      ),
-    )
-    .returning({ id: juniorTurns.id });
-  return rows.length > 0;
+  // A final reply that missed an input commits with its outbox row, and the
+  // next step answers the input, as main posts the reply and then steers the
+  // input into its Turn (src/chat/agent/index.ts:1011-1028, :1164).
+  return "continue";
 }
 
 function compactionEventKey(turnId: string, stepSeq: number): string {
@@ -832,9 +744,6 @@ export async function commitCompaction(
         // host whose replacements keep conflicting runs out of attempts.
         stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
         attempts: current ? 0 : sql`${juniorTurns.attempts}`,
-        // Either outcome changes the History that a stale reply's request
-        // held, so its measure no longer counts the step's input.
-        staleReplyInputTokens: null,
         leaseOwner: null,
         leaseExpiresAt: null,
         updatedAt: sql`now()`,

@@ -105,12 +105,6 @@ export type CompactionRequest = {
   model: ModelSettings;
   /** The model session of the step's requests. */
   session: string;
-  /**
-   * The provider-measured input of this step's last request, whose final
-   * reply was stale. It counted `history` and the request overhead, but not
-   * `newMessages`. Null when no reply was dropped.
-   */
-  staleReplyInputTokens: number | null;
 };
 
 /** A step's model request, as `assemblePrompt` builds it. */
@@ -281,8 +275,8 @@ export async function advanceConversation(
   if (typeof next !== "string") {
     // The next pass places the inputs that waited behind an ended Turn, so
     // the wake goes out even when no Turn is queued. The lease epoch moves
-    // at each claim, so a step that runs again, such as after a stale
-    // reply, still gets its own wake.
+    // at each claim, so a step that runs again, such as after a History
+    // conflict, still gets its own wake.
     await publishWake(ctx, conversationId, {
       idempotencyKey:
         "ended" in next
@@ -523,7 +517,6 @@ async function runClaimedStep(
                   tools: stepTools.definitions.map(toToolDeclaration),
                   model: request.model,
                   session: history.session,
-                  staleReplyInputTokens: claim.staleReplyInputTokens,
                 },
                 signal,
               )
@@ -670,7 +663,7 @@ async function runClaimedStep(
         { discarded, facts: step.value.facts },
       );
       // A queued Turn's next step runs in this loop, so it needs no wake.
-      if (committed === "continue" || committed === "stale") {
+      if (committed === "continue") {
         return claim;
       }
       // The loop goes on to the next Turn. The claim's lease epoch keys the

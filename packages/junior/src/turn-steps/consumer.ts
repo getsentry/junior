@@ -9,6 +9,8 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
@@ -32,6 +34,7 @@ import {
 } from "./compat__cache-warming";
 import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
+import { deliverAfterStep } from "./step-delivery";
 import {
   compat__writeInputMessages,
   compat__writeTurnStarted,
@@ -91,8 +94,9 @@ export function createGatewayModelClient(
 
 /**
  * The queue consumer of wakes. The host mounts it on `engineCtx.queue`, and
- * gives the app's services, the model client, the bot settings and the tools
- * that its steps use. It builds the prompt layouts once.
+ * gives the app's services, the model client, the bot settings, the tools
+ * that its steps use, and the Delivery of the replies that a step commits
+ * while its Turn goes on. It builds the prompt layouts once.
  */
 export async function turnWakeConsumer(
   engineCtx: HostEngineContext,
@@ -102,12 +106,16 @@ export async function turnWakeConsumer(
     bot,
     tools,
     attachmentStorage,
+    delivery,
+    compat__mainWorkQueue,
   }: {
     app: AppContext;
     client: ModelClientFactory;
     bot: BotConfig;
     tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
+    delivery: Delivery;
+    compat__mainWorkQueue: ConversationWorkQueue;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
@@ -228,9 +236,11 @@ export async function turnWakeConsumer(
           await compat__writeTurnStarted(engineCtx, turn, inputs);
         },
         ...telemetry,
-        withStepContext: compat__touchDetailAfterStep(
+        withStepContext: deliverAfterStep(
+          app,
           engineCtx,
-          telemetry.withStepContext,
+          { delivery, botName: bot.userName, compat__mainWorkQueue },
+          compat__touchDetailAfterStep(engineCtx, telemetry.withStepContext),
         ),
       },
     );

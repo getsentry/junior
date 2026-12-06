@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DeliveryRetryableError } from "@/delivery/deliver";
+import {
+  deliverConversation,
+  DeliveryRetryableError,
+} from "@/delivery/deliver";
 import { publishTurnEnded } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
-import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
@@ -601,10 +603,11 @@ describe("Turn delivery", () => {
     });
   }
 
-  it("answers an input that arrives during the final reply with one new reply, and drops the first", async () => {
-    const { engineCtx, destination } = harness;
-    const answer = reply("Three, and none failed.");
-    await setModelReplies([reply("Three."), answer]);
+  it("posts the reply that missed an input during its request, then the reply that answers that input", async () => {
+    const { destination } = harness;
+    const first = reply("Three.");
+    const answer = reply("None failed.");
+    await setModelReplies([first, answer]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
     duringNextModelRequest(() =>
       harness.send({ text: "And how many failed?" }),
@@ -612,30 +615,31 @@ describe("Turn delivery", () => {
 
     await harness.runUntilIdle();
 
-    // The rerun's prompt save clears the dropped request's measure.
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
-      staleReplyInputTokens: null,
     });
     expect(harness.sends()).toEqual([
-      { text: "Three, and none failed.", destination },
+      { text: "Three.", destination },
+      { text: "None failed.", destination },
     ]);
     await expect(harness.history()).resolves.toEqual([
       capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
+      storedReply(first),
       personText("And how many failed?"),
       storedReply(answer),
     ]);
-    // The second request reads both inputs and not the dropped reply.
-    const [, redo] = await modelCalls();
-    const texts = redo!.messages.flatMap((message) =>
+    // As main steers the input in, the second request reads the first reply
+    // and then the input.
+    const [, next] = await modelCalls();
+    const texts = next!.messages.flatMap((message) =>
       message.parts.map((part) => part.text),
     );
-    expect(texts).toContain(instructionText("And how many failed?"));
-    expect(texts).not.toContain("Three.");
-    const discarded = await findDiscardedUsage(engineCtx, turnId);
-    expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
+    expect(texts.slice(texts.indexOf("Three."))).toEqual([
+      "Three.",
+      instructionText("And how many failed?"),
+    ]);
   });
 
   it("posts the final reply of a Turn that another Turn supersedes while it waits on a newer input", async () => {
@@ -900,9 +904,9 @@ describe("Turn delivery with a test step", () => {
   }
 
   /** Runs a step whose reply `text` misses an input that arrives during it. */
-  function advanceStaleStep(text: string) {
+  function advanceStepMissingInput(text: string) {
     const step = stepWith(testApp(), [reply(text)]);
-    // The reply is dropped, and the Turn runs the step again.
+    // The reply commits, and the Turn queues the step that answers the input.
     return engine.advance({
       ...step,
       client: {
@@ -914,37 +918,38 @@ describe("Turn delivery with a test step", () => {
     });
   }
 
-  it("sends nothing while the Turn runs, then its one reply once it ends", async () => {
+  it("sends a reply while its Turn runs, then the Turn's next reply once it ends", async () => {
     await engine.addTestInput("How many Turns?", DESTINATION);
-    await advanceStaleStep("Three.");
-    // A Turn-ended message that arrives while the Turn runs sends nothing.
-    await publishTurnEnded(engine.engineCtx, {
-      conversationId: CONVERSATION_ID,
-      turnId,
+    await advanceStepMissingInput("Three.");
+    await expect(engine.readTurn()).resolves.toMatchObject({
+      state: "queued",
     });
-    await deliver();
-    expect(recording.sends()).toEqual([]);
-
-    await engine.advance(
-      stepWith(testApp(), [reply("Three, and none failed.")]),
+    await deliverConversation(
+      testApp(),
+      engine.engineCtx,
+      CONVERSATION_ID,
+      recording.delivery,
+      testApp().config.bot.userName,
+      createVercelConversationWorkQueue(testApp()),
     );
+    expect(recording.sends()).toEqual([
+      { text: "Three.", destination: DESTINATION },
+    ]);
+
+    await engine.advance(stepWith(testApp(), [reply("None failed.")]));
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "completed",
     });
     await deliver();
     expect(recording.sends()).toEqual([
-      { text: "Three, and none failed.", destination: DESTINATION },
+      { text: "Three.", destination: DESTINATION },
+      { text: "None failed.", destination: DESTINATION },
     ]);
     await expect(
       readOutbox(engine.engineCtx, CONVERSATION_ID),
     ).resolves.toEqual([
-      expect.objectContaining({
-        turnId,
-        destination: DESTINATION,
-        state: "sent",
-        attempts: 0,
-        providerMessageId: expect.any(String),
-      }),
+      expect.objectContaining({ turnId, state: "sent", attempts: 0 }),
+      expect.objectContaining({ turnId, state: "sent", attempts: 0 }),
     ]);
   });
 });

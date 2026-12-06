@@ -3707,28 +3707,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
-        "line": 16,
+        "line": 15,
         "name": "posts a tool-free message before the Turn's next model request ends",
         "path": "switchable"
       }
     ],
-    "coreFlag": "intended-difference",
-    "note": "Main posts each tool-free message as the model ends it (src/chat/agent/index.ts:1011-1028, from message_end at :1375-1383). Core writes outbox rows and sends only after the Turn ends (src/delivery/deliver.ts:395-396: rows of queued/running Turns wait). The parity case (tests/integration/parity/delivery-mid-turn.test.ts:15) holds the steered Turn's second model request: main has posted the first message, core has posted nothing, so its core run is coreGap."
+    "note": "Main posts each tool-free message as the model ends it (src/chat/agent/index.ts:1011-1028, from message_end at :1375-1383), before the next model call. Core commits the message with its outbox row and keeps the Turn open when a newer input came (src/core/turn/state.ts:714), sends a reply while its Turn runs (src/delivery/deliver.ts:422), and sends the pending replies after each step that leaves its Turn open, before the next step (src/turn-steps/step-delivery.ts, wired in src/turn-steps/consumer.ts:238). A Watch or Conversation Destination still gets its rows at the Turn's end. The parity case (tests/integration/parity/delivery-mid-turn.test.ts:15) holds the steered Turn's second model request and checks the first message is posted on both engines.",
+    "decision": "Decided 2026-12-06 (Thomas Jiang): \"Match main\"."
   },
   {
     "id": "delivery:reply-input-during-final-reply",
     "domain": "delivery",
     "area": "reply-semantics",
-    "behavior": "An input that arrives while the final reply is being produced is answered; on core the first reply is dropped and one new reply answers both.",
+    "behavior": "An input that arrives while the final reply is being produced is answered: the first reply posts, and the input steers into the same Turn, whose next model request answers it.",
     "sources": [
       "packages/junior/src/delivery/deliver.ts",
       "packages/junior/src/chat/agent/index.ts drainSteeringMessages"
     ],
     "entryPoints": ["Slack/web input during a Turn"],
-    "mainCases": [],
-    "coreFlag": "intended-difference",
-    "decision": "Decided 2026-11-27 (Thomas Jiang): a Turn sends only its final reply. Core throws away a final reply that missed a newer input and reruns the step (getsentry/junior#4565's follow-up PR B, core/stale-final-reply). Recorded in cutover To-do TODO-4269 under 'INTENDED vs main (Thomas 2026-11-27)'.",
-    "note": "Main delivers the first reply mid-Turn, then steers the new input, so a person sees both replies. Core posts one reply that answers both. parity/slack-receipts.test.ts:213 asserts each engine's side (:230)."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-receipts.test.ts",
+        "line": 211,
+        "name": "posts the reply that missed a newer input, then the reply to that input",
+        "path": "switchable"
+      }
+    ],
+    "decision": "Decided 2026-12-06 (Thomas Jiang): \"Match main\" (earlier \"Keep core's\")",
+    "note": "Main posts the reply at message_end (src/chat/agent/index.ts:1011-1028, :1375-1383), then finishModelStep drains the steering (:1164) and Pi asks the model again with the reply and the new input (:1166-1171). Core commits the reply that missed the input, writes its outbox row, and queues the Turn's next step, which reads the input (src/core/turn/state.ts:714), then sends the reply before that step (src/turn-steps/step-delivery.ts). parity/slack-receipts.test.ts:211 checks on both engines: both replies post, one Turn, and the second request ends with the first reply and the new input."
   },
   {
     "id": "delivery:reply-legacy-marker-and-thinking-stripped",
@@ -4248,7 +4255,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 486,
+        "line": 488,
         "name": "fails a reply whose Destination is not valid, without sending it",
         "path": "core-only"
       },
@@ -4262,7 +4269,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 509,
+        "line": 511,
         "name": "fails a reply whose send throws an error that is not retryable",
         "path": "core-only"
       }
@@ -7415,7 +7422,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. When steering makes a final reply stale, main compacts at Pi's turn-end listener from that reply's measured usage (src/chat/agent/index.ts:1191-1196). Core keeps the dropped request's measured input on the Turn (core/turn/state.ts requeueStep) and the step's compaction check uses it."
+    "note": "Core compacts between model calls through src/turn-steps/compaction.ts. Steering that arrives during a step goes after the summary on core, and before it on main, because core commits a step's inputs after the History replacement. When steering arrives during a final reply, main compacts at Pi's turn-end listener from that reply's measured usage (src/chat/agent/index.ts:1191-1196). Core commits that reply to History (src/core/turn/state.ts commitOutcome), so the next step's compaction check reads its measured usage there."
   },
   {
     "id": "model-prompt:actor-block",
@@ -17772,7 +17779,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/state.test.ts",
-        "line": 174,
+        "line": 173,
         "name": "takes over a running Turn whose lease expired, and fences out the old holder",
         "path": "core-only"
       },
@@ -19172,7 +19179,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/state.test.ts",
-        "line": 488,
+        "line": 485,
         "name": "appends the inputs before the step's messages, and writes each input once",
         "path": "core-only"
       },
@@ -19388,7 +19395,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/stop-core.test.ts",
-        "line": 532,
+        "line": 538,
         "name": "keeps an Event that its own Turn holds unstarted at the stop, as a note for the next person Turn",
         "path": "core-only"
       }
@@ -19747,7 +19754,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/stop-core.test.ts",
-        "line": 638,
+        "line": 646,
         "name": "stops a child agent that a stopped core Turn spawned before its step saw the stop",
         "path": "core-only"
       }
