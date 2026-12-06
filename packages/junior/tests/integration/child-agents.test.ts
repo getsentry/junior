@@ -533,7 +533,7 @@ describe("child agents", () => {
     }
   });
 
-  it("labels a parent task as the instruction that Guardian reads", async () => {
+  it("labels a parent task as the brief that Guardian reads", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
     try {
@@ -546,7 +546,7 @@ describe("child agents", () => {
         conversationId: childId,
       });
       expect(root.messages).toContainEqual({
-        author: "user",
+        author: "brief",
         text: expect.stringContaining("Check the deploy."),
       });
     } finally {
@@ -695,7 +695,7 @@ describe("child agents", () => {
       ).resolves.toMatchObject({
         messages: expect.arrayContaining([
           {
-            author: "user",
+            author: "brief",
             text: expect.stringContaining("Check the deploy."),
           },
         ]),

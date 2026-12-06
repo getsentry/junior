@@ -512,7 +512,7 @@ describe("core Turn tool review", () => {
     ]);
   });
 
-  it("shows Guardian a child's earlier parent tasks as the requester's", async () => {
+  it("shows Guardian a child's earlier parent tasks as its brief", async () => {
     const { app, reviews } = useAgentGuardian(testApp());
     const { harness, executed } = await startHarness(app);
     const parentMessage = {
@@ -537,7 +537,7 @@ describe("core Turn tool review", () => {
     // As on main, the earlier task authorizes, though the parent's Turn
     // ran as a person's Actor.
     expect(reviews).toEqual([
-      expect.stringContaining("[instruction] Check the digest."),
+      expect.stringContaining("[brief] Check the digest."),
     ]);
   });
 
