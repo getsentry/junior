@@ -18,7 +18,7 @@ import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
-import { createEvalOAuthAccountApp } from "../../fixtures/eval-oauth-account";
+import { createEvalProviderAccountApp } from "../../fixtures/eval-provider-account";
 import {
   testWaitUntil,
   waitUntilCallbacks,
@@ -70,7 +70,7 @@ describe("connections API", () => {
       EVAL_OAUTH_CLIENT_SECRET: "eval-oauth-secret",
       JUNIOR_BASE_URL: "https://junior.example.com",
     });
-    appContext = await createEvalOAuthAccountApp({
+    appContext = await createEvalProviderAccountApp({
       id: "eval-account-1",
       label: "person",
       verifiedEmails: ["personal@example.net", "Person@Example.com"],
@@ -172,7 +172,7 @@ describe("connections API", () => {
   });
 
   it("sends the OAuth callback to the host dashboard base URL", async () => {
-    appContext = await createEvalOAuthAccountApp(
+    appContext = await createEvalProviderAccountApp(
       { id: "eval-account-1", label: "person" },
       "eval-oauth",
       { baseURL: "https://dashboard.example.com", disabled: true },

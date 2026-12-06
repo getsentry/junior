@@ -15,7 +15,7 @@ import {
   juniorIdentities,
 } from "@/db/schema";
 import { GET as handleOAuthCallback } from "@/handlers/oauth-callback";
-import { createEvalOAuthAccountApp } from "../fixtures/eval-oauth-account";
+import { createEvalProviderAccountApp } from "../fixtures/eval-provider-account";
 import { testWaitUntil } from "../fixtures/oauth-callback-after-harness";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
 import {
@@ -40,7 +40,7 @@ describe("oauth identity link", () => {
   });
 
   it("links a Slack connection through a provider-verified email when Slack has no email", async () => {
-    const configured = await createEvalOAuthAccountApp({
+    const configured = await createEvalProviderAccountApp({
       id: "eval-account-1",
       verifiedEmails: ["personal@example.net", "person@example.com"],
     });
@@ -89,7 +89,7 @@ describe("oauth identity link", () => {
   });
 
   it("links a web connection to the identity that the viewer and message events use", async () => {
-    const configured = await createEvalOAuthAccountApp({
+    const configured = await createEvalProviderAccountApp({
       id: "eval-account-web",
     });
     const actor = webActorFromUser({
@@ -175,7 +175,7 @@ describe("oauth identity link", () => {
   });
 
   it("does not link a plugin OAuth account as a native Google identity", async () => {
-    const configured = await createEvalOAuthAccountApp(
+    const configured = await createEvalProviderAccountApp(
       { id: "google-sub-1", verifiedEmails: ["person@example.com"] },
       "google",
     );
@@ -210,7 +210,7 @@ describe("oauth identity link", () => {
     expect(providers).not.toContainEqual({ provider: "google" });
   });
   it("expires tokens that reached no linked identity so the person connects again", async () => {
-    const configured = await createEvalOAuthAccountApp({ id: "unused" });
+    const configured = await createEvalProviderAccountApp({ id: "unused" });
     await seedLinkedPerson(configured, {
       email: "slack.person@example.com",
       slackUserId: "U0OLD",
