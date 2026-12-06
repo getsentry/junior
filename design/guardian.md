@@ -38,22 +38,17 @@ an action that matches a block rule.
 **Who authorizes**
 
 - `instruction-authority` Any person in the Conversation can authorize an
-  action: a person in its Slack thread, or a verified account linked to a
-  person, such as a GitHub comment on a Watch. Bots, agents, Events, and
-  authors who fail the trust check never authorize. In a Conversation that
-  an agent started or messaged, the allowed brief is the instruction
-  (`brief-is-instruction`).
+  action, also one that serves another person's instruction. Bots, agents,
+  and Events never authorize. In a Conversation that an agent started or
+  messaged, the allowed brief is the instruction (`brief-is-instruction`).
   - Example: in a shared Slack thread, Junior asks Alice before it
-    deploys. Bob, in the same thread, answers "yes, deploy it". Bob's
-    answer authorizes the deploy.
+    deploys. Bob answers "yes, deploy it". Bob's answer authorizes the
+    deploy.
 - `own-lines` People's own messages set what is authorized, wherever the
   agent asked and a person answered. Each line keeps its real author. A
   later message wins over an earlier one.
-- `linked-account` A message from a verified account linked to a person
-  counts as that person's message, also when an Event delivers it.
-  - Example: on a PR Watch, a teammate's linked GitHub comment "also add
-    a test for the empty case" authorizes that test. The same words from
-    an unlinked account or a bot are context.
+- `linked-account` A person's message counts also when an Event delivers
+  it, such as their GitHub comment on a Watch.
 - `sees-calls-not-claims` Guardian reads the messages of people and of the
   instruction, and the agent's tool calls in the Run with their exact
   input. It never reads tool results, tool descriptions, or the agent's own
