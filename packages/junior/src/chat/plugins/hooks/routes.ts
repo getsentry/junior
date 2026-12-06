@@ -22,6 +22,7 @@ import { createPluginState } from "@/chat/plugins/state";
 import { createPluginHttpCache } from "@/chat/plugins/http-cache";
 import { createPluginUsers, resolveViewerUser } from "@/chat/plugins/viewer";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
+import { createPluginTickets } from "@/chat/tickets/plugin-tickets";
 import type { IdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import type { ShowInboxItem } from "@/inbox/changes";
 import { createPluginInboxItems } from "@/inbox/plugin";
@@ -216,6 +217,7 @@ export function getPluginRoutes(options: {
       }),
       httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(options.app, pluginName),
+      tickets: createPluginTickets(options.app, pluginName),
       inboxItems: {
         forConversation: (conversationId) =>
           createPluginInboxItems(options.app, {

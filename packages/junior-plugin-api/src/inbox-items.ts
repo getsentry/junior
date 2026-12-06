@@ -19,6 +19,12 @@ export interface PluginInboxSubjectKind {
    */
   codeChange?: boolean;
   /**
+   * The subject id is the provider id of a Ticket that this plugin records
+   * (`tickets`), such as a GitHub issue id. Junior then reads the state of
+   * its Annotations from the Ticket.
+   */
+  ticket?: boolean;
+  /**
    * Where the owner Conversation of an item is, which decides who can see
    * it: a table that maps the subject id to a `conversationId` (unique,
    * snake_case columns), or `annotation`, the Conversation that first saved

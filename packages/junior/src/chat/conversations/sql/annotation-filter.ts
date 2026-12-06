@@ -2,7 +2,7 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { findObjectLinkType } from "@/api/objects/link-types";
-import { codeChangeSubjectKinds } from "@/inbox/subject-links";
+import { subjectRecordKinds } from "@/inbox/subject-links";
 import { subjectKindPlugin, type InboxItemSubject } from "@/inbox/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -77,7 +77,7 @@ async function readCodeChangeSubjects(
   references: readonly CodeChangeReference[],
   plugins: readonly PluginRegistration[],
 ): Promise<InboxItemSubject[]> {
-  const kinds = codeChangeSubjectKinds(plugins);
+  const kinds = subjectRecordKinds(plugins, "codeChange");
   if (references.length === 0 || kinds.length === 0) return [];
   const providers = [
     ...new Set(kinds.flatMap((kind) => subjectKindPlugin(kind) ?? [])),

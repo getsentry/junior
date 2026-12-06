@@ -11,6 +11,7 @@ import {
 } from "./schema/attachments";
 import { juniorCodeChanges, juniorCodeRepositories } from "./schema/code";
 import { juniorConversationAnnotations } from "./schema/conversation-annotations";
+import { juniorTickets } from "./schema/tickets";
 import { juniorApiTokens } from "./schema/api-tokens";
 import { juniorConversationEvents } from "./schema/conversation-events";
 import { juniorConversationMetrics } from "./schema/conversation-metrics";
@@ -60,6 +61,7 @@ export {
   juniorCodeChanges,
   juniorCodeRepositories,
   juniorConversationAnnotations,
+  juniorTickets,
   juniorApiTokens,
   juniorAgentBindings,
   juniorConversationEvents,
@@ -112,6 +114,7 @@ export const juniorSqlSchema = {
   juniorCodeChanges,
   juniorCodeRepositories,
   juniorConversationAnnotations,
+  juniorTickets,
   juniorApiTokens,
   juniorAgentBindings,
   juniorConversationEvents,

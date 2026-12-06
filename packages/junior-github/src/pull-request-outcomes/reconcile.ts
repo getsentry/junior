@@ -192,8 +192,8 @@ async function reconcilePullRequest(
   if (pullRequest.state === "OPEN") {
     // No lifecycle webhook arrives for a title edit. Write it from this
     // read. No conversation ids keeps the linked ones.
-    await args.codeChanges.record(
-      githubCodeChange({
+    await args.codeChanges.record({
+      ...githubCodeChange({
         candidateOwned: false,
         number: pullRequest.number,
         openedAt: new Date(pullRequest.createdAt),
@@ -204,7 +204,8 @@ async function reconcilePullRequest(
         title: pullRequest.title,
         updatedAt: new Date(pullRequest.updatedAt),
       }),
-    );
+      draft: pullRequest.isDraft,
+    });
     return;
   }
   const body = closedWebhookBody({ databaseId, nameWithOwner }, pullRequest);

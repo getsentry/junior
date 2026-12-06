@@ -5,7 +5,7 @@ import {
   inboxItemCountSchema,
 } from "@/inbox/schema";
 import {
-  codeChangeSubjectProvider,
+  subjectRecordProvider,
   readSubjectLinks,
   subjectKey,
 } from "@/inbox/subject-links";
@@ -52,7 +52,7 @@ export const countInboxItemsOperation = defineOperation({
       const key = { id: subject.subjectId, kind: subject.subjectKind };
       const url = links.get(subjectKey(key));
       if (
-        codeChangeSubjectProvider(key.kind, app.plugins) ||
+        subjectRecordProvider(key.kind, app.plugins, "codeChange") ||
         (url && readLinkObjectType(app, url, linkTypes) === "code_change")
       ) {
         codeChanges += subject.total;
