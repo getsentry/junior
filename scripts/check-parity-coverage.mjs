@@ -5,9 +5,9 @@ import path from "node:path";
 /**
  * Parity coverage check. Each row of `behaviors.json` needs a parity test
  * that names its id inside `describe.each(ENGINES)`, or `engineNeutral`, or
- * an entry in `BASELINE`, which may only shrink. Each `mainCases` entry cites
- * the line where its test starts, and a `switchable` parity case runs under
- * `describe.each(ENGINES)`.
+ * a `proof` that no parity test can give, or an entry in `BASELINE`, which
+ * may only shrink. Each `mainCases` entry cites the line where its test
+ * starts, and a `switchable` parity case runs under `describe.each(ENGINES)`.
  */
 
 const BEHAVIORS = "packages/junior/tests/integration/parity/behaviors.json";
@@ -18,6 +18,45 @@ const ROW_ID = /^[a-z]+(?:-[a-z]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const QUOTED_ID = /["'`]([a-z]+(?:-[a-z]+)*:[a-z0-9]+(?:-[a-z0-9]+)*)["'`]/g;
 
 const ENGINES_BLOCK = /^(\s*)describe\.each\(ENGINES\)\(/;
+
+// The proofs a row can give when no input reaches it through both engines,
+// and the case each one must cite.
+const PROOFS = {
+  // Main's own mechanism, such as its slices, leases and wake markers. Core
+  // equivalents are cited as `core-only` cases.
+  "main-only": {
+    needs: "main-only case",
+    cites: (mainCase) => mainCase.path === "main-only",
+  },
+  // Model or Guardian judgment, which an eval on both engines proves.
+  eval: {
+    needs: "switchable or engine-neutral eval",
+    cites: (mainCase) =>
+      mainCase.kind === "eval" &&
+      (mainCase.path === "switchable" || mainCase.path === "engine-neutral"),
+  },
+  // Code that no input reaches, which a unit or component test proves.
+  unit: {
+    needs: "unit or component test",
+    cites: (mainCase) =>
+      mainCase.kind === "unit-test" || mainCase.kind === "component-test",
+  },
+};
+
+/** Return the problem with a row's `proof`, or undefined when it holds. */
+export function proofProblem(row) {
+  if (row.proof === undefined) return undefined;
+  const proof = PROOFS[row.proof];
+  if (!proof) {
+    return `${BEHAVIORS}: "${row.id}" has proof "${row.proof}". Use one of ${Object.keys(PROOFS).join(", ")}.`;
+  }
+  if (row.engineNeutral === true) {
+    return `${BEHAVIORS}: "${row.id}" is engineNeutral, so it needs no proof.`;
+  }
+  return (row.mainCases ?? []).some(proof.cites)
+    ? undefined
+    : `${BEHAVIORS}: "${row.id}" has proof "${row.proof}" but cites no ${proof.needs}.`;
+}
 
 /** Return the row ids that one parity test file names in a string literal. */
 export function namedRowIds(source) {
@@ -181,7 +220,12 @@ export function coverageProblems({ rows, uncovered, references }) {
     }
   }
   for (const row of rows) {
-    const exempt = covered.has(row.id) || row.engineNeutral === true;
+    const problem = proofProblem(row);
+    if (problem) problems.push(problem);
+    const exempt =
+      covered.has(row.id) ||
+      row.engineNeutral === true ||
+      (row.proof !== undefined && !problem);
     if (exempt && listed.has(row.id)) {
       problems.push(
         `${BASELINE}: "${row.id}" is covered. Remove it, so the list shrinks.`,

@@ -6,6 +6,7 @@ import {
   engineBlockRowIds,
   engineBlocks,
   namedRowIds,
+  proofProblem,
   updateCaseLines,
 } from "./check-parity-coverage.mjs";
 
@@ -71,6 +72,64 @@ test("fails duplicate and malformed row ids", () => {
   });
   assert.match(problems.join("\n"), /"Bad" is not a <domain>:<slug> id/);
   assert.match(problems.join("\n"), /"intake:a" is listed twice/);
+});
+
+test("accepts a proof that cites its kind of case, and lists none", () => {
+  const proven = [
+    {
+      id: "turn-lifecycle:lease",
+      proof: "main-only",
+      mainCases: [
+        { kind: "component-test", path: "main-only" },
+        { kind: "integration-test", path: "core-only" },
+      ],
+    },
+    {
+      id: "tools-guardian:deny",
+      proof: "eval",
+      mainCases: [{ kind: "eval", path: "engine-neutral" }],
+    },
+    {
+      id: "delivery:invalid",
+      proof: "unit",
+      mainCases: [{ kind: "unit-test", path: "core-only" }],
+    },
+  ];
+  assert.deepEqual(
+    coverageProblems({ rows: proven, uncovered: [], references: [] }),
+    [],
+  );
+  assert.match(
+    coverageProblems({
+      rows: proven,
+      uncovered: ["delivery:invalid"],
+      references: [],
+    })[0],
+    /"delivery:invalid" is covered/,
+  );
+});
+
+test("fails a proof that cites no case of its kind, or an unknown proof", () => {
+  assert.match(
+    proofProblem({
+      id: "intake:a",
+      proof: "eval",
+      mainCases: [{ kind: "eval", path: "main-only" }],
+    }),
+    /cites no switchable or engine-neutral eval/,
+  );
+  assert.match(proofProblem({ id: "intake:a", proof: "guess" }), /Use one of/);
+  assert.match(
+    proofProblem({ id: "intake:a", proof: "unit", engineNeutral: true }),
+    /needs no proof/,
+  );
+  const problems = coverageProblems({
+    rows: [{ id: "intake:a", proof: "unit", mainCases: [] }],
+    uncovered: [],
+    references: [],
+  });
+  assert.equal(problems.length, 2);
+  assert.match(problems[1], /"intake:a" has no parity test/);
 });
 
 const PARITY = "packages/junior/tests/integration/parity/a.test.ts";
