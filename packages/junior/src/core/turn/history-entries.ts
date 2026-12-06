@@ -23,7 +23,11 @@ export function promptHistoryEntries(
   turn: { turnId: string; stepSeq: number },
   prompt: PromptMessage[],
 ) {
-  return prompt.map((entry, index) =>
+  // A fragment's key counts only its own messages: a retry of the step
+  // after its prompt saved leaves out the read inputs and the fragments
+  // that need them, and the rest must keep their keys.
+  const seen = new Map<string, number>();
+  return prompt.map((entry) =>
     entry.source === "input"
       ? {
           item: historyItemFromPiMessage(entry.message, entry.provenance),
@@ -32,10 +36,20 @@ export function promptHistoryEntries(
         }
       : {
           item: historyItemFromPiMessage(entry.message, contextProvenance),
-          idempotencyKey: promptEventKey(turn.turnId, turn.stepSeq, index),
+          idempotencyKey: promptEventKey(
+            turn.turnId,
+            turn.stepSeq,
+            fragmentPart(seen, entry.fragment),
+          ),
           createdAtMs: entry.message.timestamp,
         },
   );
+}
+
+function fragmentPart(seen: Map<string, number>, fragment: string): string {
+  const count = seen.get(fragment) ?? 0;
+  seen.set(fragment, count + 1);
+  return `${fragment}:${count}`;
 }
 
 /**

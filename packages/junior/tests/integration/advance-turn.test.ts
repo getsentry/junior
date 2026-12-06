@@ -477,8 +477,8 @@ describe("advanceTurn", () => {
       `message:inbox:${inputId}`,
       `turn:${turnId}:started`,
       `plugin:memory:operation:user-prompt:${turnId}:event:memories_recalled@1`,
-      `prompt:${turnId}:0:0`,
-      `prompt:${turnId}:0:1`,
+      `prompt:${turnId}:0:capability-sections:0`,
+      `prompt:${turnId}:0:turn-context:0`,
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
     ]);
@@ -592,9 +592,9 @@ describe("advanceTurn with a test step", () => {
     ]);
     const events = await loadEvents();
     expect(events.map((event) => event.idempotencyKey)).toEqual([
-      `prompt:${turnId}:0:0`,
+      `prompt:${turnId}:0:before:0`,
       `inbox:${inputId}`,
-      `prompt:${turnId}:0:2`,
+      `prompt:${turnId}:0:after:0`,
       `step:${turnId}:0:0`,
     ]);
     expect(events.map((event) => event.data)).toEqual([

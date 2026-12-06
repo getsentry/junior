@@ -113,9 +113,9 @@ export function stepEventKey(
 export function promptEventKey(
   turnId: string,
   stepSeq: number,
-  index: number,
+  part: string,
 ): string {
-  return `prompt:${turnId}:${stepSeq}:${index}`;
+  return `prompt:${turnId}:${stepSeq}:${part}`;
 }
 
 /**
