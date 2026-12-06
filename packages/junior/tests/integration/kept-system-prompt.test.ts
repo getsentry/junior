@@ -5,6 +5,7 @@ import type { Context } from "@earendil-works/pi-ai";
 import {
   emulatedModelClient,
   modelCalls,
+  modelRejected,
   setModelRules,
   systemPromptOf,
 } from "../fixtures/ai-emulator";
@@ -40,6 +41,15 @@ describe("kept system prompt", () => {
     await expect(send("Newer prompt.", "Summary.")).resolves.toBe(
       "Newer prompt.",
     );
+  });
+
+  it("keeps no system prompt from a request that failed", async () => {
+    await setModelRules([
+      { ...modelRejected(), times: 1 },
+      { reply: [{ type: "text", text: "Hi." }] },
+    ]);
+    await send("Older prompt.");
+    await expect(send("Newer prompt.")).resolves.toBe("Newer prompt.");
   });
 
   it("takes the current system prompt when the cache is cold", async () => {
