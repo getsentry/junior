@@ -3,11 +3,14 @@
  * and each lists only the operations that set its overrides.
  */
 import { automationOperations } from "./automations/operations";
+import { cacheWarmingOperations } from "./cache-warming/operations";
 import { conversationOperations } from "./conversations/operations";
+import { gatewayProviderOperations } from "./gateway-providers/operations";
 import { inboxItemOperations } from "./inbox-items/operations";
 import { inboxSnoozeOperations } from "./inbox-snoozes/operations";
 import { notificationOperations } from "./notifications/operations";
 import { peopleOperations } from "./people/operations";
+import { serviceAccountOperations } from "./service-accounts/operations";
 import { spaceOperations } from "./spaces/operations";
 import { workspaceOperations } from "./workspaces/operations";
 import type { SignedInOperation } from "./operation";
@@ -22,4 +25,7 @@ export const operations: readonly SignedInOperation[] = [
   ...spaceOperations,
   ...peopleOperations,
   ...notificationOperations,
+  ...serviceAccountOperations,
+  ...cacheWarmingOperations,
+  ...gatewayProviderOperations,
 ];
