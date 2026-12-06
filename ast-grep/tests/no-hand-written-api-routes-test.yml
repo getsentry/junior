@@ -1,0 +1,11 @@
+id: no-hand-written-api-routes
+valid:
+  - "router.on(route.method, route.path, requireViewer, handler);"
+  - "app.use(path, revalidateContent);"
+  - 'const name = context.req.param("name");'
+  - 'const value = headers.get("content-type");'
+invalid:
+  - 'app.get("/api/versions", requireViewer, handler);'
+  - 'app.post("/:id/actions", requireViewer, handler);'
+  - "app.put(`/uploads/${id}`, handler);"
+  - 'router.on("PATCH", "/:id", handler);'
