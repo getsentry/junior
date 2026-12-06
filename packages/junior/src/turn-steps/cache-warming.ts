@@ -108,9 +108,24 @@ export function wakeCacheWarming(
           ),
         };
       }
-      const { recorder } = current;
+      const recorded = current;
+      const { recorder } = recorded;
+      const { onTextStop } = tools;
       return {
         ...tools,
+        // A gated Turn's answer reminder continues after its text stop, so
+        // that stop did not end the Turn. Its next call records the Turn.
+        ...(onTextStop
+          ? {
+              onTextStop: async (reply, signal) => {
+                const next = await onTextStop(reply, signal);
+                if (next === "continue" && recorded.reply === reply) {
+                  recorded.reply = undefined;
+                }
+                return next;
+              },
+            }
+          : undefined),
         hooks: {
           ...tools.hooks,
           afterCall: async (input) => {
