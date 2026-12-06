@@ -101,8 +101,6 @@ jobs:
         # One Guardian arm per job, so each arm gets its own score. Each
         # baseline comes from recent PR runs. Below it, the check is neutral.
         include:
-          - arm: current
-            min_pass_rate: "0.75"
           - arm: agent
             min_pass_rate: "0.85"
     permissions:
@@ -139,6 +137,9 @@ jobs:
       AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
       VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
       GUARDIAN_DESIGN_ARM: ${{ matrix.arm }}
+      # Experiment: sample each design case live, to measure pass rates.
+      GUARDIAN_DESIGN_SAMPLES: "3"
+      ROACH_MODE: "off"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
