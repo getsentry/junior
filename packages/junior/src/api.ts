@@ -44,7 +44,10 @@ import {
   createInboxSnoozeRoutes,
   INBOX_SNOOZES_API_PATH,
 } from "./api/inbox-snoozes/routes";
-import { createWorkspaceRoutes } from "./api/workspaces/routes";
+import {
+  createWorkspaceRoutes,
+  WORKSPACES_API_PATH,
+} from "./api/workspaces/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
 import {
@@ -234,7 +237,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     createUserCustomizationRoutes({ app: options.app }),
   );
   app.route(AUTOMATIONS_API_PATH, createAutomationRoutes(services));
-  app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));
+  app.route(WORKSPACES_API_PATH, createWorkspaceRoutes(services));
   app.notFound(() =>
     jsonResponse(
       apiErrorSchema,
