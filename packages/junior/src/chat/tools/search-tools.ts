@@ -135,7 +135,11 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
   ].join("\n");
 }
 
-/** Build the agent-visible catalog tool summary returned by searchTools. */
+/**
+ * Build the agent-visible catalog tool summary returned by searchTools. A
+ * result with the full schema also has the full description, because the
+ * model calls the tool from it and must see every rule the description states.
+ */
 function toolMetadata(
   name: string,
   definition: AnyToolDefinition,
@@ -145,7 +149,9 @@ function toolMetadata(
   const notes = callNotes(definition);
   return {
     tool_name: name,
-    description: summarizeModelVisibleDescription(definition.description),
+    description: includeSchema
+      ? definition.description.trim()
+      : summarizeModelVisibleDescription(definition.description),
     ...(includeSource && definition.source
       ? { source: definition.source.id }
       : undefined),

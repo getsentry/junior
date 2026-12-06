@@ -216,7 +216,10 @@ function queryTerms(query: string): QueryTerm[] {
   });
 }
 
-/** Summarize catalog descriptions before rendering them into model-visible data. */
+/**
+ * Summarize a catalog description for a preview, such as a list result. Where
+ * the model can call the tool, it gets the full description instead.
+ */
 export function summarizeModelVisibleDescription(description: string): string {
   const paragraph =
     description
