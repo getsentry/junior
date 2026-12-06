@@ -627,6 +627,8 @@ export async function createEngineFixture({
     disconnectServiceAccount: async (provider: string) => {
       await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
     },
+    /** The app's home, where a deploy changes `SOUL.md` and `WORLD.md`. */
+    home: paths?.home,
     /** A deploy adds `skill`, so the next instance discovers it. */
     deploySkill: async (skill: TestSkill) => {
       const root = paths?.skillRoots[0];

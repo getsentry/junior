@@ -1,6 +1,8 @@
 // A deploy that flips `JUNIOR_TURN_ENGINE` leaves the old engine's work in
 // flight, as queue sends stay on the deployment that sent them. What the new
 // engine's deployment then does to the Conversation reaches both engines.
+import fs from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { eq, max } from "drizzle-orm";
 import {
@@ -400,6 +402,33 @@ describe.each(ENGINES)(
             { role: "assistant", text: "The deploy finished." },
           ],
         });
+      });
+    });
+
+    describe("model-prompt:kept-system-prompt-across-flip", () => {
+      it("keeps the old engine's system prompt on the new engine's next Turn", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          flippable: true,
+          referenceFiles: { "WORLD.md": "OLD-WORLD" },
+        });
+        fixture.model.reply("One.", "Two.", "Three.");
+        const conversationId = await fixture.webMessage({ text: "FIRST" });
+        await fixture.drain();
+
+        // A deploy that changes the system prompt also flips the engine.
+        await fs.writeFile(path.join(fixture.home!, "WORLD.md"), "NEW-WORLD");
+        fixture.flipEngine();
+        await fixture.webMessage({ text: "SECOND", conversationId });
+        await fixture.drain();
+        await fixture.webMessage({ text: "OTHER" });
+        await fixture.drain();
+
+        const [first, second, other] = fixture.model.agentPrompts();
+        expect(first!.system).toContain("OLD-WORLD");
+        expect(second!.system).toBe(first!.system);
+        // A new Conversation takes the deploy's prompt.
+        expect(other!.system).toContain("NEW-WORLD");
       });
     });
 
