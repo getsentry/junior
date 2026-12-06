@@ -7375,9 +7375,23 @@
         "line": 80,
         "name": "when a web message has an image, the reply uses the image",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-attachments.test.ts",
+        "line": 82,
+        "name": "gives a web message's image a loadAttachment pointer and an image part, and its text file a pointer",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-attachments.test.ts",
+        "line": 116,
+        "name": "gives a Slack direct message's image a loadAttachment pointer and an image part",
+        "path": "switchable"
       }
     ],
-    "note": "Core maps each input's Slack files and stored attachments to main's prompt parts with attachmentContentParts (src/turn-steps/input-files.ts:46-100, 152-157). No parity case yet."
+    "note": "Parity cases: tests/integration/parity/model-prompt-attachments.test.ts:82 (web image and text file) and :116 (Slack direct message image). Core maps each input's stored attachments and Slack files with attachmentContentParts (src/turn-steps/input-files.ts:96, 161), the function that main's Turn input calls (src/chat/agent/prompt.ts:273). The throws for an image without data and a non-image file without prompt text (src/chat/agent/prompt.ts:303, 314) have no user entry point: every producer sets both."
   },
   {
     "id": "model-prompt:available-skills-model-invocable-only",
@@ -7918,8 +7932,16 @@
       "packages/junior/src/chat/agent/index.ts:1578-1586, beforeToolCall turnCostUsd"
     ],
     "entryPoints": ["provider retry"],
-    "mainCases": [],
-    "note": "Main has no component/integration case. Proving case: one billed failed reply then success; Turn metrics include both costs."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
+        "line": 78,
+        "name": "counts the refused reply that the fallback model's retry dropped",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: tests/integration/parity/turn-usage.test.ts:78: a refused reply, then the refusal fallback model's answer; the stored Turn metrics count the tokens of both. Main adds a retry's dropped calls in prepareRetry (src/chat/agent/index.ts:1603-1606, src/chat/agent/retry-usage.ts:14); core keeps a step's dropped replies (src/core/turn/advance.ts:642-643) and adds them in turnUsage (src/turn-steps/usage.ts:26). The emulator bills no failed request, so a provider retry's cost is not in the case."
   },
   {
     "id": "model-prompt:dispatch-block",
@@ -8170,8 +8192,16 @@
         "line": 163,
         "name": "when a follow-up asks about the prior turn, recall the earlier budget context",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-history.test.ts",
+        "line": 19,
+        "name": "repeats the earlier Turn's messages and tool calls byte for byte in the next Turn's request",
+        "path": "switchable"
       }
-    ]
+    ],
+    "note": "Parity case: tests/integration/parity/model-prompt-history.test.ts:19: the next Turn's request repeats the earlier Turn's messages and tool call byte for byte, and the Turns' own events add no message. Main loads it with loadConversationProjection (src/chat/task-execution/conversation-turn.ts:624), core with loadAgentHistory (src/core/history/read.ts:65). The request after a History replacement is in compaction.test.ts (model-prompt:blocking-compaction-at-turn-start). The emulator sends no thinking blocks, so only main's model-message-history.test.ts:41 shows thinking signatures."
   },
   {
     "id": "model-prompt:idle-cache-warming",
@@ -8304,9 +8334,23 @@
         "line": 156,
         "name": "when a noReply call puts the context over the compaction limit, end the Turn without compacting",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction-run-end.test.ts",
+        "line": 98,
+        "name": "replies once and ends without compacting when the final reply crosses the limit",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction-run-end.test.ts",
+        "line": 108,
+        "name": "ends with no reply and without compacting when a noReply call crosses the limit",
+        "path": "switchable"
       }
     ],
-    "note": "Core compacts only before a model request, so inference: passes on core; the noReply case also needs core's noReply tool, which core lacks (turn-steps/tools.ts)."
+    "note": "Parity cases: tests/integration/parity/compaction-run-end.test.ts:98 (final reply) and :108 (noReply), each from history just below the compaction limit. Main returns before active compaction when the run ended (src/chat/agent/index.ts:1186); core compacts only before a model request (src/core/turn/step.ts:195), and a batch whose calls all end the Turn completes it (src/core/turn/step.ts:604-607)."
   },
   {
     "id": "model-prompt:omitted-image-notice",
@@ -8319,8 +8363,16 @@
     "entryPoints": [
       "Slack message with image on a text-only model and AI_VISION_MODEL=\"\""
     ],
-    "mainCases": [],
-    "note": "Core adds main's omitted-image count to a Slack input when the model reads no images (src/turn-steps/input-files.ts:152-156), as main sets it only for Slack Turns (src/chat/providers/slack/turn.ts:770). The notice is in the input's user message, which the step commits (src/core/prompt/layout.ts:216-222). No parity case yet."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-attachments.test.ts",
+        "line": 141,
+        "name": "tells a model that reads no images that the Slack images were left out, and keeps the notice in history",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: tests/integration/parity/model-prompt-attachments.test.ts:141, with a text-only agent model and AI_VISION_MODEL=\"\". Main sets the count for Slack Turns (src/chat/providers/slack/turn.ts:770), core for a Slack input (src/turn-steps/input-files.ts:161-165). The notice is in the input's user message, which the next Turn's request repeats."
   },
   {
     "id": "model-prompt:output-contract-rules",
@@ -8367,9 +8419,16 @@
         "line": 237,
         "name": "when the provider rejects a context over the input limit, skip the summary and post a safe failure reply",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction-run-end.test.ts",
+        "line": 123,
+        "name": "sends the request without a summary, and fails the Turn with main's reply when it is too long",
+        "path": "switchable"
       }
     ],
-    "note": "Reply copy is main's exact text; see provider-error-terminal."
+    "note": "Parity case: tests/integration/parity/compaction-run-end.test.ts:123. Both engines skip the summary in main's shared policy (src/chat/services/context-compaction.ts:784-786); core calls that policy through turnCompaction (src/turn-steps/compaction.ts:42), and its history's capability sections alone keep the kept context over the limit. Reply copy is main's exact text; see provider-error-terminal."
   },
   {
     "id": "model-prompt:person-words-in-current-instruction",
@@ -9325,8 +9384,16 @@
       "packages/junior/src/chat/task-execution/checkpoint.ts:333 (cumulativeUsage)"
     ],
     "entryPoints": ["any Turn"],
-    "mainCases": [],
-    "note": "Core writes metrics in turn-steps/metrics.ts:recordTurnMetrics from turn-steps/usage.ts:turnUsage. Dashboard aggregation is product-features."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
+        "line": 54,
+        "name": "stores the sum of the Turn's model calls with the ended Turn",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: tests/integration/parity/turn-usage.test.ts:54: a tool call, then a reply; the stored Turn metrics hold the tokens of both model calls once. Main sums them in src/chat/agent/index.ts:1630-1638; core writes metrics in turn-steps/metrics.ts:16 from turn-steps/usage.ts:turnUsage. Slices and compaction phases are not in the case. Dashboard aggregation is product-features."
   },
   {
     "id": "model-prompt:user-customization-block",

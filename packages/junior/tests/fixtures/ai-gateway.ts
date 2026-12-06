@@ -12,6 +12,8 @@ import { startAiEmulator } from "./ai-emulator-server";
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";
 /** The refusal fallback model that a test can set. The script answers it. */
 export const REFUSAL_FALLBACK_MODEL = "openai/gpt-6-astra";
+/** An agent model that reads no images. The script answers it. */
+export const TEXT_ONLY_MODEL = "deepseek/deepseek-v4-pro";
 /** The default vision model. `describeImages()` scripts its answers. */
 export const VISION_MODEL = "openai/gpt-5.6-sol";
 const EMBEDDING_DIMENSIONS = 1536;
@@ -262,9 +264,9 @@ function replyEvents(
 
 /**
  * Route the app's gateway calls to the emulator for the current test. The
- * agent model, and the refusal fallback model, answer each request with the
- * next step of the script, after `reply()`. Other models get the emulator's
- * default answers.
+ * agent model, the refusal fallback model and the text-only model answer
+ * each request with the next step of the script, after `reply()`. Other
+ * models get the emulator's default answers.
  */
 export async function installGateway(
   options: {
@@ -397,7 +399,8 @@ export async function installGateway(
       }
       if (
         messages?.model !== AGENT_MODEL &&
-        messages?.model !== REFUSAL_FALLBACK_MODEL
+        messages?.model !== REFUSAL_FALLBACK_MODEL &&
+        messages?.model !== TEXT_ONLY_MODEL
       ) {
         return await forwardDefault(request, body);
       }
