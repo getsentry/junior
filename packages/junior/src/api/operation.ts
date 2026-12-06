@@ -33,12 +33,13 @@ export type OperationOutput = z.ZodType<
 /**
  * The input and output that one distribution uses instead of the core ones.
  * `toInput` maps its input to the core input, and `toOutput` maps the core
- * result to its output.
+ * result to its output. Both get the viewer that runs the operation.
  */
 export interface OperationOverrides<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
   TContext,
+  TViewer extends Viewer,
   TOverrideInput extends z.ZodObject,
   TOverrideOutput extends z.ZodObject,
 > {
@@ -47,6 +48,7 @@ export interface OperationOverrides<
     toInput(
       input: z.output<TOverrideInput>,
       context: TContext,
+      viewer: TViewer,
     ): z.input<TInput> | Promise<z.input<TInput>>;
   };
   output?: {
@@ -54,6 +56,7 @@ export interface OperationOverrides<
     toOutput(
       result: z.input<TOutput>,
       context: TContext,
+      viewer: TViewer,
     ): z.input<TOverrideOutput> | Promise<z.input<TOverrideOutput>>;
   };
 }
@@ -79,6 +82,7 @@ export interface McpOverrides<
   TInput,
   TOutput,
   OperationServices,
+  User,
   TOverrideInput,
   TOverrideOutput
 > {
@@ -98,6 +102,7 @@ export interface AgentOverrides<
   TInput,
   TOutput,
   ToolRuntimeContext,
+  TViewer,
   TOverrideInput,
   TOverrideOutput
 > {

@@ -112,13 +112,14 @@ export function createAgentOperationTool<
               ? await agent.input.toInput(
                   agent.input.schema.parse(input),
                   context,
+                  viewer,
                 )
               : input,
           ),
           services,
         );
         return agent.output
-          ? await agent.output.toOutput(result, context)
+          ? await agent.output.toOutput(result, context, viewer)
           : result;
       } catch (error) {
         if (error instanceof HTTPException && error.status < 500) {
