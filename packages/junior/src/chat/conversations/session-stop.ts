@@ -320,8 +320,8 @@ function coreStopOptions(
     // Automated input sent after the stop drops: it would run while the
     // Conversation stays stopped.
     canMove: (input) => isPersonInput(input.source.kind),
-    // An Event waiting at the stop is held at the next placement, as main
-    // saves it as held input.
+    // An Event waiting at the stop, or in a Turn that never started, is held
+    // at the next placement, as main saves its pending Events as held input.
     keepWaiting: (input) => input.source.kind === "event",
     // Compat: with no Turn running, main runs a web input that waits at
     // the stop as a Turn that ends cancelled, which main's readers show.

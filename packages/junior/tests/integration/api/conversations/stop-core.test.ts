@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -16,9 +16,11 @@ import {
 } from "@/chat/conversations/web-input";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { placeInputs } from "@/core/turn/schedule";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
+import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
@@ -522,5 +524,111 @@ describe("conversation stop API on the core Turn engine", () => {
         { inboundMessageId: queued!.messageId, text: "Also check the canary." },
       ],
     });
+  });
+
+  it("keeps an Event that its own Turn holds unstarted at the stop, as a note for the next person Turn", async () => {
+    const configured = patchConfig(testApp(), {
+      turnEngine: "core",
+      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
+      bot: { ...testApp().config.bot, eventWaitMs: 0 },
+    });
+    const fixture = await createConversationFixture(configured);
+    const { actor, conversationStore, queue, state } = fixture;
+    const send = vi.spyOn(configured.queue, "send");
+    onTestFinished(() => send.mockRestore());
+    const created = await createAndEnqueueConversation(
+      configured,
+      {
+        actor,
+        idempotencyKey: "core-stop-queued",
+        message: "Check the deploy.",
+      },
+      { conversationStore, queue, state },
+    );
+    const engineCtx = createEngineContext(configured);
+    const rules = createTurnPlacementRules(configured);
+    await placeInputs(engineCtx, created.conversationId, rules);
+    // The first Turn ended, so the Event takes a Turn of its own.
+    await configured.sql
+      .db()
+      .update(juniorTurns)
+      .set({ state: "completed", endedAt: new Date() })
+      .where(eq(juniorTurns.conversationId, created.conversationId));
+    await appendAndEnqueueInboundMessage(configured, {
+      message: createEventInboundMessage({
+        event: {
+          eventKey: "checks-failed-queued",
+          eventType: "pull_request.checks.failed",
+          identifier: "getsentry/junior#1563",
+          namespace: "github",
+          occurredAtMs: Date.now(),
+          trustedSummary: "The subscribed check failed.",
+        },
+        subscription: { conversationId: created.conversationId, id: "watch-1" },
+        text: "The subscribed check failed.",
+      }),
+      queue,
+      state,
+    });
+    await placeInputs(engineCtx, created.conversationId, rules);
+    const [eventInput] = await configured.sql
+      .db()
+      .select({ turnId: juniorTurnInbox.turnId, state: juniorTurns.state })
+      .from(juniorTurnInbox)
+      .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
+      .where(
+        and(
+          eq(juniorTurnInbox.conversationId, created.conversationId),
+          eq(
+            juniorTurnInbox.idempotencyKey,
+            "event:watch-1:checks-failed-queued",
+          ),
+        ),
+      );
+    expect(eventInput).toMatchObject({ state: "queued" });
+
+    await stopRequest(configured, fixture, created.conversationId, actor.email);
+    await appendAndEnqueueWebMessage(
+      configured,
+      {
+        actor,
+        conversationId: created.conversationId,
+        idempotencyKey: "core-stop-queued-person",
+        message: "What failed?",
+      },
+      { conversationStore, queue, state },
+    );
+    const requests: string[] = [];
+    const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
+    const wake = await turnWakeConsumer(createEngineContext(configured), {
+      app: configured,
+      client: () => ({
+        complete: (request, signal) => {
+          requests.push(JSON.stringify(request.context.messages));
+          return model.complete(request, signal);
+        },
+      }),
+      bot: configured.config.bot,
+      tools: withStepClient(staticTools([])),
+    });
+    const [, message] = send.mock.calls
+      .filter(([topic]) => topic === TURN_WAKE_TOPIC)
+      .at(-1)!;
+    await wake.handler(message, {
+      consumerGroup: "test",
+      createdAt: new Date(),
+      deliveryCount: 1,
+      messageId: "core-stop-queued-wake",
+      topicName: TURN_WAKE_TOPIC,
+    });
+
+    expect(requests).toEqual([
+      expect.stringMatching(
+        /was stopped when this input arrived.*The subscribed check failed\..*What failed\?/s,
+      ),
+    ]);
+    await expect(
+      stoppedConversationMessageTexts(configured, created.conversationId),
+    ).resolves.toEqual(["The subscribed check failed."]);
   });
 });

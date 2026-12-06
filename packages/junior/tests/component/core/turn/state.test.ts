@@ -13,7 +13,7 @@ import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { loadTurnStepFacts, type StepFact } from "@/core/turn/step-facts";
-import { findUnreadInputs } from "@/core/turn/inbox";
+import { findUnreadInputs, markInputsAttempted } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
 import {
@@ -546,6 +546,38 @@ describe("Turn state", () => {
     ).resolves.toBeUndefined();
     await expect(readTurn()).resolves.toEqual(cancelled);
     await expect(loadHistory()).resolves.toEqual({ types: [], messages: [] });
+  });
+
+  it("keeps an input that the host keeps waiting when no attempt took it", async () => {
+    const inputId = await addTestInput("CHECK FAILED");
+
+    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      canMove: () => false,
+      keepWaiting: () => true,
+    });
+
+    expect(stopped).toEqual({ turnIds: [turnId], dropped: [], returned: [] });
+    const [input] = await fixture.sql
+      .db()
+      .select({ turnId: juniorTurnInbox.turnId })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    expect(input).toEqual({ turnId: null });
+  });
+
+  // turn-lifecycle:held-input-of-running-attempt: core drops what a running
+  // attempt took, also an input that the host keeps.
+  it("drops an input that the host keeps once an attempt took it", async () => {
+    const inputId = await addTestInput("CHECK FAILED");
+    await claim();
+    await markInputsAttempted(engineCtx, [inputId]);
+
+    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      canMove: () => false,
+      keepWaiting: () => true,
+    });
+
+    expect(stopped.dropped.map((input) => input.inputId)).toEqual([inputId]);
   });
 });
 

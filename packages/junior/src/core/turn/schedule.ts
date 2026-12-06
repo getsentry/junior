@@ -651,8 +651,8 @@ export type UnsettledStop = StoppedTurns & { keptAny: boolean };
 /**
  * Stops a Conversation's work by sent time, in one commit under the lock.
  * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
- * accepts wait; waiting ones that `keepWaiting` accepts stay, in neither
- * list; the rest drop. Then it wakes.
+ * accepts wait; waiting ones and unread ones that no attempt took, that
+ * `keepWaiting` accepts, stay, in neither list; the rest drop. Then it wakes.
  */
 export async function stopTurns(
   ctx: Pick<
@@ -692,9 +692,12 @@ export async function stopTurnsInTransaction(
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
       unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
     }
-    const kept = waiting.filter(
-      (input) => !afterCutoff(input) && keepWaiting(input),
-    );
+    // An unread input that no attempt took is as good as waiting, so an
+    // input in a Turn that never started stays as a waiting one does.
+    const kept = [
+      ...waiting,
+      ...unread.filter((input) => input.attemptedAt === null),
+    ].filter((input) => !afterCutoff(input) && keepWaiting(input));
     const stays = (input: SourcedUnreadInput) =>
       kept.includes(input) || afterCutoff(input);
     const handedBack = unread.filter(stays);
