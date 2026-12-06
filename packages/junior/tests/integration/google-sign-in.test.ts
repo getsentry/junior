@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
+import { parseCookies, parseSetCookieHeader } from "better-auth/cookies";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
 import { mswServer } from "../msw/server";
@@ -93,6 +94,31 @@ async function signIn(
   };
 }
 
+/**
+ * Read the session like a browser: send its cookies, then keep the cookies
+ * that the response sets.
+ */
+async function useSession(
+  auth: ReturnType<typeof createAuth>,
+  request: Request,
+) {
+  const responseHeaders = new Headers();
+  const session = await auth.getSession(request, responseHeaders);
+  const jar = parseCookies(request.headers.get("cookie") ?? "");
+  const setCookies = responseHeaders.getSetCookie();
+  for (const header of setCookies) {
+    for (const [name, { value }] of parseSetCookieHeader(header)) {
+      jar.set(name, value);
+    }
+  }
+  const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  return {
+    refreshed: setCookies.length > 0,
+    request: new Request(request.url, { headers: { cookie } }),
+    session,
+  };
+}
+
 describe("Google sign-in", () => {
   it("accepts only Google Workspace accounts on the allowed domains", async () => {
     // One domain limits the account chooser to it. More domains limit it to
@@ -164,8 +190,8 @@ describe("Google sign-in", () => {
     await signIn(auth);
     expect(await savedPhoto()).toEqual([{ avatarUrl: null }]);
 
-    // Direct ID-token sign-in is off, so a client cannot submit its own
-    // token, even with claims on an allowed domain.
+    // Only the Google callback is open for sign-in, so a client cannot
+    // submit its own token, even with claims on an allowed domain.
     const direct = await auth.handler(
       new Request(`${BASE_URL}/api/auth/sign-in/social`, {
         method: "POST",
@@ -181,9 +207,59 @@ describe("Google sign-in", () => {
         }),
       }),
     );
-    expect(await direct.json()).toMatchObject({
-      code: "ID_TOKEN_NOT_SUPPORTED",
-    });
+    expect(direct.status).toBe(404);
     expect(direct.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("keeps a session in use for 7 days and ends an idle one after a day", async () => {
+    const MINUTE_MS = 60 * 1000;
+    const HOUR_MS = 60 * MINUTE_MS;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const signedInAtMs = Date.UTC(2026, 0, 5, 9);
+    vi.setSystemTime(signedInAtMs);
+    const auth = createAuth(["example.org"]);
+    useGoogleAccount({ email: "person@example.org", hd: "example.org" });
+    const signedIn = (await signIn(auth)).session;
+
+    // A request rolls the session at most once an hour.
+    vi.setSystemTime(signedInAtMs + HOUR_MS / 2);
+    let used = await useSession(auth, signedIn);
+    expect(used.session).not.toBeNull();
+    expect(used.refreshed).toBe(false);
+
+    // A visit after the first hour restarts the day without use, so a visit
+    // at 17:00 keeps the session for the next morning.
+    vi.setSystemTime(signedInAtMs + 8 * HOUR_MS);
+    used = await useSession(auth, used.request);
+    expect(used.refreshed).toBe(true);
+    vi.setSystemTime(signedInAtMs + 25 * HOUR_MS);
+    used = await useSession(auth, used.request);
+    expect(used.session).not.toBeNull();
+
+    // Daily use keeps the session until 7 days after sign-in.
+    for (let day = 2; day < 7; day += 1) {
+      vi.setSystemTime(signedInAtMs + day * 23 * HOUR_MS);
+      used = await useSession(auth, used.request);
+      expect(used.session).not.toBeNull();
+      expect(used.refreshed).toBe(true);
+    }
+
+    // The cookie from sign-in went a day without use, so its session ended,
+    // also on the instance that keeps that session in memory. Better Auth's
+    // session route, which reads that store, is not served.
+    expect((await useSession(auth, signedIn)).session).toBeNull();
+    const sessionRoute = await auth.handler(
+      new Request(`${BASE_URL}/api/auth/get-session`, {
+        headers: signedIn.headers,
+      }),
+    );
+    expect(sessionRoute.status).toBe(404);
+    expect(sessionRoute.headers.getSetCookie()).toEqual([]);
+
+    vi.setSystemTime(signedInAtMs + 7 * 24 * HOUR_MS + MINUTE_MS);
+    expect((await useSession(auth, used.request)).session).toBeNull();
   });
 });
