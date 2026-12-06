@@ -1,3 +1,5 @@
+import { defineJuniorPlugins } from "@sentry/junior";
+import { githubPlugin } from "@sentry/junior-github";
 import { describe, expect } from "vitest";
 import { slackMention } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
@@ -141,8 +143,13 @@ describe("Schedule Creation", () => {
   });
 
   test("when asked for nightly fix PRs, omit success notifications by default", async ({
-    run,
+    agent,
   }) => {
+    // The runs open PRs, so the deployment needs GitHub. Without it the agent
+    // rightly says that it cannot do the work.
+    const { run } = await agent({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     const conversation = await run(
       slackMention(
         "every night at 2am Pacific, open PRs to fix failing CI checks in getsentry/junior.",
