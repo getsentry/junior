@@ -593,7 +593,7 @@ export async function deleteViewerTask(
  * same transaction dismisses them. Returns undefined when it was already
  * deleted.
  */
-export async function deleteAutomation(
+async function deleteAutomation(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   current: TaskCandidate,
 ): Promise<TaskCandidate | undefined> {
