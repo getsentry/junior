@@ -4,6 +4,7 @@ import { mapBounded } from "@/chat/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
+import { addConversationNote } from "@/chat/conversations/notes";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ConversationStore } from "@/chat/conversations/store";
@@ -11,6 +12,7 @@ import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import {
   eventBatchMessageMeta,
+  heldInputNoteText,
   renderEventBatchInputs,
 } from "@/chat/events/notification";
 import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
@@ -318,9 +320,9 @@ export async function resumeForPersonInput(
 
 /**
  * Save held input as one skipped Message, the Message that a Turn would save
- * for it. The next Turn gets it as Turn input (`withHeldInput`). The append
- * is idempotent by Message id, and the Message takes the id of the first
- * input.
+ * for it, and tell the next Turn with one Conversation note per input, the
+ * way it learns of a Quiet Event. The appends are idempotent, and the
+ * Message takes the id of the first input.
  */
 export async function saveHeldInput(
   app: Pick<AppContext, "plugins" | "sql" | "stores">,
@@ -346,11 +348,22 @@ export async function saveHeldInput(
     },
   });
   const { createdAtMs, ...data } = stored;
+  const idempotencyKey = `message:${stored.messageId}`;
   await app.stores.events.append(conversationId, [
-    {
-      idempotencyKey: `message:${stored.messageId}`,
-      createdAtMs,
-      data: { type: "message", ...data },
-    },
+    { idempotencyKey, createdAtMs, data: { type: "message", ...data } },
   ]);
+  // A retry finds the Message that an earlier attempt saved.
+  const saved = await app.stores.events.loadByIdempotencyKey(
+    conversationId,
+    idempotencyKey,
+  );
+  for (const message of messages) {
+    // oxlint-disable-next-line no-await-in-loop -- Keep the held order.
+    await addConversationNote(app, {
+      conversationId,
+      createdAtMs: message.createdAtMs,
+      key: `held_input:${message.inboundMessageId}`,
+      text: heldInputNoteText(message, saved!.seq),
+    });
+  }
 }

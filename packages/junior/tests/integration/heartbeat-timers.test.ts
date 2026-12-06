@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { messageChildAgent } from "@/chat/child-agents/create";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { stopConversation } from "@/chat/conversations/stop";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import {
@@ -30,7 +31,7 @@ import {
 import {
   createConversationFixture,
   createConversationWebHarness,
-  stoppedConversationMessageTexts,
+  heldInputNoteTexts,
 } from "../fixtures/conversation";
 import { runTestHeartbeat } from "../fixtures/conversation-work";
 import { context, execute } from "../fixtures/event-automations";
@@ -339,9 +340,9 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  const saved = (
-    await stoppedConversationMessageTexts(testApp(), conversationId)
-  ).join("\n");
+  const saved = (await heldInputNoteTexts(testApp(), conversationId)).join(
+    "\n",
+  );
   expect(saved).toContain("Check the deployment.");
   expect(saved).toContain("Check much later.");
   expect(saved).toContain("Check after the stop.");
@@ -356,18 +357,18 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   });
   await drain();
   expect(agentRuns).toHaveLength(1);
-  // The held Events are Turn input, before the person's message.
+  // The held Events reach the Turn as Conversation notes, not as Turn input
+  // or thread context.
   const { context: threadContext, inputs } = agentRuns[0]!.instruction;
   expect(threadContext).toBeUndefined();
-  expect(inputs?.map((input) => input.kind)).toEqual([
-    "runtime",
-    "runtime",
-    "runtime",
-    "person",
-  ]);
-  const instruction = JSON.stringify(inputs);
-  expect(instruction).toContain("Check much later.");
-  expect(instruction).toContain("Keep watching.");
+  expect(inputs?.map((input) => input.kind)).toEqual(["person"]);
+  expect(JSON.stringify(inputs)).toContain("Keep watching.");
+  const notes = await loadTurnConversationNotes(testApp(), {
+    conversationId,
+    turnId: agentRuns[0]!.turnId,
+  });
+  expect(notes).toHaveLength(3);
+  expect(notes.join("\n")).toContain("Check much later.");
   await expect(fixture.status(conversationId)).resolves.toBe("idle");
   await expect(
     getConversationStoppedAtMs(testApp(), conversationId),
@@ -425,9 +426,9 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  expect(
-    await stoppedConversationMessageTexts(testApp(), conversationId),
-  ).toEqual([expect.stringContaining("Check the deployment.")]);
+  expect(await heldInputNoteTexts(testApp(), conversationId)).toEqual([
+    expect.stringContaining("Check the deployment."),
+  ]);
 
   // A watch re-created on the same resource after the stop is held too.
   // Each held Event is saved when it arrives, so it forms no batch.
@@ -449,9 +450,7 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  expect(
-    await stoppedConversationMessageTexts(testApp(), conversationId),
-  ).toEqual([
+  expect(await heldInputNoteTexts(testApp(), conversationId)).toEqual([
     expect.stringContaining("Check the deployment."),
     expect.stringContaining("Deploy succeeded."),
     expect.stringContaining("Check again later."),
@@ -511,7 +510,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   await drain();
   expect(agentRuns).toHaveLength(1);
   expect(
-    await stoppedConversationMessageTexts(testApp(), child.childConversationId),
+    await heldInputNoteTexts(testApp(), child.childConversationId),
   ).toEqual([expect.stringContaining("Check soon.")]);
 
   // A person's message to the root ends the stop of the child too, so its
@@ -561,7 +560,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
     agentRuns.filter((run) => run.conversationId === child.childConversationId),
   ).toHaveLength(1);
   expect(
-    await stoppedConversationMessageTexts(testApp(), child.childConversationId),
+    await heldInputNoteTexts(testApp(), child.childConversationId),
   ).toEqual([
     expect.stringContaining("Check soon."),
     expect.stringContaining("Check much later."),
@@ -643,9 +642,9 @@ it("runs a timer on a root whose last Turn failed", async () => {
   await drain();
   expect(agentRuns).toHaveLength(3);
   expect(agentRuns[2]!.source).toMatchObject({ kind: "event" });
-  await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
-  ).resolves.toEqual([]);
+  await expect(heldInputNoteTexts(testApp(), conversationId)).resolves.toEqual(
+    [],
+  );
 });
 
 it("holds a timer that arrives while a stop of its root runs", async () => {
@@ -669,9 +668,9 @@ it("holds a timer that arrives while a stop of its root runs", async () => {
   ]);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
-  ).resolves.toEqual([expect.stringContaining("Check the deployment.")]);
+  await expect(heldInputNoteTexts(testApp(), conversationId)).resolves.toEqual([
+    expect.stringContaining("Check the deployment."),
+  ]);
   expect(
     (
       await getConversationWorkState({
@@ -724,9 +723,9 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
 
   // The Turn saves the running timer. The stop holds only the waiting one.
   expect(await pending()).toEqual([running]);
-  await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
-  ).resolves.toEqual([expect.stringContaining("Check again.")]);
+  await expect(heldInputNoteTexts(testApp(), conversationId)).resolves.toEqual([
+    expect.stringContaining("Check again."),
+  ]);
 
   // The attempt ends without saving its timer. The next worker holds it and
   // starts no Turn.
@@ -745,9 +744,7 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   await drain();
   expect(await pending()).toEqual([]);
   expect(agentRuns).toHaveLength(0);
-  await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
-  ).resolves.toEqual([
+  await expect(heldInputNoteTexts(testApp(), conversationId)).resolves.toEqual([
     expect.stringContaining("Check again."),
     expect.stringContaining("Check once."),
   ]);

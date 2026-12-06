@@ -25,7 +25,8 @@ import {
 } from "../fixtures/child-agents";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {
-  stoppedConversationMessageTexts,
+  heldInputNoteTexts,
+  readHeldInputPointer,
   storeConversationStop,
 } from "../fixtures/conversation";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
@@ -458,9 +459,16 @@ describe("stopping child agents", () => {
         }),
       ).rejects.toThrow("is stopped, so it cannot give work");
       // The child already had the result and the reply in its mailbox. The
-      // stop holds them in one skipped Message, so they start no work.
+      // stop holds them, so they start no work. Their notes point to the
+      // saved Message, which keeps the full results.
       await expect(harness.mailbox(childId)).resolves.toEqual([]);
-      const [held] = await stoppedConversationMessageTexts(testApp(), childId);
+      const notes = await heldInputNoteTexts(testApp(), childId);
+      expect(notes).toHaveLength(2);
+      const held = (
+        await Promise.all(
+          notes.map((note) => readHeldInputPointer(testApp(), childId, note)),
+        )
+      ).join("\n");
       expect(held).toContain("Helper needs a token.");
       expect(held).toContain("Open helper finding.");
       await expect(listAgents()).resolves.toEqual([

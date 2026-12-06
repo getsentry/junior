@@ -41,7 +41,6 @@ import {
   type TurnAnswerText,
 } from "@/chat/conversations/turn-lifecycle";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { withHeldInput } from "@/chat/conversations/held-input";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { setTags } from "@/chat/logging";
@@ -637,15 +636,7 @@ export function createConversationTurnWorker(
               turnId,
               runId: currentRunId,
               instruction: {
-                ...(await withHeldInput(
-                  app,
-                  {
-                    conversation,
-                    conversationId: context.conversationId,
-                    turnId,
-                  },
-                  instructionInputs,
-                )),
+                ...instructionInputs,
                 ...(instructionActor ? { actor: instructionActor } : undefined),
                 ...childTurn.instruction,
                 ...(turnWatch ? { watch: turnWatch } : undefined),

@@ -23,6 +23,7 @@ import {
   type ConversationWorkCallbackOptions,
 } from "@/chat/app/conversation-work";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { conversationNoteEvent } from "@/chat/conversations/structured-events";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";
@@ -306,7 +307,7 @@ export async function storeConversationStop(
     .where(eq(juniorConversations.conversationId, conversationId));
 }
 
-/** Return the texts of Messages that saved Events for a stopped Conversation. */
+/** Return the texts of the skipped Messages that core compat writes for held input. */
 export async function stoppedConversationMessageTexts(
   app: AppContext,
   conversationId: string,
@@ -315,6 +316,47 @@ export async function stoppedConversationMessageTexts(
   return projectConversationMessages(history)
     .filter((message) => message.meta?.skippedReason === "stopped conversation")
     .map((message) => message.text);
+}
+
+/** Return the texts of the notes that keep input a Conversation held. */
+export async function heldInputNoteTexts(
+  app: AppContext,
+  conversationId: string,
+): Promise<string[]> {
+  const { events } = await app.stores.events.query(conversationId, {
+    limit: 1_000,
+    types: ["structured_event"],
+  });
+  return events.flatMap(({ data }) => {
+    if (
+      data.type !== "structured_event" ||
+      data.name !== conversationNoteEvent.eventName
+    ) {
+      return [];
+    }
+    // The schema makes `text` a string.
+    const text = conversationNoteEvent.parse(data.content)["text"] as string;
+    return text.startsWith("This input was held") ? [text] : [];
+  });
+}
+
+/**
+ * Follow the `readConversationEvent` pointer of a held-input note and return
+ * the saved Message's text, as the agent would read it.
+ */
+export async function readHeldInputPointer(
+  app: AppContext,
+  conversationId: string,
+  note: string,
+): Promise<string> {
+  const seq = Number(/readConversationEvent seq (\d+)/.exec(note)?.[1]);
+  const { events } = await app.stores.events.query(conversationId, {
+    afterSeq: seq - 1,
+    limit: 1,
+  });
+  const data = events[0]?.seq === seq ? events[0].data : undefined;
+  if (data?.type !== "message") throw new Error(`No Message at seq ${seq}`);
+  return data.text;
 }
 
 /** Run a mailbox Turn worker on the mailbox work of one queue message. */

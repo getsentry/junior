@@ -6,6 +6,7 @@ import {
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
@@ -21,10 +22,7 @@ import {
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import { spawnChildAgent } from "../fixtures/child-agents";
-import {
-  stoppedConversationMessageTexts,
-  webTestActor,
-} from "../fixtures/conversation";
+import { heldInputNoteTexts, webTestActor } from "../fixtures/conversation";
 import { createHarness, finishRun } from "../fixtures/thread-input";
 import { context, execute } from "../fixtures/event-automations";
 import { signedInViewer } from "../fixtures/user";
@@ -134,9 +132,7 @@ describe("automated-turn limit", () => {
       );
       expect((await readDetail(conversationId)).status).toBe("needs_input");
       expect(
-        (await stoppedConversationMessageTexts(testApp(), conversationId)).join(
-          "\n",
-        ),
+        (await heldInputNoteTexts(testApp(), conversationId)).join("\n"),
       ).toContain("Check the root deploy again.");
 
       // A person's message ends the hold. Its Turn reads the held input,
@@ -154,8 +150,15 @@ describe("automated-turn limit", () => {
       await harness.drain(conversationId);
       const personRun = runs.at(-1)!;
       expect(personRun.conversationId).toBe(conversationId);
-      expect(JSON.stringify(personRun.instruction.inputs)).toContain(
-        "Check the root deploy again.",
+      await expect(
+        loadTurnConversationNotes(testApp(), {
+          conversationId,
+          turnId: personRun.turnId,
+        }),
+      ).resolves.toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("Check the root deploy again."),
+        ]),
       );
       expect((await readDetail(conversationId)).status).not.toBe("needs_input");
       await expect(

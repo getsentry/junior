@@ -399,6 +399,28 @@ export async function addQuietEventNote(
 }
 
 /**
+ * Write the Conversation note for input that a Conversation held. Like a
+ * Quiet Event note, the rule comes first, so the note limit never cuts it.
+ * Other input, such as a child result, points to its saved Message at `seq`.
+ */
+export function heldInputNoteText(
+  message: InboundMessage,
+  seq: number,
+): string {
+  const saved = readEventTaskFacts(message);
+  const { metadata } = message.input;
+  const facts = saved
+    ? [
+        saved.facts.about,
+        `${saved.metadata.event.eventType}: ${saved.facts.trustedSummary ?? ""} ${saved.facts.instructions}`,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : `Read it in full with readConversationEvent seq ${seq}. ${(isEventMailboxMetadata(metadata) && metadata.event.trustedSummary) || message.input.text}`;
+  return `This input was held, so it started no Turn, and nobody was told. Use it as current state. ${facts}`;
+}
+
+/**
  * Whether a trusted Event author is the same User as the Watch creator, on
  * any linked account (`linked-account`).
  */
