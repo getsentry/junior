@@ -139,7 +139,10 @@ function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
     return undefined;
   }
   switch (failureReason) {
+    // A model reply with no text, no tool call and no error is an empty
+    // provider response, as main reads it (turn-failure-response.ts:222).
     case "empty_output":
+      return "invalid_response";
     case "suppressed_output":
     case "cut_off_output":
     case "tool_errors":

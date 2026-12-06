@@ -412,6 +412,23 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:failure-notice-empty-reply", () => {
+    // The emulator sends no reply without an event, so a space stands for
+    // an empty reply.
+    it("names the provider in the failure notice of a model reply with no text", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(" ");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringMatching(
+          /^Anthropic \(.+\) returned an invalid response\. This is an upstream provider problem, not something you did\. Please try again shortly\. Reference: `event_id=[a-f0-9]{32}`\.$/,
+        ),
+      ]);
+    });
+  });
+
   describe("delivery:failure-notice-final-attempt-only", () => {
     it("posts no failure notice for a run that fails and then succeeds on a retry", async () => {
       const tools = { failures: 2 };

@@ -3224,6 +3224,34 @@
     "note": "Covered on both engines in delivery.test.ts: a run that throws on its first two attempts and then answers posts only its reply and ends with no turn_failed. Main posts the notice only on the final mailbox attempt (src/chat/providers/slack/runtime.ts postFallbackErrorReplyWithLogging); core posts it only when the Turn ends failed, after maxAttempts. Parity case: parity/delivery.test.ts:388, with shared asserts on both engines."
   },
   {
+    "id": "delivery:failure-notice-empty-reply",
+    "domain": "delivery",
+    "area": "failure-notices",
+    "behavior": "A model reply with no text, no tool call and no error fails the Turn with main's provider notice: the provider returned an invalid response, with the event id, not the generic internal-error text.",
+    "sources": [
+      "src/chat/services/turn-failure-response.ts:runProviderError",
+      "src/turn-steps/failure-notice.ts:providerKind"
+    ],
+    "entryPoints": ["empty model reply"],
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/services/turn-failure-response.test.ts",
+        "line": 226,
+        "name": "names the upstream provider for an $name",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery.test.ts",
+        "line": 418,
+        "name": "names the provider in the failure notice of a model reply with no text",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/delivery.test.ts. Core's step stores the empty reply as `empty_output` (src/core/turn/step.ts), and turn-steps/failure-notice.ts maps that label to main's `invalid_response` provider kind, so the mapping stays out of core. The stored failure reason stays `empty_output`, as on main. Without the mapping, core posts 'I ran into an internal error'."
+  },
+  {
     "id": "delivery:failure-notice-runtime-failure",
     "domain": "delivery",
     "area": "failure-notices",
@@ -4444,7 +4472,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 507,
+        "line": 524,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
