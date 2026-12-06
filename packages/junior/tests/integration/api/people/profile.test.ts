@@ -45,7 +45,7 @@ describe("people profile API", () => {
       expect(invalid.status).toBe(400);
       expect(apiErrorSchema.parse(await invalid.json())).toEqual({
         error:
-          "Invalid request body. email: Too small: expected string to have >=1 characters.",
+          "Invalid request parameters. email: Too small: expected string to have >=1 characters.",
       });
 
       const encoded = await app.request(
