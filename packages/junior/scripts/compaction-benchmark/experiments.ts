@@ -301,12 +301,15 @@ export async function tailRun(
  * recorded summary). Verdicts compare each distillation arm with today's
  * summary at the same tail, on total cost.
  */
-export function tailReport(dir: string): string[] {
+export function tailReport(
+  dir: string,
+  /** Report files to read, such as `32k` or `opus-32k`. */
+  names: readonly string[] = TAIL_BUDGETS.map(label),
+): string[] {
   const { points } = loadData(dir);
   const recorded = freeArms(points).recorded;
   const lines: string[] = [];
-  for (const budget of TAIL_BUDGETS) {
-    const name = label(budget);
+  for (const name of names) {
     const armsPath = join(dir, `tails/arms-${name}.json`);
     const probesPath = join(dir, `tails/probes-${name}.json`);
     if (!existsSync(armsPath) || !existsSync(probesPath)) continue;
@@ -348,7 +351,10 @@ export function tailReport(dir: string): string[] {
         }
       }
     }
-    for (const arm of [LUNA_DISTILL, SECTIONED_DISTILL, "lore-sectioned"]) {
+    for (const arm of Object.keys(arms).filter(
+      (candidate) =>
+        candidate.startsWith("distill-") || candidate.startsWith("lore"),
+    )) {
       const entries = (arms[arm] ?? []).filter(Boolean);
       if (!entries.length) continue;
       const delta = totalCost(points, entries, recorded).deltaUsd;
@@ -380,4 +386,85 @@ export function tailReport(dir: string): string[] {
     }
   }
   return lines;
+}
+
+/** Opus distiller arm name, as `distillationChain` names its stage. */
+export const OPUS_DISTILL = `distill-${MODELS.opus.split("/").at(-1)}-sectioned`;
+
+/**
+ * Same-model check: the sectioned distiller run by Opus, the model that
+ * writes today's summary, at a 32k tail. It compares with today's summary
+ * and the sectioned Luna chain at the same tail. Each point continues the
+ * production-tail chain from the point before it, as `tailRun` does.
+ * Writes `tails/arms-opus-32k.json` and `tails/probes-opus-32k.json`.
+ */
+export async function opusDistill(ctx: StageContext, budget = 32_000) {
+  const { events, points } = loadData(ctx.dir);
+  const shrunk = points.map((point) => shrinkPoint(point, budget));
+  const name = `opus-${label(budget)}`;
+  const recorded = freeArms(points).recorded;
+  const arms: Record<string, ArmContext[]> = {
+    empty: [],
+    recorded: [],
+    [SECTIONED_DISTILL]: [],
+    [OPUS_DISTILL]: [],
+  };
+  for (const [arm, modelId] of [
+    [SECTIONED_DISTILL, MODELS.luna],
+    [OPUS_DISTILL, MODELS.opus],
+  ] as const) {
+    const chain = await distillationChain(
+      points,
+      modelId,
+      ctx.call,
+      "sectioned",
+    );
+    await mapLimit(shrunk, 4, async (point) => {
+      const [entry] = await distillationChain(
+        [point],
+        modelId,
+        ctx.call,
+        "sectioned",
+        chain[point.index - 1]?.chain,
+      );
+      arms[arm]![point.index] = { ...entry!, tailTokens: tokens(point.tail) };
+    });
+  }
+  for (const point of shrunk) {
+    const tailTokens = tokens(point.tail);
+    arms["empty"]![point.index] = {
+      point: point.index,
+      context: "",
+      tokens: 0,
+      workerCostUsd: 0,
+      tailTokens,
+    };
+    arms["recorded"]![point.index] = { ...recorded[point.index]!, tailTokens };
+  }
+  const facts = mineTier1(events, shrunk);
+  const items = itemsAtTail(
+    JSON.parse(
+      readFileSync(join(ctx.dir, "tier2.json"), "utf8"),
+    ) as Tier2Item[],
+    shrunk,
+  );
+  console.log(
+    `${name}: tier1 facts ${facts.length}, tier2 items ${items.length}`,
+  );
+  if (!ctx.dryRun) {
+    mkdirSync(join(ctx.dir, "tails"), { recursive: true });
+    writeFileSync(
+      join(ctx.dir, `tails/arms-${name}.json`),
+      JSON.stringify(arms),
+    );
+  }
+  await probe(ctx, {
+    arms: Object.keys(arms),
+    extraArms: arms,
+    facts,
+    items,
+    points: shrunk,
+    output: `tails/probes-${name}.json`,
+  });
+  if (!ctx.dryRun) console.log(tailReport(ctx.dir, [name]).join("\n"));
 }

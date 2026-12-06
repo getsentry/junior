@@ -11,7 +11,14 @@ import {
   rules,
 } from "./behavior-stage";
 import { distillationChain } from "./arms";
-import { TAIL_BUDGETS, sectioned, tailReport, tailRun } from "./experiments";
+import { agenticProbe } from "./agentic";
+import {
+  TAIL_BUDGETS,
+  opusDistill,
+  sectioned,
+  tailReport,
+  tailRun,
+} from "./experiments";
 import { DEFAULT_BUDGETS, type LoreBudgets } from "./lore";
 import {
   distill,
@@ -44,6 +51,8 @@ const { positionals, values } = parseArgs({
     "behavior-points": { type: "string" },
     "behavior-turns": { type: "string", default: "1" },
     provider: { type: "string" },
+    "tail-tokens": { type: "string" },
+    tiers: { type: "string" },
     "pinned-tokens": { type: "string" },
     "meta-tokens": { type: "string" },
     "lore-inject-tokens": { type: "string" },
@@ -59,7 +68,7 @@ const command = positionals[0];
 const data = values.data ?? process.env["COMPACTION_BENCHMARK_DATA"];
 if (!command || !data) {
   console.error(
-    "Usage: run.ts <all|experiments|tail-report|merge|rebuild|tier1|score|rules|tier2|distill|rerun-summary|lore|probe|behavior|report> --data DIR [--continue] [--arms lore,hybrid] [--behavior] [--dry-run] [--max-usd N]",
+    "Usage: run.ts <all|experiments|tail-report|merge|rebuild|tier1|score|rules|tier2|distill|rerun-summary|lore|probe|behavior|opus-distill|agentic-probe|report> --data DIR [--continue] [--arms lore,hybrid] [--behavior] [--dry-run] [--max-usd N]",
   );
   process.exit(2);
 }
@@ -326,13 +335,30 @@ async function modelStage() {
     await probe(ctx, newArms ? { arms: newArms } : {});
   } else if (command === "lore") await lore(ctx, budgets);
   else if (command === "behavior") {
-    await behavior(ctx, {
+    const options: Parameters<typeof behavior>[1] = {
       arms: behaviorArms,
       points: behaviorPoints,
       turnsPerPoint,
-    });
+    };
+    if (values["tail-tokens"])
+      options.tailTokens = Number(values["tail-tokens"]);
+    await behavior(ctx, options);
     if (!dryRun) behaviorReport(data!);
+  } else if (command === "opus-distill") await opusDistill(ctx);
+  else if (command === "agentic-probe") {
+    const options: Parameters<typeof agenticProbe>[1] = {};
+    if (newArms) options.arms = newArms;
+    if (indexes) options.points = indexes;
+    if (values.tiers) options.tiers = values.tiers.split(",").map(Number);
+    await agenticProbe(ctx, options);
   } else throw new Error(`Unknown command ${command}`);
+  if (dryRun) {
+    for (const [stage, row] of Object.entries(ledger.estimatedByStage)) {
+      console.log(
+        `  ${stage.padEnd(40)} ${String(row.calls).padStart(5)} calls  $${row.usd.toFixed(2)}`,
+      );
+    }
+  }
   console.log(
     dryRun
       ? `dry run: ${ledger.pendingCalls} uncached calls, estimated $${ledger.estimatedUsd.toFixed(2)}`

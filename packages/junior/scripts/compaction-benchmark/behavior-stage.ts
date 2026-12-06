@@ -13,6 +13,7 @@ import {
   applicableRules,
   ruleStandingPoints,
 } from "./behavior-rules";
+import { shrinkPoint } from "./experiments";
 import { mapLimit } from "./models";
 import { wilson } from "./report";
 import { loadArms, loadData, type StageContext } from "./stages";
@@ -83,13 +84,35 @@ export async function behavior(
     points?: number[];
     turnsPerPoint?: number;
     extraArms?: Record<string, ArmContext[]>;
+    /**
+     * Keep only the newest this many tokens of production's tail. Results
+     * get an `@<size>k` arm suffix so they sit next to production-tail rows.
+     */
+    tailTokens?: number;
   } = {},
 ): Promise<BehaviorResult[]> {
-  const { cases, standing } = scoredCases(
+  const scored = scoredCases(
     ctx.dir,
     options.turnsPerPoint ?? 1,
     options.points,
   );
+  const { standing } = scored;
+  const tail = options.tailTokens;
+  const cases = tail
+    ? scored.cases.map((entry) => {
+        const shrunk = shrinkPoint(entry.replay.point, tail);
+        const cut = shrunk.tail[0]?.seq ?? entry.replay.point.seq + 1;
+        return {
+          ...entry,
+          replay: {
+            ...entry.replay,
+            point: shrunk,
+            kept: entry.replay.kept.filter((message) => message.seq >= cut),
+          },
+        };
+      })
+    : scored.cases;
+  const suffix = tail ? `@${tail / 1000}k` : "";
   const arms = { ...loadArms(ctx.dir), ...options.extraArms };
   const names = options.arms ?? BEHAVIOR_ARMS;
   const missing = names.filter((name) => !arms[name]);
@@ -102,7 +125,7 @@ export async function behavior(
   );
   const results = await mapLimit(jobs, 4, (job) =>
     replayTurn({
-      arm: job.arm,
+      arm: `${job.arm}${suffix}`,
       entry:
         job.arm === "empty"
           ? undefined
@@ -120,7 +143,7 @@ export async function behavior(
     const kept = existsSync(path)
       ? (JSON.parse(readFileSync(path, "utf8")) as BehaviorResult[]).filter(
           (row) =>
-            !names.includes(row.arm) ||
+            !names.map((name) => `${name}${suffix}`).includes(row.arm) ||
             !cases.some((entry) => entry.replay.turn.id === row.turn),
         )
       : [];

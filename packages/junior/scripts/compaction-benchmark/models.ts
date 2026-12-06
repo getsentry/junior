@@ -265,7 +265,12 @@ export function estimateChatUsd(request: ChatRequest): number {
   const input = estimateTextTokens(
     JSON.stringify(request.messages) + JSON.stringify(request.tools),
   );
-  const cached = Math.min(request.cachedPrefixTokens, input);
+  // OpenRouter reported no cache reads in the last behavioral run, so a
+  // dry run there prices the whole prompt as uncached input.
+  const cached =
+    provider() === "openrouter"
+      ? 0
+      : Math.min(request.cachedPrefixTokens, input);
   const rate = rates(request.modelId, input);
   return (
     (cached * rate.cacheRead +

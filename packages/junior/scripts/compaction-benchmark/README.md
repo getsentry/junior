@@ -36,6 +36,16 @@ curator at production's tail, then every arm at 32k and 64k tails, and
 writes `$D/tails/report.md`. `tail-report` prints that report again. See
 `METHOD.md` for the arms and the bar.
 
+### Follow-ups
+
+- `behavior --behavior-arms recorded --behavior-turns 3 [--tail-tokens 32000]`
+  replays real Turns with production's tail, or with a smaller one.
+- `opus-distill` runs the sectioned distiller with Opus at a 32k tail, next
+  to today's summary and the sectioned Luna chain, and prints the report.
+- `agentic-probe [--tiers 2] [--points 0,4,9,14,19]` answers the probes with
+  Opus and multi-step search over the removed history. The search is BM25
+  only, so it is a lower bound for production's search.
+
 ### New arms and the behavioral track
 
 ```sh
