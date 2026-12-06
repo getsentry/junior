@@ -244,20 +244,21 @@ export async function turnWakeConsumer(
         ),
       },
     );
-    let outcome: Awaited<typeof advance>;
+    let outcome: Awaited<typeof advance> | undefined;
     try {
       outcome = await advance;
     } finally {
       // Main stops its recorder when its run ends (chat/agent/index.ts:1774).
       await cacheWarming.stop();
+      // As main's run that sees its stop late, also when the run fails
+      // (chat/app/conversation-work.ts:122-162), a wake that ran a step
+      // stops the child agents that it spawned after the stop. Its tool
+      // calls ended before the step gave up its lease.
+      if (outcome !== "idle") {
+        await stopChildAgentsOf(app, message.conversationId, app.state);
+      }
     }
     recordWakeOutcome(outcome);
-    // As main's run that sees its stop late (chat/app/conversation-work.ts),
-    // a step that a stop cut stops the child agents that it spawned after
-    // the stop. Its tool calls ended before the step gave up its lease.
-    if (outcome === "lease_lost") {
-      await stopChildAgentsOf(app, message.conversationId, app.state);
-    }
     // Main's Turn that waits, such as for a sign-in, is not running, so the
     // thread messages that it held get their reply decision now.
     if (outcome === "waiting") {
