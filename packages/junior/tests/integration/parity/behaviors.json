@@ -11873,7 +11873,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 111,
+        "line": 130,
         "name": "needs input after a Turn that asked a question ends",
         "path": "switchable"
       }
@@ -19495,7 +19495,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 284,
+        "line": 303,
         "name": "archives as done after a later Turn ends main's failed execution",
         "path": "switchable"
       }
@@ -19524,7 +19524,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 265,
+        "line": 284,
         "name": "moves lastProgressAt when a later Turn runs",
         "path": "switchable"
       }
@@ -19544,7 +19544,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 209,
+        "line": 228,
         "name": "moves lastProgressAt when a message waits for a running Turn",
         "path": "switchable"
       }
@@ -19564,7 +19564,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 235,
+        "line": 254,
         "name": "moves lastProgressAt when a stop drops a waiting message",
         "path": "switchable"
       }
@@ -19584,7 +19584,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 155,
+        "line": 174,
         "name": "is done when the person cancels its Watch while its reply posts",
         "path": "switchable"
       }
@@ -19612,12 +19612,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 125,
+        "line": 144,
         "name": "is idle, not done, after a Turn that ends while a Watch is live",
         "path": "switchable"
       }
     ],
     "note": "Core reads the live Watches when it writes main's Turn end (delivery/compat__turn-ended.ts), after delivery, not before the result's save as main does."
+  },
+  {
+    "id": "turn-lifecycle:status-held-thread-message-working",
+    "domain": "turn-lifecycle",
+    "area": "status-and-working-signals",
+    "behavior": "With passive routing on, a Slack thread message with no mention that waits for its reply decision makes the Conversation working and active; a skip then leaves it idle.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:1475-1486",
+      "packages/junior/src/chat/conversations/sql/store.ts (queuedWork, endedWork)",
+      "packages/junior/src/chat/ingress/slack-passive-route.ts:holdSubscribedSlackMessage",
+      "packages/junior/src/chat/ingress/compat__passive-held-status.ts"
+    ],
+    "entryPoints": ["Slack thread message with no mention"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 331,
+        "name": "is working while a thread message with no mention waits for its reply decision",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main saves the message as a pending mailbox message, so its execution is pending and the stored status working until the worker's reply decision; a skip ends the work with no Turn end, which sets idle over working, also after a done Turn. Core holds the message in the state list outside SQL, so its status readers saw nothing; the compat file writes main's pending execution and working status on the hold, and clears them once no held message waits for its decision."
   },
   {
     "id": "turn-lifecycle:status-stop-done",

@@ -26,8 +26,10 @@ const ACTIVE_EXECUTION_STATUSES = [
 
 /**
  * SQL: main's mailbox runs work for the Conversation. Only main writes
- * `execution_status`, so only main's own writers read it alone. Readers
- * use `conversationIsActiveSql`, which sees both engines.
+ * `execution_status`, and core's compat for a held Slack thread message
+ * (src/chat/ingress/compat__passive-held-status.ts), so only main's own
+ * writers read it alone. Readers use `conversationIsActiveSql`, which sees
+ * both engines.
  */
 export function mainExecutionIsActiveSql(
   conversation: Pick<ConversationStatusColumns, "executionStatus">,

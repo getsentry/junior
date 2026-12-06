@@ -12,6 +12,10 @@ import { recordSubscribedReplyRoute } from "@/chat/conversations/projection";
 import { completeDecision } from "@/chat/core-model";
 import { cancelSubscriptions } from "@/chat/events/store";
 import { logWarn } from "@/chat/logging";
+import {
+  compat__clearHeldMessages,
+  compat__markHeldMessage,
+} from "@/chat/ingress/compat__passive-held-status";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
 import {
@@ -153,6 +157,7 @@ export async function holdSubscribedSlackMessage(
     maxLength: HELD_MAX,
     ttlMs: HELD_TTL_MS,
   });
+  await compat__markHeldMessage(app, conversationId);
   await passiveRouteTopic.publish(engine, { conversationId });
 }
 
@@ -229,7 +234,8 @@ async function routeHeldMessages(
     held.push(entry);
   }
   let outcome: BatchOutcome = "skipped";
-  for (const [index, batch] of authorBatches(held).entries()) {
+  const batches = authorBatches(held);
+  for (const [index, batch] of batches.entries()) {
     if (outcome === "opted_out") {
       // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
       await skipBatch(app, conversationId, batch, BATCH_OPT_OUT);
@@ -251,8 +257,9 @@ async function routeHeldMessages(
     }
     // As main's worker, later batches wait for the Turn's reply: its end
     // asks again.
-    if (outcome === "replied") break;
+    if (outcome === "replied" && index < batches.length - 1) return;
   }
+  await compat__clearHeldMessages(app, conversationId);
 }
 
 type BatchOutcome = "opted_out" | "replied" | "skipped";

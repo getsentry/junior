@@ -8,6 +8,10 @@ import {
   acceptedConversationMessageSchema,
   archiveDoneConversationsResponseSchema,
 } from "@/api/schema";
+import {
+  conversationExecutionStatusSql,
+  conversationIsActiveSql,
+} from "@/chat/conversations/sql/status";
 import { juniorConversations } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
 import { heldReply, type AgentStep } from "../../fixtures/ai-gateway";
@@ -22,6 +26,7 @@ import {
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000700";
+const CHATTER_TS = "1712345.000800";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -57,6 +62,20 @@ async function webConversation(engine: Engine, ...steps: AgentStep[]) {
   const conversationId = await startWebConversation(fixture);
   await fixture.drain();
   return { conversationId, fixture };
+}
+
+/** The stored status and the active state that readers show. */
+async function readerStatus(conversationId: string) {
+  const [row] = await testApp()
+    .sql.db()
+    .select({
+      active: conversationIsActiveSql(juniorConversations),
+      execution: conversationExecutionStatusSql(juniorConversations),
+      status: juniorConversations.status,
+    })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId));
+  return row;
 }
 
 /** The person starts a private web Conversation. */
@@ -305,6 +324,42 @@ describe.each(ENGINES)(
         expect(
           archiveDoneConversationsResponseSchema.parse(await archived.json()),
         ).toEqual({ archived: 1 });
+      });
+    });
+
+    describe("turn-lifecycle:status-held-thread-message-working", () => {
+      it("is working while a thread message with no mention waits for its reply decision", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          experimental: { "passive-routing": true },
+        });
+        fixture.model.reply("Deploy is done.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+        const conversationId = fixture.conversationId(THREAD_TS);
+        fixture.model.decide({ route: "stay_quiet" });
+        let held: Awaited<ReturnType<typeof readerStatus>>;
+        await fixture.together(async () => {
+          await fixture.threadMessage({
+            text: "nice, lunch after this?",
+            ts: CHATTER_TS,
+            threadTs: THREAD_TS,
+          });
+          held = await readerStatus(conversationId);
+        });
+        await fixture.drain();
+
+        expect(held!).toEqual({
+          active: true,
+          execution: "pending",
+          status: "working",
+        });
+        // As main's work that ends with no Turn end, a skip leaves `idle`.
+        expect(await readerStatus(conversationId)).toEqual({
+          active: false,
+          execution: "idle",
+          status: "idle",
+        });
       });
     });
   },
