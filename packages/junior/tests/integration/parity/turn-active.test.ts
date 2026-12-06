@@ -9,20 +9,35 @@ import {
   ENGINES,
   type Engine,
 } from "../../fixtures/engine";
+import {
+  MCP_TEST_ALLOWED_DOMAINS,
+  MCP_TEST_ORIGIN,
+  MCP_TEST_VIEWER,
+} from "../../fixtures/mcp-http";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 type Summary = { conversationId: string; status: string; turnActive: boolean };
 
-async function getJson(fixture: Fixture, path: string): Promise<unknown> {
-  return await (await fixture.webRequest(path, { method: "GET" })).json();
+async function getJson(
+  fixture: Fixture,
+  path: string,
+  viewerEmail?: string,
+): Promise<unknown> {
+  return await (
+    await fixture.webRequest(path, { method: "GET" }, viewerEmail)
+  ).json();
 }
 
 /** What the detail and the feed row show of the Conversation. */
-async function shown(fixture: Fixture, conversationId: string) {
+async function shown(
+  fixture: Fixture,
+  conversationId: string,
+  viewerEmail?: string,
+) {
   const path = `/api/conversations/${encodeURIComponent(conversationId)}`;
-  const detail = (await getJson(fixture, path)) as Summary;
-  const feed = (await getJson(fixture, "/api/conversations")) as {
+  const detail = (await getJson(fixture, path, viewerEmail)) as Summary;
+  const feed = (await getJson(fixture, "/api/conversations", viewerEmail)) as {
     conversations: Summary[];
   };
   const row = feed.conversations.find(
@@ -74,6 +89,46 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
       await fixture.drain();
       const ended = { status: "done", turnActive: false };
       expect(await shown(fixture, conversationId)).toEqual({
+        detail: ended,
+        feed: ended,
+      });
+    });
+  });
+
+  describe("turn-lifecycle:active-on-queued-input", () => {
+    it("shows input that waits for its Turn as active to MCP and the dashboard", async () => {
+      const fixture = await createEngineFixture({
+        allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+        dashboardUrl: MCP_TEST_ORIGIN,
+        engine,
+      });
+      const call = await fixture.mcpClient(MCP_TEST_VIEWER);
+      fixture.model.reply("FIRST-DONE", "NEXT-DONE");
+      const created = await call("createConversation", {
+        idempotencyKey: "first",
+        message: "MCP-FIRST",
+      });
+      const { conversationId } = created.structuredContent as {
+        conversationId: string;
+      };
+      await fixture.drain();
+
+      // No Turn starts while the input waits, so its Turn is not placed yet.
+      let read: unknown;
+      let dashboard: Awaited<ReturnType<typeof shown>> | undefined;
+      await fixture.together(async () => {
+        await call("sendMessage", { conversationId, message: "MCP-NEXT" });
+        read = (await call("getConversation", { conversationId }))
+          .structuredContent;
+        dashboard = await shown(fixture, conversationId, MCP_TEST_VIEWER);
+      });
+      const active = { status: "working", turnActive: true };
+      expect(read).toMatchObject({ conversation: active });
+      expect(dashboard).toEqual({ detail: active, feed: active });
+
+      await fixture.drain();
+      const ended = { status: "done", turnActive: false };
+      expect(await shown(fixture, conversationId, MCP_TEST_VIEWER)).toEqual({
         detail: ended,
         feed: ended,
       });

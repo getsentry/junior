@@ -17156,6 +17156,35 @@
     "note": "parity/acp-sessions.test.ts:186 covers both engines: a later prompt streams only its own reply and ends after its own Turn (:187), and a failed Turn ends the prompt with one -32603 error after a failure notice and turn_failed (:231). Main reads the Turn id from the message id (src/api/acp/conversations.ts:244); core finds the prompt's Turn by its core input (src/api/acp/compat__prompt-turn.ts:22) and reads the turn_completed or turn_failed row that delivery writes for it (src/delivery/compat__turn-ended.ts:274, 503)."
   },
   {
+    "id": "turn-lifecycle:active-on-queued-input",
+    "domain": "turn-lifecycle",
+    "area": "status-and-working-signals",
+    "behavior": "A Conversation is active (`working`, turnActive) as soon as its input is saved, before a Turn takes the input, so MCP clients keep following and the dashboard shows the thinking indicator and Stop button.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:1474-1486 (appendNewInboundMessage sets execution pending with the saved input)",
+      "packages/junior/src/chat/conversations/sql/store.ts:838 (execution_status write)",
+      "packages/junior/src/chat/conversations/sql/status.ts:coreInputWaitsWhere/conversationIsActiveSql"
+    ],
+    "entryPoints": ["MCP sendMessage/getConversation", "dashboard", "feeds"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
+        "line": 52,
+        "name": "is working while input waits, then failed when its Turn fails",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
+        "line": 99,
+        "name": "shows input that waits for its Turn as active to MCP and the dashboard",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main writes execution_status pending in the same write that saves the input (state.ts:1485, through withExecutionUpdate at state.ts:745), and keeps it pending through an Event's delayed wake. Core saves the input to junior_turn_inbox with no turn_id until placement, which a held Event can delay by its batch window. conversationIsActiveSql and conversationExecutionStatusSql count such an input (coreInputWaitsWhere, which compat__coreWorkOpen reuses), so every reader of them sees it: MCP getConversation, the dashboard detail and feed, aggregates, people reports and auto-archive. The parity case holds both engines' queues while it reads."
+  },
+  {
     "id": "turn-lifecycle:author-steers-yielded-turn",
     "domain": "turn-lifecycle",
     "area": "steering",
@@ -19006,12 +19035,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 63,
+        "line": 78,
         "name": "shows a running Turn as active in the detail and the feed, and not once it ends",
         "path": "switchable"
       }
     ],
-    "note": "Main writes execution_status through withExecutionUpdate (packages/junior/src/chat/task-execution/state.ts:722), and projection.ts:301 reads turnActive from it. Readers now read conversationExecutionStatusSql and conversationIsActiveSql (chat/conversations/sql/status.ts), which also see a queued or running core Turn in junior_turns. A core Turn that waits for a sign-in is not active, as main's auth pause leaves execution_status idle (mailbox-turn.ts:286). Main's own writers (store.ts failLostExecution and the queued/ended work flags) read mainExecutionIsActiveSql."
+    "note": "Main writes execution_status through withExecutionUpdate (packages/junior/src/chat/task-execution/state.ts:722), and projection.ts:301 reads turnActive from it. Readers now read conversationExecutionStatusSql and conversationIsActiveSql (chat/conversations/sql/status.ts), which also see a queued or running core Turn in junior_turns, or a core input that waits for its Turn (see turn-lifecycle:active-on-queued-input). A core Turn that waits for a sign-in is not active, as main's auth pause leaves execution_status idle (mailbox-turn.ts:286). Main's own writers (store.ts failLostExecution and the queued/ended work flags) read mainExecutionIsActiveSql."
   },
   {
     "id": "turn-lifecycle:steer-queued",
@@ -19463,7 +19492,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 84,
+        "line": 139,
         "name": "stops showing the Turn as active once the person stops it",
         "path": "switchable"
       },

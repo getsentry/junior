@@ -1,8 +1,12 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { EndedTurn } from "@/chat/conversations/turn-update";
 import type { ConversationExecutionStatus } from "@/chat/conversations/store";
-import { juniorConversationEvents, juniorTurns } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorTurnInbox,
+  juniorTurns,
+} from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 
 /** The `junior_conversations` columns, or an alias's, that status reads. */
@@ -46,19 +50,43 @@ function coreTurnInStateSql(
 }
 
 /**
+ * Condition on `junior_turn_inbox`: an input of the Conversation waits for a
+ * core Turn, as no Turn took it and no rule dropped it.
+ */
+export function coreInputWaitsWhere(
+  conversationId: AnyPgColumn | string,
+): SQL | undefined {
+  return and(
+    eq(juniorTurnInbox.conversationId, conversationId),
+    isNull(juniorTurnInbox.turnId),
+    isNull(juniorTurnInbox.droppedAt),
+  );
+}
+
+// Main's execution is pending as soon as it saves the input, and a held
+// Event keeps it pending until its delayed wake. Core's input waits in the
+// inbox until placement, so it counts as a queued Turn.
+function coreInputWaitsSql(
+  conversation: Pick<ConversationStatusColumns, "conversationId">,
+): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(conversation.conversationId)})`;
+}
+
+/**
  * SQL: a Turn of the Conversation is queued or running, on either engine:
- * main's execution is active, or a core Turn is queued or running.
+ * main's execution is active, a core Turn is queued or running, or a core
+ * input waits for its Turn.
  */
 export function conversationIsActiveSql(
   conversation: ConversationStatusColumns,
 ): SQL<boolean> {
-  return sql<boolean>`(${mainExecutionIsActiveSql(conversation)} or ${coreTurnInStateSql(conversation, ["queued", "running"])})`;
+  return sql<boolean>`(${mainExecutionIsActiveSql(conversation)} or ${coreTurnInStateSql(conversation, ["queued", "running"])} or ${coreInputWaitsSql(conversation)})`;
 }
 
 /**
  * SQL: the execution status that readers show, on either engine. Main's
- * active status wins. Otherwise a running core Turn reads `running` and a
- * queued one `pending`, so `executionIsActive` agrees with
+ * active status wins. Otherwise a running core Turn reads `running`, and a
+ * queued one or a waiting input `pending`, so `executionIsActive` agrees with
  * `conversationIsActiveSql`.
  */
 export function conversationExecutionStatusSql(
@@ -68,6 +96,7 @@ export function conversationExecutionStatusSql(
     when ${mainExecutionIsActiveSql(conversation)} then ${conversation.executionStatus}
     when ${coreTurnInStateSql(conversation, ["running"])} then 'running'
     when ${coreTurnInStateSql(conversation, ["queued"])} then 'pending'
+    when ${coreInputWaitsSql(conversation)} then 'pending'
     else ${conversation.executionStatus}
   end`;
 }
