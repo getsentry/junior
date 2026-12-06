@@ -82,11 +82,16 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       await readRuntimeInfoReport(options.app),
     ),
   );
-  const openApiDocument = buildOpenApiDocument(operations, {
-    title: `${options.app.config.bot.userName} API`,
-    version: JUNIOR_VERSION,
-  });
-  app.get("/api/openapi.json", (context) => context.json(openApiDocument));
+  // Built on the first request: few app instances ever serve it.
+  let openApiDocument: ReturnType<typeof buildOpenApiDocument> | undefined;
+  app.get("/api/openapi.json", (context) =>
+    context.json(
+      (openApiDocument ??= buildOpenApiDocument(operations, {
+        title: `${options.app.config.bot.userName} API`,
+        version: JUNIOR_VERSION,
+      })),
+    ),
+  );
   app.get("/api/plugins", async () =>
     jsonResponse(pluginsSchema, await readPlugins(options.app)),
   );
