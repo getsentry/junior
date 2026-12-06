@@ -658,7 +658,7 @@ async function runClaimedStep(
         return claim;
       }
       // The tool calls of a superseded Turn's reply run under its lease, and
-      // their commit ends it.
+      // their commit ends it, or makes it wait when they ask to.
       if (committed === "batch") {
         const bounds = { deadlineAtMs, startSeq };
         const next = { ...claim, stepSeq: claim.stepSeq + 1, attempts: 1 };

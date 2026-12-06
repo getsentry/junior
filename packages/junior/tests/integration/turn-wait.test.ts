@@ -310,12 +310,12 @@ describe("a waiting Turn", () => {
     );
   });
 
-  it("ends superseded instead of waiting when another person's input replaces it", async () => {
+  it("waits after its tool calls when another person's input replaces it, and resumes after that person's Turn", async () => {
     let replacing: Awaited<ReturnType<TurnHarness["send"]>> | undefined;
     await startHarness([
       waitTool(REASON, {
         onCall: async () => {
-          replacing = await harness.send({
+          replacing ??= await harness.send({
             text: "Stop, look at mine.",
             actorIdentityId: await harness.addActor(),
           });
@@ -325,19 +325,35 @@ describe("a waiting Turn", () => {
     await setModelReplies([
       signInCallReply(),
       createAssistantMessage({ type: "text", text: "Hi Sam." }),
+      createAssistantMessage({ type: "text", text: "Your PRs." }),
     ]);
     const { turnId } = await harness.send({ text: "Open my PRs." });
 
     await harness.runUntilIdle();
 
+    // As main parks the Turn for sign-in and gives the newer input its own
+    // Turn (src/chat/providers/slack/turn.ts:607-622).
     await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "cancelled",
-      endReason: "superseded",
-      waitReasons: null,
+      state: "waiting",
+      waitReasons: [REASON],
     });
     await expect(harness.turn(replacing!.turnId)).resolves.toMatchObject({
       state: "completed",
     });
+
+    await clearWait(harness.engineCtx, {
+      conversationId: harness.conversationId,
+      reason: REASON,
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(harness.sends()).toEqual([
+      { text: "Hi Sam.", destination: harness.destination },
+      { text: "Your PRs.", destination: harness.destination },
+    ]);
   });
 
   it("queues a step in flight that asks to wait on a reason that cleared while another Turn waited on it", async () => {

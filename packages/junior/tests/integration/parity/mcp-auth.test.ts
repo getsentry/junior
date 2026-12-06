@@ -727,6 +727,42 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("turn-lifecycle:other-person-ends-running-turn", () => {
+    it("parks a Turn whose last tool call asks for a sign-in while another person's mention replaces it, and answers both", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      useOtherSlackUser();
+      mockGuardianModel(["allow"]);
+      const OTHER_ANSWER = "It is noon.";
+      const step = heldReply(searchBudget);
+      fixture.model.reply(step, OTHER_ANSWER, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await step.requested;
+      await fixture.slackEvent({
+        type: "app_mention",
+        user: OTHER_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> What time is it?`,
+        channel: TEST_CHANNEL_ID,
+        thread_ts: fixture.slackTs(THREAD_TS),
+        ts: fixture.slackTs(OTHER_TS),
+        event_ts: fixture.slackTs(OTHER_TS),
+      });
+      step.release();
+      await fixture.drain();
+
+      // The other person's Turn answers while the first one waits.
+      expect(links()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(OTHER_ANSWER);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+
+      await approveLatest();
+
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_started")).toHaveLength(2);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(2);
+    });
+  });
+
   describe("tools-guardian:sign-in-link-reuse", () => {
     it("sends a second private link when one step needs the same sign-in twice", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);

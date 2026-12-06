@@ -17224,21 +17224,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 810,
+        "line": 846,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 833,
+        "line": 869,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 851,
+        "line": 887,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -17503,14 +17503,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 731,
+        "line": 767,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 750,
+        "line": 786,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
@@ -18918,9 +18918,16 @@
         "line": 55,
         "name": "ends the running Turn with no reply and runs the mention as its author",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 731,
+        "name": "parks a Turn whose last tool call asks for a sign-in while another person's mention replaces it, and answers both",
+        "path": "switchable"
       }
     ],
-    "note": "turn-supersede.test.ts:55 checks on both engines: the running Turn ends cancelled with no reply or further model request, the mention runs as its own Turn with its author as Actor, and that Turn's prompt has the real result of the tool call the ended Turn asked for. Main runs the step's tool batch, and at turn_end finishModelStep drains the mention, which sets the yield (src/chat/agent/index.ts:1115-1186, src/chat/task-execution/slack-work.ts:335, :352, :463); supersedeTurnForInput then ends the paused Turn (src/chat/task-execution/supersede-turns.ts:118). Core supersedes at placement (src/core/turn/place.ts:97). A superseded Turn whose committed reply asks for tools keeps its lease and runs that batch (src/core/turn/state.ts commitOutcome, src/core/turn/advance.ts runClaimedStep), and the batch's commit ends it.",
+    "note": "turn-supersede.test.ts:55 checks on both engines: the running Turn ends cancelled with no reply or further model request, the mention runs as its own Turn with its author as Actor, and that Turn's prompt has the real result of the tool call the ended Turn asked for. Main runs the step's tool batch, and at turn_end finishModelStep drains the mention, which sets the yield (src/chat/agent/index.ts:1115-1186, src/chat/task-execution/slack-work.ts:335, :352, :463); supersedeTurnForInput then ends the paused Turn (src/chat/task-execution/supersede-turns.ts:118). Core supersedes at placement (src/core/turn/place.ts:97). A superseded Turn whose committed reply asks for tools keeps its lease and runs that batch (src/core/turn/state.ts commitOutcome, src/core/turn/advance.ts runClaimedStep), and the batch's commit ends it. When a tool of that batch asks to wait, such as for a sign-in, the Turn waits instead, as main parks it for authorization and gives the mention its own Turn (src/chat/providers/slack/turn.ts:607-622); the mention's Turn runs first and the waiting Turn resumes after the sign-in. mcp-auth.test.ts checks it on both engines.",
     "decision": "Decided 2026-12-06 (Thomas Jiang): \"i just want parity with main using the new turn engine\""
   },
   {

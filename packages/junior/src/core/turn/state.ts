@@ -440,8 +440,8 @@ async function isSuperseded(
  * Makes way for a Turn that supersedes this one. Call it under the
  * Conversation lock. A queued Turn has no step in flight, so it ends now and
  * moves `lease_epoch`. A running Turn moves behind the new Turn, and
- * `commitStep` or `releaseTurn` ends it, so the step's work is kept. True
- * when the Turn ended now.
+ * `commitStep` or `releaseTurn` ends it, so the step's work is kept, unless
+ * its last tool calls ask to wait. True when the Turn ended now.
  */
 export async function supersedeTurn(
   { executor }: Pick<EngineContext, "executor">,
@@ -728,8 +728,10 @@ async function commitOutcome(
       );
     if (
       readAll &&
-      // A newer input replaced a superseded Turn, so it ends, not waits.
-      (step.outcome === "completed" ||
+      // A newer input replaced a superseded Turn, so it ends instead of a
+      // wait before its request. A wait that its last tool calls ask for
+      // still holds, and the newer Turn runs first.
+      (step.outcome !== "waiting_before_request" ||
         !(await isSuperseded({ executor }, turnId)))
     ) {
       return step.outcome === "completed" ? "completed" : "waiting";
