@@ -230,10 +230,12 @@ jobs:
     name: test / junior ${{ matrix.suite }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
+    # junior-coverage-run reuses the gate, suites, env, and services through
+    # these anchors.
+    if: &junior-tests-if github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     permissions:
       contents: read
-    strategy:
+    strategy: &junior-suites
       fail-fast: false
       matrix:
         include:
@@ -246,10 +248,10 @@ jobs:
           - suite: integration
             max_workers: 4
             test_timeout: 20000
-    env:
+    env: &junior-test-env
       DATABASE_URL: postgres://junior:junior@localhost:5432/junior
       REDIS_URL: redis://localhost:6379
-    services:
+    services: &junior-test-services
       postgres:
         image: pgvector/pgvector:pg17
         env:
@@ -308,6 +310,32 @@ jobs:
           path: packages/junior/node_modules/.vite/vitest
           key: vitest-integration-results-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: vitest-integration-results-
+      # V8 coverage slows the hot loops in the tests, and this job gates
+      # `ci / required`, so junior-coverage-run measures coverage instead.
+      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT"
+        env:
+          SUITE: ${{ matrix.suite }}
+          MAX_WORKERS: ${{ matrix.max_workers }}
+          TEST_TIMEOUT: ${{ matrix.test_timeout }}
+
+  # Coverage is informational, so `ci / required` waits neither for this run
+  # nor for the report. It runs the suites again, beside junior-tests.
+  junior-coverage-run:
+    name: coverage / junior ${{ matrix.suite }} run
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    needs: changes
+    if: *junior-tests-if
+    permissions:
+      contents: read
+    strategy: *junior-suites
+    env: *junior-test-env
+    services: *junior-test-services
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm --filter "@sentry/junior-example^..." run build
       # The coverage upload reads only coverage-final.json, so CI skips the
       # lcov HTML report.
       - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage --coverage.reporter=json
@@ -324,13 +352,12 @@ jobs:
           path: packages/junior/coverage/coverage-final.json
           retention-days: 7
 
-  # Coverage is informational, so `ci / required` does not wait for the
-  # report. Each suite reports on its own, like the tests did before.
+  # Each suite reports on its own, like the tests did before.
   junior-coverage:
     name: coverage / junior ${{ matrix.suite }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    needs: junior-tests
-    if: ${{ !cancelled() && needs.junior-tests.result != 'skipped' }}
+    needs: junior-coverage-run
+    if: ${{ !cancelled() && needs.junior-coverage-run.result != 'skipped' }}
     permissions:
       actions: read
       contents: read
