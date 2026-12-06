@@ -56,10 +56,11 @@ export interface ToolActionEvidence {
 /** One root Conversation message, labeled with its real author. */
 export interface RootConversationMessage {
   /**
-   * `user` is a message from the Run's own Actor. Only it can authorize an
-   * action. Each other label is only context.
+   * `user` is a message from the Run's own Actor, and `other person` one from
+   * any other person in the Conversation. Both can authorize an action. Each
+   * other label, such as `agent` for a bot or a parent agent, is context.
    */
-  author: "user" | "assistant" | "other person" | "event" | "system";
+  author: "user" | "assistant" | "other person" | "agent" | "event" | "system";
   text: string;
 }
 

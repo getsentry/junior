@@ -345,8 +345,9 @@ describe("tool action review", () => {
     expect(requests[0]!.messages).toEqual([
       { from: "context", text: "[Older messages are not shown.]" },
       { from: "instruction", text: "Draft the weekly report." },
-      { from: "other_person", text: "Also send it to me." },
-      // Only the agent's question that the person's next line answers.
+      // Only the agent's questions that a person's next line answers.
+      { from: "context", text: "Generate report weekly now?" },
+      { from: "instruction", text: "Also send it to me." },
       { from: "context", text: "Send it to them too?" },
       { from: "instruction", text: "yes, go ahead" },
     ]);

@@ -93,7 +93,7 @@ describe("guardianMessages", () => {
     };
     expect(guardianMessages(child)).toEqual([
       { from: "instruction", text: "Fix the export timeout.", brief: true },
-      { from: "other_person", text: "don't merge it yet" },
+      { from: "instruction", text: "don't merge it yet" },
       {
         from: "instruction",
         text: "Fix it and open a PR. Keep the API unchanged.",
@@ -129,7 +129,7 @@ describe("guardianMessages", () => {
         from: "context",
         text: "Event: GitHub PR acme/app#1: A review comment was posted.",
       },
-      { from: "other_person", text: "rename the flag" },
+      { from: "instruction", text: "rename the flag" },
     ]);
     expect(lines({ actor: person }, true, true).at(-1)?.from).toBe(
       "instruction",

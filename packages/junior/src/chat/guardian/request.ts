@@ -25,17 +25,20 @@ function currentAuthor(
     : author;
 }
 
+// Any person in the Conversation can authorize (`instruction-authority`).
+function isPerson(message: { author: string }): boolean {
+  return message.author === "user" || message.author === "other person";
+}
+
 type TurnWatch = NonNullable<ToolActionProposal["context"]["watch"]>;
 type EventFacts = TurnWatch["events"][number];
 
 /**
- * Whose words an Event author's text is: the creator's own linked account
- * writes `instruction` (`linked-account`), a trusted author `other_person`,
- * and anyone else `context`.
+ * Whose words an Event author's text is: a verified person's text is
+ * `instruction` (`linked-account`), and anyone else's `context`.
  */
 function authorFrom(task: EventFacts): Message["from"] {
-  if (!task.authorText?.verified) return "context";
-  return task.authorIsCreator ? "instruction" : "other_person";
+  return task.authorText?.verified ? "instruction" : "context";
 }
 
 /**
@@ -78,9 +81,9 @@ function watchMessages(watch: TurnWatch): Message[] {
 /**
  * The ordered messages of the work for one batch. Every proposal of a batch
  * has the same context and root Conversation, so the first one is enough.
- * Only the requester's root messages, which core labels `user`, and the
- * current instruction are `instruction`. A gap note stays as context, so a
- * later reply does not read as an answer to a message that is not shown.
+ * People's root messages, labeled `user` or `other person`, and the current
+ * instruction are `instruction`. A gap note stays as context, so a later
+ * reply does not read as an answer to a message that is not shown.
  */
 export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const { context, rootConversation } = proposal;
@@ -112,15 +115,10 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     // Guardian reads the agent's text only as the question that the
     // person's next line answers (`sees-calls-not-claims`).
     const next = root[index + 1];
-    const answered = next ? next.author === "user" : personLineFollows;
+    const answered = next ? isPerson(next) : personLineFollows;
     if (message.author === "assistant" && !answered) continue;
     messages.push({
-      from:
-        message.author === "user"
-          ? "instruction"
-          : message.author === "other person"
-            ? "other_person"
-            : "context",
+      from: isPerson(message) ? "instruction" : "context",
       text: message.text,
       ...(rootBriefs && message.author === "user"
         ? { brief: true as const }

@@ -11,7 +11,7 @@ import type { Action, Message } from "@/chat/guardian/guardian";
 export type ActionEffect = "read" | "sandbox" | "outside";
 
 // A label that the model copied from the start of a rendered line.
-const LINE_LABEL = /^\s*\[(?:instruction|other_person|context)\]\s*/;
+const LINE_LABEL = /^\s*\[(?:instruction|context)\]\s*/;
 // Characters around a quote that are not part of the words.
 const EDGE = /^[\s"'`.,;:!?()[\]-]+|[\s"'`.,;:!?()[\]-]+$/g;
 
