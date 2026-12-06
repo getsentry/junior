@@ -3,7 +3,11 @@ import * as z from "zod";
 import { closeBreaker, connectedState } from "@/chat/cache-warming/request";
 import { logInfo } from "@/chat/logging";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import {
   cacheHealthQuerySchema,
   cacheHealthReportSchema,
@@ -16,12 +20,6 @@ import {
 import { assertAdmin } from "../viewer";
 import { readCacheHealth, warmedBreakerStates } from "./health";
 import { readCacheWarmingSavings } from "./savings";
-
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
 
 /** Read what cache warming saved, for the System page. */
 export const getCacheWarmingSavingsOperation = defineOperation({

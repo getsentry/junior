@@ -1,7 +1,12 @@
 /** Own the Conversation operations. */
 import * as z from "zod";
 import { mcpConversationIdSchema } from "../mcp/conversation";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import { setSentryUser } from "@/chat/logging";
 import {
   acceptedConversationMessageSchema,
@@ -116,24 +121,12 @@ import {
 // The route param, which MCP takes as an input field.
 const conversationIdInput = { conversationId: mcpConversationIdSchema };
 
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-};
-
 // A read takes only the route param. It ignores other query fields.
 const conversationIdOnly = z.object(conversationIdInput);
 
 // Files go to attachment storage first, so a Message body holds only text
 // and upload ids.
 const MESSAGE_BODY_LIMIT = 262_144;
-
-const writeAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: false,
-};
 
 /** Archive or restore one Conversation, and optionally its children. */
 export const archiveConversationOperation = defineOperation({

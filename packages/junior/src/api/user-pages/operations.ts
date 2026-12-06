@@ -11,14 +11,12 @@ import {
   readPluginUserPageLinks,
 } from "@/chat/plugins/user-pages";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import { userPageListSchema } from "../schema/user-page";
-
-const readOnly = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
 
 // The dashboard sends empty query values for unset filters.
 const userPageInputSchema = z.object({
@@ -45,7 +43,7 @@ export const listUserPagesOperation = defineOperation({
   description: "List the plugin pages that you can open.",
   input: z.object({}),
   output: userPageListSchema,
-  annotations: readOnly,
+  annotations: readAnnotations,
   run: async (viewer, _input, { app }) => ({
     pages: readPluginUserPageLinks(app, viewer),
   }),
@@ -58,7 +56,7 @@ export const getUserPageOperation = defineOperation({
   description: "Read one plugin page.",
   input: userPageInputSchema,
   output: pluginUserPageContentSchema,
-  annotations: readOnly,
+  annotations: readAnnotations,
   run: async (viewer, { pageId, pluginName, q, ...query }, { app }) => {
     const page = await readPluginUserPage(app, {
       email: viewer.email,

@@ -1,7 +1,11 @@
 /** Own the operations of the viewer's personal API tokens. */
 import * as z from "zod";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import {
   createPersonalTokenBodySchema,
   createdPersonalTokenSchema,
@@ -22,11 +26,7 @@ export const listPersonalTokensOperation = defineOperation({
   description: "List your personal API tokens.",
   input: z.object({}),
   output: personalTokenListSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, _input, { app }) => ({
     tokens: await listPersonalTokens(app, viewer.email),
   }),
