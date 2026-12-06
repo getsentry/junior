@@ -569,8 +569,9 @@ type CommittableStep = Exclude<
 /**
  * Commits a step in one transaction: the prompt's new messages and read
  * inputs, the step's messages, `afterReply` and facts, an outbox row per new
- * reply and the `discarded` usage. A continuing Turn queues again. Undefined,
- * with no write, on a lost lease.
+ * reply and the `discarded` usage. A continuing Turn queues again. `batch`:
+ * a superseded Turn keeps its lease for the tool calls of its reply.
+ * Undefined, with no write, on a lost lease.
  */
 export async function commitStep(
   {
@@ -589,7 +590,12 @@ export async function commitStep(
     facts: [],
   },
 ): Promise<
-  "continue" | "completed" | "superseded" | { cancelled: string[] } | undefined
+  | "continue"
+  | "completed"
+  | "superseded"
+  | "batch"
+  | { cancelled: string[] }
+  | undefined
 > {
   const nextStep = {
     stepSeq: sql`${juniorTurns.stepSeq} + 1`,
@@ -654,7 +660,15 @@ export async function commitStep(
                     }
                   : {
                       ...next,
-                      state: "queued",
+                      // The invocation keeps the lease to run the batch,
+                      // and the batch's step starts its active time now.
+                      ...(outcome === "batch"
+                        ? {
+                            leaseOwner: sql`${juniorTurns.leaseOwner}`,
+                            leaseExpiresAt: sql`${juniorTurns.leaseExpiresAt}`,
+                            stepStartedAt: sql`now()`,
+                          }
+                        : { state: "queued" as const }),
                       resumedWaitReasons: cleared.length ? cleared : null,
                     },
               )
@@ -698,7 +712,7 @@ async function commitOutcome(
   turnId: string,
   step: CommittableStep,
   prompt: PromptMessage[],
-): Promise<"continue" | "completed" | "waiting" | "superseded"> {
+): Promise<"continue" | "completed" | "waiting" | "superseded" | "batch"> {
   if (step.outcome !== "continue") {
     const read = new Set(
       prompt.flatMap((entry) =>
@@ -722,14 +736,26 @@ async function commitOutcome(
     }
   }
   // A superseded Turn's unread inputs stay on it and are dropped, so its
-  // final reply is the last answer that it gives.
+  // final reply is the last answer that it gives. The tool calls of its last
+  // reply still run first, so the next Turn reads their results.
   if (await isSuperseded({ executor }, turnId)) {
-    return "superseded";
+    return opensToolBatch(step) ? "batch" : "superseded";
   }
   // A final reply that missed an input commits with its outbox row, and the
   // next step answers the input, as main posts the reply and then steers the
   // input into its Turn (src/chat/agent/index.ts:1011-1028, :1164).
   return "continue";
+}
+
+function opensToolBatch(step: CommittableStep): boolean {
+  return (
+    "messages" in step &&
+    step.messages.some(
+      (message) =>
+        message.role === "assistant" &&
+        message.content.some((part) => part.type === "toolCall"),
+    )
+  );
 }
 
 function compactionEventKey(turnId: string, stepSeq: number): string {

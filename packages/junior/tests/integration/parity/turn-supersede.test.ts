@@ -22,6 +22,19 @@ const userMessageSchema = z.object({
   provenance: z.object({ actor: z.record(z.string(), z.unknown()) }),
 });
 
+const toolResultSchema = z.object({ type: z.literal("tool_result") }).loose();
+
+/** The tool result blocks of a prompt's messages, in order. */
+function toolResults(messages: readonly { content: unknown }[]) {
+  return messages.flatMap((message) =>
+    Array.isArray(message.content)
+      ? message.content.filter(
+          (block) => toolResultSchema.safeParse(block).success,
+        )
+      : [],
+  );
+}
+
 /** The Actor of each saved prompt Message whose text has `marker`. */
 function promptActors(events: ConversationEvent[], marker: string) {
   return events.flatMap((event) => {
@@ -82,6 +95,14 @@ describe.each(ENGINES)(
           }),
         ]);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["OTHER-DONE"]);
+        // The step's tool call ran before the Turn ended, so the next Turn
+        // reads its real result.
+        expect(toolResults(fixture.model.agentPrompts()[1]!.messages)).toEqual([
+          expect.objectContaining({
+            is_error: false,
+            content: expect.stringContaining('"unix_ms"'),
+          }),
+        ]);
       });
     });
   },
