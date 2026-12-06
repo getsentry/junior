@@ -40,7 +40,10 @@ import {
   INBOX_ITEMS_API_PATH,
   createInboxItemRoutes,
 } from "./api/inbox-items/routes";
-import { createInboxSnoozeRoutes } from "./api/inbox-snoozes/routes";
+import {
+  createInboxSnoozeRoutes,
+  INBOX_SNOOZES_API_PATH,
+} from "./api/inbox-snoozes/routes";
 import { createWorkspaceRoutes } from "./api/workspaces/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
@@ -185,10 +188,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       },
     }),
   );
-  app.route(
-    "/api/inbox/snoozes",
-    createInboxSnoozeRoutes({ app: options.app }),
-  );
+  app.route(INBOX_SNOOZES_API_PATH, createInboxSnoozeRoutes(services));
   app.route("/api/code", createCodeRoutes({ app: options.app }));
   app.route("/api/connections", createConnectionRoutes({ app: options.app }));
   app.route(

@@ -57,7 +57,7 @@ function describeOperation(
       ...(status === 204
         ? { "204": { description: "Done." } }
         : {
-            "200": {
+            [status ?? 200]: {
               description: "The result.",
               content: jsonContent(jsonSchema(operation.output, "output")),
             },

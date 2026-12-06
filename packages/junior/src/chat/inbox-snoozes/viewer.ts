@@ -44,9 +44,10 @@ import { scheduleInboxSnoozeTimer } from "./triggers";
  * The Inbox row of a snooze: a root Conversation, one item in it, or one
  * item on its own.
  */
-export type InboxSnoozeSubject =
-  | { conversationId: string; inboxItemId?: string }
-  | { conversationId?: undefined; inboxItemId: string };
+export interface InboxSnoozeSubject {
+  conversationId?: string;
+  inboxItemId?: string;
+}
 
 /** A snooze request that the viewer may not make, such as a past time. */
 export class InboxSnoozeInputError extends Error {}
