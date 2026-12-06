@@ -156,7 +156,7 @@ import {
   restoreActiveSkill,
   skillInvocationText,
 } from "@/chat/agent/skills";
-import { missingAutomationSkillReason } from "@/chat/automations/skill";
+import { missingAutomationSkillReason } from "@/automations/skill";
 import {
   assemblePrompt,
   buildPromptInput,

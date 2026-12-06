@@ -2,7 +2,7 @@
 import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
 import { isInvalidWatchRecordError } from "@/chat/events/store";
-import { blockRunAutomation } from "@/chat/automations/block-run";
+import { blockRunAutomation } from "@/automations/block-run";
 import {
   deliversToLocation,
   isPersonInput,

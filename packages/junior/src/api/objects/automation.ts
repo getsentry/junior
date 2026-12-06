@@ -9,13 +9,13 @@ import {
   type ObjectAnnotation,
   type User,
 } from "@sentry/junior-plugin-api";
-import type { AutomationSummary } from "@/api/schema/automation";
+import type { AutomationSummary } from "@/automations/schema";
 import {
   readViewerAutomationSummary,
   resolveViewerTaskCandidate,
-} from "@/chat/automations/read";
-import { automationCardStatus } from "@/chat/automations/card";
-import { automationTaskDescription } from "@/chat/automations/task";
+} from "@/automations/read";
+import { automationCardStatus } from "@/automations/card";
+import { automationTaskDescription } from "@/automations/task";
 import {
   getDashboardTaskLink,
   parseDashboardTaskLink,

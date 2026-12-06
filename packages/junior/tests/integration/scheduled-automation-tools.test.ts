@@ -1,31 +1,29 @@
 import type { AppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { createAutomationTool } from "@/chat/automations/tools/create";
+import { createAutomationTool } from "@/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import {
-  deleteAutomationOperation,
-  runAutomationNowOperation,
-  searchAutomationsOperation,
-} from "@/api/automations/operations";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   automationToolContext,
   type AutomationToolContext,
-} from "@/chat/automations/tool-access";
+} from "@/automations/tool-access";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   claimDueScheduledRun,
   markScheduledRunFailed,
-} from "@/chat/scheduled-automations/runs";
+} from "@/automations/schedules/runs";
 import {
   listScheduledAutomations as listStoredTasks,
   listScheduledAutomationsForTeam as listStoredTasksForTeam,
   readScheduledAutomation as readStoredTask,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { createTools } from "@/chat/tool-support/create-tools";

@@ -10,7 +10,7 @@ import { conversationsInfoOk } from "@junior-tests/fixtures/slack/factories/api"
 import { mswServer } from "@junior-tests/msw/server";
 import { mapBounded } from "@/chat/fan-out";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { GUARDIAN_ACTOR, guardianEvalAgent } from "./guardian-tools";
 
 /** Channels that cases name. `acme-shared` is a Slack Connect channel. */
