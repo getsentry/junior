@@ -111,9 +111,18 @@ async function person(name: string, teamId = "T1") {
       expect(response.status).toBe(200);
     },
     async restore() {
-      const response = await patch(`/${CONVERSATION_ID}/archive`, {
-        archived: false,
-        lastSeenAt: new Date(nowMs).toISOString(),
+      const response = await api("/archive", {
+        body: JSON.stringify({
+          archived: false,
+          conversations: [
+            {
+              conversationId: CONVERSATION_ID,
+              lastSeenAt: new Date(nowMs).toISOString(),
+            },
+          ],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
       });
       expect(response.status).toBe(200);
     },

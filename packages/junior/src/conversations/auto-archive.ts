@@ -29,6 +29,7 @@ import {
   listConversationWork,
 } from "@/chat/plugins/unfinished-work";
 import { setArchivedAt } from "@/conversations/sql/conversation-tree";
+import type { ArchiveConversationsResponse } from "./schema/archive";
 import { resolveRootConversationId } from "@/conversations/sql/participants";
 import { isSpaceRoot } from "@/chat/spaces/tree-space";
 import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
@@ -306,14 +307,14 @@ async function selectDoneRoots(
 
 /**
  * Archive roots for everyone when they are still archivable for the run's
- * user, in one statement, and count the archived roots.
+ * user, in one statement, and return the archived roots.
  */
 async function archiveRoots(
   db: JuniorDatabase,
   run: ArchiveRun,
   rootConversationIds: string[],
-): Promise<number> {
-  if (rootConversationIds.length === 0) return 0;
+): Promise<string[]> {
+  if (rootConversationIds.length === 0) return [];
   const archivable = subqueries
     .select({ userId: juniorConversationParticipants.userId })
     .from(juniorConversationParticipants)
@@ -338,15 +339,15 @@ async function archiveRoots(
   );
 }
 
-/** Archive every done conversation of one user and count the rows. */
+/** Archive every done conversation of one user and return the roots. */
 async function archiveUserDoneConversations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   run: ArchiveRun,
-): Promise<{ archived: number; scanned: number }> {
+): Promise<{ archived: string[]; scanned: number }> {
   const cutoffMs = runCutoff(run).getTime();
   let after: CandidateCursor | undefined;
-  let archived = 0;
+  const archived: string[] = [];
   let scanned = 0;
   /* oxlint-disable no-await-in-loop -- Each page starts after the last root of the page before. */
   for (;;) {
@@ -354,10 +355,12 @@ async function archiveUserDoneConversations(
     if (rows.length === 0) break;
     scanned += rows.length;
     const rootIds = rows.map((row) => row.rootConversationId);
-    archived += await archiveRoots(
-      db,
-      run,
-      await selectDoneRoots(app, db, rootIds, cutoffMs),
+    archived.push(
+      ...(await archiveRoots(
+        db,
+        run,
+        await selectDoneRoots(app, db, rootIds, cutoffMs),
+      )),
     );
     if (rows.length < AUTO_ARCHIVE_PAGE_SIZE) break;
     after = rows.at(-1);
@@ -416,7 +419,7 @@ export async function runAutoArchiveSweep(
       now,
       userId: user.id,
     });
-    archived += result.archived;
+    archived += result.archived.length;
     scanned += result.scanned;
   }
   logInfo("auto_archive.sweep.completed", {
@@ -434,16 +437,23 @@ export async function runAutoArchiveSweep(
 export async function archiveViewerDoneConversations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   viewer: User,
-): Promise<{ archived: number }> {
+): Promise<ArchiveConversationsResponse> {
   const settings = await readUserSettings(app, viewer.id);
+  const now = new Date();
   const { archived } = await archiveUserDoneConversations(app, app.sql.db(), {
     graceHours:
       settings?.autoArchiveGraceHours ?? AUTO_ARCHIVE_DEFAULT_GRACE_HOURS,
     kind: "manual",
-    now: new Date(),
+    now,
     userId: viewer.id,
   });
-  return { archived };
+  const archivedAt = now.toISOString();
+  return {
+    conversations: archived.map((conversationId) => ({
+      conversationId,
+      archivedAt,
+    })),
+  };
 }
 
 /** Turn auto-archive on or off for one conversation and the viewer. */

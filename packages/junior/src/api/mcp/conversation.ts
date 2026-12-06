@@ -53,7 +53,7 @@ export const mcpConversationSchema = z
     lastSeenAt: z
       .string()
       .describe(
-        "Time of the newest activity. archiveConversation takes this value.",
+        "Time of the newest activity. archiveConversations takes this value.",
       ),
     archivedAt: z
       .string()

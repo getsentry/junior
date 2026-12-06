@@ -204,10 +204,12 @@ describe.each(ENGINES)(
         const { lastSeenAt } = await (
           await fixture.webRequest(child, {})
         ).json();
-        await fixture.webRequest(`${child}/archive`, {
-          method: "PATCH",
+        await fixture.webRequest("/api/conversations/archive", {
+          method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ lastSeenAt }),
+          body: JSON.stringify({
+            conversations: [{ conversationId: childId, lastSeenAt }],
+          }),
         });
         fixture.model.replyIn(
           "ADD-AFTER",

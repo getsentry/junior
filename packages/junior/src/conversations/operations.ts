@@ -1,7 +1,6 @@
 /** List the Conversation operations, as REST and MCP see them. */
 import type { SignedInOperation } from "@/api/operation";
-import { archiveConversationOperation } from "./operations/archive-conversation";
-import { archiveDoneConversationsOperation } from "./operations/archive-done-conversations";
+import { archiveConversationsOperation } from "./operations/archive-conversations";
 import { cancelConversationWatchOperation } from "./operations/cancel-conversation-watch";
 import { cancelQueuedMessagesOperation } from "./operations/cancel-queued-messages";
 import { catchUpOnConversationOperation } from "./operations/catch-up-on-conversation";
@@ -48,8 +47,7 @@ export const conversationOperations: readonly SignedInOperation[] = [
   sendConversationMessageOperation,
   setConversationDeliveryOperation,
   steerQueuedMessagesOperation,
-  archiveConversationOperation,
-  archiveDoneConversationsOperation,
+  archiveConversationsOperation,
   leaveConversationOperation,
   markConversationReadOperation,
   pinConversationOperation,

@@ -112,7 +112,7 @@
       "src/conversations/auto-archive.ts:rootIsArchivable (root has no Space)",
       "design/agent-teams.md tree-auto-archive; Gaps \"auto-archive covers only roots\" (getsentry/junior#4409)"
     ],
-    "entryPoints": ["scheduled auto-archive", "manual archive-done"],
+    "entryPoints": ["scheduled auto-archive", "manual done archive"],
     "mainCases": [
       {
         "kind": "integration-test",
