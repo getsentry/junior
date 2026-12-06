@@ -11844,7 +11844,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 102,
+        "line": 111,
         "name": "needs input after a Turn that asked a question ends",
         "path": "switchable"
       }
@@ -19487,7 +19487,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 163,
+        "line": 284,
         "name": "archives as done after a later Turn ends main's failed execution",
         "path": "switchable"
       }
@@ -19516,12 +19516,72 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 144,
+        "line": 265,
         "name": "moves lastProgressAt when a later Turn runs",
         "path": "switchable"
       }
     ],
     "note": "Main moves execution_updated_at with each execution write. Core writes no execution status, so its Turn-started and Turn-ended compat writes move the time (chat/conversations/sql/compat__core-work.ts:compat__recordCoreProgress)."
+  },
+  {
+    "id": "turn-lifecycle:status-last-progress-moves-on-input",
+    "domain": "turn-lifecycle",
+    "area": "status-and-working-signals",
+    "behavior": "A Conversation's execution time moves when an input is saved, before its Turn starts, so lastProgressAt and listAgents read queued work.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/store.ts:appendInboundMessage (recordExecutionMetadata)"
+    ],
+    "entryPoints": ["dashboard", "listAgents", "MCP getConversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 209,
+        "name": "moves lastProgressAt when a message waits for a running Turn",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core's host ingress writes inputs through turn-steps/compat__input-progress.ts, which moves the time when an input is written."
+  },
+  {
+    "id": "turn-lifecycle:status-last-progress-moves-on-stop",
+    "domain": "turn-lifecycle",
+    "area": "status-and-working-signals",
+    "behavior": "A stop that finds work, such as a waiting message that it drops, moves the Conversation's execution time.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/store.ts:stopConversationWork (recordExecutionMetadata on requested)"
+    ],
+    "entryPoints": ["dashboard", "listAgents", "MCP getConversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 235,
+        "name": "moves lastProgressAt when a stop drops a waiting message",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core's stop moves the time in its commit when it cancels a Turn or drops an input (chat/conversations/session-stop.ts:coreStopOptions)."
+  },
+  {
+    "id": "turn-lifecycle:status-watch-read-after-reply-posts",
+    "domain": "turn-lifecycle",
+    "area": "status-and-working-signals",
+    "behavior": "A Turn's end status reads the Watches after its Slack reply posts, so a Watch that the person cancels while the reply posts leaves the Conversation `done`.",
+    "sources": [
+      "packages/junior/src/chat/runtime/turn-execution.ts:executeTurn (the run posts, then listWatches)"
+    ],
+    "entryPoints": ["dashboard", "listAgents", "MCP getConversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 155,
+        "name": "is done when the person cancels its Watch while its reply posts",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core reads the Watches when it writes main's Turn end, after delivery (delivery/compat__turn-ended.ts)."
   },
   {
     "id": "turn-lifecycle:status-live-watch-idle",
@@ -19544,7 +19604,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 116,
+        "line": 125,
         "name": "is idle, not done, after a Turn that ends while a Watch is live",
         "path": "switchable"
       }

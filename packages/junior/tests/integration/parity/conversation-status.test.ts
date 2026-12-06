@@ -2,6 +2,7 @@
 // state that readers show, on both Turn engines, read through the dashboard
 // API.
 import { eq } from "drizzle-orm";
+import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import {
   acceptedConversationMessageSchema,
@@ -11,6 +12,7 @@ import { juniorConversations } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
 import { heldReply, type AgentStep } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
+import { mswServer } from "../../msw/server";
 import {
   createEngineFixture,
   ENGINES,
@@ -18,6 +20,8 @@ import {
 } from "../../fixtures/engine";
 
 const testApp = useAppContext();
+
+const THREAD_TS = "1712345.000700";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -74,6 +78,12 @@ async function startWebConversation(fixture: Fixture) {
 
 /** The person sends a second message, and its Turn runs to its end. */
 async function sendSecondMessage(fixture: Fixture, conversationId: string) {
+  await postSecondMessage(fixture, conversationId);
+  await fixture.drain();
+}
+
+/** The person sends a second message, with no drain. */
+async function postSecondMessage(fixture: Fixture, conversationId: string) {
   await fixture.webRequest(
     `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
     {
@@ -82,7 +92,6 @@ async function sendSecondMessage(fixture: Fixture, conversationId: string) {
       body: JSON.stringify({ idempotencyKey: "second", message: "WEB-SECOND" }),
     },
   );
-  await fixture.drain();
 }
 
 /** The Conversation's detail, as the dashboard reads it. */
@@ -137,6 +146,118 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect((await detail(fixture, conversationId)).status).toBe("idle");
+      });
+    });
+
+    describe("turn-lifecycle:status-watch-read-after-reply-posts", () => {
+      // Main's run posts a Slack reply, then main reads the Watches
+      // (chat/runtime/turn-execution.ts:executeTurn).
+      it("is done when the person cancels its Watch while its reply posts", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const conversationId = fixture.conversationId(THREAD_TS);
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step, "WATCHING");
+        await fixture.linkSlackUser();
+        let watchId = "";
+        let cancelled = false;
+        const watched = step.requested.then(async () => {
+          watchId = (
+            await fixture.watch({
+              conversationId,
+              events: ["deploy.finished"],
+              expiresAtMs: Date.now() + 3_600_000,
+              identifier: "deploy-1",
+              intent: "Tell the person when the deploy finishes.",
+              label: "Deploy 1",
+              namespace: "parity-watched-deploys",
+              resourceType: "deploy",
+            })
+          ).id;
+          step.release();
+        });
+        mswServer.use(
+          http.post(
+            "https://slack.com/api/chat.postMessage",
+            async ({ request }) => {
+              if ((await request.clone().text()).includes("WATCHING")) {
+                const response = await fixture.webRequest(
+                  `/api/conversations/${encodeURIComponent(conversationId)}/watches/${encodeURIComponent(watchId)}`,
+                  { method: "DELETE" },
+                );
+                cancelled = response.ok;
+              }
+              // Falls through to the Slack handler, which records the post.
+              return undefined;
+            },
+            { once: true },
+          ),
+        );
+        await fixture.mention({ text: "Watch the deploy.", ts: THREAD_TS });
+        await fixture.drain();
+        await watched;
+
+        expect(cancelled).toBe(true);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["WATCHING"]);
+        expect((await detail(fixture, conversationId)).status).toBe("done");
+      });
+    });
+
+    describe("turn-lifecycle:status-last-progress-moves-on-input", () => {
+      it("moves lastProgressAt when a message waits for a running Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const step = heldReply("FIRST-DONE");
+        fixture.model.reply(step, "SECOND-DONE");
+        let sentAt = 0;
+        let last = 0;
+        let conversationId = "";
+        const sent = step.requested.then(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          sentAt = Date.now();
+          await postSecondMessage(fixture, conversationId);
+          last = Date.parse(
+            (await detail(fixture, conversationId)).lastProgressAt,
+          );
+          step.release();
+        });
+        conversationId = await startWebConversation(fixture);
+        await fixture.drain();
+        await sent;
+        await fixture.drain();
+
+        expect(last).toBeGreaterThanOrEqual(sentAt);
+      });
+    });
+
+    describe("turn-lifecycle:status-last-progress-moves-on-stop", () => {
+      it("moves lastProgressAt when a stop drops a waiting message", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const step = heldReply("FIRST-DONE");
+        fixture.model.reply(step, "SECOND-DONE");
+        let stoppedAt = 0;
+        let last = 0;
+        let conversationId = "";
+        const stopped = step.requested.then(async () => {
+          await postSecondMessage(fixture, conversationId);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          stoppedAt = Date.now();
+          await fixture.webRequest(
+            `/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+            { method: "POST" },
+          );
+          last = Date.parse(
+            (await detail(fixture, conversationId)).lastProgressAt,
+          );
+          step.release();
+        });
+        conversationId = await startWebConversation(fixture);
+        await fixture.drain();
+        await stopped;
+        await fixture.drain();
+
+        expect(last).toBeGreaterThanOrEqual(stoppedAt);
       });
     });
 

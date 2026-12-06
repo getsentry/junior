@@ -37,6 +37,7 @@ import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
   isHoldingAutomatedInput,
@@ -377,13 +378,22 @@ function coreStopOptions(
     keepWaiting: (input) => input.source.kind === "event",
     // Compat: with no Turn running, main runs a web input that waits at
     // the stop as a Turn that ends cancelled, which main's readers show.
-    inTransaction: (stopped) =>
-      compat__writeStoppedTurn(
+    // A stop that finds work moves main's execution time, as main's does.
+    inTransaction: async (stopped) => {
+      await compat__writeStoppedTurn(
         { executor: app.sql, state: app.state },
         conversationId,
         stopped.turnIds,
         unclaimedOf(stopped),
-      ),
+      );
+      if (stopped.turnIds.length > 0 || stopped.dropped.length > 0) {
+        await compat__recordCoreProgress(
+          app.sql.db(),
+          conversationId,
+          Date.now(),
+        );
+      }
+    },
   };
 }
 
