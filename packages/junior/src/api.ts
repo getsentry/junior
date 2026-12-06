@@ -21,9 +21,7 @@ import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
 import { createLocationRoutes } from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
-import { createSpaceArchiveRoutes } from "./api/spaces/archive";
-import { createSpaceConfigurationRoutes } from "./api/spaces/configuration";
-import { createSpaceRoutes } from "./api/spaces/space";
+import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
 import { createPeopleRoutes } from "./api/people/routes";
 import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
 import { createSearchRoutes } from "./api/search/routes";
@@ -222,15 +220,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
   app.route("/api/locations", createLocationRoutes({ app: options.app }));
   app.route("/api/search", createSearchRoutes({ app: options.app }));
-  app.route("/api/spaces", createSpaceRoutes({ app: options.app }));
-  app.route(
-    "/api/spaces",
-    createSpaceArchiveRoutes({ app: options.app, queue }),
-  );
-  app.route(
-    "/api/spaces",
-    createSpaceConfigurationRoutes({ app: options.app }),
-  );
+  app.route(SPACES_API_PATH, createSpaceRoutes(services));
   app.route("/api/user-pages", createUserPageRoutes({ app: options.app }));
   app.route(
     "/api/user-customization",
