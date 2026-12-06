@@ -36,6 +36,7 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   parseContent,
   replaceTopLevelText,
+  type MessageContent,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { buildConversationContext } from "@/chat/slack/thread-context";
@@ -193,6 +194,8 @@ export function slackPassiveRouteConsumer(
 }
 
 type HeldMessage = {
+  /** The content of `message`, which core ingress reads too. */
+  content: MessageContent;
   inbound: InboundMessage;
   message: Message;
   saved: SlackConversationMessageMetadata;
@@ -292,6 +295,7 @@ function heldMessage(
     },
   );
   return {
+    content,
     inbound,
     message,
     saved,
@@ -453,7 +457,10 @@ async function acceptBatch(
   try {
     await appendCoreInboundMessages(
       app,
-      batch.map((entry) => entry.inbound),
+      batch.map((entry) => ({
+        inbound: entry.inbound,
+        slackContent: entry.content,
+      })),
       {
         conversationStore: app.stores.conversations,
         slackBotUserId: adapter.botUserId,

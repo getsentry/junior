@@ -157,8 +157,8 @@ export async function persistSlackMessage(
   app: PersistApp,
   args: {
     adapter: SlackAdapter;
-    /** The content of `message`, when the caller parsed it. */
-    content?: MessageContent | undefined;
+    /** The content of `message`, parsed once where its path starts. */
+    content: MessageContent;
     facts?: SlackInteractionInputFacts | undefined;
     installation: SlackInstallationContext;
     message: Message;

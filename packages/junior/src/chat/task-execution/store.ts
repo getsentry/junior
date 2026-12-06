@@ -429,7 +429,7 @@ export async function appendAndEnqueueInboundMessage(
 
     /** The bot's Slack user id, which core strips from a mention's text. */
     slackBotUserId?: string | undefined;
-    /** The content of the Slack message, when the caller parsed it. */
+    /** The content of a Slack message, which core ingress requires. */
     slackContent?: MessageContent | undefined;
     /** Core settles the Slack receipt of a message that is not a mention. */
     slackReceipt?: true;

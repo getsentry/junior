@@ -55,7 +55,6 @@ import { saveSlackActorAvatar } from "@/chat/slack/avatar";
 import { readSlackRawMessageContext } from "@/chat/slack/context";
 import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
 import {
-  parseContent,
   replaceTopLevelText,
   type MessageContent,
 } from "@/chat/slack/message/content";
@@ -121,7 +120,7 @@ export type CoreIngressDeps = {
   state: StateAdapter | undefined;
   /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
-  /** The content of the one Slack message, when the caller parsed it. */
+  /** The content of a Slack message, parsed once where its path starts. */
   slackContent?: MessageContent | undefined;
   /** Set when a thread message with no mention got the processing reaction. */
   slackReceipt?: true;
@@ -151,8 +150,11 @@ async function slackFacts(
   // The Slack message as ingress saved it, with the event's raw fields.
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");
+  if (!context.slackContent) {
+    throw new Error("Slack input requires its parsed content");
+  }
   const slackMessage = Message.fromJSON(saved.message);
-  const text = slackInputText(slackMessage, context);
+  const text = slackInputText(slackMessage, context.slackContent, context);
   const raw = readSlackRawMessageContext(saved.message);
   // A top-level message starts its own thread, so its ts is the thread.
   const threadTs = raw?.threadTs ?? raw?.messageTs;
@@ -261,9 +263,9 @@ function slackFile({
 // bot mention, then the attachments' text.
 function slackInputText(
   message: Message,
-  { botUserName, slackBotUserId, slackContent }: IngressContext,
+  content: MessageContent,
+  { botUserName, slackBotUserId }: IngressContext,
 ): string {
-  const content = slackContent ?? parseContent(message);
   return replaceTopLevelText(
     content,
     stripLeadingBotMention(stripLeadingSteeringOverride(content.topLevelText), {
@@ -722,20 +724,24 @@ export async function appendCoreInboundMessages(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  messages: readonly InboundMessage[],
+  messages: readonly {
+    inbound: InboundMessage;
+    slackContent: MessageContent;
+  }[],
   deps: Omit<CoreIngressDeps, "slackContent">,
 ): Promise<void> {
-  const last = messages.at(-1);
+  const last = messages.at(-1)?.inbound;
   if (!last) return;
   const engine = createEngineContext(app);
   const inputs: Awaited<ReturnType<typeof coreInput>>[] = [];
   const threadIds = new Set<string>();
-  for (const message of messages) {
+  for (const { inbound: message, slackContent } of messages) {
     // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
     const facts = await inputFacts(app, message, {
       ...deps,
       botUserName: app.config.bot.userName,
       engine,
+      slackContent,
     });
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
     inputs.push(await coreInput(app, message, facts));

@@ -332,10 +332,9 @@ async function routeParsedMessage(
     return;
   }
 
-  // Core ingress and the answer check below read the same content of a
-  // person's message, so it is parsed once. Bots answer no questions.
-  const content =
-    message.author.isBot === true ? undefined : parseContent(message);
+  // Core ingress and the answer check below read the same content, so the
+  // message is parsed once.
+  const content = parseContent(message);
   const persist = () =>
     persistSlackMessage(app, {
       adapter: args.adapter,
@@ -355,7 +354,7 @@ async function routeParsedMessage(
   // skips the allowed domain check above. The close checks the domain only
   // when an open item can match, so most replies need no profile lookup.
   const closeAnswered = async () => {
-    if (!content) return;
+    if (message.author.isBot === true) return;
     await closeInboxItemsAnsweredByReply(app, {
       ...(route === "subscribed" ? { canAnswer: isAuthorTrusted } : undefined),
       conversationId,
@@ -650,6 +649,7 @@ async function persistSlackMentionWithLock(
       () =>
         persistSlackMessage(app, {
           adapter: args.adapter,
+          content: parseContent(message),
           facts: args.facts,
           installation: args.installation,
           message,
