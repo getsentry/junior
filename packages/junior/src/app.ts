@@ -869,6 +869,7 @@ async function mountApp({
     attachmentStorage,
     conversationWorkQueue,
     sendPluginTask,
+    sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
       getSlackAdapter: () => context.slackAdapter(),
     }),

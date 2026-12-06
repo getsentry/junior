@@ -356,9 +356,13 @@ async function runCorePrompt(
   const config: ConfigInput = { turnEngine: "core" };
   return await withLocalChatContext(pluginSet, config, async (context) => {
     const { runCoreEnginePrompt } = await import("./chat-core-engine");
+    const { createLocalSandboxEgressSignalTransport } =
+      await import("@/chat/local/sandbox-egress-signals");
     const result = await runCoreEnginePrompt(context, {
       conversationId: newRunConversationId(),
       message: options.message,
+      sandboxEgressSignals:
+        createLocalSandboxEgressSignalTransport(localDevServerUrl()),
     });
     if (result.outcome !== "completed") {
       await reportStatus(io, `Turn ${result.outcome}: ${result.reason}`);

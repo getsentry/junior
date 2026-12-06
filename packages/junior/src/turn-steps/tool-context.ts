@@ -4,7 +4,7 @@
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
 import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
-import type { Destination } from "@sentry/junior-plugin-api";
+import type { Destination, Location } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
   canMessageAgents,
@@ -22,10 +22,12 @@ import {
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";
-import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/chat/spaces/configuration";
+import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -58,7 +60,38 @@ const NO_WORK_QUEUE: ConversationWorkQueue = {
 export type TurnToolDeps = TurnContextDeps & {
   /** Compat: main's queue, which wakes main for the agent inputs it takes. */
   compat__mainWorkQueue: ConversationWorkQueue;
+  /** The domains whose sandbox egress carries trace headers, as on main. */
+  sandboxTracePropagation?: SandboxEgressTracePropagationConfig | undefined;
+  /** Where the local CLI reads sandbox egress signals, as main's CLI does. */
+  sandboxEgressSignals?: SandboxEgressSignalTransport | undefined;
 };
+
+/**
+ * Where a step's Turn acts: its Destination, its Conversation's Location,
+ * and the configuration of a Slack Destination's channel or DM.
+ */
+export type TurnPlace = {
+  destination: Destination;
+  location: Location | undefined;
+  locationConfiguration: LocationConfigurationService | undefined;
+};
+
+/** Reads where a step's Turn acts, before its sandbox and tools exist. */
+export async function readTurnPlace(
+  deps: Pick<TurnToolDeps, "app" | "executor">,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+): Promise<TurnPlace> {
+  const { destination, location } = await readTurnDestination(deps, turn);
+  return {
+    destination,
+    location,
+    // As on main, a Slack Destination's channel or DM has a configuration.
+    locationConfiguration:
+      destination.platform === "slack"
+        ? getLocationConfigurationService(deps.app, destination)
+        : undefined,
+  };
+}
 
 /**
  * Builds main's tool context of one step of a core Turn, for its requester,
@@ -71,34 +104,26 @@ export async function buildTurnToolContext(
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
+  { destination, location, locationConfiguration }: TurnPlace,
+  supportsImageInput: () => boolean,
 ): Promise<{
   context: ToolRuntimeContext;
   behavior: TurnBehavior;
-  destination: Destination;
 }> {
-  const destinationRead = readTurnDestination(deps, turn);
   const conversationRead = readTurnConversation(deps, turn, requester);
-  const [
-    { destination, location },
-    conversation,
-    space,
-    configuration,
-    forkPromptLocation,
-  ] = await Promise.all([
-    destinationRead,
-    conversationRead,
-    readConversationSpace(deps.app, turn.conversationId),
-    destinationRead.then(({ destination }) =>
+  const [conversation, space, configuration, forkPromptLocation] =
+    await Promise.all([
+      conversationRead,
+      readConversationSpace(deps.app, turn.conversationId),
       resolveTurnConfiguration(deps.app, turn.conversationId, destination),
-    ),
-    conversationRead.then(({ behavior }) =>
-      loadForkPromptLocation(
-        deps.executor,
-        turn.conversationId,
-        behavior.promptMode,
+      conversationRead.then(({ behavior }) =>
+        loadForkPromptLocation(
+          deps.executor,
+          turn.conversationId,
+          behavior.promptMode,
+        ),
       ),
-    ),
-  ]);
+    ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
@@ -124,15 +149,7 @@ export async function buildTurnToolContext(
     }),
     spaceId: space?.id,
     forkPromptLocation,
-    // As on main, a Slack Destination's channel or DM has a configuration.
-    ...(destination.platform === "slack"
-      ? {
-          locationConfiguration: getLocationConfigurationService(
-            deps.app,
-            destination,
-          ),
-        }
-      : undefined),
+    ...(locationConfiguration ? { locationConfiguration } : undefined),
     userText: requestText(inputs),
     // As on main, tools read the Turn's configuration here, and
     // `setConfiguration` keeps it current.
@@ -146,8 +163,7 @@ export async function buildTurnToolContext(
     }),
     workspace: sandbox.workspace,
     attachmentStorage: deps.attachmentStorage,
-    supportsImageInput: () =>
-      resolveGatewayModel(deps.app.config.bot.modelId).input.includes("image"),
+    supportsImageInput,
     workspaces: {
       activeWorkspaceId: () => sandbox.sandboxRef()?.workspaceId,
       switch: sandbox.switchWorkspace,
@@ -180,7 +196,7 @@ export async function buildTurnToolContext(
       },
     }),
   };
-  return { context, behavior, destination };
+  return { context, behavior };
 }
 
 // As main, an Automation run with no outcomes posts nothing, so it cannot

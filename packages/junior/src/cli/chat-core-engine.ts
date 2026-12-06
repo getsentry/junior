@@ -34,6 +34,7 @@ import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
@@ -126,6 +127,8 @@ export async function runCoreEnginePrompt(
   args: {
     conversationId: string;
     message: string;
+    /** Where the CLI reads Sandbox egress signals, as main's CLI does. */
+    sandboxEgressSignals: SandboxEgressSignalTransport;
   },
 ): Promise<CoreEngineResult> {
   const { config } = app;
@@ -149,6 +152,7 @@ export async function runCoreEnginePrompt(
           executor: engineCtx.executor,
           app,
           compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+          sandboxEgressSignals: args.sandboxEgressSignals,
         },
         config.bot,
       ),

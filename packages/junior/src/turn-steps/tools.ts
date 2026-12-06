@@ -48,12 +48,14 @@ import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import { getWorkspace } from "@/chat/workspaces/store";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type {
   StepTools,
   ToolDefinition,
   ToolExecutionContext,
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
+import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { ModelClient } from "@/core/model/client";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { ToolsWake } from "@/core/tool";
@@ -80,7 +82,11 @@ import {
   openMcpSignIn,
   withMcpAuthGate,
 } from "./mcp-sign-in";
-import { buildTurnToolContext, type TurnToolDeps } from "./tool-context";
+import {
+  buildTurnToolContext,
+  readTurnPlace,
+  type TurnToolDeps,
+} from "./tool-context";
 import {
   recordToolStart,
   turnToolHooks,
@@ -282,12 +288,14 @@ async function turnTools(
   limits: TurnLimits,
   client: ModelClient,
 ): Promise<StepTools> {
-  const [sandboxRef, toolState, { requester, review, skills }] =
+  const [sandboxRef, toolState, place, facts, { requester, review, skills }] =
     await Promise.all([
       getPersistedThreadState(deps.app, turn.conversationId).then(
         getPersistedSandboxState,
       ),
       loadTurnToolState(deps.app, turn.turnId),
+      readTurnPlace(deps, turn),
+      loadTurnStepFacts(deps, turn.turnId),
       findTurnRequester(deps, turn).then(async (requester) => {
         const [review, skills] = await Promise.all([
           // Read at review time, after `sandbox` below exists.
@@ -319,15 +327,21 @@ async function turnTools(
   });
   const sandbox = createAgentSandbox(deps.app, {
     sandboxRef,
+    // As main (`chat/agent/index.ts:710`), only a Turn's start replaces an
+    // old session: a later step can depend on unpushed work in it.
+    rotateOldSession: turn.stepSeq === 0 && !turn.resumed,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId
       ? await getWorkspace(deps.app, deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
     skills: skills.available,
     traceContext: { conversationId: turn.conversationId },
+    tracePropagation: deps.sandboxTracePropagation,
+    egressSignals: deps.sandboxEgressSignals,
     conversationId: turn.conversationId,
     credentialEgress: requester.credentialContext,
     credentialAuditSource: credentialAuditSource(requester.requester.source),
+    locationConfiguration: place.locationConfiguration,
     prepareSandbox: async (workspace) => {
       // As main, a resumed Sandbox's Previews open for the person whose Turn
       // resumed it (`chat/agent/tools.ts:183-191`).
@@ -361,11 +375,21 @@ async function turnTools(
     persistSandboxRef: (sandboxRef) =>
       persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
   });
-  const {
-    context: turnContext,
-    behavior,
-    destination,
-  } = await buildTurnToolContext(deps, turn, requester, sandbox);
+  // As main's `activeModelId`, the Turn's model, or the refusal fallback
+  // that answers after a refusal. A step runs the tool calls of the reply
+  // before it, so the facts that earlier steps stored have its model.
+  const modelId =
+    facts.filter((fact) => fact.kind === "refusal_fallback").at(-1)?.modelId ??
+    deps.app.config.bot.modelId;
+  const { context: turnContext, behavior } = await buildTurnToolContext(
+    deps,
+    turn,
+    requester,
+    sandbox,
+    place,
+    () => resolveGatewayModel(modelId).input.includes("image"),
+  );
+  const { destination } = place;
   const mcp = openTurnMcp(deps, turn, requester, {
     pluginHooks: pluginHookRunner,
     conversationPrivacy: turnContext.conversationPrivacy,

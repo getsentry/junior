@@ -906,12 +906,13 @@ export async function createEngineFixture({
     postsWait: holds.posts,
     /**
      * Read or delete a path of the latest Sandbox, and count the Sandboxes
-     * made.
+     * made and the sessions stopped.
      */
     sandbox: {
       readFile: sandbox.readFile,
       removePath: sandbox.removePath,
       created: sandbox.created,
+      stopped: sandbox.stopped,
     },
     /** The app's real state store, for a test that makes one call fail. */
     state: deployed.context.state,

@@ -38,6 +38,8 @@ export interface LocalSandboxProvider extends SandboxProvider {
   removePath(sandboxPath: string): Promise<void>;
   /** How many Sandboxes the provider made. */
   created(): number;
+  /** How many sessions were stopped, such as an old one that was replaced. */
+  stopped(): number;
   /** Delete every directory that the provider made. */
   close(): Promise<void>;
 }
@@ -123,6 +125,18 @@ export function createLocalSandboxProvider({
   let latestRoot: string | undefined;
   let sequence = 0;
   let created = 0;
+  let stopped = 0;
+  // Each Sandbox directory's running session. A stop ends it, and the next
+  // get starts a new one there, with the same files.
+  const sessions = new Map<string, { number: number; startedAtMs: number }>();
+  const runningSession = (root: string) => {
+    let running = sessions.get(root);
+    if (!running) {
+      running = { number: stopped + 1, startedAtMs: Date.now() };
+      sessions.set(root, running);
+    }
+    return running;
+  };
 
   const makeDirectory = async () => {
     const directory = await fs.mkdtemp(
@@ -133,7 +147,6 @@ export function createLocalSandboxProvider({
   };
   const hostPath = (root: string, sandboxPath: string) =>
     path.join(root, path.posix.resolve(SANDBOX_WORKSPACE_ROOT, sandboxPath));
-  const sessionIdOf = (sandboxId: string) => `${sandboxId}:session`;
   const mapArgument = (root: string, value: string) =>
     value.replace(SANDBOX_PATH, (match) => path.join(root, match));
 
@@ -195,7 +208,8 @@ export function createLocalSandboxProvider({
 
   const session = (root: string, sandboxId: string): SandboxSession => {
     latestRoot = root;
-    const sessionId = sessionIdOf(sandboxId);
+    const running = runningSession(root);
+    const sessionId = `${sandboxId}:session-${running.number}`;
     const ports = previewPorts.get(root) ?? new Set<number>();
     previewPorts.set(root, ports);
     // A Preview URL names the Sandbox and the port, and serves nothing.
@@ -205,7 +219,7 @@ export function createLocalSandboxProvider({
       sandboxId,
       sessionId,
       keepsFilesAcrossSessions: true,
-      startedAtMs: Date.now(),
+      startedAtMs: running.startedAtMs,
       fs: {
         readFile: async (filePath, options) =>
           await fs.readFile(hostPath(root, filePath), options.encoding),
@@ -241,7 +255,11 @@ export function createLocalSandboxProvider({
         snapshots.set(snapshotId, copy);
         return { snapshotId };
       },
-      stop: async () => {},
+      stop: async () => {
+        if (sessions.get(root) !== running) return;
+        sessions.delete(root);
+        stopped += 1;
+      },
       update: async ({ networkPolicy }) => {
         if (networkPolicy) policies.set(sessionId, networkPolicy);
       },
@@ -281,10 +299,11 @@ export function createLocalSandboxProvider({
       }
       const sandboxId = input.name ?? `local-sandbox-${(sequence += 1)}`;
       if (input.name) named.set(input.name, root);
+      const started = session(root, sandboxId);
       if (input.networkPolicy) {
-        policies.set(sessionIdOf(sandboxId), input.networkPolicy);
+        policies.set(started.sessionId, input.networkPolicy);
       }
-      return session(root, sandboxId);
+      return started;
     },
     async getSession(input) {
       const root = named.get(input.name);
@@ -316,6 +335,7 @@ export function createLocalSandboxProvider({
       });
     },
     created: () => created,
+    stopped: () => stopped,
     async close() {
       const proxy = await egressProxy;
       proxy?.server.close();

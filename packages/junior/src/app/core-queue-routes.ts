@@ -29,6 +29,7 @@ import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 
 /**
  * Mounts the core Turn engine's queue callback routes on `app`. `delivery`
@@ -47,6 +48,8 @@ export function mountCoreQueueRoutes(
      * which wakes main for the agent inputs that its intake takes.
      */
     conversationWorkQueue: ConversationWorkQueue;
+    /** The domains whose sandbox egress carries trace headers. */
+    sandboxTracePropagation: SandboxEgressTracePropagationConfig;
   },
 ): void {
   const { context, engineCtx, delivery, attachmentStorage } = args;
@@ -102,6 +105,7 @@ export function mountCoreQueueRoutes(
             app: context,
             attachmentStorage,
             compat__mainWorkQueue: args.conversationWorkQueue,
+            sandboxTracePropagation: args.sandboxTracePropagation,
           },
           chatConfig.bot,
         ),

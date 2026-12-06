@@ -14861,6 +14861,79 @@
     "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a standalone jr-rpc plugins list is answered by the host (cwd /), and that a chained one is refused with main's message."
   },
   {
+    "id": "tools-guardian:jr-rpc-config-reads-channel",
+    "domain": "tools-guardian",
+    "area": "sandbox-tools",
+    "behavior": "jr-rpc config get and list in bash read the configuration of the Turn's Slack channel or DM, beside its Space's.",
+    "sources": [
+      "src/chat/agent/tools.ts:183 (locationConfiguration)",
+      "src/chat/agent/sandbox.ts:214",
+      "src/chat/capabilities/jr-rpc-command.ts:readConfigRows"
+    ],
+    "entryPoints": ["bash"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/api/spaces.test.ts",
+        "line": 731,
+        "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
+        "path": "main-only"
+      }
+    ],
+    "note": "The parity test in tests/integration/parity/sandbox-run-options.test.ts sets a channel's github.repo in one Turn and reads it with jr-rpc config get in the next, on both engines. Core passes the Turn's channel configuration to createAgentSandbox (src/turn-steps/tools.ts)."
+  },
+  {
+    "id": "tools-guardian:sandbox-old-session-replaced",
+    "domain": "tools-guardian",
+    "area": "sandbox-tools",
+    "behavior": "A Turn that starts on a Sandbox session older than 20 h stops it and starts a new session with the same files. A later step or slice of the same Turn keeps its session.",
+    "sources": [
+      "src/chat/agent/index.ts:710 (rotateOldSession: !resumedFromSessionRecord)",
+      "src/chat/sandbox/session.ts:599-613",
+      "src/turn-steps/tools.ts (rotateOldSession on the Turn's first step)"
+    ],
+    "entryPoints": ["any sandbox tool"],
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
+        "line": 3213,
+        "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
+        "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
+        "line": 3251,
+        "name": "keeps an old session when a later Run resumes the Turn",
+        "path": "main-only"
+      }
+    ],
+    "note": "The parity test in tests/integration/parity/sandbox-run-options.test.ts writes a file, moves time 21 h, and reads it in the next Turn: one session stop, one Sandbox, and the file is kept, on both engines. Core replaces the session only on a Turn's first step (step_seq 0) that no wait clear resumed."
+  },
+  {
+    "id": "tools-guardian:view-image-after-refusal-fallback",
+    "domain": "tools-guardian",
+    "area": "sandbox-tools",
+    "behavior": "After a refusal moves the Turn to the refusal fallback model, viewImage checks that model's image support, and refuses when it reads no images.",
+    "sources": [
+      "src/chat/agent/index.ts:803 (supportsImageInput reads activeModelId)",
+      "src/chat/tools/sandbox/view-image.ts",
+      "src/turn-steps/tools.ts (the Turn's refusal_fallback step fact)"
+    ],
+    "entryPoints": ["viewImage"],
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/tools/sandbox/view-image.test.ts",
+        "line": 39,
+        "name": "checks the active model when the tool executes",
+        "path": "engine-neutral"
+      }
+    ],
+    "note": "The parity test in tests/integration/parity/sandbox-run-options.test.ts sets a text-only refusal fallback model, refuses the first request, and has the fallback call viewImage, on both engines."
+  },
+  {
     "id": "tools-guardian:lead-handoffs",
     "domain": "tools-guardian",
     "area": "guardian",
