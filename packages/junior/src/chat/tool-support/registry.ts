@@ -12,20 +12,18 @@
  * MCP tools, the `codemode` declarations and the `searchTools` sources are
  * also built by each run, outside `createTools`.
  */
-import {
-  activateAutomationVersionOperation,
-  deleteAutomationOperation,
-  searchAutomationsOperation,
-  listAutomationVersionsOperation,
-  runAutomationNowOperation,
-} from "@/api/automations/operations";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
-import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
+import { listAutomationRunsToolDefinition } from "@/automations/tools/list-runs";
 import {
   promptModeTurnTools,
   type TurnBehavior,

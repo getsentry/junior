@@ -15,14 +15,14 @@ import {
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { ask } from "../fixtures/questions";
 import { useAppContext } from "../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 const testApp = useAppContext();
 

@@ -3,13 +3,13 @@ import * as z from "zod";
 import {
   automationEditSchema,
   automationExecutionStatusSchema,
-} from "@/api/schema/automation";
-import { readViewerAutomationEdit } from "@/chat/automations/edit";
+} from "@/automations/schema";
+import { readViewerAutomationEdit } from "@/automations/edit";
 import {
   readViewerAutomationExecutions,
   readViewerAutomationSummary,
   ViewerTaskNotFoundError,
-} from "@/chat/automations/read";
+} from "@/automations/read";
 import { mcpAutomation, mcpAutomationSchema } from "../automation";
 import {
   mcpToolError,

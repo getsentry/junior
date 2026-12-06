@@ -8,7 +8,7 @@ import {
   automationCardSchema,
   automationCardText,
   type AutomationCard,
-} from "@/chat/automations/card";
+} from "@/automations/card";
 
 /** Facts for delivery and display. Messages store only references. */
 export type MessageCard = OwnedObjectAnnotation | AutomationCard;

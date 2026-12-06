@@ -1,11 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { Event, EventData } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
+import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   collectEventAutomationMatchKeys,
   findMatchingEventAutomations,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { ingestEvent } from "@/chat/events/ingest";
 import {
   collectEventMatchKeys,

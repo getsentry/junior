@@ -52,7 +52,7 @@ import {
   useDatabase,
 } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 useDatabase();
 
