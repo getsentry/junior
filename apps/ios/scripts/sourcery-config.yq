@@ -1,0 +1,36 @@
+{
+  "sources": [strenv(TEMPLATE)],
+  "templates": [strenv(TEMPLATE)],
+  "output": strenv(OUT),
+  "args": {
+    "launchEnvironment": [
+      .schemes.Junior.run.environmentVariables[] |
+      (.variable | sub("^JUNIOR_", "") | downcase | split("_")) as $words |
+      {
+        "key": .variable,
+        "name": $words[0] + ([$words[1:][] | (.[0:1] | upcase) + .[1:]] | join("")),
+        "example": .value,
+        "doc": (head_comment | split("\n"))
+      }
+    ],
+    "launchArguments": [
+      .schemes.Junior.run.commandLineArguments | keys | .[] |
+      (sub("^-", "")) as $key |
+      ($key | sub("^Junior", "")) as $name |
+      {
+        "key": $key,
+        "name": ($name | .[0:1] | downcase) + ($name | .[1:]),
+        "doc": (head_comment | split("\n"))
+      }
+    ],
+    "testEnvironment": [
+      .schemes.JuniorUITests.test.environmentVariables[] |
+      (.variable | sub("^JUNIOR_IOS_", "") | downcase | split("_")) as $words |
+      {
+        "key": .variable,
+        "name": $words[0] + ([$words[1:][] | (.[0:1] | upcase) + .[1:]] | join("")),
+        "doc": (head_comment | split("\n"))
+      }
+    ]
+  }
+}

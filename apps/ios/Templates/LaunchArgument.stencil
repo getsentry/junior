@@ -1,0 +1,8 @@
+/// The launch flags the app reads, as `-<rawValue>`, from the Junior scheme's
+/// run arguments in `project.yml`. `LaunchArgument.swift` reads them.
+public enum LaunchArgument: String, CaseIterable, Sendable {
+{% for item in argument.launchArguments %}
+{% for line in item.doc %}  /// {{ line }}
+{% endfor %}  case {{ item.name }} = "{{ item.key }}"
+{% endfor %}
+}
