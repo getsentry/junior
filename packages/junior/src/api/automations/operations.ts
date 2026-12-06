@@ -501,10 +501,10 @@ export const activateAutomationVersionOperation = defineOperation({
         })
         .strict(),
       // The agent restores over whatever version is current now.
-      toInput: async ({ automation_id, version }, context) => {
+      toInput: async ({ automation_id, version }, { app }, viewer) => {
         const current = await requireToolAutomation(
-          context.app,
-          await requireToolCaller(automationToolContext(context)),
+          app,
+          { viewer },
           automation_id,
         );
         return {
@@ -517,16 +517,12 @@ export const activateAutomationVersionOperation = defineOperation({
     output: {
       schema: automationToolResultSchema,
       // The reply shows the changed Automation as a card.
-      toOutput: async ({ id }, context) =>
+      toOutput: async ({ id }, { app, conversationId }, viewer) =>
         automationToolResult(
-          context.app,
-          context.conversationId,
-          await requireToolAutomation(
-            context.app,
-            await requireToolCaller(automationToolContext(context)),
-            id,
-          ),
-          buildEventCatalog(context.app),
+          app,
+          conversationId,
+          await requireToolAutomation(app, { viewer }, id),
+          buildEventCatalog(app),
           "changed",
         ),
     },

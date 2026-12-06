@@ -43,12 +43,16 @@ export function registerMcpOperationTool(
         const result = await operation.run(
           user,
           mcp.input
-            ? operation.input.parse(await mcp.input.toInput(input, services))
+            ? operation.input.parse(
+                await mcp.input.toInput(input, services, user),
+              )
             : input,
           services,
         );
         return mcpToolResult(
-          mcp.output ? await mcp.output.toOutput(result, services) : result,
+          mcp.output
+            ? await mcp.output.toOutput(result, services, user)
+            : result,
         );
       } catch (error) {
         return apiToolError(error);

@@ -188,7 +188,7 @@ const NOT_FOUND =
 /** Load one Automation that the tool caller can manage. */
 export async function requireToolAutomation(
   app: Pick<AppContext, "sql">,
-  caller: AutomationToolCaller,
+  caller: Pick<AutomationToolCaller, "viewer">,
   id: string,
 ): Promise<TaskCandidate> {
   const candidate = await resolveViewerTaskCandidate(app, caller.viewer, id);
