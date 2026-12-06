@@ -20,8 +20,10 @@ import { modelClient, type ModelClient } from "@/core/model/client";
 import {
   advanceConversation,
   type AdvanceTurnOptions,
+  type WakeOutcome,
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
+import { wakeCacheWarming } from "./cache-warming";
 import { turnCompaction } from "./compaction";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
 import {
@@ -105,78 +107,94 @@ export async function turnWakeConsumer(
     listThreadReplies: (input) => listThreadReplies(app, input),
   });
   return createWakeConsumer(engineCtx, async (message) => {
-    const outcome = await advanceConversation(
-      engineCtx,
-      { conversationId: message.conversationId },
-      {
-        placement: createTurnPlacementRules(app),
-        client,
-        prompt,
-        modelSettings,
-        // The step's tools come first, and they, the prompt layout and the
-        // model settings read the Slack facts that this saves.
-        tools: async (turn, inputs, wake) => {
-          await recordSlackActivity(
-            { executor: engineCtx.executor, app },
-            turn,
-          );
-          // The thread-context loader reads the image summaries.
-          await hydrateTurnVisionContext(
-            { executor: engineCtx.executor, app, bot, vision },
-            turn,
-            inputs,
-          );
-          const built = await tools(turn, inputs, wake);
-          const status = await showStepStatus(app, engineCtx, {
-            turnId: turn.turnId,
-            inputs,
-            loadingMessages: bot.loadingMessages,
-          });
-          const receipts = await showStepReceipts(app, engineCtx, turn, inputs);
-          return receipts.watch({
-            ...built,
-            hooks: withToolPayloadAttributes({
-              ...built.hooks,
-              afterCall: async (input) => {
-                const end = built.hooks?.afterCall
-                  ? await built.hooks.afterCall(input)
-                  : { result: input.result };
-                await status?.afterCall(input.call, end.result);
-                return end;
-              },
-            }),
-            close: async () => {
-              await status?.release();
-              await receipts.release();
-              await built.close();
-            },
-          });
-        },
-        historyOmissions: (turn) =>
-          findRefusedReplySeqs(engineCtx, turn.conversationId),
-        maxAttempts: MAX_ATTEMPTS,
-        // Main's run gives each execution slice this time.
-        timeLimitMs: bot.turnTimeoutMs,
-        compactHistory: turnCompaction({
-          app,
-          client,
-          bot,
-          backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
-        }),
-        // A fork's History base goes first, so its own events never share a
-        // seq with the inherited history (`appendHistoryBase`).
-        beforeInputsRead: async (turn, inputs) => {
-          await commitTurnForkHistory(app, turn.conversationId, inputs);
-          await compat__writeInputMessages(engineCtx, turn, inputs);
-          await compat__writeTurnStarted(engineCtx, turn, inputs);
-        },
-        ...telemetry,
-        withStepContext: compat__touchDetailAfterStep(
-          engineCtx,
-          telemetry.withStepContext,
-        ),
-      },
+    const warming = wakeCacheWarming(
+      { executor: engineCtx.executor, app },
+      message.conversationId,
     );
+    let outcome: WakeOutcome;
+    try {
+      outcome = await advanceConversation(
+        engineCtx,
+        { conversationId: message.conversationId },
+        {
+          placement: createTurnPlacementRules(app),
+          // Compaction keeps its own client, so warming sees only steps.
+          client: warming.client(client),
+          prompt,
+          modelSettings,
+          // The step's tools come first, and they, the prompt layout and the
+          // model settings read the Slack facts that this saves.
+          tools: async (turn, inputs, wake) => {
+            await recordSlackActivity(
+              { executor: engineCtx.executor, app },
+              turn,
+            );
+            // The thread-context loader reads the image summaries.
+            await hydrateTurnVisionContext(
+              { executor: engineCtx.executor, app, bot, vision },
+              turn,
+              inputs,
+            );
+            const built = await tools(turn, inputs, wake);
+            const status = await showStepStatus(app, engineCtx, {
+              turnId: turn.turnId,
+              inputs,
+              loadingMessages: bot.loadingMessages,
+            });
+            const receipts = await showStepReceipts(
+              app,
+              engineCtx,
+              turn,
+              inputs,
+            );
+            const watched = receipts.watch({
+              ...built,
+              hooks: withToolPayloadAttributes({
+                ...built.hooks,
+                afterCall: async (input) => {
+                  const end = built.hooks?.afterCall
+                    ? await built.hooks.afterCall(input)
+                    : { result: input.result };
+                  await status?.afterCall(input.call, end.result);
+                  return end;
+                },
+              }),
+              close: async () => {
+                await status?.release();
+                await receipts.release();
+                await built.close();
+              },
+            });
+            return warming.step(turn, watched);
+          },
+          historyOmissions: (turn) =>
+            findRefusedReplySeqs(engineCtx, turn.conversationId),
+          maxAttempts: MAX_ATTEMPTS,
+          // Main's run gives each execution slice this time.
+          timeLimitMs: bot.turnTimeoutMs,
+          compactHistory: turnCompaction({
+            app,
+            client,
+            bot,
+            backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
+          }),
+          // A fork's History base goes first, so its own events never share a
+          // seq with the inherited history (`appendHistoryBase`).
+          beforeInputsRead: async (turn, inputs) => {
+            await commitTurnForkHistory(app, turn.conversationId, inputs);
+            await compat__writeInputMessages(engineCtx, turn, inputs);
+            await compat__writeTurnStarted(engineCtx, turn, inputs);
+          },
+          ...telemetry,
+          withStepContext: compat__touchDetailAfterStep(
+            engineCtx,
+            telemetry.withStepContext,
+          ),
+        },
+      );
+    } finally {
+      await warming.stop();
+    }
     recordWakeOutcome(outcome);
     // Main's Turn that waits, such as for a sign-in, is not running, so the
     // thread messages that it held get their reply decision now.

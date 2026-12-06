@@ -23,6 +23,7 @@ import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
+import type { ModelClient } from "@/core/model/client";
 import type { ToolDefinition } from "@/core/tool";
 import {
   MIN_STEP_BUDGET_MS,
@@ -253,8 +254,11 @@ export async function createTurnHarness(
     leaseMs = LEASE_MS,
     conversationId: givenConversationId,
     attachmentStorage,
+    client = emulatedModelClient(app),
   }: {
     tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+    /** Answers the model requests in place of the AI emulator. */
+    client?: ModelClient;
     leaseMs?: number;
     conversationId?: string;
     attachmentStorage?: AttachmentStorage;
@@ -350,7 +354,7 @@ export async function createTurnHarness(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
       app: app,
-      client: emulatedModelClient(app),
+      client,
       bot: app.config.bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
       attachmentStorage,
