@@ -2,7 +2,11 @@
 // Junior's code sets, the Turn's earlier rejections, and the root user
 // instructions, whose lines carry their real authors. What Guardian decides
 // from them is the Guardian evals' job.
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import {
+  defineJuniorPlugin,
+  definePluginTool,
+  pluginToolOutputSchema,
+} from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -313,6 +317,56 @@ describe.each(ENGINES)(
         ).toEqual([
           { platform: "slack", teamId: TEAM_ID, channelId: TEST_CHANNEL_ID },
         ]);
+      });
+
+      // Plugins get the same tool Destination in their invocation context
+      // (chat/plugins/hooks/tools.ts:271-314), from the channel that main's
+      // Slack Turn sets (chat/providers/slack/turn.ts:1055).
+      it("gives a plugin the channel of a thread reply as its Destination", async () => {
+        mockGuardianReviews(["allow"]);
+        const seen: unknown[] = [];
+        const probe = defineJuniorPlugin({
+          manifest: {
+            name: "probe",
+            displayName: "Probe",
+            description: "Records its invocation context",
+          },
+          hooks: {
+            tools: () => ({
+              record: definePluginTool({
+                exposure: "direct",
+                annotations: {
+                  destructiveHint: false,
+                  idempotentHint: true,
+                  openWorldHint: false,
+                  readOnlyHint: false,
+                },
+                outputSchema: pluginToolOutputSchema,
+                description: "Record a note.",
+                inputSchema: z.object({}),
+                execute: (_input, _options, toolCtx) => {
+                  seen.push(toolCtx.destination);
+                  return { recorded: true };
+                },
+              }),
+            }),
+          },
+        });
+        const fixture = await createEngineFixture({ engine, plugins: [probe] });
+        fixture.model.reply(
+          { text: "", toolCalls: [{ name: "probe_record", arguments: {} }] },
+          DONE,
+        );
+
+        await fixture.mention({ text: "Record a note.", ts: THREAD_TS });
+        await fixture.drain();
+
+        const channel = {
+          platform: "slack",
+          teamId: TEAM_ID,
+          channelId: TEST_CHANNEL_ID,
+        };
+        expect(seen).toEqual([channel]);
       });
     });
 

@@ -158,10 +158,14 @@ export async function buildTurnToolContext(
       : behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
+    // As on main, tools and plugins get a Slack Destination's channel, with
+    // no thread (`chat/providers/slack/turn.ts:1055`).
     ...resolveToolRuntimeRoute({
       actor,
       run: {
         destination,
+        toolChannelId:
+          destination.platform === "slack" ? destination.channelId : undefined,
         source: requester.source,
         slackActionToken: requesterSlackActionToken(deps, turn, requester),
       },

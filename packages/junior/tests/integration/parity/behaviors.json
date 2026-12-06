@@ -13258,12 +13258,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 524,
+        "line": 578,
         "name": "gives a child's Guardian its parent's task as the user's instruction",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-proposals.test.ts:524, with shared asserts on both engines: a child's review has the parent's task as userIntent and a parent_message Source, and every root user instruction line is `user:`, with the task's text. Core reads it with no requester Actor (src/turn-steps/tool-review.ts:121-130). Two small differences that the case allows: main's stored task is wrapped in <parent-agent-task> (src/chat/child-agents/parent-message.ts:235-247), and core's Source also names the parent Conversation. That an action in the brief runs without a second confirmation is Guardian's model judgment: the cited eval covers it."
+    "note": "Parity case: parity/guardian-proposals.test.ts:578, with shared asserts on both engines: a child's review has the parent's task as userIntent and a parent_message Source, and every root user instruction line is `user:`, with the task's text. Core reads it with no requester Actor (src/turn-steps/tool-review.ts:121-130). Two small differences that the case allows: main's stored task is wrapped in <parent-agent-task> (src/chat/child-agents/parent-message.ts:235-247), and core's Source also names the parent Conversation. That an action in the brief runs without a second confirmation is Guardian's model judgment: the cited eval covers it."
   },
   {
     "id": "tools-guardian:browser-none",
@@ -14201,33 +14201,40 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 190,
+        "line": 194,
         "name": "gives Guardian the Actor, credential, Source and tool that Junior's code knows",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 224,
+        "line": 228,
         "name": "names the MCP tool behind callMcpTool, with its server's marks",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 268,
+        "line": 272,
         "name": "marks a call of a Space's Lead",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 294,
+        "line": 298,
         "name": "gives Guardian the channel of a thread reply as its Destination",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
+        "line": 325,
+        "name": "gives a plugin the channel of a thread reply as its Destination",
         "path": "switchable"
       }
     ],
-    "note": "Parity cases: parity/guardian-proposals.test.ts:190, :224 and :268 pass on both engines with shared asserts: the proposal has the Slack Actor, the user credential, the Slack Source, the person's text as userIntent, the plugin tool's annotations, identity and catalog source; callMcpTool's proposal names mcp__ci__rerun with its server's marks and callMcpTool as dispatcher; a Lead's startAgent has `lead: true`. Core builds the context at src/turn-steps/tool-review.ts:132-145, main at src/chat/agent/tools.ts:586-598. parity/guardian-proposals.test.ts:294 checks on both engines that Guardian gets the tool Destination, the channel with no thread: main at src/chat/agent/types.ts:530-541 via src/chat/agent/tools.ts:595, core at src/turn-steps/tool-review.ts with toolInvocationDestination. Only Guardian's Destination is changed to main's channel shape. The other tools still get the Turn's Destination with its thread on core (src/turn-steps/tool-context.ts, resolveToolRuntimeRoute with no toolChannelId), and the channel on main (src/chat/providers/slack/turn.ts:1055). No tool acts differently on that: the Slack tools read only destinationChannelId (src/chat/slack/tool-support/context.ts:47-48); Automations take the Location's channel (src/chat/automations/tool-access.ts:81-107); setConfiguration and the Turn configuration key on the channel (src/chat/configuration/sql.ts:20-67); and plugin tools and hooks get the Destination in their invocation context (src/chat/plugins/hooks/context.ts:23-73, src/chat/plugins/hooks/tools.ts:271-314), but no plugin in this repo reads its threadTs. Hook-injected env is not checked: only the agent Guardian reviews bash."
+    "note": "Parity cases: parity/guardian-proposals.test.ts:194, :228 and :272 pass on both engines with shared asserts: the proposal has the Slack Actor, the user credential, the Slack Source, the person's text as userIntent, the plugin tool's annotations, identity and catalog source; callMcpTool's proposal names mcp__ci__rerun with its server's marks and callMcpTool as dispatcher; a Lead's startAgent has `lead: true`. Core builds the context at src/turn-steps/tool-review.ts:132-145, main at src/chat/agent/tools.ts:586-598. parity/guardian-proposals.test.ts:298 checks on both engines that Guardian gets the tool Destination, the channel with no thread: main at src/chat/agent/types.ts:530-541 via src/chat/agent/tools.ts:595, core at src/turn-steps/tool-review.ts with toolInvocationDestination. Only Guardian's Destination is changed to main's channel shape. The other tools still get the Turn's Destination with its thread on core (src/turn-steps/tool-context.ts, resolveToolRuntimeRoute with no toolChannelId), and the channel on main (src/chat/providers/slack/turn.ts:1055). No tool acts differently on that: the Slack tools read only destinationChannelId (src/chat/slack/tool-support/context.ts:47-48); Automations take the Location's channel (src/chat/automations/tool-access.ts:81-107); setConfiguration and the Turn configuration key on the channel (src/chat/configuration/sql.ts:20-67); and plugin tools and hooks get the Destination in their invocation context (src/chat/plugins/hooks/context.ts:23-73, src/chat/plugins/hooks/tools.ts:271-314), but no plugin in this repo reads its threadTs. Hook-injected env is not checked: only the agent Guardian reviews bash."
   },
   {
     "id": "tools-guardian:generated-files-saved",
@@ -14519,19 +14526,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 441,
+        "line": 495,
         "name": "reads the Slack person's Inbox answer on the web as theirs, since its Identity links to their User",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 457,
+        "line": 511,
         "name": "reads another person's Inbox answer as theirs, and the Slack person's line as another person's",
         "path": "switchable"
       }
     ],
-    "note": "Parity cases: parity/guardian-proposals.test.ts:441 and :457, with shared asserts on both engines: when the Slack person answers the Turn's question in the Inbox, the next Turn's Guardian reads both their Slack message and their web answer as `user:` lines, because both Identities link to one User; when another person answers, their answer is theirs and the Slack person's message is `other person:`. Both engines label with readRootConversation (src/chat/child-agents/root-conversation.ts:78-130). Local CLI messages are not checked: the engine fixture has no CLI input, and a two-message `junior chat` session with a reviewed tool would prove it."
+    "note": "Parity cases: parity/guardian-proposals.test.ts:495 and :511, with shared asserts on both engines: when the Slack person answers the Turn's question in the Inbox, the next Turn's Guardian reads both their Slack message and their web answer as `user:` lines, because both Identities link to one User; when another person answers, their answer is theirs and the Slack person's message is `other person:`. Both engines label with readRootConversation (src/chat/child-agents/root-conversation.ts:78-130). Local CLI messages are not checked: the engine fixture has no CLI input, and a two-message `junior chat` session with a reviewed tool would prove it."
   },
   {
     "id": "tools-guardian:load-attachment",
@@ -15196,12 +15203,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 384,
+        "line": 438,
         "name": "labels the requester's earlier lines as the user's and another person's as context, in order",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-proposals.test.ts:384, with shared asserts on both engines: in a public web Conversation, the root user instructions that Guardian reads label the requester's earlier and current messages `user:`, Junior's replies `assistant:`, and another participant's message `other person:`, in order. Main reads them at src/chat/agent/tools.ts:599-623, core at src/turn-steps/tool-review.ts:146-164, both with readRootConversation (src/chat/child-agents/root-conversation.ts). Whether those lines authorize the action, and that a later hold wins, is Guardian's model judgment: the cited evals cover it. The current Guardian's ask for another person's approval and the `guardian-agent` plugin decision are eval-only."
+    "note": "Parity case: parity/guardian-proposals.test.ts:438, with shared asserts on both engines: in a public web Conversation, the root user instructions that Guardian reads label the requester's earlier and current messages `user:`, Junior's replies `assistant:`, and another participant's message `other person:`, in order. Main reads them at src/chat/agent/tools.ts:599-623, core at src/turn-steps/tool-review.ts:146-164, both with readRootConversation (src/chat/child-agents/root-conversation.ts). Whether those lines authorize the action, and that a later hold wins, is Guardian's model judgment: the cited evals cover it. The current Guardian's ask for another person's approval and the `guardian-agent` plugin decision are eval-only."
   },
   {
     "id": "tools-guardian:placeholder-not-a-leak",
@@ -15416,19 +15423,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 329,
+        "line": 383,
         "name": "shows a later review the Turn's earlier rejection, and not the call under review",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 356,
+        "line": 410,
         "name": "keeps the rejection when the Turn goes on in a new worker",
         "path": "switchable"
       }
     ],
-    "note": "Parity cases: parity/guardian-proposals.test.ts:329 and :356, with shared asserts on both engines: a later step's review has the Turn's earlier deny in priorRejectedActions, also after the Turn goes on in a new worker, and its evidence ends with the earlier call and its result, without the call under review. Main restores the rejections at src/chat/agent/tools.ts:651, core at src/turn-steps/tool-review.ts:191. That Guardian reads them as context, not precedent, is its model's judgment: the cited eval covers it."
+    "note": "Parity cases: parity/guardian-proposals.test.ts:383 and :410, with shared asserts on both engines: a later step's review has the Turn's earlier deny in priorRejectedActions, also after the Turn goes on in a new worker, and its evidence ends with the earlier call and its result, without the call under review. Main restores the rejections at src/chat/agent/tools.ts:651, core at src/turn-steps/tool-review.ts:191. That Guardian reads them as context, not precedent, is its model's judgment: the cited eval covers it."
   },
   {
     "id": "tools-guardian:public-conversation-hides-operator-sql",
@@ -16356,19 +16363,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 477,
+        "line": 531,
         "name": "gives an Event Turn's review the system Actor and no root lines",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 506,
+        "line": 560,
         "name": "keeps the person's earlier lines in an Event Turn's evidence",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-proposals.test.ts:477 passes on both engines with shared asserts: a Watch Event's Turn gives Guardian the system Actor and credential, the Event Source, no root user instructions, and the Event's text only as unlabeled evidence. Main skips the root read at src/chat/agent/tools.ts:599-623, core at src/turn-steps/tool-review.ts:146-151. parity/guardian-proposals.test.ts:506 checks on both engines that the evidence is the whole agent history, with the person's earlier lines: main's run context (src/chat/agent/tools.ts:597), core's step history, which the tools hook gets in its wake (src/core/turn/advance.ts, src/turn-steps/tool-review.ts). That trusted-author Event text does not authorize is Guardian's model judgment: the cited evals cover it."
+    "note": "Parity case: parity/guardian-proposals.test.ts:531 passes on both engines with shared asserts: a Watch Event's Turn gives Guardian the system Actor and credential, the Event Source, no root user instructions, and the Event's text only as unlabeled evidence. Main skips the root read at src/chat/agent/tools.ts:599-623, core at src/turn-steps/tool-review.ts:146-151. parity/guardian-proposals.test.ts:560 checks on both engines that the evidence is the whole agent history, with the person's earlier lines: main's run context (src/chat/agent/tools.ts:597), core's step history, which the tools hook gets in its wake (src/core/turn/advance.ts, src/turn-steps/tool-review.ts). That trusted-author Event text does not authorize is Guardian's model judgment: the cited evals cover it."
   },
   {
     "id": "tools-guardian:text-is-context",
