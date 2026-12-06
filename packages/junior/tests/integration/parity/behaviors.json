@@ -20105,6 +20105,27 @@
     "note": "Covered on both engines in dashboard-stop.test.ts: the stop's cancel fails (core: the stopped Turn's turn_started insert; main: its stop of the queued work), the stop returns 500, and the web message then runs once with a successful Turn. Core writes stoppedAt, the stopped status and its own cancel (stopTurnsInTransaction) in one commit, under each Conversation's lock taken before its row, as placement takes them (src/turn-steps/placement-rules.ts), so a failed stop changes nothing and placement never sees a stop without its cancel. Before, stoppedAt committed first, and placement then dropped every person input sent before it (src/turn-steps/placement-rules.ts:102-114). Accepted trade-off: core's cancel now commits before main's stop runs, so right after an engine flip, a Conversation with work on both engines whose main stop then fails keeps the stop message claimed, and main's run stops only through its own stop request."
   },
   {
+    "id": "turn-lifecycle:stop-retry-after-save-returns-input",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A stop that fails after it saves gives a retry of the stop the person's stopped messages back, so the composer gets them.",
+    "sources": [
+      "packages/junior/src/chat/conversations/session-stop.ts:stopConversationTree",
+      "packages/junior/src/chat/conversations/core-stop-record.ts"
+    ],
+    "entryPoints": ["dashboard Stop", "Slack stop", "ACP cancel"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
+        "line": 266,
+        "name": "gives the stopped message back to a retry of a stop that failed after it saved",
+        "path": "switchable"
+      }
+    ],
+    "note": "Covered on both engines in dashboard-stop.test.ts: the stop's first lock of the Conversation's state fails after core's cut commits, the stop returns 500, and the person's retry returns the waiting message as a stopped message. Main's stop had not run, so its retry stops the queued work. Core's cut had committed, so its retry finds no work to cut. Core keeps the cut's result (its run id and the dropped person inputs that no attempt claimed) in state until the stop returns, and a retry of the same stop reads it, clears those inputs' receipts again and returns their messages. Core also reports the stop as saved right after its commit, so a Slack stop keeps its claim when a later step fails."
+  },
+  {
     "id": "turn-lifecycle:wake-coalescing",
     "domain": "turn-lifecycle",
     "area": "mailbox-and-wake",

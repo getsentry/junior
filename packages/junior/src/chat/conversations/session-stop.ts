@@ -45,6 +45,13 @@ import {
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 import { compat__writeStoppedTurn } from "@/turn-steps/compat__stopped-turn";
+import { findSourcedInputsById } from "@/core/turn/inbox";
+import {
+  type CoreStopRecord,
+  deleteCoreStopRecord,
+  readCoreStopRecord,
+  saveCoreStopRecord,
+} from "./core-stop-record";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 /**
@@ -160,6 +167,7 @@ export async function stopConversationTree(
   const stoppedAt = new Date(options.stoppedAtMs);
   const engine = createEngineContext(app);
   const coreStops = new Map<string, UnsettledStop>();
+  const priorStoppedAt = new Map<string, number | undefined>();
   const reported = await app.sql.transaction(async () => {
     // The executor's transaction nests as a savepoint inside a caller's
     // lock. A Drizzle transaction would commit the caller's.
@@ -206,6 +214,9 @@ export async function stopConversationTree(
         ),
       );
     }
+    for (const row of locked) {
+      priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
+    }
     // A Conversation that was running reports this stop. A retry of a stop
     // that failed before its report finds its own stop time and reports it
     // again; the Event key holds the stop time, so it delivers once. A later
@@ -215,6 +226,35 @@ export async function stopConversationTree(
         ? [row.conversationId]
         : [],
     );
+  });
+  const state = options.state ?? app.state;
+  // Core's cut is committed, so a failure from here on must not let a retry
+  // apply its cutoff again. Main's saved stop counts the same way.
+  const onStopSaved = once(options.onStopSaved);
+  const owed = new Map<string, CoreStopRecord>();
+  for (const [conversationId, stopped] of coreStops) {
+    if (stopped.turnIds.length === 0 && stopped.dropped.length === 0) continue;
+    onStopSaved();
+    const priorMs = priorStoppedAt.get(conversationId);
+    owed.set(conversationId, {
+      stoppedAtMs: Math.max(priorMs ?? 0, stoppedAt.getTime()),
+      runId: stopped.turnIds[0] ?? randomUUID(),
+      inputIds: unclaimedOf(stopped).map((input) => input.inputId),
+    });
+  }
+  // A retry of a stop that failed after its cut gets that cut's result.
+  await mapBounded(conversationIds, async (conversationId) => {
+    const record = owed.get(conversationId);
+    if (record) {
+      await saveCoreStopRecord(state, conversationId, record);
+      return;
+    }
+    const earlier = await readCoreStopRecord(
+      state,
+      conversationId,
+      priorStoppedAt.get(conversationId),
+    );
+    if (earlier) owed.set(conversationId, earlier);
   });
   // Its sends log their own failures, so a stop that committed returns.
   const settled = new Map(
@@ -249,10 +289,6 @@ export async function stopConversationTree(
   );
   return await mapBounded(conversationIds, async (conversationId) => {
     const stopped = settled.get(conversationId)!;
-    const coreSaved = stopped.turnIds.length > 0 || stopped.dropped.length > 0;
-    // Core's stop is committed, so a failure from here on must not let a
-    // retry apply its cutoff again. Main's saved stop counts the same way.
-    const onStopSaved = once(options.onStopSaved);
     let mainSaved = false;
     try {
       await holdPendingInput(app, conversationId, options);
@@ -269,14 +305,30 @@ export async function stopConversationTree(
         sentAtOrBeforeMs: options.sentAtOrBeforeMs,
         state: options.state ?? app.state,
       });
-      if (coreSaved || mainSaved) onStopSaved();
-      const core = await finishCoreStop(app, conversationId, stopped);
+      if (mainSaved) onStopSaved();
+      const core = await finishCoreStop(
+        app,
+        conversationId,
+        stopped,
+        owed.get(conversationId),
+      );
+      if (owed.has(conversationId)) {
+        await deleteCoreStopRecord(state, conversationId);
+      }
       return bothStops(main, core);
     } catch (error) {
-      if (coreSaved || mainSaved) onStopSaved();
+      if (mainSaved) onStopSaved();
       throw error;
     }
   });
+}
+
+function unclaimedOf<T extends { attemptedAt: Date | null }>({
+  dropped,
+}: {
+  dropped: readonly T[];
+}): T[] {
+  return dropped.filter((input) => input.attemptedAt === null);
 }
 
 function once(callback: (() => void) | undefined): () => void {
@@ -330,7 +382,7 @@ function coreStopOptions(
         { executor: app.sql, state: app.state },
         conversationId,
         stopped.turnIds,
-        stopped.dropped.filter((input) => input.attemptedAt === null),
+        unclaimedOf(stopped),
       ),
   };
 }
@@ -342,11 +394,15 @@ function coreStopOptions(
 async function finishCoreStop(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
   conversationId: string,
-  { turnIds, dropped, returned }: StoppedTurns,
+  { returned }: StoppedTurns,
+  owed: CoreStopRecord | undefined,
 ): Promise<StopConversationWorkResult> {
   // As main's stop, clear the receipt of input that no attempt claimed: no
   // Turn reads it, so no Turn settles its receipt.
-  const unclaimed = dropped.filter((input) => input.attemptedAt === null);
+  const unclaimed = await findSourcedInputsById(
+    { executor: app.sql },
+    owed?.inputIds ?? [],
+  );
   await clearSlackReceipts(app, unclaimed);
   // Person input sent after the cutoff ends the stop, also when the stop
   // found nothing else to cancel. If this fails, its placement ends it.
@@ -357,12 +413,12 @@ async function finishCoreStop(
       Math.max(...returned.map((input) => input.sentAt.getTime())),
     );
   }
-  if (turnIds.length === 0 && dropped.length === 0) {
+  if (!owed) {
     return { status: "no_work" };
   }
   return {
     status: "requested",
-    runId: turnIds[0] ?? randomUUID(),
+    runId: owed.runId,
     // A claimed input is in the transcript already, as main's drained one is.
     pendingMessages: compat__personInputMessages(conversationId, unclaimed),
   };

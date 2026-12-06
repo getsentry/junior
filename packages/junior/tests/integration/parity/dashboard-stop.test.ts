@@ -261,5 +261,49 @@ describe.each(ENGINES)(
         ]);
       });
     });
+
+    describe("turn-lifecycle:stop-retry-after-save-returns-input", () => {
+      it("gives the stopped message back to a retry of a stop that failed after it saved", async () => {
+        const { fixture, conversationId, path, release } =
+          await runningConversation(engine);
+        await post(fixture, `${path}/messages`, {
+          idempotencyKey: "later",
+          message: "WEB-LATER",
+        });
+        // Injected fault: the stop's first lock of the Conversation's state
+        // fails, after core's cut commits and before main's stop runs.
+        const mutationLock = `junior:conversation:v2:mutation:${conversationId}`;
+        let failLock = true;
+        const acquireLock = fixture.state.acquireLock.bind(fixture.state);
+        vi.spyOn(fixture.state, "acquireLock").mockImplementation(
+          async (key, ttlMs) => {
+            if (failLock && key === mutationLock) {
+              failLock = false;
+              throw new Error("state unavailable");
+            }
+            return acquireLock(key, ttlMs);
+          },
+        );
+        let stopError = "";
+        await stop(fixture, path).catch((error: unknown) => {
+          stopError = String(error);
+        });
+        const retried = await stop(fixture, path);
+        release();
+        await fixture.drain();
+
+        expect(failLock).toBe(false);
+        expect(stopError).toContain("returned 500");
+        expect(retried.stoppedMessages.map(({ text }) => text)).toEqual([
+          "WEB-LATER",
+        ]);
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+        expect(await transcript(fixture, conversationId)).toEqual([
+          "user: WEB-FIRST",
+          "turn_started",
+          "turn_completed: cancelled",
+        ]);
+      });
+    });
   },
 );

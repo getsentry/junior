@@ -614,6 +614,22 @@ export async function findSourcedUnreadInputs(
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
 }
 
+/** Finds inputs by id with their Sources, in sent order, dropped or not. */
+export async function findSourcedInputsById(
+  { executor }: Pick<EngineContext, "executor">,
+  inputIds: readonly string[],
+): Promise<SourcedUnreadInput[]> {
+  if (inputIds.length === 0) {
+    return [];
+  }
+  return executor
+    .db()
+    .select(sourcedUnreadColumns)
+    .from(juniorTurnInbox)
+    .where(inArray(juniorTurnInbox.id, [...inputIds]))
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
 /**
  * Finds the inputs of a Conversation that wait for a Turn, oldest first, so
  * a stop can drop them by sent time.
