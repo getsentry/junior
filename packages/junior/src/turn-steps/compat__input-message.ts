@@ -8,7 +8,10 @@ import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { bindMessageInboxItemChange } from "@/inbox/message-change";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
-import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
+import {
+  bindMessageActorIdentity,
+  markMessageAuthorTrusted,
+} from "@/chat/services/message-actor-identity";
 import { webConversationMessage } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
@@ -43,9 +46,13 @@ export function compat__slackMessageMeta(
     explicitMention: boolean;
     reviewItemChange: InboxItemChangeRecord | undefined;
     text: string;
+    trusted: boolean;
   },
 ): Record<string, unknown> | undefined {
   bindMessageActorIdentity(message, args.actor);
+  if (args.trusted) {
+    markMessageAuthorTrusted(message);
+  }
   bindMessageInboxItemChange(message, args.reviewItemChange);
   return storedMeta(
     toConversationMessage({
