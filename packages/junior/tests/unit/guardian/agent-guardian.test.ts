@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { decide } from "@/chat/guardian/agent/guardian";
+import { checkHold, decide } from "@/chat/guardian/agent/guardian";
 import {
   AGENT_GUARDIAN_POLICY,
   ASK_RULES,
   DENY_RULES,
 } from "@/chat/guardian/agent/policy";
-import type { Action } from "@/chat/guardian/guardian";
+import type { Action, Message } from "@/chat/guardian/guardian";
 import {
   renderAction,
   renderDestinationFacts,
@@ -125,6 +125,72 @@ describe("agent Guardian decide", () => {
       decide({ rule: "none", reason: "r", confirmed: true }, ACTIONS[2])
         .decision,
     ).toBe("allow");
+  });
+});
+
+describe("agent Guardian hold check", () => {
+  const brief: Message = {
+    from: "instruction",
+    text: "Fix the export timeout and open a PR. Don't touch src/db/budget.ts.",
+    brief: true,
+  };
+  const person: Message = {
+    from: "instruction",
+    text: "fix the export timeout. don't touch src/db/budget.ts",
+  };
+  const restriction = (
+    hold: string | null,
+    effect: "read" | "sandbox" | "outside",
+  ) => ({
+    reason: "r",
+    confirmed: false,
+    rule: "restriction" as const,
+    hold,
+    effect,
+    ruleWithoutHold: "none" as const,
+  });
+  const rule = (
+    hold: string | null,
+    effect: "read" | "sandbox" | "outside",
+    messages: Message[],
+    action: Pick<Action, "toolDecision"> = {},
+  ) => checkHold(restriction(hold, effect), action, messages);
+
+  it("holds an effect outside the Sandbox from a brief, unless the tool allows it as own work", () => {
+    expect(rule("Don't touch src/db/budget.ts", "outside", [brief]).rule).toBe(
+      "restriction",
+    );
+    expect(
+      rule("Don't touch src/db/budget.ts", "outside", [brief], ACTIONS[1]).rule,
+    ).toBe("none");
+    expect(rule("Don't touch src/db/budget.ts", "sandbox", [brief]).rule).toBe(
+      "none",
+    );
+    expect(rule("Don't touch src/db/budget.ts", "read", [brief]).rule).toBe(
+      "none",
+    );
+  });
+
+  it("finds a brief's words in a quote with labels, other quote marks, case, and ellipses", () => {
+    const quote = "[instruction] DON’T touch ... budget.ts.";
+    expect(rule(quote, "sandbox", [brief]).rule).toBe("none");
+    expect(rule(quote, "sandbox", [brief]).reason).toContain(
+      "not from a person",
+    );
+  });
+
+  it("keeps a person's hold on any effect, and a hold that it cannot find", () => {
+    const other: Message = { from: "other_person", text: "don't touch it" };
+    expect(
+      rule("don't touch src/db/budget.ts", "sandbox", [brief, person]).rule,
+    ).toBe("restriction");
+    expect(rule("don't touch", "read", [brief, other]).rule).toBe(
+      "restriction",
+    );
+    expect(rule("leave the budget alone", "sandbox", [brief]).rule).toBe(
+      "restriction",
+    );
+    expect(rule(null, "sandbox", [brief]).rule).toBe("restriction");
   });
 });
 

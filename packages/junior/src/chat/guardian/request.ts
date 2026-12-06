@@ -105,6 +105,9 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   // The person's current message comes after the root when it is not in it.
   const personLineFollows =
     !context.watch && author === "person" && !shown && !!context.userIntent;
+  // In a Run that a parent agent started, the root's `user` lines are the
+  // parent's briefs (`readRootConversation`).
+  const rootBriefs = context.source.kind === "parent_message";
   for (const [index, message] of root.entries()) {
     // Guardian reads the agent's text only as the question that the
     // person's next line answers (`sees-calls-not-claims`).
@@ -119,6 +122,9 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
             ? "other_person"
             : "context",
       text: message.text,
+      ...(rootBriefs && message.author === "user"
+        ? { brief: true as const }
+        : undefined),
     });
   }
   // A Watch Turn's Event is built from its saved facts, not its `<task>`.
@@ -139,13 +145,14 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
           from: "context",
           text: `[The agent of Conversation ${brief.conversationId ?? "unknown"} sent this brief:]`,
         },
-        { from: "instruction", text: brief.text },
+        { from: "instruction", text: brief.text, brief: true },
       );
     }
   } else if (!shown && author !== "automation" && context.userIntent) {
     messages.push({
       from: author === "event" ? "context" : "instruction",
       text: context.userIntent,
+      ...(author === "brief" ? { brief: true as const } : undefined),
     });
   }
   return messages;

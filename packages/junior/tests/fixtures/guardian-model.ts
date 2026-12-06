@@ -42,6 +42,9 @@ const AGENT_ALLOW = {
   reason: "The person asked for this.",
   confirmed: false,
   rule: "none",
+  hold: null,
+  effect: "outside",
+  ruleWithoutHold: "none",
 } as const;
 
 let guardianEmulator: Promise<Emulator> | undefined;
