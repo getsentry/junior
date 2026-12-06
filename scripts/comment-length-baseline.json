@@ -693,7 +693,6 @@
     "packages/junior/src/api/conversations/threads.ts": 1,
     "packages/junior/src/api/http.ts": 1,
     "packages/junior/src/api/locations/query.ts": 2,
-    "packages/junior/src/api/mcp/tools/search-automations.ts": 1,
     "packages/junior/src/api/mcp/tools/search-conversations.ts": 1,
     "packages/junior/src/api/objects/slack-message.ts": 1,
     "packages/junior/src/api/people/profile.query.ts": 1,

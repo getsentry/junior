@@ -6,10 +6,8 @@ import {
 import { zValidator } from "@hono/zod-validator";
 import { readViewerAutomationEdit } from "@/chat/automations/edit";
 import { Hono } from "hono";
-import * as z from "zod";
-import { jsonResponse, throwApiError } from "@/api/http";
+import { jsonResponse } from "@/api/http";
 import { operationRoute, serveOperation } from "@/api/operation";
-import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema } from "@/api/schema/response";
 import {
@@ -20,8 +18,6 @@ import {
   automationEditErrorSchema,
   automationUpdateSchema,
   automationExecutionListSchema,
-  automationListQuerySchema,
-  automationListPageSchema,
   automationParamsSchema,
   automationRunListSchema,
   automationSummarySchema,
@@ -37,25 +33,17 @@ import {
   listAutomationRunsOperation,
   listAutomationVersionsOperation,
   runAutomationNowOperation,
+  searchAutomationsOperation,
   setAutomationLifecycleOperation,
   updateAutomationOperation,
 } from "./operations";
 import {
   readViewerAutomationExecutions,
   readViewerAutomationRuns,
-  readViewerAutomations,
   readViewerAutomationSummary,
   ViewerTaskNotFoundError,
 } from "@/chat/automations/read";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-
-/** Position after the last row of a `sort=activity` page. */
-const automationListCursorSchema = z
-  .object({
-    activityAtMs: z.number().int().nonnegative(),
-    id: z.string().min(1),
-  })
-  .strict();
 
 /** Where the API mounts these routes. */
 export const AUTOMATIONS_API_PATH = "/api/automations";
@@ -66,45 +54,11 @@ export function createAutomationRoutes(options: {
   queue: ConversationWorkQueue;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
-  app.get(
-    "/",
-    requireViewer,
-    validateRequest(
-      "query",
-      automationListQuerySchema,
-      "Invalid task list query.",
-    ),
-    async (context) => {
-      const user = context.get("viewer");
-      const query = context.req.valid("query");
-      if (query.cursor && query.sort !== "activity") {
-        throwApiError(400, "A cursor pages only sort=activity.");
-      }
-      const after = query.cursor
-        ? decodePageCursor(
-            automationListCursorSchema,
-            query.cursor,
-            "Invalid Automation list cursor.",
-          )
-        : undefined;
-      const { next, ...list } = await readViewerAutomations(
-        options.app,
-        user,
-        query,
-        after,
-      );
-      return jsonResponse(automationListPageSchema, {
-        ...list,
-        automations: await attachAutomationMentions(
-          options.app,
-          options.app.sql,
-          list.automations,
-        ),
-        ...(next
-          ? { nextCursor: encodePageCursor(automationListCursorSchema, next) }
-          : undefined),
-      });
-    },
+  serveOperation(
+    app,
+    AUTOMATIONS_API_PATH,
+    searchAutomationsOperation,
+    options,
   );
   serveOperation(app, AUTOMATIONS_API_PATH, createAutomationOperation, options);
   app.get("/event-catalog", requireViewer, () => {
