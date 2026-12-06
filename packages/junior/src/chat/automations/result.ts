@@ -23,6 +23,9 @@ export const automationResultFieldSchemas = {
     .strict(),
   credential_mode: z.enum(["system", "creator"]),
   is_creator: z.boolean(),
+  // `editAutomationFields` lets only the creator turn on creator credentials.
+  // The result states it, so the model does not infer it from `is_creator`.
+  can_enable_creator_credentials: z.boolean(),
   outcomes: z
     .array(
       z
@@ -64,6 +67,7 @@ export function automationResultFields(
     },
     credential_mode: task.credentialMode,
     is_creator: isCreator,
+    can_enable_creator_credentials: isCreator,
     outcomes: effectiveTaskOutcomes(task.outcomes, task.destination).map(
       (outcome) => ({
         action: outcome.action,
