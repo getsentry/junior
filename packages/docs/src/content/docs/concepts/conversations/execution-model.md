@@ -4,14 +4,15 @@ description: How Junior turns a request into durable work and a reply.
 type: conceptual
 summary: Understand how Junior accepts work and survives pauses or retries.
 prerequisites:
-  - /start-here/using-junior/
-related:
   - /concepts/conversations/
-  - /concepts/security-and-authority/
-  - /concepts/automations/
+related:
+  - /concepts/conversations/lifecycle/
+  - /concepts/watches/
+  - /concepts/security-and-authority/credentials-and-oauth/
+next: "Skills & Plugins"
 ---
 
-Junior stores work before processing it. This lets a turn continue after a timeout, authorization prompt, or worker restart.
+Junior stores work before processing it. This lets a turn continue after a timeout, an [authorization prompt](/concepts/security-and-authority/credentials-and-oauth/#oauth), or a worker restart.
 
 ## How work moves through Junior
 
@@ -28,7 +29,7 @@ Queue messages only wake a worker. Stored conversation state remains the source 
 
 A **turn** covers one request through its final outcome. It may span several bounded attempts while keeping the same conversation and turn identity.
 
-Only one worker owns a conversation at a time. A new instruction from a person steers active work at a safe point. Other input, such as Events, waits for the current turn to finish.
+Only one worker owns a conversation at a time. A new instruction from a person steers active work at a safe point. Other input, such as [watch](/concepts/watches/) Events, waits for the current turn to finish.
 
 Progress updates are status, not final replies. Text produced while calling tools stays internal until Junior produces a reply.
 
@@ -53,4 +54,4 @@ Sandbox files are temporary. They may disappear between attempts.
 
 ## Next Step
 
-Read [Conversations](/concepts/conversations/) for thread behavior or [Security & Authority](/concepts/security-and-authority/) for action controls.
+Read [Skills & Plugins](/concepts/skills-and-plugins/) to see what a turn can use.

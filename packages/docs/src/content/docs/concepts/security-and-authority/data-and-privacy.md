@@ -7,6 +7,7 @@ prerequisites:
   - /concepts/conversations/
 related:
   - /concepts/security-and-authority/
+  - /concepts/conversations/
   - /operate/dashboard/
   - /operate/security-hardening/
 ---
@@ -19,7 +20,7 @@ Junior stores the data needed to continue work, deliver replies, and operate the
 | ----------------------- | ------------------------------------------------ |
 | Messages                | Transcript display, delivery, and search         |
 | Agent history           | Continue turns across tools, pauses, and retries |
-| Automations and watches | Run later or follow events                       |
+| [Automations](/concepts/automations/) and [watches](/concepts/watches/) | Run later or follow events |
 | Artifacts               | Deliver files created during work                |
 | Plugin records          | Support features from installed plugins          |
 
@@ -33,7 +34,7 @@ Junior uses normalized events instead of storing complete webhook payloads. Secr
 
 ## Visibility
 
-Visibility is the only boundary between conversations: public is public, and private is isolated. The root conversation controls visibility. Child conversations, artifacts, and plugin records inherit it.
+[Visibility](/concepts/conversations/#visibility) is the only boundary between conversations: public is public, and private is isolated. The root conversation controls visibility. Child conversations, artifacts, and plugin records inherit it.
 
 - Work in one conversation can read and find every public conversation, from Slack, the web, or another Slack workspace.
 - A private conversation is isolated. Work in another conversation never reads, finds, or messages it, also when you take part in both.
