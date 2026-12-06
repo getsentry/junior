@@ -28,6 +28,8 @@ export function createSlackAdapterAssistantStatusSession(args: {
   getSlackAdapter: () => Pick<SlackAdapter, "setAssistantStatus">;
   /** Slack's rotating loading texts, from the bot config. */
   loadingMessages: string[];
+  /** Least time a status shows, from the bot config. */
+  minVisibleMs: number;
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
   clearTimer?: (timer: TimerHandle) => void;
@@ -40,6 +42,7 @@ export function createSlackAdapterAssistantStatusSession(args: {
       getSlackAdapter: args.getSlackAdapter,
     }),
     loadingMessages: args.loadingMessages,
+    minVisibleMs: args.minVisibleMs,
     now: args.now,
     setTimer: args.setTimer,
     clearTimer: args.clearTimer,
@@ -58,6 +61,8 @@ export function createSlackWebApiAssistantStatusSession(
     threadTs?: string | undefined;
     /** Slack's rotating loading texts, from the bot config. */
     loadingMessages: string[];
+    /** Least time a status shows, from the bot config. */
+    minVisibleMs: number;
     now?: () => number;
     setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
     clearTimer?: (timer: TimerHandle) => void;
@@ -70,6 +75,7 @@ export function createSlackWebApiAssistantStatusSession(
       threadTs: args.threadTs,
     }),
     loadingMessages: args.loadingMessages,
+    minVisibleMs: args.minVisibleMs,
     now: args.now,
     setTimer: args.setTimer,
     clearTimer: args.clearTimer,

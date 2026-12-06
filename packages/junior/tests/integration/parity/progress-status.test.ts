@@ -24,8 +24,11 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-// Main's status waits 1.2 s before it swaps in a new progress status, so
-// the reported progress shows only while a call runs that long.
+// A status shows at least this long before a newer one replaces it, so the
+// reported progress shows only while a call runs longer.
+const STATUS_MIN_VISIBLE_MS = 100;
+const limits = { statusMinVisibleMs: STATUS_MIN_VISIBLE_MS };
+
 const slowPlugin = defineJuniorPlugin({
   manifest: { name: "slow", displayName: "Slow", description: "Waits" },
   hooks: {
@@ -42,7 +45,9 @@ const slowPlugin = defineJuniorPlugin({
         description: "Wait a moment.",
         inputSchema: z.object({}),
         execute: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await new Promise((resolve) =>
+            setTimeout(resolve, STATUS_MIN_VISIBLE_MS * 4),
+          );
           return {};
         },
       }),
@@ -103,6 +108,7 @@ describe.each(ENGINES)(
         async (via) => {
           const fixture = await createEngineFixture({
             engine,
+            limits,
             plugins: [slowPlugin],
           });
           const statuses = () => threadStatuses(fixture.slackTs(THREAD_TS));
@@ -122,6 +128,7 @@ describe.each(ENGINES)(
         async (via) => {
           const fixture = await createEngineFixture({
             engine,
+            limits,
             plugins: [slowPlugin],
           });
           const statuses = () => threadStatuses(fixture.slackTs(THREAD_TS));
@@ -142,6 +149,7 @@ describe.each(ENGINES)(
         vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
         const fixture = await createEngineFixture({
           engine,
+          limits,
           plugins: [budgetPlugin, slowPlugin],
         });
         const statuses = () => threadStatuses(fixture.slackTs(THREAD_TS));

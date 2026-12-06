@@ -267,6 +267,10 @@ for more events before it wakes its agent, so events that arrive close
 together share one turn. Set `limits.eventWaitMs` to change the wait, in ms.
 `0` wakes the agent at once.
 
+A progress status in a Slack thread shows for at least 1.2 seconds before a
+newer one replaces it, so people can read it. Set `limits.statusMinVisibleMs`
+to change this time, in ms.
+
 Each turn can spend at most $100 of model cost and make at most 1,000 tool
 calls, including later execution slices of the turn. Set
 `limits.maxTurnCostUsd` (whole USD) or `limits.maxToolCallsPerTurn` to change

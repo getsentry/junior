@@ -18,6 +18,7 @@ const BOT_USER_ID = "U0BOT";
 const DM_CHANNEL_ID = "D12345";
 const THREAD_TS = "1700000000.000001";
 const INITIAL_LOADING_MESSAGE = "Consulting the orb";
+const MIN_VISIBLE_MS = 1200;
 
 interface FakeTimer {
   id: number;
@@ -107,6 +108,7 @@ describe("Slack contract: assistant status auth", () => {
     const adapter = createAdapter();
     const status = adapter.withBotToken(TEAM_BOT_TOKEN, () =>
       createSlackAdapterAssistantStatusSession({
+        minVisibleMs: MIN_VISIBLE_MS,
         channelId: DM_CHANNEL_ID,
         threadTs: THREAD_TS,
         getSlackAdapter: () => adapter,
@@ -138,6 +140,7 @@ describe("Slack contract: assistant status auth", () => {
     const scheduler = createFakeScheduler();
     const reporter = adapter.withBotToken(TEAM_BOT_TOKEN, () =>
       createSlackAdapterAssistantStatusSession({
+        minVisibleMs: MIN_VISIBLE_MS,
         channelId: DM_CHANNEL_ID,
         threadTs: THREAD_TS,
         getSlackAdapter: () => adapter,
@@ -153,7 +156,7 @@ describe("Slack contract: assistant status auth", () => {
     await flushAsyncWork();
     reporter.update(makeAssistantStatus("searching", "sources"));
 
-    scheduler.advance(1200);
+    scheduler.advance(MIN_VISIBLE_MS);
     await flushAsyncWork();
 
     expect(getCapturedSlackApiCalls("assistant.threads.setStatus")).toEqual(
@@ -187,6 +190,7 @@ describe("Slack contract: assistant status auth", () => {
     const adapter = createAdapter();
     const scheduler = createFakeScheduler();
     const status = createSlackAdapterAssistantStatusSession({
+      minVisibleMs: MIN_VISIBLE_MS,
       channelId: DM_CHANNEL_ID,
       threadTs: THREAD_TS,
       getSlackAdapter: () => adapter,

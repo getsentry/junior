@@ -406,6 +406,7 @@ async function resumeSlackTurnInContext(
     channelId: args.channelId,
     threadTs: args.threadTs,
     loadingMessages: args.app.config.bot.loadingMessages,
+    minVisibleMs: args.app.config.bot.statusMinVisibleMs,
   });
   let processingReaction: ProcessingReaction | undefined;
   let deferredAuthInfo:

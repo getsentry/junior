@@ -5,8 +5,6 @@ import {
   type AssistantStatusSpec,
 } from "@/chat/slack/assistant-thread/status-render";
 
-const STATUS_UPDATE_DEBOUNCE_MS = 1000;
-const STATUS_MIN_VISIBLE_MS = 1200;
 const STATUS_ROTATION_INTERVAL_MS = 30_000;
 
 export type TimerHandle = ReturnType<typeof setTimeout>;
@@ -26,14 +24,16 @@ export interface AssistantStatusSession {
 /**
  * Pace assistant loading-state writes for a single turn.
  *
- * This layer owns only local scheduling policy: debounce, minimum visible
- * duration, refresh cadence, and write ordering. It deals in user-visible
+ * This layer owns only local scheduling policy: minimum visible duration,
+ * refresh cadence, and write ordering. It deals in user-visible
  * progress copy; the transport decides how that maps onto Slack's `status`
  * versus `loading_messages` fields.
  */
 export function createAssistantStatusScheduler(args: {
   sendStatus: (text: string, loadingMessages?: string[]) => Promise<void>;
   loadingMessages?: string[];
+  /** Least time a status shows before a newer one replaces it. */
+  minVisibleMs: number;
   now?: (() => number) | undefined;
   setTimer?:
     | ((callback: () => void, delayMs: number) => TimerHandle)
@@ -243,12 +243,7 @@ export function createAssistantStatusScheduler(args: {
 
       // Coalesce rapid progress updates and keep each visible status on screen
       // long enough to read before swapping to the next one.
-      const elapsed = now() - lastStatusAt;
-      const waitMs = Math.max(
-        STATUS_UPDATE_DEBOUNCE_MS - elapsed,
-        STATUS_MIN_VISIBLE_MS - elapsed,
-        0,
-      );
+      const waitMs = Math.max(args.minVisibleMs - (now() - lastStatusAt), 0);
 
       if (waitMs <= 0) {
         clearPending();
