@@ -30,6 +30,7 @@ import {
   conversationSubscriptionBodySchema,
   conversationSubscriptionResponseSchema,
 } from "../schema/conversation-subscription";
+import { conversationReadPositionSchema } from "../schema/conversation-read-position";
 import { stopConversationTurnResponseSchema } from "../schema/conversation-stop";
 import { archiveConversation } from "./archive";
 import {
@@ -38,6 +39,7 @@ import {
 } from "./auto-archive";
 import { cancelConversationPendingMessagesForViewer } from "./cancel-pending-messages";
 import { pinConversation } from "./pin";
+import { reportConversationRead } from "./read-position";
 import { renameConversation } from "./rename";
 import {
   setConversationSpaceForViewer,
@@ -109,6 +111,46 @@ export const renameConversationOperation = defineOperation({
     renameConversation(services.app, viewer, conversationId, body),
   api: { method: "PATCH", path: "/api/conversations/:conversationId/title" },
   mcp: { title: "Rename conversation", scope: "conversations:manage" },
+});
+
+/** Move the viewer's read position in one Conversation forward. */
+export const markConversationReadOperation = defineOperation({
+  name: "markConversationRead",
+  description:
+    "Mark a conversation that you can read as read for you. The read position only moves forward.",
+  input: conversationReadPositionSchema.extend(conversationIdInput),
+  output: conversationReadPositionSchema,
+  annotations: writeAnnotations,
+  run: (viewer, { conversationId, ...body }, services) =>
+    reportConversationRead(services.app, viewer, conversationId, body),
+  api: {
+    method: "PUT",
+    path: "/api/conversations/:conversationId/read-position",
+  },
+  mcp: {
+    title: "Mark conversation read",
+    scope: "conversations:manage",
+    input: {
+      schema: z
+        .object({
+          ...conversationIdInput,
+          lastReadSeq: z
+            .number()
+            .int()
+            .nonnegative()
+            .optional()
+            .describe(
+              "`seq` of the last message read, from listConversationMessages or getConversation. Omit it to mark every message read.",
+            ),
+        })
+        .strict(),
+      // The store cuts a value past the last event to the last event.
+      toInput: ({ conversationId, lastReadSeq }) => ({
+        conversationId,
+        lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER,
+      }),
+    },
+  },
 });
 
 /** Put one root Conversation in a Space, or make it a one-off. */
@@ -251,6 +293,7 @@ export const conversationOperations = [
   archiveConversationOperation,
   archiveDoneConversationsOperation,
   leaveConversationOperation,
+  markConversationReadOperation,
   pinConversationOperation,
   renameConversationOperation,
   setConversationAutoArchiveOperation,

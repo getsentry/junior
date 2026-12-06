@@ -60,7 +60,6 @@ import {
   conversationPendingMessagesReportSchema,
   conversationUnchangedDetailWithMailboxSchema,
 } from "../schema/conversation-pending-messages";
-import { conversationReadPositionSchema } from "../schema/conversation-read-position";
 import { conversationOutlineSchema } from "../schema/conversation-outline";
 import { conversationStatsReportSchema } from "../schema/conversation-stats";
 import {
@@ -81,7 +80,6 @@ import { serveOperation } from "../operation";
 import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 import { createConversationAccessReader } from "./access";
-import { reportConversationRead } from "./read-position";
 import { catchUpOnConversation } from "./catch-up";
 import { reorderPinnedConversations } from "./pin";
 import { inviteToConversation } from "./subscription";
@@ -92,6 +90,7 @@ import {
   leaveConversationOperation,
   archiveDoneConversationsOperation,
   pinConversationOperation,
+  markConversationReadOperation,
   renameConversationOperation,
   setConversationSpaceOperation,
   setConversationSpaceRootOperation,
@@ -456,28 +455,11 @@ export function createConversationRoutes(
     options,
   );
 
-  app.put(
-    "/:conversationId/read-position",
-    requireViewer,
-    validateRequest(
-      "param",
-      conversationParamsSchema,
-      "Invalid route parameters.",
-    ),
-    validateRequest(
-      "json",
-      conversationReadPositionSchema,
-      "Invalid request body.",
-    ),
-    async (context) => {
-      const viewer = context.get("viewer");
-      const { conversationId } = context.req.valid("param");
-      const body = context.req.valid("json");
-      return jsonResponse(
-        conversationReadPositionSchema,
-        await reportConversationRead(options.app, viewer, conversationId, body),
-      );
-    },
+  serveOperation(
+    app,
+    CONVERSATIONS_API_PATH,
+    markConversationReadOperation,
+    options,
   );
 
   app.put(
