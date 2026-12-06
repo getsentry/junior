@@ -7,10 +7,10 @@ import {
   searchInboxItems,
   type InboxItemVisibility,
 } from "@/inbox/store";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorAutomations, juniorIdentities } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 const testApp = useAppContext();
 

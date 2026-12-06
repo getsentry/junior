@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import { executeAgentRun } from "@/chat/agent";
-import { missingAutomationSkillReason } from "@/chat/automations/skill";
+import { missingAutomationSkillReason } from "@/automations/skill";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import { useAppContext } from "../../fixtures/app-context";
 import { useLogRecords } from "../../fixtures/logging";

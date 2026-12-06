@@ -444,6 +444,8 @@ async function historyUserMessage(
         slackFileIds: [],
         slackTs: ts,
         source: "slack",
+        // Fixture authors are on the allowed domains, so ingress trusts them.
+        trustedAuthor: true,
       },
       role: "user",
       text,

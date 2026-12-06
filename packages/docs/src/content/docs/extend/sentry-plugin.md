@@ -5,7 +5,7 @@ type: tutorial
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /concepts/watches/
   - /operate/security-hardening/
 ---

@@ -1,7 +1,7 @@
 import type { Actor, Source } from "@sentry/junior-plugin-api";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import type { RunDispatch } from "@/chat/automation-result";
+import type { RunDispatch } from "@/automations/dispatch-result";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import type {
   Conversation,

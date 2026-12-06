@@ -4,11 +4,11 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { upsertIdentity } from "@/chat/identities/sql";
-import type { AutomationTask } from "@/chat/automations/task";
+import type { AutomationTask } from "@/automations/task";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
+} from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { TEST_CHANNEL_ID, TEST_USER_ID } from "./slack/factories/ids";
 

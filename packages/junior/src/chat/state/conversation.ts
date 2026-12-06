@@ -66,6 +66,8 @@ export interface ConversationMessageMeta {
   reviewItemChanges?: InboxItemChangeRecord[];
   slackTs?: string;
   skippedReason?: string | undefined;
+  /** Ingress trusted the author: signed in, or on the allowed domains. */
+  trustedAuthor?: true;
 }
 
 export interface ConversationMessage {

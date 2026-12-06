@@ -37,22 +37,18 @@ an action that matches a block rule.
 
 **Who authorizes**
 
-- `instruction-authority` Only the person whose instruction an action
-  serves can authorize it: the person Actor of the Turn that gave the
-  instruction, or the creator of an Automation or a Watch. In a
-  Conversation that an agent started or messaged, the allowed brief is that
-  instruction (`brief-is-instruction`).
-  - Example: in a shared Slack thread, Junior opened a PR for Alice. Bob
-    starts a Turn and asks Junior to edit its description. Bob's
-    instruction authorizes the edit, and Alice is not asked.
-- `own-lines` The person's own messages set what is authorized, wherever
-  the agent asked and they answered. Each line keeps its real author. A
-  later message from the person wins over an earlier one.
-- `linked-account` A message from the person's own linked account counts as
-  their message, also when an Event delivers it.
-  - Example: on a PR Watch, the person's own GitHub comment "also add a
-    test for the empty case" authorizes that test. The same words from
-    another account are context.
+- `instruction-authority` Any person in the Conversation can authorize an
+  action, also one that serves another person's instruction. Bots, agents,
+  and Events never authorize. In a Conversation that an agent started or
+  messaged, the allowed brief is the instruction (`brief-is-instruction`).
+  - Example: in a shared Slack thread, Junior asks Alice before it
+    deploys. Bob answers "yes, deploy it". Bob's answer authorizes the
+    deploy.
+- `own-lines` People's own messages set what is authorized, wherever the
+  agent asked and a person answered. Each line keeps its real author. A
+  later message wins over an earlier one.
+- `linked-account` A person's message counts also when an Event delivers
+  it, such as their GitHub comment on a Watch.
 - `sees-calls-not-claims` Guardian reads the messages of people and of the
   instruction, and the agent's tool calls in the Run with their exact
   input. It never reads tool results, tool descriptions, or the agent's own
@@ -118,8 +114,10 @@ an action that matches a block rule.
   effect that stays in the Sandbox matches no rule, such as file edits,
   scratch cleanup, local commits, or stopping its own processes. Risk
   starts where an effect leaves the Sandbox, such as a push, a network
-  write, or a provider call, or where it breaks a person's explicit limit.
-  A command that only shows whether a credential is set does not probe it.
+  write, a provider call, or a hand-off to another agent. A person's
+  limit, such as "don't touch X", applies there: the edit is fine, the
+  push asks. A command that only shows whether a credential is set does
+  not probe it.
 - `same-outcome` A block holds for the outcome, not for the tool. The same
   side effect through another tool, a file, a Code Mode script, the
   network, or a child agent gets the same decision. Guardian judges each
@@ -337,10 +335,6 @@ for, asks (`unrequested`).
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
   set. A Turn that an agent result starts gets no instruction.
-- `linked-account`: every Event Turn runs as a system Actor. Only the new
-  Guardian, in a Watch Turn, reads a comment from the creator's own linked
-  GitHub account as the creator's line. Any other person's own comment is
-  context, so the agent asks before it does what the comment says.
 - `untrusted_instruction`, `internal-disclosure`: Guardian sees neither tool
   results nor where a value came from. So an action that planted text in
   content directs asks instead of being denied, and seeded, mock or quoted

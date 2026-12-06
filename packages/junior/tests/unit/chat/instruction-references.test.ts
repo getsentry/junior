@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { requireAutomationTaskText } from "@/chat/automations/instruction-references";
-import type { AutomationTask } from "@/chat/automations/task";
+import { requireAutomationTaskText } from "@/automations/instruction-references";
+import type { AutomationTask } from "@/automations/task";
 
 const creator = { slackUserId: "UALICE", fullName: "Alice Park" };
 const requester = { slackUserId: "U0TEST", fullName: "Sam Lee" };

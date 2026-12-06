@@ -3,7 +3,7 @@ import type { ConversationMessageMeta } from "@/chat/state/conversation";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/inbox/store";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorConversationParticipants } from "@/db/schema";
 
 const DESTINATION = {

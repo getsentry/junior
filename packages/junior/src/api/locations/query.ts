@@ -4,7 +4,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { topLevelConversation } from "@/chat/conversations/sql/listed";
 import { alias } from "drizzle-orm/pg-core";
-import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
+import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversations,

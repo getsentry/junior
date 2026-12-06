@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { getEventAutomation } from "@/chat/event-automations/store";
+import { getEventAutomation } from "@/automations/events/store";
 import { juniorAutomations } from "@/db/schema";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";

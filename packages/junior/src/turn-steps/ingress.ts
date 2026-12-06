@@ -244,6 +244,7 @@ async function slackFacts(
       ),
       reviewItemChange: message.input.reviewItemChange,
       text,
+      trusted: saved.authorTrusted === true,
     }),
     // From the raw event and the SDK text, as main's pending messages.
     compat__slackText: slackDisplayText(saved.message.raw, message.input.text),

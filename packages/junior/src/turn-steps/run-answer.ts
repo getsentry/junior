@@ -7,7 +7,7 @@ import {
   type Destination,
 } from "@sentry/junior-plugin-api";
 import { and, asc, eq } from "drizzle-orm";
-import { blockRunAutomation } from "@/chat/automations/block-run";
+import { blockRunAutomation } from "@/automations/block-run";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";

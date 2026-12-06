@@ -10,7 +10,7 @@ import * as z from "zod";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
-import { automationSkillNameSchema } from "@/chat/automations/task";
+import { automationSkillNameSchema } from "@/automations/task";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
 import {
   credentialContextSchema,

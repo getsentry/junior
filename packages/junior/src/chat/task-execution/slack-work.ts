@@ -47,6 +47,8 @@ import {
   bindMessageAuthorIdentityId,
   ensureSlackMessageActorIdentity,
   getMessageAuthorIdentityId,
+  isMessageAuthorTrusted,
+  markMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { bindMessageInboxItemChange } from "@/inbox/message-change";
@@ -213,6 +215,9 @@ function restoreMessage(
   );
   rehydrateAttachmentFetchers(app, message);
   bindMessageAuthorIdentityId(message, args.record.input.authorIdentityId);
+  if (metadata.authorTrusted) {
+    markMessageAuthorTrusted(message);
+  }
   bindMessageInboxItemChange(message, args.record.input.reviewItemChange);
   return message;
 }
@@ -592,6 +597,9 @@ export function buildSlackInboundMessage(
         ? { reviewItemChange: args.reviewItemChange }
         : undefined),
       metadata: {
+        ...(isMessageAuthorTrusted(args.message)
+          ? { authorTrusted: true as const }
+          : undefined),
         platform: "slack",
         route: args.route,
         installation: args.installation,

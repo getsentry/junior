@@ -4,7 +4,7 @@
 import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills, loadableSkills } from "@/chat/agent/skills";
 import { loadConversationSkillNames } from "@/chat/conversations/projection";
-import { missingAutomationSkillReason } from "@/chat/automations/skill";
+import { missingAutomationSkillReason } from "@/automations/skill";
 import {
   findSkillByName,
   parseSkillInvocations,

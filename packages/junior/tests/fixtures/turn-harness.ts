@@ -50,7 +50,7 @@ import {
   type TestToolsBuilder,
 } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
+import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";

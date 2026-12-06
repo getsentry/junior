@@ -22,7 +22,7 @@ ignores:
   - packages/junior/src/inbox/message-change.ts
   - packages/junior/src/chat/sandbox/docker/egress.ts
   - packages/junior/src/chat/sandbox/egress/oidc.ts
-  - packages/junior/src/chat/scheduled-automations/cadence.ts
+  - packages/junior/src/automations/schedules/cadence.ts
   - packages/junior/src/chat/services/message-actor-identity.ts
   - packages/junior/src/chat/slack/adapter-context.ts
   - packages/junior/src/chat/slack/assistant-thread/title.ts
@@ -35,7 +35,7 @@ metadata:
     packages/junior/src/inbox/message-change.ts: 1
     packages/junior/src/chat/sandbox/docker/egress.ts: 1
     packages/junior/src/chat/sandbox/egress/oidc.ts: 1
-    packages/junior/src/chat/scheduled-automations/cadence.ts: 1
+    packages/junior/src/automations/schedules/cadence.ts: 1
     packages/junior/src/chat/services/message-actor-identity.ts: 2
     packages/junior/src/chat/slack/adapter-context.ts: 1
     packages/junior/src/chat/slack/assistant-thread/title.ts: 1

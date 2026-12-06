@@ -221,6 +221,7 @@ describe("Slack webhook Turn engine switch", () => {
             slackFileIds: [],
             slackTs: "1712345.0001",
             source: "slack",
+            trustedAuthor: true,
           },
         },
         destination: {
@@ -310,7 +311,7 @@ describe("Slack webhook Turn engine switch", () => {
     ]);
   });
 
-  it("stores an allowed bot's mention with no author Identity, so Guardian reads it as another person's", async () => {
+  it("stores an allowed bot's mention with no author Identity, so Guardian reads it as an agent's", async () => {
     allowBot();
     const work = await createConversationWorkHarness(app(), {
       run: async (run) => await finishRun(app(), run, { finalText: "Done." }),
@@ -348,7 +349,7 @@ describe("Slack webhook Turn engine switch", () => {
         conversationId,
       }),
     ).resolves.toMatchObject({
-      messages: [{ author: "other person", text: expect.any(String) }],
+      messages: [{ author: "agent", text: expect.any(String) }],
     });
   });
 
