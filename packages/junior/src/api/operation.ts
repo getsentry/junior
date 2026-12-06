@@ -82,6 +82,8 @@ export interface ApiOverrides {
   status?: 201 | 204;
   /** The largest request body in bytes, for a route that takes large text. */
   bodyLimit?: number;
+  /** Headers of a JSON response, such as a private cache policy. */
+  headers?: Record<string, string>;
 }
 
 /** How MCP serves an operation as a tool. */
@@ -251,7 +253,10 @@ function apiOperationHandler<
     );
     const status = operation.api?.status;
     if (status === 204) return emptyResponse();
-    return jsonResponse(operation.output, result, { status: status ?? 200 });
+    return jsonResponse(operation.output, result, {
+      headers: operation.api?.headers,
+      status: status ?? 200,
+    });
   };
 }
 
