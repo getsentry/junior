@@ -66,8 +66,8 @@ export interface ConversationMessageMeta {
   reviewItemChanges?: InboxItemChangeRecord[];
   slackTs?: string;
   skippedReason?: string | undefined;
-  /** The author failed the allowed-domain check, so it never authorizes. */
-  untrustedAuthor?: true;
+  /** Ingress trusted the author: signed in, or on the allowed domains. */
+  trustedAuthor?: true;
 }
 
 export interface ConversationMessage {

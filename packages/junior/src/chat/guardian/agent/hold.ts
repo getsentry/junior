@@ -57,10 +57,9 @@ function quotes(message: Message, parts: readonly string[]): boolean {
 
 /**
  * Whether a `restriction` that quotes `hold` counts. A brief holds only an
- * effect outside the Sandbox that the tool's own code does not allow as the
- * agent's own work. Any other line keeps the model's judgment: a person's
- * line holds any action, also one in the Sandbox, and a quote that no
- * message holds cannot be checked.
+ * outside effect that the tool does not allow as the agent's own work. A
+ * person's line holds any action. A context line never holds, and a quote
+ * that no other line holds keeps the model's judgment.
  */
 export function holdCounts(args: {
   action: Pick<Action, "toolDecision">;
@@ -71,7 +70,9 @@ export function holdCounts(args: {
   const parts = quoteParts(args.hold ?? "");
   const sources =
     parts.length > 0
-      ? args.messages.filter((message) => quotes(message, parts))
+      ? args.messages.filter(
+          (message) => message.from !== "context" && quotes(message, parts),
+        )
       : [];
   if (sources.length === 0 || !sources.every((message) => message.brief)) {
     return true;

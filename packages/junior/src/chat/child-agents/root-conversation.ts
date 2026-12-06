@@ -111,9 +111,6 @@ function messageLabel(
   if (stored?.isBot === true || isParentMessageAuthor(stored)) {
     return "agent";
   }
-  if (data.meta?.["untrustedAuthor"] === true) {
-    return "untrusted person";
-  }
   if (data.authorIdentityId && personIdentityIds.has(data.authorIdentityId)) {
     return "user";
   }
@@ -126,6 +123,10 @@ function messageLabel(
     sameActorIdentity(author, actor)
   ) {
     return "user";
+  }
+  // Only a line whose author ingress trusted can authorize.
+  if (data.meta?.["trustedAuthor"] !== true) {
+    return "untrusted person";
   }
   return "other person";
 }

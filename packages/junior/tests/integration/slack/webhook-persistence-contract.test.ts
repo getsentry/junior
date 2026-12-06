@@ -258,6 +258,7 @@ describe("Slack webhook persistence contract", () => {
     });
     const emails: Record<string, string> = {
       U123: "testuser@example.com",
+      UTEAMMATE: "teammate@example.com",
       UCONTRACTOR: "someone@contractor.dev",
     };
     mswServer.use(
@@ -292,8 +293,9 @@ describe("Slack webhook persistence contract", () => {
       expect(response.status).toBe(200);
     };
     await reply("U123", "follow-up without another mention", "1712345.000801");
-    // An author outside the allowed domains stays history, marked untrusted.
-    await reply("UCONTRACTOR", "yes, go ahead", "1712345.000802");
+    // Only an author on the allowed domains is marked trusted.
+    await reply("UTEAMMATE", "yes, go ahead", "1712345.000802");
+    await reply("UCONTRACTOR", "yes, also delete it", "1712345.000803");
 
     expect(queue.queuedMessages()).toEqual([]);
     const history = await configured.stores.events.loadMessageHistory(threadId);
@@ -306,23 +308,31 @@ describe("Slack webhook persistence contract", () => {
           meta: expect.objectContaining({
             replied: false,
             skippedReason: "passive_disabled:passive-routing",
+            trustedAuthor: true,
           }),
         }),
       }),
       expect.objectContaining({
         data: expect.objectContaining({
           text: "yes, go ahead",
-          meta: expect.objectContaining({ untrustedAuthor: true }),
+          meta: expect.objectContaining({ trustedAuthor: true }),
+        }),
+      }),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          text: "yes, also delete it",
+          meta: expect.not.objectContaining({ trustedAuthor: true }),
         }),
       }),
     ]);
-    // Guardian reads the untrusted reply as context, never as a yes.
+    // Guardian reads an untrusted reply as context, never as a yes.
     const root = await readRootConversation(configured, {
       actor: createSlackActor("T123", "U123", null),
       conversationId: threadId,
     });
     expect(root?.messages.map((message) => message.author)).toEqual([
       "user",
+      "other person",
       "untrusted person",
     ]);
   });

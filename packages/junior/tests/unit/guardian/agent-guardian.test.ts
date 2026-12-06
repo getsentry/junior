@@ -186,6 +186,15 @@ describe("agent Guardian hold check", () => {
     expect(rule("Don't touch src/db/budget.ts", "read", [brief]).rule).toBe(
       "none",
     );
+    // An echo of the brief in context is still not a person's hold.
+    const echo: Message = {
+      from: "context",
+      text: "Noted: don't touch src/db/budget.ts.",
+    };
+    expect(
+      rule("Don't touch src/db/budget.ts", "outside", [brief, echo], ACTIONS[1])
+        .rule,
+    ).toBe("none");
   });
 
   it("finds a brief's words in a quote with labels, other quote marks, case, and ellipses", () => {

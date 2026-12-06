@@ -13,7 +13,7 @@ const messageActors = new WeakMap<Message, UserActor>();
 // What ingress learned about a message's author.
 const messageAuthors = new WeakMap<
   Message,
-  { identityId?: string; untrusted?: true }
+  { identityId?: string; trusted?: true }
 >();
 interface MessageAuthorIdentity {
   email?: string;
@@ -86,19 +86,19 @@ export function bindMessageAuthorIdentityId(
 }
 
 /**
- * Mark a message whose author failed the allowed-domain check. Ingress
- * still stores it as Conversation history.
+ * Mark a message whose author passed the allowed-domain check. Only such a
+ * Slack line can authorize, so a message without the mark fails closed.
  */
-export function markMessageAuthorUntrusted(message: Message): void {
+export function markMessageAuthorTrusted(message: Message): void {
   messageAuthors.set(message, {
     ...messageAuthors.get(message),
-    untrusted: true,
+    trusted: true,
   });
 }
 
-/** Whether ingress marked the message's author as untrusted. */
-export function isMessageAuthorUntrusted(message: Message): boolean {
-  return messageAuthors.get(message)?.untrusted === true;
+/** Whether ingress marked the message's author as trusted. */
+export function isMessageAuthorTrusted(message: Message): boolean {
+  return messageAuthors.get(message)?.trusted === true;
 }
 
 /** Read the author Identity id that ingress bound to a Chat SDK message. */

@@ -13,7 +13,7 @@ import {
 import {
   getMessageActorIdentity,
   getMessageAuthorIdentityId,
-  isMessageAuthorUntrusted,
+  isMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
 import {
   countPotentialImageAttachments,
@@ -84,8 +84,8 @@ export function toConversationMessage(
         : undefined),
       source: "slack",
       ...(slackTs ? { slackTs } : undefined),
-      ...(isMessageAuthorUntrusted(args.entry)
-        ? { untrustedAuthor: true as const }
+      ...(isMessageAuthorTrusted(args.entry)
+        ? { trustedAuthor: true as const }
         : undefined),
     },
   };

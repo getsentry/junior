@@ -62,7 +62,7 @@ import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   bindMessageAuthorIdentityId,
-  markMessageAuthorUntrusted,
+  markMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
@@ -267,13 +267,14 @@ async function routeParsedMessage(
       teamId: args.installation.teamId,
       user: args.event.user,
     });
-  // A passive thread message from an untrusted author is still history, but
-  // marked, so it never authorizes. Stops are not checked.
-  if (!stopDecision && !(await isAuthorTrusted())) {
-    if (route === "mention") {
-      return;
-    }
-    markMessageAuthorUntrusted(message);
+  // A passive thread message or a stop from an untrusted author is still
+  // stored, but only a trusted author's message can authorize.
+  const trusted = await isAuthorTrusted();
+  if (!stopDecision && route === "mention" && !trusted) {
+    return;
+  }
+  if (trusted) {
+    markMessageAuthorTrusted(message);
   }
 
   await bindSlackAuthorIdentity(
@@ -359,7 +360,9 @@ async function routeParsedMessage(
   const closeAnswered = async () => {
     if (message.author.isBot === true) return;
     await closeInboxItemsAnsweredByReply(app, {
-      ...(route === "subscribed" ? { canAnswer: isAuthorTrusted } : undefined),
+      ...(route === "subscribed"
+        ? { canAnswer: () => Promise.resolve(trusted) }
+        : undefined),
       conversationId,
       delivery: {
         queue: args.queue,

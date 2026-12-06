@@ -35,6 +35,8 @@ async function recordRootMessage(
     role: "user" | "assistant";
     source?: "web";
     text: string;
+    /** Store the row as ingress does for an author it could not trust. */
+    untrusted?: boolean;
   },
 ): Promise<void> {
   messageCount += 1;
@@ -55,6 +57,10 @@ async function recordRootMessage(
     ...(message.author ? { author: message.author } : undefined),
     ...(message.eventType ? { eventType: message.eventType } : undefined),
     ...(message.source ? { source: message.source } : undefined),
+    // Ingress marks every person's message whose author it trusts.
+    ...(message.role === "user" && !message.untrusted
+      ? { trustedAuthor: true }
+      : undefined),
   };
   await testApp().stores.events.append(conversationId, [
     {
