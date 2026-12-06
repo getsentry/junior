@@ -122,6 +122,10 @@ import {
   setGitHooksPathEnv,
 } from "./git-config.js";
 import { linkifyGitHubReferences } from "./reply-markdown.js";
+import {
+  readReplyPullRequests,
+  replyPullRequestLookup,
+} from "./reply-pull-requests.js";
 import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
@@ -430,14 +434,18 @@ export function githubPlugin(
           ),
         };
       },
-      formatMarkdown({ config, mention, platform, provider, text }) {
+      formatMarkdown({ config, facts, mention, platform, provider, text }) {
         return linkifyGitHubReferences(text, {
           // The dashboard shows a bare GitHub link as a card.
           bareUrls: platform === "web",
           config,
           githubText: provider === "github",
           mention: (login) => mention({ provider: "github", handle: login }),
+          pullRequest: replyPullRequestLookup(facts),
         });
+      },
+      async readMarkdownFacts({ cache, config, text }) {
+        return await readReplyPullRequests(cache, text, config);
       },
       systemPrompt() {
         // formatMarkdown links bare `#123` only when a reply names one repository.

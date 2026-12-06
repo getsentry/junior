@@ -190,8 +190,15 @@ function repositoryAt(
   return nearest;
 }
 
-const issueUrl = (owner: string, name: string, issue: string) =>
-  `https://github.com/${owner}/${name}/issues/${issue}`;
+// GitHub opens a pull request at its issue URL too, so a number that
+// `pullRequest` does not know as a pull request links `/issues/`.
+const objectUrl = (
+  owner: string,
+  name: string,
+  issue: string,
+  isPullRequest: boolean,
+) =>
+  `https://github.com/${owner}/${name}/${isPullRequest ? "pull" : "issues"}/${issue}`;
 const commitUrl = (owner: string, name: string, sha: string) =>
   `https://github.com/${owner}/${name}/commit/${sha}`;
 
@@ -212,15 +219,28 @@ function linkifyTextReferences(
   context: {
     linkProfiles: boolean;
     mention: (login: string) => string | undefined;
+    pullRequest: (repo: string, issue: string) => boolean;
     repositoryAt: (offset: number, issue?: string) => Repository | undefined;
   },
 ): string {
+  const issueLink = (
+    label: string,
+    owner: string,
+    name: string,
+    issue: string,
+  ) =>
+    `[${label}](${objectUrl(owner, name, issue, context.pullRequest(`${owner}/${name}`, issue))})`;
   return text.replace(TEXT_REFERENCE_PATTERN, (reference, ...args) => {
     const groups = args.at(-1) as Record<string, string | undefined>;
     // `replace` passes the match offset before the input and the groups.
     const index: unknown = args.at(-3);
     if (groups["issue"]) {
-      return `[${reference}](${issueUrl(groups["issueOwner"]!, groups["issueRepo"]!, groups["issue"])})`;
+      return issueLink(
+        reference,
+        groups["issueOwner"]!,
+        groups["issueRepo"]!,
+        groups["issue"],
+      );
     }
     if (groups["commit"]) {
       const label = `${groups["commitOwner"]}/${groups["commitRepo"]}@${groups["commit"].slice(0, 7)}`;
@@ -247,7 +267,7 @@ function linkifyTextReferences(
     const { owner, name } = repository;
     if (groups["bareIssue"]) {
       const issue = groups["bareIssue"];
-      return `[${owner}/${name}#${issue}](${issueUrl(owner, name, issue)})`;
+      return issueLink(`${owner}/${name}#${issue}`, owner, name, issue);
     }
     if (groups["userCommit"]) {
       // `user@sha` names a commit in the user's fork of the repository.
@@ -282,6 +302,7 @@ export function linkifyGitHubReferences(
     config?: Record<string, string>;
     githubText?: boolean;
     mention?: (login: string) => string | undefined;
+    pullRequest?: (repo: string, issue: string) => boolean;
   } = {},
 ): string {
   const config = options.config ?? {};
@@ -295,6 +316,7 @@ export function linkifyGitHubReferences(
   const context = {
     linkProfiles: options.githubText === true || named.length > 0,
     mention: options.mention ?? (() => undefined),
+    pullRequest: options.pullRequest ?? (() => false),
     repositoryAt: (offset: number, issue?: string) =>
       repositoryAt(named, configured, offset, issue),
   };
