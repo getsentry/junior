@@ -8,11 +8,14 @@
 import { instructionAuthor } from "@/chat/conversations/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import type { Message } from "@/chat/guardian/guardian";
-import type { ToolActionProposal } from "@/chat/guardian/proposal";
+import {
+  canAuthorize,
+  type ToolActionProposal,
+} from "@/chat/guardian/proposal";
 
 /**
  * Whose words the current message of the Run is. An agent's brief passed
- * Guardian when it was sent, so it is the instruction of this Run
+ * Guardian when it was sent, so it speaks for the person in this Run
  * (`brief-is-instruction`). A person's Source with a system Actor, such as
  * an Event Turn, is an Event.
  */
@@ -40,7 +43,7 @@ function authorFrom(task: EventFacts): Message["from"] {
 
 /**
  * The lines of a Watch Turn, from the saved Event facts
- * (`follows-instruction`). The Watch's intent is the instruction: Guardian
+ * (`follows-instruction`). The Watch's intent is a brief: Guardian
  * allowed it when it was set, or plugin code wrote it. The Event says what
  * to change inside that intent, so its text keeps its author's label.
  */
@@ -54,7 +57,7 @@ function watchMessages(watch: TurnWatch): Message[] {
     if (!intents.has(task.instructions)) {
       intents.add(task.instructions);
       messages.push({
-        from: "instruction",
+        from: "brief",
         text: `Watch intent${plugin}: ${task.instructions}`,
       });
     }
@@ -78,9 +81,9 @@ function watchMessages(watch: TurnWatch): Message[] {
 /**
  * The ordered messages of the work for one batch. Every proposal of a batch
  * has the same context and root Conversation, so the first one is enough.
- * Only the requester's root messages, which core labels `user`, and the
- * current instruction are `instruction`. A gap note stays as context, so a
- * later reply does not read as an answer to a message that is not shown.
+ * The requester's root messages (`user`) and a person's current message are
+ * `instruction`; an agent's or Automation's text is `brief`. A gap note stays
+ * context, so a later reply cannot answer a message that is not shown.
  */
 export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const { context, rootConversation } = proposal;
@@ -88,7 +91,7 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const messages: Message[] = [];
   // An Automation's stored instruction starts its work, so it comes first.
   if (author === "automation") {
-    messages.push({ from: "instruction", text: context.userIntent });
+    messages.push({ from: "brief", text: context.userIntent });
   }
   // Lead policy needs to know the Run is a Space's Lead (`handoff-check`).
   if (context.lead) {
@@ -100,7 +103,7 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const root = rootConversation?.messages ?? [];
   const shown = root.some(
     (message) =>
-      message.author === "user" && message.text === context.userIntent,
+      canAuthorize(message.author) && message.text === context.userIntent,
   );
   // The person's current message comes after the root when it is not in it.
   const personLineFollows =
@@ -109,15 +112,17 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     // Guardian reads the agent's text only as the question that the
     // person's next line answers (`sees-calls-not-claims`).
     const next = root[index + 1];
-    const answered = next ? next.author === "user" : personLineFollows;
+    const answered = next ? canAuthorize(next.author) : personLineFollows;
     if (message.author === "assistant" && !answered) continue;
     messages.push({
       from:
         message.author === "user"
           ? "instruction"
-          : message.author === "other person"
-            ? "other_person"
-            : "context",
+          : message.author === "brief"
+            ? "brief"
+            : message.author === "other person"
+              ? "other_person"
+              : "context",
       text: message.text,
     });
   }
@@ -126,7 +131,7 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     messages.push(...watchMessages(context.watch));
     return messages;
   }
-  // A brief from another top-level agent is the instruction, so its data
+  // A brief from another top-level agent speaks for the person, so its data
   // notice for the agent does not reach Guardian. Each one names its sender.
   const briefs =
     author === "brief"
@@ -139,12 +144,17 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
           from: "context",
           text: `[The agent of Conversation ${brief.conversationId ?? "unknown"} sent this brief:]`,
         },
-        { from: "instruction", text: brief.text },
+        { from: "brief", text: brief.text },
       );
     }
   } else if (!shown && author !== "automation" && context.userIntent) {
     messages.push({
-      from: author === "event" ? "context" : "instruction",
+      from:
+        author === "event"
+          ? "context"
+          : author === "brief"
+            ? "brief"
+            : "instruction",
       text: context.userIntent,
     });
   }

@@ -56,11 +56,17 @@ export interface ToolActionEvidence {
 /** One root Conversation message, labeled with its real author. */
 export interface RootConversationMessage {
   /**
-   * `user` is a message from the Run's own Actor. Only it can authorize an
+   * `user` is a message from the Run's own Actor, and `brief` one from the
+   * parent agent of a Run that an agent started. Only they can authorize an
    * action. Each other label is only context.
    */
-  author: "user" | "assistant" | "other person" | "event" | "system";
+  author: "user" | "brief" | "assistant" | "other person" | "event" | "system";
   text: string;
+}
+
+/** Whether a root message with this label can authorize an action. */
+export function canAuthorize(author: RootConversationMessage["author"]) {
+  return author === "user" || author === "brief";
 }
 
 /**

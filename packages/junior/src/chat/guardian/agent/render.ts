@@ -29,13 +29,30 @@ class AgentGuardianActionTooLargeError extends Error {
   }
 }
 
+const MESSAGE_LABELS: Record<Message["from"], true> = {
+  instruction: true,
+  brief: true,
+  other_person: true,
+  context: true,
+};
+const LABEL_IN_TEXT = new RegExp(
+  `\\[\\s*(${Object.keys(MESSAGE_LABELS)
+    .map((label) => label.replace("_", "[ _-]?"))
+    .join("|")})\\s*\\]`,
+  "gi",
+);
+
 /**
  * Render the messages of the work, oldest first. Each visible line has its
- * real author, so text from anyone cannot start an `[instruction]` line.
+ * real author, and a label inside the text shows as `(label)`, so text from
+ * anyone cannot read as an `[instruction]` line.
  */
 export function renderMessages(messages: readonly Message[]): string {
   const lines = messages.flatMap((message) =>
-    labelLines(`[${message.from}] `, message.text),
+    labelLines(
+      `[${message.from}] `,
+      message.text.replace(LABEL_IN_TEXT, "($1)"),
+    ),
   );
   return renderTag(
     "messages",

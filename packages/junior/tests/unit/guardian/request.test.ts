@@ -60,25 +60,25 @@ const watchProposal = (
 };
 
 describe("guardianMessages", () => {
-  it("gives another top-level agent's brief as the instruction, without its data notice", () => {
+  it("gives another top-level agent's brief as a brief, without its data notice", () => {
     const text = "Close #301 & #307 <now>.";
     expect(guardianMessages(proposal(agentMessage(text)))).toEqual([
       {
         from: "context",
         text: "[The agent of Conversation conv-lead sent this brief:]",
       },
-      { from: "instruction", text },
+      { from: "brief", text },
     ]);
   });
 
   it("keeps the whole input when it holds more than agent messages", () => {
     const input = `${agentMessage("Close #301.")}\nextra`;
     expect(guardianMessages(proposal(input))).toEqual([
-      { from: "instruction", text: input },
+      { from: "brief", text: input },
     ]);
   });
 
-  it("makes the Watch intent the instruction and labels the Event author", () => {
+  it("makes the Watch intent a brief and labels the Event author", () => {
     const person = { platform: "slack", teamId: "T1", userId: "U1" } as const;
     // Delivery marks an author whose linked account is the creator's.
     const event = (byCreator: boolean, verified: boolean) => ({
@@ -98,7 +98,7 @@ describe("guardianMessages", () => {
       );
     expect(lines({ actor: person, plugin: "github" }, false, true)).toEqual([
       {
-        from: "instruction",
+        from: "brief",
         text: "Watch intent (github plugin): Maintain acme/app#1. Fix review feedback and push.",
       },
       {

@@ -141,7 +141,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   expect(messages).toEqual(
     expect.arrayContaining([
       { from: "instruction", text: request },
-      { from: "instruction", text: `Watch intent: ${intent}` },
+      { from: "brief", text: `Watch intent: ${intent}` },
     ]),
   );
 });
