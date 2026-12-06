@@ -9,10 +9,17 @@ import type {
   ToolCall,
   UserMessage,
 } from "@earendil-works/pi-ai";
+import type { AgentHistoryEntry } from "@/core/history/read";
 import type { ModelClient } from "@/core/model/client";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { TurnFailure } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
+
+/** A step's wake, with the agent history that its model request reads. */
+export type ToolsWake = {
+  startSeq: number;
+  history: readonly AgentHistoryEntry["message"][];
+};
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one

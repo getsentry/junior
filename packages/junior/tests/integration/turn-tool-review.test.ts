@@ -51,7 +51,7 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
   const app = appContext;
   const harness = await createTurnHarness(appContext, {
     conversationId,
-    tools: async (turn) => ({
+    tools: async (turn, _inputs, wake) => ({
       definitions: [
         sendTool(executed),
         { ...sendTool(executed), name: "note" },
@@ -66,7 +66,7 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
         review: await createTurnToolReview(
           { executor: appContext.sql, app },
           turn,
-          { startSeq: 0 },
+          wake,
           await findTurnRequester(
             { app: appContext, executor: appContext.sql },
             turn,
@@ -208,7 +208,11 @@ describe("core Turn tool review", () => {
           actor: ACTOR,
           conversationId: harness.conversationId,
           credential: { actor: { type: "user", userId: ACTOR.userId } },
-          destination: harness.destination,
+          // The Slack channel, with no thread, as on main.
+          destination: {
+            ...harness.destination,
+            threadTs: undefined,
+          },
           source: expect.objectContaining({ kind: "slack" }),
           userIntent: "Send it.",
         },

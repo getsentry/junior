@@ -137,7 +137,7 @@ const reviewedLookup: TestToolsBuilder = async (turn) => {
       review: await createTurnToolReview(
         { ...ctx, app },
         turn,
-        { startSeq: 0 },
+        { startSeq: 0, history: [] },
         await findTurnRequester({ ...ctx, app }, turn),
         () => undefined,
       ),

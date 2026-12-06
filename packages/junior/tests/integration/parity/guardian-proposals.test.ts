@@ -12,7 +12,6 @@ import { SPARE_STEPS, calls, startAgent } from "../../fixtures/agent-teams";
 import { LOST_WORKER } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   OTHER_WEB_VIEWER_EMAIL,
@@ -290,37 +289,31 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // Main gives Guardian the tool Destination: the channel, with no
-      // thread (chat/agent/types.ts:530-541, via chat/agent/tools.ts:595).
-      // Core gives the Turn's Destination, with its thread
-      // (turn-steps/tool-review.ts:139, turn-steps/turn-context.ts:90-108).
-      it(
-        "gives Guardian the channel of a thread reply as its Destination",
-        coreGap(engine),
-        async () => {
-          const reviews = mockGuardianReviews(["allow"]);
-          const ledger = ledgerPlugin();
-          const fixture = await createEngineFixture({
-            engine,
-            plugins: [ledger.plugin],
-          });
-          fixture.model.reply(writeEntries("standup notes"), DONE);
+      // Guardian gets the tool Destination: the channel, with no thread
+      // (chat/agent/types.ts:530-541).
+      it("gives Guardian the channel of a thread reply as its Destination", async () => {
+        const reviews = mockGuardianReviews(["allow"]);
+        const ledger = ledgerPlugin();
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [ledger.plugin],
+        });
+        fixture.model.reply(writeEntries("standup notes"), DONE);
 
-          await fixture.mention({ text: ASK, ts: THREAD_TS });
-          await fixture.drain();
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
 
-          expect(
-            reviews.map(
-              (review) =>
-                (review.proposal["context"] as Record<string, unknown>)[
-                  "destination"
-                ],
-            ),
-          ).toEqual([
-            { platform: "slack", teamId: TEAM_ID, channelId: TEST_CHANNEL_ID },
-          ]);
-        },
-      );
+        expect(
+          reviews.map(
+            (review) =>
+              (review.proposal["context"] as Record<string, unknown>)[
+                "destination"
+              ],
+          ),
+        ).toEqual([
+          { platform: "slack", teamId: TEAM_ID, channelId: TEST_CHANNEL_ID },
+        ]);
+      });
     });
 
     describe("tools-guardian:prior-rejections-carry", () => {
@@ -508,30 +501,23 @@ describe.each(ENGINES)(
         });
       });
 
-      // Main's evidence is the run's whole agent context, with earlier Turns
-      // (chat/agent/tools.ts:597, currentAgentMessages). Core's is the
-      // Turn's own history (turn-steps/tool-review.ts:110,145,
-      // loadTurnAgentHistory), so an Event Turn's Guardian sees no earlier
-      // line of the person.
-      it(
-        "keeps the person's earlier lines in an Event Turn's evidence",
-        coreGap(engine),
-        async () => {
-          const reviews = mockGuardianReviews(["allow"]);
-          const ledger = ledgerPlugin();
-          const fixture = await createEngineFixture({
-            engine,
-            plugins: [ledger.plugin, deployPlugin],
-          });
+      // The evidence is the whole agent history, earlier Turns included
+      // (chat/agent/tools.ts:597).
+      it("keeps the person's earlier lines in an Event Turn's evidence", async () => {
+        const reviews = mockGuardianReviews(["allow"]);
+        const ledger = ledgerPlugin();
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [ledger.plugin, deployPlugin],
+        });
 
-          await deployFinished(fixture);
+        await deployFinished(fixture);
 
-          expect(evidenceOf(reviews[0]!.proposal)).toContainEqual({
-            role: "user",
-            text: "Watch the deploy.",
-          });
-        },
-      );
+        expect(evidenceOf(reviews[0]!.proposal)).toContainEqual({
+          role: "user",
+          text: "Watch the deploy.",
+        });
+      });
     });
 
     describe("tools-guardian:brief-is-instruction", () => {

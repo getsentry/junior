@@ -25,7 +25,7 @@ import {
 } from "@/core/model/failure";
 import { assemblePrompt, type PromptMessage } from "@/core/prompt/assemble";
 import type { PromptLayout } from "@/core/prompt/layout";
-import type { StepTools } from "@/core/tool";
+import type { StepTools, ToolsWake } from "@/core/tool";
 import {
   TIME_LIMIT_FAILURE_REASON,
   WORKER_LOST_FAILURE_REASON,
@@ -144,7 +144,7 @@ export type AdvanceTurnOptions = {
   tools: (
     turn: ClaimedTurn,
     inputs: TurnInputRecord[],
-    wake: StepWake,
+    wake: ToolsWake,
   ) => Promise<StepTools>;
   /**
    * Caps the tries of one step, both the retries of a failed invocation and
@@ -505,7 +505,7 @@ async function runClaimedStep(
       const stepTools = await tools(
         claim,
         await findTurnInputs({ executor }, claim.turnId),
-        { startSeq },
+        { startSeq, history: history.entries.map((entry) => entry.message) },
       );
       // A replacement with nothing after it is already as short as the host
       // makes it, so compacting it again would not end.

@@ -55,7 +55,7 @@ import type {
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ModelClient } from "@/core/model/client";
-import type { StepWake } from "@/core/turn/advance";
+import type { ToolsWake } from "@/core/tool";
 import type { TurnToolsBuilder } from "./consumer";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
@@ -276,7 +276,7 @@ export function createTurnTools(
 async function turnTools(
   deps: TurnToolDeps,
   turn: ClaimedTurn,
-  wake: StepWake,
+  wake: ToolsWake,
   limits: TurnLimits,
   client: ModelClient,
 ): Promise<StepTools> {
