@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, max, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { closeReadReplyNotice } from "@/chat/inbox-items/reply-notice";
+import { closeReadReplyNotice } from "@/inbox/reply-notice";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEvents,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { attachmentUploadSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
@@ -31,11 +31,10 @@ async function createWebApp() {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: storage,
-      queue: fixture.queue,
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: storage },
+      conversationWorkQueue: fixture.queue,
       waitUntil: () => undefined,
     }),
   );

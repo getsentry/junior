@@ -7,7 +7,7 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import * as z from "zod";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
+import type { ShowInboxItem } from "@/inbox/changes";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import type { SendPluginTask } from "./task-runner";
 import { logWarn } from "@/chat/logging";

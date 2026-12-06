@@ -5,8 +5,8 @@
 import type { Message } from "chat";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
-import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
-import { bindMessageInboxItemChange } from "@/chat/inbox-items/message-change";
+import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import { bindMessageInboxItemChange } from "@/inbox/message-change";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { webConversationMessage } from "@/chat/task-execution/mailbox-input";

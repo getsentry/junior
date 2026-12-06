@@ -16,8 +16,8 @@ import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import { insertInboxItem, takeInboxItem } from "@/chat/inbox-items/store";
-import { closeInboxItem } from "@/chat/inbox-items/close";
+import { insertInboxItem, takeInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { appendInboundMessage } from "@/chat/task-execution/store";
 import {
   appendVisibleHistory,

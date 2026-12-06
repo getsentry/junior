@@ -1,6 +1,6 @@
 // todos_updateTodos and the Inbox item of a person's To-do, on each engine.
 import { describe, expect, it } from "vitest";
-import { inboxItemListSchema } from "@/api/schema/inbox-item";
+import { inboxItemListSchema } from "@/inbox/schema";
 import {
   messageTexts,
   type AgentPrompt,

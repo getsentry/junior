@@ -8,11 +8,8 @@ import type {
   ThreadConversationState,
 } from "@/chat/state/conversation";
 import type { AgentInstructionInput } from "@/chat/agent/types";
-import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
-import {
-  eventInboxItemInputs,
-  loadInboxItemInput,
-} from "@/chat/inbox-items/prompt-input";
+import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import { eventInboxItemInputs, loadInboxItemInput } from "@/inbox/prompt-input";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import {
   eventBatchMessageMeta,

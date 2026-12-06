@@ -9,7 +9,12 @@ import {
   saveEnabledProviders,
 } from "@/chat/gateway-providers/routing";
 import { logInfo } from "@/chat/logging";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import {
   gatewayProvidersSchema,
   updateGatewayProvidersBodySchema,
@@ -54,11 +59,7 @@ export const getGatewayProvidersOperation = defineOperation({
     "Read the AI Gateway providers that agent model calls may use, and the providers that serve each agent model.",
   input: z.object({}),
   output: gatewayProvidersSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, _input, { app }) => {
     assertAdmin(viewer);
     return await readGatewayProviders(app.state, app.config.bot);
@@ -73,11 +74,7 @@ export const updateGatewayProvidersOperation = defineOperation({
     "Choose the AI Gateway providers that agent model calls may use. Null enables every provider.",
   input: updateGatewayProvidersBodySchema,
   output: gatewayProvidersSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: false,
-  },
+  annotations: writeAnnotations,
   run: async (viewer, { enabled }, { app }) => {
     assertAdmin(viewer);
     // Read before the write, so a failed provider lookup fails the save

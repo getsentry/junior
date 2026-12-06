@@ -2,7 +2,7 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -92,11 +92,10 @@ describe("web file delivery", () => {
       await next();
     });
     app.route(
-      "/api/conversations",
-      createConversationRoutes({
-        app: testApp(),
-        attachmentStorage: storage,
-        queue: fixture.queue,
+      "/",
+      createJuniorApi({
+        app: { ...testApp(), attachmentStorage: storage },
+        conversationWorkQueue: fixture.queue,
         waitUntil: () => undefined,
       }),
     );

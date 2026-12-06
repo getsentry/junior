@@ -7,7 +7,7 @@ import {
 } from "@/chat/agent-dispatch/context";
 import { isTerminalDispatchStatus } from "@/chat/agent-dispatch/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
-import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
+import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { automationTaskText } from "@/chat/automations/task";
 import {

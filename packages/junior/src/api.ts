@@ -1,4 +1,4 @@
-import type { OperationServices } from "./api/operation";
+import { serveOperation, type OperationServices } from "./api/operation";
 import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
@@ -11,75 +11,26 @@ import {
   CONVERSATIONS_API_PATH,
   createConversationRoutes,
 } from "./api/conversations/routes";
-import { CODE_API_PATH, createCodeRoutes } from "./api/code/routes";
-import { createConnectionRoutes } from "./api/connections/routes";
-import {
-  createNotificationRoutes,
-  NOTIFICATIONS_API_PATH,
-} from "./api/notifications/routes";
 import { createObjectRoutes } from "./api/objects/routes";
-import { jsonResponse, throwApiError } from "./api/http";
+import { jsonResponse } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
-import {
-  createLocationRoutes,
-  LOCATIONS_API_PATH,
-} from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
-import { createSpaceRoutes, SPACES_API_PATH } from "./api/spaces/routes";
 import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
-import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
-import { createSearchRoutes, SEARCH_API_PATH } from "./api/search/routes";
 import {
   createServiceAccountRoutes,
   SERVICE_ACCOUNTS_API_PATH,
 } from "./api/service-accounts/routes";
-import {
-  CACHE_WARMING_API_PATH,
-  createCacheWarmingRoutes,
-} from "./api/cache-warming/routes";
-import {
-  createGatewayProviderRoutes,
-  GATEWAY_PROVIDERS_API_PATH,
-} from "./api/gateway-providers/routes";
-import {
-  createUserPageRoutes,
-  USER_PAGES_API_PATH,
-} from "./api/user-pages/routes";
-import {
-  AUTOMATIONS_API_PATH,
-  createAutomationRoutes,
-} from "./api/automations/routes";
-import { createUserCustomizationRoutes } from "./api/user-customization/routes";
-import {
-  INBOX_ITEMS_API_PATH,
-  createInboxItemRoutes,
-} from "./api/inbox-items/routes";
-import {
-  createInboxSnoozeRoutes,
-  INBOX_SNOOZES_API_PATH,
-} from "./api/inbox-snoozes/routes";
-import {
-  createWorkspaceRoutes,
-  WORKSPACES_API_PATH,
-} from "./api/workspaces/routes";
+import { INBOX_ITEMS_API_PATH, createInboxItemRoutes } from "./inbox/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
 import {
   healthReportSchema,
-  pluginOperationalReportFeedSchema,
   pluginsSchema,
   runtimeInfoReportSchema,
-  skillDetailReportSchema,
   skillReportsSchema,
-  statsReportSchema,
 } from "./api/schema";
-import { readStatsReport } from "./api/stats";
-import { validateRequest } from "./api/validation";
-import { readVersions } from "./api/versions";
-import { requireViewer } from "./api/viewer";
-import { versionsQuerySchema, versionsSchema } from "./api/schema/versions";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
 import type { ConversationWorkQueue } from "./chat/task-execution/queue";
@@ -87,10 +38,8 @@ import { createVercelConversationWorkQueue } from "./chat/task-execution/vercel-
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
-  readPluginOperationalReportFeed,
   readPlugins,
   readRuntimeInfoReport,
-  readSkillDetailReport,
   readSkillReports,
 } from "./reporting";
 
@@ -144,38 +93,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.get("/api/skills", async () =>
     jsonResponse(skillReportsSchema, await readSkillReports(options.app)),
   );
-  app.get("/api/skills/:name", async (context) => {
-    const skill = await readSkillDetailReport(
-      options.app,
-      context.req.param("name"),
-    );
-    if (!skill) throwApiError(404, "Skill not found.");
-    return jsonResponse(skillDetailReportSchema, skill);
-  });
-  app.get("/api/plugin-reports", async () =>
-    jsonResponse(
-      pluginOperationalReportFeedSchema,
-      await readPluginOperationalReportFeed(options.app),
-    ),
-  );
-  app.get("/api/stats", async () =>
-    jsonResponse(statsReportSchema, await readStatsReport(options.app)),
-  );
-  app.get(
-    "/api/versions",
-    requireViewer,
-    validateRequest("query", versionsQuerySchema, "Invalid query parameters."),
-    async (context) =>
-      jsonResponse(
-        versionsSchema,
-        await readVersions(
-          options.app.sql.db(),
-          context.get("viewer"),
-          context.req.valid("query"),
-        ),
-        { headers: { "cache-control": "private, no-store" } },
-      ),
-  );
 
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
@@ -206,30 +123,15 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       },
     }),
   );
-  app.route(INBOX_SNOOZES_API_PATH, createInboxSnoozeRoutes(services));
-  app.route(CODE_API_PATH, createCodeRoutes(services));
-  app.route("/api/connections", createConnectionRoutes({ app: options.app }));
-  app.route(NOTIFICATIONS_API_PATH, createNotificationRoutes(services));
-  app.route(
-    "/api/personal-tokens",
-    createPersonalTokenRoutes({ app: options.app }),
-  );
   app.route(SERVICE_ACCOUNTS_API_PATH, createServiceAccountRoutes(services));
-  app.route(CACHE_WARMING_API_PATH, createCacheWarmingRoutes(services));
-  app.route(GATEWAY_PROVIDERS_API_PATH, createGatewayProviderRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
-  app.route(LOCATIONS_API_PATH, createLocationRoutes(services));
-  app.route(SEARCH_API_PATH, createSearchRoutes(services));
-  app.route(SPACES_API_PATH, createSpaceRoutes(services));
-  app.route(USER_PAGES_API_PATH, createUserPageRoutes(services));
-  app.route(
-    "/api/user-customization",
-    createUserCustomizationRoutes({ app: options.app }),
-  );
-  app.route(AUTOMATIONS_API_PATH, createAutomationRoutes(services));
-  app.route(WORKSPACES_API_PATH, createWorkspaceRoutes(services));
+  // Hand-written routes come first, so a static path such as
+  // `/api/conversations/stats` wins over an operation's `/:conversationId`.
+  for (const operation of operations) {
+    serveOperation(app, operation, services);
+  }
   app.notFound(() =>
     jsonResponse(
       apiErrorSchema,

@@ -14,7 +14,7 @@ import type { AutomationCreate } from "./create-schema";
 import type { AutomationEditFields } from "./edit-schema";
 import type { TaskOutcome, User } from "@sentry/junior-plugin-api";
 import type { AutomationEdit, AutomationUpdate } from "@/api/schema/automation";
-import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
+import { dismissOpenInboxItems } from "@/inbox/store";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import {
   deleteEventAutomation,

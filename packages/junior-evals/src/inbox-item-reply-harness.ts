@@ -10,7 +10,7 @@ import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import {
   matchReplyToInboxItems,
   type ReplyMatchItem,
-} from "@/chat/inbox-items/reply-match";
+} from "@/inbox/reply-match";
 import {
   type CheckedOutput,
   expectedResultJudge,

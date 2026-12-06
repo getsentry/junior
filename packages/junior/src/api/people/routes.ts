@@ -4,7 +4,7 @@ import { readImage } from "@/chat/images/read";
 import type { WaitUntilFn } from "@/handlers/types";
 import { jsonResponse, throwApiError } from "../http";
 import { imageResponse } from "../images/response";
-import { serveOperation, type OperationServices } from "../operation";
+import type { OperationServices } from "../operation";
 import type { JuniorApiEnv } from "../route";
 import {
   actorDirectoryReportSchema,
@@ -13,7 +13,6 @@ import {
 import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 import { readPeopleList } from "./list";
-import { peopleOperations } from "./operations";
 
 /** Where the API mounts these routes. */
 export const PEOPLE_API_PATH = "/api/people";
@@ -54,8 +53,5 @@ export function createPeopleRoutes(
     ),
   );
 
-  for (const operation of peopleOperations) {
-    serveOperation(app, PEOPLE_API_PATH, operation, services);
-  }
   return app;
 }

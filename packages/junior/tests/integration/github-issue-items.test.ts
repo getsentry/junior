@@ -12,7 +12,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { patchConfig } from "../fixtures/config";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
+import { actOnInboxItem } from "@/inbox/actions";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import type { InboxItemPayload } from "@/api/schema";

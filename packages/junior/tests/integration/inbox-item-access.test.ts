@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import {
-  canReadInboxItem,
-  type InboxItemReader,
-} from "@/chat/inbox-items/access";
+import { canReadInboxItem, type InboxItemReader } from "@/inbox/access";
 import {
   getInboxItem,
   insertInboxItem,
   searchInboxItems,
   type InboxItemVisibility,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { juniorAutomations, juniorIdentities } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";

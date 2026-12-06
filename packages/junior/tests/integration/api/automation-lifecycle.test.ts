@@ -9,7 +9,7 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { setupAutomationEditApi as setup } from "../../fixtures/automation-edit-api";
 import { useAppContext } from "../../fixtures/app-context";
 

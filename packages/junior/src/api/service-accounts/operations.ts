@@ -10,7 +10,11 @@ import {
 import { logInfo } from "@/chat/logging";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import {
   disconnectServiceAccountResponseSchema,
   serviceAccountListSchema,
@@ -40,11 +44,7 @@ export const listServiceAccountsOperation = defineOperation({
     "List the service account of each plugin and whether it is connected.",
   input: z.object({}),
   output: serviceAccountListSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, _input, { app }) => {
     assertAdmin(viewer);
     return {

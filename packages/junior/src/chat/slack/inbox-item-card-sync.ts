@@ -9,8 +9,8 @@ import {
   getInboxItem,
   readLatestInboxItem,
   type InboxItem,
-} from "@/chat/inbox-items/store";
-import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
+} from "@/inbox/store";
+import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {

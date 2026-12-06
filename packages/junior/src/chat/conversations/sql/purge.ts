@@ -17,14 +17,14 @@ import {
   inboxItemOwnedByConversation,
   inboxItemOwnedByConversations,
   joinInboxItemOwner,
-} from "@/chat/inbox-items/owner";
+} from "@/inbox/owner";
 import { pgTable, text } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { requestAttachmentDeletion } from "@/chat/attachments/store";
-import { inboxItemAddedByAnyAutomation } from "@/chat/inbox-items/access";
-import { itemQuestion } from "@/chat/inbox-items/question-content";
-import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
+import { inboxItemAddedByAnyAutomation } from "@/inbox/access";
+import { itemQuestion } from "@/inbox/question-content";
+import { dismissOpenInboxItems } from "@/inbox/store";
 import { purgePluginConversationContent } from "@/chat/plugins/purge-conversations";
 import { purgeTurns } from "@/core/turn/purge";
 import {

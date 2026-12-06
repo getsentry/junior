@@ -333,7 +333,7 @@ export const CONSTRUCTS = [
       mcp: fallback(
         "the title, body, and question as text, with a dashboard link to answer; no answer fields",
         at(
-          "packages/junior/src/api/inbox-items/operations.ts",
+          "packages/junior/src/inbox/operations/mcp-inbox-item.ts",
           "question: userInputQuestionText(question)",
         ),
       ),
