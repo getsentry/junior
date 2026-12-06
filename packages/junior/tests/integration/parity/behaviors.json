@@ -19384,13 +19384,20 @@
         "line": 651,
         "name": "holds a timer that arrives while a stop of its root runs",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/api/conversations/stop-core.test.ts",
+        "line": 532,
+        "name": "keeps an Event that its own Turn holds unstarted at the stop, as a note for the next person Turn",
+        "path": "core-only"
       }
     ],
     "mergedIds": [
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation', eventType timer.fired, and main's eventWatchId and trustedSummary (main: src/chat/conversations/session-stop.ts:saveHeldInput, eventBatchMessageMeta; core: src/turn-steps/compat__held-input.ts takes the Event meta that ingress stores). Watch Events, agent messages and child results while stopped, and an Event already waiting at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has."
+    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation', eventType timer.fired, and main's eventWatchId and trustedSummary (main: src/chat/conversations/session-stop.ts:saveHeldInput, eventBatchMessageMeta; core: src/turn-steps/compat__held-input.ts takes the Event meta that ingress stores). Watch Events, agent messages and child results while stopped, and an Event already waiting at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has. An Event already in a Turn that never started is kept the same way: core's stop treats an unread input that no attempt took as waiting (src/core/turn/schedule.ts:stopTurnsInTransaction), as main keeps every pending Event as held input."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
@@ -19736,11 +19743,18 @@
         "line": 110,
         "name": "stops each running child agent below a root that a person stops",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/api/conversations/stop-core.test.ts",
+        "line": 638,
+        "name": "stops a child agent that a stopped core Turn spawned before its step saw the stop",
+        "path": "core-only"
       }
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["agent-teams:stop-root-cascades"],
-    "note": "Parity case: parity/child-agent-stop-trees.test.ts:109, with shared asserts on both engines: a person's dashboard stop of a root ends the next step of its running child and grandchild, and both read stopped. On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:226 stopCoreTurns), and child work runs in core inboxes (src/turn-steps/tool-context.ts:213-228). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:331-341). Gap, not reachable in a parity case: main also stops the children that a stopped parent spawned before its run saw the stop, with stopChildAgentsOf, which only main's work path calls (src/chat/app/conversation-work.ts:132), so such a child is likely not stopped on core (inferred). That spawn must commit between the stop's tree read (src/chat/child-agents/stop.ts:stopChildAgentsBelow) and its stop write (src/chat/conversations/stop.ts:stopConversationAndChildAgents), inside one stop request, so no Slack, dashboard, or model input can place it there; main's cases build it with direct calls (api/conversations/stop.test.ts:525, 573)."
+    "note": "Parity case: parity/child-agent-stop-trees.test.ts:109, with shared asserts on both engines: a person's dashboard stop of a root ends the next step of its running child and grandchild, and both read stopped. On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:226 stopCoreTurns), and child work runs in core inboxes (src/turn-steps/tool-context.ts:213-228). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:331-341). Gap, not reachable in a parity case: main also stops the children that a stopped parent spawned before its run saw the stop, with stopChildAgentsOf, which only main's work path calls (src/chat/app/conversation-work.ts:132), so such a child is likely not stopped on core (inferred). That spawn must commit between the stop's tree read (src/chat/child-agents/stop.ts:stopChildAgentsBelow) and its stop write (src/chat/conversations/stop.ts:stopConversationAndChildAgents), inside one stop request, so no Slack, dashboard, or model input can place it there; main's cases build it with direct calls (api/conversations/stop.test.ts:525, 573). Core stops a child that a cut step spawned after the stop when the wake ends with lease_lost (src/turn-steps/consumer.ts calls stopChildAgentsOf), as main's run does when it sees its stop late (src/chat/app/conversation-work.ts)."
   },
   {
     "id": "turn-lifecycle:turn-continues-past-time-limit",
@@ -19964,6 +19978,33 @@
     "mainCases": [],
     "note": "Covered on both engines in dashboard-stop.test.ts: a web first message and a stop sent together, so no Turn runs, end with the user message, turn_started and a cancelled turn_completed, and no model call. Main's worker still runs the input as a Turn that the stop cancels (src/chat/task-execution/turn-cancel.ts:30 completeCancelledConversationTurn). Core's stop drops the input (src/core/turn/schedule.ts:stopTurns), so stopCoreTurns writes main's rows for each unclaimed web input it drops while no stopped Turn has started (src/chat/conversations/session-stop.ts, src/turn-steps/compat__stopped-turn.ts). Behind a running Turn, main drops the stopped messages unrun (src/chat/task-execution/state.ts:2173), and so does core (turn-lifecycle:dashboard-stop-returns-queued-text). Main also writes a conversation_title event and the skip as a message_updated; core puts skippedReason 'turn cancelled' on the message itself. Slack drops match main: a Slack mention that joined the running Turn and that a stop drops unread gets no row on either engine (turn-lifecycle.test.ts), because main cancels it as a pending message and its Turn never reads it. A Slack mention and a bare `stop` sent together before any Turn runs now match: the `stop` is not routed, because neither engine has joined the thread yet (turn-lifecycle:stop-before-thread-joined). Parent-check drops match: main acks the input with no rows (src/chat/task-execution/run-conversation.ts:53), and core's placement drops it with no rows (src/turn-steps/placement-rules.ts:79).",
     "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Write start and cancelled rows when a stop drops a web first message, like main.\""
+  },
+  {
+    "id": "turn-lifecycle:stop-partial-failure-keeps-input",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A stop that fails before it cancels the Conversation's work drops no person input: the waiting message still runs.",
+    "sources": [
+      "packages/junior/src/chat/conversations/session-stop.ts:stopConversationTree",
+      "packages/junior/src/core/turn/schedule.ts:stopTurnsInTransaction, settleStoppedTurns"
+    ],
+    "entryPoints": [
+      "dashboard Stop",
+      "Slack stop",
+      "ACP cancel",
+      "archive",
+      "stopAgent"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
+        "line": 212,
+        "name": "runs a waiting message when the stop fails before it cancels",
+        "path": "switchable"
+      }
+    ],
+    "note": "Covered on both engines in dashboard-stop.test.ts: the stop's cancel fails (core: the stopped Turn's turn_started insert; main: its stop of the queued work), the stop returns 500, and the web message then runs once with a successful Turn. Core writes stoppedAt, the stopped status and its own cancel (stopTurnsInTransaction) in one commit, under each Conversation's lock taken before its row, as placement takes them (src/turn-steps/placement-rules.ts), so a failed stop changes nothing and placement never sees a stop without its cancel. Before, stoppedAt committed first, and placement then dropped every person input sent before it (src/turn-steps/placement-rules.ts:102-114). Accepted trade-off: core's cancel now commits before main's stop runs, so right after an engine flip, a Conversation with work on both engines whose main stop then fails keeps the stop message claimed, and main's run stops only through its own stop request."
   },
   {
     "id": "turn-lifecycle:wake-coalescing",

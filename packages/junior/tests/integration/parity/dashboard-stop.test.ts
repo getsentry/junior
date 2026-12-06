@@ -204,5 +204,62 @@ describe.each(ENGINES)(
         expect(await status(fixture, path)).toBe("done");
       });
     });
+
+    describe("turn-lifecycle:stop-partial-failure-keeps-input", () => {
+      // A stop that fails part way leaves the person's message to run.
+      // Core cancels in the stop's own commit, so its failure changes
+      // nothing, as a failed stop leaves main's message pending.
+      it("runs a waiting message when the stop fails before it cancels", async () => {
+        // Injected fault: the stop's cancel fails. Core writes the stopped
+        // Turn's rows in it, and main its own stop of the queued work.
+        if (engine === "core") {
+          await failFirstEventInsert(
+            testApp().sql,
+            `new.type = 'turn_started'`,
+          );
+        }
+        const fixture = await createEngineFixture({ engine });
+        let failWrites = false;
+        const set = fixture.state.set.bind(fixture.state);
+        vi.spyOn(fixture.state, "set").mockImplementation(
+          async (key, value, ttlMs) => {
+            if (failWrites) throw new Error("state unavailable");
+            return set(key, value, ttlMs);
+          },
+        );
+        fixture.model.reply("FIRST-DONE");
+        let conversationId = "";
+        let stopError = "";
+        // Placement waits until the stop returns, so the message waits at
+        // the stop, and the drain then places it after the failed stop.
+        await fixture.together(async () => {
+          const first = await post(fixture, "/api/conversations", {
+            idempotencyKey: "first",
+            message: "WEB-FIRST",
+            visibility: "private",
+          });
+          conversationId = first.conversationId;
+          failWrites = engine === "main";
+          await fixture
+            .webRequest(`${conversationPath(conversationId)}/stop`, {
+              method: "POST",
+            })
+            .catch((error: unknown) => {
+              stopError = String(error);
+            });
+          failWrites = false;
+        });
+        await fixture.drain();
+
+        expect(stopError).toContain("returned 500");
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+        expect(await transcript(fixture, conversationId)).toEqual([
+          "user: WEB-FIRST",
+          "turn_started",
+          "assistant: FIRST-DONE",
+          "turn_completed: success",
+        ]);
+      });
+    });
   },
 );
