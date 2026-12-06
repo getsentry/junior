@@ -10,7 +10,12 @@ import {
   saveUserCustomization,
 } from "../../chat/identities/customization";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import { userCustomizationSchema } from "../schema/user-customization";
 
 function requireExperiment(app: AppContext): void {
@@ -25,11 +30,7 @@ export const getUserCustomizationOperation = defineOperation({
   description: "Read your saved customization of the agent's replies.",
   input: z.object({}),
   output: userCustomizationSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, _input, { app }) => {
     requireExperiment(app);
     return {
@@ -45,11 +46,7 @@ export const saveUserCustomizationOperation = defineOperation({
   description: "Replace your saved customization of the agent's replies.",
   input: userCustomizationSchema,
   output: userCustomizationSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: false,
-  },
+  annotations: writeAnnotations,
   run: async (viewer, { customization }, { app }) => {
     requireExperiment(app);
     if (!(await saveUserCustomization(app, viewer.id, customization))) {

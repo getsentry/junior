@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   acceptedConversationMessageSchema,
@@ -37,11 +37,10 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: createMemoryAttachmentStorage(),
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );

@@ -8,7 +8,7 @@ import { logInfo } from "@/chat/logging";
 import { escapeHtml } from "@/api/html";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { jsonResponse } from "../http";
-import { serveOperation, type OperationServices } from "../operation";
+import type { OperationServices } from "../operation";
 import type { JuniorApiEnv } from "../route";
 import {
   serviceAccountParamsSchema,
@@ -16,7 +16,7 @@ import {
 } from "../schema/service-account";
 import { validateRequest } from "../validation";
 import { requireAdmin } from "../viewer";
-import { requirePlugin, serviceAccountOperations } from "./operations";
+import { requirePlugin } from "./operations";
 
 /**
  * Public URL of the OAuth callback for one plugin's service account.
@@ -113,8 +113,5 @@ export function createServiceAccountRoutes(
     },
   );
 
-  for (const operation of serviceAccountOperations) {
-    serveOperation(app, SERVICE_ACCOUNTS_API_PATH, operation, services);
-  }
   return app;
 }

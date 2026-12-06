@@ -39,8 +39,7 @@ import { serializeConversationFeed } from "./feed-response";
 import { readConversationFeed } from "./list";
 import { requireConversationPendingMessages } from "./pending-messages";
 import { readConversationStats } from "./stats";
-import { serveOperation, type OperationServices } from "../operation";
-import { conversationOperations } from "./operations";
+import type { OperationServices } from "../operation";
 
 /** Where the API mounts these routes. */
 export const CONVERSATIONS_API_PATH = "/api/conversations";
@@ -107,10 +106,6 @@ export function createConversationRoutes(
       }),
     ),
   );
-
-  for (const operation of conversationOperations) {
-    serveOperation(app, CONVERSATIONS_API_PATH, operation, options);
-  }
 
   app.put(
     "/attachment-uploads/:uploadId",

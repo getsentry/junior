@@ -17,7 +17,12 @@ import {
   sendPushNotificationToUser,
 } from "@/chat/notifications/web-push";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import {
   notificationScheduleSchema,
   notificationSettingsSchema,
@@ -26,12 +31,6 @@ import {
   testNotificationResponseSchema,
   type NotificationSettings,
 } from "../schema/notification";
-
-const writeAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: false,
-} as const;
 
 async function readSettings(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
@@ -64,11 +63,7 @@ export const getNotificationSettingsOperation = defineOperation({
     "Read your push notification settings: your notification hours, their timezone, and how many browsers get them.",
   input: z.object({}),
   output: notificationSettingsSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, _input, { app }) => await readSettings(app, viewer.id),
   api: { method: "GET", path: "/api/notifications" },
 });

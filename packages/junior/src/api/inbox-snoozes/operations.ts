@@ -10,7 +10,12 @@ import {
   unsnoozeViewerRow,
 } from "@/chat/inbox-snoozes/viewer";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import {
   inboxSnoozeCreateSchema,
   inboxSnoozeResourceQuerySchema,
@@ -19,18 +24,6 @@ import {
   inboxSnoozeSubjectSchema,
   inboxSnoozeWakesClearSchema,
 } from "../schema/inbox-snooze";
-
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
-
-const writeAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: false,
-} as const;
 
 /** Snooze the open items of one Inbox row for the viewer. */
 export const snoozeInboxRowOperation = defineOperation({

@@ -4,7 +4,7 @@ import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import { type Identity, type User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { expect, vi } from "vitest";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { patchConfig } from "../config";
@@ -286,11 +286,13 @@ export function inboxItemCardHarness(
       await next();
     });
     app.route(
-      "/api/conversations",
-      createConversationRoutes({
-        app: appContext,
-        attachmentStorage: createMemoryAttachmentStorage(),
-        queue,
+      "/",
+      createJuniorApi({
+        app: {
+          ...appContext,
+          attachmentStorage: createMemoryAttachmentStorage(),
+        },
+        conversationWorkQueue: queue,
         waitUntil: () => undefined,
       }),
     );
