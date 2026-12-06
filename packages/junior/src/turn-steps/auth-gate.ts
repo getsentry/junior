@@ -96,7 +96,9 @@ export async function signInWaiter(
 
 /**
  * Posts main's thread notice and gives the result of a call that waits for
- * the person's sign-in: it waits on `reason` until the link expires.
+ * the person's sign-in: it waits on `reason` until the link expires. A
+ * message that wakes the Turn joins it, so the result tells the model to keep
+ * the request open until the sign-in, as main's supersede does.
  */
 export async function signInWaitResult(
   deps: TurnContextDeps,
@@ -117,7 +119,7 @@ export async function signInWaitResult(
     content: [
       {
         type: "text",
-        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in.`,
+        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
       },
     ],
     details: args.details,

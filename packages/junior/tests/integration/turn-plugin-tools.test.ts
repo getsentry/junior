@@ -502,7 +502,7 @@ describe("the plugin tools of a core Turn", () => {
         content: [
           {
             type: "text",
-            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in.",
+            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
           },
         ],
       }),
