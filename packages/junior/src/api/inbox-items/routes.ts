@@ -4,11 +4,8 @@ import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema } from "@/api/schema/response";
 import {
   inboxItemActionSchema,
-  inboxItemCountQuerySchema,
-  inboxItemCountSchema,
   inboxItemParamsSchema,
   inboxItemSchema,
-  inboxItemWaitingConversationsSchema,
 } from "@/api/schema/inbox-item";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
@@ -17,25 +14,10 @@ import {
   actOnInboxItem,
   InboxItemActionError,
 } from "@/chat/inbox-items/actions";
-import {
-  countInboxItemsNeedingUserBySubject,
-  listWaitingConversations,
-} from "@/chat/inbox-items/waiting";
 import type { InboxItemDelivery } from "@/chat/inbox-items/changes";
 import { clearInboxWakeReasons } from "@/chat/inbox-snoozes/store";
-import { countViewerSnoozes } from "@/chat/inbox-snoozes/viewer";
-import { readLinkObjectType, readObjectLinkTypes } from "@/api/objects/resolve";
-import {
-  codeChangeSubjectProvider,
-  readSubjectLinks,
-  subjectKey,
-} from "@/chat/inbox-items/subject-links";
 import { serveOperation, type OperationServices } from "@/api/operation";
-import {
-  getInboxItemOperation,
-  INBOX_ITEM_ERROR_STATUS,
-  searchInboxItemsOperation,
-} from "./operations";
+import { INBOX_ITEM_ERROR_STATUS, inboxItemOperations } from "./operations";
 import { inboxItemPayloads } from "./payload";
 
 function actionErrorResponse(error: unknown): Response {
@@ -57,88 +39,9 @@ export function createInboxItemRoutes(
   services: OperationServices & { delivery: InboxItemDelivery },
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
-  serveOperation(
-    app,
-    INBOX_ITEMS_API_PATH,
-    searchInboxItemsOperation,
-    services,
-  );
-  app.get(
-    "/count",
-    requireViewer,
-    validateRequest(
-      "query",
-      inboxItemCountQuerySchema,
-      "Invalid inbox item count query.",
-    ),
-    async (context) => {
-      const viewer = context.get("viewer");
-      const query = context.req.valid("query");
-      const db = services.app.sql.db();
-      // One query counts the badge, both bundles, and the Automation alerts.
-      // The snoozed count runs only when the request asks for it.
-      const [subjects, snoozed] = await Promise.all([
-        countInboxItemsNeedingUserBySubject(db, viewer.id),
-        query.include.includes("snoozed")
-          ? countViewerSnoozes(services.app, viewer)
-          : 0,
-      ]);
-      // Pull requests count a code change's own asks. A question that cites
-      // one is a decision: its subject has no link.
-      const links = await readSubjectLinks(
-        services.app,
-        db,
-        subjects.map((subject) => ({
-          subject: { id: subject.subjectId, kind: subject.subjectKind },
-        })),
-      );
-      // The Automations badge counts the alerts that its To do lists.
-      let automations = 0;
-      const linkTypes = readObjectLinkTypes(services.app, services.app.plugins);
-      let codeChanges = 0;
-      let decisions = 0;
-      let needsViewer = 0;
-      let todos = 0;
-      for (const subject of subjects) {
-        automations += subject.automations;
-        needsViewer += subject.total;
-        decisions += subject.decisions;
-        todos += subject.todos;
-        const key = {
-          id: subject.subjectId,
-          kind: subject.subjectKind,
-        };
-        const url = links.get(subjectKey(key));
-        if (
-          codeChangeSubjectProvider(key.kind, services.app.plugins) ||
-          (url &&
-            readLinkObjectType(services.app, url, linkTypes) === "code_change")
-        ) {
-          codeChanges += subject.total;
-        }
-      }
-      return jsonResponse(inboxItemCountSchema, {
-        ...(query.include.includes("automations")
-          ? { automations }
-          : undefined),
-        codeChanges,
-        decisions,
-        needsViewer,
-        snoozed,
-        todos,
-      });
-    },
-  );
-  app.get("/waiting-conversations", requireViewer, async (context) => {
-    const viewer = context.get("viewer");
-    return jsonResponse(inboxItemWaitingConversationsSchema, {
-      conversations: await listWaitingConversations(
-        services.app.sql.db(),
-        viewer.id,
-      ),
-    });
-  });
-  serveOperation(app, INBOX_ITEMS_API_PATH, getInboxItemOperation, services);
+  for (const operation of inboxItemOperations) {
+    serveOperation(app, INBOX_ITEMS_API_PATH, operation, services);
+  }
   app.post(
     "/:id/actions",
     requireViewer,

@@ -242,7 +242,12 @@ function apiOperationHandler<
     if (!input.success) {
       throwApiError(
         400,
-        invalidRequestMessage("Invalid request body.", input.error),
+        invalidRequestMessage(
+          context.req.method === "GET"
+            ? "Invalid request parameters."
+            : "Invalid request body.",
+          input.error,
+        ),
         input.error,
       );
     }

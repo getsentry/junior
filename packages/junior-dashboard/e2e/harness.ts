@@ -523,16 +523,18 @@ export async function mockDashboardApis(
   }
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({
-      json: [
-        {
-          description: "Public memories Junior can use across conversations.",
-          id: "memories",
-          label: "Memories",
-          navigation: "profile",
-          pluginDisplayName: "Memory",
-          pluginName: "memory",
-        },
-      ],
+      json: {
+        pages: [
+          {
+            description: "Public memories Junior can use across conversations.",
+            id: "memories",
+            label: "Memories",
+            navigation: "profile",
+            pluginDisplayName: "Memory",
+            pluginName: "memory",
+          },
+        ],
+      },
     });
   });
   await page.route("**/api/memory/conversations/*/memories", async (route) => {
