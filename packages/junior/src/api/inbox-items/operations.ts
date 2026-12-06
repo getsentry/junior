@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { throwApiError } from "@/api/http";
-import { defineOperation } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/api/operation";
 import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import {
   inboxItemListQuerySchema,
@@ -197,12 +197,6 @@ function mcpInboxItem(
     ...(url ? { url } : undefined),
   };
 }
-
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
 
 /** Get one Inbox item, open or closed. */
 export const getInboxItemOperation = defineOperation({
