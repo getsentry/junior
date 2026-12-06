@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createJuniorApi } from "@/api";
 import {
   conversationChildAgentsReportSchema,
   conversationEventPageSchema,
@@ -53,6 +52,7 @@ import {
   prepareSummarizedHistory,
   upkeepPlugins,
 } from "../fixtures/child-agents";
+import { signedInJuniorApi } from "../fixtures/viewer-api";
 import { recordTurnStart } from "../fixtures/turn-start";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
@@ -302,7 +302,7 @@ describe("child agent task work", () => {
       ]);
       // The dashboard shows the task as parent agent input, not as the
       // person who started the root, with the final text as its answer.
-      const api = createJuniorApi({ app: testApp() });
+      const api = await signedInJuniorApi(testApp(), "reader@example.com");
       const childPath = `http://localhost/api/conversations/${encodeURIComponent(childConversationId)}`;
       const outline = conversationOutlineSchema.parse(
         await (await api.request(`${childPath}/outline`)).json(),
@@ -730,7 +730,8 @@ describe("child agent task work", () => {
         // The dashboard lists the child with the same status and its last
 
         // result.
-        const report = await createJuniorApi({ app: testApp() }).request(
+        const api = await signedInJuniorApi(testApp(), "reader@example.com");
+        const report = await api.request(
           `http://localhost/api/conversations/${encodeURIComponent(parentConversationId)}/agents`,
         );
         expect(

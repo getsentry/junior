@@ -4,6 +4,7 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationOutlineSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -30,11 +31,12 @@ function message(
 
 async function readOutline(
   conversationId: string,
-  app: {
+  app?: {
     request(url: string): Response | Promise<Response>;
-  } = createJuniorApi({ app: testApp() }),
+  },
 ) {
-  const response = await app.request(
+  const api = app ?? (await signedInJuniorApi(testApp(), "reader@example.com"));
+  const response = await api.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/outline`,
   );
   expect(response.status).toBe(200);
@@ -141,7 +143,8 @@ describe("conversation outline API", () => {
   });
 
   it("answers 404 for a missing Conversation", async () => {
-    const response = await createJuniorApi({ app: testApp() }).request(
+    const api = await signedInJuniorApi(testApp(), "reader@example.com");
+    const response = await api.request(
       "http://localhost/api/conversations/local%3Atest%3Amissing/outline",
     );
     expect(response.status).toBe(404);

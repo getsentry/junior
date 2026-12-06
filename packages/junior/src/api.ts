@@ -1,3 +1,4 @@
+import type { OperationServices } from "./api/operation";
 import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
@@ -163,19 +164,19 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
+  const services: OperationServices = {
+    app: options.app,
+    attachmentStorage: options.app.attachmentStorage,
+    queue,
+  };
   app.route(
     CONVERSATIONS_API_PATH,
-    createConversationRoutes({
-      app: options.app,
-      attachmentStorage: options.app.attachmentStorage,
-      queue,
-      waitUntil,
-    }),
+    createConversationRoutes({ ...services, waitUntil }),
   );
   app.route(
     INBOX_ITEMS_API_PATH,
     createInboxItemRoutes({
-      app: options.app,
+      ...services,
       delivery: {
         queue,
         show: createInboxItemShow(options.app, () =>
@@ -232,10 +233,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/user-customization",
     createUserCustomizationRoutes({ app: options.app }),
   );
-  app.route(
-    AUTOMATIONS_API_PATH,
-    createAutomationRoutes({ app: options.app, queue }),
-  );
+  app.route(AUTOMATIONS_API_PATH, createAutomationRoutes(services));
   app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));
   app.notFound(() =>
     jsonResponse(
