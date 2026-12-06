@@ -170,7 +170,10 @@ describe.each(ENGINES)(
             .parse(JSON.parse(managed[4]!.content))
             .automations.map((each) => each.id),
         ).toEqual([id]);
-        expect(automation(managed[5])).toMatchObject({ id, status: "deleted" });
+        expect(JSON.parse(managed[5]!.content)).toMatchObject({
+          automation_id: id,
+          deleted: true,
+        });
         expect(managed[6]).toEqual({
           content: '{"truncated":false,"automations":[]}',
           isError: false,
@@ -204,10 +207,13 @@ describe.each(ENGINES)(
             "Scheduled automation must be active before it can be run now.",
           isError: true,
         });
-        expect(automation(runs[3])).toMatchObject({
+        expect(automation(runs[2])).toMatchObject({
           id,
           status: "active",
           schedule: SCHEDULE_TEXT,
+        });
+        expect(JSON.parse(runs[3]!.content)).toMatchObject({
+          automation: { id, status: "active" },
         });
       });
     });

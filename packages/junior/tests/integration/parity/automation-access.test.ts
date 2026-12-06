@@ -157,7 +157,8 @@ describe.each(ENGINES)(
         expect(searchedIds(results[5])).toEqual([ids.channel, ids.dm].sort());
         expect(searchedIds(results[7])).toEqual([ids.channel]);
         expect(results[8]).toMatchObject({
-          automation: { id: ids.channel, status: "deleted" },
+          automation_id: ids.channel,
+          deleted: true,
         });
       });
     });

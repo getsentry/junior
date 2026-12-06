@@ -10260,7 +10260,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-access.test.ts",
-        "line": 166,
+        "line": 167,
         "name": "uses Junior's credentials, lets only the creator enable theirs, and drops them on another person's edit",
         "path": "switchable"
       }
