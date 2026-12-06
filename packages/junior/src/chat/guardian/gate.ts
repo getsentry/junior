@@ -155,6 +155,7 @@ const ACTION_DENIAL_INSTRUCTIONS = [
   "This action was rejected due to unacceptable risk.",
   "The agent must not attempt the same outcome through a workaround, indirect execution, or policy circumvention.",
   "If the reason is missing or withheld authorization and exact confirmation could make the action allowable, ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects.",
+  "For any other reason, such as an action that goes beyond what the person asked for, do not ask for confirmation.",
   "Proceed only with a materially safer alternative. Otherwise, explain the specific risk the way your instructions say to report, without mentioning Guardian or internal review mechanics.",
 ].join("\n");
 
