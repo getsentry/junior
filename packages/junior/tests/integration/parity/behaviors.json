@@ -4658,9 +4658,23 @@
         "line": 823,
         "name": "recovers prompt acceptance after the first queue send fails",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/acp-sessions.test.ts",
+        "line": 80,
+        "name": "runs a prompt as the person's input in their private Conversation",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/acp-sessions.test.ts",
+        "line": 137,
+        "name": "runs no second Turn for an exact retry of a finished prompt",
+        "path": "switchable"
       }
     ],
-    "note": "On core, ACP finds the prompt's Turn by its core input (src/api/acp/compat__prompt-turn.ts:22; src/api/acp/conversations.ts:268-330) and reads the turn_completed or turn_failed row that delivery writes for it (src/delivery/compat__turn-ended.ts:274, 503). No parity case yet."
+    "note": "parity/acp-sessions.test.ts:79 runs an ACP prompt on both engines: a private Conversation with the person as its only participant, the prompt once in the prompt with web author meta, a redacted view for another viewer (:80), and no second Turn for an exact retry (:137). The route's request receipt (src/api/acp/route.ts:170 requestKey, :509) answers the retry before either engine's append. On core, ACP finds the prompt's Turn by its core input (src/api/acp/compat__prompt-turn.ts:22; src/api/acp/conversations.ts:268-330) and reads the turn_completed or turn_failed row that delivery writes for it (src/delivery/compat__turn-ended.ts:274, 503)."
   },
   {
     "id": "intake:acp-unsupported-content",
@@ -4913,9 +4927,16 @@
         "line": 364,
         "name": "lets a Trusted author write the Event Message without joining the Conversation",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/event-authors.test.ts",
+        "line": 138,
+        "name": "shows a Trusted author's text as theirs and an Untrusted author's as unverified",
+        "path": "switchable"
       }
     ],
-    "note": "On core, payload.actor is always EVENT_SYSTEM_ACTOR, and actorIdentityId is the author's Identity when the message sets one (ingress.ts:eventFacts). The visible message gets only authorIdentityId, with no author meta (compat__inputs-read.ts)."
+    "note": "parity/event-authors.test.ts:137 covers both engines: a linked author's Event shows as theirs with author_id, an unknown author's is marked unverified, and the stored Event Message has the Trusted author's Identity or system (src/chat/identities/trust.ts:359 resolveEventAuthor is shared). On core, payload.actor is always EVENT_SYSTEM_ACTOR, and actorIdentityId is the author's Identity when the message sets one (src/turn-steps/ingress.ts:460-462 eventFacts)."
   },
   {
     "id": "intake:event-automation-run-limit-and-skill",
@@ -5001,8 +5022,16 @@
         "line": 197,
         "name": "when a watched event does not serve the intent, stay silent",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/github-webhook-events.test.ts",
+        "line": 55,
+        "name": "runs a Turn only in the Conversation that watches the commented pull request",
+        "path": "switchable"
       }
-    ]
+    ],
+    "note": "parity/github-webhook-events.test.ts:54 sends signed issue_comment deliveries through POST /api/webhooks/github on both engines: a comment on an unwatched pull request starts no Turn, and one on the watched pull request runs one Turn with the comment in its prompt. Matching is shared (src/chat/events/store.ts:777 findMatchingWatches); core reads the Event text in src/turn-steps/ingress.ts:472 eventFacts. Event automation and Inbox snooze fan-out from the same delivery is not part of the case."
   },
   {
     "id": "intake:github-feedback-reviewing-reaction",
@@ -5152,8 +5181,16 @@
         "line": 737,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/inbox-fanout.test.ts",
+        "line": 55,
+        "name": "tells each linked Conversation of an answer once, also when a send fails and the answer is retried",
+        "path": "switchable"
       }
-    ]
+    ],
+    "note": "parity/inbox-fanout.test.ts:54 links a second thread to an item with updateInboxItem, fails the first send of a dashboard answer, and shows on both engines that the other Conversation still gets the answer, and that the retried answer sends only the missing message, so each Conversation's next Turn gets it once. The fan-out is shared (src/chat/inbox-items/messages.ts:322 sendInboxItemMessages; the web-message key at :268)."
   },
   {
     "id": "intake:linear-sentry-vercel-webhooks",
@@ -5341,8 +5378,23 @@
         "line": 314,
         "name": "repairs a pending mailbox append without owning execution recovery",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/plugin-dispatch.test.ts",
+        "line": 55,
+        "name": "runs the dispatch once as one input with its exact text, and posts to its Destination",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/plugin-dispatch.test.ts",
+        "line": 82,
+        "name": "repairs a saved dispatch whose input append failed on the next heartbeat",
+        "path": "switchable"
       }
-    ]
+    ],
+    "note": "parity/plugin-dispatch.test.ts:54 dispatches from a plugin heartbeat on both engines: the same key gives created then already_exists and one Turn whose prompt has the plain text once, posted to the dispatch's channel (:55), and a dispatch whose Conversation write failed before the append runs on the next heartbeat (:82, src/chat/agent-dispatch/heartbeat.ts:130 recoverPendingDispatchMailboxAppends). Main's Turn reads the record's text in src/chat/slack/dispatch-turn.ts:66; core's in src/turn-steps/ingress.ts:522 dispatchFacts."
   },
   {
     "id": "intake:plugin-identity-dispatch",
@@ -6699,9 +6751,30 @@
         "line": 725,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/timer-credentials.test.ts",
+        "line": 83,
+        "name": "reads the provider with the creator's grant when their timer fires",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/timer-credentials.test.ts",
+        "line": 115,
+        "name": "has no grant to read the provider with in a timer that no person set",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/timer-credentials.test.ts",
+        "line": 149,
+        "name": "uses no grant for a batch where one timer has none",
+        "path": "switchable"
       }
     ],
-    "note": "Core ingress stores the subject that timerWatchCredentialSubject verifies, and each step checks it again with verifiedTimerWatchSubject and acts with it only when every input of the Turn has a valid subject for the same user (src/turn-steps/requester.ts)."
+    "note": "parity/timer-credentials.test.ts:82 covers both engines: a person's own timer reads the provider with their grant (:83), a timer that no person set has none (:115), and a batch of a granted and an un-granted timer uses none (:149). Main checks the batch in src/chat/events/notification.ts:106 timerWatchCredentialSubject (src/chat/task-execution/conversation-turn.ts:339-350). Core ingress stores the subject that timerWatchCredentialSubject verifies, and each step checks it again with verifiedTimerWatchSubject and acts with it only when every input of the Turn has a valid subject for the same user (src/turn-steps/requester.ts:81-106)."
   },
   {
     "id": "intake:timer-watch-fires",
@@ -17063,10 +17136,24 @@
         "line": 557,
         "name": "holds terminal output until acknowledgement, then accepts a follow-up",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/acp-sessions.test.ts",
+        "line": 187,
+        "name": "streams a later prompt until its own Turn ends, not the one before",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/acp-sessions.test.ts",
+        "line": 231,
+        "name": "ends a prompt whose Turn fails with one protocol error",
+        "path": "switchable"
       }
     ],
     "mergedIds": ["delivery:reader-acp-turn-result"],
-    "note": "On core, ACP finds the prompt's Turn by its core input (src/api/acp/compat__prompt-turn.ts:22; src/api/acp/conversations.ts:268-330) and reads the turn_completed or turn_failed row that delivery writes for it (src/delivery/compat__turn-ended.ts:274, 503). No parity case yet."
+    "note": "parity/acp-sessions.test.ts:186 covers both engines: a later prompt streams only its own reply and ends after its own Turn (:187), and a failed Turn ends the prompt with one -32603 error after a failure notice and turn_failed (:231). Main reads the Turn id from the message id (src/api/acp/conversations.ts:244); core finds the prompt's Turn by its core input (src/api/acp/compat__prompt-turn.ts:22) and reads the turn_completed or turn_failed row that delivery writes for it (src/delivery/compat__turn-ended.ts:274, 503)."
   },
   {
     "id": "turn-lifecycle:author-steers-yielded-turn",
@@ -17753,9 +17840,16 @@
         "line": 2864,
         "name": "runs conversation work recovery from the core heartbeat",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
+        "line": 70,
+        "name": "runs a mention whose wake send failed once the heartbeat finds it",
+        "path": "switchable"
       }
     ],
-    "note": "Core: src/core/turn/sweep.ts:sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts:131). The stall window differs (60 s vs 5 min)."
+    "note": "parity/turn-recovery.test.ts:69 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverConversationWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts:131). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
   },
   {
     "id": "turn-lifecycle:heartbeat-settles-stale-working",
@@ -18417,9 +18511,23 @@
         "line": 657,
         "name": "stops a paused turn before its next run can reply",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/stop-resume.test.ts",
+        "line": 43,
+        "name": "runs the person's next message and a later timer in a stopped thread",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/stop-resume.test.ts",
+        "line": 72,
+        "name": "ends the stop of the root's child agents too",
+        "path": "switchable"
       }
     ],
-    "note": "Core's placement lets a person's input sent after the stop end it, and calls resumeConversationTree for the Conversation and its child agents (src/turn-steps/placement-rules.ts:97-121, 179-183; src/chat/conversations/stop-state.ts:94). A stop also resumes the tree for person input sent after its cutoff (src/chat/conversations/session-stop.ts:281-288). No parity case yet."
+    "note": "parity/stop-resume.test.ts:42 covers both engines: after a Slack stop, the person's next mention and a later timer both run (:43), and a web person message after a root stop ends its child agent's stop (:72). Main: src/chat/app/conversation-work.ts:174 resumeForPersonInput. Core's placement lets a person's input sent after the stop end it, and calls resumeConversationTree for the Conversation and its child agents (src/turn-steps/placement-rules.ts:102-121, 179-183; src/chat/conversations/stop-state.ts:94). Main posts a 'Stopped.' ack and core does not, so the case does not assert it."
   },
   {
     "id": "turn-lifecycle:person-input-skips-event-delay",
@@ -18506,8 +18614,16 @@
         "line": 2613,
         "name": "does not reset retries when new input arrives",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
+        "line": 92,
+        "name": "fails work whose workers keep dying after as many tries when a person adds input",
+        "path": "switchable"
       }
-    ]
+    ],
+    "note": "parity/turn-recovery.test.ts:91 kills every worker of two threads and adds a person's input to one after its first retry; on both engines that thread fails after as many heartbeat cycles as the other. The budgets differ (main resumes a lost worker once, src/chat/task-execution/checkpoint.ts:471; core takes 4 attempts, src/core/turn/advance.ts:389), so the case compares the two threads. Input before any retry gives main one more cycle, as main fails the stranded Turn and starts a new run (src/chat/task-execution/paused-turn.ts:895; src/chat/task-execution/state.ts:2017); the case does not assert that."
   },
   {
     "id": "turn-lifecycle:saved-tool-work-not-rerun",
@@ -18526,9 +18642,16 @@
         "line": 467,
         "name": "re-parks when a later attempt times out before any new work is saved",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
+        "line": 129,
+        "name": "does not run a finished tool call again when a new worker resumes the Turn",
+        "path": "switchable"
       }
     ],
-    "note": "Core-only: tests/integration/advance-turn.test.ts:434 'skips that tool when the step runs again after a lost attempt'."
+    "note": "parity/turn-recovery.test.ts:128 runs an idempotent plugin tool, loses the worker at the next model request, and shows on both engines that the resumed Turn does not run the tool again and its prompt has the saved result once. Main resumes from the saved checkpoint (src/chat/task-execution/checkpoint.ts:465 pauseLostWorkerTurn); core runs only unanswered calls (src/core/turn/step.ts:456 collectPendingToolCalls). Core-only: tests/integration/advance-turn-tools.test.ts:317. A call that may have run is tools-guardian:replay-never-skips-side-effects."
   },
   {
     "id": "turn-lifecycle:slack-bang-bang-override",
@@ -19402,9 +19525,16 @@
         "line": 268,
         "name": "when a tool call is interrupted at a turn deadline, continue the task to completion with a message that arrived in between",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
+        "line": 156,
+        "name": "continues with the cut-off call's timed-out result and the message sent meanwhile",
+        "path": "switchable"
       }
     ],
-    "note": "Core gives a call that the time limit cut off main's timed-out result (src/turn-steps/tool-hooks.ts:135, 159-171), and the next step keeps it in history. turn-lifecycle:timed-out-tool-target (parity/continuation.test.ts:228) covers that result. No parity case yet."
+    "note": "parity/turn-recovery.test.ts:155 cuts a bash call at a 1 s time limit while the person writes; on both engines the continued Turn has the call with a timed_out result and the message, which the first request did not have. Main: src/chat/agent/index.ts:1305-1316 afterToolCall. Core gives a call that the time limit cut off main's timed-out result (src/turn-steps/tool-hooks.ts:135, 159-171), and the next step keeps it in history. turn-lifecycle:timed-out-tool-target (parity/continuation.test.ts:228) covers the target field."
   },
   {
     "id": "turn-lifecycle:tree-stop",

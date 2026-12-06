@@ -5,12 +5,6 @@
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:reply-lost-end-message-swept",
   "delivery:slack-reply-ordered-per-conversation",
-  "intake:acp-session-and-prompt",
-  "intake:event-author-trust",
-  "intake:github-activity-publishes-events",
-  "intake:inbox-change-fanout",
-  "intake:plugin-dispatch-input",
-  "intake:timer-creator-credentials",
   "model-prompt:background-job-stale-history",
   "model-prompt:cache-warming-kill-switch",
   "model-prompt:compaction-on-idle",
@@ -18,11 +12,5 @@
   "tools-guardian:plugin-oauth-pause-from-sandbox",
   "tools-guardian:sandbox-preparing-message",
   "tools-guardian:web-search",
-  "turn-lifecycle:acp-waits-for-turn-end",
-  "turn-lifecycle:heartbeat-requeues-stranded-input",
-  "turn-lifecycle:held-input-of-running-attempt",
-  "turn-lifecycle:person-input-ends-stop",
-  "turn-lifecycle:retries-not-reset-by-input",
-  "turn-lifecycle:saved-tool-work-not-rerun",
-  "turn-lifecycle:tool-cut-at-deadline"
+  "turn-lifecycle:held-input-of-running-attempt"
 ]
