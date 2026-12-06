@@ -75,6 +75,34 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
+  describe("intake:slack-redelivery-dedupe", () => {
+    it("adds the files of a later message copy to the mention copy that has none", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("Read it.");
+      queueSlackPrivateFileDownload({ body: PDF_TEXT });
+      const message = {
+        user: TEST_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> summarize this`,
+        channel: TEST_CHANNEL_ID,
+        ts: "1712345.000150",
+        event_ts: "1712345.000150",
+      };
+
+      await fixture.slackEvent({ ...message, type: "app_mention" });
+      await fixture.slackEvent({
+        ...message,
+        type: "message",
+        channel_type: "channel",
+        files: [PDF_FILE],
+      });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(1);
+      expect(messageTexts(prompts[0]!).join("\n")).toContain("incident.pdf");
+    });
+  });
+
   describe("intake:slack-attachment-only-message", () => {
     it("runs a Turn for a direct message with a file and no text", async () => {
       const fixture = await createEngineFixture({ engine });

@@ -6452,10 +6452,12 @@
     "id": "intake:slack-redelivery-dedupe",
     "domain": "intake",
     "area": "slack-dedupe",
-    "behavior": "A repeat of one Slack message, from a Slack retry or from the message plus app_mention pair, becomes one input. Its id is slack:<team>:<conversation>:<ts>.",
+    "behavior": "A repeat of one Slack message, from a Slack retry or from the message plus app_mention pair, becomes one input. Its id is slack:<team>:<conversation>:<ts>. When the stored copy has no files, no Turn read it yet, and a later copy has files, the later copy's content replaces it, so its files reach the model. A copy without files never removes them.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (slackInboundMessageId)",
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
+      "packages/junior/src/chat/task-execution/state.ts:upgradedPendingMessage (a pending twin with files replaces one without)",
+      "packages/junior/src/turn-steps/input-redelivery.ts:keepFilesOfDuplicateInput (core replaces an unread payload with no files)",
       "packages/docs/src/content/docs/concepts/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
@@ -6466,6 +6468,20 @@
         "line": 273,
         "name": "accepts a duplicate Slack delivery once",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
+        "line": 331,
+        "name": "upgrades a still-pending twin payload that adds file attachments",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/input-files.test.ts",
+        "line": 79,
+        "name": "adds the files of a later message copy to the mention copy that has none",
+        "path": "switchable"
       },
       {
         "kind": "integration-test",

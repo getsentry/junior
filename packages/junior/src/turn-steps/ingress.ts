@@ -91,6 +91,7 @@ import {
 } from "./compat__main-dedupe";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
+import { keepFilesOfDuplicateInput } from "./input-redelivery";
 import {
   turnInputPayloadSchema,
   type SlackFile,
@@ -752,7 +753,7 @@ export async function appendCoreInboundMessage(
 
 // Writes the input, and `working` in its commit when `showsWorking`, so a
 // Turn that starts later sets the status after it. Returns whether the
-// input was a duplicate, which sets nothing.
+// input was a duplicate, which sets nothing but can add its files.
 async function appendAcceptedInput(
   app: Pick<AppContext, "sql" | "state">,
   engine: ReturnType<typeof createEngineContext>,
@@ -764,10 +765,11 @@ async function appendAcceptedInput(
     engine,
     input,
     showsWorking,
-    (i) =>
-      writeInput(engine, i).then(({ duplicate }) =>
-        duplicate ? "duplicate" : "written",
-      ),
+    async (i) => {
+      if (!(await writeInput(engine, i)).duplicate) return "written";
+      await keepFilesOfDuplicateInput(engine, i);
+      return "duplicate";
+    },
   );
   await wakeForInput(engine, input);
   return written === "duplicate";
