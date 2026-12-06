@@ -657,49 +657,60 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
   });
 
   describe("tools-guardian:review-unavailable-fails-closed", () => {
-    it("runs the other call of the batch, and fails the Turn, when one call cannot be reviewed", async () => {
-      const reruns = serveCiMcp();
-      const fixture = await createEngineFixture({
-        engine,
-        plugins: [ciPlugin],
-      });
-      mockGuardianModel(["unavailable"]);
-      fixture.model.reply(searchCi, {
-        text: "",
-        toolCalls: [
-          { name: "systemTime", arguments: {} },
-          callRerun.toolCalls[0]!,
-        ],
-      });
+    // Intended difference: core keeps the provider that the failed Turn
+    // connected, and main connects it again only when the model asks.
+    describe("tools-guardian:mcp-provider-kept-after-failed-turn", () => {
+      it("runs the other call of the batch, and fails the Turn, when one call cannot be reviewed", async () => {
+        const reruns = serveCiMcp();
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [ciPlugin],
+        });
+        mockGuardianModel(["unavailable"]);
+        fixture.model.reply(searchCi, {
+          text: "",
+          toolCalls: [
+            { name: "systemTime", arguments: {} },
+            callRerun.toolCalls[0]!,
+          ],
+        });
 
-      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
-      await fixture.drain();
+        await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+        await fixture.drain();
 
-      expect(reruns).toEqual([]);
-      expect(fixture.model.agentPrompts()).toHaveLength(2);
-      const [reply] = fixture.slackPosts(THREAD_TS);
-      expect(reply).toContain("used for action review");
+        expect(reruns).toEqual([]);
+        expect(fixture.model.agentPrompts()).toHaveLength(2);
+        const [reply] = fixture.slackPosts(THREAD_TS);
+        expect(reply).toContain("used for action review");
 
-      // The next Turn sees the other call's result and the preempted call.
-      fixture.model.reply(DONE);
-      await fixture.mention({
-        text: "Did it rerun?",
-        ts: NEXT_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-      expect(fixture.model.agentPrompts().at(-1)!.messages).toContainEqual({
-        role: "user",
-        content: [
-          expect.objectContaining({
-            content: expect.stringContaining('"unix_ms":'),
-            is_error: false,
-          }),
-          expect.objectContaining({
-            content: '{"aborted":true,"target":"callMcpTool"}',
-            is_error: false,
-          }),
-        ],
+        // The next Turn sees the other call's result and the preempted call.
+        fixture.model.reply(DONE);
+        await fixture.mention({
+          text: "Did it rerun?",
+          ts: NEXT_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        expect(fixture.model.agentPrompts().at(-1)!.messages).toContainEqual({
+          role: "user",
+          content: [
+            expect.objectContaining({
+              content: expect.stringContaining('"unix_ms":'),
+              is_error: false,
+            }),
+            expect.objectContaining({
+              content: '{"aborted":true,"target":"callMcpTool"}',
+              is_error: false,
+            }),
+          ],
+        });
+        expect(
+          messageTexts(fixture.model.agentPrompts().at(-1)!).some((text) =>
+            text.includes(
+              'Updated system prompt section "active-mcp-catalogs"',
+            ),
+          ),
+        ).toBe(engine === "core");
       });
     });
   });

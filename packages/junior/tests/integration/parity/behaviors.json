@@ -14455,7 +14455,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 734,
+        "line": 745,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -15199,12 +15199,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 660,
+        "line": 663,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
     ],
     "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts). The Turn's end reason keeps the kind, so the failure notice words it as main does (src/chat/services/provider-error.ts PROVIDER_ERROR_MESSAGES; tests/integration/parity/mcp.test.ts). In a batch, both engines run the other calls, give the unreviewable call a preempted result, and fail the Turn after the batch (main: src/chat/agent/index.ts:791 onFatalToolError; core: src/turn-steps/tool-hooks.ts:111), as the parity case in parity/mcp.test.ts shows."
+  },
+  {
+    "id": "tools-guardian:mcp-provider-kept-after-failed-turn",
+    "domain": "tools-guardian",
+    "area": "mcp",
+    "behavior": "An MCP provider that a Turn connected before the Turn failed, such as on an action review that cannot run, stays connected for the next Turn on core. Main forgets it, so the model searches for its tools again.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts:1790",
+      "packages/junior/src/turn-steps/mcp.ts:173-176"
+    ],
+    "entryPoints": ["MCP tool search, then a failed Turn"],
+    "coreFlag": "intended-difference",
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp.test.ts",
+        "line": 663,
+        "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case at parity/mcp.test.ts:663 asserts each engine's side in the Turn after the failed review: core's prompt adds the 'Updated system prompt section \"active-mcp-catalogs\"' message, main's does not. Main records connected providers only when a run completes (src/chat/agent/index.ts:1790, :1861), so the next Turn restores none (src/chat/agent/tools.ts:712-720). Core records them at each step's close (src/turn-steps/mcp.ts:173-176), and the next Turn's restore turns them on again (src/turn-steps/mcp.ts:127-150, src/turn-steps/capability-sections.ts:45).",
+    "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\", answering: \"If a Turn connects an MCP provider and then fails (for example on an action review), core keeps the provider connected for the next Turn. Main forgets it, so the model has to search for the tools again. Keep core's, or match main?\""
   },
   {
     "id": "tools-guardian:reviewed-tools-sequential",
