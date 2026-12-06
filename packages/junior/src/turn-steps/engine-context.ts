@@ -62,7 +62,10 @@ export function createEngineContext(
     };
   } = {},
 ): HostEngineContext {
-  const telemetry = turnEndTelemetry({ executor: app.sql }, app.config.bot);
+  const telemetry = turnEndTelemetry(
+    { executor: app.sql, app },
+    app.config.bot,
+  );
   return {
     executor: app.sql,
     queue: app.queue,

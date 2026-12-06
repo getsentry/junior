@@ -1,6 +1,6 @@
 // The routes that the queue pushes core Turn engine messages to: wakes,
 // Turn ends, Automation run ends, Slack receipts and reply decisions, the
-// work after a Turn, and delivery retries.
+// work after a Turn, delivery retries, and assistant thread titles.
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -11,6 +11,7 @@ import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-recei
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
 import {
+  JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
@@ -23,9 +24,11 @@ import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
+import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-title";
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 
 /**
  * Mounts the core Turn engine's queue callback routes on `app`. `delivery`
@@ -39,11 +42,21 @@ export function mountCoreQueueRoutes(
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
     sendPluginTask: SendPluginTask;
+    /**
+     * Main's queue, which a core Turn's end wakes when main work waited, and
+     * which wakes main for the agent inputs that its intake takes.
+     */
+    conversationWorkQueue: ConversationWorkQueue;
   },
 ): void {
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
-  const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
+  const turnEnds = turnEndedConsumer(
+    engineCtx,
+    delivery,
+    context,
+    args.conversationWorkQueue,
+  );
   const turnEndTasks = turnEndTasksConsumer(
     context,
     engineCtx,
@@ -53,6 +66,7 @@ export function mountCoreQueueRoutes(
     context,
     engineCtx,
     delivery,
+    args.conversationWorkQueue,
   );
   const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const slackPassiveRoutes = slackPassiveRouteConsumer(context, engineCtx);
@@ -61,6 +75,11 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
     chatConfig.bot.userName,
+    args.conversationWorkQueue,
+  );
+  const assistantThreadTitles = assistantThreadTitleConsumer(
+    context,
+    engineCtx,
   );
   let turnWakePOST:
     | ReturnType<typeof engineCtx.queue.createCallback>
@@ -72,11 +91,18 @@ export function mountCoreQueueRoutes(
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: context,
-        client: createGatewayModelClient(context),
+        client: (wrapSend) => createGatewayModelClient(context, wrapSend),
         bot: chatConfig.bot,
         attachmentStorage,
+        delivery,
+        compat__mainWorkQueue: args.conversationWorkQueue,
         tools: createTurnTools(
-          { executor: engineCtx.executor, app: context, attachmentStorage },
+          {
+            executor: engineCtx.executor,
+            app: context,
+            attachmentStorage,
+            compat__mainWorkQueue: args.conversationWorkQueue,
+          },
           chatConfig.bot,
         ),
       }),
@@ -126,5 +152,14 @@ export function mountCoreQueueRoutes(
   app.post(JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE, (c) => {
     deliveryRetryPOST ??= engineCtx.queue.createCallback(deliveryRetries);
     return deliveryRetryPOST(c.req.raw);
+  });
+  let assistantThreadTitlePOST:
+    | ReturnType<typeof engineCtx.queue.createCallback>
+    | undefined;
+  app.post(JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE, (c) => {
+    assistantThreadTitlePOST ??= engineCtx.queue.createCallback(
+      assistantThreadTitles,
+    );
+    return assistantThreadTitlePOST(c.req.raw);
   });
 }

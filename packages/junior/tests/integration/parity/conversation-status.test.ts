@@ -1,0 +1,190 @@
+// The stored Conversation status that a Turn's end sets, and the execution
+// state that readers show, on both Turn engines, read through the dashboard
+// API.
+import { eq } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
+import {
+  acceptedConversationMessageSchema,
+  archiveDoneConversationsResponseSchema,
+} from "@/api/schema";
+import { juniorConversations } from "@/db/schema";
+import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
+import { heldReply, type AgentStep } from "../../fixtures/ai-gateway";
+import { useAppContext } from "../../fixtures/app-context";
+import {
+  createEngineFixture,
+  ENGINES,
+  type Engine,
+} from "../../fixtures/engine";
+
+const testApp = useAppContext();
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const ASK: AgentStep = {
+  text: "",
+  toolCalls: [
+    {
+      name: "askUserQuestion",
+      arguments: {
+        questions: [
+          {
+            question: "Ship it?",
+            header: "Ship",
+            options: [
+              { label: "Ship (Recommended)", description: "Ship now." },
+              { label: "Hold", description: "Wait a day." },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+const NO_REPLY: AgentStep = {
+  text: "",
+  toolCalls: [{ name: "noReply", arguments: {} }],
+};
+
+/** A new private web Conversation whose first Turn ran to its end. */
+async function webConversation(engine: Engine, ...steps: AgentStep[]) {
+  const fixture = await createEngineFixture({ engine });
+  fixture.model.reply(...(steps.length ? steps : ["FIRST-DONE"]));
+  const conversationId = await startWebConversation(fixture);
+  await fixture.drain();
+  return { conversationId, fixture };
+}
+
+/** The person starts a private web Conversation. */
+async function startWebConversation(fixture: Fixture) {
+  const response = await fixture.webRequest("/api/conversations", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      idempotencyKey: "first",
+      message: "WEB-FIRST",
+      visibility: "private",
+    }),
+  });
+  const { conversationId } = acceptedConversationMessageSchema.parse(
+    await response.json(),
+  );
+  return conversationId;
+}
+
+/** The person sends a second message, and its Turn runs to its end. */
+async function sendSecondMessage(fixture: Fixture, conversationId: string) {
+  await fixture.webRequest(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idempotencyKey: "second", message: "WEB-SECOND" }),
+    },
+  );
+  await fixture.drain();
+}
+
+/** The Conversation's detail, as the dashboard reads it. */
+async function detail(fixture: Fixture, conversationId: string) {
+  const response = await fixture.webRequest(
+    `/api/conversations/${encodeURIComponent(conversationId)}`,
+    { method: "GET" },
+  );
+  return (await response.json()) as { lastProgressAt: string; status: string };
+}
+
+describe.each(ENGINES)(
+  "Conversation status on %s",
+  { timeout: 60_000 },
+  (engine) => {
+    describe("product-features:inbox-ask-marks-conversation-waiting", () => {
+      it("needs input after a Turn that asked a question ends", async () => {
+        const { conversationId, fixture } = await webConversation(
+          engine,
+          ASK,
+          NO_REPLY,
+        );
+
+        expect((await detail(fixture, conversationId)).status).toBe(
+          "needs_input",
+        );
+      });
+    });
+
+    describe("turn-lifecycle:status-live-watch-idle", () => {
+      it("is idle, not done, after a Turn that ends while a Watch is live", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const step = heldReply({
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: {} }],
+        });
+        fixture.model.reply(step, "WATCHING");
+        const conversationId = await startWebConversation(fixture);
+        await step.requested;
+        // The Turn starts a Watch, as `watchEvents` does.
+        await fixture.watch({
+          conversationId,
+          events: ["deploy.finished"],
+          expiresAtMs: Date.now() + 3_600_000,
+          identifier: "deploy-1",
+          intent: "Tell the person when the deploy finishes.",
+          label: "Deploy 1",
+          namespace: "parity-watched-deploys",
+          resourceType: "deploy",
+        });
+        step.release();
+        await fixture.drain();
+
+        expect((await detail(fixture, conversationId)).status).toBe("idle");
+      });
+    });
+
+    describe("turn-lifecycle:status-last-progress-moves", () => {
+      it("moves lastProgressAt when a later Turn runs", async () => {
+        const { conversationId, fixture } = await webConversation(engine);
+        const first = Date.parse(
+          (await detail(fixture, conversationId)).lastProgressAt,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const sentAt = Date.now();
+        fixture.model.reply("SECOND-DONE");
+        await sendSecondMessage(fixture, conversationId);
+
+        const last = Date.parse(
+          (await detail(fixture, conversationId)).lastProgressAt,
+        );
+        expect(last).toBeGreaterThan(first);
+        expect(last).toBeGreaterThanOrEqual(sentAt);
+      });
+    });
+
+    describe("turn-lifecycle:status-failed-execution-reset", () => {
+      it("archives as done after a later Turn ends main's failed execution", async () => {
+        const { conversationId, fixture } = await webConversation(engine);
+        // Main's execution ran out of retries before this Turn, such as one
+        // left from before a switch of the Turn engine.
+        await testApp()
+          .sql.db()
+          .update(juniorConversations)
+          .set({ executionStatus: "failed" })
+          .where(eq(juniorConversations.conversationId, conversationId));
+        fixture.model.reply("SECOND-DONE");
+        await sendSecondMessage(fixture, conversationId);
+
+        vi.useFakeTimers({
+          toFake: ["Date"],
+          now: Date.now() + (AUTO_ARCHIVE_DEFAULT_GRACE_HOURS + 1) * 3_600_000,
+        });
+        const archived = await fixture
+          .webRequest("/api/conversations/archive-done", { method: "POST" })
+          .finally(() => {
+            vi.useRealTimers();
+          });
+        expect(
+          archiveDoneConversationsResponseSchema.parse(await archived.json()),
+        ).toEqual({ archived: 1 });
+      });
+    });
+  },
+);

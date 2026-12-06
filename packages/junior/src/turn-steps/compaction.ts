@@ -119,7 +119,6 @@ function compactionArgs(
       request.tools,
       request.model.id,
     ),
-    measuredInputTokens: request.staleReplyInputTokens ?? undefined,
     isTurnMessage: (_messages, index) =>
       request.history[index]?.turnId === turn.turnId,
     signal,

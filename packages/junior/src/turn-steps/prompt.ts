@@ -10,8 +10,12 @@ import {
   resolveConversationPrivacy,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import {
+  isPersonSource,
+  steeredInputNamesAuthor,
+} from "@/chat/conversations/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
+import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
@@ -32,7 +36,7 @@ import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
 import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
-import { inputFilesLoader, type InputFiles } from "./input-files";
+import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
   findTurnRequesterSource,
@@ -48,8 +52,12 @@ import { inputSource } from "./input-source";
 // Main's rendering of each Source's input: a person's text goes in
 // `<current-instruction>` with its author, and other input, such as an
 // Event's or an Automation's, stays as ingress rendered it. Main's local CLI
-// names no author.
-function inputText(payload: TurnInputPayload, source: Source): string {
+// names no author, and main's Slack steering names no author name.
+function inputText(
+  payload: TurnInputPayload,
+  source: Source,
+  steered: boolean,
+): string {
   const { text, actor, parentMessage } = payload;
   if (parentMessage) {
     return parentTaskText({
@@ -64,17 +72,22 @@ function inputText(payload: TurnInputPayload, source: Source): string {
   if (!isPersonSource(source)) {
     return renderCurrentInstruction(text);
   }
-  return renderCurrentInstruction(
-    text,
-    instructionActorFor(
-      actor,
-      source.kind === "slack" ? source.messageTs : undefined,
-    ),
+  const author = instructionActorFor(
+    actor,
+    source.kind === "slack" ? source.messageTs : undefined,
   );
+  if (author && steered && !steeredInputNamesAuthor(source.kind)) {
+    const { authorName: _name, ...bare } = author;
+    return renderCurrentInstruction(text, bare);
+  }
+  return renderCurrentInstruction(text, author);
 }
 
 // Main's prompt parts of an input's files follow its text.
-function formatInput(input: UnreadInput, files: InputFiles): InputPrompt {
+function formatInput(
+  input: UnreadInput,
+  { files, steered }: StepInputs,
+): InputPrompt {
   const payload = turnInputPayloadSchema.parse(input.payload);
   const source = inputSource(input.source);
   return {
@@ -83,7 +96,8 @@ function formatInput(input: UnreadInput, files: InputFiles): InputPrompt {
       content: [
         {
           type: "text",
-          text: payload.runtimeInput?.text ?? inputText(payload, source),
+          text:
+            payload.runtimeInput?.text ?? inputText(payload, source, steered),
         },
         ...(files.get(input.inputId) ?? []),
       ],
@@ -148,7 +162,7 @@ async function platformPromptLayout(
       agentsInstructionsFragment(deps.app),
       // Main shows thread context only in a Slack thread.
       ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
-      inputs({ loader: inputFilesLoader(deps), format: formatInput }),
+      inputs({ loader: stepInputsLoader(deps), format: formatInput }),
     ],
   });
 }
@@ -215,7 +229,8 @@ export function turnPromptLayout(
 }
 
 /**
- * Gives the model settings of a claimed Turn: `bot`'s model, recording
+ * Gives the model settings of a claimed Turn: `bot`'s model, the child
+ * agent's own reasoning level when it has one, recording
  * content only for a public Conversation. It reads `bot` at each step, so a
  * later change applies.
  */
@@ -225,9 +240,14 @@ export function turnModelSettings({
 }: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
-    reasoning: bot.reasoningLevel,
+    // As main (child-agents/parent-message.ts childAgentTurnOptions), each
+    // Turn of a child agent keeps the reasoning level it started with.
+    reasoning:
+      (await readAgentConfig({ sql: executor }, turn.conversationId))
+        ?.reasoningLevel ?? bot.reasoningLevel,
     recordContent:
       (await conversationPrivacy(executor, turn.conversationId)) === "public",
+    refusalFallbackId: bot.refusalFallbackModelId ?? null,
   });
 }
 

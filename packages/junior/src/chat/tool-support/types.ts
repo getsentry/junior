@@ -187,7 +187,12 @@ export type ToolRuntimeContext =
       slackActionToken?: never | undefined;
     });
 
+/**
+ * The results of a Turn's side-effect tool calls, by operation key, so a
+ * repeated call returns the first result. `setOperationResult` makes the
+ * result readable before it resolves.
+ */
 export interface ToolState {
   getOperationResult: <T>(operationKey: string) => T | undefined;
-  setOperationResult: (operationKey: string, result: unknown) => void;
+  setOperationResult: (operationKey: string, result: unknown) => Promise<void>;
 }

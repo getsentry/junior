@@ -18,7 +18,7 @@ import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createToolPipeline } from "@/chat/tool-support/pi-tool-adapter";
@@ -263,6 +263,7 @@ describe("Code Mode bridge", () => {
         turnTools: ROOT_TURN_TOOLS,
         workspace: {} as never,
       },
+      { toolState: createToolState() },
     );
     const { directTools, scriptTools } = planToolExposure(registry);
     const modelOnlyTools = Object.keys(directTools).filter(
@@ -441,6 +442,7 @@ describe("Code Mode bridge", () => {
           turnTools: ROOT_TURN_TOOLS,
           workspace: {} as never,
         },
+        { toolState: createToolState() },
       );
       const { scriptTools } = planToolExposure(registry);
 

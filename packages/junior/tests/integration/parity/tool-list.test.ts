@@ -1,6 +1,13 @@
-// The tools that a root Slack Turn lists on each engine. Core lists main's
-// tools from main's registry.
+// The tools that a root Slack Turn lists on each engine, and the tools that
+// each kind of Turn disables. Core lists main's tools from main's registry.
 import { describe, expect, it } from "vitest";
+import {
+  calls,
+  delegate,
+  SPARE_STEPS,
+  startAgent,
+} from "../../fixtures/agent-teams";
+import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -15,7 +22,64 @@ async function listedTools(engine: Engine): Promise<string[]> {
   return fixture.model.agentPrompts()[0]!.tools.map(({ name }) => name);
 }
 
+/** The disabled-tools block of the Turn context in a request's latest input. */
+function disabledTools(prompt: AgentPrompt): string | undefined {
+  const context = messageTexts(prompt)
+    .filter((text) => text.includes("<runtime-turn-context>"))
+    .at(-1);
+  return /<disabled-tools>\n[\s\S]*?\n<\/disabled-tools>/.exec(
+    context ?? "",
+  )?.[0];
+}
+
+const disabled = (...lines: string[]) =>
+  [
+    "<disabled-tools>",
+    "These tools are disabled in this Turn. Do not call them.",
+    ...lines,
+    "</disabled-tools>",
+  ].join("\n");
+
+const SLACK_SEARCH =
+  "- `slackPublicSearch`: Slack gives a search token only for a new message or mention.";
+
 describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
+  describe("tools-guardian:turn-tool-limits", () => {
+    it("disables each tool that the Turn's sender and kind cannot use, with its reason", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-LIMITS." })),
+      );
+      fixture.model.replyIn("TASK-LIMITS", "CHILD-DONE", ...SPARE_STEPS);
+      await run();
+      fixture.model.reply("Web.");
+      await fixture.webMessage({ text: "hello" });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      const child = prompts.find((prompt) =>
+        messageTexts(prompt).some((text) => text.includes("TASK-LIMITS.")),
+      )!;
+      expect({
+        slack: disabledTools(prompts[0]!),
+        child: disabledTools(child),
+        web: disabledTools(prompts.at(-1)!),
+      }).toEqual({
+        slack: disabled(SLACK_SEARCH),
+        child: disabled(
+          "- `createAutomation`, `searchAutomations`, `updateAutomation`, `deleteAutomation`, `runAutomationNow`, `listAutomationVersions`, `activateAutomationVersion`: It needs a Turn that a person started.",
+          SLACK_SEARCH,
+          "- `addReaction`: It needs a Slack message in this Turn to react to.",
+          "- `askUserQuestion`, `searchInboxItems`, `updateInboxItem`: A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.",
+          "- `memory_createMemory`, `memory_archiveMemory`, `memory_restoreMemory`: Only a person&apos;s message in a public Conversation can write memory.",
+        ),
+        web: disabled(
+          "- `setConfiguration`: This conversation has no Slack channel or Space, so it has no configuration to change.",
+        ),
+      });
+    });
+  });
+
   describe("tools-guardian:no-mcp-tools-without-providers", () => {
     it("lists no MCP tools when the deployment has no MCP provider", async () => {
       const tools = await listedTools(engine);

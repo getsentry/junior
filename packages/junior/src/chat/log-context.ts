@@ -21,6 +21,8 @@ export interface LogContext {
   runId?: string | undefined;
   /** The core Turn whose step runs. */
   turnId?: string | undefined;
+  /** The Turn engine that runs the work: `main` or `core`. */
+  turnEngine?: "main" | "core";
   /** Who acted: `user` or `system`. */
   actorType?: string;
   actorId?: string;
@@ -75,6 +77,7 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
     "user.full_name": context.userFullName,
     "app.run.id": context.runId,
     "app.turn.id": context.turnId,
+    "app.turn.engine": context.turnEngine,
     "app.actor.type": context.actorType,
     "app.actor.id": context.actorId,
     "app.task.id": context.taskId,

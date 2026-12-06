@@ -20,7 +20,7 @@ import {
 } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
-import type { WaitingInput } from "@/core/turn/place";
+import type { MailboxDelivery, WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
 import {
   juniorConversationEvents,
@@ -40,8 +40,11 @@ import type {
  */
 export type TurnInput = {
   conversationId: string;
-  /** Who sent the input. Core stores it and does not read it. */
-  actorIdentityId: string;
+  /**
+   * Who sent the input, or null when the sender has no Identity. Core stores
+   * it and does not read it.
+   */
+  actorIdentityId: string | null;
   /** Where the input came from. Core stores it and does not read it. */
   source: TurnSource;
   /**
@@ -328,7 +331,7 @@ export async function findTurnSource(
 
 /**
  * Finds who a Turn acts for: the sender of its first input. Undefined when
- * the Turn has no input.
+ * the Turn has no input, or its sender has no Identity.
  */
 export async function findTurnActor(
   { executor }: Pick<EngineContext, "executor">,
@@ -341,7 +344,7 @@ export async function findTurnActor(
     .where(eq(juniorTurnInbox.turnId, turnId))
     .orderBy(...firstPlacedInput)
     .limit(1);
-  return input?.actorIdentityId;
+  return input?.actorIdentityId ?? undefined;
 }
 
 /** An input of a Turn, whether the history has read it or not. */
@@ -417,6 +420,29 @@ export async function findInputsReadBefore(
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
 }
 
+/**
+ * The inputs of a Conversation's failed Turns that no history event read:
+ * the Turn failed before it saved a model request with them.
+ */
+export async function findFailedUnreadInputs(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<Array<{ inputId: string; payload: unknown }>> {
+  return await executor
+    .db()
+    .select({ inputId: juniorTurnInbox.id, payload: juniorTurnInbox.payload })
+    .from(juniorTurnInbox)
+    .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        eq(juniorTurns.state, "failed"),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+      ),
+    );
+}
+
 /** The idempotency key of the history event that reads an input. */
 export function inputEventKey(inputId: string): string {
   return `${INPUT_EVENT_KEY_PREFIX}${inputId}`;
@@ -441,6 +467,31 @@ function notRead({ executor }: Pick<EngineContext, "executor">) {
       ),
     );
   return notExists(readEvent);
+}
+
+/**
+ * Replaces the payload of a stored input that did not drop and that no
+ * history event has read, when `where` matches its row. A source that sends
+ * one input twice uses it to keep the copy with more content.
+ */
+export async function replaceUnreadInputPayload(
+  { executor }: Pick<EngineContext, "executor">,
+  input: Pick<TurnInput, "conversationId" | "idempotencyKey" | "payload">,
+  where: SQL,
+): Promise<void> {
+  await executor
+    .db()
+    .update(juniorTurnInbox)
+    .set({ payload: input.payload })
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, input.conversationId),
+        eq(juniorTurnInbox.idempotencyKey, input.idempotencyKey),
+        isNull(juniorTurnInbox.droppedAt),
+        notRead({ executor }),
+        where,
+      ),
+    );
 }
 
 // Matches the rows of a Turn that no history event has read.
@@ -477,6 +528,28 @@ export async function hasUnreadInput(
   return rows.length > 0;
 }
 
+const unreadColumns = {
+  inputId: juniorTurnInbox.id,
+  actorIdentityId: juniorTurnInbox.actorIdentityId,
+  groupKey: juniorTurnInbox.groupKey,
+  payload: juniorTurnInbox.payload,
+  sentAt: juniorTurnInbox.sentAt,
+  source: juniorTurnInbox.source,
+  traceContext: juniorTurnInbox.traceContext,
+  attemptedAt: juniorTurnInbox.attemptedAt,
+};
+
+// An unread input's columns with its key, delivery, and when the scheduler
+// wrote it.
+const sourcedUnreadColumns = {
+  ...unreadColumns,
+  delivery: juniorTurnInbox.delivery,
+  destination: juniorTurnInbox.destination,
+  turnId: juniorTurnInbox.turnId,
+  idempotencyKey: juniorTurnInbox.idempotencyKey,
+  receivedAt: juniorTurnInbox.createdAt,
+};
+
 /**
  * Finds a Conversation's inputs that `where` matches, that did not drop, and
  * that no history event has read, oldest first: each one that waits, is
@@ -485,14 +558,11 @@ export async function hasUnreadInput(
 export async function findUnreadInputsWhere(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
-  where: SQL,
-): Promise<Array<Pick<UnreadInput, "payload" | "sentAt">>> {
+  where?: SQL,
+): Promise<SourcedUnreadInput[]> {
   return executor
     .db()
-    .select({
-      payload: juniorTurnInbox.payload,
-      sentAt: juniorTurnInbox.sentAt,
-    })
+    .select(sourcedUnreadColumns)
     .from(juniorTurnInbox)
     .where(
       and(
@@ -504,17 +574,6 @@ export async function findUnreadInputsWhere(
     )
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
 }
-
-const unreadColumns = {
-  inputId: juniorTurnInbox.id,
-  actorIdentityId: juniorTurnInbox.actorIdentityId,
-  groupKey: juniorTurnInbox.groupKey,
-  payload: juniorTurnInbox.payload,
-  sentAt: juniorTurnInbox.sentAt,
-  source: juniorTurnInbox.source,
-  traceContext: juniorTurnInbox.traceContext,
-  attemptedAt: juniorTurnInbox.attemptedAt,
-};
 
 /** Finds the inputs of a Turn that the history has not read, oldest first. */
 export async function findUnreadInputs(
@@ -534,7 +593,10 @@ export async function findUnreadInputs(
  * which input a stop dropped.
  */
 export type SourcedUnreadInput = UnreadInput &
-  Pick<TurnInput, "idempotencyKey"> & {
+  Pick<TurnInput, "destination" | "idempotencyKey"> & {
+    delivery: MailboxDelivery;
+    /** The Turn that took it, if one did. */
+    turnId: string | null;
     /** When the scheduler wrote the input. */
     receivedAt: Date;
   };
@@ -546,13 +608,25 @@ export async function findSourcedUnreadInputs(
 ): Promise<SourcedUnreadInput[]> {
   return executor
     .db()
-    .select({
-      ...unreadColumns,
-      idempotencyKey: juniorTurnInbox.idempotencyKey,
-      receivedAt: juniorTurnInbox.createdAt,
-    })
+    .select(sourcedUnreadColumns)
     .from(juniorTurnInbox)
     .where(unreadOf({ executor }, turnId))
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
+/** Finds inputs by id with their Sources, in sent order, dropped or not. */
+export async function findSourcedInputsById(
+  { executor }: Pick<EngineContext, "executor">,
+  inputIds: readonly string[],
+): Promise<SourcedUnreadInput[]> {
+  if (inputIds.length === 0) {
+    return [];
+  }
+  return executor
+    .db()
+    .select(sourcedUnreadColumns)
+    .from(juniorTurnInbox)
+    .where(inArray(juniorTurnInbox.id, [...inputIds]))
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
 }
 
@@ -566,11 +640,7 @@ export async function findSourcedWaitingInputs(
 ): Promise<SourcedUnreadInput[]> {
   return executor
     .db()
-    .select({
-      ...unreadColumns,
-      idempotencyKey: juniorTurnInbox.idempotencyKey,
-      receivedAt: juniorTurnInbox.createdAt,
-    })
+    .select(sourcedUnreadColumns)
     .from(juniorTurnInbox)
     .where(
       and(

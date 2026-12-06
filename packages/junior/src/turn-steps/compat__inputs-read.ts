@@ -3,6 +3,7 @@
 // status, ACP and the eval fixture read the visible messages and Turn
 // lifecycle events. This writes them when a core Turn reads inputs, with main's
 // shapes and idempotency keys.
+import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
@@ -33,7 +34,9 @@ export async function compat__writeInputMessages(
   await executor.transaction(() =>
     createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
-      inputs.map((input, index) => inputMessage(input, first && index === 0)),
+      inputs.map((input, index) =>
+        compat__inputMessageEvent(input, first && index === 0),
+      ),
     ),
   );
 }
@@ -66,15 +69,27 @@ export async function compat__writeTurnStarted(
       )),
     },
   };
-  await executor.transaction(() =>
-    createSqlConversationEventStore(executor, state).append(
+  await executor.transaction(async () => {
+    await createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
       [started],
-    ),
-  );
+    );
+    await compat__recordCoreProgress(
+      executor.db(),
+      turn.conversationId,
+      started.createdAtMs,
+    );
+  });
 }
 
-function inputMessage(input: UnreadInput, firstOfTurn: boolean) {
+/** Compat: main's visible `message` event of one input. */
+export function compat__inputMessageEvent(
+  input: Pick<
+    UnreadInput,
+    "actorIdentityId" | "inputId" | "payload" | "sentAt" | "source"
+  >,
+  firstOfTurn: boolean,
+) {
   const messageId = compat__personMessageId(input);
   const payload = turnInputPayloadSchema.parse(input.payload);
   const sender = parentMessageSender(inputSource(input.source));
@@ -100,7 +115,7 @@ function inputMessage(input: UnreadInput, firstOfTurn: boolean) {
         ? { meta: { author: parentMessageAuthor(sender) } }
         : {
             ...(meta ? { meta } : undefined),
-            ...(payload.authorIsBot
+            ...(payload.authorIsBot || !input.actorIdentityId
               ? undefined
               : { authorIdentityId: input.actorIdentityId }),
           }),

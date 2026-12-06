@@ -572,7 +572,7 @@ export async function takeDueTimerWatches(
 
 /** List active subscriptions bound to one conversation. */
 export async function listWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: { state: StateAdapter },
   input: {
     conversationId: string;
     nowMs?: number;

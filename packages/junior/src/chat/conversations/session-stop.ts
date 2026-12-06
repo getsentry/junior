@@ -24,7 +24,14 @@ import {
 } from "@/chat/task-execution/store";
 import type { StopConversationWorkResult } from "@/chat/task-execution/state";
 import { cancelSignInWait } from "@/chat/task-execution/turn-cancel";
-import { stopTurns } from "@/core/turn/schedule";
+import {
+  settleStoppedTurns,
+  stopTurnsInTransaction,
+  type StoppedTurns,
+  type StopTurnsOptions,
+  type UnsettledStop,
+} from "@/core/turn/schedule";
+import { withConversationEventLock } from "@/conversation-events/lock";
 import { juniorConversations } from "@/db/schema";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -36,7 +43,15 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { compat__stoppedMessages } from "@/turn-steps/compat__stopped-input";
+import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
+import { compat__writeStoppedTurn } from "@/turn-steps/compat__stopped-turn";
+import { findSourcedInputsById } from "@/core/turn/inbox";
+import {
+  type CoreStopRecord,
+  deleteCoreStopRecord,
+  readCoreStopRecord,
+  saveCoreStopRecord,
+} from "./core-stop-record";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 /**
@@ -150,10 +165,20 @@ export async function stopConversationTree(
     return [];
   }
   const stoppedAt = new Date(options.stoppedAtMs);
+  const engine = createEngineContext(app);
+  const coreStops = new Map<string, UnsettledStop>();
+  const priorStoppedAt = new Map<string, number | undefined>();
   const reported = await app.sql.transaction(async () => {
     // The executor's transaction nests as a savepoint inside a caller's
     // lock. A Drizzle transaction would commit the caller's.
     const tx = app.sql.db();
+    // Each Conversation's lock before its row, as placement takes them, so
+    // core's cancel commits with the stop: placement never sees the stop
+    // before the cancel and drops waiting person input on its own.
+    for (const conversationId of [...conversationIds].sort()) {
+      // oxlint-disable-next-line no-await-in-loop -- Locks go in id order.
+      await withConversationEventLock(app.sql, conversationId, async () => {});
+    }
     // Lock in id order, as `resumeConversationTree` does, so a stop and a
     // resume of overlapping trees cannot deadlock.
     const locked = await tx
@@ -178,6 +203,20 @@ export async function stopConversationTree(
         ),
       );
     await setConversationStatus(tx, conversationIds, { status: "stopped" });
+    for (const conversationId of conversationIds) {
+      coreStops.set(
+        conversationId,
+        // oxlint-disable-next-line no-await-in-loop -- One stop per Conversation, under its held lock.
+        await stopTurnsInTransaction(
+          engine,
+          conversationId,
+          coreStopOptions(app, conversationId, options),
+        ),
+      );
+    }
+    for (const row of locked) {
+      priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
+    }
     // A Conversation that was running reports this stop. A retry of a stop
     // that failed before its report finds its own stop time and reports it
     // again; the Event key holds the stop time, so it delivers once. A later
@@ -188,6 +227,46 @@ export async function stopConversationTree(
         : [],
     );
   });
+  const state = options.state ?? app.state;
+  // Core's cut is committed, so a failure from here on must not let a retry
+  // apply its cutoff again. Main's saved stop counts the same way.
+  const onStopSaved = once(options.onStopSaved);
+  const owed = new Map<string, CoreStopRecord>();
+  for (const [conversationId, stopped] of coreStops) {
+    if (stopped.turnIds.length === 0 && stopped.dropped.length === 0) continue;
+    onStopSaved();
+    const priorMs = priorStoppedAt.get(conversationId);
+    owed.set(conversationId, {
+      stoppedAtMs: Math.max(priorMs ?? 0, stoppedAt.getTime()),
+      runId: stopped.turnIds[0] ?? randomUUID(),
+      inputIds: unclaimedOf(stopped).map((input) => input.inputId),
+    });
+  }
+  // A retry of a stop that failed after its cut gets that cut's result.
+  await mapBounded(conversationIds, async (conversationId) => {
+    const record = owed.get(conversationId);
+    if (record) {
+      await saveCoreStopRecord(state, conversationId, record);
+      return;
+    }
+    const earlier = await readCoreStopRecord(
+      state,
+      conversationId,
+      priorStoppedAt.get(conversationId),
+    );
+    if (earlier) owed.set(conversationId, earlier);
+  });
+  // Its sends log their own failures, so a stop that committed returns.
+  const settled = new Map(
+    await mapBounded(
+      [...coreStops],
+      async ([conversationId, stopped]) =>
+        [
+          conversationId,
+          await settleStoppedTurns(engine, conversationId, stopped),
+        ] as const,
+    ),
+  );
   const queue = options.queue ?? createVercelConversationWorkQueue(app);
   await mapBounded(reported, (conversationId) =>
     publishAgentUpdate(
@@ -209,67 +288,124 @@ export async function stopConversationTree(
     ),
   );
   return await mapBounded(conversationIds, async (conversationId) => {
-    await holdPendingInput(app, conversationId, options);
-    await cancelSignInWait(app, conversationId, options.state);
-    if (app.config.turnEngine === "core") {
-      return await stopCoreTurns(app, conversationId, options);
+    const stopped = settled.get(conversationId)!;
+    let mainSaved = false;
+    try {
+      await holdPendingInput(app, conversationId, options);
+      await cancelSignInWait(app, conversationId, options.state);
+      // Both engines: after a flip of the configured engine, the old one's
+      // work runs on (`compat__whileCoreIdle`), and the stop must end it.
+      const main = await stopConversationWork(app, {
+        conversationId,
+        conversationStore: options.conversationStore,
+        nowMs: options.nowMs,
+        onStopSaved: () => {
+          mainSaved = true;
+        },
+        sentAtOrBeforeMs: options.sentAtOrBeforeMs,
+        state: options.state ?? app.state,
+      });
+      if (mainSaved) onStopSaved();
+      const core = await finishCoreStop(
+        app,
+        conversationId,
+        stopped,
+        owed.get(conversationId),
+      );
+      if (owed.has(conversationId)) {
+        await deleteCoreStopRecord(state, conversationId);
+      }
+      return bothStops(main, core);
+    } catch (error) {
+      if (mainSaved) onStopSaved();
+      throw error;
     }
-    return await stopConversationWork(app, {
-      conversationId,
-      conversationStore: options.conversationStore,
-      nowMs: options.nowMs,
-      onStopSaved: options.onStopSaved,
-      sentAtOrBeforeMs: options.sentAtOrBeforeMs,
-      state: options.state ?? app.state,
-    });
   });
 }
 
+function unclaimedOf<T extends { attemptedAt: Date | null }>({
+  dropped,
+}: {
+  dropped: readonly T[];
+}): T[] {
+  return dropped.filter((input) => input.attemptedAt === null);
+}
+
+function once(callback: (() => void) | undefined): () => void {
+  let called = false;
+  return () => {
+    if (called) return;
+    called = true;
+    callback?.();
+  };
+}
+
+// One engine at a time runs a Conversation, so at most one stop finds work.
+// A main Run and core input that it holds can both, so both report.
+function bothStops(
+  main: StopConversationWorkResult,
+  core: StopConversationWorkResult,
+): StopConversationWorkResult {
+  if (main.status === "no_work") return core;
+  if (core.status === "no_work") return main;
+  return {
+    status: "requested",
+    runId: main.runId,
+    pendingMessages: [...main.pendingMessages, ...core.pendingMessages],
+  };
+}
+
 /**
- * Cancel the open core Turns and waiting inputs of a Conversation by sent
- * time. Dropped person input that no attempt claimed comes back as main's
- * pending messages; later person input waits and ends the stop. The first
- * stopped Turn, else a new id as on main, stands in for main's run.
+ * How core's stop of a Conversation treats its inputs, by sent time when the
+ * stop has a cutoff. Dropped person input that no attempt claimed comes back
+ * as main's pending messages; person input after the cutoff waits and ends
+ * the stop.
  */
-async function stopCoreTurns(
-  app: Pick<
-    AppContext,
-    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
-  >,
+function coreStopOptions(
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
-  options: {
-    onStopSaved?: (() => void) | undefined;
-    sentAtOrBeforeMs?: number | undefined;
-    stoppedAtMs: number;
-  },
+  options: { sentAtOrBeforeMs?: number | undefined },
+): StopTurnsOptions {
+  return {
+    // With no cutoff, as main's stop, all waiting person input drops.
+    sentAtOrBeforeMs: options.sentAtOrBeforeMs,
+    // Automated input sent after the stop drops: it would run while the
+    // Conversation stays stopped.
+    canMove: (input) => isPersonInput(input.source.kind),
+    // An Event waiting at the stop, or in a Turn that never started, is held
+    // at the next placement, as main saves its pending Events as held input.
+    keepWaiting: (input) => input.source.kind === "event",
+    // Compat: with no Turn running, main runs a web input that waits at
+    // the stop as a Turn that ends cancelled, which main's readers show.
+    inTransaction: (stopped) =>
+      compat__writeStoppedTurn(
+        { executor: app.sql, state: app.state },
+        conversationId,
+        stopped.turnIds,
+        unclaimedOf(stopped),
+      ),
+  };
+}
+
+/**
+ * Finish core's committed stop of a Conversation. The first stopped Turn,
+ * else a new id as on main, stands in for main's run.
+ */
+async function finishCoreStop(
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
+  conversationId: string,
+  { returned }: StoppedTurns,
+  owed: CoreStopRecord | undefined,
 ): Promise<StopConversationWorkResult> {
-  const { turnIds, dropped, returned } = await stopTurns(
-    createEngineContext(app),
-    conversationId,
-    {
-      // The stop is saved before this runs, so person input sent after it
-      // can be admitted in between. It keeps running.
-      sentAtOrBeforeMs: options.sentAtOrBeforeMs ?? options.stoppedAtMs,
-      // Automated input sent after the stop drops: it would run while the
-      // Conversation stays stopped.
-      canMove: (input) => isPersonInput(input.source.kind),
-      // An Event waiting at the stop is held at the next placement, as main
-      // saves it as held input.
-      keepWaiting: (input) => input.source.kind === "event",
-    },
-  );
   // As main's stop, clear the receipt of input that no attempt claimed: no
   // Turn reads it, so no Turn settles its receipt.
-  const unclaimed = dropped.filter((input) => input.attemptedAt === null);
+  const unclaimed = await findSourcedInputsById(
+    { executor: app.sql },
+    owed?.inputIds ?? [],
+  );
   await clearSlackReceipts(app, unclaimed);
-  const stoppedWork = turnIds.length > 0 || dropped.length > 0;
-  // The stop is committed, so a failed resume must not let a retry apply
-  // its cutoff again.
-  if (stoppedWork) {
-    options.onStopSaved?.();
-  }
   // Person input sent after the cutoff ends the stop, also when the stop
-  // found nothing else to cancel.
+  // found nothing else to cancel. If this fails, its placement ends it.
   if (returned.length > 0) {
     await resumeConversationTree(
       app,
@@ -277,14 +413,14 @@ async function stopCoreTurns(
       Math.max(...returned.map((input) => input.sentAt.getTime())),
     );
   }
-  if (!stoppedWork) {
+  if (!owed) {
     return { status: "no_work" };
   }
   return {
     status: "requested",
-    runId: turnIds[0] ?? randomUUID(),
+    runId: owed.runId,
     // A claimed input is in the transcript already, as main's drained one is.
-    pendingMessages: compat__stoppedMessages(conversationId, unclaimed),
+    pendingMessages: compat__personInputMessages(conversationId, unclaimed),
   };
 }
 

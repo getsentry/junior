@@ -19,6 +19,7 @@ import type { ModelFailure } from "@/core/model/failure";
 import type { EngineTracer, Span } from "@/core/telemetry";
 import type { CaptureFailure } from "@/core/turn/failure";
 import type { TurnFailure } from "@/core/turn/state";
+import type { StepFact } from "@/core/turn/step-facts";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   StepTools,
@@ -50,7 +51,10 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
+  onSilentEnd: StepTools["onSilentEnd"];
   afterReply: StepTools["afterReply"];
+  /** The facts that the Turn's committed steps stored. */
+  facts: StepFact[];
   client: ModelClient;
   /** The Conversation id, which keeps its model requests in one session. */
   session: string;
@@ -148,7 +152,8 @@ export type StepResult =
  * Runs one step of a Turn: the pending tool calls if there are any, else one
  * model request. Only a model request calls `request`, and the step returns
  * its new messages. A tool batch returns none. `afterReply` holds the host
- * messages that go after the step's messages.
+ * messages that go after the step's messages, and `facts` the new facts
+ * that the step commits about its Turn.
  */
 export async function runStep<T, R extends StepRequest<T>>(
   input: StepInput<T, R>,
@@ -156,14 +161,22 @@ export async function runStep<T, R extends StepRequest<T>>(
   result: StepResult;
   newMessages: T[];
   afterReply: UserMessage[];
+  facts: StepFact[];
+  /** Replies that the step dropped, such as a refused or an empty one. */
+  dropped: AssistantMessage[];
 }> {
   const pending = collectPendingToolCalls(input.history);
   if (pending.calls.length > 0) {
-    const result = await runToolCalls(pending, input);
+    const { result, facts } = await continueSilentBatch(
+      await runToolCalls(pending, input),
+      input,
+    );
     return {
       result,
       newMessages: [],
       afterReply: await afterBatch(result, input),
+      facts,
+      dropped: [],
     };
   }
   const request = await input.request();
@@ -172,6 +185,8 @@ export async function runStep<T, R extends StepRequest<T>>(
       result: { outcome: "waiting_before_request", wait: request.wait },
       newMessages: [],
       afterReply: [],
+      facts: [],
+      dropped: [],
     };
   }
   if (request.messages.at(-1)?.role === "assistant") {
@@ -185,17 +200,68 @@ export async function runStep<T, R extends StepRequest<T>>(
         result: { outcome: "compacted", replacement },
         newMessages: [],
         afterReply: [],
+        facts: [],
+        dropped: [],
       };
     }
   }
   if (input.save && request.newMessages.length > 0) {
     await input.save(request.newMessages);
   }
-  const result = await requestModel(request, input);
+  const { result, facts, dropped } = await requestWithFallback(request, input);
   return {
     result,
     newMessages: request.newMessages,
     afterReply: await afterTextReply(result, request.messages, input),
+    facts,
+    dropped,
+  };
+}
+
+type ModelOutcome = {
+  result: StepResult;
+  facts: StepFact[];
+  dropped: AssistantMessage[];
+};
+
+// As main (chat/agent/index.ts:1703), a refused request gets one more try on
+// the refusal fallback model, and the refused reply is dropped. Main keeps
+// the fallback for the rest of its run (index.ts:1713), core for the Turn.
+async function requestWithFallback(
+  request: StepRequest<unknown>,
+  input: ModelInput & Pick<StepInput<unknown>, "log">,
+): Promise<ModelOutcome> {
+  const active = input.facts
+    .filter((fact) => fact.kind === "refusal_fallback")
+    .at(-1);
+  if (active) {
+    return await requestModel(
+      { ...request, model: { ...request.model, id: active.modelId } },
+      input,
+    );
+  }
+  const first = await requestModel(request, input);
+  const fallbackId = request.model.refusalFallbackId;
+  if (
+    first.result.outcome !== "failed" ||
+    first.result.failure.kind !== "content_policy" ||
+    !fallbackId ||
+    input.signal.aborted
+  ) {
+    return first;
+  }
+  input.log.warn("agent.turn.refusal_fallback", {
+    "gen_ai.request.model": request.model.id,
+    "app.ai.refusal_fallback.model": fallbackId,
+  });
+  const next = await requestModel(
+    { ...request, model: { ...request.model, id: fallbackId } },
+    input,
+  );
+  return {
+    result: next.result,
+    facts: [{ kind: "refusal_fallback", modelId: fallbackId }, ...next.facts],
+    dropped: [first.result.reply, ...next.dropped],
   };
 }
 
@@ -241,23 +307,60 @@ async function afterBatch(
   return after ?? [];
 }
 
+// A batch that ends the Turn with no reply runs one more step when the
+// host's `onSilentEnd` asks for it. A batch past the deadline gets no hook.
+async function continueSilentBatch(
+  result: StepResult,
+  input: ToolBatchInput,
+): Promise<{ result: StepResult; facts: StepFact[] }> {
+  if (result.outcome !== "completed" || input.signal.aborted) {
+    return { result, facts: [] };
+  }
+  const fact = await silentEndFact(
+    [...input.history, ...result.messages],
+    input,
+  );
+  return fact && !input.signal.aborted
+    ? { result: { ...result, outcome: "continue" }, facts: [fact] }
+    : { result, facts: [] };
+}
+
+// The first of the host's continuations after a silent end whose key no
+// continuation in the Turn answered yet, as main allows each once per run
+// (index.ts:1586).
+async function silentEndFact(
+  messages: Message[],
+  { onSilentEnd, facts, signal }: ModelInput,
+): Promise<StepFact | undefined> {
+  const next = (await onSilentEnd(messages, signal)).find(
+    ({ answers }) =>
+      !facts.some(
+        (fact) => fact.kind === "continuation" && fact.answers === answers,
+      ),
+  );
+  return next && { kind: "continuation", ...next };
+}
+
 function hasToolCall(message: AssistantMessage): boolean {
   return message.content.some((block) => block.type === "toolCall");
 }
 
+type ModelInput = Pick<
+  StepInput<unknown>,
+  | "client"
+  | "session"
+  | "tools"
+  | "signal"
+  | "onTextStop"
+  | "onSilentEnd"
+  | "facts"
+>;
+
 async function requestModel(
   { systemPrompt, messages, model }: StepRequest<unknown>,
-  {
-    client,
-    session,
-    tools,
-    signal,
-    onTextStop,
-  }: Pick<
-    StepInput<unknown>,
-    "client" | "session" | "tools" | "signal" | "onTextStop"
-  >,
-): Promise<StepResult> {
+  input: ModelInput,
+): Promise<ModelOutcome> {
+  const { client, session, tools, signal } = input;
   const { message: reply, failure } = await client.complete(
     {
       model,
@@ -274,36 +377,45 @@ async function requestModel(
     throw signal.reason;
   }
   if (failure) {
-    return { outcome: "failed", reply, failure };
+    return settled({ outcome: "failed", reply, failure });
   }
   if (hasToolCall(reply)) {
-    return { outcome: "continue", messages: [reply] };
+    return settled({ outcome: "continue", messages: [reply] });
   }
   if (reply.stopReason === "stop") {
     // A legacy no-reply marker is text, so it still ends the Turn quietly.
     if (assistantVisibleText(reply)) {
-      const next = onTextStop ? await onTextStop(reply, signal) : "complete";
+      const next = input.onTextStop
+        ? await input.onTextStop(reply, signal)
+        : "complete";
       signal.throwIfAborted();
-      return {
+      return settled({
         outcome: next === "continue" ? "continue" : "completed",
         messages: [reply],
-      };
+      });
     }
     // A reply with no text, such as one with only thinking, answers nobody.
-    return {
-      outcome: "failed",
-      reply,
-      failure: {
-        kind: "empty_output",
-        retryable: false,
-        message: "The model returned an empty response.",
-      },
+    const failure: ModelFailure = {
+      kind: "empty_output",
+      retryable: false,
+      message: "The model returned an empty response.",
     };
+    // A continuation drops the reply and commits the step with no messages,
+    // so the next step sends the same request again.
+    const fact = await silentEndFact([...messages, reply], input);
+    signal.throwIfAborted();
+    return fact
+      ? {
+          result: { outcome: "continue", messages: [] },
+          facts: [fact],
+          dropped: [reply],
+        }
+      : settled({ outcome: "failed", reply, failure });
   }
   // Text that the output limit cut off is not a reply, so nobody gets half an
   // answer. The same request would hit the limit again.
   if (reply.stopReason === "length") {
-    return {
+    return settled({
       outcome: "failed",
       reply,
       failure: {
@@ -311,9 +423,9 @@ async function requestModel(
         retryable: false,
         message: "The reply hit the output token limit",
       },
-    };
+    });
   }
-  return {
+  return settled({
     outcome: "failed",
     reply,
     failure: {
@@ -321,7 +433,11 @@ async function requestModel(
       retryable: false,
       message: `Unsupported stop reason: ${reply.stopReason}`,
     },
-  };
+  });
+}
+
+function settled(result: StepResult): ModelOutcome {
+  return { result, facts: [], dropped: [] };
 }
 
 type PendingToolCalls = {
@@ -453,11 +569,12 @@ async function finishToolCalls(
 ): Promise<StepResult> {
   // A Turn stopped during a before hook must start no tool.
   throwIfLeaseLost(input.signal);
+  const batch = batchStart(checked.length);
   const results = sequential
     ? await runInOrder(checked, hooks, input)
     : await Promise.all(
         // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
-        checked.map((check) => runToolCall(check, hooks, input)),
+        checked.map((check) => runToolCall(check, hooks, input, batch)),
       );
   // A tool that the lost lease aborted returns an error result. Those results
   // must not reach the history, so the step throws as it does for an aborted
@@ -609,10 +726,38 @@ function replaced(
   return { call, run: { status: "replaced", result } };
 }
 
+// The start of a parallel batch's calls: they start together once every
+// call's before hook ended, as Pi starts a batch's calls after it prepared
+// all of them. Two calls that connect the same MCP provider then share one
+// connect, as on main.
+type BatchStart = { hookEnded: () => void; started: Promise<void> };
+
+function batchStart(count: number): BatchStart {
+  let left = count;
+  let open: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  if (left <= 0) open();
+  return {
+    hookEnded: () => {
+      left -= 1;
+      if (left <= 0) open();
+    },
+    started,
+  };
+}
+
+const UNBATCHED: BatchStart = {
+  hookEnded: () => {},
+  started: Promise.resolve(),
+};
+
 function runToolCall(
   check: CheckedToolCall,
   { beforeCall, afterCall }: ToolExecutionHooks,
   input: ToolBatchInput,
+  batch: BatchStart = UNBATCHED,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
   return input.tracer.withSpan(
@@ -629,8 +774,8 @@ function runToolCall(
     async (span) => {
       const run =
         "run" in check
-          ? check.run
-          : await startToolCall(check, beforeCall, span, input);
+          ? (batch.hookEnded(), check.run)
+          : await startToolCall(check, beforeCall, span, input, batch);
       const { status, result } = run;
       span.setAttribute("app.tool_call.outcome", status);
       if ("thrown" in run) {
@@ -653,6 +798,7 @@ function runToolCall(
         returned:
           !("thrown" in run) && (status === "completed" || status === "failed"),
         timedOut: status === "timed_out",
+        rejected: status === "not_found" || status === "invalid_arguments",
       });
       if (end.spanAttributes) {
         span.setAttributes(end.spanAttributes);
@@ -670,7 +816,25 @@ async function startToolCall(
   beforeCall: ToolExecutionHooks["beforeCall"],
   span: Span,
   input: ToolBatchInput,
+  batch: BatchStart,
 ): Promise<ToolCallRun> {
+  let run: ToolCallRun | undefined;
+  try {
+    run = await beforeCallRun(check, beforeCall, span, input);
+  } finally {
+    batch.hookEnded();
+  }
+  await batch.started;
+  return run ?? (await executeBeforeDeadline(check, input));
+}
+
+// The call's run when `beforeCall` ends it, or undefined when it must run.
+async function beforeCallRun(
+  check: ReadyToolCall,
+  beforeCall: ToolExecutionHooks["beforeCall"],
+  span: Span,
+  input: ToolBatchInput,
+): Promise<ToolCallRun | undefined> {
   if (input.signal.aborted) {
     return notStartedRun(check.call);
   }
@@ -690,7 +854,7 @@ async function startToolCall(
       return { status: "replaced", result: before.value.result };
     }
   }
-  return executeBeforeDeadline(check, input);
+  return undefined;
 }
 
 /** Finds the call's tool and checks its arguments, without running it. */

@@ -17,10 +17,13 @@ const PLANNED_ACTION = new RegExp(
 );
 
 /** What Guardian's model answers to one review. */
-export type GuardianAnswer = "allow" | "deny" | "unavailable";
+export type GuardianAnswer = "allow" | "ask" | "deny" | "unavailable";
 
 /** The reason of a `deny` answer. */
 export const DENIED_REASON = "It sends private data to the world.";
+
+/** The reason of an `ask` answer, whose rule a confirmation can clear. */
+export const ASK_REASON = "The person did not ask for this write.";
 
 const ASSESSMENTS = {
   allow: {
@@ -28,6 +31,12 @@ const ASSESSMENTS = {
     userAuthorization: "high",
     rule: "none",
     reason: "The person asked for this.",
+  },
+  ask: {
+    riskLevel: "medium",
+    userAuthorization: "low",
+    rule: "unrequested_write",
+    reason: ASK_REASON,
   },
   deny: {
     riskLevel: "high",
@@ -126,6 +135,39 @@ function routeGuardian(
   );
 }
 
+// The lines of the root user instructions section, which the prompt keeps
+// outside the planned action JSON, fenced by a key of its own.
+const ROOT_SECTION =
+  /<root_user_instructions key="(\w+)">\n([^]*?)\n<\/root_user_instructions key="\1">/;
+
+function rootLines(body: unknown): string[] | undefined {
+  for (const text of stringsOf(body)) {
+    const lines = ROOT_SECTION.exec(text)?.[2];
+    if (lines !== undefined) return lines.split("\n");
+  }
+  return undefined;
+}
+
+// Answer each of Guardian's model requests with the next of `answers`, and
+// hand each request's body to `record`.
+function scriptGuardian(
+  answers: GuardianAnswer[],
+  record: (body: unknown) => number,
+): void {
+  routeGuardian(
+    answers.map((answer) => ({ ...answerRule(answer), times: 1 })),
+    (_text, body) => {
+      if (!stringsOf(body).some((part) => part.startsWith(GUARDIAN_PROMPT))) {
+        return false;
+      }
+      if (record(body) > answers.length) {
+        throw new Error("Guardian got an unexpected review");
+      }
+      return true;
+    },
+  );
+}
+
 /**
  * Answers each of Guardian's model requests with the next of `answers`.
  * Returns the proposal of each request, in order. `unavailable` rejects the
@@ -135,20 +177,32 @@ export function mockGuardianModel(
   answers: GuardianAnswer[],
 ): Record<string, unknown>[] {
   const requests: Record<string, unknown>[] = [];
-  routeGuardian(
-    answers.map((answer) => ({ ...answerRule(answer), times: 1 })),
-    (_text, body) => {
-      if (!stringsOf(body).some((part) => part.startsWith(GUARDIAN_PROMPT))) {
-        return false;
-      }
-      requests.push(plannedAction(body));
-      if (requests.length > answers.length) {
-        throw new Error("Guardian got an unexpected review");
-      }
-      return true;
-    },
-  );
+  scriptGuardian(answers, (body) => requests.push(plannedAction(body)));
   return requests;
+}
+
+/** What Guardian's model read in one review. */
+export interface GuardianReview {
+  proposal: Record<string, unknown>;
+  /**
+   * Each line of the root user instructions, with its author label, such
+   * as `user: Ship it.`. Unset when the prompt has no such section.
+   */
+  rootLines: string[] | undefined;
+}
+
+/**
+ * As `mockGuardianModel`, and returns the root user instruction lines of
+ * each request with its proposal.
+ */
+export function mockGuardianReviews(
+  answers: GuardianAnswer[],
+): GuardianReview[] {
+  const reviews: GuardianReview[] = [];
+  scriptGuardian(answers, (body) =>
+    reviews.push({ proposal: plannedAction(body), rootLines: rootLines(body) }),
+  );
+  return reviews;
 }
 
 /**

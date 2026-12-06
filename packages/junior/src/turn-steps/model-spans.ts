@@ -3,6 +3,7 @@
 // main's spans so existing queries keep working. A private Conversation
 // records only message metadata, never content.
 import { performance } from "node:perf_hooks";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
   toCanonicalInputMessage,
   toCanonicalOutputMessage,
@@ -16,6 +17,7 @@ import {
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import type { ModelSpans } from "@/core/model/client";
+import { noteStepModelReply, noteStepModelRequest } from "./step-agent-span";
 
 const GATEWAY_ATTRIBUTES = {
   "gen_ai.provider.name": "vercel-ai-gateway",
@@ -27,6 +29,8 @@ const GATEWAY_ATTRIBUTES = {
 export const gatewayModelSpans: ModelSpans = {
   request: ({ model, session, context }) => {
     const content = model.recordContent;
+    // The step's agent span sums its requests.
+    noteStepModelRequest(context);
     return {
       ...GATEWAY_ATTRIBUTES,
       "gen_ai.operation.name": "chat",
@@ -61,25 +65,10 @@ export const gatewayModelSpans: ModelSpans = {
         : undefined),
     };
   },
-  reply: ({ model }, message) => ({
-    ...toGenAiMessagesTraceAttributes("gen_ai.output", [message]),
-    ...(model.recordContent
-      ? {
-          "gen_ai.output.messages": serializeGenAiAttribute([
-            toCanonicalOutputMessage(message),
-          ]),
-        }
-      : undefined),
-    ...extractGenAiUsageAttributes(message),
-    // The 1h-retention part of the cache write. The key avoids "token",
-    // because Sentry scrubs keys that contain it.
-    "app.ai.usage.cache_write_1h": message.usage.cacheWrite1h,
-    "gen_ai.response.finish_reasons": [
-      normalizeGenAiFinishReason(message.stopReason),
-    ],
-    "gen_ai.response.model": message.model,
-    "gen_ai.response.id": message.responseId,
-  }),
+  reply: ({ model }, message) => {
+    noteStepModelReply(message);
+    return replyAttributes(model, message);
+  },
   // The cache prefix hashes of the request body, the Vercel request id and
   // event loop load when the response starts, and how AI Gateway routed the
   // request.
@@ -111,3 +100,28 @@ export const gatewayModelSpans: ModelSpans = {
     };
   },
 };
+
+function replyAttributes(
+  model: { recordContent: boolean },
+  message: AssistantMessage,
+) {
+  return {
+    ...toGenAiMessagesTraceAttributes("gen_ai.output", [message]),
+    ...(model.recordContent
+      ? {
+          "gen_ai.output.messages": serializeGenAiAttribute([
+            toCanonicalOutputMessage(message),
+          ]),
+        }
+      : undefined),
+    ...extractGenAiUsageAttributes(message),
+    // The 1h-retention part of the cache write. The key avoids "token",
+    // because Sentry scrubs keys that contain it.
+    "app.ai.usage.cache_write_1h": message.usage.cacheWrite1h,
+    "gen_ai.response.finish_reasons": [
+      normalizeGenAiFinishReason(message.stopReason),
+    ],
+    "gen_ai.response.model": message.model,
+    "gen_ai.response.id": message.responseId,
+  };
+}

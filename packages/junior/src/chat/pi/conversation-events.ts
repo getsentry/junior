@@ -13,6 +13,7 @@ import type {
   ConversationEventData,
 } from "@/chat/conversations/history";
 import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+import { STEP_FACT_EVENT_TYPE } from "@/core/turn/step-facts";
 import {
   type ConversationMessageProvenance,
   contextProvenance,
@@ -87,6 +88,13 @@ export function projectConversationEvents(
 
   for (const event of events) {
     if (options.maxSeq !== undefined && event.seq > options.maxSeq) break;
+    // A core step's fact about its Turn is bookkeeping, never model context.
+    if (
+      event.data.type === "unknown" &&
+      event.data.originalType === STEP_FACT_EVENT_TYPE
+    ) {
+      continue;
+    }
     // Skipping an unknown active-history fact could silently change model
     // context; an upgrade migration must normalize it before replay.
     if (event.data.type === "unknown") {

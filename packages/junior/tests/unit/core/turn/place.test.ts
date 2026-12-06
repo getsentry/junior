@@ -14,7 +14,7 @@ const SOURCE = {
 
 // Inputs in sent order, as placement reads them.
 function inputs(
-  ...specs: Array<[id: string, group: string, delivery?: "interrupt"]>
+  ...specs: Array<[id: string, group: string, delivery?: "interrupt" | "steer"]>
 ): WaitingInput[] {
   return specs.map(([inputId, groupKey, delivery], index) => ({
     inputId,
@@ -45,6 +45,7 @@ function turn(turnId: string, groupKey: string, started: boolean): OpenTurn {
     groupKey,
     started,
     waitKind: null,
+    interrupt: false,
   };
 }
 
@@ -132,7 +133,7 @@ describe("planPlacement", () => {
     expect(plan.steps).toEqual([{ inputId: "a2", join: "turn-a" }]);
   });
 
-  it("supersedes the started Turn for another group's interrupt, and joins later input of that group to the new Turn", () => {
+  it("supersedes the started Turn for another group's interrupt, and keeps later deferred input of that group out of the new Turn", () => {
     const waiting = inputs(["b1", "B", "interrupt"], ["b2", "B"]);
 
     const plan = planPlacement({
@@ -143,7 +144,84 @@ describe("planPlacement", () => {
 
     expect(plan.steps).toEqual([
       { inputId: "b1", create: "new:0", priority: 0, supersede: "turn-a" },
-      { inputId: "b2", join: "new:0" },
+    ]);
+  });
+
+  it("joins a steer to the started Turn of its group, and waits behind another group's", () => {
+    const waiting = inputs(["a2", "A", "steer"], ["b1", "B", "steer"]);
+
+    const plan = planPlacement({
+      inputs: waiting,
+      decisions: placeAll(waiting),
+      openTurns: [turn("turn-a", "A", true)],
+    });
+
+    expect(plan.steps).toEqual([{ inputId: "a2", join: "turn-a" }]);
+  });
+
+  it("places a later interrupt before an earlier steer that must wait", () => {
+    const waiting = inputs(["b1", "B", "steer"], ["c1", "C", "interrupt"]);
+
+    const plan = planPlacement({
+      inputs: waiting,
+      decisions: placeAll(waiting),
+      openTurns: [turn("turn-a", "A", true)],
+    });
+
+    expect(plan.steps).toEqual([
+      {
+        inputId: "c1",
+        create: "new:0",
+        priority: expect.any(Number),
+        supersede: "turn-a",
+      },
+    ]);
+  });
+
+  it("does not join a steer to a Turn that a later interrupt supersedes", () => {
+    const waiting = inputs(["a2", "A", "steer"], ["c1", "C", "interrupt"]);
+
+    const plan = planPlacement({
+      inputs: waiting,
+      decisions: placeAll(waiting),
+      openTurns: [turn("turn-a", "A", true)],
+    });
+
+    expect(plan.steps.map((step) => step.inputId)).toEqual(["c1"]);
+  });
+
+  it("puts an interrupt ahead of a queued Turn of deferred input, and later deferred input in that Turn", () => {
+    const waiting = inputs(["a2", "A", "interrupt"], ["a3", "A"]);
+
+    const plan = planPlacement({
+      inputs: waiting,
+      decisions: placeAll(waiting),
+      openTurns: [turn("turn-a", "A", false)],
+    });
+
+    expect(plan.steps).toEqual([
+      { inputId: "a2", create: "new:0", priority: 0 },
+      { inputId: "a3", join: "turn-a" },
+    ]);
+  });
+
+  it("puts later interrupts of the same group in the Turn that went ahead of deferred input", () => {
+    const waiting = inputs(
+      ["a2", "A", "interrupt"],
+      ["a3", "A", "interrupt"],
+      ["a4", "A", "steer"],
+    );
+
+    const plan = planPlacement({
+      inputs: waiting,
+      decisions: placeAll(waiting),
+      openTurns: [turn("turn-a", "A", false)],
+    });
+
+    expect(plan.steps).toEqual([
+      { inputId: "a2", create: "new:0", priority: 0 },
+      { inputId: "a3", join: "new:0" },
+      { inputId: "a4", join: "new:0" },
     ]);
   });
 

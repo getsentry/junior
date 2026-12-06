@@ -773,7 +773,7 @@
     "packages/junior/src/chat/conversations/sql/history.ts": 2,
     "packages/junior/src/chat/conversations/sql/migrations.ts": 1,
     "packages/junior/src/chat/conversations/sql/privacy.ts": 1,
-    "packages/junior/src/chat/conversations/sql/purge.ts": 3,
+    "packages/junior/src/chat/conversations/sql/purge.ts": 2,
     "packages/junior/src/chat/conversations/sql/store.ts": 5,
     "packages/junior/src/chat/conversations/sql/subtree.ts": 1,
     "packages/junior/src/chat/conversations/store.ts": 3,

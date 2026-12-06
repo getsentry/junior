@@ -2,7 +2,7 @@
 // person's message, and the Turn's end settles it. Each test reads the
 // reactions that are left on the message.
 import { describe, expect, it } from "vitest";
-import { heldReply } from "../../fixtures/ai-gateway";
+import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -207,11 +207,8 @@ describe.each(ENGINES)(
       });
     });
 
-    // Intended difference: core sends only a Turn's final reply, so it
-    // throws away a final reply that missed a newer input and reruns the
-    // step. Main posts both replies.
     describe("delivery:reply-input-during-final-reply", () => {
-      it("posts the reply that missed a newer input and then the next one on main, and only the next one on core", async () => {
+      it("posts the reply that missed a newer input, then the reply to that input", async () => {
         const fixture = await createEngineFixture({ engine });
         const reply = heldReply("Done.");
         fixture.model.reply(reply, "Also done.");
@@ -226,9 +223,16 @@ describe.each(ENGINES)(
         reply.release();
         await fixture.drain();
 
-        expect(fixture.slackPosts(THREAD_TS)).toEqual(
-          engine === "main" ? ["Done.", "Also done."] : ["Also done."],
-        );
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done.", "Also done."]);
+        // The newer input steers into the same Turn, after the first reply.
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["success"]);
+        const second = messageTexts(fixture.model.agentPrompts()[1]!);
+        expect(second.slice(second.indexOf("Done."))).toEqual([
+          "Done.",
+          expect.stringContaining("and the logs"),
+        ]);
       });
     });
 

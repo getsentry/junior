@@ -26,7 +26,7 @@ import type {
 } from "@/core/telemetry";
 
 /** Sends one model request and streams the reply. */
-type SendModelRequest = (
+export type SendModelRequest = (
   model: Model<Api>,
   context: Context,
   options?: SimpleStreamOptions,
@@ -39,6 +39,8 @@ export type ModelSettings = {
   reasoning: ThinkingLevel | "none";
   /** True when the request's span may record message content. */
   recordContent: boolean;
+  /** The model that a refused Turn request tries once more on. */
+  refusalFallbackId: string | null;
 };
 
 /** One model request. */

@@ -35,7 +35,8 @@ related:
 - `webhook.handler.failed`
 - `conversation.work.failed`
 - `conversation.work.pending.requeued`
-- `agent.turn.failed`
+- `agent.turn.execution.failed`
+- `conversation.work.dead_lettered`
 - `sandbox.egress.credential.unavailable`
 
 ## Recovery order

@@ -9,9 +9,17 @@ import type {
   ToolCall,
   UserMessage,
 } from "@earendil-works/pi-ai";
+import type { AgentHistoryEntry } from "@/core/history/read";
+import type { ModelClient } from "@/core/model/client";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { TurnFailure } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
+
+/** A step's wake, with the agent history that its model request reads. */
+export type ToolsWake = {
+  startSeq: number;
+  history: readonly AgentHistoryEntry["message"][];
+};
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -64,12 +72,23 @@ export type ToolExecutionContext = {
 };
 
 /**
+ * One more step after a silent end. `answers` is the host's key for what it
+ * answers, such as an ask, and `reason` says why. Core stores both.
+ */
+export type SilentEndContinuation = { reason: string; answers: string };
+
+/**
  * The tools of one step, which the host builds for the claimed Turn. Core
  * calls `close` when the step ends, so the host can let go of what the tools
  * hold, such as a sandbox handle.
  */
 export type StepTools = {
   definitions: ToolDefinition[];
+  /**
+   * Makes the step's model request. The host gives its default client, or
+   * one that wraps it, such as to record the request for cache warming.
+   */
+  client: ModelClient;
   /** Host code that core runs around the step's tool calls. */
   hooks?: ToolExecutionHooks;
   /**
@@ -81,6 +100,16 @@ export type StepTools = {
     reply: AssistantMessage,
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
+  /**
+   * When the Turn would end with nothing anyone sees: an empty reply, or a
+   * tool batch that ends it, the continuations in order. The first whose key
+   * no continuation in the Turn answered runs one more step, with the empty
+   * reply dropped. When none is left, the Turn ends as it would.
+   */
+  onSilentEnd(
+    messages: Message[],
+    signal: AbortSignal,
+  ): Promise<SilentEndContinuation[]>;
   /**
    * Before the step's model request: a wait that the Turn needs first, such
    * as a sign-in that the step's tools need, or undefined. On a wait, the
@@ -136,6 +165,11 @@ export type AfterCallInput = {
   returned: boolean;
   /** The step's deadline cut the running call off, so `result` has no text. */
   timedOut: boolean;
+  /**
+   * Core's checks refused the call before `beforeCall`: no tool has its
+   * name, or its arguments do not match the tool's schema.
+   */
+  rejected: boolean;
 };
 
 /** What `afterCall` gives for one call. */

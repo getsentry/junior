@@ -18,7 +18,7 @@ function createState(): ToolState {
   return {
     getOperationResult: <T>(operationKey: string) =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey: string, result: unknown) => {
+    setOperationResult: async (operationKey: string, result: unknown) => {
       operationResultCache.set(operationKey, result);
     },
   };

@@ -10,8 +10,14 @@ import {
   setSpanAttributes,
   withLogContext,
 } from "@/chat/logging";
-import { saveHeldInput } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import {
+  holdPendingInput,
+  saveHeldInput,
+} from "@/chat/conversations/session-stop";
+import {
+  getConversationStoppedAtMs,
+  isHoldingAutomatedInput,
+} from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
@@ -51,6 +57,7 @@ import {
   type InboundMessage,
 } from "./store";
 import { isAttemptInterrupt, selectAttemptMessages } from "./attempt-selection";
+import { compat__wakeCoreAfterMainRun } from "./compat__core-exclusion";
 
 export const CONVERSATION_WORK_DEFER_DELAY_MS = 15_000;
 const CONVERSATION_STOP_CHECK_INTERVAL_MS = 500;
@@ -313,7 +320,10 @@ function createConversationStopSignal(
 
 /** Process one queue wake-up for a conversation. */
 export async function processConversationWork(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
@@ -323,7 +333,10 @@ export async function processConversationWork(
 }
 
 async function processConversationWorkInContext(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
@@ -385,21 +398,34 @@ async function processConversationWorkInContext(
     });
     return { status: "no_work" };
   }
-  if (lease.status === "active") {
+  // Compat: `deferred` is a core Turn that holds the Conversation. Main
+  // waits for it as for its own Run, and the Turn's end wakes it sooner.
+  if (lease.status === "active" || lease.status === "deferred") {
     const nudgeNowMs = now(options);
     await ensureConversationWake(app, {
       conversationId,
       conversationStore: options.conversationStore,
       delayMs: CONVERSATION_WORK_DEFER_DELAY_MS,
-      idempotencyKey: nudgeIdempotencyKey("active", conversationId, nudgeNowMs),
+      idempotencyKey: nudgeIdempotencyKey(
+        lease.status,
+        conversationId,
+        nudgeNowMs,
+      ),
       nowMs: nudgeNowMs,
       queue: options.queue,
       replaceExistingWake: true,
       state: options.state,
     });
-    logInfo("conversation.work.nudge.deferred", {
-      "app.lease.expires_at_ms": lease.leaseExpiresAtMs,
-    });
+    if (lease.status === "active") {
+      logInfo("conversation.work.nudge.deferred", {
+        "app.lease.expires_at_ms": lease.leaseExpiresAtMs,
+      });
+    } else {
+      // Main waits on the other engine.
+      logWarn("conversation.work.nudge.deferred", {
+        "app.lease.held_by": "core",
+      });
+    }
     return { status: "active" };
   }
 
@@ -580,6 +606,19 @@ async function processConversationWorkInContext(
       // A stop can take Event input between this read and the claim. Then
       // select again, so the Turn never runs input that the stop held.
       if (attemptMessageIds.length > 0) {
+        // A stop saves its hold before it takes the mailbox lock, so this
+        // claim can win that lock first. Hold the Events here then: the
+        // claim below sees them gone or held and starts no Turn on them.
+        if (
+          attemptMessages.some((message) => message.source === "event") &&
+          (await isHoldingAutomatedInput(app, conversationId))
+        ) {
+          await holdPendingInput(app, conversationId, {
+            conversationStore: options.conversationStore,
+            nowMs: now(options),
+            state: options.state,
+          });
+        }
         const claim = await claimConversationAttempt({
           conversationId,
           inboundMessageIds: attemptMessageIds,
@@ -830,6 +869,7 @@ async function processConversationWorkInContext(
         : { status: "completed" };
     }
 
+    await compat__wakeCoreAfterMainRun(app, conversationId, now(options));
     logInfo("conversation.work.completed", {
       "app.worker.elapsed_ms": now(options) - startedAtMs,
     });

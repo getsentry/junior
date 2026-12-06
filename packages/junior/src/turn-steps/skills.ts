@@ -11,7 +11,11 @@ import {
   type SkillMetadata,
 } from "@/chat/skills";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { isInstructionInput, type TurnRequester } from "./requester";
+import {
+  instructionText,
+  isAutomationRunInput,
+  type TurnRequester,
+} from "./requester";
 
 /** Every discovered skill, and the ones that `loadSkill` can load. */
 export type TurnSkills = {
@@ -19,19 +23,20 @@ export type TurnSkills = {
   loadable: SkillMetadata[];
 };
 
-// Main's invocation text: what people typed in this Turn. Text that nobody
-// typed, such as an Event's or a runtime input's, invokes no skill. Each step
-// reads the Turn's inputs again, so a `$name` in an input that arrives while
-// the Turn runs unlocks its skill from the next step on.
+// Main's invocation text: what people typed in this Turn, and an Automation
+// run's instructions, which its system Actor carries. An Event's, a runtime
+// input's or a parent agent's text invokes no skill. Each step reads the
+// inputs again, so a `$name` in an input that arrives while the Turn runs
+// unlocks its skill from the next step on.
 function invocationText(inputs: TurnRequester["inputs"]): string {
   return inputs
     .filter(
       ({ payload, source }) =>
-        isInstructionInput(source) &&
         !payload.runtimeInput &&
-        payload.actor.platform !== "system",
+        source.kind !== "parent_message" &&
+        (payload.actor.platform !== "system" || isAutomationRunInput(source)),
     )
-    .map(({ payload }) => payload.text)
+    .map(({ payload, source }) => instructionText(payload, source))
     .join("\n\n");
 }
 

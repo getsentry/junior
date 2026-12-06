@@ -17,7 +17,7 @@ import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createToolPipeline } from "@/chat/tool-support/pi-tool-adapter";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -91,7 +91,9 @@ async function runScript(source: string) {
     surface: "internal",
     turnId: "turn-read-event",
   });
-  const { scriptTools } = planToolExposure(createTools([], {}, context()));
+  const { scriptTools } = planToolExposure(
+    createTools([], {}, context(), { toolState: createToolState() }),
+  );
   const result = await runCodeModeScript({
     maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
     countToolCall: resume.countToolCall,

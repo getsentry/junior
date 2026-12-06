@@ -27,6 +27,7 @@ table documents its attributes and how to read them. Paths are under
 | `app.dispatch.id`                   | agent dispatch               | task and dispatch logs      |
 | `app.inbox_item.id`                | Inbox item                  | Inbox, delivery logs  |
 | `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | core step spans and logs    |
+| `app.turn.engine`                   | Turn engine, `main` or `core` | `queue.process` and `chat.turn` spans, turn logs |
 | `vcs.change.id`                     | Code change number           | code change record spans    |
 
 - `gen_ai.conversation.id` also names child agents. Count root Conversations
@@ -74,7 +75,10 @@ attributes. Nested logs and spans inherit them.
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
 | Core wake, Turn-ended or delivery retry message refused | `turn.wake.queue_message.rejected`, `turn.ended.queue_message.rejected`, `delivery.retry.queue_message.rejected` (warnings; bad or expired signature) | `core/turn/wake.ts`, `core/turn/ended.ts`, `delivery/retry.ts` |
-| Core Turn, input or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason` `queued_lost`, `lease_expired`, `input_unplaced` or `end_unpublished`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, spans `turn.sweep` and `delivery.sweep`, `turn.sweep.failed`, `turn.stop.reconcile.failed`, `turn.stop.wake.failed` | `core/turn/sweep.ts`, `delivery/sweep.ts` |
+| Core Turn, input or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason` `queued_lost`, `lease_expired`, `input_unplaced`, `end_unpublished` or `end_unhandled`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, spans `turn.sweep` and `delivery.sweep`, `turn.sweep.failed`, `turn.stop.reconcile.failed`, `turn.stop.wake.failed`; main's `conversation.work.pending.requeued` (`queued_lost`, `input_unplaced`) and `conversation.work.lease_expired.requeued` (`lease_expired`), warnings on both engines | `core/turn/sweep.ts`, `delivery/sweep.ts` |
+| One engine waits for the other's work | `turn.placement.held_for_main` (warning; core holds an input for a main run), `conversation.work.nudge.deferred` (warning when core holds the Conversation) | `turn-steps/compat__main-exclusion.ts`, `chat/task-execution/worker.ts` |
+| Core Turn failed on each try | `conversation.work.dead_lettered` (warning; one per input; `app.inbound.attempt_count` is the claims of the last step) | `turn-steps/turn-logs.ts` |
+| Core Turn started or ended, in development only as on main | `agent.turn.started`, `agent.turn.completed`, `agent.turn.failed` | `turn-steps/turn-logs.ts` |
 | Core Turn wait ended late or never resumed | `app.turn.sweep.wait_expired` on span `turn.sweep`; the Turn ends `cancelled` with end reason `wait_expired` | `core/turn/wait.ts`, `core/turn/sweep.ts` |
 | Model called an unknown tool name    | `app.tool_name_miss.suggestion_count` on `gen_ai.execute_tool` (`executeTool`, `codemode`)           | `chat/tool-support/tool-name-suggestions.ts`                    |
 | Code Mode script slow or failed      | `app.codemode.*` on `gen_ai.execute_tool` (`codemode`), nested `gen_ai.execute_tool` spans           | `chat/codemode/telemetry.ts`                                    |
@@ -105,7 +109,7 @@ attributes. Nested logs and spans inherit them.
 | Idle period with no warmup           | `cache_warming.snapshot.*` log and metrics, `app.cache_warming.snapshot_*` on `cache_warming.warmup` | `chat/cache-warming/warmup.ts`                                  |
 | Idle period outcomes or breaker      | metrics `cache_warming.idle_period.saved_usd` (`app.cache_warming.idle_outcome`), `cache_warming.breaker` (`app.cache_warming.breaker_event`) | `chat/cache-warming/savings.ts`, `chat/cache-warming/request.ts` |
 | Slow or failed context compaction    | span `agent.context_compaction`, `app.compaction.*`, `app.turn.compaction_wait_ms` on `chat.turn`    | `chat/services/context-compaction-*.ts`                         |
-| Thread context too big or missing    | `app.thread_context.*` on `chat.reply` or `chat.turn`                                                | `chat/slack/thread-context.ts`                                  |
+| Thread context too big or missing    | `app.thread_context.*` on `chat.reply` or `chat.turn` (core: `agent.step.prepare`)                   | `chat/slack/thread-context.ts`                                  |
 | Table growth or size                 | `db.table.rows`, `db.table.size` gauges by `db.collection.name`, `db.table_size.failed`              | `db/table-size.ts`                                              |
 | Provider rate limit spent           | `http.response.header.x-ratelimit-{used,remaining,reset,resource,limit}` on `http.client` spans; group by `x-ratelimit-reset` for one budget window | `instrumentation.ts` |
 | Slow or failing SQL                  | automatic `db` spans; group by `db.query.text`; `app.db.transport`                                   | `db/neon.ts`                                                    |
@@ -125,11 +129,16 @@ attributes. Nested logs and spans inherit them.
   `queue.process` starts a new trace.
 - Each wake of a core Turn has its own trace, and can run several steps. Its
   `queue.process` links to the `queue.publish` that sent it. Find all steps by
-  `app.turn.id`.
+  `app.turn.id`. Main's worker span is named `conversation.work.process`, and
+  core's is named `queue.process`. Both have the op `queue.process`.
 - A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
   with `app.turn.step_seq`. A step is one model request, with
   `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and
-  log in a step has `app.turn.id`.
+  log in a step has `app.turn.id`. On main, the `gen_ai.*` spans are under
+  `chat.turn`, so find a core Turn's model spans by `app.turn.id`, not by the
+  trace of its `chat.turn`. A core step's `gen_ai.usage.*` and `app.cost.*`
+  are the sum of its model requests, and its `gen_ai.input.*` is the system
+  prompt and the messages after the last reply.
 - `chat.turn` continues the trace of its oldest input and links to the
   others and to `queue.process`. An Event Turn is a child of `queue.process`.
 - A core Turn gets one `chat.turn` when it ends, with `app.turn.id` and
@@ -141,6 +150,15 @@ attributes. Nested logs and spans inherit them.
   `chat.turn` for each run or resume, so core has fewer, longer ones. A core
   Turn whose first input came from Slack also gets one `chat.reply` with the
   same times. A Turn that ended before its first claim has neither.
+  `app.turn.wait_ms` is the time from ingress of the oldest input to the first
+  claim. The Turn's `duration_ms` metric leaves out waits on both engines.
+  Core runs compaction in its own step, so its `chat.turn` has no
+  `app.turn.compaction_wait_ms` or `app.turn.compaction_swap_wait_ms`, and its
+  `gen_ai.chat` has no `app.compaction.next_input.*`.
+- On core, `slack.thread.post.failed` is a warning, and the error report is
+  `turn.delivery.failed`. Core has no `agent.continue.*` logs. Main logs them
+  when it schedules or resumes a paused run, and core has no paused runs: it
+  runs each step from the stored Turn.
 - A Slack Turn queues its plugin tasks, so each `plugin.task` is in its own
   trace. Find it by `gen_ai.conversation.id`.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans

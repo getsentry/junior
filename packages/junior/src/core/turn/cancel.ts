@@ -1,7 +1,8 @@
 // A stop's end of a Conversation's open Turns, whatever their state.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
-import { endTurns, runOrder } from "@/core/turn/state";
+import { runOrder } from "@/core/turn/run-order";
+import { endTurns, LEASE_ENDED } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema/turns";
 
 /**
@@ -46,8 +47,7 @@ export async function cancelTurns(
     { state: "cancelled" },
     {
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      leaseOwner: null,
-      leaseExpiresAt: null,
+      ...LEASE_ENDED,
       waitReasons: null,
       waitUntil: null,
       waitKind: null,

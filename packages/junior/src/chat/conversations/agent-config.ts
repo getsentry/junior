@@ -25,7 +25,7 @@ export type AgentConfig = z.output<typeof agentConfigSchema>;
  * stores none. Today only a child agent stores one.
  */
 export async function readAgentConfig(
-  app: Pick<AppContext, "sql">,
+  app: { sql: Pick<AppContext["sql"], "db"> },
   conversationId: string,
 ): Promise<AgentConfig | undefined> {
   const [row] = await app.sql

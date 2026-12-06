@@ -1,13 +1,13 @@
 // The capability sections of a core Turn: main's named system prompt
 // sections that list what the model can use now, such as `<available-skills>`.
 // As on main, a step that reads new inputs adds one system message with only
-// the sections that changed, or none. Core Turns have skills, active MCP
-// catalogs, tool guidance and script tools so far; Workspaces stay empty.
+// the sections that changed, or none.
 import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills } from "@/chat/agent/skills";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
 import { buildCapabilitySections } from "@/chat/prompt";
+import { listWorkspaces } from "@/chat/workspaces/store";
 import { fragment, loader, skip } from "@/core/prompt/layout";
 import { findStepToolPlan, type StepToolPlans } from "./tool-plan";
 
@@ -17,19 +17,23 @@ const CAPABILITY_SECTIONS_TIMEOUT_MS = 15_000;
 /** The capability sections fragment, first after the history. */
 export function capabilitySectionsFragment(
   app: StepToolPlans &
-    Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+    Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery" | "sql">,
 ) {
   return fragment("capability-sections", {
     loader: loader(
       "capability-sections",
       async (ctx) => {
         const plan = findStepToolPlan(app, ctx.turn);
+        const [availableSkills, workspaces] = await Promise.all([
+          discoverRunSkills(app, {}),
+          listWorkspaces(app.sql.db()),
+        ]);
         return buildCapabilitySections({
-          availableSkills: await discoverRunSkills(app, {}),
+          availableSkills,
           activeMcpCatalogs: plan?.activeMcpCatalogs ?? [],
           scriptTools: renderScriptTools(plan?.scriptTools ?? {}),
           toolGuidance: plan?.toolGuidance ?? [],
-          workspaces: [],
+          workspaces,
           repliesOnWeb: plan?.repliesOnWeb ?? false,
         });
       },

@@ -212,14 +212,13 @@ async function dropUnreadLoopReplies(
   stoppedIds: readonly string[],
   state: StateAdapter,
 ): Promise<void> {
-  if (app.config.turnEngine === "core") {
-    await mapBounded(mailboxIds, (conversationId) =>
-      dropWaitingAgentUpdates(app, conversationId, stoppedIds),
-    );
-    return;
-  }
+  // A stop of one Conversation with no child agents stops no sender.
+  if (stoppedIds.length === 0) return;
+  // Both engines: a reply sent before a flip of the configured engine
+  // waits in the old engine's mailbox.
   const stopped = new Set(stoppedIds);
   await mapBounded(mailboxIds, async (conversationId) => {
+    await dropWaitingAgentUpdates(app, conversationId, stoppedIds);
     const messages =
       (await getConversationWorkState({ conversationId, state }))?.messages ??
       [];
@@ -343,10 +342,12 @@ export async function reportPersonStopToParent(
   if (!conversation) {
     return;
   }
+  // Either engine can hold the cut work after a flip of the configured
+  // engine. Core input that waits while a main Run holds the Conversation
+  // is not the cut work.
   const starter =
-    app.config.turnEngine === "core"
-      ? await findCutWorkActor(app, conversationId)
-      : await findMailboxCutWorkActor(app, conversationId, options.state);
+    (await findMailboxCutWorkActor(app, conversationId, options.state)) ??
+    (await findCutWorkActor(app, conversationId));
   if (!starter) {
     return;
   }

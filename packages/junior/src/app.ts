@@ -70,6 +70,10 @@ import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import {
+  compat__coreChildInbox,
+  compat__onConfiguredEngine,
+} from "@/turn-steps/compat__agent-intake";
+import {
   createVercelPluginTaskCallback,
   createVercelPluginTaskSender,
   type PluginTaskQueueMessage,
@@ -567,12 +571,28 @@ async function mountApp({
     app: context,
     attachmentStorage,
     backgroundCompactionQueue,
+    // Compat: while the configured engine is core, a Run's agent inputs go
+    // to core's inbox.
     bindMessageAgent: (request) =>
-      bindMessageAgent(context, request, { queue: conversationWorkQueue }),
+      compat__onConfiguredEngine(context, {
+        core: bindMessageAgent(context, request, {
+          queue: conversationWorkQueue,
+          turnInbox: compat__coreChildInbox(context),
+        }),
+        main: bindMessageAgent(context, request, {
+          queue: conversationWorkQueue,
+        }),
+      }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(context, request, {
-        maxAgentDepth: config.bot.maxAgentDepth,
-        queue: conversationWorkQueue,
+      compat__onConfiguredEngine(context, {
+        core: bindSpawnAgent(context, request, {
+          maxAgentDepth: config.bot.maxAgentDepth,
+          turnInbox: compat__coreChildInbox(context),
+        }),
+        main: bindSpawnAgent(context, request, {
+          maxAgentDepth: config.bot.maxAgentDepth,
+          queue: conversationWorkQueue,
+        }),
       }),
     conversationWorkQueue,
     tracePropagation,
@@ -847,6 +867,7 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
+    conversationWorkQueue,
     sendPluginTask,
     delivery: createDeploymentDelivery(context, {
       getSlackAdapter: () => context.slackAdapter(),
@@ -862,7 +883,13 @@ async function mountApp({
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        await sweepTurns(engineCtx);
+        // As main's recovery (chat/task-execution/heartbeat.ts), the
+        // conversation work kill switch stops the Turn sweep.
+        if (context.config.conversationWorkEnabled) {
+          await sweepTurns(engineCtx);
+        } else {
+          logWarn("conversation.work.recovery.disabled");
+        }
         await sweepDeliveries(engineCtx);
       },
     });

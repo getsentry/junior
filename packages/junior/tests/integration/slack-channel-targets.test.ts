@@ -76,7 +76,10 @@ describe("Slack channel targets", () => {
     const tool = createSlackCanvasCreateTool(
       testApp(),
       { destinationChannelId: "CHOME" } as never,
-      { getOperationResult: () => undefined, setOperationResult: () => {} },
+      {
+        getOperationResult: () => undefined,
+        setOperationResult: async () => {},
+      },
     );
 
     await expect(

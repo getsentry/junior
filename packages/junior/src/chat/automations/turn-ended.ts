@@ -12,6 +12,7 @@ import {
   markDispatchFailed,
 } from "@/chat/agent-dispatch/store";
 import type { QueueConsumer } from "@/chat/queue/provider";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
@@ -47,6 +48,7 @@ export function automationTurnEndedConsumer(
   app: SettleApp,
   engineCtx: HostEngineContext,
   delivery: Delivery,
+  compat__mainWorkQueue: ConversationWorkQueue,
 ): QueueConsumer {
   const botName = app.config.bot.userName;
   return retryWhileRepliesPending(
@@ -62,9 +64,10 @@ export function automationTurnEndedConsumer(
           message.conversationId,
           delivery,
           botName,
+          compat__mainWorkQueue,
         );
         // Compat: main's end event comes after the run's answer.
-        await compat__writeTurnEnded(engineCtx, message, botName);
+        await compat__writeTurnEnded(engineCtx, message, botName, "skip");
       }
       await settleDispatchTurn(app, engineCtx, message, answersRun);
     }),

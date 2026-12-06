@@ -289,14 +289,18 @@ export async function purgeConversationTree(
         args.rootConversationId,
         async () => {
           // Parent links are immutable, and the root mutation lock prevents live
-          // child creation after discovery. Acquire every event lock before row
-          // locks so a child writer can finish without deadlocking on its parent
-          // relationship.
-          /* oxlint-disable no-await-in-loop -- Take event locks in tree order so writers cannot deadlock. */
-          for (const conversation of tree.slice(1)) {
+          // child creation after discovery. Take every event lock before row
+          // locks, children in id order as a stop takes them, so no writer or
+          // stop deadlocks with the purge.
+          /* oxlint-disable no-await-in-loop -- Take event locks in id order so writers cannot deadlock. */
+          const childIds = tree
+            .slice(1)
+            .map((conversation) => conversation.conversationId)
+            .sort();
+          for (const childId of childIds) {
             await withConversationEventLock(
               app.sql,
-              conversation.conversationId,
+              childId,
               async () => undefined,
             );
           }

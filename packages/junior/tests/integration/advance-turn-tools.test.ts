@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
@@ -58,7 +58,7 @@ function pendingWakes() {
 describe("advanceTurn with tools", () => {
   /** Starts this test's harness, whose steps give the model `tools`. */
   async function startHarness(
-    tools: ToolDefinition[] | AdvanceTurnOptions["tools"],
+    tools: ToolDefinition[] | TestToolsBuilder,
     leaseMs?: number,
   ) {
     const started = await createTurnHarness(testApp(), {

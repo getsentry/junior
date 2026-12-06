@@ -1,5 +1,6 @@
-// The dashboard metrics of a core Turn: its duration, tokens and cost, with
-// the Turn as the Run. People spend reads the Turn's person from these rows.
+// The dashboard metrics of a core Turn: the time its steps ran, tokens and
+// cost, with the Turn as the Run. People spend reads the Turn's person from
+// these rows.
 import { replaceConversationMetrics } from "@/chat/conversations/metrics";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
 import type { EngineContext } from "@/core/engine-context";
@@ -36,7 +37,8 @@ export async function recordTurnMetrics(
       runId: message.turnId,
       occurredAtMs: startedAt.getTime(),
       updatedAtMs: endedAt.getTime(),
-      durationMs: endedAt.getTime() - startedAt.getTime(),
+      // Sign-in, retry and queue waits do not count, as in main's Runs.
+      durationMs: turn.activeMs,
       usage,
     }),
   );

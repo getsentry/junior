@@ -2,6 +2,7 @@
 // as main binds them for an agent run: the Conversation and its privacy, the
 // platform, the people, the bot and the Turn. Each step runs in main's agent
 // span, so core's spans and the step's logs and captures nest under it.
+import type { Source } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
@@ -16,7 +17,9 @@ import {
   logWarn,
   serializeGenAiAttribute,
   setSpanAttributes,
+  withLogContext,
   withSpan,
+  type LogContext,
 } from "@/chat/logging";
 import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
@@ -38,7 +41,9 @@ import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { conversationPrivacy } from "./prompt";
-import { findTurnRequester } from "./requester";
+import { findTurnRequester, type TurnRequester } from "./requester";
+import { withStepModelCalls } from "./step-agent-span";
+import { logTurnStarted } from "./turn-logs";
 
 /** Main's span for each part of a step that core names. */
 const SECTION_SPANS: Record<StepSection, string> = {
@@ -58,6 +63,56 @@ const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
 /** Sets main's `app.worker.outcome` for a wake on its `queue.process`. */
 export function recordWakeOutcome(outcome: WakeOutcome): void {
   setSpanAttributes({ "app.worker.outcome": WORKER_OUTCOMES[outcome] });
+}
+
+/**
+ * Wraps a queue handler so that core's logs outside a step carry the
+ * Conversation and the engine, as main's do.
+ */
+export function inConversationLogContext<
+  M extends { conversationId: string },
+  A extends unknown[],
+>(
+  handler: (message: M, ...args: A) => Promise<void>,
+): (message: M, ...args: A) => Promise<void> {
+  return (message, ...args) =>
+    withLogContext(
+      { conversationId: message.conversationId, turnEngine: "core" },
+      () => handler(message, ...args),
+    );
+}
+
+/**
+ * Main's run context of a Turn's requester: the platform, the Slack thread
+ * and channel, and the people.
+ */
+export function requesterLogContext(
+  found: TurnRequester | undefined,
+): LogContext {
+  const source = found?.requester.source;
+  const kind = source?.kind;
+  return {
+    platform:
+      kind === "slack" || kind === "web" || kind === "local" ? kind : undefined,
+    ...slackThreadLogContext(source),
+    ...(found
+      ? actorLogContext(found.requester.payload.actor, found.credentialContext)
+      : undefined),
+  };
+}
+
+// Main's `messaging.message.conversation_id` is the Slack thread's id.
+function slackThreadLogContext(source: Source | undefined): LogContext {
+  if (source?.kind !== "slack") {
+    return {};
+  }
+  const threadTs = source.threadTs ?? source.messageTs;
+  return {
+    destinationName: source.channelId,
+    ...(threadTs
+      ? { messageConversationId: `slack:${source.channelId}:${threadTs}` }
+      : undefined),
+  };
 }
 
 /** The hooks that give core's step telemetry main's names and context. */
@@ -82,7 +137,6 @@ export function stepTelemetry(
           () => "private" as const,
         ),
       ]);
-      const kind = found?.requester.source.kind;
       return runWithConversationPrivacy(privacy, () =>
         withSpan(
           `invoke_agent ${bot.userName}`,
@@ -90,19 +144,16 @@ export function stepTelemetry(
           {
             conversationId: turn.conversationId,
             turnId: turn.turnId,
-            platform:
-              kind === "slack" || kind === "web" || kind === "local"
-                ? kind
-                : undefined,
-            ...(found
-              ? actorLogContext(
-                  found.requester.payload.actor,
-                  found.credentialContext,
-                )
-              : undefined),
+            turnEngine: "core",
+            ...requesterLogContext(found),
             assistantUserName: bot.userName,
+            modelId: bot.modelId,
           },
-          () => run(),
+          (set) =>
+            withStepModelCalls(set, () => {
+              logTurnStarted(deps.app, turn, found?.requester);
+              return run();
+            }),
           {
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.agent.model": bot.modelId,

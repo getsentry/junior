@@ -1,0 +1,32 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b1684e76-c57a-4cfe-920d-ee855c84620a",
+  "prevIds": ["7dcedf2b-bf41-4557-809b-1744fd2a878d"],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "junior_turn_inbox"],
+      "writes": [
+        "s|ck|public.junior_turn_inbox.junior_turn_inbox_delivery_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.delivery",
+        "e|col|public.junior_turn_inbox.delivery"
+      ],
+      "sqlHash": "41c03543a43ac72d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"junior_turn_inbox\",\"junior_turn_inbox_delivery_check\"]",
+      "set": {
+        "value": "\"delivery\" in ('interrupt', 'steer', 'defer')"
+      }
+    }
+  ]
+}

@@ -12,7 +12,7 @@ import * as z from "zod";
 import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
@@ -205,6 +205,7 @@ function catalogToolDefinitions(app: AppContext) {
       source: createWebSource(CONVERSATION_ID, "public"),
       workspace: {} as Parameters<typeof createTools>[2]["workspace"],
     },
+    { toolState: createToolState() },
   ) as Record<string, AnyToolDefinition>;
 }
 

@@ -13,12 +13,23 @@ import type {
 } from "@/chat/conversations/history";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
+import { conversationTakesDestination } from "@/chat/conversations/destination-rule";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
+import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlStore } from "@/chat/conversations/sql/store";
 import { startLocationThread } from "@/chat/conversations/sql/location";
+import {
+  turnEndStatus,
+  type ConversationStatusWrite,
+} from "@/chat/conversations/sql/stored-status";
 import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+import { listWatches } from "@/chat/events/store";
+import { readTurnAnswer } from "@/chat/turn-answer";
+import { loadTurnAgentHistory } from "@/core/history/read";
 import { mapBounded } from "@/chat/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
+import { asksPerson } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnDestination, findTurnInputs } from "@/core/turn/inbox";
@@ -40,6 +51,7 @@ import {
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
+import { TurnRepliesPendingError } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
 import { readTurnConversation } from "@/turn-steps/turn-behavior";
@@ -135,10 +147,13 @@ export async function compat__writeReplySettled(
 
 /**
  * Compat: after the sender posted a reply that started a Slack thread, claims
- * the thread for the Conversation, so replies there reach it.
+ * the thread for the Conversation, so replies there reach it. As main, only
+ * a thread at the Conversation's Destination: ingress refuses a reply in one
+ * elsewhere, such as an Automation creator's DM, so it starts its own
+ * Conversation there.
  */
 export async function compat__bindReplyThread(
-  { executor }: Executor,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     conversationId: string;
     destination: Destination;
@@ -146,7 +161,15 @@ export async function compat__bindReplyThread(
   },
 ): Promise<void> {
   const { destination } = args;
-  if (destination.platform !== "slack") {
+  if (
+    destination.platform !== "slack" ||
+    !conversationTakesDestination(
+      await createSqlStore(executor, state).get({
+        conversationId: args.conversationId,
+      }),
+      destination,
+    )
+  ) {
     return;
   }
   const binding = {
@@ -263,15 +286,16 @@ export function compat__failureNoticeText(
 }
 
 /**
- * Compat: writes the end event of an ended Turn once its replies are
- * settled. A Turn with no Destination gets its reply messages here, in the
- * same commit and before the end. A Turn with a pending reply gets its end
- * when delivery settles its last reply.
+ * Compat: writes the end event of an ended Turn. A Turn with no Destination
+ * gets its reply messages here, before the end. With a reply pending, `skip`
+ * leaves the end to delivery, `retry` throws, and `fail` ends it failed to
+ * deliver, as main does (chat/providers/slack/turn.ts:900-912).
  */
 export async function compat__writeTurnEnded(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
+  pendingReplies: "skip" | "retry" | "fail",
 ): Promise<void> {
   const turn = await findTurn({ executor }, message.turnId);
   const endedAt = turn?.endedAt;
@@ -290,8 +314,11 @@ export async function compat__writeTurnEnded(
       ),
     )
     .limit(1);
-  if (pending) {
+  if (pending && pendingReplies === "skip") {
     return;
+  }
+  if (pending && pendingReplies === "retry") {
+    throw new TurnRepliesPendingError(turn.turnId);
   }
   // As main, a gated Turn keeps only its `reply`, so its text stops are no
   // Messages (chat/automation-result.ts:finishedRunReply).
@@ -341,8 +368,31 @@ export async function compat__writeTurnEnded(
   const replied =
     replies.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
-  await executor.transaction(async () =>
-    createSqlConversationEventStore(executor, state).append(
+  // As main, a Turn that ends on `reportBlocked` ends as blocked
+  // (chat/task-execution/conversation-turn.ts:833).
+  const history =
+    turn.state === "completed"
+      ? await loadTurnAgentHistory({ executor }, turn.turnId)
+      : undefined;
+  const answer = history && readTurnAnswer(history);
+  const blocked = answer !== undefined && "blocked" in answer;
+  // Only the `fail` try gets here with a row pending. Its replies that gave
+  // up recorded their failure (abandon-replies.ts), and a row still pending
+  // is an agent update's, which is no reply.
+  const replyFailure = await findReplyFailure({ executor }, turn);
+  const liveWatch =
+    turn.state === "completed" &&
+    (await listWatches({ state }, { conversationId: turn.conversationId }))
+      .length > 0;
+  const end = compatEndEvent(
+    turn,
+    endedAt.getTime(),
+    replied,
+    blocked,
+    replyFailure,
+  );
+  await executor.transaction(async () => {
+    await createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
       [
         ...(await compatReplyEvents(
@@ -351,16 +401,38 @@ export async function compat__writeTurnEnded(
           turn.turnId,
           undelivered,
           botName,
+          turn.state === "completed" && !replyFailure,
         )),
-        compatEndEvent(
-          turn,
-          endedAt.getTime(),
-          replied,
-          await findReplyFailure({ executor }, turn),
-        ),
+        end,
       ],
-    ),
-  );
+      compatEndStatus(end, {
+        awaitingAnswer:
+          !blocked && history !== undefined && asksPerson(history),
+        liveWatch,
+      }),
+    );
+    await compat__recordCoreProgress(
+      executor.db(),
+      turn.conversationId,
+      endedAt.getTime(),
+    );
+  });
+}
+
+// As main's `finishTurn` (chat/runtime/turn-execution.ts), the status that a
+// completed Turn sets knows what only the Turn knows: an open question, or
+// a live Watch that will start more work.
+function compatEndStatus(
+  end: NewConversationEvent,
+  facts: { awaitingAnswer: boolean; liveWatch: boolean },
+): { status?: ConversationStatusWrite } {
+  if (end.data.type !== "turn_completed") return {};
+  const status = turnEndStatus({
+    outcome: end.data.outcome,
+    ...(facts.awaitingAnswer ? { awaitingAnswer: true } : undefined),
+    ...(facts.liveWatch ? { liveWatch: true } : undefined),
+  });
+  return status ? { status: { status, endedTurnId: end.data.turnId } } : {};
 }
 
 // The `reply` answer events among a Turn's skipped outbox rows.
@@ -386,10 +458,10 @@ async function findAnswerEvents(
 }
 
 /**
- * Main's events for delivered replies: each reply's `message` and its
- * `message_handled`, then `message_handled` for the Turn's input messages.
- * An input message is marked only once its `message` exists, because a
- * `message_handled` before its `message` breaks main's projection.
+ * Main's events for delivered replies, in main's order: `message_handled` for
+ * the Turn's stored input messages, then each reply's `message` and its
+ * `message_handled`. `markInputs` marks the inputs of a Turn with no reply,
+ * as main does (chat/runtime/delivered-turn-state.ts:17-20).
  */
 async function compatReplyEvents(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
@@ -397,8 +469,9 @@ async function compatReplyEvents(
   turnId: string,
   replies: CompatReply[],
   botName: string,
+  markInputs = false,
 ): Promise<NewConversationEvent[]> {
-  if (replies.length === 0) {
+  if (replies.length === 0 && !markInputs) {
     return [];
   }
   const [inputs, requesterSource] = await Promise.all([
@@ -436,6 +509,10 @@ async function compatReplyEvents(
     ),
   );
   return [
+    // A `message_handled` before its `message` breaks main's projection.
+    ...inputMessageIds
+      .filter((id) => storedKeys.has(`message:${id}`))
+      .map(handled),
     ...replies.flatMap((reply, index) => {
       const objectCards = cards[index] ?? [];
       const meta = {
@@ -475,9 +552,6 @@ async function compatReplyEvents(
         handled(message.messageId),
       ];
     }),
-    ...inputMessageIds
-      .filter((id) => storedKeys.has(`message:${id}`))
-      .map(handled),
   ];
 }
 
@@ -489,7 +563,8 @@ function compatEndEvent(
   turn: TurnRecord,
   endedAtMs: number,
   replied: boolean,
-  replyFailure: ReplyFailure | undefined,
+  blocked: boolean,
+  replyFailure: Pick<ReplyFailure, "eventId"> | undefined,
 ): NewConversationEvent {
   const base = {
     idempotencyKey: turnTerminalKey(turn.turnId),
@@ -529,9 +604,11 @@ function compatEndEvent(
       outcome:
         turn.state === "cancelled"
           ? "cancelled"
-          : replied
-            ? "success"
-            : "no_reply",
+          : blocked
+            ? "blocked"
+            : replied
+              ? "success"
+              : "no_reply",
     },
   };
 }
