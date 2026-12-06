@@ -2935,11 +2935,16 @@
         "line": 159,
         "name": "adds a Conversation note and starts no Turn",
         "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/agent-update-watches.test.ts",
+        "line": 247,
+        "name": "adds no quiet note when another Watch of the watcher starts a Turn for the update",
+        "path": "switchable"
       }
     ],
-    "note": "createWatch refuses a Watch whose events are all quiet, so only stored rows reach this. Main writes the note and skips it when another Watch of the Conversation starts a Turn (src/chat/conversations/agent-update-delivery.ts:96-121). Core writes the note per Watch outbox row (src/delivery/watch.ts:63-74), so it delivers each Watch on its own and writes both the note and a Turn input when a quiet and a normal Watch of one Conversation get the same update.",
-    "proof": "unit",
-    "coreFlag": "likely-core-gap"
+    "note": "createWatch refuses a Watch whose events are all quiet, so only stored rows reach this. Main delivers an update's Watches in one call and skips the quiet note when another Watch of the Conversation starts a Turn (src/chat/conversations/agent-update-delivery.ts:96-121). Core sends each Watch's outbox row on its own, so a quiet row delivers that Conversation's other Watches with it (src/delivery/watch.ts turnSiblings), and their Event key dedupes the input. The parity case at agent-update-watches.test.ts:247 asserts it on both engines; the component tests cover the note alone."
   },
   {
     "id": "delivery:auth-pause-thread-notice",

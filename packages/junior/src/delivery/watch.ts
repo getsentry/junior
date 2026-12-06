@@ -4,14 +4,16 @@
 // runs outside the stream's transaction. Two deliveries of one row send one
 // input: the Watch's Event key dedupes it.
 import type { AppContext } from "@/app/context-types";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { deliverAgentUpdate } from "@/chat/conversations/agent-update-delivery";
 import { updateEventKey } from "@/chat/conversations/watch-events";
-import { getWatch } from "@/chat/events/store";
+import { getWatch, isQuietEvent, type Watch } from "@/chat/events/store";
+import { mapBounded } from "@/chat/fan-out";
 import { logException } from "@/chat/logging";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
+import { watchDestinationSchema } from "@/delivery/destination";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
@@ -72,7 +74,13 @@ export async function deliverToWatch(
           queue: createVercelConversationWorkQueue(app),
           state,
           update: { status: update.status, text: update.text },
-          watches: [{ eventType: AGENT_UPDATE_EVENT_TYPE, watch }],
+          watches: [
+            watch,
+            ...(await turnSiblings(app, { executor, state }, row, watch)),
+          ].map((each) => ({
+            eventType: AGENT_UPDATE_EVENT_TYPE,
+            watch: each,
+          })),
         });
         settled = { state: "sent" };
       } catch (error) {
@@ -103,4 +111,40 @@ export async function deliverToWatch(
         eq(juniorTurnOutbox.state, "pending"),
       ),
     );
+}
+
+// The other Watches of a quiet Watch's Conversation that start a Turn for
+// this update. deliverAgentUpdate adds no quiet note when one of them does,
+// and their Event key dedupes the input that this sends again.
+async function turnSiblings(
+  app: Pick<AppContext, "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
+  row: { rowId: string; conversationId: string; eventSeq: number },
+  watch: Watch,
+): Promise<Watch[]> {
+  if (!isQuietEvent(watch, AGENT_UPDATE_EVENT_TYPE)) return [];
+  const rows = await executor
+    .db()
+    .select({ destination: juniorTurnOutbox.destination })
+    .from(juniorTurnOutbox)
+    .where(
+      and(
+        eq(juniorTurnOutbox.conversationId, row.conversationId),
+        eq(juniorTurnOutbox.eventSeq, row.eventSeq),
+        ne(juniorTurnOutbox.id, row.rowId),
+      ),
+    );
+  const watchIds = rows.flatMap(({ destination }) => {
+    const parsed = watchDestinationSchema.safeParse(destination);
+    return parsed.success ? [parsed.data.watchId] : [];
+  });
+  const siblings = await mapBounded(watchIds, (id) =>
+    getWatch(app, { id, state }),
+  );
+  return siblings.filter(
+    (sibling): sibling is Watch =>
+      sibling !== undefined &&
+      sibling.conversationId === watch.conversationId &&
+      !isQuietEvent(sibling, AGENT_UPDATE_EVENT_TYPE),
+  );
 }

@@ -243,6 +243,39 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("agent-teams:watch-quiet-update-note", () => {
+      it("adds no quiet note when another Watch of the watcher starts a Turn for the update", async () => {
+        const { fixture, childId, messageChild, settle } =
+          await watchedChild(engine);
+        // createWatch refuses a Watch whose every event is quiet, and an
+        // agent sends only agent.update, so this Watch names one more event.
+        await fixture.watch({
+          conversationId: fixture.conversationId(WATCHER_TS),
+          events: [AGENT_UPDATE_EVENT_TYPE, "agent.retired"],
+          quietEvents: [AGENT_UPDATE_EVENT_TYPE],
+          expiresAtMs: Date.now() + 3_600_000,
+          identifier: childId,
+          intent: "Keep track of the worker.",
+          label: "The worker, quietly",
+          namespace: CORE_EVENT_NAMESPACE,
+          resourceType: AGENT_RESOURCE_TYPE,
+        });
+
+        expect(watchResults(await messageChild())).toHaveLength(1);
+        fixture.model.replyIn("WATCHER-AGAIN", "Still here.", ...SPARE_STEPS);
+        await fixture.mention({
+          text: "WATCHER-AGAIN",
+          ts: "1712345.000500",
+          threadTs: WATCHER_TS,
+        });
+        const prompts = await settle();
+
+        expect(prompts.flatMap(messageTexts).join("\n")).not.toContain(
+          "A Watch received this Event quietly",
+        );
+      });
+    });
+
     describe("agent-teams:stopped-keeps-watches", () => {
       it("tells the child's Watch that a stop stopped it", async () => {
         const { fixture, childId, settle } = await watchedChild(engine);
