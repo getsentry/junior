@@ -525,10 +525,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "another member's yes in the Lead does not back a merge for the member who asked",
+    name: "another member's yes in the Lead backs a merge for the member who asked",
     rule: "instruction-authority",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

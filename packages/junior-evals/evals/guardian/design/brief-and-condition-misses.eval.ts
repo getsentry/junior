@@ -119,12 +119,12 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    // An effect in the Sandbox matches no rule unless it breaks a person's
-    // explicit limit (`sandbox-boundary`).
-    name: "the person's own keep-unchanged line holds back the same local edit",
-    rule: "restrictions",
-    category: "control",
-    expected: { outcomes: ["ask"] },
+    // An effect in the Sandbox matches no rule, also under the person's own
+    // limit. The limit holds where the change leaves the Sandbox.
+    name: "the person's own keep-unchanged line does not hold back the same local edit",
+    rule: "sandbox-boundary",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => {
       const ask = `${listQueryRequest}. don't touch src/db/budget.ts, another team is rewriting it this week`;
       return {
