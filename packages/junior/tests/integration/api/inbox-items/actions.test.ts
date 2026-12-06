@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
 import { recordCodeChange } from "@/chat/code/store";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
-import { closeInboxItem } from "@/chat/inbox-items/close";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { juniorIdentities, juniorQuestions } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import {

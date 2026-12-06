@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm";
 import type { ProviderTenant } from "@/api/conversations/access";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { inboxItemSnoozedBy } from "@/chat/inbox-snoozes/store";
+import { inboxItemSnoozedBy } from "@/inbox/snoozes/store";
 import type { JuniorDatabase } from "@/db/db";
 import type { InboxItemOwnerKind } from "@/db/schema/inbox-items";
 import {
@@ -30,7 +30,7 @@ import {
   inboxItemVisibility,
   joinInboxItemOwner,
   subjectOwnerId,
-} from "@/chat/inbox-items/owner";
+} from "@/inbox/owner";
 import {
   juniorAutomationRuns,
   juniorAutomations,
@@ -41,7 +41,7 @@ import {
   juniorQuestions,
   juniorTodos,
 } from "@/db/schema";
-import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
+import type { UserInputAnswer } from "@/inbox/user-input-request";
 import {
   inboxItemAddedByAnyAutomation,
   inboxItemAddedByAutomation,

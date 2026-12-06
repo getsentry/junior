@@ -17,12 +17,12 @@ import {
   normalizeUserInputAnswer,
   type UserInputAnswer,
   type UserInputRequest,
-} from "@/chat/inbox-items/user-input-request";
+} from "@/inbox/user-input-request";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type { InboxItemChangeRecord } from "./change-record";
 import { personName } from "./messages";
 import { getInboxItem, type InboxItem } from "./store";
-import { askToolCallId, inboxItemQuestion } from "@/chat/inbox-items/request";
+import { askToolCallId, inboxItemQuestion } from "@/inbox/request";
 
 const QUESTION_MAX_LENGTH = 512;
 

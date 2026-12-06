@@ -5,14 +5,14 @@ import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
-import { runInboxSnoozeTimers } from "@/chat/inbox-snoozes/triggers";
+import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
 import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import {
   createPluginEventPublisher,
   type AppEventPublisher,
 } from "@/chat/plugins/hooks/routes";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
+import type { ShowInboxItem } from "@/inbox/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { logException, logInfo, logWarn } from "@/chat/logging";
 import { settleStaleWorkingConversations } from "@/chat/conversations/sql/stored-status";

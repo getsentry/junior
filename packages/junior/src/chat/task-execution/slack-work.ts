@@ -48,8 +48,8 @@ import {
   ensureSlackMessageActorIdentity,
   getMessageAuthorIdentityId,
 } from "@/chat/services/message-actor-identity";
-import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
-import { bindMessageInboxItemChange } from "@/chat/inbox-items/message-change";
+import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import { bindMessageInboxItemChange } from "@/inbox/message-change";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";

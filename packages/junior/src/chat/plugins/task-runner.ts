@@ -67,7 +67,7 @@ import {
   type SessionPluginTaskMessage,
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
+import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/chat/fan-out";
 

@@ -1,4 +1,4 @@
-import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
+import { createSearchInboxItemsTool } from "@/inbox/tools/search";
 import {
   activateAutomationVersionOperation,
   deleteAutomationOperation,
@@ -35,8 +35,8 @@ import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createReplyTool } from "@/chat/tools/runtime/reply";
 import { createNoReplyTool } from "@/chat/tools/runtime/no-reply";
 import { createReportBlockedTool } from "@/chat/tools/runtime/report-blocked";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";

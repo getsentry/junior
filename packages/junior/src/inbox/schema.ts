@@ -7,13 +7,13 @@ import {
 import {
   inboxItemNoticeRequestSchema,
   inboxItemRequestSchema,
-} from "@/chat/inbox-items/request";
-import { actorIdentitySchema } from "./conversation";
+} from "@/inbox/request";
+import { actorIdentitySchema } from "../api/schema/conversation";
 import {
   inboxSnoozeResourceSchema,
   inboxSnoozeWakeSchema,
   inboxViewerSnoozeSchema,
-} from "./inbox-snooze";
+} from "./snoozes/schema";
 
 /** The answer that a person gave to a question. */
 export const inboxItemAnswerSchema = z
@@ -195,7 +195,7 @@ export const inboxItemSchema = z
   .strict();
 
 export type InboxItemPayload = z.output<typeof inboxItemSchema>;
-export type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
+export type { InboxItemChangeRecord } from "@/inbox/change-record";
 
 /**
  * Inbox list filters. The list has the open items that the viewer can

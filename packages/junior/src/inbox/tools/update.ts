@@ -1,20 +1,20 @@
 import * as z from "zod";
-import { deliverInboxItemChange } from "@/chat/inbox-items/changes";
+import { deliverInboxItemChange } from "@/inbox/changes";
 import {
   canAgentChangeInboxItem,
   isPluginInboxItem,
   readInboxItemAgentScope,
   requireInboxItemAssignees,
   requireInboxItemLinks,
-} from "@/chat/inbox-items/access";
-import { resolveAssignees } from "@/chat/inbox-items/assignees";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
+} from "@/inbox/access";
+import { resolveAssignees } from "@/inbox/assignees";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import {
   ownerConversationId,
   updateInboxItemContent,
   type InboxItem,
-} from "@/chat/inbox-items/store";
-import { closeInboxItem } from "@/chat/inbox-items/close";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -30,7 +30,7 @@ import {
   questionsSchema,
   type InboxItemToolContext,
   type InboxItemToolServices,
-} from "@/chat/inbox-items/tool-support";
+} from "@/inbox/tool-support";
 
 // A close of an item that was already closed changes nothing. The flag
 // tells the model that this call did not close it.

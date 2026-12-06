@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
-import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
+import { inboxItemQuestion } from "@/inbox/request";
+import { userInputQuestionText } from "@/inbox/user-input-request";
 import { inboxItemHeadline } from "./subject-heads";
 
 const MATCH_CONFIDENCE_THRESHOLD = 0.7;

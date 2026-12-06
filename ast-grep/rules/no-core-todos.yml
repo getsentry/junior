@@ -15,8 +15,7 @@ ignores:
   - packages/junior/src/chat/plugins/core-registrations.ts
   - packages/junior/src/db/schema.ts
   - packages/junior/src/db/schema/**
-  - packages/junior/src/chat/inbox-items/**
-  - packages/junior/src/chat/inbox-snoozes/**
+  - packages/junior/src/inbox/**
   - packages/junior/src/chat/omni-search/**
   - packages/junior/src/api/**
   - packages/junior/src/chat/slack/tool-support/list/**

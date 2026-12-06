@@ -1,9 +1,6 @@
 import { and, count, eq, not, sql, type SQL } from "drizzle-orm";
-import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
-import {
-  inboxItemSnoozedBy,
-  inboxSnoozesVersion,
-} from "@/chat/inbox-snoozes/store";
+import { inboxItemOwnedByConversation } from "@/inbox/owner";
+import { inboxItemSnoozedBy, inboxSnoozesVersion } from "@/inbox/snoozes/store";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversations,

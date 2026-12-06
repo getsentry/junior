@@ -29,10 +29,7 @@ import {
   type ClosedTodoStatus,
   type Todo,
 } from "@/chat/todos/types";
-import {
-  resolveAssignee,
-  type FindMentionedUserId,
-} from "@/chat/inbox-items/assignees";
+import { resolveAssignee, type FindMentionedUserId } from "@/inbox/assignees";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";

@@ -5,8 +5,8 @@ import {
   type PluginConversationChanges,
 } from "@sentry/junior-plugin-api";
 import { mapBounded } from "@/chat/fan-out";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { closePluginInboxItems } from "@/chat/inbox-items/plugin";
+import type { ShowInboxItem } from "@/inbox/changes";
+import { closePluginInboxItems } from "@/inbox/plugin";
 
 /**
  * Apply one plugin's batch of Inbox item changes in one transaction, so

@@ -1,10 +1,7 @@
 import * as z from "zod";
-import { readInboxItemAgentScope } from "@/chat/inbox-items/access";
-import { resolveAssignee } from "@/chat/inbox-items/assignees";
-import {
-  searchInboxItems,
-  type InboxItemStatus,
-} from "@/chat/inbox-items/store";
+import { readInboxItemAgentScope } from "@/inbox/access";
+import { resolveAssignee } from "@/inbox/assignees";
+import { searchInboxItems, type InboxItemStatus } from "@/inbox/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import {
@@ -12,7 +9,7 @@ import {
   itemResult,
   type InboxItemToolContext,
   type InboxItemToolServices,
-} from "@/chat/inbox-items/tool-support";
+} from "@/inbox/tool-support";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;

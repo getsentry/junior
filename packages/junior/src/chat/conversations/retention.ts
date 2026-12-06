@@ -13,7 +13,7 @@ import { collectAttachmentGarbage } from "@/chat/attachments/store";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logException, logInfo, withLogContext } from "@/chat/logging";
-import { deleteExpiredInboxSnoozes } from "@/chat/inbox-snoozes/store";
+import { deleteExpiredInboxSnoozes } from "@/inbox/snoozes/store";
 import { purgeConversationTree, selectExpiredRoots } from "./sql/purge";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

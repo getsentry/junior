@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
+import type { ShowInboxItem } from "@/inbox/changes";
 import { syncInboxItemSlackCards } from "@/chat/slack/inbox-item-card-sync";
 import { syncInboxItemPush } from "./inbox-item-push";
 

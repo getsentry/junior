@@ -3,27 +3,27 @@ import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { deliverInboxItemChange } from "@/chat/inbox-items/changes";
-import { askQuestionId } from "@/chat/inbox-items/request";
+import { deliverInboxItemChange } from "@/inbox/changes";
+import { askQuestionId } from "@/inbox/request";
 import {
   questionSubject,
   readInboxItemAgentScope,
   requireInboxItemAssignees,
   requireInboxItemLinks,
   type InboxItemAgentScope,
-} from "@/chat/inbox-items/access";
+} from "@/inbox/access";
 import {
   activeParticipantUserIds,
   automationCreatorUserId,
   resolveAssignees,
   type ResolvedAssignees,
-} from "@/chat/inbox-items/assignees";
+} from "@/inbox/assignees";
 import {
   getOpenInboxItemBySubject,
   insertInboxItem,
   type InboxItem,
   type InboxItemVisibility,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -35,7 +35,7 @@ import {
   questionsSchema,
   type InboxItemToolContext,
   type InboxItemToolServices,
-} from "@/chat/inbox-items/tool-support";
+} from "@/inbox/tool-support";
 
 // Unlike Claude Code's AskUserQuestion, the call returns before the person
 // answers, so the result says that no answer exists yet. A model that reads

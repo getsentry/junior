@@ -9,15 +9,16 @@
 id: no-hand-written-api-routes
 language: TypeScript
 severity: error
-message: "Serve a REST route from an operation: add a defineOperation to the area's operations.ts and to the operations registry. Hand-write a route only when an operation cannot express it, such as a binary body or a 304 response."
+message: "Serve a REST route from an operation: add a defineOperation in the feature's operations/ directory and list it in the operations registry. Hand-write a route only when an operation cannot express it, such as a binary body or a 304 response."
 files:
   - packages/junior/src/api.ts
   - packages/junior/src/api/**/*.ts
+  - packages/junior/src/**/routes.ts
 ignores:
   - packages/junior/src/api.ts
   - packages/junior/src/api/conversations/routes.ts
   - packages/junior/src/api/images/routes.ts
-  - packages/junior/src/api/inbox-items/routes.ts
+  - packages/junior/src/inbox/routes.ts
   - packages/junior/src/api/objects/routes.ts
   - packages/junior/src/api/people/routes.ts
   - packages/junior/src/api/service-accounts/routes.ts
@@ -26,7 +27,7 @@ metadata:
     packages/junior/src/api.ts: 5
     packages/junior/src/api/conversations/routes.ts: 6
     packages/junior/src/api/images/routes.ts: 1
-    packages/junior/src/api/inbox-items/routes.ts: 1
+    packages/junior/src/inbox/routes.ts: 1
     packages/junior/src/api/objects/routes.ts: 1
     packages/junior/src/api/people/routes.ts: 2
     packages/junior/src/api/service-accounts/routes.ts: 2

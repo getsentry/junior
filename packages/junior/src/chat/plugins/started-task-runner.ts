@@ -11,8 +11,8 @@ import type {
   PluginStartedTaskContext,
 } from "@sentry/junior-plugin-api";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
+import type { ShowInboxItem } from "@/inbox/changes";
+import { createPluginInboxItems } from "@/inbox/plugin";
 import { logException, withSpan } from "@/chat/logging";
 import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";

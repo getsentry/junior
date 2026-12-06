@@ -13,7 +13,7 @@ import {
   eventBatchMessageMeta,
   renderEventBatchInputs,
 } from "@/chat/events/notification";
-import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
+import { eventInboxItemInputs } from "@/inbox/prompt-input";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import {
   appendAndEnqueueInboundMessage,

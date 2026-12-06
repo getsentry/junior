@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem } from "@/inbox/store";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { mswServer } from "../../msw/server";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";

@@ -1,33 +1,24 @@
 /** Shared input and result shapes of the Inbox item tools. */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import type {
-  InboxItemDelivery,
-  ShowInboxItem,
-} from "@/chat/inbox-items/changes";
-import {
-  canReadInboxItem,
-  type InboxItemAgentScope,
-} from "@/chat/inbox-items/access";
-import {
-  EVERYONE_ASSIGNEE,
-  type FindMentionedUserId,
-} from "@/chat/inbox-items/assignees";
+import type { InboxItemDelivery, ShowInboxItem } from "@/inbox/changes";
+import { canReadInboxItem, type InboxItemAgentScope } from "@/inbox/access";
+import { EVERYONE_ASSIGNEE, type FindMentionedUserId } from "@/inbox/assignees";
 import {
   inboxItemRequestSchema,
   type InboxItemNoticeRequest,
   type InboxItemRequest,
-} from "@/chat/inbox-items/request";
+} from "@/inbox/request";
 import {
   USER_INPUT_LIMITS,
   type UserInputField,
-} from "@/chat/inbox-items/user-input-request";
+} from "@/inbox/user-input-request";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
 import {
   getInboxItem,
   ownerConversationId,
   type InboxItem,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";

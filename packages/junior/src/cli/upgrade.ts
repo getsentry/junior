@@ -8,7 +8,7 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import {
   buildInboxItemHeads,
   emptyInboxItemHeads,
-} from "@/chat/inbox-items/subject-heads";
+} from "@/inbox/subject-heads";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";

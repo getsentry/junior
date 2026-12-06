@@ -8,7 +8,7 @@ import {
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   type UserInputAnswer,
-} from "@/chat/inbox-items/user-input-request";
+} from "@/inbox/user-input-request";
 import { deliverInboxItemChange, type InboxItemDelivery } from "./changes";
 import type { InboxItemChange } from "./messages";
 import {
@@ -35,7 +35,7 @@ import {
   type InboxItem,
 } from "./store";
 import { closedInboxItem, closeInboxItem, type InboxItemClose } from "./close";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemQuestion } from "@/inbox/request";
 
 /**
  * What a person can do with an Inbox item. A To-do's item takes only
@@ -54,6 +54,14 @@ export class InboxItemActionError extends Error {
     this.code = code;
   }
 }
+
+/** The HTTP status of each Inbox item action error. */
+export const INBOX_ITEM_ERROR_STATUS = {
+  conflict: 409,
+  forbidden: 403,
+  invalid: 400,
+  not_found: 404,
+} as const;
 
 /** Read one Inbox item that a User can see, or fail as not found. */
 export async function readInboxItemForUser(

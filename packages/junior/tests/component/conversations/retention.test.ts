@@ -40,12 +40,12 @@ import {
   dismissOpenInboxItems,
   getInboxItem,
   insertInboxItem,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import {
   snoozeInboxItems,
   snoozeTimerTrigger,
   unsnoozeInboxRow,
-} from "@/chat/inbox-snoozes/store";
+} from "@/inbox/snoozes/store";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
