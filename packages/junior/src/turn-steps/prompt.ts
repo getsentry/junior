@@ -196,21 +196,35 @@ export function turnPromptLayout(
   layouts: TurnPromptLayouts,
 ) {
   return async (turn: ClaimedTurn): Promise<PromptLayout> => {
-    const source = await findTurnRequesterSource({ executor }, turn);
-    const { location, behavior } = await readTurnConversation(
-      { executor },
-      turn,
-      { source },
-    );
-    const mode = behavior.promptMode;
-    const forkLocation = await loadForkPromptLocation(
-      executor,
-      turn.conversationId,
-      mode,
-    );
-    return layouts[forkLocation ? "slack" : turnPromptPlatform(location, mode)][
-      mode
-    ];
+    const { platform, behavior } = await readTurnPromptKey(executor, turn);
+    return layouts[platform][behavior.promptMode];
+  };
+}
+
+/**
+ * Reads the platform of a claimed Turn's system prompt, and the requester's
+ * Source and the behavior that pick its Prompt mode.
+ */
+export async function readTurnPromptKey(
+  executor: EngineContext["executor"],
+  turn: ClaimedTurn,
+) {
+  const source = await findTurnRequesterSource({ executor }, turn);
+  const { location, behavior } = await readTurnConversation(
+    { executor },
+    turn,
+    { source },
+  );
+  const mode = behavior.promptMode;
+  const forkLocation = await loadForkPromptLocation(
+    executor,
+    turn.conversationId,
+    mode,
+  );
+  return {
+    source,
+    behavior,
+    platform: forkLocation ? "slack" : turnPromptPlatform(location, mode),
   };
 }
 

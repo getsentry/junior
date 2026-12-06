@@ -5,6 +5,7 @@ import type {
   Api,
   AssistantMessage,
   AssistantMessageEventStream,
+  CacheRetention,
   Context,
   Model,
   SimpleStreamOptions,
@@ -39,6 +40,8 @@ export type ModelSettings = {
   reasoning: ThinkingLevel | "none";
   /** True when the request's span may record message content. */
   recordContent: boolean;
+  /** Pi's prompt cache retention. Unset uses Pi's default. */
+  cacheRetention?: CacheRetention;
 };
 
 /** One model request. */
@@ -201,6 +204,9 @@ export function modelClient(dependencies: {
               ...(maxOutputTokens === undefined
                 ? undefined
                 : { maxTokens: maxOutputTokens }),
+              ...(model.cacheRetention
+                ? { cacheRetention: model.cacheRetention }
+                : undefined),
               signal,
               fetch: observingFetch(
                 dependencies.fetch ?? globalThis.fetch,
