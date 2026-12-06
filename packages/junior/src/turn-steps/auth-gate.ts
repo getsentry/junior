@@ -2,7 +2,7 @@
 // the host decides from the Turn requester what the Turn does. A person in a
 // Conversation that waits for sign-in gets main's private link, and the Turn
 // waits on `auth:<kind>:<provider>` until the link expires. Any other
-// requester, such as a dispatch or a child agent, gets main's blocked result.
+// requester, such as a dispatch or a child agent, gets main's failed result.
 import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
@@ -27,7 +27,6 @@ import {
 import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
-  missingAuthorizationReason,
 } from "@/chat/services/auth-pause";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
@@ -73,13 +72,12 @@ export type SignInWaiter = {
 
 /**
  * Main's rule for a Turn that can wait for a sign-in: a person's Turn, with
- * their credentials, where `waitsForSignIn` allows it. Else gives whether the
- * Turn acts with a person's credentials, which main's reason names.
+ * their credentials, where `waitsForSignIn` allows it.
  */
 export async function signInWaiter(
   { requester, credentialContext }: TurnRequester,
   waitsForSignIn: () => Promise<boolean>,
-): Promise<SignInWaiter | { personCredentials: boolean }> {
+): Promise<SignInWaiter | undefined> {
   const { actor } = requester.payload;
   // The link goes to the user whose credentials the Turn acts with.
   const userId = credentialUserSubjectId(credentialContext);
@@ -89,7 +87,7 @@ export async function signInWaiter(
     !isPersonSource(requester.source) ||
     !(await waitsForSignIn())
   ) {
-    return { personCredentials: userId !== undefined };
+    return undefined;
   }
   return { userId, actor, source: requester.source };
 }
@@ -168,10 +166,16 @@ export function withAuthGate(
       const waiter = await signInWaiter(turnRequester, () =>
         waitsForSignIn(deps, turn.conversationId),
       );
-      if (!("userId" in waiter)) {
+      // Main turns interactive auth off for a Turn that cannot wait and for a
+      // bot author, so the sign-in fails with main's text. With no credential
+      // user, main names the signal's provider before its OAuth app check.
+      if (
+        !waiter &&
+        !credentialUserSubjectId(turnRequester.credentialContext)
+      ) {
         return failed(
           result,
-          missingAuthorizationReason(target.provider, waiter),
+          new AuthorizationFlowDisabledError("plugin", signal.provider).message,
         );
       }
       const unconfigured = unconfiguredOAuthFailure(
@@ -182,9 +186,7 @@ export function withAuthGate(
       if (unconfigured) {
         return failed(result, unconfigured.message);
       }
-      // Main disables the sign-in for a bot author. Main ends that Turn
-      // silently; here the model gets main's text and answers the bot.
-      if (requester.payload.authorIsBot) {
+      if (!waiter || requester.payload.authorIsBot) {
         return failed(
           result,
           new AuthorizationFlowDisabledError("plugin", target.provider).message,

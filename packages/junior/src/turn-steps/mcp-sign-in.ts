@@ -57,7 +57,7 @@ export async function openMcpSignIn(
   },
 ): Promise<McpSignIn | undefined> {
   const waiter = await signInWaiter(turnRequester, async () => waitsForSignIn);
-  if (!("userId" in waiter) || turnRequester.requester.payload.authorIsBot) {
+  if (!waiter || turnRequester.requester.payload.authorIsBot) {
     return undefined;
   }
   const { source, actor, userId } = waiter;

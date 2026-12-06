@@ -368,23 +368,20 @@ describe("the sign-in gate of a core Turn", () => {
       name: "an Automation run on system credentials",
       source: { kind: "scheduled_automation" },
       actor: { platform: "system", name: "automation" },
-      text: `This run uses system credentials, which have no ${PROVIDER} access. Switch it to creator credentials and connect a ${PROVIDER} account.`,
     },
     {
       name: "a child agent on its requester's credentials",
       source: { kind: "parent_message" },
       actor: ACTOR,
-      text: `This run needs a connected ${PROVIDER} account.`,
     },
     {
       name: "another Slack app's bot",
       source: "slack bot",
       actor: ACTOR,
-      text: `Authorization is required for ${PROVIDER}, but this turn cannot start an authorization flow.`,
     },
   ] as const)(
-    "blocks $name without a link or a wait",
-    async ({ source, actor, text }) => {
+    "fails the sign-in of $name with main's text, without a link or a wait",
+    async ({ source, actor }) => {
       await startHarness();
       await setModelReplies([
         bashCallReply(),
@@ -418,7 +415,12 @@ describe("the sign-in gate of a core Turn", () => {
       await expect(toolResults()).resolves.toEqual([
         expect.objectContaining({
           isError: true,
-          content: [{ type: "text", text }],
+          content: [
+            {
+              type: "text",
+              text: `Authorization is required for ${PROVIDER}, but this turn cannot start an authorization flow.`,
+            },
+          ],
         }),
       ]);
     },
