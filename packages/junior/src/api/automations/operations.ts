@@ -6,9 +6,14 @@ import {
   changeViewerAutomationLifecycle,
   createViewerAutomation,
   deleteViewerTask,
+  readViewerAutomationEdit,
   runViewerAutomationNow,
   updateViewerAutomation,
 } from "@/chat/automations/edit";
+import {
+  previewAutomationSchedule,
+  readAutomationEventCatalog,
+} from "@/chat/automations/editor";
 import { AutomationEditError } from "@/chat/automations/edit-rules";
 import { automationCreateSchema } from "@/chat/automations/create-schema";
 import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
@@ -16,6 +21,9 @@ import { pageInputFields } from "@/api/schema/page";
 import { readAutomationExecutions } from "@/chat/automations/execution-stats";
 import {
   readTaskCandidates,
+  readViewerAutomationExecutions,
+  readViewerAutomationRuns,
+  readViewerAutomationSummary,
   readViewerAutomations,
   readViewerAutomationVersions,
   resolveViewerTaskCandidate,
@@ -50,10 +58,16 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { jsonResponse, throwApiError } from "../http";
 import { mcpAutomation, mcpAutomationSchema } from "../mcp/automation";
 import { attachAutomationMentions } from "./mentions";
-import { defineOperation } from "../operation";
+import { defineOperation, type SignedInOperation } from "../operation";
 import {
   automationEditErrorSchema,
   automationEditSchema,
+  automationEventCatalogSchema,
+  automationExecutionListSchema,
+  automationRunListSchema,
+  automationScheduleIntentSchema,
+  automationSchedulePreviewSchema,
+  automationSummarySchema,
   automationLifecycleSchema,
   automationListPageSchema,
   automationListQuerySchema,
@@ -660,10 +674,113 @@ export const searchAutomationsOperation = defineOperation({
   },
 });
 
-/** Every Automation operation that MCP serves. */
-export const automationOperations = [
+/** List the Event types that can start an Automation. */
+export const getAutomationEventCatalogOperation = defineOperation({
+  name: "getAutomationEventCatalog",
+  description:
+    "List the event types that can start an automation, one entry for each namespace, with the reach of each event.",
+  input: z.object({}),
+  output: automationEventCatalogSchema,
+  annotations: readAnnotations,
+  run: async (_viewer, _input, services) => ({
+    namespaces: readAutomationEventCatalog(services.app),
+  }),
+  api: { method: "GET", path: "/api/automations/event-catalog" },
+});
+
+/** List the newest runs of every Automation that the viewer can see. */
+export const listRecentAutomationRunsOperation = defineOperation({
+  name: "listRecentAutomationRuns",
+  description:
+    "List the newest runs of the automations that you can see and of the deleted automations that you owned.",
+  input: z.object({}),
+  output: automationRunListSchema,
+  annotations: readAnnotations,
+  run: (viewer, _input, services) =>
+    readViewerAutomationRuns(services.app, viewer),
+  api: { method: "GET", path: "/api/automations/runs" },
+});
+
+/** Read one Automation. */
+export const getAutomationOperation = defineOperation({
+  name: "getAutomation",
+  description: "Read one automation that you can see.",
+  input: z.object(automationIdInput),
+  output: automationSummarySchema,
+  annotations: readAnnotations,
+  run: async (viewer, { id }, services) => {
+    const automation = await readViewerAutomationSummary(
+      services.app,
+      viewer,
+      id,
+    );
+    if (!automation) throwApiError(404, "Automation was not found.");
+    const [withMentions] = await attachAutomationMentions(
+      services.app,
+      services.app.sql,
+      [automation],
+    );
+    return withMentions!;
+  },
+  api: { method: "GET", path: "/api/automations/:id" },
+});
+
+/** Read the exact editable values of one Automation. */
+export const getAutomationEditOperation = defineOperation({
+  name: "getAutomationEdit",
+  description: "Read the editable values of one automation that you can see.",
+  input: z.object(automationIdInput),
+  output: automationEditSchema,
+  annotations: readAnnotations,
+  run: (viewer, { id }, services) =>
+    mapAutomationErrors(() =>
+      readViewerAutomationEdit(services.app, viewer, id),
+    ),
+  api: { method: "GET", path: "/api/automations/:id/edit" },
+});
+
+/** Preview a schedule draft of one Automation without saving it. */
+export const previewAutomationScheduleOperation = defineOperation({
+  name: "previewAutomationSchedule",
+  description:
+    "Preview a schedule for one automation that you can see, with its next run, without saving it.",
+  input: z
+    .object({ ...automationIdInput, schedule: automationScheduleIntentSchema })
+    .strict(),
+  output: automationSchedulePreviewSchema,
+  annotations: readAnnotations,
+  run: (viewer, { id, schedule }, services) =>
+    mapAutomationErrors(() =>
+      previewAutomationSchedule(services.app, viewer, id, schedule),
+    ),
+  api: { method: "POST", path: "/api/automations/:id/preview" },
+});
+
+/** Read the newest finished executions of one Automation. */
+export const listAutomationExecutionsOperation = defineOperation({
+  name: "listAutomationExecutions",
+  description:
+    "Read the newest finished executions of one automation that you can see, by day.",
+  input: z.object(automationIdInput),
+  output: automationExecutionListSchema,
+  annotations: readAnnotations,
+  run: (viewer, { id }, services) =>
+    mapAutomationErrors(() =>
+      readViewerAutomationExecutions(services.app, viewer, id),
+    ),
+  api: { method: "GET", path: "/api/automations/:id/executions" },
+});
+
+/** Every Automation operation. Static routes come before `/:id` routes. */
+export const automationOperations: readonly SignedInOperation[] = [
   searchAutomationsOperation,
   createAutomationOperation,
+  getAutomationEventCatalogOperation,
+  listRecentAutomationRunsOperation,
+  getAutomationOperation,
+  getAutomationEditOperation,
+  previewAutomationScheduleOperation,
+  listAutomationExecutionsOperation,
   updateAutomationOperation,
   setAutomationLifecycleOperation,
   runAutomationNowOperation,

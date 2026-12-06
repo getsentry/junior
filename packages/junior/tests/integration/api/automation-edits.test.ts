@@ -60,11 +60,13 @@ describe("Automation edit API", () => {
             "test-viewer": viewer,
           },
           body: JSON.stringify({
-            kind: "recurring",
-            frequency: "weekly",
-            weekdays: ["monday"],
-            time: "09:00",
-            timezone,
+            schedule: {
+              kind: "recurring",
+              frequency: "weekly",
+              weekdays: ["monday"],
+              time: "09:00",
+              timezone,
+            },
           }),
         });
       const result = await preview("Europe/Vienna");
@@ -93,7 +95,9 @@ describe("Automation edit API", () => {
       ).request("/api/automations/event-catalog");
       expect(catalog.status).toBe(200);
       // The dashboard parses the JSON body with this same schema.
-      const choices = automationEventCatalogSchema.parse(await catalog.json());
+      const choices = automationEventCatalogSchema.parse(
+        await catalog.json(),
+      ).namespaces;
       // One entry for each namespace, with the reach of each event once.
       const github = choices.find((choice) => choice.namespace === "github");
       expect(github?.events["issue.closed"]).toEqual({
@@ -507,9 +511,9 @@ describe("Automation edit API", () => {
           task: { kind: "instruction", instruction: " " },
         });
         expect(invalid.status).toBe(400);
-        expect(await invalid.json()).toMatchObject({
-          code: "invalid_edit",
-          fields: { "task.instruction": expect.any(Array) },
+        expect(await invalid.json()).toEqual({
+          error:
+            "Invalid request body. task.instruction: Write at least one word.",
         });
         // Dashboard edits get the same task text rules as the tools.
         const unrunnable = await patch({
