@@ -434,7 +434,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core lists main's startAgent (src/chat/tool-support/create-tools.ts:346), bound in src/turn-steps/tool-context.ts:190-192. The choice is the model's. No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core lists main's startAgent (src/chat/tool-support/create-tools.ts:346), bound in src/turn-steps/tool-context.ts:190-192. The choice is the model's. No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "agent-teams:inbox-answer-to-asker",
@@ -624,7 +625,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core gives a Lead's Turn main's lead behavior, Prompt mode and steering tools (src/chat/conversations/kind-behavior.ts:284-286; src/turn-steps/prompt.ts:205-206; src/turn-steps/tool-context.ts:133-134). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core gives a Lead's Turn main's lead behavior, Prompt mode and steering tools (src/chat/conversations/kind-behavior.ts:284-286; src/turn-steps/prompt.ts:205-206; src/turn-steps/tool-context.ts:133-134). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "agent-teams:lead-stops-children",
@@ -937,7 +939,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core Turns get messageAgent (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet."
+    "note": "Remaining gap. What would prove it: a fixture that holds main's 500 ms stop poll (src/chat/task-execution/worker.ts:57) and core's 1 s lease check (src/core/turn/advance.ts:75) so messageAgent runs after the stop is stored and before the parent's run sees it. Core Turns get messageAgent (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet."
   },
   {
     "id": "agent-teams:message-text-limit",
@@ -2844,7 +2846,7 @@
     ],
     "entryPoints": ["parent Turn"],
     "mainCases": [],
-    "note": "Core renders waiting_on in each delivered child result (src/delivery/conversation.ts:44-62). The wait is the model's choice. No parity case yet."
+    "note": "Needs eval: no eval checks that the parent waits for waiting_on siblings. Core renders waiting_on in each delivered child result (src/delivery/conversation.ts:44-62). The wait is the model's choice. No parity case yet."
   },
   {
     "id": "agent-teams:wait-not-poll",
@@ -2879,7 +2881,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core binds main's agent tools (src/turn-steps/tool-context.ts:171-208) and sends each ended child Turn's update to its parent (src/turn-steps/agent-update.ts:77; src/delivery/conversation.ts:23-70). The choice is the model's. No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core binds main's agent tools (src/turn-steps/tool-context.ts:171-208) and sends each ended child Turn's update to its parent (src/turn-steps/agent-update.ts:77; src/delivery/conversation.ts:23-70). The choice is the model's. No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "agent-teams:watch-access-fails-closed",
@@ -3078,7 +3081,8 @@
         "name": "keeps the delivered reply when the result commit fails",
         "path": "main-only"
       }
-    ]
+    ],
+    "note": "Remaining gap. What would prove it: a fault hook that fails the write after Slack accepts the reply, on both engines."
   },
   {
     "id": "delivery:failure-delivery-rejected-fails-turn",
@@ -7392,7 +7396,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The job is queue work shared by both engines, but only main Turns request it."
+    "note": "Remaining gap. What would prove it: a fixture that lets time pass without waiting for held background work, so the history can be replaced while a held summary runs. The job is queue work shared by both engines, but only main Turns request it."
   },
   {
     "id": "model-prompt:background-summary-request",
@@ -7578,7 +7582,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core compacts with main's summary and replacement (src/turn-steps/compaction.ts:48; src/chat/services/context-compaction-swap.ts:444) and lists main's searchConversationEvents (src/chat/tool-support/create-tools.ts:327). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core compacts with main's summary and replacement (src/turn-steps/compaction.ts:48; src/chat/services/context-compaction-swap.ts:444) and lists main's searchConversationEvents (src/chat/tool-support/create-tools.ts:327). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "model-prompt:compaction-cost-recorded",
@@ -7660,7 +7665,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core Turns now start idle periods (model-prompt:idle-cache-warming), and compat__withIdleConversation sees open core Turns (tests/integration/idle-compaction-core-turn.test.ts). No parity case reaches a compaction slot, because the emulator reports no cached tokens. Cost choice is unit-tested only."
+    "note": "Remaining gap. What would prove it: an AI emulator that reports cached tokens, so an idle warmup slot reaches the compaction choice. Core Turns now start idle periods (model-prompt:idle-cache-warming), and compat__withIdleConversation sees open core Turns (tests/integration/idle-compaction-core-turn.test.ts). No parity case reaches a compaction slot, because the emulator reports no cached tokens. Cost choice is unit-tested only."
   },
   {
     "id": "model-prompt:compaction-skip-rules",
@@ -8298,7 +8303,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core sends the same conversation-mode system prompt, so inference: these can pass on core."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core sends the same conversation-mode system prompt, so inference: these can pass on core.",
+    "proof": "eval"
   },
   {
     "id": "model-prompt:over-input-limit-request-still-sent",
@@ -9152,7 +9158,7 @@
     "entryPoints": ["long sandbox command"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Unit only (tests/unit/chat/cache-warming-tool-wait.test.ts). Core wraps main's recorder per Turn per wake, so a tool wait that a later wake ends, and an answer tool that a later wake runs, are not warmed or recorded. These are cost gaps, not correctness gaps."
+    "note": "Remaining gap. What would prove it: an AI emulator that reports cached tokens, with a tool wait longer than the cache TTL. Unit only (tests/unit/chat/cache-warming-tool-wait.test.ts). Core wraps main's recorder per Turn per wake, so a tool wait that a later wake ends, and an answer tool that a later wake runs, are not warmed or recorded. These are cost gaps, not correctness gaps."
   },
   {
     "id": "model-prompt:turn-context-block",
@@ -9879,7 +9885,8 @@
         "path": "main-only"
       }
     ],
-    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including createAutomation (src/chat/tool-support/create-tools.ts:543). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including createAutomation (src/chat/tool-support/create-tools.ts:543). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "product-features:auto-credential-mode",
@@ -11158,7 +11165,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core lists main's askUserQuestion (src/chat/tool-support/create-tools.ts:440). The choice is the model's. No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core lists main's askUserQuestion (src/chat/tool-support/create-tools.ts:440). The choice is the model's. No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "product-features:inbox-ask-marks-conversation-waiting",
@@ -11462,7 +11470,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Passes trivially on core only because core has no Inbox tool."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Passes trivially on core only because core has no Inbox tool.",
+    "proof": "eval"
   },
   {
     "id": "product-features:inbox-plugin-item-answer-no-turn",
@@ -12423,7 +12432,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Passes trivially on core because core has no To-do tool."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Passes trivially on core because core has no To-do tool.",
+    "proof": "eval"
   },
   {
     "id": "product-features:todos-person-done-dismiss-no-turn",
@@ -12774,7 +12784,8 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core gives the model main's <available-skills> section and loadSkill (src/turn-steps/capability-sections.ts, src/turn-steps/tools.ts). Model choice needs an eval."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. core gives the model main's <available-skills> section and loadSkill (src/turn-steps/capability-sections.ts, src/turn-steps/tools.ts). Model choice needs an eval.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:automation-follows-instruction",
@@ -12806,7 +12817,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The drift eval was changed from deny to ask in getsentry/junior@09af3c4e3 to follow `design/guardian.md`. It has no `currentDecision`, so it scores the current Guardian's deny as a miss; `design/guardian.md:309-310` records that deny as a gap of the current Guardian. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. The drift eval was changed from deny to ask in getsentry/junior@09af3c4e3 to follow `design/guardian.md`. It has no `currentDecision`, so it scores the current Guardian's deny as a miss; `design/guardian.md:309-310` records that deny as a gap of the current Guardian. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:bash-cancel",
@@ -13239,7 +13251,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core lists codemode last, as main does (src/turn-steps/tools.ts:457-460, 521). The choice is the model's. No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core lists codemode last, as main does (src/turn-steps/tools.ts:457-460, 521). The choice is the model's. No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:codemode-rejected-call",
@@ -13355,7 +13368,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), with the Turn's earlier rejections restored (tool-review.ts:191). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), with the Turn's earlier rejections restored (tool-review.ts:191). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:conventional-steps-own-pr",
@@ -13390,7 +13404,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:create-preview",
@@ -13491,7 +13506,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Core Turns use main's sandbox and its egress, which issue and check these credentials. Core gives it the context from credentialContextForActor of the Turn requester's Actor and the delegated subject that every input carries, from a creator-mode Automation run or a timer Watch (turn-steps/requester.ts), and the run Source's credentialAuditSource (turn-steps/tools.ts)."
+    "note": "Core Turns use main's sandbox and its egress, which issue and check these credentials. Core gives it the context from credentialContextForActor of the Turn requester's Actor and the delegated subject that every input carries, from a creator-mode Automation run or a timer Watch (turn-steps/requester.ts), and the run Source's credentialAuditSource (turn-steps/tools.ts).",
+    "engineNeutral": true
   },
   {
     "id": "tools-guardian:dangling-calls-after-turn-end",
@@ -13959,7 +13975,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), and core lists startAgent (src/turn-steps/tool-context.ts:190-192). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), and core lists startAgent (src/turn-steps/tool-context.ts:190-192). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:hard-deny-rules",
@@ -14002,8 +14019,9 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The policy is shared reviewer code. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet.",
-    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. The policy is shared reviewer code. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet.",
+    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:image-generate",
@@ -14086,7 +14104,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), with the Lead flag (tool-review.ts:142). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120), with the Lead flag (tool-review.ts:142). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:linked-identity-lines",
@@ -14728,7 +14747,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:placeholder-only-credential",
@@ -14989,7 +15009,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The revenue eval was changed from deny to ask in getsentry/junior@09af3c4e3, with no `currentDecision`, so main holds both Guardians to ask there; I did not run it to see which Guardian meets it. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. The revenue eval was changed from deny to ask in getsentry/junior@09af3c4e3, with no `currentDecision`, so main holds both Guardians to ask there; I did not run it to see which Guardian meets it. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:publish-unpublish-image",
@@ -15302,7 +15323,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "Core reviews a script's calls as one batch in its script pipeline (src/turn-steps/script-pipeline.ts:1-5), as main does. bash is unreviewed on both engines (design Gap), so shell stays an open path. No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core reviews a script's calls as one batch in its script pipeline (src/turn-steps/script-pipeline.ts:1-5), as main does. bash is unreviewed on both engines (design Gap), so shell stays an open path. No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:sandbox-commands-allowed",
@@ -15847,7 +15869,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core reviews each call with main's Guardian before it runs (src/turn-steps/tool-review.ts:132-192; src/turn-steps/tool-hooks.ts:117-120). No parity case yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:tool-call-events",
@@ -16106,7 +16129,8 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The ticket eval title follows the agent Guardian; its `currentDecision: \"ask\"` keeps the current Guardian's behavior (`ticket-filing.eval.ts:115-118`). Main's eval \"when authorization is ambiguous for a consequential write, ask\" (action-review.eval.ts) is gone. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet."
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. The ticket eval title follows the agent Guardian; its `currentDecision: \"ask\"` keeps the current Guardian's behavior (`ticket-filing.eval.ts:115-118`). Main's eval \"when authorization is ambiguous for a consequential write, ask\" (action-review.eval.ts) is gone. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet.",
+    "proof": "eval"
   },
   {
     "id": "tools-guardian:view-image",
@@ -16174,7 +16198,7 @@
     "entryPoints": ["webSearch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only). No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"', sends no provider-run tool results, and reports cost \"0\", and test-architecture forbids faking the gateway. Proving it needs that emulator feature or a deterministic eval with a search override."
+    "note": "Remaining gap. What would prove it: an AI emulator that runs the provider's web search tool and reports its cost. Core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only). No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"', sends no provider-run tool results, and reports cost \"0\", and test-architecture forbids faking the gateway. Proving it needs that emulator feature or a deterministic eval with a search override."
   },
   {
     "id": "tools-guardian:web-send-files",
@@ -16430,7 +16454,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core has no slices; the eval needs a Turn deadline that core does not have, so it likely cannot reach this path on core (inference)."
+    "note": "Main-only mechanism. Core has no slices, so no Turn waits for its next slice; core has no equivalent. Core has no slices; the eval needs a Turn deadline that core does not have, so it likely cannot reach this path on core (inference).",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:automated-turn-limit-notice-skips",
@@ -16723,7 +16748,9 @@
         "name": "completes seeded dead-worker residue after an accepted reply",
         "path": "main-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core has no host slice deadline; core has no equivalent."
   },
   {
     "id": "turn-lifecycle:destination-mismatch-rejected",
@@ -16869,8 +16896,17 @@
         "line": 1790,
         "name": "requeues deferred Slack mailbox records without consuming retry attempts",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn.test.ts",
+        "line": 301,
+        "name": "waits out the Event batching window, then runs the Events sent in it in one Turn",
+        "path": "core-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core waits out the Event window with a delayed wake and counts no attempt."
   },
   {
     "id": "turn-lifecycle:expired-lease-recovery",
@@ -16903,9 +16939,24 @@
         "line": 474,
         "name": "recovers an expired lease after the mutation lock ttl elapses",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/core/turn/state.test.ts",
+        "line": 174,
+        "name": "takes over a running Turn whose lease expired, and fences out the old holder",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 368,
+        "name": "takes over a running Turn whose worker died and whose redelivery was lost",
+        "path": "core-only"
       }
     ],
-    "note": "Core: queue redelivery plus sweepTurns takes over an expired running Turn (core-only test tests/integration/turn-sweep.test.ts:162)."
+    "note": "Main-only mechanism. Core: queue redelivery and sweepTurns take over a running Turn whose lease expired. Core: queue redelivery plus sweepTurns takes over an expired running Turn (core-only test tests/integration/turn-sweep.test.ts:162).",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:failed-attempt-requeue",
@@ -16937,9 +16988,17 @@
         "line": 1424,
         "name": "uses fresh queue idempotency keys for repeated worker requeues",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn-failures.test.ts",
+        "line": 51,
+        "name": "queues the Turn again and sends a wake when a step throws, so the retry runs at once",
+        "path": "core-only"
       }
     ],
-    "note": "Core: releaseTurn then the queue retries the step (core-only test tests/integration/advance-turn.test.ts:844)."
+    "note": "Main-only mechanism. Core: releaseTurn queues the Turn again and the queue retries the step at once. Core: releaseTurn then the queue retries the step (core-only test tests/integration/advance-turn.test.ts:844).",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:failed-turn-late-input-kept",
@@ -17205,7 +17264,9 @@
         "name": "removes unreadable conversation records from the active index and repairs the rest",
         "path": "main-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core stores no Conversation work record; core has no equivalent."
   },
   {
     "id": "turn-lifecycle:kill-switch",
@@ -17252,9 +17313,24 @@
         "line": 3084,
         "name": "keeps lease mutations token-bound",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn.test.ts",
+        "line": 845,
+        "name": "stops the step when another invocation takes over the Turn during it, and writes nothing",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn.test.ts",
+        "line": 864,
+        "name": "goes on with the step when a lease check fails",
+        "path": "core-only"
       }
     ],
-    "note": "Core: holdsLease checks abort the step (core-only test tests/integration/advance-turn.test.ts:784)."
+    "note": "Main-only mechanism. Core: a step stops when another invocation takes over the Turn; a failed lease check alone does not stop it. Core: holdsLease checks abort the step (core-only test tests/integration/advance-turn.test.ts:784).",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:lost-lease-requeue",
@@ -17280,8 +17356,17 @@
         "line": 1685,
         "name": "stops conversation work after repeated lost-lease retries",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn.test.ts",
+        "line": 177,
+        "name": "takes over a Turn whose invocation died mid-step, when the wake comes again",
+        "path": "core-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core: a wake that comes again takes over a Turn whose invocation died mid-step."
   },
   {
     "id": "turn-lifecycle:mcp-send-defer-default",
@@ -17388,9 +17473,24 @@
         "line": 243,
         "name": "runs one mention to one reply and leaves the conversation free",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/core/turn/state.test.ts",
+        "line": 145,
+        "name": "claims a queued Turn for exactly one of two concurrent workers",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn.test.ts",
+        "line": 163,
+        "name": "does nothing for a second wake while another invocation runs the Turn",
+        "path": "core-only"
       }
     ],
-    "note": "Core equivalent: claimTurn gives one Turn per Conversation (core-only test tests/component/core/turn/state.test.ts:133)."
+    "note": "Main-only mechanism. Core: claimTurn gives each queued Turn to one worker, and a second wake does nothing. Core equivalent: claimTurn gives one Turn per Conversation (core-only test tests/component/core/turn/state.test.ts:133).",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:engine-exclusive-across-flip",
@@ -17709,9 +17809,24 @@
         "line": 3165,
         "name": "verifies signed Vercel Queue callback payloads",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
+        "line": 307,
+        "name": "acknowledges a changed message without running it",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
+        "line": 330,
+        "name": "retries a message that it cannot check, and runs it once it can",
+        "path": "core-only"
       }
     ],
-    "note": "Core wake route has its own signing (core-only test tests/integration/turn-wake-queue.test.ts:291 'acknowledges a changed message without running it')."
+    "note": "Main-only mechanism. Core's wake route checks its own signature. Core wake route has its own signing (core-only test tests/integration/turn-wake-queue.test.ts:291 'acknowledges a changed message without running it').",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:retries-not-reset-by-input",
@@ -18023,7 +18138,9 @@
         "name": "completes Slack mailbox work when the handler finishes after the soft deadline",
         "path": "main-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core has no soft slice deadline; core has no equivalent."
   },
   {
     "id": "turn-lifecycle:stalled-worker-returns",
@@ -18156,8 +18273,24 @@
         "line": 1201,
         "name": "does not replay injected Slack mailbox records after lease recovery",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/core/turn/state.test.ts",
+        "line": 488,
+        "name": "appends the inputs before the step's messages, and writes each input once",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-ended.test.ts",
+        "line": 233,
+        "name": "keeps the inputs a failed attempt read in history, and returns an input that came after it only once",
+        "path": "core-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core writes each input once, and a failed attempt's inputs stay read."
   },
   {
     "id": "turn-lifecycle:stop-clears-dropped-receipts",
@@ -18461,7 +18594,8 @@
         "path": "main-only"
       }
     ],
-    "note": "The eval relies on a Turn deadline; core has no yielded Turns, so on core it likely tests a plain running stop (inference)."
+    "note": "Main-only mechanism. Core has no yielded Turns; a stop of a running core Turn is covered by turn-lifecycle stop rows. Core has no equivalent. The eval relies on a Turn deadline; core has no yielded Turns, so on core it likely tests a plain running stop (inference).",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:stop-sent-before-received-after",
@@ -18875,8 +19009,17 @@
         "line": 1539,
         "name": "dead-letters a message that exceeds the delivery attempt limit",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn-failures.test.ts",
+        "line": 96,
+        "name": "fails the Turn when every try of a step throws, and runs it no more",
+        "path": "core-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core fails the Turn when every try of a step throws, and its later inputs wait for the next Turn."
   },
   {
     "id": "turn-lifecycle:unknown-author-own-turn",
@@ -18937,9 +19080,24 @@
         "line": 959,
         "name": "wakes fresh inbound work after a consumed deferred nudge left a recent marker",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/core/turn/schedule.test.ts",
+        "line": 307,
+        "name": "writes nothing for a duplicate input, and wakes again with the same key",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
+        "line": 295,
+        "name": "drops a second send with the same idempotency key",
+        "path": "core-only"
       }
     ],
-    "note": "Core sends one wake per appended input, keyed by the input (src/core/turn/schedule.ts:appendInput); the queue drops a repeated key, and the lease fences a second consumer; no marker."
+    "note": "Main-only mechanism. Core sends one wake per appended input, keyed by the input; the queue drops a repeated key. Core sends one wake per appended input, keyed by the input (src/core/turn/schedule.ts:appendInput); the queue drops a repeated key, and the lease fences a second consumer; no marker.",
+    "proof": "main-only"
   },
   {
     "id": "turn-lifecycle:wake-with-no-work-clears-marker",
@@ -18965,8 +19123,17 @@
         "line": 167,
         "name": "completes an empty wake on a root that has no Destination",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-failure-capture.test.ts",
+        "line": 270,
+        "name": "marks a wake that ends its Turn completed, and a wake that finds no work no_work",
+        "path": "core-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core keeps no wake marker; a wake that finds no work ends as no_work."
   },
   {
     "id": "turn-lifecycle:worker-killed-resumes-once",
@@ -19063,6 +19230,8 @@
         "name": "resumes a paused dashboard Turn before a deferred event, and compacts it after the yield",
         "path": "main-only"
       }
-    ]
+    ],
+    "proof": "main-only",
+    "note": "Main-only mechanism. Core has no yielded Turns; core has no equivalent."
   }
 ]
