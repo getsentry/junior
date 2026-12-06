@@ -12,7 +12,7 @@ import {
   createConversationRoutes,
 } from "./api/conversations/routes";
 import { createObjectRoutes } from "./api/objects/routes";
-import { jsonResponse, throwApiError } from "./api/http";
+import { jsonResponse } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
@@ -30,18 +30,10 @@ import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
 import {
   healthReportSchema,
-  pluginOperationalReportFeedSchema,
   pluginsSchema,
   runtimeInfoReportSchema,
-  skillDetailReportSchema,
   skillReportsSchema,
-  statsReportSchema,
 } from "./api/schema";
-import { readStatsReport } from "./api/stats";
-import { validateRequest } from "./api/validation";
-import { readVersions } from "./api/versions";
-import { requireViewer } from "./api/viewer";
-import { versionsQuerySchema, versionsSchema } from "./api/schema/versions";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
 import type { ConversationWorkQueue } from "./chat/task-execution/queue";
@@ -49,10 +41,8 @@ import { createVercelConversationWorkQueue } from "./chat/task-execution/vercel-
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
-  readPluginOperationalReportFeed,
   readPlugins,
   readRuntimeInfoReport,
-  readSkillDetailReport,
   readSkillReports,
 } from "./reporting";
 
@@ -105,38 +95,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   );
   app.get("/api/skills", async () =>
     jsonResponse(skillReportsSchema, await readSkillReports(options.app)),
-  );
-  app.get("/api/skills/:name", async (context) => {
-    const skill = await readSkillDetailReport(
-      options.app,
-      context.req.param("name"),
-    );
-    if (!skill) throwApiError(404, "Skill not found.");
-    return jsonResponse(skillDetailReportSchema, skill);
-  });
-  app.get("/api/plugin-reports", async () =>
-    jsonResponse(
-      pluginOperationalReportFeedSchema,
-      await readPluginOperationalReportFeed(options.app),
-    ),
-  );
-  app.get("/api/stats", async () =>
-    jsonResponse(statsReportSchema, await readStatsReport(options.app)),
-  );
-  app.get(
-    "/api/versions",
-    requireViewer,
-    validateRequest("query", versionsQuerySchema, "Invalid query parameters."),
-    async (context) =>
-      jsonResponse(
-        versionsSchema,
-        await readVersions(
-          options.app.sql.db(),
-          context.get("viewer"),
-          context.req.valid("query"),
-        ),
-        { headers: { "cache-control": "private, no-store" } },
-      ),
   );
 
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
