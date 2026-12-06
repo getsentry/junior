@@ -214,6 +214,18 @@ export type ClaimedTurn = TurnLease & {
   tookOverExpiredLease: boolean;
 };
 
+/**
+ * The columns that end a step's lease. They add the time since the step's
+ * claim to the Turn's active time, so waits and queue time do not count. A
+ * Turn with no running step adds nothing.
+ */
+export const LEASE_ENDED = {
+  leaseOwner: null,
+  leaseExpiresAt: null,
+  stepStartedAt: null,
+  activeMs: sql`${juniorTurns.activeMs} + coalesce((extract(epoch from now() - ${juniorTurns.stepStartedAt}) * 1000)::bigint, 0)`,
+};
+
 // Writers take the Conversation lock before the Turn row, in that order, so
 // they cannot deadlock, and a claim cannot start a Turn while `placeInputs`
 // decides where an input goes. Lease times use the database clock, so hosts
@@ -282,6 +294,8 @@ export type TurnRecord = Turn & {
   startedAt: Date | null;
   /** When the Turn ended. Null while it's queued or running. */
   endedAt: Date | null;
+  /** The time that its steps ran, without waits and queue time. */
+  activeMs: number;
 };
 
 /** Finds a Turn by id. Undefined when it does not exist. */
@@ -301,6 +315,7 @@ export async function findTurn(
       endReason: juniorTurns.endReason,
       startedAt: juniorTurns.startedAt,
       endedAt: juniorTurns.endedAt,
+      activeMs: juniorTurns.activeMs,
     })
     .from(juniorTurns)
     .where(eq(juniorTurns.id, turnId));
@@ -479,6 +494,7 @@ export async function claimTurn(
         priority: sql`least(${juniorTurns.priority}, ${TURN_PRIORITY.normal})`,
         notBefore: null,
         startedAt: sql`coalesce(${juniorTurns.startedAt}, now())`,
+        stepStartedAt: sql`now()`,
         updatedAt: sql`now()`,
       })
       .where(
@@ -578,8 +594,7 @@ export async function commitStep(
   const nextStep = {
     stepSeq: sql`${juniorTurns.stepSeq} + 1`,
     attempts: 0,
-    leaseOwner: null,
-    leaseExpiresAt: null,
+    ...LEASE_ENDED,
     // A clear holds until a tool batch asks to wait, as any step before it
     // can run while the clear lands.
     ...("wait" in step ? { clearedWaitReasons: null } : undefined),
@@ -744,8 +759,7 @@ export async function commitCompaction(
         // host whose replacements keep conflicting runs out of attempts.
         stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
         attempts: current ? 0 : sql`${juniorTurns.attempts}`,
-        leaseOwner: null,
-        leaseExpiresAt: null,
+        ...LEASE_ENDED,
         updatedAt: sql`now()`,
       };
       const fence = and(
@@ -803,8 +817,7 @@ export async function failTurn(
       failureCode: failure.failureCode,
       failureReason: failure.failureReason ?? null,
       failureEventId: failure.eventId ?? null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
+      ...LEASE_ENDED,
     },
     handedBack,
   );
@@ -830,8 +843,7 @@ export async function releaseTurn(
     withConversationEventLock(executor, lease.conversationId, async () => {
       const released = {
         ...(await discardedUsageUpdate({ executor }, lease, discarded)),
-        leaseOwner: null,
-        leaseExpiresAt: null,
+        ...LEASE_ENDED,
         notBefore: delayMs ? afterMs(delayMs) : null,
         updatedAt: sql`now()`,
       };

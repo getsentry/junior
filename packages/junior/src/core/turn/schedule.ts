@@ -64,6 +64,7 @@ import {
   findOpenTurns,
   findTurn,
   holdsLease,
+  LEASE_ENDED,
   supersedeTurn,
   type TurnEnd,
   type TurnFailure,
@@ -535,8 +536,7 @@ async function cancelEmptyTurns(
     INPUTS_CANCELLED_END,
     {
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      leaseOwner: null,
-      leaseExpiresAt: null,
+      ...LEASE_ENDED,
     },
     [],
   );

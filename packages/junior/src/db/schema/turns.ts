@@ -80,6 +80,11 @@ export const juniorTurns = pgTable(
     updatedAt: timestamptz("updated_at").defaultNow().notNull(),
     // Set by the first claim. A Turn that ends while queued never starts.
     startedAt: timestamptz("started_at"),
+    // When the current step's claim took the lease. Null while no step runs.
+    stepStartedAt: timestamptz("step_started_at"),
+    // The time that the Turn's steps ran, summed when each lease ends. Waits
+    // and time in the queue do not count.
+    activeMs: bigint("active_ms", { mode: "number" }).default(0).notNull(),
     endedAt: timestamptz("ended_at"),
     // When core sent the Turn-ended message. Null on an ended Turn until a
     // send succeeds, so a later wake or the sweep sends it again.

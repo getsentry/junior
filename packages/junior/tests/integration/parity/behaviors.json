@@ -8091,12 +8091,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
-        "line": 78,
+        "line": 112,
         "name": "counts the refused reply that the fallback model's retry dropped",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: tests/integration/parity/turn-usage.test.ts:78: a refused reply, then the refusal fallback model's answer; the stored Turn metrics count the tokens of both. Main adds a retry's dropped calls in prepareRetry (src/chat/agent/index.ts:1603-1606, src/chat/agent/retry-usage.ts:14); core keeps a step's dropped replies (src/core/turn/advance.ts:642-643) and adds them in turnUsage (src/turn-steps/usage.ts:26). The emulator bills no failed request, so a provider retry's cost is not in the case."
+    "note": "Parity case: tests/integration/parity/turn-usage.test.ts:112: a refused reply, then the refusal fallback model's answer; the stored Turn metrics count the tokens of both. Main adds a retry's dropped calls in prepareRetry (src/chat/agent/index.ts:1603-1606, src/chat/agent/retry-usage.ts:14); core keeps a step's dropped replies (src/core/turn/advance.ts:642-643) and adds them in turnUsage (src/turn-steps/usage.ts:26). The emulator bills no failed request, so a provider retry's cost is not in the case."
   },
   {
     "id": "model-prompt:dispatch-block",
@@ -9580,12 +9580,34 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
-        "line": 54,
+        "line": 59,
         "name": "stores the sum of the Turn's model calls with the ended Turn",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: tests/integration/parity/turn-usage.test.ts:54: a tool call, then a reply; the stored Turn metrics hold the tokens of both model calls once. Main sums them in src/chat/agent/index.ts:1630-1638; core writes metrics in turn-steps/metrics.ts:16 from turn-steps/usage.ts:turnUsage. Slices and compaction phases are not in the case. Dashboard aggregation is product-features."
+    "note": "Parity case: tests/integration/parity/turn-usage.test.ts:59: a tool call, then a reply; the stored Turn metrics hold the tokens of both model calls once. Main sums them in src/chat/agent/index.ts:1630-1638; core writes metrics in turn-steps/metrics.ts:16 from turn-steps/usage.ts:turnUsage. Slices and compaction phases are not in the case. Dashboard aggregation is product-features."
+  },
+  {
+    "id": "model-prompt:turn-duration-active-time",
+    "domain": "model-prompt",
+    "area": "usage",
+    "behavior": "A Turn's stored duration_ms is the time its work ran. A sign-in wait, a retry backoff and time in the queue do not count.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/checkpoint.ts:348 (cumulativeDurationMs)",
+      "packages/junior/src/chat/task-execution/turn-cursor.ts:485"
+    ],
+    "entryPoints": ["any Turn"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
+        "line": 83,
+        "name": "leaves a sign-in wait out of the Turn's duration",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: tests/integration/parity/turn-usage.test.ts:83: a tool call waits for a sign-in, time passes, and the person signs in; the stored duration_ms is less than the wait. Main sums the durations of its slices (src/chat/task-execution/checkpoint.ts:348); core sums the time from each step's claim to the end of its lease (src/core/turn/state.ts:LEASE_ENDED) and writes it in turn-steps/metrics.ts.",
+    "decision": "Decided 2026-12-06 (Thomas Jiang): match main. duration_ms leaves out sign-in and not_before waits."
   },
   {
     "id": "model-prompt:user-customization-block",
