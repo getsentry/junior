@@ -5,6 +5,7 @@
 import { asc, inArray } from "drizzle-orm";
 import * as z from "zod";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import type { ConversationMessage } from "@/chat/state/conversation";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -12,6 +13,20 @@ import { compat__personMessageId } from "./compat__message-id";
 import type { HostEngineContext } from "./engine-context";
 
 const heldMessageMetaSchema = z.record(z.string(), z.unknown());
+
+const KEPT_AS_NOTE = "compat__keptAsNote";
+
+/**
+ * Compat: whether core also keeps this held message's input as a Conversation
+ * note, which main's next Turn shows too after a flip from core.
+ */
+export function compat__keptAsNote({
+  meta,
+}: Pick<ConversationMessage, "meta">): boolean {
+  return (
+    meta !== undefined && KEPT_AS_NOTE in meta && meta[KEPT_AS_NOTE] === true
+  );
+}
 
 /**
  * Compat: writes the skipped visible message of each held input, which main's
@@ -59,7 +74,10 @@ export async function compat__writeHeldInputs(
             ? { authorIdentityId: row.actorIdentityId }
             : undefined),
           // Only Events are held, and ingress gives each one main's meta.
-          meta: heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
+          meta: {
+            ...heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
+            [KEPT_AS_NOTE]: true,
+          },
         },
       };
     }),

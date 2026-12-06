@@ -3,6 +3,7 @@
 // engine's deployment then does to the Conversation reaches both engines.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { eq, max } from "drizzle-orm";
 import {
@@ -37,6 +38,7 @@ import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { failTurnWrites } from "../../fixtures/turn-write-fault";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
 import { ticketsPlugin } from "../../fixtures/tickets-plugin";
+import { mswServer } from "../../msw/server";
 
 const testApp = useAppContext();
 const THREAD_TS = "1712345.009300";
@@ -283,6 +285,68 @@ describe.each(ENGINES)(
             .filter((event) => event.type === "turn_completed")
             .map((event) => event.payload["outcome"]);
           expect(outcomes).toEqual(["cancelled", "cancelled"]);
+        },
+      );
+    });
+
+    describe("turn-lifecycle:stop-holds-automated-input", () => {
+      // Known gap from main: the stop saves main's pending timer as a held
+      // message, which only main's Turns read, so core's next Turn loses it.
+      it(
+        "keeps a timer that waits in a Turn of its own at a stop after a flip, as a note for the next person Turn",
+        { fails: engine === "main" },
+        async () => {
+          const fixture = await createEngineFixture({
+            engine,
+            flippable: true,
+            limits: { eventWaitMs: 0 },
+          });
+          fixture.model.reply("OLD-DONE", "Back.");
+          // The old engine's reply post waits, so on core the timer's Turn
+          // waits for the first Turn's end work and does not start.
+          let posted!: () => void;
+          const postRequested = new Promise<void>((resolve) => {
+            posted = resolve;
+          });
+          let release!: () => void;
+          const released = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          mswServer.use(
+            http.post(
+              "https://slack.com/api/chat.postMessage",
+              async () => {
+                posted();
+                await released;
+                // Falls through to the Slack handler, which records the post.
+                return undefined;
+              },
+              { once: true },
+            ),
+          );
+          await fixture.mention({ text: "OLD-ASK", ts: THREAD_TS });
+          await postRequested;
+          const conversationId = fixture.conversationId(THREAD_TS);
+          await fixture.settleNewWork(() =>
+            fixture.timerFires({ conversationId, intent: "TIMER-QUEUED" }),
+          );
+
+          fixture.flipEngine();
+          await fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS });
+          release();
+          await fixture.drain();
+          await fixture.mention({
+            text: "NEW-ASK",
+            ts: "1712345.009500",
+            threadTs: THREAD_TS,
+          });
+          await fixture.drain();
+
+          expect(fixture.model.agentRequests()).toBe(2);
+          const prompt = messageTexts(
+            fixture.model.agentPrompts().at(-1)!,
+          ).join("\n");
+          expect(prompt.split("TIMER-QUEUED")).toHaveLength(2);
         },
       );
     });

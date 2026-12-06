@@ -3640,7 +3640,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 381,
+        "line": 445,
         "name": "runs the session tasks of a Turn that ends after a flip",
         "path": "switchable"
       }
@@ -3668,7 +3668,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 436,
+        "line": 500,
         "name": "reads the old engine's step facts on the new engine",
         "path": "switchable"
       }
@@ -3696,7 +3696,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 409,
+        "line": 473,
         "name": "keeps the old engine's system prompt on the new engine's next Turn",
         "path": "switchable"
       }
@@ -6784,7 +6784,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 95,
+        "line": 97,
         "name": "takes a Slack retry that reaches the new engine as the input the old engine saved",
         "path": "switchable"
       }
@@ -6808,7 +6808,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 167,
+        "line": 169,
         "name": "marks a web message read when its retry after a flip loses its wake",
         "path": "switchable"
       }
@@ -18848,7 +18848,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 215,
+        "line": 217,
         "name": "ends the old engine's Turn on a stop that reaches the new engine",
         "path": "switchable"
       }
@@ -18873,7 +18873,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 291,
+        "line": 355,
         "name": "lists and cancels the messages that wait on both sides of a flip",
         "path": "switchable"
       }
@@ -19968,13 +19968,20 @@
         "line": 195,
         "name": "keeps a timer that waits in a Turn of its own at the stop, as a note for the next person Turn",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
+        "line": 295,
+        "name": "keeps a timer that waits in a Turn of its own at a stop after a flip, as a note for the next person Turn",
+        "path": "switchable"
       }
     ],
     "mergedIds": [
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation', eventType timer.fired, and main's eventWatchId and trustedSummary (main: src/chat/conversations/session-stop.ts:saveHeldInput, eventBatchMessageMeta; core: src/turn-steps/compat__held-input.ts takes the Event meta that ingress stores). A timer that fired before the stop and waits in a queued Turn of its own, which core never started because the earlier Turn's end work (its held reply post) was not done, reaches the next person Turn as one note on both engines (parity/turn-lifecycle.test.ts, the second case of this row): core's stop treats an unread input that no attempt took as waiting (src/core/turn/schedule.ts:stopTurnsInTransaction), as main keeps every pending Event as held input. On core the case checks that the timer has a Turn before the stop, since a timer that still waits for placement passes without that fix. Watch Events, agent messages and child results while stopped, and an Event that waits for placement at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has."
+    "note": "Covered on both engines in turn-lifecycle.test.ts for a timer: a timer that fires while the Conversation is stopped starts no Turn and is saved as a message with meta.skippedReason 'stopped conversation', eventType timer.fired, and main's eventWatchId and trustedSummary (main: src/chat/conversations/session-stop.ts:saveHeldInput, eventBatchMessageMeta; core: src/turn-steps/compat__held-input.ts takes the Event meta that ingress stores). A timer that fired before the stop and waits in a queued Turn of its own, which core never started because the earlier Turn's end work (its held reply post) was not done, reaches the next person Turn as one note on both engines (parity/turn-lifecycle.test.ts, the second case of this row): core's stop treats an unread input that no attempt took as waiting (src/core/turn/schedule.ts:stopTurnsInTransaction), as main keeps every pending Event as held input. On core the case checks that the timer has a Turn before the stop, since a timer that still waits for placement passes without that fix. Watch Events, agent messages and child results while stopped, and an Event that waits for placement at the stop, are not driven here (core-only: tests/integration/api/conversations/stop-core.test.ts). Core's skipped message has no meta.eventWatchId or trustedSummary, which main's has. Across a flip from core, such a timer reaches main's next person Turn once, as core's note: core also saves it as main's held message for main's readers, and main's next Turn skips a held message that core kept as a note (src/chat/conversations/held-input.ts:withHeldInput, src/turn-steps/compat__held-input.ts:compat__keptAsNote). Known gap across a flip from main (parity/engine-flip.test.ts, which fails on purpose from main): the stop saves main's pending timer as a held message, which only main's Turns read, so core's next person Turn does not see it."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",

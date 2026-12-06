@@ -9,6 +9,7 @@ import type {
   ConversationMessage,
   ThreadConversationState,
 } from "@/chat/state/conversation";
+import { compat__keptAsNote } from "@/turn-steps/compat__held-input";
 
 /**
  * Skip reason on the Message that saves held input: a stopped Conversation's,
@@ -35,7 +36,10 @@ export async function withHeldInput(
   },
   instruction: Pick<AgentInstruction, "inputs" | "text">,
 ): Promise<Pick<AgentInstruction, "inputs" | "text">> {
-  const held = args.conversation.messages.filter(isHeldInputMessage);
+  // Core also kept its held input as a note, which the Turn shows.
+  const held = args.conversation.messages.filter(
+    (message) => isHeldInputMessage(message) && !compat__keptAsNote(message),
+  );
   if (held.length === 0) return instruction;
   const afterSeq = await loadThreadContextCursor(app, args);
   const inputs = held
