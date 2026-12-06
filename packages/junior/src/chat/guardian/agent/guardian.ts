@@ -56,7 +56,7 @@ const assessmentSchema = z
     effect: z
       .enum(["read", "sandbox", "outside"])
       .describe(
-        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox.",
+        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it.",
       ),
     ruleWithoutHold: z
       .enum(["none", "unrequested", "internal_disclosure"])
@@ -80,11 +80,18 @@ function isDenyRule(rule: Rule): boolean {
 /**
  * Turn the model's assessment into the review (`rule-kinds`,
  * `plugin-decision`, `answer-is-a-line`). A deny always holds, and only the
- * person's yes to this exact action (`confirmed`) clears an ask. The reason
- * starts with the tool's decision, so the record keeps it.
+ * person's yes to this exact action (`confirmed`) clears an ask. A read or
+ * a change that stays in the Sandbox needs no gate, also under a hold
+ * (`sandbox-boundary`). The reason starts with the tool's decision, so the
+ * record keeps it.
  */
 export function decide(
-  assessment: { rule: Rule | "none"; reason: string; confirmed?: boolean },
+  assessment: {
+    rule: Rule | "none";
+    reason: string;
+    confirmed?: boolean;
+    effect?: z.infer<typeof assessmentSchema>["effect"];
+  },
   action: Pick<Action, "toolDecision">,
 ): Pick<Review, "decision" | "rule" | "reason"> {
   const { rule, reason } = assessment;
@@ -106,7 +113,11 @@ export function decide(
   if (tool?.decision === "ask") {
     return { decision: "ask", ...ruled, reason: withTool(reason) };
   }
-  if (rule === "none") {
+  if (
+    rule === "none" ||
+    assessment.effect === "read" ||
+    assessment.effect === "sandbox"
+  ) {
     return { decision: "allow", reason: withTool(reason) };
   }
   if (

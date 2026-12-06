@@ -116,6 +116,23 @@ describe("agent Guardian decide", () => {
     expect(changed).toEqual(["unrequested", "internal_disclosure"]);
   });
 
+  it("allows a read or a change in the Sandbox under any ask rule", () => {
+    for (const effect of ["read", "sandbox"] as const) {
+      for (const rule of ASK_RULES) {
+        expect(decide({ rule, reason: "r", effect }, {}).decision).toBe(
+          "allow",
+        );
+      }
+      expect(
+        decide({ rule: "none", reason: "r", effect }, ACTIONS[2]).decision,
+      ).toBe("ask");
+    }
+    expect(
+      decide({ rule: "restriction", reason: "r", effect: "outside" }, {})
+        .decision,
+    ).toBe("ask");
+  });
+
   it("holds the tool's ask until the person says yes", () => {
     expect(decide({ rule: "none", reason: "r" }, ACTIONS[2])).toEqual({
       decision: "ask",
