@@ -81,9 +81,8 @@ function isDenyRule(rule: Rule): boolean {
  * Turn the model's assessment into the review (`rule-kinds`,
  * `plugin-decision`, `answer-is-a-line`). A deny always holds, and only the
  * person's yes to this exact action (`confirmed`) clears an ask. A read or
- * a change that stays in the Sandbox needs no gate, also under a hold
- * (`sandbox-boundary`). The reason starts with the tool's decision, so the
- * record keeps it.
+ * a Sandbox-only change needs no gate. The reason starts with the tool's
+ * decision.
  */
 export function decide(
   assessment: {
