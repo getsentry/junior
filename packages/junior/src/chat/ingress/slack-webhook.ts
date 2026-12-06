@@ -332,9 +332,14 @@ async function routeParsedMessage(
     return;
   }
 
+  // Core ingress and the answer check below read the same content of a
+  // person's message, so it is parsed once. Bots answer no questions.
+  const content =
+    message.author.isBot === true ? undefined : parseContent(message);
   const persist = () =>
     persistSlackMessage(app, {
       adapter: args.adapter,
+      content,
       installation: args.installation,
       message,
       conversationId,
@@ -350,7 +355,7 @@ async function routeParsedMessage(
   // skips the allowed domain check above. The close checks the domain only
   // when an open item can match, so most replies need no profile lookup.
   const closeAnswered = async () => {
-    if (message.author.isBot === true) return;
+    if (!content) return;
     await closeInboxItemsAnsweredByReply(app, {
       ...(route === "subscribed" ? { canAnswer: isAuthorTrusted } : undefined),
       conversationId,
@@ -366,7 +371,7 @@ async function routeParsedMessage(
           await readActorIdentity(app, createSlackActor(teamId, userId, null))
         )?.user;
       },
-      text: stripLeadingBotMention(parseContent(message).topLevelText, {
+      text: stripLeadingBotMention(content.topLevelText, {
         botUserId: args.adapter.botUserId,
         botUserName: args.botUserName,
         stripLeadingSlackMentionToken: true,

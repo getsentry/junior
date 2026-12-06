@@ -57,6 +57,7 @@ import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/convers
 import {
   parseContent,
   replaceTopLevelText,
+  type MessageContent,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { lookupSlackUser } from "@/chat/slack/user";
@@ -120,6 +121,8 @@ export type CoreIngressDeps = {
   state: StateAdapter | undefined;
   /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
+  /** The content of the one Slack message, when the caller parsed it. */
+  slackContent?: MessageContent | undefined;
   /** Set when a thread message with no mention got the processing reaction. */
   slackReceipt?: true;
 };
@@ -258,9 +261,9 @@ function slackFile({
 // bot mention, then the attachments' text.
 function slackInputText(
   message: Message,
-  { botUserName, slackBotUserId }: IngressContext,
+  { botUserName, slackBotUserId, slackContent }: IngressContext,
 ): string {
-  const content = parseContent(message);
+  const content = slackContent ?? parseContent(message);
   return replaceTopLevelText(
     content,
     stripLeadingBotMention(stripLeadingSteeringOverride(content.topLevelText), {
@@ -720,7 +723,7 @@ export async function appendCoreInboundMessages(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   messages: readonly InboundMessage[],
-  deps: CoreIngressDeps,
+  deps: Omit<CoreIngressDeps, "slackContent">,
 ): Promise<void> {
   const last = messages.at(-1);
   if (!last) return;

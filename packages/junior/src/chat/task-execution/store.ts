@@ -3,6 +3,7 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
+import type { MessageContent } from "@/chat/slack/message/content";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
@@ -428,6 +429,8 @@ export async function appendAndEnqueueInboundMessage(
 
     /** The bot's Slack user id, which core strips from a mention's text. */
     slackBotUserId?: string | undefined;
+    /** The content of the Slack message, when the caller parsed it. */
+    slackContent?: MessageContent | undefined;
     /** Core settles the Slack receipt of a message that is not a mention. */
     slackReceipt?: true;
     state: StateAdapter;
@@ -437,6 +440,7 @@ export async function appendAndEnqueueInboundMessage(
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
+      slackContent: args.slackContent,
       ...(args.slackReceipt ? { slackReceipt: true } : undefined),
       state: args.state,
     });
