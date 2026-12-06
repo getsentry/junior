@@ -16,6 +16,8 @@ const THREAD_TS = "1712345.000100";
 const REPLY = "Here is the deploy status.";
 const STEER = "actually check the other service";
 const TIMEOUT = { status: 408, message: "Request timed out" };
+// Long enough for a Turn to reach its first model request.
+const TIME_LIMIT_MS = 500;
 
 /** A plugin whose sequential `bump` tool counts its runs. */
 function counterPlugin() {
@@ -89,7 +91,10 @@ describe.each(ENGINES)(
   (engine) => {
     describe("model-prompt:provider-retry-backoff", () => {
       it("answers after the model request times out once", async () => {
-        const fixture = await createEngineFixture({ engine });
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { providerRetryDelayMs: 1 },
+        });
         fixture.model.reply({ text: "", error: TIMEOUT }, REPLY);
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
@@ -105,7 +110,11 @@ describe.each(ENGINES)(
 
     describe("model-prompt:provider-retry-cancel", () => {
       it("starts no retry when a person stops the Turn during the backoff", async () => {
-        const fixture = await createEngineFixture({ engine });
+        // The stop comes within this backoff.
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { providerRetryDelayMs: 1_000 },
+        });
         const failure = heldReply({ text: "", error: TIMEOUT });
         fixture.model.reply(failure);
 
@@ -162,7 +171,7 @@ describe.each(ENGINES)(
       it("keeps a steering message that the Turn took when it continues in a new slice", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { turnTimeoutMs: 1_500 },
+          limits: { turnTimeoutMs: TIME_LIMIT_MS * 2 },
         });
 
         const step = heldReply({
@@ -194,13 +203,18 @@ describe.each(ENGINES)(
 
     describe("model-prompt:provider-retry-shared-deadline", () => {
       it("stops a retried model request at the time limit that the first request started", async () => {
+        const timeLimitMs = 1_500;
+        const backoffMs = 500;
         const fixture = await createEngineFixture({
           engine,
-          limits: { turnTimeoutMs: 3_000 },
+          limits: {
+            turnTimeoutMs: timeLimitMs,
+            providerRetryDelayMs: backoffMs,
+          },
         });
         const failure = heldReply({ text: "", error: TIMEOUT });
         const nextSlice = heldReply(REPLY);
-        // The retry waits out a 2 s backoff, then outlives the time limit.
+        // The retry waits out its backoff, then outlives the time limit.
         fixture.model.reply(failure, heldReply(REPLY), nextSlice);
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
@@ -217,9 +231,9 @@ describe.each(ENGINES)(
         await drained;
 
         // Main's retry ends at the first request's time limit. Core retries
-        // in a new invocation with its own time limit, so it ends 5 s or
-        // more after the start.
-        expect(elapsedMs >= 4_000).toBe(engine === "core");
+        // in a new invocation with its own time limit, so it ends a backoff
+        // and a whole time limit after the start.
+        expect(elapsedMs >= timeLimitMs + backoffMs).toBe(engine === "core");
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
@@ -229,7 +243,7 @@ describe.each(ENGINES)(
       it("names the tool in main's timed-out result for a plugin call that throws after the time limit", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { turnTimeoutMs: 1_000 },
+          limits: { turnTimeoutMs: TIME_LIMIT_MS },
           plugins: [slowPlugin],
         });
         fixture.model.reply(
@@ -258,7 +272,7 @@ describe.each(ENGINES)(
       it("gives the model a timed-out result for a tool that the time limit stopped", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { turnTimeoutMs: 1_000 },
+          limits: { turnTimeoutMs: TIME_LIMIT_MS },
         });
         fixture.model.reply(
           {
@@ -282,7 +296,7 @@ describe.each(ENGINES)(
         const counter = counterPlugin();
         const fixture = await createEngineFixture({
           engine,
-          limits: { turnTimeoutMs: 1_000 },
+          limits: { turnTimeoutMs: TIME_LIMIT_MS },
           plugins: [counter.plugin],
         });
         fixture.model.reply(
@@ -311,7 +325,7 @@ describe.each(ENGINES)(
       it("continues in a new slice and posts one reply", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { turnTimeoutMs: 1_000 },
+          limits: { turnTimeoutMs: TIME_LIMIT_MS },
         });
         // The first request outlives the time limit, so the slice stops it.
         fixture.model.reply(heldReply(REPLY), REPLY);
@@ -333,7 +347,7 @@ describe.each(ENGINES)(
       it("fails the Turn, with no reply, when its last slice runs out of time", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
+          limits: { turnTimeoutMs: TIME_LIMIT_MS, maxSlicesPerTurn: 1 },
         });
         // Main fails at its slice limit. Core has no slices: the time limit
         // cuts off each try, and the Turn fails when the step has no tries
