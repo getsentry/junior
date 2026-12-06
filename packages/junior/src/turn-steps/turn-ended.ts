@@ -31,6 +31,7 @@ import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { compat__afterCoreTurnEnds } from "./compat__main-exclusion";
+import { inConversationLogContext } from "./step-telemetry";
 
 /**
  * Creates the Delivery of this deployment. It sends replies to Slack
@@ -115,7 +116,7 @@ export function turnEndedConsumer(
   return retryWhileRepliesPending(
     readTurnEndedWork(
       engineCtx,
-      async (message, _metadata, { finalAttempt }) => {
+      inConversationLogContext(async (message, _metadata, { finalAttempt }) => {
         let failed: { error: unknown } | undefined;
         let noticed = false;
         try {
@@ -180,7 +181,7 @@ export function turnEndedConsumer(
         if (failed) {
           throw failed.error;
         }
-      },
+      }),
       { maxAttempts: TURN_ENDED_MAX_ATTEMPTS },
     ),
   );

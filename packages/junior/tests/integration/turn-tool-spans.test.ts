@@ -92,13 +92,14 @@ async function runLookup(
   tools: ToolDefinition[] | TestToolsBuilder,
   visibility?: "public",
   queries = ["q-1"],
+  callName = "lookup",
 ) {
   harness = await createTurnHarness(testApp(), { tools });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",
       calls: queries.map((query, index) => ({
-        name: "lookup",
+        name: callName,
         arguments: { query },
         id: `call-${index + 1}`,
       })),
@@ -121,54 +122,57 @@ async function runLookup(
 
 /**
  * Gives `lookup` through the host's tool hooks, where main's Guardian
- * reviews each call right before it runs.
+ * reviews each call right before it runs. A call to `dispatcher` runs
+ * `lookup`, as `executeTool` runs a catalog tool.
  */
-const reviewedLookup: TestToolsBuilder = async (turn) => {
-  const app = testApp();
-  const ctx = { executor: testApp().sql };
-  return {
-    definitions: [{ ...lookupTool(), sequential: true }],
-    hooks: turnToolHooks({
-      ctx,
-      limits: app.config.bot,
-      gated: false,
-      turnId: turn.turnId,
-      recordStart: async () => {},
-      review: await createTurnToolReview(
-        { ...ctx, app },
-        turn,
-        { startSeq: 0, history: [] },
-        await findTurnRequester({ ...ctx, app }, turn),
-        () => undefined,
-      ),
-      tools: new Map([
-        [
-          "lookup",
-          {
-            description: "Looks up a record.",
-            inputSchema: { type: "object", properties: {} },
-            approvalMode: "review",
-          },
-        ],
-      ]),
-      prepareCall: async (call, tool) => ({
-        toolName: call.name,
-        tool,
-        input: call.arguments,
+const reviewedLookup =
+  (dispatcher = "lookup"): TestToolsBuilder =>
+  async (turn) => {
+    const app = testApp();
+    const ctx = { executor: testApp().sql };
+    return {
+      definitions: [{ ...lookupTool(), name: dispatcher, sequential: true }],
+      hooks: turnToolHooks({
+        ctx,
+        limits: app.config.bot,
+        gated: false,
+        turnId: turn.turnId,
+        recordStart: async () => {},
+        review: await createTurnToolReview(
+          { ...ctx, app },
+          turn,
+          { startSeq: 0, history: [] },
+          await findTurnRequester({ ...ctx, app }, turn),
+          () => undefined,
+        ),
+        tools: new Map([
+          [
+            dispatcher,
+            {
+              description: "Looks up a record.",
+              inputSchema: { type: "object", properties: {} },
+              approvalMode: "review",
+            },
+          ],
+        ]),
+        prepareCall: async (call, tool) => ({
+          toolName: "lookup",
+          tool,
+          input: call.arguments,
+        }),
+        routes: {
+          catalogTools: {},
+          modelToolNames: new Set([dispatcher]),
+          scriptTools: {},
+        },
+        workspace: { writeFiles: async () => {} },
       }),
-      routes: {
-        catalogTools: {},
-        modelToolNames: new Set(["lookup"]),
-        scriptTools: {},
-      },
-      workspace: { writeFiles: async () => {} },
-    }),
-    onSilentEnd: () => Promise.resolve([]),
-    waitBeforeRequest: () => Promise.resolve(undefined),
-    afterReply: () => Promise.resolve([]),
-    close: () => {},
+      onSilentEnd: () => Promise.resolve([]),
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
+      close: () => {},
+    };
   };
-};
 
 function toolSpans() {
   return spans.filter(
@@ -239,9 +243,26 @@ describe("the tool-call spans of a core Turn", () => {
     );
   });
 
+  it("names the catalog tool that an executeTool call runs, as main", async () => {
+    mockGuardianModel(["allow"]);
+    await runLookup(
+      reviewedLookup("executeTool"),
+      undefined,
+      ["q-1"],
+      "executeTool",
+    );
+
+    expect(toolSpan().attributes).toMatchObject({
+      "gen_ai.tool.dispatcher.name": "executeTool",
+      "gen_ai.tool.name": "lookup",
+      "gen_ai.tool.description": "Looks up a record.",
+      "app.guardian.decision": "allow",
+    });
+  });
+
   it("records Guardian's decision and rule on the span of each reviewed call", async () => {
     mockGuardianModel(["allow", "deny"]);
-    await runLookup(reviewedLookup, undefined, ["q-1", "q-2"]);
+    await runLookup(reviewedLookup(), undefined, ["q-1", "q-2"]);
 
     const byCall = Object.fromEntries(
       toolSpans().map((span) => [

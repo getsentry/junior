@@ -26,7 +26,7 @@ import {
   advanceConversation,
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
-import { createWakeConsumer } from "@/core/turn/wake";
+import { createWakeConsumer, type RunWake } from "@/core/turn/wake";
 import {
   compat__cacheWarmingWake,
   type ModelClientFactory,
@@ -49,6 +49,7 @@ import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
 import { gatewayModelSpans } from "./model-spans";
 import {
+  inConversationLogContext,
   recordWakeOutcome,
   stepTelemetry,
   withToolPayloadAttributes,
@@ -139,7 +140,7 @@ export async function turnWakeConsumer(
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
     listThreadReplies: (input) => listThreadReplies(app, input),
   });
-  return createWakeConsumer(engineCtx, async (message, metadata) => {
+  const runWake: RunWake = async (message, metadata) => {
     // Main's kill switch (chat/task-execution/vercel-callback.ts skip): with
     // conversation work off, the wake is acknowledged and no Turn runs.
     if (!app.config.conversationWorkEnabled) {
@@ -274,7 +275,8 @@ export async function turnWakeConsumer(
     if (outcome === "waiting") {
       await routeHeldSlackMessages(app, engineCtx, message.conversationId);
     }
-  });
+  };
+  return createWakeConsumer(engineCtx, inConversationLogContext(runWake));
 }
 
 /**

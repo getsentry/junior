@@ -7,23 +7,31 @@ import { asc, eq } from "drizzle-orm";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
+import { logContextToAttributes, type LogAttributes } from "@/chat/log-context";
 import { logException } from "@/chat/logging";
 import type { PiMessage } from "@/chat/pi/messages";
 import * as Sentry from "@/chat/sentry";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
+import { findTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
-import { logDeadLetteredInputs, logTurnEnded } from "./turn-logs";
-
-type SpanAttributes = Record<string, string | number | boolean>;
+import { findTurnRequester } from "./requester";
+import { requesterLogContext } from "./step-telemetry";
+import {
+  logDeadLetteredInputs,
+  logMissingAnswer,
+  logTurnEnded,
+} from "./turn-logs";
 
 /** The report hook that gives a core Turn's end main's spans. */
 export function turnEndTelemetry(
-  deps: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "config"> },
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql">;
+  },
   bot: Pick<BotConfig, "modelId" | "reasoningLevel">,
 ): ReportTurnEnded {
   return async (report) => {
@@ -46,33 +54,45 @@ export function turnEndTelemetry(
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);
+      const found = await findTurnRequester(deps, report);
+      const requester = logContextToAttributes(requesterLogContext(found));
       const deliveryLagMs = first && inputDeliveryLagMs(first);
+      const waitMs = first && inputWaitMs(first, startedAtMs);
       emitTurnSpan("chat.turn", timing, {
         ...base,
+        ...requester,
         "app.turn.input_count": report.inputCount,
         ...(deliveryLagMs === undefined
           ? undefined
           : { "app.turn.delivery_lag_ms": deliveryLagMs }),
+        ...(waitMs === undefined ? undefined : { "app.turn.wait_ms": waitMs }),
       });
       const source = first && inputSource(first.source);
       const channelId = source?.kind === "slack" ? source.channelId : undefined;
       // Only a log or a span that needs the history loads it.
-      let history: PiMessage[] | undefined;
-      const counts = async () =>
-        replyAttributes(
-          report,
-          (history ??= await loadTurnAgentHistory(deps, report.turnId)),
-        );
-      await logTurnEnded(deps.app, report, counts);
+      let loaded: PiMessage[] | undefined;
+      const history = async () =>
+        (loaded ??= await loadTurnAgentHistory(deps, report.turnId));
+      const counts = async () => replyAttributes(report, await history());
+      await logMissingAnswer(deps, report, found, history);
+      await logTurnEnded(deps.app, report, async () => ({
+        history: await history(),
+        counts: await counts(),
+      }));
       if (channelId === undefined) {
         return;
       }
+      const replyCounts = await counts();
       emitTurnSpan("chat.reply", timing, {
         ...base,
+        ...requester,
         "messaging.destination.name": channelId,
+        // The Turn is the Run.
+        "app.run.id": report.turnId,
         "gen_ai.request.model": bot.modelId,
         "gen_ai.request.reasoning.level": bot.reasoningLevel,
-        ...(await counts()),
+        ...replyCounts,
+        ...(await failureMessage(deps, report, replyCounts)),
       });
     } catch (error) {
       logException(error, "turn.end_telemetry.failed", {
@@ -92,7 +112,7 @@ function emitTurnSpan(
     endedAtMs,
     failed,
   }: { startedAtMs: number; endedAtMs: number; failed: boolean },
-  attributes: SpanAttributes,
+  attributes: LogAttributes,
 ): void {
   const active = Sentry.getActiveSpan();
   Sentry.startNewTrace(() => {
@@ -131,6 +151,34 @@ async function firstInput(
   return first;
 }
 
+// As main: from ingress to the first claim. A negative wait is clock skew.
+function inputWaitMs(
+  input: { payload: Record<string, unknown> },
+  startedAtMs: number,
+): number | undefined {
+  const receivedAtMs = turnInputPayloadSchema.safeParse(input.payload).data
+    ?.receivedAtMs;
+  if (receivedAtMs === undefined) {
+    return undefined;
+  }
+  const waitMs = startedAtMs - receivedAtMs;
+  return waitMs >= 0 ? Math.round(waitMs) : undefined;
+}
+
+// Main's `exception.message` of a failed run that is not a provider error:
+// the stored end reason, such as the message of the step's failure.
+async function failureMessage(
+  deps: Pick<EngineContext, "executor">,
+  report: TurnEndReport,
+  counts: LogAttributes,
+): Promise<LogAttributes | undefined> {
+  if (counts["app.ai.outcome"] !== "execution_failure") {
+    return undefined;
+  }
+  const endReason = (await findTurn(deps, report.turnId))?.endReason;
+  return endReason ? { "exception.message": endReason } : undefined;
+}
+
 // As main: from the send to ingress. A negative lag is clock skew, and a row
 // from before ingress stored the received time has none.
 function inputDeliveryLagMs(input: {
@@ -151,7 +199,7 @@ function inputDeliveryLagMs(input: {
 function replyAttributes(
   report: TurnEndReport,
   history: PiMessage[],
-): SpanAttributes {
+): LogAttributes {
   const assistant = history.filter(
     (message): message is AssistantMessage => message.role === "assistant",
   );

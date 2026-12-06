@@ -4423,7 +4423,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 493,
+        "line": 507,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -19721,7 +19721,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 329,
+        "line": 331,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       }
@@ -20241,7 +20241,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-failure-capture.test.ts",
-        "line": 270,
+        "line": 292,
         "name": "marks a wake that ends its Turn completed, and a wake that finds no work no_work",
         "path": "core-only"
       }

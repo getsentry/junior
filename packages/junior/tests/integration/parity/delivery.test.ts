@@ -14,6 +14,7 @@ import { heldReply } from "../../fixtures/ai-gateway";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
+import { useLogRecords } from "../../fixtures/logging";
 import {
   createEngineFixture,
   ENGINES,
@@ -29,6 +30,7 @@ import {
 import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
 
 const testApp = useAppContext();
+const records = useLogRecords();
 
 const THREAD_TS = "1712345.000300";
 const MENTION_TS = "1712345.000400";
@@ -486,6 +488,18 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(assistantMessages(events)).toEqual([]);
       // Only the rejected reply.
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(
+        records.filter(
+          (record) => record.eventName === "slack.thread.post.failed",
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            "app.slack.reply_stage": "thread_reply",
+            "app.slack.error_code": "read_only_channel",
+          }),
+        }),
+      ]);
     });
   });
 

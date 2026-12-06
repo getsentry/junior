@@ -8,7 +8,11 @@ import type { SlackDestination } from "@sentry/junior-plugin-api";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { SlackActionError } from "@/chat/slack/client";
-import { isRetryableSlackPostError } from "@/chat/slack/errors";
+import { logWarn } from "@/chat/logging";
+import {
+  getSlackErrorObservabilityAttributes,
+  isRetryableSlackPostError,
+} from "@/chat/slack/errors";
 import type { MessageCard } from "@/chat/conversations/cards";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -67,6 +71,12 @@ export function createSlackSender(
           cause: error,
         });
       }
+      // Main's event, as a warning: `turn.delivery.failed` reports it.
+      logWarn("slack.thread.post.failed", {
+        "gen_ai.conversation.id": reply.conversationId,
+        "app.slack.reply_stage": "thread_reply",
+        ...getSlackErrorObservabilityAttributes(error),
+      });
       // As main, a read-only channel gets no failure notice either.
       if (
         error instanceof SlackActionError &&
