@@ -1,6 +1,6 @@
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptBuildContext } from "@/core/prompt/layout";
-import { findTurnInputs } from "@/core/turn/inbox";
+import { readsFirstTurnInputs } from "./requester";
 
 /**
  * Whether a step's inputs were steered into a Turn whose prompt already
@@ -13,6 +13,7 @@ export async function readsSteeredInputs(
   { turn, inputs }: PromptBuildContext,
 ): Promise<boolean> {
   if (inputs.length === 0 || turn.resumed) return false;
-  const all = await findTurnInputs(deps, turn.turnId);
-  return all.length > inputs.length;
+  // Steered when an input of the Turn is read already. An input can join
+  // the Turn after the step's snapshot, so this counts both now.
+  return !(await readsFirstTurnInputs(deps, turn, inputs));
 }

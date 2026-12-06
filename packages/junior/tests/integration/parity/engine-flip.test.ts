@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { eq, max } from "drizzle-orm";
 import {
   acceptedConversationMessageSchema,
+  conversationDetailReportSchema,
   conversationEventPageSchema,
 } from "@/api/schema";
 import {
@@ -25,7 +26,13 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import {
+  TEST_BOT_USER_ID,
+  TEST_CHANNEL_ID,
+  TEST_USER_ID,
+} from "../../fixtures/slack/factories/ids";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
+import { failTurnWrites } from "../../fixtures/turn-write-fault";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
 import { ticketsPlugin } from "../../fixtures/tickets-plugin";
 
@@ -73,6 +80,11 @@ async function pendingReport(fixture: Fixture, path: string) {
   return conversationPendingMessagesReportSchema.parse(await response.json());
 }
 
+async function conversationStatus(fixture: Fixture, path: string) {
+  const response = await fixture.webRequest(path, { method: "GET" });
+  return conversationDetailReportSchema.parse(await response.json()).status;
+}
+
 describe.each(ENGINES)(
   "a Conversation across a flip from %s",
   { timeout: 60_000 },
@@ -103,6 +115,50 @@ describe.each(ENGINES)(
         // The new engine knows the message is saved, so it adds no receipt.
         expect(receipts()).toHaveLength(before);
       });
+
+      // Only core records the keys that it saved for the other engine.
+      it.runIf(engine === "core")(
+        "drops a retry after a flip when only an earlier retry recorded the saved key",
+        async () => {
+          const fixture = await createEngineFixture({
+            engine,
+            flippable: true,
+          });
+          fixture.model.reply("OLD-DONE");
+          // Injected fault: the state store refuses the record of the saved
+          // key, after the input's commit.
+          let refuseRecord = true;
+          const set = fixture.state.set.bind(fixture.state);
+          vi.spyOn(fixture.state, "set").mockImplementation(
+            async (key, value, ttlMs) => {
+              if (refuseRecord && key.includes(":core-saved:")) {
+                throw new Error("state write failed");
+              }
+              return await set(key, value, ttlMs);
+            },
+          );
+          const mention = {
+            type: "app_mention",
+            user: TEST_USER_ID,
+            channel: TEST_CHANNEL_ID,
+            text: `<@${TEST_BOT_USER_ID}> OLD-ASK`,
+            ts: fixture.slackTs(THREAD_TS),
+            event_ts: fixture.slackTs(THREAD_TS),
+          };
+          await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
+          refuseRecord = false;
+          // Slack sends the event again after the failed ack, and once more
+          // after the flip.
+          await fixture.retry(mention, "EvOLDASK");
+          await fixture.drain();
+          fixture.flipEngine();
+          await fixture.retry(mention, "EvOLDASK");
+          await fixture.drain();
+
+          expect(fixture.model.agentRequests()).toBe(1);
+          expect(fixture.slackPosts(THREAD_TS)).toEqual(["OLD-DONE"]);
+        },
+      );
     });
 
     describe("intake:web-retry-across-flip", () => {
@@ -173,6 +229,60 @@ describe.each(ENGINES)(
           .map((event) => event.payload["outcome"]);
         expect(outcomes).toEqual(["cancelled"]);
       });
+
+      // Main holds a person's message while core's Turn runs, so main's stop
+      // finds work too.
+      it.runIf(engine === "core")(
+        "stops both engines on a redelivery of a stop whose old-engine stop failed",
+        async () => {
+          const fixture = await createEngineFixture({
+            engine,
+            flippable: true,
+          });
+          const first = heldReply("OLD-DONE");
+          fixture.model.reply(first);
+          await fixture.mention({ text: "OLD-ASK", ts: THREAD_TS });
+          await first.requested;
+          fixture.flipEngine();
+          await fixture.mention({
+            text: "NEW-ASK",
+            ts: "1712345.009350",
+            threadTs: THREAD_TS,
+          });
+
+          // Injected fault: the database refuses the old engine's cancel.
+          const fault = await failTurnWrites(
+            testApp().sql,
+            "update",
+            "new.state = 'cancelled'",
+          );
+          const stop = {
+            type: "message",
+            channel_type: "channel",
+            user: TEST_USER_ID,
+            text: "stop",
+            channel: TEST_CHANNEL_ID,
+            ts: fixture.slackTs(STOP_TS),
+            event_ts: fixture.slackTs(STOP_TS),
+            thread_ts: fixture.slackTs(THREAD_TS),
+          };
+          await expect(fixture.slackEvent(stop)).rejects.toThrow("503");
+          await fault.release();
+          // Slack sends the stop message again after the failed ack.
+          await fixture.retry(stop, "EvSTOP");
+          first.release();
+          await fixture.drain();
+
+          expect(fixture.slackPosts(THREAD_TS)).not.toContain("OLD-DONE");
+          expect(fixture.model.agentRequests()).toBe(1);
+          const outcomes = (
+            await fixture.events(fixture.conversationId(THREAD_TS))
+          )
+            .filter((event) => event.type === "turn_completed")
+            .map((event) => event.payload["outcome"]);
+          expect(outcomes).toEqual(["cancelled", "cancelled"]);
+        },
+      );
     });
 
     describe("turn-lifecycle:queued-across-flip", () => {
@@ -213,9 +323,11 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        expect(
-          pending.messages.map((message) => message.messageId).sort(),
-        ).toEqual([old.messageId, later.messageId].sort());
+        // Oldest first, whichever engine holds each.
+        expect(pending.messages.map((message) => message.messageId)).toEqual([
+          old.messageId,
+          later.messageId,
+        ]);
         expect([...cancelled.cancelledInboundMessageIds].sort()).toEqual(
           [old.messageId, later.messageId].sort(),
         );
@@ -226,6 +338,43 @@ describe.each(ENGINES)(
         expect(read).not.toContain("WEB-OLD");
         expect(read).not.toContain("WEB-NEW");
       });
+
+      // Main's Run is the old engine's work only on a flip from main.
+      it.runIf(engine === "main")(
+        "keeps the Conversation working when a cancel drops only the new engine's input",
+        async () => {
+          const fixture = await createEngineFixture({
+            engine,
+            flippable: true,
+          });
+          const step = heldReply("FIRST-DONE");
+          fixture.model.reply(step);
+          const first = await webPost(fixture, "/api/conversations", {
+            idempotencyKey: "first",
+            message: "WEB-FIRST",
+            visibility: "private",
+          });
+          await step.requested;
+          const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+
+          fixture.flipEngine();
+          const later = await webPost(fixture, `${path}/messages`, {
+            idempotencyKey: "new",
+            message: "WEB-NEW",
+          });
+          await fixture.webRequest(`${path}/pending-messages`, {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ inboundMessageIds: [later.messageId] }),
+          });
+          const status = await conversationStatus(fixture, path);
+          step.release();
+          await fixture.drain();
+
+          expect(status).toBe("working");
+          expect(fixture.model.agentRequests()).toBe(1);
+        },
+      );
     });
 
     describe("delivery:turn-end-task-across-flip", () => {

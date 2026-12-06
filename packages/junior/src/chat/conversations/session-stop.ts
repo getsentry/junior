@@ -215,18 +215,29 @@ export async function stopConversationTree(
     // Both engines: after a flip of the configured engine, the old one's
     // work runs on (`compat__whileCoreIdle`), and the stop must end it.
     const onStopSaved = once(options.onStopSaved);
+    // Main's saved stop counts only once core's stop also ran or saved, so
+    // a core stop that fails before its commit releases the stop message
+    // for a retry of both.
+    let mainSaved = false;
     const main = await stopConversationWork(app, {
       conversationId,
       conversationStore: options.conversationStore,
       nowMs: options.nowMs,
-      onStopSaved,
+      onStopSaved: () => {
+        mainSaved = true;
+      },
       sentAtOrBeforeMs: options.sentAtOrBeforeMs,
       state: options.state ?? app.state,
+    }).catch((error: unknown) => {
+      // A failure after main's save keeps the stop saved, as before.
+      if (mainSaved) onStopSaved();
+      throw error;
     });
     const core = await stopCoreTurns(app, conversationId, {
       ...options,
       onStopSaved,
     });
+    if (mainSaved) onStopSaved();
     return bothStops(main, core);
   });
 }

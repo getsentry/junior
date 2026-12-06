@@ -1,10 +1,15 @@
 // The thread context of a Slack Turn: the thread's replies with no mention
 // that the model has not seen, in one evidence-only block before the input.
-import { describe, expect, it } from "vitest";
+import { http } from "msw";
+import { describe, expect, it, vi } from "vitest";
 import { LOST_WORKER, messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { TEST_BOT_USER_ID } from "../../fixtures/slack/factories/ids";
+import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
+// The engine fixture's Slack workspace.
+const SLACK_TEAM_ID = "T123";
 const FIRST_CHATTER_TS = "1712345.000200";
 const SECOND_MENTION_TS = "1712345.000300";
 const LATER_CHATTER_TS = "1712345.000400";
@@ -105,6 +110,45 @@ describe.each(ENGINES)(
         // The second request holds the first Turn's block in its history,
         // and no new one: the seeded alert is before its cursor.
         expect(threadContexts(fixture, 1)).toEqual([context]);
+      });
+
+      it("reads the thread's earlier messages with the token of the workspace's installation", async () => {
+        // A multi-workspace app has no default bot token. Slack's OAuth
+        // install saves each workspace's token, as the Slack adapter reads it.
+        vi.stubEnv("SLACK_BOT_TOKEN", "");
+        vi.stubEnv("SLACK_BOT_USER_TOKEN", "");
+        const fixture = await createEngineFixture({ engine });
+        await fixture.state.set(`slack:installation:${SLACK_TEAM_ID}`, {
+          botToken: "xoxb-workspace-token",
+          botUserId: TEST_BOT_USER_ID,
+        });
+        const tokens: Array<string | null> = [];
+        mswServer.use(
+          http.post(
+            "https://slack.com/api/conversations.replies",
+            ({ request }) => {
+              tokens.push(request.headers.get("authorization"));
+              // Falls through to the fixture's thread history.
+              return undefined;
+            },
+          ),
+        );
+        fixture.model.reply("It names checkout.");
+
+        fixture.appMessage({ text: APP_ALERT, ts: THREAD_TS });
+        await fixture.mention({
+          text: "Which service does this alert name?",
+          ts: FIRST_CHATTER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(threadContexts(fixture, 0)).toEqual([
+          expect.stringContaining(APP_ALERT),
+        ]);
+        expect(new Set(tokens)).toEqual(
+          new Set(["Bearer xoxb-workspace-token"]),
+        );
       });
       it("shows only the newest replies that fit, with a note", async () => {
         const fixture = await createEngineFixture({ engine });

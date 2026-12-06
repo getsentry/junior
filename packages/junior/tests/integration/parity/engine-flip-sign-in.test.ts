@@ -3,9 +3,11 @@
 // input ends its waiting Turn, and a takeover that fails leaves it as it was.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
 import { CONVERSATION_WORK_STALE_ENQUEUE_MS } from "@/chat/task-execution/state";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorConversationEvents, juniorTurns } from "@/db/schema";
 import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -14,6 +16,7 @@ import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
 } from "../../msw/handlers/eval-mcp-auth";
+import { mswServer } from "../../msw/server";
 
 const testApp = useAppContext();
 
@@ -170,6 +173,61 @@ describe.each(ENGINES)(
         ]);
         expect(await authorization(fixture, id)).toBeFalsy();
       });
+
+      // Only main's takeover sends core's Turn ends from main's lease write.
+      it.runIf(engine === "core")(
+        "answers on the new engine when the end of the old engine's wait fails to send, and sends it later",
+        async () => {
+          vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+          const fixture = await createEngineFixture({
+            engine,
+            flippable: true,
+            plugins: [budgetPlugin],
+          });
+          const id = await waitForSignIn(fixture);
+          fixture.flipEngine();
+          const [waiting] = await startedTurns();
+
+          // Injected fault: core's queue refuses the next Turn-ended send.
+          mswServer.use(
+            http.post(
+              new RegExp(`/api/v3/topic/${TURN_ENDED_TOPIC}$`),
+              () => new HttpResponse(null, { status: 400 }),
+              { once: true },
+            ),
+          );
+          fixture.model.reply("IT-IS-42");
+          await fixture.webMessage({
+            text: "Never mind. What is 17 + 25?",
+            conversationId: id,
+          });
+          await fixture.drain();
+
+          const [answered] = (await startedTurns()).filter(
+            (turn) => turn.turnId !== waiting!.turnId,
+          );
+          expect(answered?.engine).toBe("main");
+          expect(await turnEnds(fixture, id)).toEqual([
+            [answered!.turnId, "success"],
+          ]);
+
+          // The next Turn on core sends the ends that no call sent.
+          fixture.flipEngine();
+          fixture.model.reply("IT-IS-43");
+          await fixture.webMessage({
+            text: "And 18 + 25?",
+            conversationId: id,
+          });
+          await fixture.drain();
+
+          expect(fixture.model.agentRequests()).toBe(3);
+          expect(await turnEnds(fixture, id)).toEqual([
+            [answered!.turnId, "success"],
+            [waiting!.turnId, "cancelled"],
+            [expect.any(String), "success"],
+          ]);
+        },
+      );
     });
   },
 );

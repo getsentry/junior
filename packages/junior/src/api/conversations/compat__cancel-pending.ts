@@ -5,6 +5,7 @@
 // can hold some after a flip of the configured engine.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { mainExecutionIsActiveSql } from "@/chat/conversations/sql/status";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import {
@@ -12,7 +13,7 @@ import {
   type InboundMessage,
 } from "@/chat/task-execution/store";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
-import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorConversations, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
@@ -121,6 +122,19 @@ async function settleDroppedWork(
     )
     .limit(1);
   if (waiting) return;
+  // Main's work after a flip keeps `working`, as the heartbeat's settle
+  // does (`settleStaleWorkingConversations`).
+  const [mainActive] = await db
+    .select({ id: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        eq(juniorConversations.conversationId, conversationId),
+        mainExecutionIsActiveSql(juniorConversations),
+      ),
+    )
+    .limit(1);
+  if (mainActive) return;
   await setConversationStatus(db, [conversationId], {
     status: "idle",
     replaces: "working",

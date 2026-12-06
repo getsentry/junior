@@ -12,6 +12,7 @@ import {
 } from "@/chat/conversations/messages";
 import { fetchThreadBackfill } from "@/chat/runtime/turn-preparation";
 import { ensureSlackThreadMessageActors } from "@/chat/services/message-actor-identity";
+import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type { EngineContext } from "@/core/engine-context";
@@ -91,16 +92,19 @@ export async function compat__seedSlackThreadMessages(
   const firstSource = inputSource(first.source);
   const firstTs =
     firstSource.kind === "slack" ? firstSource.messageTs : undefined;
-  const seeded = await fetchThreadBackfill(
-    slackThreadMessages(
-      app,
-      `slack:${location.channelId}:${location.threadTs}`,
-    ),
-    (messages) =>
-      ensureSlackThreadMessageActors(messages, teamId, (team, userId) =>
-        lookupSlackUser(app, team, userId),
+  // The fetch reads the workspace's installation token, as main's Slack
+  // Turn runs under its workspace's installation.
+  const threadId = `slack:${location.channelId}:${location.threadTs}`;
+  const seeded = await runWithSlackInstallation(app, {
+    adapter: app.slackAdapter(),
+    installation: { teamId },
+    task: () =>
+      fetchThreadBackfill(slackThreadMessages(app, threadId), (messages) =>
+        ensureSlackThreadMessageActors(messages, teamId, (team, userId) =>
+          lookupSlackUser(app, team, userId),
+        ),
       ),
-  );
+  });
   // As main, a message sent in the same millisecond orders by its ts.
   conversation.messages = seeded.filter(
     (message) =>

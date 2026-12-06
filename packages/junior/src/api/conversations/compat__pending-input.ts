@@ -17,11 +17,17 @@ export async function compat__pendingInboundMessages(
   conversationId: string,
 ): Promise<InboundMessage[]> {
   const work = await getConversation({ state: app.state, conversationId });
-  return [
+  // Oldest first across both engines, as main orders its mailbox.
+  const pending = [
     ...(work?.execution.pendingMessages ?? []),
     ...compat__personInputMessages(
       conversationId,
       await findUnreadInputsWhere({ executor: app.sql }, conversationId),
     ),
   ];
+  return pending.sort(
+    (left, right) =>
+      left.createdAtMs - right.createdAtMs ||
+      left.receivedAtMs - right.receivedAtMs,
+  );
 }

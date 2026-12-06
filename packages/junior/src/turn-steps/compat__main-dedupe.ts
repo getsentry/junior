@@ -57,7 +57,11 @@ export async function compat__writeUnlessMainSaved<
         }
         return result;
       });
-      if (written === "written") await recordSaved([input.idempotencyKey]);
+      // A duplicate is core's own earlier write, whose record can have
+      // failed after its commit, so it records the key again.
+      if (written === "written" || written === "duplicate") {
+        await recordSaved([input.idempotencyKey]);
+      }
       return written;
     },
   );

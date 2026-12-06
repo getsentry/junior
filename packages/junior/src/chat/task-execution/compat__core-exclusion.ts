@@ -54,7 +54,15 @@ export function compat__whileCoreIdle(
     );
     if (written === "waits_ended") {
       // Core's end work of each ended Turn, as for its own superseded waits.
-      await publishEndedTurns(createEngineContext(app), conversationId);
+      // The lease is written, so a failure must not fail its write: core's
+      // sweep sends the ends that no call sent (`core/turn/sweep.ts`).
+      await publishEndedTurns(createEngineContext(app), conversationId).catch(
+        (error: unknown) => {
+          logException(error, "conversation.core_turn_end.publish_failed", {
+            "gen_ai.conversation.id": conversationId,
+          });
+        },
+      );
     }
     return written !== "busy";
   };
