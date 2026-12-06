@@ -109,7 +109,7 @@ attributes. Nested logs and spans inherit them.
 | Idle period with no warmup           | `cache_warming.snapshot.*` log and metrics, `app.cache_warming.snapshot_*` on `cache_warming.warmup` | `chat/cache-warming/warmup.ts`                                  |
 | Idle period outcomes or breaker      | metrics `cache_warming.idle_period.saved_usd` (`app.cache_warming.idle_outcome`), `cache_warming.breaker` (`app.cache_warming.breaker_event`) | `chat/cache-warming/savings.ts`, `chat/cache-warming/request.ts` |
 | Slow or failed context compaction    | span `agent.context_compaction`, `app.compaction.*`, `app.turn.compaction_wait_ms` on `chat.turn`    | `chat/services/context-compaction-*.ts`                         |
-| Thread context too big or missing    | `app.thread_context.*` on `chat.reply` or `chat.turn`                                                | `chat/slack/thread-context.ts`                                  |
+| Thread context too big or missing    | `app.thread_context.*` on `chat.reply` or `chat.turn` (core: `agent.step.prepare`)                   | `chat/slack/thread-context.ts`                                  |
 | Table growth or size                 | `db.table.rows`, `db.table.size` gauges by `db.collection.name`, `db.table_size.failed`              | `db/table-size.ts`                                              |
 | Provider rate limit spent           | `http.response.header.x-ratelimit-{used,remaining,reset,resource,limit}` on `http.client` spans; group by `x-ratelimit-reset` for one budget window | `instrumentation.ts` |
 | Slow or failing SQL                  | automatic `db` spans; group by `db.query.text`; `app.db.transport`                                   | `db/neon.ts`                                                    |
@@ -129,11 +129,16 @@ attributes. Nested logs and spans inherit them.
   `queue.process` starts a new trace.
 - Each wake of a core Turn has its own trace, and can run several steps. Its
   `queue.process` links to the `queue.publish` that sent it. Find all steps by
-  `app.turn.id`.
+  `app.turn.id`. Main's worker span is named `conversation.work.process`, and
+  core's is named `queue.process`. Both have the op `queue.process`.
 - A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
   with `app.turn.step_seq`. A step is one model request, with
   `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and
-  log in a step has `app.turn.id`.
+  log in a step has `app.turn.id`. On main, the `gen_ai.*` spans are under
+  `chat.turn`, so find a core Turn's model spans by `app.turn.id`, not by the
+  trace of its `chat.turn`. A core step's `gen_ai.usage.*` and `app.cost.*`
+  are the sum of its model requests, and its `gen_ai.input.*` is the system
+  prompt and the messages after the last reply.
 - `chat.turn` continues the trace of its oldest input and links to the
   others and to `queue.process`. An Event Turn is a child of `queue.process`.
 - A core Turn gets one `chat.turn` when it ends, with `app.turn.id` and
@@ -145,6 +150,15 @@ attributes. Nested logs and spans inherit them.
   `chat.turn` for each run or resume, so core has fewer, longer ones. A core
   Turn whose first input came from Slack also gets one `chat.reply` with the
   same times. A Turn that ended before its first claim has neither.
+  `app.turn.wait_ms` is the time from ingress of the oldest input to the first
+  claim. The Turn's `duration_ms` metric leaves out waits on both engines.
+  Core runs compaction in its own step, so its `chat.turn` has no
+  `app.turn.compaction_wait_ms` or `app.turn.compaction_swap_wait_ms`, and its
+  `gen_ai.chat` has no `app.compaction.next_input.*`.
+- On core, `slack.thread.post.failed` is a warning, and the error report is
+  `turn.delivery.failed`. Core has no `agent.continue.*` logs. Main logs them
+  when it schedules or resumes a paused run, and core has no paused runs: it
+  runs each step from the stored Turn.
 - A Slack Turn queues its plugin tasks, so each `plugin.task` is in its own
   trace. Find it by `gen_ai.conversation.id`.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans
