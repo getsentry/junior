@@ -2694,10 +2694,17 @@
         "line": 708,
         "name": "drops a parent message with another author id",
         "path": "main-only"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/turn-steps/placement-rules.test.ts",
+        "line": 61,
+        "name": "drops a parent message that is not from the stored parent",
+        "path": "core-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). Those tools only reach the caller's own children, so no user path sends a message from another parent, and no parity test covers this. Core's inbox read has no stored-parent check (no child-agents imports in src/core)."
+    "note": "No input sends a parent message from another parent: startAgent and messageAgent reach only the caller's own children, and the server writes the parent and author ids. Main drops a forged one in its worker (src/chat/child-agents/child-input.ts:239, src/chat/child-agents/parent-message.ts:211). Core drops one that names another parent at placement (src/turn-steps/placement-rules.ts:80-88, src/chat/conversations/kind-behavior.ts:567-573). Core does not check the author id (src/turn-steps/ingress.ts:530-563 never calls hasParentMessageAuthor), but its only caller, compat__coreChildInbox, gets messages that messageChildAgent built with the right author.",
+    "proof": "unit"
   },
   {
     "id": "agent-teams:task-rejects-person-input",
@@ -2907,8 +2914,32 @@
       "design/agent-teams.md watch-is-start"
     ],
     "entryPoints": ["agent update delivery"],
-    "mainCases": [],
-    "note": "Core writes an outbox row for each Watch at the Turn's end (src/turn-steps/agent-update.ts:1-5, 80). No parity case: main cannot reach it either, because createWatch refuses a Watch whose events are all quiet (src/chat/events/store.ts:412-414), an agent resource supports only agent.update (src/chat/conversations/watch-events.ts:35), and plugin Watches stay in the plugin's namespace (src/chat/plugins/watches.ts:37)."
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/conversations/agent-update-quiet-watch.test.ts",
+        "line": 110,
+        "name": "adds a Conversation note and starts no Turn",
+        "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/conversations/agent-update-quiet-watch.test.ts",
+        "line": 120,
+        "name": "adds no note when another Watch of the Conversation starts a Turn for it",
+        "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/conversations/agent-update-quiet-watch.test.ts",
+        "line": 159,
+        "name": "adds a Conversation note and starts no Turn",
+        "path": "core-only"
+      }
+    ],
+    "note": "createWatch refuses a Watch whose events are all quiet, so only stored rows reach this. Main writes the note and skips it when another Watch of the Conversation starts a Turn (src/chat/conversations/agent-update-delivery.ts:96-121). Core writes the note per Watch outbox row (src/delivery/watch.ts:63-74), so it delivers each Watch on its own and writes both the note and a Turn input when a quiet and a normal Watch of one Conversation get the same update.",
+    "proof": "unit",
+    "coreFlag": "likely-core-gap"
   },
   {
     "id": "delivery:auth-pause-thread-notice",
@@ -4173,9 +4204,31 @@
       "packages/junior/src/chat/destination.ts:requireSlackDestination"
     ],
     "entryPoints": ["any reply"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Core has no `local` sender (turn-ended.ts throws `No sender for local Destinations`); main delivers local CLI replies. local Sources also throw at core ingress (#4622)."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-delivery.test.ts",
+        "line": 486,
+        "name": "fails a reply whose Destination is not valid, without sending it",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-slack-delivery.test.ts",
+        "line": 92,
+        "name": "fails a reply to a Destination that has no sender",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-delivery.test.ts",
+        "line": 509,
+        "name": "fails a reply whose send throws an error that is not retryable",
+        "path": "core-only"
+      }
+    ],
+    "note": "No core path writes a non-Slack Destination: web inputs have none (src/turn-steps/ingress.ts:359), Events and dispatches take only Slack (ingress.ts:383-391, src/chat/agent-dispatch/validation.ts:130), Automation outcomes must be Slack (packages/junior-plugin-api/src/schemas.ts:102), and the core CLI writes none (src/cli/chat-core-engine.ts:228). The tests prove core's guards with stored rows: deliver.ts fails the row without sending, turn-ended.ts throws for a Destination with no sender, and the Turn still ends. Main has no reply path for one; its worker throws (src/chat/task-execution/run-conversation.ts:79-83, src/chat/task-execution/slack-work.ts:337).",
+    "proof": "unit"
   },
   {
     "id": "delivery:slack-reply-message-cards",
@@ -17129,9 +17182,24 @@
       "packages/junior/src/chat/task-execution/worker.ts (claim.status==='held' -> saveHeldInput)"
     ],
     "entryPoints": ["Watch Events"],
-    "mainCases": [],
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/task-execution/stop-held-event.test.ts",
+        "line": 32,
+        "name": "holds the Event and runs no Turn on it",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
+        "line": 685,
+        "name": "leaves a running attempt's timer to its Turn when a stop holds the rest",
+        "path": "main-only"
+      }
+    ],
     "coreFlag": "known-core-gap",
-    "note": "Case: Event Turn claimed, stop arrives before ack; assert the Event shows as skipped and no Turn answers it."
+    "note": "Main gap, no decision yet: stop-held-event.test.ts:32 is it.fails. A stop that lands after main's claim (src/chat/task-execution/worker.ts:603) and before its ack (src/chat/agent/index.ts:1453-1457) still runs the Turn on the Event and saves no held message. Core drops a running Turn's claimed Event with the cancelled Turn and saves nothing (stopCoreTurns keepWaiting, src/chat/conversations/session-stop.ts:285-302). Core's stop tests use a local Source, not an Event (component/core/turn/schedule.test.ts:794, :978). Case: Event Turn claimed, stop arrives before ack; assert the Event shows as skipped and no Turn answers it."
   },
   {
     "id": "turn-lifecycle:held-input-reaches-next-turn",
@@ -19024,9 +19092,17 @@
         "line": 1871,
         "name": "gives each message with no known author its own attempt",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn-bot-input.test.ts",
+        "line": 142,
+        "name": "gives each bot message with no author Identity its own Turn",
+        "path": "core-only"
       }
     ],
-    "note": "Core stores such input with no actor and the group key input:<inboundMessageId> (src/turn-steps/ingress.ts:coreInput), so it gets its own Turn; tests/integration/advance-turn-bot-input.test.ts covers it. No entry point gives either engine such input now: Slack intake binds an Identity to people and allowed bots, drops other bots' mentions, keeps their thread messages as context, and drops events with no team id. So no parity case reaches it."
+    "note": "Core stores such input with no actor and the group key input:<inboundMessageId> (src/turn-steps/ingress.ts:coreInput), so it gets its own Turn; tests/integration/advance-turn-bot-input.test.ts covers it. No entry point gives either engine such input now: Slack intake binds an Identity to people and allowed bots, drops other bots' mentions, keeps their thread messages as context, and drops events with no team id. So no parity case reaches it.",
+    "proof": "unit"
   },
   {
     "id": "turn-lifecycle:unstarted-turn-no-rows",
