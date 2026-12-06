@@ -60,7 +60,10 @@ import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { bindMessageAuthorIdentityId } from "@/chat/services/message-actor-identity";
+import {
+  bindMessageAuthorIdentityId,
+  markMessageAuthorUntrusted,
+} from "@/chat/services/message-actor-identity";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { publishAppHomeView } from "@/chat/slack/app-home";
@@ -264,9 +267,13 @@ async function routeParsedMessage(
       teamId: args.installation.teamId,
       user: args.event.user,
     });
-  // Passive thread messages and stops are not checked for the allowed domains.
-  if (!stopDecision && route === "mention" && !(await isAuthorTrusted())) {
-    return;
+  // A passive thread message from an untrusted author is still history, but
+  // marked, so it never authorizes. Stops are not checked.
+  if (!stopDecision && !(await isAuthorTrusted())) {
+    if (route === "mention") {
+      return;
+    }
+    markMessageAuthorUntrusted(message);
   }
 
   await bindSlackAuthorIdentity(

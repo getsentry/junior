@@ -1,11 +1,12 @@
 import type { AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { and, eq } from "drizzle-orm";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorIdentities } from "@/db/schema";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
-import { authTestOk } from "../../fixtures/slack/factories/api";
+import { authTestOk, usersInfoOk } from "../../fixtures/slack/factories/api";
 import {
   queueSlackApiError,
   queueSlackApiResponse,
@@ -24,6 +25,9 @@ import { readProxyProperty } from "../../fixtures/proxy-property";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { mswServer } from "../../msw/server";
+import { createSlackActor } from "@/chat/actor";
+import { readRootConversation } from "@/chat/child-agents/root-conversation";
 
 const testApp = useAppContext();
 
@@ -248,7 +252,22 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("stores subscribed non-mention messages as history without worker work when passive routing is off", async () => {
-    const configured = patchConfig(testApp(), { experimental: {} });
+    const configured = patchConfig(testApp(), {
+      experimental: {},
+      trust: { ...testApp().config.trust, allowedDomains: ["example.com"] },
+    });
+    const emails: Record<string, string> = {
+      U123: "testuser@example.com",
+      UCONTRACTOR: "someone@contractor.dev",
+    };
+    mswServer.use(
+      http.post("https://slack.com/api/users.info", async ({ request }) => {
+        const user = new URLSearchParams(await request.text()).get("user")!;
+        return HttpResponse.json(
+          usersInfoOk({ userId: user, email: emails[user] }),
+        );
+      }),
+    );
     const queue = createConversationWorkQueueTestAdapter();
     const state = configured.state;
     await state.connect();
@@ -257,25 +276,25 @@ describe("Slack webhook persistence contract", () => {
     const threadId = `slack:C123:${threadTs}`;
     await state.subscribe(threadId);
 
-    const response = await handleSlackWebhookAndFlush({
-      request: slackWebhookRequest(
-        slackEnvelope({
-          eventType: "message",
-          text: "follow-up without another mention",
-          threadTs,
-          ts: "1712345.000801",
-        }),
-      ),
-      services: {
-        app: configured,
-        getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
-        state,
-      },
-    });
+    const reply = async (user: string, text: string, ts: string) => {
+      const response = await handleSlackWebhookAndFlush({
+        request: slackWebhookRequest(
+          slackEnvelope({ eventType: "message", text, threadTs, ts, user }),
+        ),
+        services: {
+          app: configured,
+          getSlackAdapter: () => slackAdapter,
+          queue,
+          runtime: createNoopSlackWebhookRuntime(),
+          state,
+        },
+      });
+      expect(response.status).toBe(200);
+    };
+    await reply("U123", "follow-up without another mention", "1712345.000801");
+    // An author outside the allowed domains stays history, marked untrusted.
+    await reply("UCONTRACTOR", "yes, go ahead", "1712345.000802");
 
-    expect(response.status).toBe(200);
     expect(queue.queuedMessages()).toEqual([]);
     const history = await configured.stores.events.loadMessageHistory(threadId);
     expect(history.events).toEqual([
@@ -290,6 +309,21 @@ describe("Slack webhook persistence contract", () => {
           }),
         }),
       }),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          text: "yes, go ahead",
+          meta: expect.objectContaining({ untrustedAuthor: true }),
+        }),
+      }),
+    ]);
+    // Guardian reads the untrusted reply as context, never as a yes.
+    const root = await readRootConversation(configured, {
+      actor: createSlackActor("T123", "U123", null),
+      conversationId: threadId,
+    });
+    expect(root?.messages.map((message) => message.author)).toEqual([
+      "user",
+      "untrusted person",
     ]);
   });
 

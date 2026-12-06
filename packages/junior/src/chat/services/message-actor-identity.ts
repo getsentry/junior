@@ -10,7 +10,11 @@ import {
 } from "@/chat/actor";
 
 const messageActors = new WeakMap<Message, UserActor>();
-const messageAuthorIdentityIds = new WeakMap<Message, string>();
+// What ingress learned about a message's author.
+const messageAuthors = new WeakMap<
+  Message,
+  { identityId?: string; untrusted?: true }
+>();
 interface MessageAuthorIdentity {
   email?: string;
   fullName?: string;
@@ -74,15 +78,34 @@ export function bindMessageAuthorIdentityId(
   authorIdentityId: string | undefined,
 ): void {
   if (authorIdentityId) {
-    messageAuthorIdentityIds.set(message, authorIdentityId);
+    messageAuthors.set(message, {
+      ...messageAuthors.get(message),
+      identityId: authorIdentityId,
+    });
   }
+}
+
+/**
+ * Mark a message whose author failed the allowed-domain check. Ingress
+ * still stores it as Conversation history.
+ */
+export function markMessageAuthorUntrusted(message: Message): void {
+  messageAuthors.set(message, {
+    ...messageAuthors.get(message),
+    untrusted: true,
+  });
+}
+
+/** Whether ingress marked the message's author as untrusted. */
+export function isMessageAuthorUntrusted(message: Message): boolean {
+  return messageAuthors.get(message)?.untrusted === true;
 }
 
 /** Read the author Identity id that ingress bound to a Chat SDK message. */
 export function getMessageAuthorIdentityId(
   message: Message,
 ): string | undefined {
-  return messageAuthorIdentityIds.get(message);
+  return messageAuthors.get(message)?.identityId;
 }
 
 /** Read message identity without promoting adapter display fallbacks. */

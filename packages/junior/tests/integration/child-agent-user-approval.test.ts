@@ -105,7 +105,7 @@ describe("user approval for child agents", () => {
         "maya@example.com",
         "Approve: delete evt_nightly_digest",
       );
-      // Another person can answer in the Inbox too. That is not approval.
+      // Another person can answer in the Inbox too, under their own label.
       await deskAnswer("sam@example.com", "Approve: delete every automation");
 
       await expect(
