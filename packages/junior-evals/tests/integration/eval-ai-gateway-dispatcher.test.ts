@@ -108,6 +108,7 @@ describe("eval AI Gateway dispatcher", () => {
       expect(
         nextProviderRetry({
           attempt: 0,
+          firstDelayMs: 2_000,
           failure: failedAssistant,
           messages: [userMessage as PiMessage, failedAssistant as PiMessage],
         }),
