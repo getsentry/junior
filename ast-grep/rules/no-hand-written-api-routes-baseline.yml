@@ -23,7 +23,7 @@ ignores:
   - packages/junior/src/api/service-accounts/routes.ts
 metadata:
   baseline:
-    packages/junior/src/api.ts: 9
+    packages/junior/src/api.ts: 5
     packages/junior/src/api/conversations/routes.ts: 6
     packages/junior/src/api/images/routes.ts: 1
     packages/junior/src/api/inbox-items/routes.ts: 1
