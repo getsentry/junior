@@ -2,13 +2,21 @@ import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import {
+  defineOperation,
+  readAnnotations,
+  type SignedInOperation,
+} from "@/api/operation";
+import { readLinkObjectType, readObjectLinkTypes } from "@/api/objects/resolve";
 import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import {
+  inboxItemCountQuerySchema,
+  inboxItemCountSchema,
   inboxItemListQuerySchema,
   inboxItemListSchema,
   inboxItemParamsSchema,
   inboxItemSchema,
+  inboxItemWaitingConversationsSchema,
   type InboxItemPayload,
 } from "@/api/schema/inbox-item";
 import {
@@ -26,6 +34,16 @@ import type {
   InboxItemPosition,
 } from "@/chat/inbox-items/search-filters";
 import { searchInboxItems, type InboxItem } from "@/chat/inbox-items/store";
+import {
+  codeChangeSubjectProvider,
+  readSubjectLinks,
+  subjectKey,
+} from "@/chat/inbox-items/subject-links";
+import {
+  countInboxItemsNeedingUserBySubject,
+  listWaitingConversations,
+} from "@/chat/inbox-items/waiting";
+import { countViewerSnoozes } from "@/chat/inbox-snoozes/viewer";
 import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
 import type { AppContext } from "@/app/context-types";
 import { inboxItemPayloads } from "./payload";
@@ -370,7 +388,81 @@ export const searchInboxItemsOperation = defineOperation({
 });
 
 /** Every Inbox item operation that MCP serves. */
-export const inboxItemOperations = [
+/** Count the Inbox items behind the Inbox badge and entries. */
+export const countInboxItemsOperation = defineOperation({
+  name: "countInboxItems",
+  description:
+    "Count the inbox items that wait for you: all of them, the code changes, the decisions, and the To-dos.",
+  input: inboxItemCountQuerySchema,
+  output: inboxItemCountSchema,
+  annotations: readAnnotations,
+  run: async (viewer, { include }, { app }) => {
+    const db = app.sql.db();
+    // One query counts the badge, both bundles, and the Automation alerts.
+    // The snoozed count runs only when the request asks for it.
+    const [subjects, snoozed] = await Promise.all([
+      countInboxItemsNeedingUserBySubject(db, viewer.id),
+      include.includes("snoozed") ? countViewerSnoozes(app, viewer) : 0,
+    ]);
+    // Pull requests count a code change's own asks. A question that cites
+    // one is a decision: its subject has no link.
+    const links = await readSubjectLinks(
+      app,
+      db,
+      subjects.map((subject) => ({
+        subject: { id: subject.subjectId, kind: subject.subjectKind },
+      })),
+    );
+    // The Automations badge counts the alerts that its To do lists.
+    let automations = 0;
+    const linkTypes = readObjectLinkTypes(app, app.plugins);
+    let codeChanges = 0;
+    let decisions = 0;
+    let needsViewer = 0;
+    let todos = 0;
+    for (const subject of subjects) {
+      automations += subject.automations;
+      needsViewer += subject.total;
+      decisions += subject.decisions;
+      todos += subject.todos;
+      const key = { id: subject.subjectId, kind: subject.subjectKind };
+      const url = links.get(subjectKey(key));
+      if (
+        codeChangeSubjectProvider(key.kind, app.plugins) ||
+        (url && readLinkObjectType(app, url, linkTypes) === "code_change")
+      ) {
+        codeChanges += subject.total;
+      }
+    }
+    return {
+      ...(include.includes("automations") ? { automations } : undefined),
+      codeChanges,
+      decisions,
+      needsViewer,
+      snoozed,
+      todos,
+    };
+  },
+  api: { method: "GET", path: "/api/inbox-items/count" },
+});
+
+/** List the Conversations that wait on the viewer. */
+export const listWaitingConversationsOperation = defineOperation({
+  name: "listWaitingConversations",
+  description: "List the conversations that wait for you.",
+  input: z.object({}),
+  output: inboxItemWaitingConversationsSchema,
+  annotations: readAnnotations,
+  run: async (viewer, _input, { app }) => ({
+    conversations: await listWaitingConversations(app.sql.db(), viewer.id),
+  }),
+  api: { method: "GET", path: "/api/inbox-items/waiting-conversations" },
+});
+
+/** Every Inbox item operation. Static routes come before `/:id` routes. */
+export const inboxItemOperations: readonly SignedInOperation[] = [
   searchInboxItemsOperation,
+  countInboxItemsOperation,
+  listWaitingConversationsOperation,
   getInboxItemOperation,
 ];
