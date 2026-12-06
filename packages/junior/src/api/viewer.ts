@@ -1,4 +1,4 @@
-import type { Identity } from "@sentry/junior-plugin-api";
+import type { Identity, User } from "@sentry/junior-plugin-api";
 import { createMiddleware } from "hono/factory";
 import { throwApiError } from "./http";
 import type { AuthenticatedApiEnv } from "./route";
@@ -13,6 +13,16 @@ export const requireViewer = createMiddleware<AuthenticatedApiEnv>(
   },
 );
 
+/**
+ * Stop an operation unless its viewer is a Junior admin. The operation
+ * checks this itself, so every distribution that serves it enforces it.
+ */
+export function assertAdmin(viewer: Pick<User, "isAdmin">): void {
+  if (viewer.isAdmin !== true) {
+    throwApiError(403, "Only admins can do this.");
+  }
+}
+
 /** Require a Junior admin viewer. */
 export const requireAdmin = createMiddleware<AuthenticatedApiEnv>(
   async (context, next) => {
@@ -20,9 +30,7 @@ export const requireAdmin = createMiddleware<AuthenticatedApiEnv>(
     if (!viewer) {
       throwApiError(401, "Authentication required.");
     }
-    if (viewer.isAdmin !== true) {
-      throwApiError(403, "Only admins can do this.");
-    }
+    assertAdmin(viewer);
     await next();
   },
 );
