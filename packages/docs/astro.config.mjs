@@ -95,47 +95,56 @@ export default defineConfig({
         {
           label: "Concepts",
           items: [
-            { label: "Execution Model", link: "/concepts/execution-model/" },
             {
-              label: "Conversations",
+              label: "How Junior Works",
               items: [
-                { label: "Overview", link: "/concepts/conversations/" },
                 {
-                  label: "Lifecycle",
+                  label: "Execution Model",
+                  link: "/concepts/execution-model/",
+                },
+                { label: "Conversations", link: "/concepts/conversations/" },
+                {
+                  label: "Conversation Lifecycle",
                   link: "/concepts/conversations/lifecycle/",
+                },
+                {
+                  label: "Skills & Plugins",
+                  link: "/concepts/skills-and-plugins/",
+                },
+                {
+                  label: "Just-in-Time Steering",
+                  link: "/concepts/just-in-time-steering/",
                 },
               ],
             },
             {
-              label: "Skills & Plugins",
-              link: "/concepts/skills-and-plugins/",
+              label: "Background Work",
+              items: [
+                { label: "Watches", link: "/concepts/watches/" },
+                { label: "Automations", link: "/concepts/automations/" },
+                { label: "Code Changes", link: "/concepts/code-changes/" },
+              ],
             },
             {
-              label: "Security & Authority",
+              label: "Security & Privacy",
               items: [
                 {
-                  label: "Overview",
+                  label: "Security & Authority",
                   link: "/concepts/security-and-authority/",
                 },
                 {
                   label: "Guardian",
                   link: "/concepts/security-and-authority/guardian/",
                 },
+                {
+                  label: "Credentials & OAuth",
+                  link: "/concepts/credentials-and-oauth/",
+                },
+                {
+                  label: "Data & Privacy",
+                  link: "/concepts/data-and-privacy/",
+                },
               ],
-            },
-            {
-              label: "Credentials & OAuth",
-              link: "/concepts/credentials-and-oauth/",
-            },
-            {
-              label: "Watches",
-              link: "/concepts/watches/",
-            },
-            { label: "Automations", link: "/concepts/automations/" },
-            { label: "Code Changes", link: "/concepts/code-changes/" },
-            {
-              label: "Data & Privacy",
-              link: "/concepts/data-and-privacy/",
             },
           ],
         },

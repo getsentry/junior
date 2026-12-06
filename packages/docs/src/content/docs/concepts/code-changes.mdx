@@ -9,7 +9,7 @@ prerequisites:
 related:
   - /extend/github-plugin/
   - /concepts/automations/
-  - /concepts/security-and-authority/guardian/
+  - /concepts/just-in-time-steering/
 ---
 
 import Diagram from "../../../components/Diagram.astro";
@@ -66,14 +66,7 @@ Quiet does not mean out of date. Each Event goes to the same conversation, so th
 
 ## Just-in-Time Steering
 
-Junior does not get every rule up front. Each rule comes at the step where it applies, because the model follows a short rule at the right time better than a long prompt.
-
-- **Skills**: the `github-code` skill gives the steps to edit, check, and open a pull request.
-- **Tool results**: a denied push says to push a new branch and open a pull request.
-- **Events**: a failed check says to fix only failures that the pull request caused.
-- **Your install**: add rules with `pullRequestEvents.guidance` in the [GitHub plugin](/extend/github-plugin/), or in `WORLD.md`.
-
-A rule that code can enforce lives in code. For example, the runtime blocks pushes to the default branch and sets commit attribution.
+Junior gets each rule at the step where it applies, not all up front. The `github-code` skill gives the steps to open a pull request. A denied push says to push a new branch. A failed check says to fix only failures that the pull request caused. See [Just-in-Time Steering](/concepts/just-in-time-steering/).
 
 ## Automations
 
