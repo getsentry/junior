@@ -47,6 +47,8 @@ function isClosedFence(source: string): boolean {
 // Removes leaked `<thinking>` blocks outside closed fenced code, so a code
 // example that shows the tag stays intact.
 function stripThinking(text: string): string {
+  // Most replies have no thinking, so skip the costly Markdown parse.
+  if (text.search(THINKING_BLOCK_PATTERN) === -1) return text;
   let result = "";
   let cursor = 0;
   for (const { position } of markdownNodes(parseMarkdown(text), ["code"])) {

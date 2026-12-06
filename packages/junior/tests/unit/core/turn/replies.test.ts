@@ -65,6 +65,18 @@ describe("assistantReplyText", () => {
     expect(assistantReplyText(assistant(quote))).toBe(quote);
   });
 
+  it("keeps text with no closed thinking block as written, only trimmed", () => {
+    const text =
+      "Run this:\n\n```sh\npnpm test\n```\n\n<think>not the tag</think>\n<thinking>never closed";
+    expect(assistantReplyText(assistant(`\n${text}  \n`))).toBe(text);
+  });
+
+  it("removes a thinking tag written in any case", () => {
+    expect(
+      assistantReplyText(assistant("<THINKING>private</Thinking>Visible.")),
+    ).toBe("Visible.");
+  });
+
   it("removes thinking after a fence with no closing line", () => {
     expect(
       assistantReplyText(

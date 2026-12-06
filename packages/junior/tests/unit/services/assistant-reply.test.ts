@@ -64,6 +64,21 @@ describe("assistant reply", () => {
     expect(decideReply(assistant(text))).toEqual({ kind: "deliver", text });
   });
 
+  it("keeps text with no closed thinking block as written, only trimmed", () => {
+    const text =
+      "Run this:\n\n```sh\npnpm test\n```\n\n<think>not the tag</think>\n<thinking>never closed";
+    expect(decideReply(assistant(`\n${text}  \n`))).toEqual({
+      kind: "deliver",
+      text,
+    });
+  });
+
+  it("removes a thinking tag written in any case", () => {
+    expect(
+      decideReply(assistant("<THINKING>private</Thinking>Visible.")),
+    ).toEqual({ kind: "deliver", text: "Visible." });
+  });
+
   it("removes thinking after a fence with no closing line", () => {
     expect(
       decideReply(
