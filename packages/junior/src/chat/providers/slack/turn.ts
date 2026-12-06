@@ -27,11 +27,11 @@ import {
   getSlackErrorObservabilityAttributes,
   isRetryableSlackPostError,
 } from "@/chat/slack/errors";
-import { getMessageInboxItemChange } from "@/chat/inbox-items/message-change";
+import { getMessageInboxItemChange } from "@/inbox/message-change";
 import {
   loadInboxItemInput,
   savedInputInstruction,
-} from "@/chat/inbox-items/prompt-input";
+} from "@/inbox/prompt-input";
 import {
   buildSteeringPiMessage,
   withoutSavedSteeringMessages,

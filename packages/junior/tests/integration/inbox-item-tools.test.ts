@@ -1,20 +1,20 @@
-import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
+import { createSearchInboxItemsTool } from "@/inbox/tools/search";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
-import { closeInboxItem } from "@/chat/inbox-items/close";
+import { actOnInboxItem } from "@/inbox/actions";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import {
   juniorAutomations,
   juniorConversationParticipants,
   juniorIdentities,
   juniorInboxItems,
 } from "@/db/schema";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
+import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";

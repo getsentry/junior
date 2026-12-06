@@ -1,11 +1,11 @@
 import type { AppContext } from "@/app/context-types";
-import type { InboxItem } from "@/chat/inbox-items/store";
+import type { InboxItem } from "@/inbox/store";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { resolveMentions } from "../mentions";
-import type { ActorIdentity } from "../schema/conversation";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
-import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
-import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
+import { resolveMentions } from "../api/mentions";
+import type { ActorIdentity } from "../api/schema/conversation";
+import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemHeadline } from "@/inbox/subject-heads";
+import { userInputQuestionText } from "@/inbox/user-input-request";
 
 /**
  * Resolve the people that each Inbox item's headline, body, and question

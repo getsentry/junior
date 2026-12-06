@@ -22,10 +22,7 @@ import {
   createServiceAccountRoutes,
   SERVICE_ACCOUNTS_API_PATH,
 } from "./api/service-accounts/routes";
-import {
-  INBOX_ITEMS_API_PATH,
-  createInboxItemRoutes,
-} from "./api/inbox-items/routes";
+import { INBOX_ITEMS_API_PATH, createInboxItemRoutes } from "./inbox/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
 import {

@@ -6,7 +6,7 @@ import {
   inboxItemOwnedByConversation,
   inboxItemOwner,
   inboxItemPublicIn,
-} from "@/chat/inbox-items/owner";
+} from "@/inbox/owner";
 import { and, eq, exists, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {

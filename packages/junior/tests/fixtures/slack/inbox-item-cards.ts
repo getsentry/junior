@@ -1,6 +1,6 @@
 import { type AppContext } from "@/app/context";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import { type Identity, type User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { expect, vi } from "vitest";

@@ -380,7 +380,7 @@
     "area": "inbox",
     "behavior": "An Inbox answer to an item that a child Conversation opened starts a Turn in that child with the answer tied to its ask (question-answer tool_use_id).",
     "sources": [
-      "src/chat/inbox-items/tools/ask-user-question.ts",
+      "src/inbox/tools/ask-user-question.ts",
       "design/agent-teams.md asker-asks; Gaps \"an Inbox answer goes, as the person, to every Conversation that the item links\""
     ],
     "entryPoints": ["Inbox answer"],
@@ -1637,8 +1637,8 @@
     "area": "results",
     "behavior": "When a Conversation adds an Inbox item that waits on a person (askUserQuestion or a plugin Inbox upsert), its Watches get status=\"waiting\" once per item, but the agent that started it gets nothing.",
     "sources": [
-      "src/chat/inbox-items/tools/ask-user-question.ts:publishWaiting",
-      "src/chat/inbox-items/plugin.ts:upsert",
+      "src/inbox/tools/ask-user-question.ts:publishWaiting",
+      "src/inbox/plugin.ts:upsert",
       "src/chat/conversations/agent-update-delivery.ts:187-189 (TODO, waiting returns)",
       "design/agent-teams.md asker-asks \"The agent that started it gets a waiting update\"; Gaps \"the parent gets no waiting update. Only a watcher gets it.\""
     ],
@@ -4874,7 +4874,7 @@
     "area": "inbox-answers",
     "behavior": "An answer to an Inbox item in the dashboard closes it for every assignee on the first submit. It then reaches each open linked Conversation, except the one that made it, as that person's message (web input in dashboard, Slack, or Thread Conversations; a system Event elsewhere) carrying the item change record, and starts a Turn there.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/messages.ts:sendInboxItemMessages, sendOne",
+      "packages/junior/src/inbox/messages.ts:sendInboxItemMessages, sendOne",
       "design/inbox.md Intent: 'The answer carries the authority of the person who gives it.'",
       ".agents/skills/verify-junior/features/inbox.md#answer-resumes"
     ],
@@ -4914,7 +4914,7 @@
     "area": "inbox-answers",
     "behavior": "Each item change is sent to every linked Conversation, so one failure does not hide it from the others. The key inbox-item:<id>:closed makes a retry send only the missing messages.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/messages.ts:sendInboxItemMessages (Promise.allSettled, idempotency key)"
+      "packages/junior/src/inbox/messages.ts:sendInboxItemMessages (Promise.allSettled, idempotency key)"
     ],
     "entryPoints": ["Inbox answer from any surface"],
     "mainCases": [
@@ -10297,8 +10297,8 @@
     "area": "inbox-agent-changes",
     "behavior": "updateInboxItem refuses plugin items, Automation alerts, items of another tenant, private items not added by this Conversation or Automation, and public items from a private Conversation, and refuses new questions on non-question items.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/update.ts:createUpdateInboxItemTool",
-      "packages/junior/src/chat/inbox-items/access.ts:canAgentChangeInboxItem",
+      "packages/junior/src/inbox/tools/update.ts:createUpdateInboxItemTool",
+      "packages/junior/src/inbox/access.ts:canAgentChangeInboxItem",
       "design/inbox.md: \"Only the Conversation or the plugin that added an item can change it\"",
       "design/inbox.md Gaps: \"An agent in any public Conversation can change, reassign, or close a public item that an agent added\""
     ],
@@ -10328,8 +10328,8 @@
     "area": "inbox-agent-changes",
     "behavior": "The agent closes an item only with a reason; the first close wins, a person's earlier close stays on record, a repeat close reports already-closed, and other linked Conversations get an 'agent closed' message that gives no user approval.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/update.ts (reason required, alreadyClosedResult)",
-      "packages/junior/src/chat/inbox-items/messages.ts:renderInboxItemMessage 'closed'",
+      "packages/junior/src/inbox/tools/update.ts (reason required, alreadyClosedResult)",
+      "packages/junior/src/inbox/messages.ts:renderInboxItemMessage 'closed'",
       ".agents/skills/verify-junior/features/inbox.md#close-with-reason"
     ],
     "entryPoints": ["updateInboxItem tool"],
@@ -10365,7 +10365,7 @@
     "area": "inbox-answer",
     "behavior": "Each answer reaches the model as its own <question-answer> part tied to the askUserQuestion call id, built from the stored change record, not as typed text or <current-instruction>; a dismiss adds no part.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/prompt-input.ts:loadInboxItemInput / savedInputInstruction",
+      "packages/junior/src/inbox/prompt-input.ts:loadInboxItemInput / savedInputInstruction",
       "packages/junior/src/chat/providers/slack/turn.ts:482 (loadInboxItemInput)"
     ],
     "entryPoints": ["Turn started by an Inbox answer"],
@@ -10394,8 +10394,8 @@
     "area": "inbox-answer",
     "behavior": "A person's answer (dashboard or Slack card) closes the item and sends one message, as that person on web or as a system Event on a local Conversation, to each open linked Conversation except where they acted, which starts a Turn that continues the work.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/messages.ts:sendInboxItemMessages / sendOne",
-      "packages/junior/src/chat/inbox-items/actions.ts:actOnInboxItem",
+      "packages/junior/src/inbox/messages.ts:sendInboxItemMessages / sendOne",
+      "packages/junior/src/inbox/actions.ts:actOnInboxItem",
       ".agents/skills/verify-junior/features/inbox.md#answer-resumes",
       "design/inbox.md: \"Work that needs a person is shared, lasting state: ... the answer on record.\""
     ],
@@ -10439,8 +10439,8 @@
     "area": "inbox-answer",
     "behavior": "A retried answer by the same person succeeds and adds no second message or Turn in any linked Conversation; a Slack card click (firstCloseOnly) adds exactly one Turn.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/messages.ts: key `inbox-item:${id}:closed`",
-      "packages/junior/src/chat/inbox-items/actions.ts:actOnInboxItem (firstCloseOnly)"
+      "packages/junior/src/inbox/messages.ts: key `inbox-item:${id}:closed`",
+      "packages/junior/src/inbox/actions.ts:actOnInboxItem (firstCloseOnly)"
     ],
     "entryPoints": ["dashboard Inbox action retry", "Slack card click"],
     "mainCases": [
@@ -10461,7 +10461,7 @@
     "area": "inbox-ask",
     "behavior": "When the agent calls askUserQuestion in a root Turn, Junior adds one open action Inbox item owned by that Conversation, private when the Conversation is private, and the tool result says no answer exists yet and to end the Turn if the next step needs it.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts:createAskUserQuestionTool (ASKED_NEXT_STEP, visibility from scope.inPrivateConversation)",
+      "packages/junior/src/inbox/tools/ask-user-question.ts:createAskUserQuestionTool (ASKED_NEXT_STEP, visibility from scope.inPrivateConversation)",
       "design/inbox.md: \"There is one way to ask a person, and only for a decision that is theirs and blocks the work.\"",
       ".agents/skills/verify-junior/features/inbox.md#ask",
       "packages/junior/src/chat/tool-support/create-tools.ts: askUserQuestion 'loaded in every root Turn'"
@@ -10499,7 +10499,7 @@
     "area": "inbox-ask",
     "behavior": "With no assignees named, the item goes to the Turn person's User, else the Automation creator, else the Conversation's active Participants (minus the app user); a Slack Actor with no Junior User gets an unassigned item that anyone in the thread can answer.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts:defaultAssignees",
+      "packages/junior/src/inbox/tools/ask-user-question.ts:defaultAssignees",
       "design/inbox.md: \"With no assignees named, the item goes to the person in the Turn, else the Automation creator, else the Conversation's active Participants.\""
     ],
     "entryPoints": ["askUserQuestion tool"],
@@ -10528,7 +10528,7 @@
     "area": "inbox-ask",
     "behavior": "After asking, the agent ends the Turn without inventing an answer (the card is the reply).",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: ASKED_NEXT_STEP"
+      "packages/junior/src/inbox/tools/ask-user-question.ts: ASKED_NEXT_STEP"
     ],
     "entryPoints": ["askUserQuestion tool"],
     "mainCases": [
@@ -10549,8 +10549,8 @@
     "area": "inbox-ask",
     "behavior": "While an open action item that the Conversation added is open, the Conversation's status is needs_input and its tree needs the assignee.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts:publishWaiting",
-      "packages/junior/src/chat/inbox-items/waiting.ts:listWaitingConversations",
+      "packages/junior/src/inbox/tools/ask-user-question.ts:publishWaiting",
+      "packages/junior/src/inbox/waiting.ts:listWaitingConversations",
       "packages/docs/src/content/docs/concepts/conversations.md:28 '`needs_input` | It waits on a person: an open action Inbox item that it added'"
     ],
     "entryPoints": ["askUserQuestion tool", "dashboard status/tree state"],
@@ -10572,9 +10572,7 @@
     "domain": "product-features",
     "area": "inbox-ask",
     "behavior": "A question that suggests an answer puts that choice first and marks it recommended; the Slack card shows it as the primary button.",
-    "sources": [
-      "packages/junior/src/chat/inbox-items/tool-support.ts:questionsSchema"
-    ],
+    "sources": ["packages/junior/src/inbox/tool-support.ts:questionsSchema"],
     "entryPoints": ["askUserQuestion tool"],
     "mainCases": [
       {
@@ -10601,7 +10599,7 @@
     "area": "inbox-ask",
     "behavior": "A Turn with no person whose default assignees resolve to nobody gets a tool error telling it to set assignees or reply in text, and no item is added.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts:createAskUserQuestionTool ('Only people answer questions, and this one would have none')"
+      "packages/junior/src/inbox/tools/ask-user-question.ts:createAskUserQuestionTool ('Only people answer questions, and this one would have none')"
     ],
     "entryPoints": ["askUserQuestion tool in an Event/Automation Turn"],
     "mainCases": [],
@@ -10614,7 +10612,7 @@
     "area": "inbox-ask",
     "behavior": "A replay of the same askUserQuestion call (same tool call id) reuses the item it already added instead of adding a second one.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: questionSubject(askQuestionId(conversationId, toolCallId)) + getOpenInboxItemBySubject fallback"
+      "packages/junior/src/inbox/tools/ask-user-question.ts: questionSubject(askQuestionId(conversationId, toolCallId)) + getOpenInboxItemBySubject fallback"
     ],
     "entryPoints": ["askUserQuestion tool, Turn retry after a crash"],
     "mainCases": [],
@@ -10628,7 +10626,7 @@
     "behavior": "An Automation run that needs its creator's decision asks with askUserQuestion (assigned to the creator by default) and finishes the run; the question belongs to the run's Conversation.",
     "sources": [
       "design/inbox.md: \"A question that a run asks belongs to that run's Conversation, like any question.\"",
-      "packages/junior/src/chat/inbox-items/assignees.ts:automationCreatorUserId"
+      "packages/junior/src/inbox/assignees.ts:automationCreatorUserId"
     ],
     "entryPoints": ["Scheduled/Event automation run"],
     "mainCases": [
@@ -10682,7 +10680,7 @@
     "behavior": "After a Turn replies in a dashboard Conversation, its starter gets one reply notice holding the latest reply, which closes when they read it or act on an item there; no notice when an action already waits on them, a provider Event started the Turn, or the Conversation is a Slack thread.",
     "sources": [
       "packages/junior/src/chat/notifications/task.ts (session task, upsertReplyNotice)",
-      "packages/junior/src/chat/inbox-items/reply-notice.ts",
+      "packages/junior/src/inbox/reply-notice.ts",
       "design/inbox.md: \"A reply in a dashboard Conversation is a notice for its starter, unless an open action in that Conversation already waits on them or a provider Event ... started the Turn.\"",
       "packages/docs/src/content/docs/operate/dashboard.md:179-190",
       "packages/junior/src/chat/notifications/task.ts:notifyReply",
@@ -10739,7 +10737,7 @@
     "area": "inbox-answer",
     "behavior": "A dismiss closes the item, saves a handled Message from the person, adds a Conversation note that the item closed with no answer, and starts no Turn.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/messages.ts:recordInboxItemChange",
+      "packages/junior/src/inbox/messages.ts:recordInboxItemChange",
       "design/inbox.md: \"A dismiss is not a decision, so it does not continue the work.\"",
       ".agents/skills/verify-junior/features/inbox.md#answer-resumes ('A dismiss starts no Turn')",
       "design/inbox.md Rules: 'A dismiss is not a decision, so it does not continue the work.'",
@@ -10782,7 +10780,7 @@
     "area": "inbox-answer",
     "behavior": "The first answer or dismiss closes the item for every assignee and records who closed it and when; a later action by another assignee gets 409 and the item leaves every open view and count.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/actions.ts:actOnInboxItem",
+      "packages/junior/src/inbox/actions.ts:actOnInboxItem",
       "design/inbox.md: \"The first answer closes the item for everyone, and the item records who closed it and when.\"",
       ".agents/skills/verify-junior/features/inbox.md#first-answer-closes"
     ],
@@ -10851,7 +10849,7 @@
     "area": "inbox-answer",
     "behavior": "An answer or kind action (such as Keep fixing) on a plugin item closes it as done, records the action, hands the work to the plugin, and starts no Turn.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/messages.ts:recordedChange (isPluginInboxItem)",
+      "packages/junior/src/inbox/messages.ts:recordedChange (isPluginInboxItem)",
       "design/inbox.md: \"A click closes the item as done, the item records the action, and the plugin does the work. It starts no Turn.\"",
       "packages/junior/src/chat/ingress/slack-inbox-item.ts:act (recordOnly)",
       "design/inbox.md Rules: 'A click closes the item as done, the item records the action, and the plugin does the work. It starts no Turn.'"
@@ -10887,7 +10885,7 @@
     "area": "inbox-push",
     "behavior": "A new ask pushes once to each assigned User (not to Everyone items or notices), a changed plugin ask pushes again, and a closed item's push is cleared by the next push.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/deliveries.ts:claimInboxItemPush",
+      "packages/junior/src/inbox/deliveries.ts:claimInboxItemPush",
       "design/inbox.md: \"A push goes to each User assigned to an open action, once per item.\"",
       "design/inbox.md Gaps: \"When an item closes, its push stays on a device until the next push to that User.\""
     ],
@@ -10918,7 +10916,7 @@
     "behavior": "When Slack shows the item as a card, the push goes only to an assignee still away in Slack about 5 minutes later; an answer, dismiss, or reply in that time stops it.",
     "sources": [
       "design/inbox.md: \"The push goes only to a User who is still away in Slack after a short wait\"",
-      "packages/junior/src/chat/inbox-items/deliveries.ts:recordInboxItemSlackCard"
+      "packages/junior/src/inbox/deliveries.ts:recordInboxItemSlackCard"
     ],
     "entryPoints": ["askUserQuestion in Slack"],
     "mainCases": [
@@ -10945,8 +10943,8 @@
     "area": "inbox-agent-changes",
     "behavior": "searchInboxItems returns the Inbox items that the Turn's reader can see, with ids that updateInboxItem accepts.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/search.ts",
-      "packages/junior/src/chat/inbox-items/tool-support.ts:90 ('Use searchInboxItems to find its id')"
+      "packages/junior/src/inbox/tools/search.ts",
+      "packages/junior/src/inbox/tool-support.ts:90 ('Use searchInboxItems to find its id')"
     ],
     "entryPoints": ["searchInboxItems tool"],
     "mainCases": [],
@@ -10959,7 +10957,7 @@
     "area": "inbox-slack",
     "behavior": "In Slack, an added item posts one card in each linked Slack thread, with each question's choices, related links below the body, actions ordered Dismiss, Snooze (to the dashboard), then the answer, within Slack size limits.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: deliverInboxItemChange",
+      "packages/junior/src/inbox/tools/ask-user-question.ts: deliverInboxItemChange",
       "design/inbox.md: \"A card's actions read Dismiss, Snooze, then the main action, such as Send, last.\"",
       ".agents/skills/verify-junior/features/inbox.md#snooze-someday",
       "packages/junior/src/chat/slack/inbox-item-card-sync.ts (postSlackMessage / updateSlackMessage)"
@@ -11030,7 +11028,7 @@
     "area": "inbox-snooze",
     "behavior": "A snooze of a 'To do for you' item that resolves on an Event marks the To-do done (alone and in a stack), and the agent sees it in its next To-do delta without a Turn starting.",
     "sources": [
-      "packages/junior/src/chat/inbox-snoozes/triggers.ts (setTodoStatusByUser)",
+      "packages/junior/src/inbox/snoozes/triggers.ts (setTodoStatusByUser)",
       "design/inbox.md: \"a snooze that resolves on an Event marks the To-do done.\""
     ],
     "entryPoints": ["Event that resolves a snooze"],
@@ -11052,7 +11050,7 @@
     "area": "inbox-answer",
     "behavior": "A person takes an item assigned to Everyone and becomes its only assignee; the take is recorded as a handled Message and starts no Turn.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/messages.ts:recordedChange ('taken')",
+      "packages/junior/src/inbox/messages.ts:recordedChange ('taken')",
       "design/inbox.md: \"An item with no assignee is up for grabs.\"",
       ".agents/skills/verify-junior/features/inbox.md#take"
     ],
@@ -11082,10 +11080,10 @@
     "area": "inbox-answer",
     "behavior": "A typed message from an assigned User in a linked Slack thread or dashboard Conversation closes the open action items that the decision model matches, saving the text as the answer; an acknowledgement or a reply from someone not allowed leaves them open, and a failed decision closes none.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/actions.ts:closeInboxItemsAnsweredByReply",
+      "packages/junior/src/inbox/actions.ts:closeInboxItemsAnsweredByReply",
       "packages/junior/src/chat/ingress/slack-webhook.ts:499",
       "packages/junior/src/api/conversations/create.ts:207",
-      "packages/junior/src/chat/inbox-items/reply-match.ts:matchReplyToInboxItems",
+      "packages/junior/src/inbox/reply-match.ts:matchReplyToInboxItems",
       ".agents/skills/verify-junior/features/inbox.md#thread-reply",
       ".agents/skills/verify-junior/features/inbox.md#waiting",
       "design/inbox.md Gaps: \"A typed message leaves a question for Everyone, or a question with no assignees, open.\"",
@@ -11136,7 +11134,7 @@
     "area": "inbox-agent-changes",
     "behavior": "A later Turn, including a later Automation run that is shown its earlier runs' open questions with ids, changes the open item by id instead of asking again, so only one item exists.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/tools/update.ts:createUpdateInboxItemTool",
+      "packages/junior/src/inbox/tools/update.ts:createUpdateInboxItemTool",
       "packages/junior/src/chat/scheduled-automations/heartbeat.ts:buildDispatchInput",
       "packages/junior/src/chat/event-automations/ingest.ts:eventInput",
       "design/inbox.md: \"A later run of the same Automation sees the open questions of its earlier runs, with their ids, and changes one by its id.\"",
@@ -11758,7 +11756,7 @@
     "area": "todos",
     "behavior": "Done on a 'To do for you' item marks the To-do done and Dismiss drops it; neither starts a Turn.",
     "sources": [
-      "packages/junior/src/chat/inbox-items/actions.ts:closeTodoItem",
+      "packages/junior/src/inbox/actions.ts:closeTodoItem",
       "design/inbox.md: \"Done or Dismiss closes a 'To do for you' item ... Neither starts a Turn\""
     ],
     "entryPoints": ["dashboard Inbox Done/Dismiss"],

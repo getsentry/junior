@@ -4,7 +4,7 @@ import type { AppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { searchAutomationsOperation } from "@/api/automations/operations";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import {
   context,

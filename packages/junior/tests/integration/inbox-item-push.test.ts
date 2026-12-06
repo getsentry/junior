@@ -21,12 +21,12 @@ import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { upsertReplyNotice } from "@/chat/inbox-items/reply-notice";
-import { getInboxItem } from "@/chat/inbox-items/store";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { actOnInboxItem } from "@/inbox/actions";
+import { upsertReplyNotice } from "@/inbox/reply-notice";
+import { getInboxItem } from "@/inbox/store";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../fixtures/questions";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
   saveNotificationSchedule,
   savePushSubscription,

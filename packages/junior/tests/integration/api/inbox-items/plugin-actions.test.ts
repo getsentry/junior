@@ -12,7 +12,7 @@ import { defineJuniorPlugins } from "@/app";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { listWatches } from "@/chat/events/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { getInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem } from "@/inbox/store";
 import { getConversation } from "@/chat/task-execution/store";
 import {
   juniorConversationParticipants,

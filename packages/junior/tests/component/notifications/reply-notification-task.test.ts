@@ -30,7 +30,7 @@ import {
   scheduleSessionCompletedPluginTasks,
 } from "@/chat/plugins/task-runner";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { juniorInboxItems } from "@/db/schema";
 import { useConfig } from "../../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";

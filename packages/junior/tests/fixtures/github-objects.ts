@@ -14,7 +14,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
-import { buildInboxItemHeads } from "@/chat/inbox-items/subject-heads";
+import { buildInboxItemHeads } from "@/inbox/subject-heads";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { linkSlackUser } from "./slack-user";

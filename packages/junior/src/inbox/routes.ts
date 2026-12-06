@@ -6,18 +6,15 @@ import {
   inboxItemActionSchema,
   inboxItemParamsSchema,
   inboxItemSchema,
-} from "@/api/schema/inbox-item";
+} from "@/inbox/schema";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
-import { inboxItemReaderForUser } from "@/chat/inbox-items/access";
-import {
-  actOnInboxItem,
-  InboxItemActionError,
-} from "@/chat/inbox-items/actions";
-import type { InboxItemDelivery } from "@/chat/inbox-items/changes";
-import { clearInboxWakeReasons } from "@/chat/inbox-snoozes/store";
+import { inboxItemReaderForUser } from "@/inbox/access";
+import { actOnInboxItem, InboxItemActionError } from "@/inbox/actions";
+import type { InboxItemDelivery } from "@/inbox/changes";
+import { clearInboxWakeReasons } from "@/inbox/snoozes/store";
 import type { OperationServices } from "@/api/operation";
-import { INBOX_ITEM_ERROR_STATUS } from "./operations";
+import { INBOX_ITEM_ERROR_STATUS } from "./actions";
 import { inboxItemPayloads } from "./payload";
 
 function actionErrorResponse(error: unknown): Response {

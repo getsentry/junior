@@ -1,21 +1,18 @@
 import type { AppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { githubPlugin } from "@sentry/junior-github";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import { insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
 import { recordCodeChange } from "@/chat/code/store";
 import { sql } from "drizzle-orm";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
-import type {
-  InboxItemNoticeRequest,
-  InboxItemRequest,
-} from "@/chat/inbox-items/request";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import { ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import {

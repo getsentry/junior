@@ -11,10 +11,7 @@ import {
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/api/conversations/access";
 import type { AppContext } from "@/app/context-types";
-import {
-  INBOX_SUBJECT_KINDS,
-  pluginSubjectKind,
-} from "@/chat/inbox-items/subjects";
+import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "@/inbox/subjects";
 import {
   juniorAutomations,
   juniorConversationAnnotations,

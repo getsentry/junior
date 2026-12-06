@@ -1,50 +1,47 @@
 import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
-import { type InboxItemPayload } from "@/api/schema/inbox-item";
+import { type InboxItemPayload } from "@/inbox/schema";
 import {
   canActOnInboxItem,
   canAnswerInboxItem,
   isInboxItemForEveryone,
   isOnlyAssignee,
   type InboxItemReader,
-} from "@/chat/inbox-items/access";
+} from "@/inbox/access";
 import {
   questionLinks,
   subjectKindActionLabel,
   subjectKindActions,
   subjectKindLabel,
   subjectTodo,
-} from "@/chat/inbox-items/subjects";
-import { hasAssigneeRoles } from "@/chat/inbox-items/plugin-dismiss";
-import {
-  readRelatedReviewWork,
-  type RelatedReviewWork,
-} from "@/chat/inbox-items/related";
-import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
-import { ownerConversationId, type InboxItem } from "@/chat/inbox-items/store";
+} from "@/inbox/subjects";
+import { hasAssigneeRoles } from "@/inbox/plugin-dismiss";
+import { readRelatedReviewWork, type RelatedReviewWork } from "@/inbox/related";
+import { inboxItemHeadline } from "@/inbox/subject-heads";
+import { ownerConversationId, type InboxItem } from "@/inbox/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readViewerInboxSnoozes,
   SNOOZE_TIMER_EVENT_TYPE,
   snoozeTimerWakeAtMs,
   type ViewerInboxSnooze,
-} from "@/chat/inbox-snoozes/store";
-import { snoozeSubjectResource } from "@/chat/inbox-snoozes/subject";
+} from "@/inbox/snoozes/store";
+import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
 import { readLinkObjectType } from "@/api/objects/resolve";
 import type { ActorIdentity } from "@/api/schema/conversation";
 import type {
   InboxSnoozeWake,
   InboxViewerSnooze,
-} from "@/api/schema/inbox-snooze";
+} from "@/inbox/snoozes/schema";
 import type { InboxSnoozeWakeReason } from "@/db/schema/inbox-snoozes";
 import { readHiddenOwners, readItemRoots } from "./item-roots";
 import { readInboxItemMentions } from "./mentions";
-import { subjectKey } from "@/chat/inbox-items/subject-links";
+import { subjectKey } from "@/inbox/subject-links";
 import {
   resolveInboxItemSubjects,
   type InboxSubjectView,
 } from "./resolve-subjects";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemQuestion } from "@/inbox/request";
 
 // The plugin that owns a link type recognizes the subject, such as a pull
 // request from the GitHub plugin, so core keeps no provider URL rules. The

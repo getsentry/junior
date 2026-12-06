@@ -21,13 +21,13 @@ import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import {
   formatUserInputAnswer,
   userInputQuestionText,
-} from "@/chat/inbox-items/user-input-request";
+} from "@/inbox/user-input-request";
 import { juniorConversations } from "@/db/schema";
 import type { InboxItemChangeRecord } from "./change-record";
 import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemQuestion } from "@/inbox/request";
 import { inboxItemHeadline } from "./subject-heads";
 
 /** One change to an Inbox item that linked Conversations learn about. */

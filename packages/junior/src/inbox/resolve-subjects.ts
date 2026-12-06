@@ -5,8 +5,8 @@ import {
   resolveObjectCards,
   type ObjectCardView,
 } from "@/api/objects/subject-cards";
-import { subjectKey } from "@/chat/inbox-items/subject-links";
-import type { InboxItem } from "@/chat/inbox-items/store";
+import { subjectKey } from "@/inbox/subject-links";
+import type { InboxItem } from "@/inbox/store";
 
 /** The link of one item subject, and its card when the viewer can read it. */
 export type InboxSubjectView = ObjectCardView;

@@ -8,7 +8,7 @@ import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { listChildAgents } from "@/chat/child-agents/list";
 import { listWatches, type Watch } from "@/chat/events/store";
 import type { WaitingOn } from "./model";
-import { ASK_TOOL_NAMES } from "@/chat/inbox-items/request";
+import { ASK_TOOL_NAMES } from "@/inbox/request";
 
 /**
  * Idle time at which the earliest timer Watch of the Conversation is due,

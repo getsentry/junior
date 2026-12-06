@@ -11,16 +11,13 @@ import {
   inboxItemReaderForUser,
   inboxItemReaderForUserInConversation,
   inboxItemVisibleTo,
-} from "@/chat/inbox-items/access";
-import { joinInboxItemOwner } from "@/chat/inbox-items/owner";
-import { getInboxItem, ownerConversationId } from "@/chat/inbox-items/store";
-import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
-import { questionLinks } from "@/chat/inbox-items/subjects";
+} from "@/inbox/access";
+import { joinInboxItemOwner } from "@/inbox/owner";
+import { getInboxItem, ownerConversationId } from "@/inbox/store";
+import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
+import { questionLinks } from "@/inbox/subjects";
 import { juniorConversations } from "@/db/schema/conversations";
-import {
-  inboxItemRequest,
-  itemQuestion,
-} from "@/chat/inbox-items/question-content";
+import { inboxItemRequest, itemQuestion } from "@/inbox/question-content";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { juniorQuestions } from "@/db/schema/questions";
 import {

@@ -4,7 +4,7 @@ import {
   searchConversations,
   type ConversationSearch,
 } from "@/chat/conversations/search";
-import { pluginSubjectKind } from "@/chat/inbox-items/subjects";
+import { pluginSubjectKind } from "@/inbox/subjects";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
