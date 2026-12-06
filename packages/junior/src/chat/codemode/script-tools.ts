@@ -2,7 +2,6 @@
 import {
   PARAMS_PREVIEW_HINT,
   SEARCH_TOOLS_NAME,
-  summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
 import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
 import {
@@ -55,11 +54,16 @@ function scriptOutputSchema(
   };
 }
 
-/** One member of `declare const tools`, with its description as a doc comment. */
+/**
+ * One member of `declare const tools`, with its full description as a doc
+ * comment. A script calls the tool from this declaration alone, so it must
+ * show every rule that the description states.
+ */
 function renderDeclaration(name: string, tool: AnyToolDefinition): string {
-  const description = summarizeModelVisibleDescription(
-    tool.description,
-  ).replace(/\*\//g, "*\\/");
+  const description = tool.description
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\*\//g, "*\\/");
   const outputSchema = scriptOutputSchema(tool.outputSchema);
   const signature = renderToolSignature({
     name,

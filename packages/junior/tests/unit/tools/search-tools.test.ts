@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import { describe, expect, it } from "vitest";
+import { renderScriptTools } from "@/chat/codemode/script-tools";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import { useAppContext } from "../../fixtures/app-context";
 import {
@@ -290,7 +291,8 @@ describe("searchTools", () => {
       tools: [
         {
           tool_name: "agentDemo_lookupCustomer",
-          description: "Lookup customer health for account review.",
+          description:
+            "Lookup customer health for account review.\n\nSecond paragraph with extra implementation detail.",
           source: "agent-demo",
           input_schema: {
             properties: {
@@ -316,7 +318,7 @@ describe("searchTools", () => {
       tools: [
         {
           tool_name: "agentDemo_lookupCustomer",
-          description: "Lookup customer health for account review.",
+          description: result.tools[0]?.description,
           input_schema: result.tools[0]?.input_schema,
         },
       ],
@@ -704,6 +706,42 @@ describe("searchTools", () => {
         },
       ],
     });
+  });
+
+  it("cuts a long description in previews and shows it in full with the schema", async () => {
+    const rule =
+      "Only the creator can turn on creator credentials, and other people get an error.";
+    const description = `Update a report's schedule, owner, or credentials. ${"Each field keeps its value when it is left out. ".repeat(3)}\n\n${rule}`;
+    const catalog = {
+      reports_updateReport: tool({
+        description,
+        source: { id: "reports", description: "Report tools" },
+        exposure: "deferred",
+        inputSchema: Type.Object({ id: Type.String() }),
+      }),
+    };
+    const searchTools = createSearchToolsTool(testApp(), catalog, NO_RERANK);
+
+    const listing = await searchTools.execute!({ source: "reports" }, {});
+    expect(listing.tools[0]).toMatchObject({ params: "id: string" });
+    expect(listing.tools[0]?.description).toHaveLength(180);
+    expect(listing.tools[0]?.description).not.toContain(rule);
+
+    const lookup = await searchTools.execute!(
+      { query: "reports_updateReport" },
+      {},
+    );
+    expect(lookup.tools[0]).toMatchObject({
+      tool_name: "reports_updateReport",
+      description,
+      input_schema: expect.objectContaining({ required: ["id"] }),
+    });
+
+    // A script calls a declared tool without a search, so its declaration
+    // shows the full description too.
+    expect(renderScriptTools(catalog)).toContain(
+      `/** ${description.replace(/\s+/g, " ")} */`,
+    );
   });
 
   it("summarizes model-visible descriptions", () => {
