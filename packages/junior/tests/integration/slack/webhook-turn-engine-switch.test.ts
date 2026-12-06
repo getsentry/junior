@@ -1,12 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context-types";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";

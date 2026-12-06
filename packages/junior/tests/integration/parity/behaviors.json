@@ -5688,7 +5688,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 164,
+        "line": 157,
         "name": "appends a mention as one waiting core input on the core Turn engine, and placement gives it a Turn",
         "path": "switchable"
       },
@@ -6360,14 +6360,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 144,
+        "line": 137,
         "name": "sends a mention to main's mailbox by default",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 164,
+        "line": 157,
         "name": "appends a mention as one waiting core input on the core Turn engine, and placement gives it a Turn",
         "path": "switchable"
       },
@@ -6666,7 +6666,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 164,
+        "line": 157,
         "name": "appends a mention as one waiting core input on the core Turn engine, and placement gives it a Turn",
         "path": "switchable"
       }
@@ -6757,7 +6757,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 164,
+        "line": 157,
         "name": "appends a mention as one waiting core input on the core Turn engine, and placement gives it a Turn",
         "path": "switchable"
       },
@@ -17875,7 +17875,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 164,
+        "line": 157,
         "name": "appends a mention as one waiting core input on the core Turn engine, and placement gives it a Turn",
         "path": "switchable"
       },
@@ -19163,7 +19163,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 380,
+        "line": 373,
         "name": "cancels the running core Turn when the thread stops on the core Turn engine",
         "path": "switchable"
       }
@@ -19194,7 +19194,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 380,
+        "line": 373,
         "name": "cancels the running core Turn when the thread stops on the core Turn engine",
         "path": "switchable"
       }
