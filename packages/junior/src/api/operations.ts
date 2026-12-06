@@ -4,14 +4,18 @@
  */
 import { automationOperations } from "./automations/operations";
 import { cacheWarmingOperations } from "./cache-warming/operations";
+import { codeOperations } from "./code/operations";
 import { conversationOperations } from "./conversations/operations";
 import { gatewayProviderOperations } from "./gateway-providers/operations";
 import { inboxItemOperations } from "./inbox-items/operations";
 import { inboxSnoozeOperations } from "./inbox-snoozes/operations";
+import { locationOperations } from "./locations/operations";
 import { notificationOperations } from "./notifications/operations";
 import { peopleOperations } from "./people/operations";
 import { serviceAccountOperations } from "./service-accounts/operations";
+import { searchOperations } from "./search/operations";
 import { spaceOperations } from "./spaces/operations";
+import { userPageOperations } from "./user-pages/operations";
 import { workspaceOperations } from "./workspaces/operations";
 import type { SignedInOperation } from "./operation";
 
@@ -28,4 +32,8 @@ export const operations: readonly SignedInOperation[] = [
   ...serviceAccountOperations,
   ...cacheWarmingOperations,
   ...gatewayProviderOperations,
+  ...codeOperations,
+  ...locationOperations,
+  ...searchOperations,
+  ...userPageOperations,
 ];
