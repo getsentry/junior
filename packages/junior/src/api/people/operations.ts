@@ -4,7 +4,11 @@ import {
   readableSlackTeamId,
   readConversationAccessFromSql,
 } from "../conversations/access";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import { codePersonReportSchema, personCodeQuerySchema } from "../schema/code";
 import {
   actorProfileReportSchema,
@@ -27,12 +31,6 @@ import { readPeopleProfileFromSql } from "./profile.query";
 import { readPeopleSearchFromSql } from "./search.query";
 import { readPersonalSpendFromSql } from "./spend.query";
 import { searchUsersForViewer } from "./user-search";
-
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
 
 /** Read what the viewer's Turns cost in the last 7 and 30 days. */
 export const getPersonalSpendOperation = defineOperation({

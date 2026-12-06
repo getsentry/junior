@@ -20,11 +20,17 @@ import {
 import type { Workspace } from "@/chat/workspaces/types";
 import * as z from "zod";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import {
   deleteWorkspaceResponseSchema,
   workspaceBodySchema,
   workspaceListSchema,
+  workspaceIdFields,
   workspaceParamsSchema,
   workspaceSchema,
 } from "../schema/workspace";
@@ -109,12 +115,6 @@ function handleValidationError(error: unknown): never {
   throw error;
 }
 
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
-
 /** List the Workspace recipes and the baseline Sandbox snapshot. */
 export const listWorkspacesOperation = defineOperation({
   name: "listWorkspaces",
@@ -177,13 +177,9 @@ export const getWorkspaceOperation = defineOperation({
 export const updateWorkspaceOperation = defineOperation({
   name: "updateWorkspace",
   description: "Replace one workspace recipe.",
-  input: workspaceBodySchema.merge(workspaceParamsSchema),
+  input: workspaceBodySchema.safeExtend(workspaceIdFields),
   output: workspaceSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: false,
-  },
+  annotations: writeAnnotations,
   run: async (_viewer, { id, ...input }, { app }) => {
     try {
       const workspace = await updateWorkspace(app, id, input);

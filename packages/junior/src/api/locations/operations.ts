@@ -1,7 +1,11 @@
 /** Own the operations that read the location directory. */
 import * as z from "zod";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import {
   locationDetailReportSchema,
   locationDirectoryReportSchema,
@@ -12,19 +16,13 @@ import {
   readLocationDirectoryFromSql,
 } from "./query";
 
-const readOnly = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
-
 /** List the locations of the people in the directory. */
 export const listLocationsOperation = defineOperation({
   name: "listLocations",
   description: "List the locations of the people in the directory.",
   input: z.object({}),
   output: locationDirectoryReportSchema,
-  annotations: readOnly,
+  annotations: readAnnotations,
   run: async (_viewer, _input, { app }) =>
     await readLocationDirectoryFromSql(app.sql.db()),
   api: { method: "GET", path: "/api/locations" },
@@ -36,7 +34,7 @@ export const getLocationOperation = defineOperation({
   description: "Read one location and the people in it.",
   input: locationParamsSchema,
   output: locationDetailReportSchema,
-  annotations: readOnly,
+  annotations: readAnnotations,
   run: async (viewer, { locationId }, { app }) => {
     const report = await readLocationDetailFromSql(
       app,

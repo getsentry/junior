@@ -8,7 +8,12 @@ import {
 } from "../conversations/archive";
 import { readConversationRollUps } from "../conversations/tree-state";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import {
   archiveSpaceBodySchema,
   createSpaceBodySchema,
@@ -21,18 +26,6 @@ import {
 } from "../schema/space";
 import { spaceConfigurationSchema } from "../schema/space-configuration";
 import { requireMemberSpace, requireSpace, spaceReport } from "./access";
-
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
-
-const writeAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: false,
-} as const;
 
 /** List the viewer's Spaces, or every Space that they can see. */
 export const listSpacesOperation = defineOperation({

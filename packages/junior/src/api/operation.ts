@@ -32,6 +32,25 @@ export interface OperationServices {
   queue: ConversationWorkQueue;
 }
 
+/** The hints that an operation gives MCP clients about its effects. */
+export type OperationAnnotations = Required<
+  Pick<ToolAnnotations, "destructiveHint" | "idempotentHint" | "readOnlyHint">
+>;
+
+/** The hints of an operation that only reads. */
+export const readAnnotations: OperationAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: true,
+};
+
+/** The hints of an operation that writes and is safe to repeat. */
+export const writeAnnotations: OperationAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: false,
+};
+
 /** A result that every distribution returns: a JSON object. */
 export type OperationOutput = z.ZodType<
   Record<string, unknown>,
@@ -158,9 +177,7 @@ export interface Operation<
   description: string;
   input: TInput;
   output: TOutput;
-  annotations: Required<
-    Pick<ToolAnnotations, "destructiveHint" | "idempotentHint" | "readOnlyHint">
-  >;
+  annotations: OperationAnnotations;
   run(
     viewer: TViewer,
     input: z.output<TInput>,

@@ -58,7 +58,12 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { jsonResponse, throwApiError } from "../http";
 import { mcpAutomation, mcpAutomationSchema } from "../mcp/automation";
 import { attachAutomationMentions } from "./mentions";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+  writeAnnotations,
+} from "../operation";
 import {
   automationEditErrorSchema,
   automationEditSchema,
@@ -119,18 +124,6 @@ const agentAutomationWrite = {
   ...agentAutomationRead,
   approvalMode: "review" as const,
   executionMode: "sequential" as const,
-};
-
-const readAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-};
-
-const writeAnnotations = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: false,
 };
 
 /** Stop a request with an Automation edit error and its field. */

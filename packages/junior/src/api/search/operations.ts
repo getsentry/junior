@@ -1,6 +1,10 @@
 /** Own the search operation that the command palette reads. */
 import { omniSearch } from "@/chat/omni-search/search";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import { searchQuerySchema, searchReportSchema } from "../schema/search";
 
 /**
@@ -12,11 +16,7 @@ export const searchOperation = defineOperation({
   description: "Search your inbox items, automations, memories, and to-dos.",
   input: searchQuerySchema,
   output: searchReportSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, { q, sources }, { app }) =>
     await omniSearch(app, { sources, text: q, viewer }),
   api: { method: "GET", path: "/api/search" },
