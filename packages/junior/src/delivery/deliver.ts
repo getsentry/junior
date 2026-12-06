@@ -601,7 +601,7 @@ async function sendNextRow(
     .where(eq(juniorTurnOutbox.id, row.id));
   if (result.providerConversationId) {
     await compat__bindReplyThread(
-      { executor },
+      { executor, state },
       {
         conversationId,
         destination,

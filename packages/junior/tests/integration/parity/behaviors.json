@@ -786,7 +786,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-worker-crash.test.ts",
-        "line": 231,
+        "line": 232,
         "name": "tells a %s's parent when every try of its spawned task is killed",
         "path": "main-only"
       },
@@ -800,7 +800,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-conversation-loop.test.ts",
-        "line": 279,
+        "line": 280,
         "name": "shows a Thread as running while its Turn runs ($input)",
         "path": "main-only"
       }
@@ -1126,7 +1126,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 212,
+        "line": 213,
         "name": "ends a person's sign-in pause in a Thread when the parent's message arrives",
         "path": "switchable"
       }
@@ -1455,7 +1455,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 337,
+        "line": 338,
         "name": "tells a %s's parent when its Turn fails",
         "path": "main-only"
       },
@@ -1842,7 +1842,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-worker-crash.test.ts",
-        "line": 231,
+        "line": 232,
         "name": "tells a %s's parent when every try of its spawned task is killed",
         "path": "main-only"
       },
@@ -2056,7 +2056,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 337,
+        "line": 338,
         "name": "tells a %s's parent when its Turn fails",
         "path": "main-only"
       },
@@ -4819,6 +4819,35 @@
       }
     ],
     "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's post starts a Slack thread that its run Conversation owns: a person's mention in that thread joins the run Conversation, and Junior answers in the thread."
+  },
+  {
+    "id": "intake:automation-run-other-outcome-thread",
+    "domain": "intake",
+    "area": "automations",
+    "behavior": "An Automation run claims only the threads of its posts at its own Destination. A person's reply in the thread of a post elsewhere, such as the creator's DM, starts its own Conversation there and gets an answer in that thread, not a 503 retry loop.",
+    "sources": [
+      "src/chat/providers/slack/turn.ts: sameDestination check before messageDestinations (getsentry/junior#5049)",
+      "src/delivery/compat__turn-ended.ts:compat__bindReplyThread",
+      "src/chat/conversations/destination-rule.ts:conversationTakesDestination"
+    ],
+    "entryPoints": ["Slack thread reply after an Automation run"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
+        "line": 467,
+        "name": "sends successful work to each outcome destination in order",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
+        "line": 195,
+        "name": "answers a reply in the thread of a post outside the run's Destination in its own Conversation there",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/automation-run.test.ts. Core's compat__bindReplyThread claimed every outcome thread, and Slack ingress (turn-steps/ingress.ts assertConversationTakesDestination) then refused the DM reply with 'Conversation destination changed', so the webhook returned 503 (JUNIOR-V4). It now claims a thread only when the Conversation takes that Destination, the rule that ingress applies. With the check removed, core's case fails with 'Slack webhook returned 503'."
   },
   {
     "id": "intake:child-parent-message",
@@ -11133,7 +11162,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 194,
+        "line": 241,
         "name": "refuses the run's reply, so it ends with noReply and posts nothing",
         "path": "switchable"
       }
@@ -15652,7 +15681,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/preempted-tools.test.ts",
-        "line": 69,
+        "line": 70,
         "name": "gives %s a timed-out result, not an error, and the Turn goes on",
         "path": "switchable"
       }

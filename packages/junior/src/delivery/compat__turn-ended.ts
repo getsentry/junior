@@ -13,9 +13,11 @@ import type {
 } from "@/chat/conversations/history";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
+import { conversationTakesDestination } from "@/chat/conversations/destination-rule";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
 import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlStore } from "@/chat/conversations/sql/store";
 import { startLocationThread } from "@/chat/conversations/sql/location";
 import {
   turnEndStatus,
@@ -145,10 +147,13 @@ export async function compat__writeReplySettled(
 
 /**
  * Compat: after the sender posted a reply that started a Slack thread, claims
- * the thread for the Conversation, so replies there reach it.
+ * the thread for the Conversation, so replies there reach it. As main, only
+ * a thread at the Conversation's Destination: ingress refuses a reply in one
+ * elsewhere, such as an Automation creator's DM, so it starts its own
+ * Conversation there.
  */
 export async function compat__bindReplyThread(
-  { executor }: Executor,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     conversationId: string;
     destination: Destination;
@@ -156,7 +161,15 @@ export async function compat__bindReplyThread(
   },
 ): Promise<void> {
   const { destination } = args;
-  if (destination.platform !== "slack") {
+  if (
+    destination.platform !== "slack" ||
+    !conversationTakesDestination(
+      await createSqlStore(executor, state).get({
+        conversationId: args.conversationId,
+      }),
+      destination,
+    )
+  ) {
     return;
   }
   const binding = {

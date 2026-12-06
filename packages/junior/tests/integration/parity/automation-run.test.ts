@@ -15,6 +15,7 @@ import { queueSlackApiError } from "../../msw/handlers/slack-api";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
 import {
   TEST_CHANNEL_ID,
+  TEST_DM_CHANNEL_ID,
   TEST_MESSAGE_TS,
 } from "../../fixtures/slack/factories/ids";
 import { ticketRef, ticketsPlugin } from "../../fixtures/tickets-plugin";
@@ -187,6 +188,52 @@ describe.each(ENGINES)(
             ]);
           });
         });
+      });
+    });
+
+    describe("intake:automation-run-other-outcome-thread", () => {
+      it("answers a reply in the thread of a post outside the run's Destination in its own Conversation there", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              { name: "reply", arguments: { text: "The weekly digest." } },
+            ],
+          },
+          "Yes, the digest is done.",
+        );
+        const automationId = await fixture.scheduledRunDue(
+          "Post the weekly digest.",
+          { alsoTo: [TEST_DM_CHANNEL_ID] },
+        );
+        await fixture.drain();
+        const [runConversationId] =
+          await fixture.automationRunConversations(automationId);
+
+        // Each post starts a thread; the Slack mock gives both this ts.
+        fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
+        await fixture.directMessage({
+          text: "is it done?",
+          ts: "question",
+          threadTs: "digest",
+        });
+        await fixture.drain();
+
+        expect(fixture.slackMessages().at(-1)).toEqual({
+          channel: TEST_DM_CHANNEL_ID,
+          text: "Yes, the digest is done.",
+        });
+        expect(fixture.slackPosts("digest")).toEqual([
+          "Yes, the digest is done.",
+        ]);
+        const runTexts = (await fixture.events(runConversationId!)).flatMap(
+          (event) =>
+            event.type === "message" ? [String(event.payload["text"])] : [],
+        );
+        expect(runTexts).not.toContainEqual(
+          expect.stringContaining("is it done?"),
+        );
       });
     });
 

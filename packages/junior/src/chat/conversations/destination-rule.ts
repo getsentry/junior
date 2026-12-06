@@ -5,16 +5,19 @@ import { sameDestination } from "@/chat/destination";
 import { isTopLevel } from "./kind-behavior";
 import type { Conversation } from "./store";
 
-function assertSameConversationDestination(args: {
-  conversationId: string;
-  current: Destination | undefined;
-  next: Destination;
-}): void {
-  if (!args.current || sameDestination(args.current, args.next)) {
-    return;
-  }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
+/**
+ * Return whether `destination` agrees with the stored Conversation's, or
+ * the Conversation keeps its own, as a write would.
+ */
+export function conversationTakesDestination(
+  existing: Conversation | undefined,
+  destination: Destination,
+): boolean {
+  return (
+    !existing ||
+    keepsStoredDestination(existing) ||
+    !existing.destination ||
+    sameDestination(existing.destination, destination)
   );
 }
 
@@ -40,10 +43,9 @@ export function assertConversationTakesDestination(
   existing: Conversation | undefined,
   destination: Destination,
 ): void {
-  if (!existing || keepsStoredDestination(existing)) return;
-  assertSameConversationDestination({
-    conversationId: existing.conversationId,
-    current: existing.destination,
-    next: destination,
-  });
+  if (existing && !conversationTakesDestination(existing, destination)) {
+    throw new Error(
+      `Conversation destination changed for ${existing.conversationId}`,
+    );
+  }
 }
