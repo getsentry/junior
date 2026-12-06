@@ -1,5 +1,9 @@
 /** Own the operation that reads the change tokens of the dashboard reads. */
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import { versionsQuerySchema, versionsSchema } from "../schema/versions";
 import { readVersions } from "./read";
 
@@ -10,11 +14,7 @@ export const getVersionsOperation = defineOperation({
     "Read the change tokens of the dashboard reads, so a client can tell which reads to refresh.",
   input: versionsQuerySchema,
   output: versionsSchema,
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    readOnlyHint: true,
-  },
+  annotations: readAnnotations,
   run: async (viewer, input, { app }) =>
     await readVersions(app.sql.db(), viewer, input),
   api: {

@@ -9,15 +9,13 @@ import {
   readSkillDetailReport,
 } from "@/reporting";
 import { throwApiError } from "../http";
-import { defineOperation, type SignedInOperation } from "../operation";
+import {
+  defineOperation,
+  type SignedInOperation,
+  readAnnotations,
+} from "../operation";
 import { statsReportSchema } from "../schema/stats";
 import { readStatsReport } from "../stats";
-
-const readOnly = {
-  destructiveHint: false,
-  idempotentHint: true,
-  readOnlyHint: true,
-} as const;
 
 /** Read one skill with its SKILL.md body. */
 export const getSkillOperation = defineOperation({
@@ -25,7 +23,7 @@ export const getSkillOperation = defineOperation({
   description: "Read one skill with its SKILL.md body, without frontmatter.",
   input: z.object({ name: z.string().min(1) }),
   output: skillDetailReportSchema,
-  annotations: readOnly,
+  annotations: readAnnotations,
   run: async (_viewer, { name }, { app }) => {
     const skill = await readSkillDetailReport(app, name);
     if (!skill) throwApiError(404, "Skill not found.");
@@ -40,7 +38,7 @@ export const getPluginReportsOperation = defineOperation({
   description: "Read the operational reports of the loaded plugins.",
   input: z.object({}),
   output: pluginOperationalReportFeedSchema,
-  annotations: readOnly,
+  annotations: readAnnotations,
   run: async (_viewer, _input, { app }) =>
     await readPluginOperationalReportFeed(app),
   api: { method: "GET", path: "/api/plugin-reports" },
@@ -52,7 +50,7 @@ export const getStatsOperation = defineOperation({
   description: "Read the named daily counters for the recent UTC days.",
   input: z.object({}),
   output: statsReportSchema,
-  annotations: readOnly,
+  annotations: readAnnotations,
   run: async (_viewer, _input, { app }) => await readStatsReport(app),
   api: { method: "GET", path: "/api/stats" },
 });
