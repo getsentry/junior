@@ -328,6 +328,7 @@ function webhookRoute(
     log: { error },
     markFeedbackReviewing,
     privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
+    state: memoryState(),
     events: {
       hasMatch,
       async publish(event) {

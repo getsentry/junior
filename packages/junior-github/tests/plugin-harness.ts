@@ -9,6 +9,7 @@ import type {
   ObjectSubject,
   PluginHttpCache,
   PluginInboxItemRecord,
+  PluginLogger,
   PluginReviewNotice,
   PluginStartedTaskContext,
   PluginState,
@@ -179,6 +180,8 @@ export function createPluginHarness(
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
+    /** User feedback that webhooks sent. */
+    feedback: [] as Array<Parameters<PluginLogger["feedback"]>[0]>,
     /** Tasks that the plugin started and that have not run yet. */
     startedTasks: [] as PluginTaskStartInput[],
     /** Inbox items added. A change to an open item adds none. */
@@ -341,7 +344,12 @@ export function createPluginHarness(
       }),
       db: fixture.db(),
       events,
-      log: { error() {}, info() {}, warn() {} },
+      log: {
+        feedback: (input) => recorded.feedback.push(input),
+        error() {},
+        info() {},
+        warn() {},
+      },
       plugin: { name: "github" },
       inboxItems,
       state,
@@ -395,6 +403,7 @@ export function createPluginHarness(
       embedder: { embedTexts: unused, model: "unused", provider: "unused" },
       events,
       log: {
+        feedback() {},
         error: (message) => recorded.heartbeatLogs.push(["error", message]),
         info() {},
         warn: (message) => recorded.heartbeatLogs.push(["warn", message]),
@@ -436,6 +445,7 @@ export function createPluginHarness(
         inboxItems,
         lastDelivery: false,
         log: {
+          feedback() {},
           error: (message) => recorded.heartbeatLogs.push(["error", message]),
           info() {},
           warn: (message) => recorded.heartbeatLogs.push(["warn", message]),
@@ -478,7 +488,7 @@ export function createPluginHarness(
       codeChanges,
       db: fixture.db(),
       events,
-      log: { error() {}, info() {}, warn() {} },
+      log: { feedback() {}, error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
       inboxItems,
       state,
@@ -528,6 +538,8 @@ export function createPluginHarness(
     heartbeat,
     inboxItems,
     runStartedTasks,
+    /** The plugin state, shared with tools that a test runs. */
+    state,
     watches,
   };
 }

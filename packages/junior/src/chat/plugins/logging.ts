@@ -1,9 +1,16 @@
 import type { PluginLogger } from "@sentry/junior-plugin-api";
 import { logException, logInfo, logWarn } from "@/chat/logging";
+import { captureFeedback } from "@/chat/sentry";
 
 /** Create the host logger exposed to plugin hooks. */
 export function createPluginLogger(plugin: string): PluginLogger {
   return {
+    feedback({ tags, ...input }) {
+      captureFeedback({
+        ...input,
+        tags: { "app.plugin.name": plugin, ...tags },
+      });
+    },
     info(message, metadata) {
       logInfo("plugin.log.info", {
         "app.log.message": message,

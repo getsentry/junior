@@ -446,6 +446,41 @@ export const PULL_REQUEST_REVIEWS_BEFORE = githubGraphql(`
   }
 `);
 
+/**
+ * Read the conversation comments, reviews, and inline review comments of a
+ * pull request, with their ids, authors, links, and reactors. The page sizes
+ * keep the query under GitHub's node limit.
+ */
+export const PULL_REQUEST_COMMENT_REACTIONS = githubGraphql(`
+  query PullRequestCommentReactions($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        comments(last: 100) { nodes { ...CommentReactions } }
+        reviews(last: 100) {
+          nodes {
+            ...CommentReactions
+            comments(first: 30) { nodes { ...CommentReactions } }
+          }
+        }
+      }
+    }
+  }
+
+  fragment CommentReactions on Comment {
+    author { __typename login }
+    ... on IssueComment { databaseId }
+    ... on PullRequestReview { databaseId }
+    ... on PullRequestReviewComment { databaseId }
+    ... on UniformResourceLocatable { url }
+    ... on Reactable {
+      reactionGroups {
+        content
+        reactors(first: 10) { nodes { __typename ... on User { login } } }
+      }
+    }
+  }
+`);
+
 // The lifecycle query for one pull request. `pullRequestLifecycles` repeats
 // its `pullRequest` field and `$number` variable for each pull request.
 const PULL_REQUEST_LIFECYCLE = githubGraphql(`
