@@ -151,7 +151,10 @@ export type AdvanceTurnOptions = {
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
-  /** Runs one step inside a host-provided context. */
+  /**
+   * Runs one step inside a host-provided context. A `TurnFailedError` that
+   * it throws before `run` ends the Turn as failed.
+   */
   withStepContext?: <T>(turn: ClaimedTurn, run: () => Promise<T>) => Promise<T>;
   /** Runs one part of a step, named by `section`, inside a host context. */
   traceSection?: <T>(section: StepSection, run: () => Promise<T>) => Promise<T>;
@@ -409,6 +412,22 @@ export async function runNextStep(
       }
     });
   } catch (error) {
+    // A `TurnFailedError` that the host's step context throws before the
+    // step ends the Turn, as one from the step does. After the step's commit
+    // the lease is gone, so the error goes on to the release.
+    const failed = findTurnFailedError(error);
+    if (
+      failed &&
+      (await endFailedTurn(
+        ctx,
+        claim,
+        failed.message,
+        captureExecutionFailure(claim, failed, options.captureFailure),
+        { prompt: [], messages: [] },
+      ))
+    ) {
+      return await turnEnded(ctx, claim.turnId, true);
+    }
     // With a live lease, a retry would claim nothing and the Turn would stay
     // running.
     try {

@@ -3891,13 +3891,37 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
-        "line": 15,
+        "line": 16,
         "name": "posts a tool-free message before the Turn's next model request ends",
         "path": "switchable"
       }
     ],
     "note": "Main posts each tool-free message as the model ends it (src/chat/agent/index.ts:1011-1028, from message_end at :1375-1383), before the next model call. Core commits the message with its outbox row and keeps the Turn open when a newer input came (src/core/turn/state.ts:714), sends a reply while its Turn runs (src/delivery/deliver.ts:422), and sends the pending replies after each step that leaves its Turn open, before the next step (src/turn-steps/step-delivery.ts, wired in src/turn-steps/consumer.ts:238). A Watch or Conversation Destination still gets its rows at the Turn's end. The parity case (tests/integration/parity/delivery-mid-turn.test.ts:15) holds the steered Turn's second model request and checks the first message is posted on both engines.",
     "decision": "Decided 2026-12-06 (Thomas Jiang): \"Match main\"."
+  },
+  {
+    "id": "delivery:failure-mid-turn-reply-rejected-ends-turn",
+    "domain": "delivery",
+    "area": "failure-notices",
+    "behavior": "When Slack refuses a tool-free message while its Turn goes on, the Turn stops before its next model request and fails with delivery_failed and one failure notice, and a steering message that it had not read runs as its own Turn.",
+    "sources": [
+      "packages/junior/src/chat/agent/index.ts deliverAssistantMessage (AssistantMessageDeliveryError)",
+      "packages/junior/src/chat/providers/slack/turn.ts:897-912",
+      "packages/junior/src/chat/providers/slack/runtime.ts:836-900",
+      "packages/junior/src/turn-steps/step-delivery.ts:failAfterRefusedReply",
+      "packages/junior/src/core/turn/advance.ts:runNextStep (TurnFailedError from withStepContext)"
+    ],
+    "entryPoints": ["steered Slack Turn"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
+        "line": 50,
+        "name": "fails the Turn when Slack refuses its mid-Turn message, and runs the steering message as its own Turn",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main throws AssistantMessageDeliveryError from the message_end listener, so the agent asks the model nothing more; a refusal fails the Turn with delivery_failed and posts main's failure notice, and the undrained steer runs as a new Turn. Core records the refusal and its notice when the row fails (src/delivery/reply-failed.ts), and the host fails the Turn before its next step takes inputs (src/turn-steps/step-delivery.ts), so the steer is returned and placed in a new Turn; the compat labels write main's turn_failed delivery_failed, and no second notice is sent (src/turn-steps/failure-notice.ts getsFailureNotice). Limit: a retryable failure keeps the row pending and retries it for up to five tries (src/delivery/deliver.ts) while the Turn goes on, and the Turn fails this way only once the row fails; main instead re-runs the step from its last safe boundary once (src/chat/agent/resume.ts:383-470), and fails on a second failure."
   },
   {
     "id": "delivery:reply-input-during-final-reply",

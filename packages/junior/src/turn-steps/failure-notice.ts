@@ -22,17 +22,23 @@ import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
+import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import type { HostEngineContext } from "./engine-context";
 
 /**
  * Whether a Turn gets a failure notice: it failed after it ran. The notice
- * also needs a Sentry event id for its Reference.
+ * also needs a Sentry event id for its Reference. A Turn that failed for a
+ * refused reply has the notice of that refusal, or none, as on main.
  */
 export function getsFailureNotice(
-  turn: Pick<TurnRecord, "state" | "startedAt">,
+  turn: Pick<TurnRecord, "state" | "startedAt" | "failureReason">,
 ): boolean {
-  return turn.state === "failed" && turn.startedAt !== null;
+  return (
+    turn.state === "failed" &&
+    turn.startedAt !== null &&
+    turn.failureReason !== REPLY_REFUSED_FAILURE_REASON
+  );
 }
 
 /**

@@ -14,6 +14,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { TurnRecord } from "@/core/turn/state";
 import type { TurnFailureCode } from "@/db/schema/turns";
+import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
 
 /** Main's failure labels for a core Turn's stored failure. */
 export function compat__turnFailureLabels(failure: {
@@ -23,6 +24,11 @@ export function compat__turnFailureLabels(failure: {
   failureCode: ConversationTurnFailureCode;
   failureReason?: ConversationTurnFailureReason;
 } {
+  // Main fails a Turn whose post failed with no reason
+  // (src/chat/providers/slack/turn.ts:897-912).
+  if (failure.failureReason === REPLY_REFUSED_FAILURE_REASON) {
+    return { failureCode: "delivery_failed" };
+  }
   const reason = conversationTurnFailureReasonSchema.safeParse(
     failure.failureReason,
   );

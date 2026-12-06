@@ -6,8 +6,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import { logException } from "@/chat/logging";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
+import {
+  findReplyFailure,
+  REPLY_REFUSED_FAILURE_REASON,
+} from "@/delivery/reply-failed";
 import { publishDeliveryRetry } from "@/delivery/retry";
 import type { HostEngineContext } from "./engine-context";
 
@@ -34,6 +39,7 @@ export function deliverAfterStep(
 ): WithStepContext {
   return (turn, run) =>
     withStepContext(turn, async () => {
+      await failAfterRefusedReply(engineCtx, turn);
       const result = await run();
       const [pending] = await engineCtx.executor
         .db()
@@ -77,4 +83,33 @@ export function deliverAfterStep(
       }
       return result;
     });
+}
+
+/**
+ * Fails a Turn that one of its replies was refused for, before its next step
+ * reads more input, as main stops the Turn at a failed post. Its unread
+ * inputs then get their own Turn.
+ */
+async function failAfterRefusedReply(
+  engineCtx: HostEngineContext,
+  turn: { conversationId: string; turnId: string },
+): Promise<void> {
+  const [refused] = await engineCtx.executor
+    .db()
+    .select({ id: juniorTurnOutbox.id })
+    .from(juniorTurnOutbox)
+    .where(
+      and(
+        eq(juniorTurnOutbox.turnId, turn.turnId),
+        eq(juniorTurnOutbox.state, "failed"),
+      ),
+    )
+    .limit(1);
+  const failure = refused && (await findReplyFailure(engineCtx, turn));
+  if (!failure) return;
+  throw new TurnFailedError("A Destination refused a reply of the Turn", {
+    failureCode: "step_failed",
+    failureReason: REPLY_REFUSED_FAILURE_REASON,
+    ...(failure.eventId ? { eventId: failure.eventId } : undefined),
+  });
 }
