@@ -1,5 +1,6 @@
 # Signed Release builds of Junior for iOS. CI runs `ios beta` from
-# .github/workflows/ios-beta.yml.
+# .github/workflows/ios-beta.yml and `ios promote` from
+# .github/workflows/ios-promote.yml.
 #
 # Before the first beta, io.sentry.junior needs an app in App Store Connect
 # and a profile in the match repo: run `bundle exec fastlane ios
@@ -25,30 +26,46 @@ end
 
 IOS_DIR = File.expand_path("..", __dir__)
 
-# The newest TestFlight build's "What to Test" notes. Their last line names
-# the commit of that beta, where this beta's notes start.
-def latest_beta_notes
-  app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
-  build = Spaceship::ConnectAPI.get_builds(
-    filter: { app: app.id }, includes: "betaBuildLocalizations", sort: "-uploadedDate", limit: 1
-  ).to_models.first
+EXTERNAL_GROUP = "External Testers"
+CHANGELOG_TOOL = ["swift", "run", "--package-path", File.join(IOS_DIR, "Packages/JuniorKit"), "junior-changelog"].freeze
+
+# The newest TestFlight builds that match `filter`, with their notes and version.
+def testflight_builds(app, filter, limit)
+  Spaceship::ConnectAPI.get_builds(
+    filter: { app: app.id }.merge(filter), includes: "betaBuildLocalizations,preReleaseVersion",
+    sort: "-uploadedDate", limit: limit
+  ).to_models
+end
+
+# The "What to Test" notes of `build`, or "" without a build or notes.
+def notes_of(build)
   (build&.beta_build_localizations || []).map(&:whats_new).find { |text| !text.to_s.empty? }.to_s
 end
 
-# The version, channel, commit, and notes of this beta, from the release tags
-# and the `(ios)` commits since the last beta
+# The version, channel, commit, and notes of this beta, from the latest
+# release tag and the `(ios)` commits since it
 # (Packages/JuniorKit/Sources/junior-changelog). It adds those commits to the
 # root CHANGELOG.md in this checkout only, which the app bundles.
 def prepare_beta
   Dir.mktmpdir do |dir|
-    previous = File.join(dir, "previous-notes.txt")
     result = File.join(dir, "result.json")
-    File.write(previous, latest_beta_notes)
-    sh(
-      "swift", "run", "--package-path", File.join(IOS_DIR, "Packages/JuniorKit"), "junior-changelog", "beta",
-      File.join(IOS_DIR, "../../CHANGELOG.md"), previous, result
-    )
+    sh(*CHANGELOG_TOOL, "beta", File.join(IOS_DIR, "../../CHANGELOG.md"), result)
     JSON.parse(File.read(result))
+  end
+end
+
+# The notes for `build` in the external group: the `(ios)` commits since the
+# group's newest other build.
+def promotion_notes(app, build)
+  group = app.get_beta_groups(filter: { name: EXTERNAL_GROUP }).first
+  UI.user_error!("No TestFlight group named #{EXTERNAL_GROUP}") unless group
+  external = testflight_builds(app, { betaGroups: group.id }, 2).find { |other| other.id != build.id }
+  Dir.mktmpdir do |dir|
+    external_notes, build_notes, notes = %w[external build notes].map { |name| File.join(dir, "#{name}.txt") }
+    File.write(external_notes, notes_of(external))
+    File.write(build_notes, notes_of(build))
+    sh(*CHANGELOG_TOOL, "promote", external_notes, build_notes, notes)
+    File.read(notes)
   end
 end
 
@@ -107,6 +124,30 @@ platform :ios do
       changelog: beta["notes"],
       skip_waiting_for_build_processing: true,
       skip_submission: true
+    )
+  end
+
+  desc "Send TestFlight build BUILD_NUMBER to External Testers, with the notes since the group's last build"
+  lane :promote do
+    number = ENV.fetch("BUILD_NUMBER")
+    UI.user_error!("Not a build number: #{number}") unless number.match?(/\A\d+\z/)
+    key = api_key
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    build = testflight_builds(app, { version: number }, 1).first
+    UI.user_error!("No TestFlight build #{number}") unless build
+    notes = promotion_notes(app, build)
+    UI.message("Junior #{build.app_version} (#{number}) for #{EXTERNAL_GROUP}:\n#{notes}")
+    next if ENV["DRY_RUN"] == "true"
+
+    upload_to_testflight(
+      api_key: key,
+      distribute_only: true,
+      app_version: build.app_version,
+      build_number: number,
+      groups: [EXTERNAL_GROUP],
+      distribute_external: true,
+      # It replaces the build's notes, which every group sees.
+      changelog: notes
     )
   end
 
