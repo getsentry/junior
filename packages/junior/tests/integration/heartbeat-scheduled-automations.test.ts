@@ -6,8 +6,8 @@ import { eq } from "drizzle-orm";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { upsertIdentity } from "@/chat/identities/sql";

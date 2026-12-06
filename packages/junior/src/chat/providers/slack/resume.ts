@@ -20,7 +20,10 @@ import {
   type AgentRun,
 } from "@/chat/agent/types";
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import { finishedRunReply, runDispatchOutcome } from "@/chat/automation-result";
+import {
+  finishedRunReply,
+  runDispatchOutcome,
+} from "@/automations/dispatch-result";
 import {
   deliversFinalText,
   postsRunNotices,

@@ -16,7 +16,7 @@ import { reembedMemories } from "@/chat/memory/reembed";
 import { memoryDb } from "@/chat/memory/store";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { changeTodos } from "@/chat/todos/store";
 import type { TodoStatus } from "@/chat/todos/types";
 import {

@@ -1,4 +1,4 @@
-import { automationTaskText } from "@/chat/automations/task";
+import { automationTaskText } from "@/automations/task";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -7,19 +7,19 @@ import {
   automationEventCatalogSchema,
   automationListSchema,
   automationVersionListSchema,
-} from "@/api/schema/automation";
+} from "@/automations/schema";
 import {
   getEventAutomation,
   saveEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import { automationToolContext } from "@/chat/automations/tool-access";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+} from "@/automations/schedules/tasks";
+import { automationToolContext } from "@/automations/tool-access";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,

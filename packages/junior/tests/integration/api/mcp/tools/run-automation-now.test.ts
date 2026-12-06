@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { readScheduledAutomation } from "@/automations/schedules/tasks";
 import {
   connectMcpTools,
   MCP_TEST_VIEWER,

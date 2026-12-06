@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,

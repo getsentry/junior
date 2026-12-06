@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
-import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
+import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import {
   getDashboardConversationLink,
   parseDashboardConversationLink,

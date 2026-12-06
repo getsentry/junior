@@ -10,13 +10,13 @@ import {
   taskOutcomeSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { automationSkillNameSchema } from "@/chat/automations/task";
+import { automationSkillNameSchema } from "@/automations/task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { blockEventAutomation } from "@/chat/event-automations/store";
-import { notifyAutomationBlocked } from "@/chat/automations/blocked-notice";
+import { recordAutomationExecution } from "@/automations/execution-stats";
+import { blockEventAutomation } from "@/automations/events/store";
+import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import type {
   BoundDispatchOptions,
   DispatchCreateResult,

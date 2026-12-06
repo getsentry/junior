@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  activateAutomationVersionOperation,
-  listAutomationVersionsOperation,
-} from "@/api/automations/operations";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import {
   readViewerAutomationEdit,
   updateViewerAutomation,
-} from "@/chat/automations/edit";
+} from "@/automations/edit";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createAgentOperationTool } from "@/chat/tools/operation";

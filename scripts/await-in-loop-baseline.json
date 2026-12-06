@@ -1,4 +1,4 @@
 {
-  "packages/junior/src/chat/automations/edit-rules.ts": 1,
-  "packages/junior/src/chat/automations/edit.ts": 1
+  "packages/junior/src/automations/edit-rules.ts": 1,
+  "packages/junior/src/automations/edit.ts": 1
 }
