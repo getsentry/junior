@@ -11,7 +11,6 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
 import type { Viewer } from "@/api/viewer";
 import { requireAutomationCreator, type AutomationCreator } from "./create";
-import { deleteAutomation } from "./edit";
 import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 
 type ResolvedActor = { identity: Identity; user?: User };
@@ -189,16 +188,6 @@ export async function requireToolAutomation(
   const candidate = await resolveViewerTaskCandidate(app, caller.viewer, id);
   if (!candidate) throw new ToolInputError(NOT_FOUND);
   return candidate;
-}
-
-/** Delete an Automation for a tool. */
-export async function deleteToolAutomation(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
-  current: TaskCandidate,
-): Promise<TaskCandidate> {
-  const deleted = await deleteAutomation(app, current);
-  if (!deleted) throw new ToolInputError(NOT_FOUND);
-  return deleted;
 }
 
 const MAX_SEARCHED_AUTOMATIONS = 50;
