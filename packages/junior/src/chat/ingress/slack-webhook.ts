@@ -332,9 +332,13 @@ async function routeParsedMessage(
     return;
   }
 
+  // Core ingress and the answer check below read the same content, so the
+  // message is parsed once.
+  const content = parseContent(message);
   const persist = () =>
     persistSlackMessage(app, {
       adapter: args.adapter,
+      content,
       installation: args.installation,
       message,
       conversationId,
@@ -366,7 +370,7 @@ async function routeParsedMessage(
           await readActorIdentity(app, createSlackActor(teamId, userId, null))
         )?.user;
       },
-      text: stripLeadingBotMention(parseContent(message).topLevelText, {
+      text: stripLeadingBotMention(content.topLevelText, {
         botUserId: args.adapter.botUserId,
         botUserName: args.botUserName,
         stripLeadingSlackMentionToken: true,
@@ -645,6 +649,7 @@ async function persistSlackMentionWithLock(
       () =>
         persistSlackMessage(app, {
           adapter: args.adapter,
+          content: parseContent(message),
           facts: args.facts,
           installation: args.installation,
           message,

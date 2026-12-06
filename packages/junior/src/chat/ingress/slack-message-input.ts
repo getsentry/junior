@@ -18,6 +18,7 @@ import {
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
+import type { MessageContent } from "@/chat/slack/message/content";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -156,6 +157,8 @@ export async function persistSlackMessage(
   app: PersistApp,
   args: {
     adapter: SlackAdapter;
+    /** The content of `message`, parsed once where its path starts. */
+    content: MessageContent;
     facts?: SlackInteractionInputFacts | undefined;
     installation: SlackInstallationContext;
     message: Message;
@@ -217,6 +220,7 @@ export async function persistSlackMessage(
     conversationStore: args.conversationStore,
     queue: args.queue,
     slackBotUserId: args.adapter.botUserId,
+    slackContent: args.content,
     ...(coreSubscribed ? { slackReceipt: true } : undefined),
     state: args.state,
   }).catch(async (error: unknown) => {

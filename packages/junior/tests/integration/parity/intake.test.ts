@@ -124,13 +124,21 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
 
-      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.mention({
+        text: "check *the* deploy with <@U0OTHER>",
+        ts: THREAD_TS,
+      });
       await fixture.drain();
 
       const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      // The model reads the mrkdwn as Markdown, without the bot mention.
+      const prompt = fixture.model.agentPrompts().at(-1)!;
+      expect(messageTexts(prompt).at(-1)).toContain(
+        "\ncheck **the** deploy with &lt;@U0OTHER&gt;\n",
+      );
     });
 
     it("runs a mention in a thread as a Turn of that thread", async () => {

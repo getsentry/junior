@@ -4,6 +4,7 @@ import { ThreadImpl } from "chat";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { parseContent } from "@/chat/slack/message/content";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
@@ -72,6 +73,7 @@ describe("advanceTurn with a Slack bot's input", () => {
 
     await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
       conversationStore: testApp().stores.conversations,
+      slackContent: parseContent(message),
       state: testApp().state,
     });
     await harness.runUntilIdle();

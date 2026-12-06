@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { parseContent } from "@/chat/slack/message/content";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { ThreadImpl } from "chat";
@@ -94,6 +95,7 @@ async function sendFromSlackBot() {
   };
   await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
     conversationStore: testApp().stores.conversations,
+    slackContent: parseContent(message),
     state: testApp().state,
   });
   await harness.runUntilIdle();
