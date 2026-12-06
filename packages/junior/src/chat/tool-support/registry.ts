@@ -13,6 +13,7 @@
  * also built by each run, outside `createTools`.
  */
 import {
+  activateAutomationVersionOperation,
   deleteAutomationOperation,
   listAutomationVersionsOperation,
   runAutomationNowOperation,
@@ -23,7 +24,6 @@ import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search"
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
-import { activateAutomationVersionToolDefinition } from "@/chat/automations/tools/activate-version";
 import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
 import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
 import {
@@ -199,7 +199,9 @@ const CORE_TOOLS = {
   listAutomationVersions: always(
     agentOperationToolDefinition(listAutomationVersionsOperation),
   ),
-  activateAutomationVersion: always(activateAutomationVersionToolDefinition),
+  activateAutomationVersion: always(
+    agentOperationToolDefinition(activateAutomationVersionOperation),
+  ),
   createWorkspace: workspaceWriteTool(createWorkspaceToolDefinition),
   updateWorkspace: workspaceWriteTool(updateWorkspaceToolDefinition),
   deleteWorkspace: workspaceWriteTool(() => deleteWorkspaceToolDefinition),

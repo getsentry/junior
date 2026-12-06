@@ -48,7 +48,7 @@ export function registerMcpOperationTool(
           services,
         );
         return mcpToolResult(
-          mcp.output ? mcp.output.toOutput(result, services) : result,
+          mcp.output ? await mcp.output.toOutput(result, services) : result,
         );
       } catch (error) {
         return apiToolError(error);

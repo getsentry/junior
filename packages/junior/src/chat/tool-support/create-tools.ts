@@ -1,5 +1,6 @@
 import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import {
+  activateAutomationVersionOperation,
   deleteAutomationOperation,
   listAutomationVersionsOperation,
   runAutomationNowOperation,
@@ -91,7 +92,6 @@ import {
   type AutomationToolContext,
 } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
@@ -320,11 +320,7 @@ const STATIC_TOOL_BINDERS = {
     ),
   activateAutomationVersion: (run) =>
     withDisabledReason(
-      createActivateAutomationVersionTool(
-        run.context.app,
-        run.automation,
-        run.catalog,
-      ),
+      createAgentOperationTool(activateAutomationVersionOperation, run.context),
       run.automationDisabledReason,
     ),
   createWorkspace: (run) =>
