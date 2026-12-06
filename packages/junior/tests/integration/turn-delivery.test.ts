@@ -642,6 +642,42 @@ describe("Turn delivery", () => {
     ]);
   });
 
+  it("keeps the wake of a step whose mid-Turn send throws, and sends the reply from the retry message", async () => {
+    const { destination, queue } = harness;
+    await setModelReplies([reply("Three."), reply("None failed.")]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    duringNextModelRequest(() =>
+      harness.send({ text: "And how many failed?" }),
+    );
+    // Injected fault: the send of the reply after the step throws.
+    harness.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
+    const send = queue.send.bind(queue);
+    let queueDown = true;
+    vi.spyOn(queue, "send").mockImplementation((topic, payload, options) => {
+      if (topic === DELIVERY_RETRY_TOPIC && queueDown) {
+        queueDown = false;
+        return Promise.reject(new Error("The queue is down"));
+      }
+      return send(topic, payload, options);
+    });
+
+    await harness.runWake();
+
+    expect(queue.delivered(TURN_WAKE_TOPIC)).toEqual([
+      expect.objectContaining({ deliveryCount: 1 }),
+    ]);
+    expect(queue.pending(DELIVERY_RETRY_TOPIC)).toHaveLength(1);
+    await runAfterBackoff();
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination },
+      { text: "Three.", destination },
+      { text: "None failed.", destination },
+    ]);
+  });
+
   it("posts the final reply of a Turn that another Turn supersedes while it waits on a newer input", async () => {
     const { engineCtx, conversationId, destination, queue } = harness;
     await setModelReplies([reply("Three.")]);
