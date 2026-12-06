@@ -18,7 +18,6 @@ import { registerCreateConversationTool } from "./tools/create-conversation";
 import { registerGetAutomationTool } from "./tools/get-automation";
 import { registerGetConversationTool } from "./tools/get-conversation";
 import { registerListConversationMessagesTool } from "./tools/list-conversation-messages";
-import { registerMarkConversationReadTool } from "./tools/mark-conversation-read";
 import { registerSearchConversationsTool } from "./tools/search-conversations";
 import { registerSendMessageTool } from "./tools/send-message";
 
@@ -34,7 +33,7 @@ const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
     registerGetConversationTool,
     registerListConversationMessagesTool,
   ],
-  "conversations:manage": [registerMarkConversationReadTool],
+  "conversations:manage": [],
   "conversations:write": [
     registerCreateConversationTool,
     registerSendMessageTool,
