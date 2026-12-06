@@ -9561,9 +9561,16 @@
         "line": 83,
         "name": "saves plugin object results once per reply, rejects them from reads, leaves background updates silent, and stores only Message card references",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/annotation-cards.test.ts",
+        "line": 176,
+        "name": "saves one pointer per object from writes, refuses a read's, and adds no card to a later reply",
+        "path": "switchable"
       }
     ],
-    "note": "Core lists plugin tools (src/chat/tool-support/create-tools.ts:789-797), and main's plugin tool wrapper saves their objectAnnotations and rejects them from read-only tools (src/chat/plugins/hooks/tools.ts:374-385; src/chat/conversations/annotation-results.ts:97-127). No parity case yet."
+    "note": "Covered on both engines in annotation-cards.test.ts: a create and a change of one ticket save one Annotation row that keeps `created`, the title and the link and no provider state; a read-only tool's objectAnnotations come back as a tool error; the reply keeps one card reference; a later reply, also after a write in a noReply Turn, keeps none. Both engines run main's plugin tool wrapper (src/chat/plugins/hooks/tools.ts:374; src/chat/conversations/annotation-results.ts:97-127). Main loads the cards for its reply in src/chat/providers/slack/turn.ts:836 and stores their references in src/chat/services/conversation-memory.ts:166-177; core stores them in src/delivery/compat__turn-ended.ts:459 and posts the cards from src/turn-steps/turn-ended.ts:60. A provider change, such as a merge, has no Annotation write path to exercise. Parity case: parity/annotation-cards.test.ts:176, with shared asserts on both engines."
   },
   {
     "id": "product-features:annotation-slack-card-reads-with-starter-access",
@@ -9585,19 +9592,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/annotation-cards.test.ts",
-        "line": 143,
+        "line": 285,
         "name": "reads the card once as the person who started the Conversation",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/annotation-cards.test.ts",
-        "line": 152,
+        "line": 294,
         "name": "posts only the saved title, label, and link when it cannot read the card",
         "path": "switchable"
       }
     ],
-    "note": "Overlaps delivery. Covered on both engines in annotation-cards.test.ts: another Slack user files a ticket in a thread that a linked user started. The plugin's canView gets the starter's User once, and the posted Work Object shows the title that it read, or only the saved title and label when canView refuses. Main reads the cards in src/chat/providers/slack/turn.ts:836, core in src/turn-steps/turn-ended.ts:60; both read as src/chat/conversations/pending-cards.ts:139 (readConversationOwner) gives. A thread moved into a Space is not exercised. Parity case: parity/annotation-cards.test.ts:143, with shared asserts on both engines."
+    "note": "Overlaps delivery. Covered on both engines in annotation-cards.test.ts: another Slack user files a ticket in a thread that a linked user started. The plugin's canView gets the starter's User once, and the posted Work Object shows the title that it read, or only the saved title and label when canView refuses. Main reads the cards in src/chat/providers/slack/turn.ts:836, core in src/turn-steps/turn-ended.ts:60; both read as src/chat/conversations/pending-cards.ts:139 (readConversationOwner) gives. A thread moved into a Space is not exercised. Parity case: parity/annotation-cards.test.ts:285, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-alert-in-creator-inbox",
@@ -9852,9 +9859,16 @@
         "line": 795,
         "name": "saves filters in the case of event data",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-events.test.ts",
+        "line": 89,
+        "name": "searches without creating, saves filters in event-data case, and refuses events the plugin did not register",
+        "path": "switchable"
       }
     ],
-    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including the event and Automation tools (src/chat/tool-support/create-tools.ts:264-292, 543-562). No parity case yet."
+    "note": "The code rules are covered on both engines in automation-events.test.ts: searchEventTypes lists the plugin's event types and creates nothing, createAutomation refuses an event type that the plugin did not register, and one Automation for two states saves its filter in the case that the field declares (src/chat/events/catalog.ts:269-272), so a prod Event runs it and a staging Event does not. Both engines list main's tools from createTools (src/chat/tool-support/create-tools.ts:288; core: src/turn-steps/tools.ts:366). Whether Junior searches instead of creating, and makes one Automation for several states, is model choice: the evals cover it. Parity case: parity/automation-events.test.ts:89, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-create-scheduled-without-confirmation",
@@ -10002,9 +10016,16 @@
         "line": 16,
         "name": "when the creator does not ask for their credentials, use the system default",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-access.test.ts",
+        "line": 166,
+        "name": "uses Junior's credentials, lets only the creator enable theirs, and drops them on another person's edit",
+        "path": "switchable"
       }
     ],
-    "note": "Core lists main's createAutomation and updateAutomation (src/chat/tool-support/create-tools.ts:543-562), and a creator-mode run acts with its creator's credential subject (src/turn-steps/requester.ts:195-197). No parity case yet."
+    "note": "Covered on both engines in automation-access.test.ts: a new Automation uses system credentials, another member's request for creator credentials is refused, the creator enables them, and another member's instruction edit switches back to system. Main's rules are in src/chat/automations/edit-rules.ts:81 and :127; core gives the tools the Turn's actor and Identity in src/turn-steps/tool-context.ts:103 and :148. Whether a run then acts with the creator's credentials is not exercised. Parity case: parity/automation-access.test.ts:166, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-delete-dismisses-run-items",
@@ -10085,10 +10106,17 @@
         "line": 129,
         "name": "when an event automation cannot work, block it and tell only its creator",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-events.test.ts",
+        "line": 163,
+        "name": "runs each matching Automation once per Event, however many copies or deliveries, in the bot's workspace only",
+        "path": "switchable"
       }
     ],
     "mergedIds": ["intake:event-automation-dispatch"],
-    "note": "Matching and dispatch keys run before the engine switch, but the tests drain main's worker."
+    "note": "Covered on both engines in automation-events.test.ts: a plugin route publishes one Event for two scopes, and each of two matching Automations runs once in its own Conversation; a second delivery runs none; an Automation in another Slack workspace does not run. Matching and dispatch keys are shared and run before the engine switch (src/chat/event-automations/ingest.ts:57, :162; src/chat/event-automations/store.ts:366; src/chat/events/app-publisher.ts:137); core takes each dispatch as an exclusive input in src/chat/task-execution/store.ts:486 (src/turn-steps/ingress.ts:782). Parity case: parity/automation-events.test.ts:163, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-event-run-limit-blocks",
@@ -10107,9 +10135,16 @@
         "line": 317,
         "name": "limits runs for each event automation, not for its trigger",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-events.test.ts",
+        "line": 209,
+        "name": "blocks only the Automation past its run limit, tells its creator, and runs it again after resume",
+        "path": "switchable"
       }
     ],
-    "note": "Limit check is at ingest, before the switch."
+    "note": "Covered on both engines in automation-events.test.ts with a run limit of 2: the third Event blocks only the Automation that ran twice, its creator gets one DM, a newer Automation on the same trigger runs, and after resume both run again. The limit check is shared and runs at ingest, before the engine switch (src/chat/event-automations/ingest.ts:172; resume clears the window in src/chat/event-automations/store.ts:518); core runs the admitted dispatches from src/chat/task-execution/store.ts:486. The default of 10 runs per minute is not exercised. Parity case: parity/automation-events.test.ts:209, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-event-trigger-unavailable",
@@ -10201,9 +10236,24 @@
         "line": 37,
         "name": "when a due automation has no message outcome, do the work without posting",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-heartbeat.test.ts",
+        "line": 53,
+        "name": "starts a due run once however many heartbeats see it",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-heartbeat.test.ts",
+        "line": 78,
+        "name": "skips a day-late occurrence to the next one, and deletes a newer copy",
+        "path": "switchable"
       }
     ],
-    "mergedIds": ["intake:scheduled-automation-dispatch"]
+    "mergedIds": ["intake:scheduled-automation-dispatch"],
+    "note": "Covered on both engines in automation-heartbeat.test.ts: two heartbeats start a due run once; three days later a daily Automation's occurrence is skipped and its next run is the next 09:00, and a newer equal copy is skipped and deleted. The claim is shared SQL (src/chat/scheduled-automations/runs.ts:368, :395, :271); core runs the claimed dispatch from src/chat/agent-dispatch/context.ts:258 through src/chat/task-execution/store.ts:486. Parity cases: parity/automation-heartbeat.test.ts:53 and :78, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-manage-access",
@@ -10257,9 +10307,16 @@
         "line": 18,
         "name": "when asked what is scheduled here, list only the active channel",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-access.test.ts",
+        "line": 82,
+        "name": "lets anyone manage a public-channel Automation from any channel, and keeps a DM Automation with its creator",
+        "path": "switchable"
       }
     ],
-    "note": "Core Turns list main's tools from createTools (src/turn-steps/tools.ts:362), including the Automation tools (src/chat/tool-support/create-tools.ts:269-292, 543-562). No parity case yet."
+    "note": "Covered on both engines in automation-access.test.ts: another member in another channel finds and renames a public-channel Automation but cannot find or change the creator's DM Automation; the creator changes it from another channel and finds both; the member deletes the public one from its channel. Main's access rule is in src/chat/automations/read.ts:471-482; core gives the tools the Turn's actor, Identity and Location in src/turn-steps/tool-context.ts:103-167. A private channel managed from its Destination by a non-creator is not exercised. Parity case: parity/automation-access.test.ts:82, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-manage-update-pause-resume-delete",
