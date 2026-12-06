@@ -1,3 +1,4 @@
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type {
@@ -9,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
+import { engineQueue, type EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
 import { loadTurnStepFacts, type StepFact } from "@/core/turn/step-facts";
@@ -53,7 +54,7 @@ describe("Turn state", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: testApp().queue,
+      queue: engineQueue(testApp().queue, TURN_WAKE_TOPIC),
       queueSecret: testApp().config.secrets.juniorSecret,
       log: engineLogger,
       tracer: engineTracer,

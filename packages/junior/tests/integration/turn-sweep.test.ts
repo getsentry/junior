@@ -6,7 +6,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { EngineQueue } from "@/core/engine-context";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
@@ -120,8 +120,9 @@ describe("Turn sweep", () => {
    */
   async function sweep(turnIds: string[]): Promise<SweptMessages> {
     const sent: SweptMessages = { wakes: 0, ends: [], retries: [] };
-    const queue: QueueProvider = {
+    const queue: EngineQueue = {
       messagingSystem: harness.queue.messagingSystem,
+      wakeTopic: TURN_WAKE_TOPIC,
       createCallback: (consumer) => harness.queue.createCallback(consumer),
       send: async (topic, payload, options) => {
         if (topic === TURN_WAKE_TOPIC) {

@@ -17818,6 +17818,20 @@
     "note": "Covered on both engines in queued-messages.test.ts: the snapshot cut, the running Turn going on, and the 404. Core had no cancel: compat__cancel-pending.ts now drops the person inputs that no attempt claimed (dropUnclaimedInputsWhere) and clears their Slack receipts. The Slack receipt and Event parts are not exercised. Parity case: parity/dashboard-steering.test.ts:110 and parity/queued-messages.test.ts:192, with shared asserts on both engines."
   },
   {
+    "id": "turn-lifecycle:conversation-work-topic",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC names the queue topic of a deployment's wakes, at build and at runtime, so a Preview that sets its own keeps its wakes apart from Production.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/vercel-queue.ts:resolveConversationWorkTopic",
+      "packages/junior/src/build/queue-routes.ts:queueCallbackRoutes",
+      "packages/junior/src/config/queue.ts:readQueueEnv"
+    ],
+    "entryPoints": ["env JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"],
+    "mainCases": [],
+    "note": "Shared asserts on both engines in parity/wake-queue.test.ts: with the env var set, each engine sends its wakes on a topic that differs from the default and that the build's route table sends to that engine's wake route only, and a mention gets its reply. Main uses the named topic; core takes it with a _turn_wake suffix as a plain topic on its engine queue (src/turn-steps/compat__wake-topic.ts), because main's consumer still reads the named topic."
+  },
+  {
     "id": "turn-lifecycle:dashboard-author-steers",
     "domain": "turn-lifecycle",
     "area": "steering",
@@ -18150,14 +18164,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/state.test.ts",
-        "line": 173,
+        "line": 174,
         "name": "takes over a running Turn whose lease expired, and fences out the old holder",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 368,
+        "line": 369,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
@@ -18516,15 +18530,23 @@
     "id": "turn-lifecycle:kill-switch",
     "domain": "turn-lifecycle",
     "area": "mailbox-and-wake",
-    "behavior": "With JUNIOR_CONVERSATION_WORK_ENABLED=false, Junior acknowledges conversation wakes without running Turns and skips heartbeat recovery.",
+    "behavior": "With JUNIOR_CONVERSATION_WORK_ENABLED=false, Junior acknowledges conversation wakes before their signature check, without running Turns, and skips heartbeat recovery.",
     "sources": [
       "packages/junior/src/chat/task-execution/vercel-callback.ts:conversationWorkCallback skip()",
       "packages/junior/src/chat/task-execution/heartbeat.ts:recoverConversationWork",
       "packages/docs/src/content/docs/reference/config-and-env.md:24"
     ],
     "entryPoints": ["env JUNIOR_CONVERSATION_WORK_ENABLED"],
-    "mainCases": [],
-    "note": "Shared asserts on both engines in parity/kill-switch.test.ts:21: with JUNIOR_CONVERSATION_WORK_ENABLED=false a mention runs no Turn and posts nothing. The case at parity/kill-switch.test.ts:37 runs on core only, because only core's heartbeat sweep sends wakes: the sweep sends none while work is off, as main's heartbeat skips its recovery (heartbeat.ts:46). This is not a behavior difference."
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/vercel-queue-dev.test.ts",
+        "line": 295,
+        "name": "acks disabled conversation work before sign checks",
+        "path": "main-only"
+      }
+    ],
+    "note": "Shared asserts on both engines in parity/kill-switch.test.ts: with JUNIOR_CONVERSATION_WORK_ENABLED=false a mention runs no Turn and posts nothing. Shared asserts in parity/wake-queue.test.ts: with work off and no JUNIOR_SECRET, each engine's wake callback acknowledges a wake that it cannot check, instead of retrying it (main's skip() runs before verify; core's wake consumer takes the same skip). The core-only case in parity/kill-switch.test.ts checks that core's heartbeat sweep sends no wake while work is off, as main's heartbeat skips its recovery (heartbeat.ts:46). This is not a behavior difference."
   },
   {
     "id": "turn-lifecycle:lease-check-in",
@@ -18721,7 +18743,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/state.test.ts",
-        "line": 145,
+        "line": 146,
         "name": "claims a queued Turn for exactly one of two concurrent workers",
         "path": "core-only"
       },
@@ -19071,14 +19093,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
-        "line": 307,
+        "line": 308,
         "name": "acknowledges a changed message without running it",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "retries a message that it cannot check, and runs it once it can",
         "path": "core-only"
       }
@@ -19636,7 +19658,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/state.test.ts",
-        "line": 485,
+        "line": 486,
         "name": "appends the inputs before the step's messages, and writes each input once",
         "path": "core-only"
       },
@@ -20527,7 +20549,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
-        "line": 295,
+        "line": 296,
         "name": "drops a second send with the same idempotency key",
         "path": "core-only"
       }

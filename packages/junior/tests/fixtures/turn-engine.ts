@@ -3,6 +3,7 @@
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
+import { engineQueue } from "@/core/engine-context";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
@@ -194,7 +195,7 @@ export async function startTurnEngine(
   const stepFacts: StepFacts[] = [];
   const engineCtx: HostEngineContext = {
     executor: fixture.sql,
-    queue,
+    queue: engineQueue(queue, TURN_WAKE_TOPIC),
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,

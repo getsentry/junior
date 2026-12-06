@@ -6,6 +6,7 @@
 // each message until the test delivers it. Postgres is real. Each harness has
 // its own Conversation, Actor and queue, so the ids keep tests apart in the
 // shared database.
+import { engineQueue } from "@/core/engine-context";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
@@ -344,7 +345,7 @@ export async function createTurnHarness(
   const recording = createRecordingDelivery();
   const engineCtx: HostEngineContext = {
     executor: fixture.sql,
-    queue,
+    queue: engineQueue(queue, TURN_WAKE_TOPIC),
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,

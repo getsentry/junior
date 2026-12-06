@@ -5,6 +5,28 @@ import type { EngineTracer } from "@/core/telemetry";
 import type { ReportTurnEnded } from "@/core/turn/end-report";
 import type { JuniorSqlDatabase } from "@/db/db";
 
+/** The queue that core sends to, with the topic of its wakes there. */
+export type EngineQueue = QueueProvider & {
+  /** The host names it, such as one per deployment. */
+  wakeTopic: string;
+};
+
+/**
+ * The queue with the topic of core's wakes. Each call reads `queue`'s method
+ * when it runs, as a call through `queue` itself does.
+ */
+export function engineQueue(
+  queue: QueueProvider,
+  wakeTopic: string,
+): EngineQueue {
+  return {
+    messagingSystem: queue.messagingSystem,
+    wakeTopic,
+    send: (topic, payload, options) => queue.send(topic, payload, options),
+    createCallback: (consumer) => queue.createCallback(consumer),
+  };
+}
+
 /** Records the host's facts of an ending Turn, in the commit that ends it. */
 export type RecordTurnEnd = (
   ctx: { executor: JuniorSqlDatabase },
@@ -43,7 +65,7 @@ export interface EngineLogger {
  */
 export interface EngineContext {
   executor: JuniorSqlDatabase;
-  queue: QueueProvider;
+  queue: EngineQueue;
   log: EngineLogger;
   tracer: EngineTracer;
   /** Names the invocation that holds a Turn's lease. */

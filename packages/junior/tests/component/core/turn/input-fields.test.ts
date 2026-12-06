@@ -1,6 +1,7 @@
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineContext } from "@/core/engine-context";
+import { engineQueue, type EngineContext } from "@/core/engine-context";
 import { markInputsAttempted } from "@/core/turn/inbox";
 import {
   appendInput,
@@ -44,7 +45,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: testApp().queue,
+      queue: engineQueue(testApp().queue, TURN_WAKE_TOPIC),
       queueSecret: testApp().config.secrets.juniorSecret,
       log: engineLogger,
       tracer: engineTracer,

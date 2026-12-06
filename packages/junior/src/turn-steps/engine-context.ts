@@ -1,10 +1,11 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
 import { logException, logWarn } from "@/chat/logging";
-import type {
-  EngineContext,
-  EngineLogger,
-  RecordTurnEnd,
+import {
+  engineQueue,
+  type EngineContext,
+  type EngineLogger,
+  type RecordTurnEnd,
 } from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
@@ -16,6 +17,7 @@ import { recordAgentUpdate } from "./agent-update";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
+import { compat__wakeTopic } from "./compat__wake-topic";
 
 /**
  * The engine context with the host's own state: main's state adapter, whose
@@ -68,7 +70,10 @@ export function createEngineContext(
   );
   return {
     executor: app.sql,
-    queue: app.queue,
+    queue: engineQueue(
+      app.queue,
+      compat__wakeTopic(app.config.queue.conversationWorkTopic),
+    ),
     state: app.state,
     log: engineLogger,
     tracer: engineTracer,

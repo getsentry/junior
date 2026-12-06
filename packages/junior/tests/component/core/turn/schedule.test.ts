@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import type { EngineContext } from "@/core/engine-context";
+import { engineQueue, type EngineContext } from "@/core/engine-context";
 import { publishEndedTurns } from "@/core/turn/ended";
 import { findInputTurn, findUnplacedConversations } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
@@ -107,7 +107,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: testApp().queue,
+      queue: engineQueue(testApp().queue, TURN_WAKE_TOPIC),
       queueSecret: testApp().config.secrets.juniorSecret,
       log: engineLogger,
       tracer: engineTracer,

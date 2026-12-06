@@ -181,7 +181,7 @@ export async function runCoreEnginePrompt(
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_WAKE_TOPIC,
+        topic: engineCtx.queue.wakeTopic,
         url: TURN_WAKE_CALLBACK_URL,
       },
       {

@@ -20,7 +20,10 @@ import { showStepStatus } from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
-import type { QueueConsumer } from "@/chat/queue/provider";
+import type {
+  QueueConsumer,
+  QueueMessageMetadata,
+} from "@/chat/queue/provider";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import {
   advanceConversation,
@@ -143,18 +146,22 @@ export async function turnWakeConsumer(
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
     listThreadReplies: (input) => listThreadReplies(app, input),
   });
-  const runWake: RunWake = async (message, metadata) => {
-    // Main's kill switch (chat/task-execution/vercel-callback.ts skip): with
-    // conversation work off, the wake is acknowledged and no Turn runs.
-    if (!app.config.conversationWorkEnabled) {
-      logWarn("conversation.work.processing.disabled", {
-        "app.queue.consumer_group": metadata.consumerGroup,
-        "app.queue.delivery_count": metadata.deliveryCount,
-        "app.queue.message_id": metadata.messageId,
-        "app.queue.topic_name": metadata.topicName,
-      });
-      return;
+  // Main's kill switch (chat/task-execution/vercel-callback.ts:224-236): with
+  // conversation work off, the wake is acknowledged before its signature
+  // check, so a missing secret cannot retry it, and no Turn runs.
+  const skip = (metadata: QueueMessageMetadata) => {
+    if (app.config.conversationWorkEnabled) {
+      return false;
     }
+    logWarn("conversation.work.processing.disabled", {
+      "app.queue.consumer_group": metadata.consumerGroup,
+      "app.queue.delivery_count": metadata.deliveryCount,
+      "app.queue.message_id": metadata.messageId,
+      "app.queue.topic_name": metadata.topicName,
+    });
+    return true;
+  };
+  const run: RunWake = async (message) => {
     const cacheWarming = compat__cacheWarmingWake(
       { executor: engineCtx.executor, app },
       client,
@@ -287,7 +294,9 @@ export async function turnWakeConsumer(
       await routeHeldSlackMessages(app, engineCtx, message.conversationId);
     }
   };
-  return createWakeConsumer(engineCtx, inConversationLogContext(runWake));
+  return createWakeConsumer(engineCtx, inConversationLogContext(run), {
+    skip,
+  });
 }
 
 /**

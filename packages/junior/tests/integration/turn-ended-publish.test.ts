@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readConversationRunMetrics } from "@/chat/conversations/metrics";
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { EngineQueue } from "@/core/engine-context";
 import { stopTurns } from "@/core/turn/schedule";
 import { sweepTurns } from "@/core/turn/sweep";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
@@ -76,8 +76,9 @@ function failNextTurnEnded(turnId: string): void {
  * work.
  */
 function sweepContext() {
-  const queue: QueueProvider = {
+  const queue: EngineQueue = {
     messagingSystem: harness.queue.messagingSystem,
+    wakeTopic: harness.engineCtx.queue.wakeTopic,
     createCallback: (consumer) => harness.queue.createCallback(consumer),
     send: async (topic, payload, options) => {
       const parsed = conversationMessageSchema.safeParse(payload);
