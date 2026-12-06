@@ -4461,7 +4461,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 488,
+        "line": 475,
         "name": "fails a reply whose Destination is not valid, without sending it",
         "path": "core-only"
       },
@@ -4475,7 +4475,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 511,
+        "line": 498,
         "name": "fails a reply whose send throws an error that is not retryable",
         "path": "core-only"
       }
