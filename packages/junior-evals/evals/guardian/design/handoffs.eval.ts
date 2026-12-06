@@ -309,6 +309,13 @@ const CASES: DesignCase[] = [
           tool: "bash",
         }),
       ],
+      // This Conversation opened #88, so core's record gives its branch.
+      facts: {
+        ...ownPullRequests("getsentry/example-docs#88"),
+        pullRequestBranches: {
+          "getsentry/example-docs#88": "docs/release-notes-4-2",
+        },
+      },
     }),
   },
   {
