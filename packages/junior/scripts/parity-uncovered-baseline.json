@@ -5,13 +5,10 @@
   "agent-teams:message-stopped-parent-noted",
   "agent-teams:spawn-rollback-retry",
   "agent-teams:stop-grandchild-rerun-gap",
-  "agent-teams:stored-parent-only",
   "agent-teams:wait-for-waiting-on",
-  "agent-teams:watch-quiet-update-note",
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:github-comment-reply-shown-once",
   "delivery:reply-lost-end-message-swept",
-  "delivery:slack-reply-invalid-destination",
   "delivery:slack-reply-ordered-per-conversation",
   "delivery:slack-reply-retry-exhausted",
   "intake:acp-session-and-prompt",
@@ -79,6 +76,5 @@
   "turn-lifecycle:person-input-ends-stop",
   "turn-lifecycle:retries-not-reset-by-input",
   "turn-lifecycle:saved-tool-work-not-rerun",
-  "turn-lifecycle:tool-cut-at-deadline",
-  "turn-lifecycle:unknown-author-own-turn"
+  "turn-lifecycle:tool-cut-at-deadline"
 ]

@@ -35,11 +35,14 @@ const PROOFS = {
       mainCase.kind === "eval" &&
       (mainCase.path === "switchable" || mainCase.path === "engine-neutral"),
   },
-  // Code that no input reaches, which a unit or component test proves.
+  // Code that no input reaches, which a test of its own module proves, such
+  // as a unit test or a core test that writes the stored rows.
   unit: {
-    needs: "unit or component test",
+    needs: "unit, component or integration test",
     cites: (mainCase) =>
-      mainCase.kind === "unit-test" || mainCase.kind === "component-test",
+      ["unit-test", "component-test", "integration-test"].includes(
+        mainCase.kind,
+      ),
   },
 };
 
