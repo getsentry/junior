@@ -1,0 +1,13 @@
+name: Junior CodeQL config
+
+# Tests, e2e specs, and their fixtures do not ship: no published package
+# lists them, and no source file imports them. Flows that start in a test
+# fixture give false alerts in production code, so CodeQL does not read them.
+# `paths-ignore` applies only to languages that need no build, so it does
+# not change the Swift analysis.
+paths-ignore:
+  - "**/tests/**"
+  - "**/e2e/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.test.mjs"
