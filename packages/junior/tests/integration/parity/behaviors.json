@@ -3480,7 +3480,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/conversations/metadata-task.test.ts",
-        "line": 168,
+        "line": 170,
         "name": "updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts",
         "path": "main-only"
       },

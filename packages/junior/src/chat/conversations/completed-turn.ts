@@ -12,6 +12,10 @@ import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { readCoreCompletedTurn } from "@/turn-steps/completed-turn";
 
+// The ids that core's `randomUUID` gives Turns.
+const CORE_TURN_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** A completed Turn, as session tasks and Conversation metadata read it. */
 export type CompletedTurn = {
   conversationId: string;
@@ -39,7 +43,11 @@ export async function readCompletedTurn(
   // Main's Turn cursor. Delete this read when main's Turn engine goes.
   const record = await getTurnRecord(app, conversationId, turnId);
   if (!record) {
-    return await readCoreCompletedTurn(app, turnId);
+    // Main's cursor of an ended Turn expires after an hour, and its id is not
+    // one of core's uuids, which Postgres rejects.
+    return CORE_TURN_ID.test(turnId)
+      ? await readCoreCompletedTurn(app, turnId)
+      : undefined;
   }
   if (record.state !== "completed") {
     return undefined;
