@@ -13707,13 +13707,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sandbox-access.test.ts",
-        "line": 130,
+        "line": 128,
         "name": "records a Preview for the person whose later Turn reopens its Sandbox",
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Covered on both engines in sandbox-access.test.ts:81: createPreview returns the Sandbox's Preview URL after Guardian allows it, records the Preview origin for the requester's email, and a denied call gets Guardian's reason and makes no Preview. Core gap in sandbox-access.test.ts:130: main records a resumed Sandbox's Previews for the person whose Turn resumed it (src/chat/agent/tools.ts:183-191); core's prepareSandbox runs only plugin hooks (src/turn-steps/tools.ts:329), so a later person gets no record. Both engines build main's tool (src/chat/tool-support/create-tools.ts:606-625). Core applies the review in src/turn-steps/tool-hooks.ts:117-120. The fixture's local Sandbox serves a Preview URL per port (tests/fixtures/local-sandbox-provider.ts). Keeping the ports already exposed is Vercel provider code (src/chat/sandbox/vercel/provider.ts:94-103), checked only by the main-only component test."
+    "note": "Covered on both engines in sandbox-access.test.ts:81: createPreview returns the Sandbox's Preview URL after Guardian allows it, records the Preview origin for the requester's email, and a denied call gets Guardian's reason and makes no Preview. sandbox-access.test.ts:128 checks on both engines that a resumed Sandbox's Previews are recorded for the person whose Turn resumed it: main in src/chat/agent/tools.ts:183-191, core in the prepareSandbox of src/turn-steps/tools.ts. Both engines build main's tool (src/chat/tool-support/create-tools.ts:606-625). Core applies the review in src/turn-steps/tool-hooks.ts:117-120. The fixture's local Sandbox serves a Preview URL per port (tests/fixtures/local-sandbox-provider.ts). Keeping the ports already exposed is Vercel provider code (src/chat/sandbox/vercel/provider.ts:94-103), checked only by the main-only component test."
   },
   {
     "id": "tools-guardian:create-tool-replay-returns-existing",
@@ -14046,7 +14045,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sandbox-access.test.ts",
-        "line": 177,
+        "line": 171,
         "name": "gives a sandbox command the placeholder in a provider's auth env var, never the real token",
         "path": "switchable"
       }

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
 import { previewOriginBelongsTo } from "@/personal-tokens/preview-origins";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
-import { coreGap, createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
   DENIED_REASON,
   mockGuardianModel,
@@ -123,54 +123,48 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // Main renews the records of a resumed Sandbox's Previews for the
-      // person whose Turn resumed it (src/chat/agent/tools.ts:183-191).
-      // Core's prepareSandbox runs only plugin hooks
-      // (src/turn-steps/tools.ts:329).
-      it(
-        "records a Preview for the person whose later Turn reopens its Sandbox",
-        coreGap(engine),
-        async () => {
-          mockGuardianModel(["allow"]);
-          const fixture = await createEngineFixture({ engine });
-          fixture.model.reply(
-            createPreview(3000),
-            "Here it is.",
-            call("bash", { command: "true" }),
-            "Checked.",
-          );
-          await fixture.mention({
-            text: "Share the dev server.",
-            ts: THREAD_TS,
-          });
-          await fixture.drain();
-          const [shared] = toolResults(fixture.model.agentPrompts()) as [
-            { url: string },
-          ];
+      // A resumed Sandbox's Previews are recorded for the person whose Turn
+      // resumed it (src/chat/agent/tools.ts:183-191).
+      it("records a Preview for the person whose later Turn reopens its Sandbox", async () => {
+        mockGuardianModel(["allow"]);
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          createPreview(3000),
+          "Here it is.",
+          call("bash", { command: "true" }),
+          "Checked.",
+        );
+        await fixture.mention({
+          text: "Share the dev server.",
+          ts: THREAD_TS,
+        });
+        await fixture.drain();
+        const [shared] = toolResults(fixture.model.agentPrompts()) as [
+          { url: string },
+        ];
 
-          const reply = {
-            user: OTHER_USER_ID,
-            text: `<@${TEST_BOT_USER_ID}> check the server`,
-            channel: TEST_CHANNEL_ID,
-            ts: fixture.slackTs(NEXT_TS),
-            event_ts: fixture.slackTs(NEXT_TS),
-            thread_ts: fixture.slackTs(THREAD_TS),
-          };
-          await fixture.slackEvent({ ...reply, type: "app_mention" });
-          await fixture.slackEvent({
-            ...reply,
-            type: "message",
-            channel_type: "channel",
-          });
-          await fixture.drain();
+        const reply = {
+          user: OTHER_USER_ID,
+          text: `<@${TEST_BOT_USER_ID}> check the server`,
+          channel: TEST_CHANNEL_ID,
+          ts: fixture.slackTs(NEXT_TS),
+          event_ts: fixture.slackTs(NEXT_TS),
+          thread_ts: fixture.slackTs(THREAD_TS),
+        };
+        await fixture.slackEvent({ ...reply, type: "app_mention" });
+        await fixture.slackEvent({
+          ...reply,
+          type: "message",
+          channel_type: "channel",
+        });
+        await fixture.drain();
 
-          expect(fixture.slackPosts(THREAD_TS)).toEqual([
-            "Here it is.",
-            "Checked.",
-          ]);
-          expect(await recorded(fixture, OTHER_EMAIL, shared.url)).toBe(true);
-        },
-      );
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "Here it is.",
+          "Checked.",
+        ]);
+        expect(await recorded(fixture, OTHER_EMAIL, shared.url)).toBe(true);
+      });
     });
 
     describe("tools-guardian:env-placeholder", () => {

@@ -55,7 +55,9 @@ import type {
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ModelClient } from "@/core/model/client";
+import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { ToolsWake } from "@/core/tool";
+import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import type { TurnToolsBuilder } from "./consumer";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
@@ -326,7 +328,26 @@ async function turnTools(
     conversationId: turn.conversationId,
     credentialEgress: requester.credentialContext,
     credentialAuditSource: credentialAuditSource(requester.requester.source),
-    prepareSandbox: (workspace) => pluginHookRunner.prepareSandbox(workspace),
+    prepareSandbox: async (workspace) => {
+      // As main, a resumed Sandbox's Previews open for the person whose Turn
+      // resumed it (`chat/agent/tools.ts:183-191`).
+      const identityId = requester.requester.actorIdentityId;
+      if (identityId) {
+        await renewPreviewOrigins(
+          deps.app,
+          workspace,
+          async () =>
+            (
+              await readIdentityByIdFromSql(
+                deps.app,
+                deps.executor.db(),
+                identityId,
+              )
+            )?.user,
+        );
+      }
+      await pluginHookRunner.prepareSandbox(workspace);
+    },
     prepareWorkspace: (workspace, recipe, signal) =>
       pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
     artifacts: deps.attachmentStorage
