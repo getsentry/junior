@@ -14,6 +14,21 @@ export const AGENT_MODEL = "anthropic/claude-opus-5.5";
 export const REFUSAL_FALLBACK_MODEL = "openai/gpt-6-astra";
 /** An agent model that reads no images. The script answers it. */
 export const TEXT_ONLY_MODEL = "deepseek/deepseek-v4-pro";
+
+/** What a transcription request sent: the file comes only by its URL. */
+export interface TranscriptionRequest {
+  audio: string;
+  providerOptions: { elevenlabs: { diarize: boolean; sourceUrl: string } };
+}
+
+/**
+ * An answer of the transcription model: the text of a transcript, or a
+ * failure whose message `error` makes from the request.
+ */
+export type TranscriptionAnswer =
+  | { text: string }
+  | { error: (request: TranscriptionRequest) => string };
+
 /** The default vision model. `describeImages()` scripts its answers. */
 export const VISION_MODEL = "openai/gpt-5.6-sol";
 const EMBEDDING_DIMENSIONS = 1536;
@@ -292,6 +307,9 @@ export async function installGateway(
   // The vision model's next answers, in order, and its requests.
   const imageSummaries: string[] = [];
   const visionPrompts: AgentPrompt[] = [];
+  // The transcription model's next answers, in order, and its requests.
+  const transcriptions: TranscriptionAnswer[] = [];
+  const transcriptionRequests: TranscriptionRequest[] = [];
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
@@ -379,6 +397,36 @@ export async function installGateway(
           () => undefined,
         );
         return await answered;
+      }
+      if (new URL(request.url).pathname.endsWith("/transcription-model")) {
+        const sent = JSON.parse(bodyText) as TranscriptionRequest;
+        transcriptionRequests.push(sent);
+        const answer = transcriptions.shift();
+        if (!answer) return await forwardDefault(request, body);
+        const transcribed = ruleLock.then(async () => {
+          await setModelRules([
+            {
+              match: { task: "transcription" },
+              times: 1,
+              ...("text" in answer
+                ? { reply: [{ type: "text", text: answer.text }] }
+                : // AI Gateway passes on the provider's error with this type.
+                  {
+                    error: {
+                      status: 400,
+                      message: answer.error(sent),
+                      type: "AI_APICallError",
+                    },
+                  }),
+            },
+          ]);
+          return await forward(request, body);
+        });
+        ruleLock = transcribed.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await transcribed;
       }
       if (messages?.model === VISION_MODEL) {
         visionPrompts.push(agentPrompt(messages));
@@ -501,6 +549,13 @@ export async function installGateway(
     },
     /** What each vision model request sent, oldest first. */
     visionPrompts: (): readonly AgentPrompt[] => visionPrompts,
+    /** Add the transcription model's next answers, in order. */
+    transcribe(...answers: TranscriptionAnswer[]): void {
+      transcriptions.push(...answers);
+    },
+    /** What each transcription model request sent, oldest first. */
+    transcriptionRequests: (): readonly TranscriptionRequest[] =>
+      transcriptionRequests,
     /** Send every held reply, so no request outlives the test. */
     releaseHeld: () => {
       for (const release of holds.splice(0)) release();

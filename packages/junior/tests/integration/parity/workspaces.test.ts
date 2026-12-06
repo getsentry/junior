@@ -1,8 +1,12 @@
 // Workspaces on both engines: the `<workspaces>` capability section that
-// names each Workspace, so the model can switch to one before sandbox work.
+// names each Workspace, so the model can switch to one before sandbox work,
+// and the Workspace tools.
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
+import { toolResults } from "../../fixtures/agent-teams";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { mockGuardianModel } from "../../fixtures/guardian-model";
 
 const THREAD_TS = "1712345.000100";
 const VIEWER = "viewer@example.com";
@@ -18,6 +22,32 @@ const createDocsWorkspace = async (
       repos: [{ provider: "github", repo: "getsentry/docs" }],
     }),
   });
+
+// A repository provider for Workspaces, as the GitHub plugin is.
+const githubPlugin = defineJuniorPlugin({
+  manifest: { name: "github", displayName: "GitHub", description: "GitHub" },
+  hooks: { async workspacePrepare() {} },
+});
+
+const call = (name: string, args: Record<string, unknown>) => ({
+  text: "",
+  toolCalls: [{ name, arguments: args }],
+});
+const searchWorkspaceTools = call("searchTools", {
+  query: "",
+  source: "workspaces",
+});
+const RELAY = {
+  name: "relay",
+  repos: [{ provider: "github", repo: "getsentry/relay" }],
+};
+
+/** The latest tool result of each model request after the first. */
+const resultsOf = (fixture: Awaited<ReturnType<typeof createEngineFixture>>) =>
+  fixture.model
+    .agentPrompts()
+    .slice(1)
+    .map((prompt) => String(toolResults(prompt)[0]));
 
 const workspacesSections = (texts: string[]) =>
   texts.flatMap(
@@ -70,6 +100,81 @@ describe.each(ENGINES)("Workspaces on %s", { timeout: 30_000 }, (engine) => {
       expect(added[0]).toContain("- docs: getsentry/docs");
       // The next Turn replays that section and adds no second one.
       expect(workspacesSections(messageTexts(third!))).toEqual(added);
+    });
+  });
+
+  describe("tools-guardian:workspace-tools-contract", () => {
+    it("lists the Workspace write tools only with a Workspace provider", async () => {
+      const toolNames = async (plugins = [githubPlugin]) => {
+        const fixture = await createEngineFixture({ engine, plugins });
+        fixture.model.reply(searchWorkspaceTools, "Done.");
+        await fixture.mention({ text: "Add a Workspace.", ts: THREAD_TS });
+        await fixture.drain();
+        return resultsOf(fixture)[0];
+      };
+
+      const withProvider = await toolNames();
+      const withoutProvider = await toolNames([]);
+
+      for (const name of [
+        "createWorkspace",
+        "updateWorkspace",
+        "deleteWorkspace",
+      ]) {
+        expect(withProvider).toContain(name);
+        expect(withoutProvider).not.toContain(name);
+      }
+    });
+
+    it("creates a Workspace after review, lists it, and switches to it with building state", async () => {
+      const reviews = mockGuardianModel(["allow"]);
+      const fixture = await createEngineFixture({
+        engine,
+        // The queue server takes the Workspace snapshot job on main too.
+        flippable: true,
+        plugins: [githubPlugin],
+      });
+      fixture.model.reply(
+        call("executeTool", { tool_name: "createWorkspace", arguments: RELAY }),
+        call("listWorkspaces", {}),
+        call("switchWorkspace", { name: "relay" }),
+        call("switchWorkspace", { name: "missing" }),
+        "Done.",
+      );
+
+      await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const [created, listed, switched, missing] = resultsOf(fixture);
+      expect(reviews).toEqual([expect.objectContaining({ input: RELAY })]);
+      expect(JSON.parse(created!)).toMatchObject({
+        workspace: { name: "relay" },
+      });
+      expect(JSON.parse(listed!)).toMatchObject({
+        active_workspace_id: null,
+        workspaces: [
+          {
+            name: "relay",
+            repos: [
+              {
+                provider: "github",
+                repo: "getsentry/relay",
+                checkout_path: "repos/relay",
+              },
+            ],
+          },
+        ],
+      });
+      expect(JSON.parse(switched!)).toMatchObject({
+        workspace: { name: "relay" },
+        status: "building",
+        subscription: {
+          events: ["workspace_snapshot.ready", "workspace_snapshot.failed"],
+        },
+      });
+      expect(missing).toBe(
+        "Workspace not found: missing. Use listWorkspaces to find its name.",
+      );
     });
   });
 });

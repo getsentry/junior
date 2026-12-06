@@ -25,9 +25,12 @@ import {
   TEST_BOT_USER_ID,
 } from "../../fixtures/slack/factories/ids";
 import { usersInfoOk } from "../../fixtures/slack/factories/api";
+import { disconnectOnAppHome } from "../../fixtures/slack-app-home";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
+  issueNoEvalMcpRefreshTokens,
+  requireEvalMcpWriteScope,
   revokeEvalMcpGrant,
   useEvalMcpClientMetadataDocument,
 } from "../../msw/handlers/eval-mcp-auth";
@@ -745,6 +748,68 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(slackApiOutbox.authorizationLinks(OTHER_USER_ID)).toHaveLength(1);
       expect(fixture.model.agentPrompts()).toHaveLength(4);
       expect(fixture.slackPosts(OTHER_TS)).not.toContain(DONE);
+    });
+  });
+
+  describe("tools-guardian:unlink-reprompts", () => {
+    it("asks the person to sign in again after they disconnect the provider on App Home", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+
+      await disconnectOnAppHome(fixture.request, EVAL_MCP_AUTH_PROVIDER);
+      await fixture.mention({
+        text: "Check the budget again.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(2);
+      expect(links()[1]).not.toBe(links()[0]);
+      // The restored provider needs the sign-in before the model runs.
+      expect(fixture.model.agentPrompts()).toHaveLength(4);
+    });
+
+    it("sends a new link when the provider revokes the grant before the Turn resumes", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      await fixture.approve(links()[0]!);
+      revokeEvalMcpGrant();
+      await fixture.drain();
+
+      expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+      await approveLatest();
+      expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("sends a new link that asks for the scope that the provider needs", async () => {
+      requireEvalMcpWriteScope();
+      issueNoEvalMcpRefreshTokens();
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      await approveLatest();
+
+      expect(links()).toHaveLength(2);
+      expect(
+        new URL(links()[1]!).searchParams.get("scope")?.split(" "),
+      ).toContain("mcp:write");
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
 });

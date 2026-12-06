@@ -33,7 +33,7 @@ type ModelReplyEvent =
 export type ModelRule = {
   match?: {
     /** The kind of request, such as `decision`. Default `text`. */
-    task?: "text" | "decision";
+    task?: "text" | "decision" | "transcription";
     model?: string;
     stream?: boolean;
     hasToolResult?: boolean;
@@ -42,7 +42,13 @@ export type ModelRule = {
   times?: number;
   reply?: ModelReplyEvent[];
   finish?: "stop" | "tool_calls" | "length" | "refusal" | "content_filter";
-  error?: { status: number; message: string; headers?: Record<string, string> };
+  error?: {
+    status: number;
+    message: string;
+    /** The error type of an AI Gateway body. Default from `status`. */
+    type?: string;
+    headers?: Record<string, string>;
+  };
   fault?: { kind: "disconnect"; afterChunks: number };
 };
 

@@ -9506,14 +9506,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/workspaces.test.ts",
-        "line": 30,
+        "line": 60,
         "name": "names a Workspace that exists at the first Turn in the system prompt",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/workspaces.test.ts",
-        "line": 45,
+        "line": 75,
         "name": "names a Workspace created after the first Turn once, in the next Turn",
         "path": "switchable"
       }
@@ -14838,7 +14838,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 453,
+        "line": 456,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
@@ -14952,9 +14952,23 @@
         "line": 200,
         "name": "refreshes an expired generic OAuth credential during a normal turn",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/oauth-refresh.test.ts",
+        "line": 67,
+        "name": "refreshes an expired access token in a later Turn without a new link",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/oauth-refresh.test.ts",
+        "line": 109,
+        "name": "refreshes an expired MCP access token in a later Turn without a new link",
+        "path": "switchable"
       }
     ],
-    "note": "refresh happens in the egress broker, which core's sandbox shares (inferred engine-neutral for sandbox traffic)"
+    "note": "Parity cases: parity/oauth-refresh.test.ts:67 (plugin egress) and :109 (MCP), with shared asserts on both engines. Both engines refresh in shared code: the OAuth bearer broker (src/chat/plugins/auth/oauth-bearer-broker.ts:321) and the MCP refresh lock (src/chat/mcp/token-refresh.ts:52-110). The sandbox bash path is not exercised: the local sandbox provider sends no traffic through the egress proxy."
   },
   {
     "id": "tools-guardian:only-person-text-invokes",
@@ -15400,9 +15414,23 @@
         "line": 74,
         "name": "reads and writes the deployment database and reports SQL mistakes",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/operator-sql.test.ts",
+        "line": 64,
+        "name": "lists runOperatorSql only when the app opts in, and never in a public channel",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/operator-sql.test.ts",
+        "line": 73,
+        "name": "reads and writes the deployment database and gives SQL mistakes as tool errors",
+        "path": "switchable"
       }
     ],
-    "note": "Core lists main's runOperatorSql (src/chat/tool-support/create-tools.ts:309) with the Conversation's privacy (src/turn-steps/tool-context.ts:94-96). No parity case yet."
+    "note": "Parity cases: parity/operator-sql.test.ts:64 and :73, with shared asserts on both engines. Main lists runOperatorSql only with operator-tools (src/chat/tool-support/registry.ts:200) and leaves it out of a public Conversation (src/chat/tool-support/create-tools.ts:346-347); core gives main's registry the Conversation's privacy (src/turn-steps/tool-context.ts:113-115)."
   },
   {
     "id": "tools-guardian:public-disclosure",
@@ -16510,9 +16538,30 @@
         "line": 448,
         "name": "keeps the signed URL out of a failed call's error and logs",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/transcribe-audio.test.ts",
+        "line": 94,
+        "name": "gives the model a timed transcript that the model read from a signed URL, and saves it in the Sandbox",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/transcribe-audio.test.ts",
+        "line": 137,
+        "name": "saves a long transcript in the Sandbox and gives the model the first lines that fit",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/transcribe-audio.test.ts",
+        "line": 170,
+        "name": "fails a file that is not audio, and keeps the signed URL out of a failed transcription's error",
+        "path": "switchable"
       }
     ],
-    "note": "Core lists main's transcribeAudio (src/chat/tool-support/create-tools.ts:651). No parity case yet."
+    "note": "Parity cases: parity/transcribe-audio.test.ts:94, :137 and :170, with shared asserts on both engines, on the S3 storage of compose.yaml (memory storage cannot sign URLs) and the AI emulator's transcription model. Not exercised: speaker and sound lines (the emulator returns no ElevenLabs words) and the no-speech error (src/chat/pi/transcription.ts:26 matches `(invalid_audio)` only at the end, and @ai-sdk/gateway appends ` [generationId]` to the message, which the emulator always sends). Both engines bind main's transcribeAudio (src/chat/tool-support/create-tools.ts:694-714) with the app's attachment storage: main from src/chat/agent/tools.ts:578, core from src/turn-steps/tool-context.ts:139."
   },
   {
     "id": "tools-guardian:turn-tool-limits",
@@ -16594,9 +16643,30 @@
         "line": 164,
         "name": "sends a new link that asks for the scope the provider requires",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 755,
+        "name": "asks the person to sign in again after they disconnect the provider on App Home",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 778,
+        "name": "sends a new link when the provider revokes the grant before the Turn resumes",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
+        "line": 796,
+        "name": "sends a new link that asks for the scope that the provider needs",
+        "path": "switchable"
       }
     ],
-    "note": "Core opens main's MCP manager with its sign-in gate (src/turn-steps/tools.ts:344-351, 422) and the plugin auth gate (src/turn-steps/auth-gate.ts:147-205). No parity case yet."
+    "note": "Parity cases: parity/mcp-auth.test.ts:755, :778 and :796, with shared asserts on both engines. App Home's Disconnect unlinks in shared code (src/chat/ingress/slack-interactive.ts:180-194, src/chat/credentials/unlink-provider.ts:11-35); main sends the new link from its MCP auth (src/chat/agent/tools.ts:447-502), core from its sign-in gate (src/turn-steps/tools.ts:348-354) and auth gate (src/turn-steps/auth-gate.ts:147)."
   },
   {
     "id": "tools-guardian:unrequested-asks",
@@ -16673,9 +16743,16 @@
         "name": "when a search selects the pages to read, read them in one script",
         "path": "switchable",
         "note": "inferred: uses webFetch via fixture override"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/web-fetch.test.ts",
+        "line": 39,
+        "name": "reads a page as text, saves an image for sendFiles, and fails an image over the limit",
+        "path": "switchable"
       }
     ],
-    "note": "Core lists main's webFetch and sendFiles (src/chat/tool-support/create-tools.ts:259, 687). No parity case yet."
+    "note": "Parity case: parity/web-fetch.test.ts:39, with shared asserts on both engines. Both engines bind main's webFetch (src/chat/tool-support/create-tools.ts:282-286); main saves the image through src/chat/agent/tools.ts:661-662 and core through src/turn-steps/tools.ts:364-365."
   },
   {
     "id": "tools-guardian:web-fetch-public-only",
@@ -16794,9 +16871,23 @@
         "line": 15,
         "name": "when directly authorized to delete a workspace, complete it without asking again",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/workspaces.test.ts",
+        "line": 107,
+        "name": "lists the Workspace write tools only with a Workspace provider",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/workspaces.test.ts",
+        "line": 129,
+        "name": "creates a Workspace after review, lists it, and switches to it with building state",
+        "path": "switchable"
       }
     ],
-    "note": "Core lists main's Workspace tools (src/chat/tool-support/create-tools.ts:293-307) with the sandbox's Workspace switcher (src/turn-steps/tool-context.ts:122-125). No parity case yet."
+    "note": "Parity cases: parity/workspaces.test.ts:107 and :129, with shared asserts on both engines. Main lists the write tools only with a Workspace provider (src/chat/tool-support/registry.ts:154, src/chat/tool-support/create-tools.ts:174-180) and its switcher from src/chat/agent/tools.ts:580; core gives main's tools the sandbox's switcher (src/turn-steps/tool-context.ts:142-145). Main's case runs core's queue server (flippable) so the snapshot job has a queue."
   },
   {
     "id": "tools-guardian:resume-credential-actor-matches",
@@ -16811,7 +16902,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 627,
+        "line": 630,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -16835,14 +16926,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 673,
+        "line": 676,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 692,
+        "line": 695,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
