@@ -117,5 +117,35 @@ describe.each(ENGINES)(
         expect((await detail(fixture, conversationId)).status).toBe("idle");
       });
     });
+
+    describe("turn-lifecycle:status-last-progress-moves", () => {
+      it("moves lastProgressAt when a later Turn runs", async () => {
+        const { conversationId, fixture } = await webConversation(engine);
+        const first = Date.parse(
+          (await detail(fixture, conversationId)).lastProgressAt,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const sentAt = Date.now();
+        fixture.model.reply("SECOND-DONE");
+        await fixture.webRequest(
+          `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              idempotencyKey: "second",
+              message: "WEB-SECOND",
+            }),
+          },
+        );
+        await fixture.drain();
+
+        const last = Date.parse(
+          (await detail(fixture, conversationId)).lastProgressAt,
+        );
+        expect(last).toBeGreaterThan(first);
+        expect(last).toBeGreaterThanOrEqual(sentAt);
+      });
+    });
   },
 );

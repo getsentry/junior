@@ -14,6 +14,7 @@ import type {
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
+import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { startLocationThread } from "@/chat/conversations/sql/location";
 import {
@@ -377,8 +378,8 @@ export async function compat__writeTurnEnded(
     blocked,
     replyFailure,
   );
-  await executor.transaction(async () =>
-    createSqlConversationEventStore(executor, state).append(
+  await executor.transaction(async () => {
+    await createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
       [
         ...(await compatReplyEvents(
@@ -396,8 +397,13 @@ export async function compat__writeTurnEnded(
           !blocked && history !== undefined && asksPerson(history),
         liveWatch,
       }),
-    ),
-  );
+    );
+    await compat__recordCoreProgress(
+      executor.db(),
+      turn.conversationId,
+      endedAt.getTime(),
+    );
+  });
 }
 
 // As main's `finishTurn` (chat/runtime/turn-execution.ts), the status that a

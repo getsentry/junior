@@ -1,9 +1,9 @@
 // Compat: exists only while main's Turn engine can run beside core; delete it
 // with main's mailbox. After a flip of `JUNIOR_TURN_ENGINE`, one engine's
 // work can end while the other's still runs.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorConversations, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { coreInputWaitsWhere } from "./status";
 
 /**
@@ -31,4 +31,23 @@ export async function compat__coreWorkOpen(
     .where(coreInputWaitsWhere(conversationId))
     .limit(1);
   return waiting !== undefined;
+}
+
+/**
+ * Moves the Conversation's execution time to `atMs`, as main's execution
+ * writes do at a Turn's start and end. listAgents orders by it, and the API
+ * shows it as `lastProgressAt`. It never moves back.
+ */
+export async function compat__recordCoreProgress(
+  db: JuniorDatabase,
+  conversationId: string,
+  atMs: number,
+): Promise<void> {
+  const conversation = juniorConversations;
+  await db
+    .update(conversation)
+    .set({
+      executionUpdatedAt: sql`greatest(coalesce(${conversation.executionUpdatedAt}, ${conversation.updatedAt}), ${new Date(atMs)})`,
+    })
+    .where(eq(conversation.conversationId, conversationId));
 }

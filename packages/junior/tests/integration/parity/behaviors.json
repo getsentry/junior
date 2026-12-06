@@ -19078,6 +19078,35 @@
     "note": "Covered on both engines in worker-lost.test.ts: a worker stalls in a model request, the heartbeat recovers its Turn, and when the stalled worker gets its answer it posts nothing and leaves the Turn completed, or failed after 8 lost workers. The same stalled worker, released before recovery, posts its answer, so the case reaches the post."
   },
   {
+    "id": "turn-lifecycle:status-last-progress-moves",
+    "domain": "turn-lifecycle",
+    "area": "status-and-working-signals",
+    "behavior": "A Conversation's execution time moves when a Turn starts and ends, so the API's lastProgressAt and listAgents' order and limit read its latest work, not its creation.",
+    "sources": [
+      "packages/junior/src/chat/conversations/sql/store.ts:upsert (execution_updated_at)",
+      "packages/junior/src/chat/child-agents/list.ts:listChildAgents (orders by execution_updated_at)",
+      "packages/junior/src/api/conversations/projection.ts (lastProgressAt)"
+    ],
+    "entryPoints": ["dashboard", "listAgents", "MCP getConversation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/child-agents.test.ts",
+        "line": 390,
+        "name": "counts a child with open work behind 200 older finished children",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 122,
+        "name": "moves lastProgressAt when a later Turn runs",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main moves execution_updated_at with each execution write. Core writes no execution status, so its Turn-started and Turn-ended compat writes move the time (chat/conversations/sql/compat__core-work.ts:compat__recordCoreProgress)."
+  },
+  {
     "id": "turn-lifecycle:status-live-watch-idle",
     "domain": "turn-lifecycle",
     "area": "status-and-working-signals",
