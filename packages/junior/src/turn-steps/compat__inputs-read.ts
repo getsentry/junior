@@ -7,13 +7,17 @@ import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__cor
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
-import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
+import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/conversation-message";
+import {
+  latestConversationMessageSeq,
+  normalizeConversationText,
+} from "@/chat/services/conversation-memory";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
 import { parentMessageSender } from "@/chat/conversations/kind-behavior";
-import { turnInputPayloadSchema } from "./input-payload";
+import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { inputSource } from "./input-source";
 import { compat__personMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
@@ -82,6 +86,13 @@ export async function compat__writeTurnStarted(
   });
 }
 
+// Main saves a Message's text with normalized line ends, and a Slack
+// message with no text as `toConversationMessage`'s placeholder.
+function compat__visibleText(payload: TurnInputPayload): string {
+  const text = normalizeConversationText(payload.text);
+  return text || (payload.slackChannel ? NON_TEXT_MESSAGE_TEXT : text);
+}
+
 /** Compat: main's visible `message` event of one input. */
 export function compat__inputMessageEvent(
   input: Pick<
@@ -106,7 +117,7 @@ export function compat__inputMessageEvent(
       type: "message" as const,
       messageId,
       role: "user" as const,
-      text: payload.text,
+      text: compat__visibleText(payload),
       // As main's `toConversationMessage`, a bot's message names no author
       // until it gets its own bot Identity (getsentry/junior#2439).
       // Guardian and activity reads count a message with one as a person's.

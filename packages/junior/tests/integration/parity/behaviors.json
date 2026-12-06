@@ -3783,6 +3783,68 @@
     "note": "Core's compat turn_started records threadContextThroughSeq (turn-steps/compat__inputs-read.ts:threadContextCursor; tests/integration/parity/turn-rows.test.ts), and core's thread context reads main's cursor (turn-steps/thread-context.ts). Parity case: parity/model-prompt-thread-context.test.ts:169, with shared asserts on both engines."
   },
   {
+    "id": "delivery:reader-thread-seed-recent-messages",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "When the first Slack Turn's read of its thread fails or finds nothing, the Turn seeds the thread's Messages from one read of the thread's newest messages instead.",
+    "sources": [
+      "packages/junior/src/chat/runtime/turn-preparation.ts:seedConversationBackfill (thread.refresh, recentMessages)"
+    ],
+    "entryPoints": ["first Slack mention in a thread"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/thread-input.test.ts",
+        "line": 29,
+        "name": "seeds the thread from its newest messages when the first read fails",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main reads thread.messages, and when that fails or is empty, thread.refresh() (one backward page of 50) and recentMessages (turn-preparation.ts:142-156). A failed refresh leaves only the Turn's own message, which the seed drops. Core does the same in turn-steps/compat__thread-backfill.ts:slackRecentMessages. Parity case with shared asserts on both engines."
+  },
+  {
+    "id": "delivery:reader-person-message-text",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "A person's saved Message has normalized line ends and no outer space, and a Slack message with no text, such as a bare mention, still gets a Turn and is saved as \"[non-text message]\".",
+    "sources": [
+      "packages/junior/src/chat/runtime/conversation-message.ts:resolveMessageText",
+      "packages/junior/src/chat/services/conversation-memory.ts:normalizeConversationText"
+    ],
+    "entryPoints": ["Slack mention", "Slack thread message"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/thread-input.test.ts",
+        "line": 66,
+        "name": "saves a message with no text as a placeholder, and normalizes line ends",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main: conversation-message.ts:30-33 for Slack messages, and normalizeConversationText for web and Event Messages. Core: turn-steps/compat__inputs-read.ts:compat__visibleText; the input payload takes empty text on a Slack input (turn-steps/input-payload.ts), where core returned 503 before. Parity case with shared asserts on both engines."
+  },
+  {
+    "id": "delivery:reader-thread-message-window",
+    "domain": "delivery",
+    "area": "turn-readers",
+    "behavior": "A Slack Turn whose thread's Messages pass the context trigger drops the oldest from the Message window that main's readers load, and records the window with a messages_summarized event. Seeded Messages save before the Turn's input, so the window keeps the input.",
+    "sources": [
+      "packages/junior/src/chat/runtime/turn-preparation.ts:282-292",
+      "packages/junior/src/chat/services/conversation-memory.ts:trimConversationMessages"
+    ],
+    "entryPoints": ["Slack mention in a large thread"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/thread-input.test.ts",
+        "line": 107,
+        "name": "trims a large seeded thread's oldest Messages from the window",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core trims at the step that reads a Slack Turn's first inputs (turn-steps/compat__thread-backfill.ts:compat__trimSlackThreadMessages). Main also trims on a dispatched Turn to a Slack Destination (chat/slack/dispatch-turn.ts); core trims only for a Turn of a Slack message. Parity case with shared asserts on both engines."
+  },
+  {
     "id": "delivery:reply-already-delivered-not-repeated",
     "domain": "delivery",
     "area": "delivery-retries",

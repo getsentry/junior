@@ -43,7 +43,10 @@ import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
 import { queueAssistantThreadTitle } from "./assistant-thread-title";
-import { compat__seedSlackThreadMessages } from "./compat__thread-backfill";
+import {
+  compat__seedSlackThreadMessages,
+  compat__trimSlackThreadMessages,
+} from "./compat__thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
@@ -228,11 +231,19 @@ export async function turnWakeConsumer(
             turn,
           );
           await commitTurnForkHistory(app, turn.conversationId, inputs);
-          await compat__writeInputMessages(engineCtx, turn, inputs);
           // Vision and the thread-context loader read the seeded Messages,
-          // and `turn_started`'s thread-context cursor goes after them.
+          // and `turn_started`'s thread-context cursor goes after them. As
+          // main, they save before the inputs, so the Message window, which
+          // goes by seq, trims the oldest first.
           await compat__seedSlackThreadMessages(
             { executor: engineCtx.executor, app },
+            turn,
+            inputs,
+          );
+          await compat__writeInputMessages(engineCtx, turn, inputs);
+          await compat__trimSlackThreadMessages(
+            { executor: engineCtx.executor, app },
+            bot,
             turn,
             inputs,
           );

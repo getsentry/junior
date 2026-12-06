@@ -161,8 +161,10 @@ export const turnInputPayloadSchema = z
   })
   .strict()
   .refine(
-    ({ text, slackFiles, storedAttachments }) =>
-      text !== "" || slackFiles || storedAttachments,
+    // As main, a Slack message with no text, such as a bare mention, still
+    // gets a Turn.
+    ({ text, slackChannel, slackFiles, storedAttachments }) =>
+      text !== "" || slackChannel || slackFiles || storedAttachments,
     { message: "An input needs text or files" },
   );
 
