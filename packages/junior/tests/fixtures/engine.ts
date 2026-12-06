@@ -29,14 +29,14 @@ import {
   type CreateWatchInput,
 } from "@/chat/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
-import type { AutomationTask } from "@/chat/automations/task";
+import type { AutomationTask } from "@/automations/task";
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
+} from "@/automations/schedules/tasks";
 import {
   juniorConversationEvents,
   juniorConversations,

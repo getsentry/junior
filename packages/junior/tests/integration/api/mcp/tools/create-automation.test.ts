@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listScheduledAutomations } from "@/chat/scheduled-automations/tasks";
+import { listScheduledAutomations } from "@/automations/schedules/tasks";
 import { queueSlackApiResponse } from "../../../../msw/handlers/slack-api";
 import { conversationsInfoOk } from "../../../../fixtures/slack/factories/api";
 import {

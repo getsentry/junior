@@ -28,8 +28,8 @@ export type {
   UserInputRequest,
 } from "../inbox/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
-export type { AutomationCard } from "../chat/automations/card";
-export type { AutomationTask } from "../chat/automations/task";
+export type { AutomationCard } from "../automations/card";
+export type { AutomationTask } from "../automations/task";
 export {
   annotationCard,
   messageCardText,
@@ -473,7 +473,7 @@ export {
   automationVersionActivateSchema,
   automationVersionListSchema,
   automationVersionSchema,
-} from "./schema/automation";
+} from "../automations/schema";
 export type {
   AutomationScheduleIntent,
   AutomationEdit,
@@ -491,7 +491,7 @@ export type {
   AutomationSummary,
   AutomationVersionList,
   ListedAutomationVersion,
-} from "./schema/automation";
+} from "../automations/schema";
 export { statSchema, statsReportSchema } from "./schema/stats";
 export type { StatReport, StatsReport } from "./schema/stats";
 export {

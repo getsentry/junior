@@ -5,7 +5,7 @@ import type {
   PluginWorkOwner,
   User,
 } from "@sentry/junior-plugin-api";
-import { readRootAutomationRun } from "@/chat/automations/conversation-run";
+import { readRootAutomationRun } from "@/automations/conversation-run";
 import { readConversationRoot } from "@/chat/conversations/root";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { readIdentityById } from "@/chat/plugins/viewer";

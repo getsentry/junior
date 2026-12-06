@@ -1,11 +1,11 @@
-import { deleteAutomationOperation } from "@/api/automations/operations";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { searchAutomationsOperation } from "@/api/automations/operations";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { getInboxItem, insertInboxItem } from "@/inbox/store";
-import { automationToolContext } from "@/chat/automations/tool-access";
+import { automationToolContext } from "@/automations/tool-access";
 import {
   context,
   createTask,
@@ -32,14 +32,14 @@ import {
   markDispatchCompleted,
 } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { automationRevision } from "@/chat/automations/revision";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
+import { automationRevision } from "@/automations/revision";
+import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   getEventAutomation,
   saveEventAutomation,
   setEventAutomationStatus,
-} from "@/chat/event-automations/store";
-import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
+} from "@/automations/events/store";
+import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import {

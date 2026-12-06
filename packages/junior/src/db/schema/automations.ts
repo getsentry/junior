@@ -11,8 +11,8 @@ import {
 import { juniorAutomationRuns } from "./automation-runs";
 import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";
-import type { EventAutomationRecord } from "@/chat/event-automations/types";
-import type { ScheduledAutomationRecord } from "@/chat/scheduled-automations/types";
+import type { EventAutomationRecord } from "@/automations/events/types";
+import type { ScheduledAutomationRecord } from "@/automations/schedules/types";
 
 /**
  * The words of an Automation for search: its title, ranked above its task

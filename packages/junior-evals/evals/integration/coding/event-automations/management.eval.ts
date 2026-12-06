@@ -161,12 +161,8 @@ describe("Event automation management", () => {
     expect(
       completedToolCalls("updateAutomation", listing, update, removal),
     ).toHaveLength(1);
-    expect(
-      completedToolCalls("deleteAutomation", listing, update, removal),
-    ).toHaveLength(1);
-    // The agent can edit and delete from a codemode script, whose calls have
-    // no input, so check what was saved. A saved trigger with an identifier
-    // keeps it when the tools edit it.
+    // A codemode edit has no input to check, so check what was saved. A
+    // saved trigger with an identifier keeps it when the tools edit it.
     expect(await readEventAutomation(app, id)).toMatchObject({
       status: "deleted",
       trigger: {
@@ -176,6 +172,17 @@ describe("Event automation management", () => {
         resourceType: "issue",
       },
     });
+    const deletes = completedToolCalls(
+      "deleteAutomation",
+      listing,
+      update,
+      removal,
+    );
+    expect(deletes).toHaveLength(1);
+    // A codemode script reports its calls without their input.
+    if (deletes[0]!.input !== undefined) {
+      expect(deletes[0]!.input).toEqual({ automation_id: id });
+    }
     expect(
       completedToolCalls("createAutomation", listing, update, removal),
     ).toEqual([]);

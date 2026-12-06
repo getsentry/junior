@@ -6,7 +6,7 @@ summary: Install the TTS plugin, configure host credentials, and generate a reus
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
 ---
 
 The TTS plugin uses `google/gemini-3.8-flash-tts` through Vercel AI Gateway. It generates WAV audio with a reusable Junior voice. No OpenRouter or Google API key is needed.

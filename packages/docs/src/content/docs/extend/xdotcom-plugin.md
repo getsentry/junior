@@ -5,7 +5,7 @@ type: tutorial
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /operate/security-hardening/
 ---
 
@@ -91,4 +91,4 @@ See [X API pricing](https://docs.x.com/x-api/getting-started/pricing) for curren
 
 ## Next step
 
-Review [Credentials & OAuth](/concepts/credentials-and-oauth/) and [Security Hardening](/operate/security-hardening/).
+Review [Credentials & OAuth](/concepts/security-and-authority/credentials-and-oauth/) and [Security Hardening](/operate/security-hardening/).

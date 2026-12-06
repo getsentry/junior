@@ -3592,8 +3592,8 @@
       "#host-limit",
       "#worker-killed",
       "packages/junior/src/chat/task-execution/worker.ts",
-      "packages/docs/.../concepts/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
-      "packages/docs/src/content/docs/concepts/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
     ],
     "entryPoints": ["Slack mention", "web message", "dashboard composer"],
     "mainCases": [
@@ -3671,7 +3671,7 @@
     "sources": [
       "packages/junior/src/chat/services/assistant-reply.ts:decideReply",
       "packages/junior/src/core/turn/replies.ts:assistantReplyText",
-      "packages/docs/.../concepts/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
     ],
     "entryPoints": ["any Turn"],
     "mainCases": [
@@ -3694,7 +3694,7 @@
       "packages/junior/src/chat/slack/assistant-thread/status.ts:createSlackAdapterAssistantStatusSession",
       "packages/junior/src/chat/providers/slack/turn.ts (status.update / status.clear)",
       "packages/junior/src/chat/runtime/report-progress.ts",
-      "packages/docs/.../concepts/execution-model.md: \"Progress updates are status, not final replies.\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Progress updates are status, not final replies.\""
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [
@@ -4004,7 +4004,7 @@
       "packages/junior/src/chat/slack/reply.ts:resolveSlackReplyTarget",
       "packages/junior/src/chat/providers/slack/turn.ts:createSlackTurn (replyTarget)",
       "design/slack.md Intent: \"Junior answers in the Slack thread of the request\"",
-      "packages/docs/.../concepts/execution-model.md: \"Completed replies return to the original destination.\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Completed replies return to the original destination.\""
     ],
     "entryPoints": ["Slack mention / thread message"],
     "mainCases": [
@@ -4201,7 +4201,7 @@
       "packages/junior/src/chat/providers/slack/turn.ts (RetryableDeliveryError)",
       "packages/junior/src/chat/agent/resume.ts",
       "packages/junior/src/delivery/deliver.ts (MAX_DELIVERY_ATTEMPTS=5, retryDelayMs cap 60s)",
-      "packages/docs/.../concepts/execution-model.md: \"delivery fails and can be retried\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"delivery fails and can be retried\""
     ],
     "entryPoints": ["any Slack reply"],
     "mainCases": [],
@@ -4453,7 +4453,7 @@
     "area": "automations",
     "behavior": "An Automation run's input carries the chosen skill, the outcome Destinations, the reply attribution, the creator credential subject when it is in creator mode, and the open questions of earlier runs.",
     "sources": [
-      "packages/junior/src/chat/event-automations/ingest.ts (dispatchEventAutomation options)",
+      "packages/junior/src/automations/events/ingest.ts (dispatchEventAutomation options)",
       "packages/junior/src/chat/agent-dispatch/work.ts:buildDispatchRoutingContext",
       "packages/junior/src/turn-steps/ingress.ts:dispatchFacts (text, actor, source, destination, credential subject)"
     ],
@@ -4695,7 +4695,7 @@
     "area": "automations",
     "behavior": "Event automation runs over the run limit, or whose skill is no longer installed, start no run. The Automation is blocked, and its creator is told once.",
     "sources": [
-      "packages/junior/src/chat/event-automations/ingest.ts (admitEventAutomationRun, findAutomationSkill, blockEventAutomation, notifyAutomationBlocked)"
+      "packages/junior/src/automations/events/ingest.ts (admitEventAutomationRun, findAutomationSkill, blockEventAutomation, notifyAutomationBlocked)"
     ],
     "entryPoints": ["EventPublisher.publish"],
     "mainCases": [
@@ -6170,7 +6170,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (slackInboundMessageId)",
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
-      "packages/docs/src/content/docs/concepts/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -9024,7 +9024,7 @@
     "area": "automations-alerts",
     "behavior": "An Automation that needs attention (blocked, failed last run, trigger unavailable) has one Automation alert in its creator's Inbox, visible to the workspace only for a public Destination, synced at each write and heartbeat; agents cannot change it.",
     "sources": [
-      "packages/junior/src/chat/automations/alert-items.ts:syncAutomationAlert / syncAutomationAlerts",
+      "packages/junior/src/automations/alert-items.ts:syncAutomationAlert / syncAutomationAlerts",
       "design/inbox.md: \"An Automation alert ... belongs to the Automation itself. It follows the Automation's Destination\"",
       "design/automations.md: \"When an Automation needs its creator, Junior adds an Automation alert to their Inbox\""
     ],
@@ -9072,7 +9072,7 @@
     "area": "automations-alerts",
     "behavior": "A failed-run alert offers Run again and Pause; core takes the step and the alert closes, starting no agent Turn.",
     "sources": [
-      "packages/junior/src/chat/automations/alert-items.ts: AUTOMATION_ALERT_STEPS",
+      "packages/junior/src/automations/alert-items.ts: AUTOMATION_ALERT_STEPS",
       "design/inbox.md: \"A failed-run Automation alert offers the steps that fit its Automation, and core takes the step.\""
     ],
     "entryPoints": ["dashboard alert action"],
@@ -9120,7 +9120,7 @@
       ".agents/skills/verify-junior/features/automations.md#channel-message",
       "packages/docs/src/content/docs/concepts/automations.md 'A Slack channel-message automation runs for each new top-level message'",
       "packages/junior/src/chat/slack/channel-message-events.ts:slackChannelMessageEvent",
-      "packages/junior/src/chat/event-automations/ingest.ts (slackChannelMessageReplyThreadTs)"
+      "packages/junior/src/automations/events/ingest.ts (slackChannelMessageReplyThreadTs)"
     ],
     "entryPoints": [
       "Slack channel message",
@@ -9173,8 +9173,8 @@
     "area": "automations-manage",
     "behavior": "A new Automation delivers to the current Slack channel or DM (a thread gives its channel), or to a named public channel Junior is in; a web Conversation with no Slack Location can name only a public channel and needs a linked Slack account, and otherwise gets a tool error.",
     "sources": [
-      "packages/junior/src/chat/automations/tool-destination.ts:resolveToolDestination / requireDestinationTeamId",
-      "packages/junior/src/chat/automations/tool-access.ts:requireToolDestination",
+      "packages/junior/src/automations/tool-destination.ts:resolveToolDestination / requireDestinationTeamId",
+      "packages/junior/src/automations/tool-access.ts:requireToolDestination",
       "design/automations.md: \"A Destination is optional. It is a Slack channel or DM, never a web Conversation.\"",
       ".agents/skills/verify-junior/features/automations.md#needs-slack"
     ],
@@ -9218,8 +9218,8 @@
     "area": "automations-manage",
     "behavior": "Asked to act on a resource change, Junior searches event types without creating anything when asked what exists, creates one event Automation for the requested states with filters saved in event-data case, and refuses event types the plugin did not register.",
     "sources": [
-      "packages/junior/src/chat/event-automations/tool-support.ts",
-      "packages/junior/src/chat/event-automations/store.ts",
+      "packages/junior/src/automations/events/tool-support.ts",
+      "packages/junior/src/automations/events/store.ts",
       ".agents/skills/verify-junior/features/automations.md#create-event",
       "packages/docs/src/content/docs/concepts/automations.md 'Event Automations'"
     ],
@@ -9277,7 +9277,7 @@
     "area": "automations-manage",
     "behavior": "A clear reminder or recurring request creates a Scheduled automation in the active Slack conversation without a confirmation step, keeping the future work in the instruction and not saying where it posts.",
     "sources": [
-      "packages/junior/src/chat/automations/tools/create.ts",
+      "packages/junior/src/automations/tools/create.ts",
       ".agents/skills/verify-junior/features/automations.md#create-scheduled",
       "packages/docs/src/content/docs/concepts/automations.md 'Scheduled Automations'"
     ],
@@ -9313,15 +9313,15 @@
       },
       {
         "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/scheduler/creation.eval.ts",
-        "line": 143,
+        "file": "packages/junior-evals/evals/integration/coding/scheduled-automations.eval.ts",
+        "line": 9,
         "name": "when asked for nightly fix PRs, omit success notifications by default",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/scheduler/creation.eval.ts",
-        "line": 169,
+        "line": 143,
         "name": "when asked to schedule clear recurring work, create it in the active channel",
         "path": "switchable"
       },
@@ -9349,7 +9349,7 @@
     "area": "automations-manage",
     "behavior": "New Automations use Junior's credentials; creator credentials are enabled only when the creator asks, another member cannot enable them, and an edit by someone else switches the Automation back to Junior's credentials.",
     "sources": [
-      "packages/junior/src/chat/automations/edit-rules.ts",
+      "packages/junior/src/automations/edit-rules.ts",
       "design/automations.md: \"A run works with no person present, and acts as Junior\"",
       "design/automations.md Gaps: \"A creator can ask for runs to use their own credentials ... an edit by someone else switches it back to Junior's credentials.\""
     ],
@@ -9427,7 +9427,7 @@
     "domain": "product-features",
     "area": "automations-runs",
     "behavior": "Deleting an Automation dismisses the open Inbox items that its running run added.",
-    "sources": ["packages/junior/src/api/automations/operations.ts"],
+    "sources": ["packages/junior/src/automations/operations.ts"],
     "entryPoints": ["deleteAutomation", "dashboard delete"],
     "mainCases": [
       {
@@ -9445,10 +9445,10 @@
     "area": "automations-runs",
     "behavior": "One Event starts one run for every matching event Automation, a redelivered Event starts none, a copy published for several scopes counts and runs once, and only Automations in the Event's Slack workspace match.",
     "sources": [
-      "packages/junior/src/chat/event-automations/ingest.ts:ingestEventAutomations",
+      "packages/junior/src/automations/events/ingest.ts:ingestEventAutomations",
       ".agents/skills/verify-junior/features/automations.md#create-event",
       "packages/docs/src/content/docs/concepts/automations.md: \"One event runs the automation once\"",
-      "packages/junior/src/chat/event-automations/ingest.ts:ingestEventAutomations (eventAutomationDispatchKey)",
+      "packages/junior/src/automations/events/ingest.ts:ingestEventAutomations (eventAutomationDispatchKey)",
       "packages/docs/src/content/docs/concepts/automations.md 'One event runs the automation once'",
       "design/automations.md Intent: 'Each run starts its own Conversation'"
     ],
@@ -9511,7 +9511,7 @@
     "area": "automations-runs",
     "behavior": "Each event Automation starts at most its configured runs per window (default 10 per rolling minute); past that Junior blocks only that Automation and DMs its creator, and resume clears the window.",
     "sources": [
-      "packages/junior/src/chat/event-automations/run-limit.ts:admitEventAutomationRun / clearEventAutomationRuns",
+      "packages/junior/src/automations/events/run-limit.ts:admitEventAutomationRun / clearEventAutomationRuns",
       "packages/docs/src/content/docs/concepts/automations.md: \"Each event automation can start at most 10 runs in a rolling minute.\""
     ],
     "entryPoints": ["Event ingest"],
@@ -9532,7 +9532,7 @@
     "area": "automations-manage",
     "behavior": "When a stored event Automation's plugin event is not available, the tools report that it cannot currently run.",
     "sources": [
-      "packages/junior/src/chat/automations/alert-items.ts:triggerProblems"
+      "packages/junior/src/automations/alert-items.ts:triggerProblems"
     ],
     "entryPoints": ["searchAutomations"],
     "mainCases": [
@@ -9559,8 +9559,8 @@
     "area": "automations-runs",
     "behavior": "The heartbeat claims each due Scheduled automation run once, skips missed recurring occurrences to the next future one, and dedupes equivalent old tasks.",
     "sources": [
-      "packages/junior/src/chat/scheduled-automations/heartbeat.ts:runScheduledAutomationHeartbeat",
-      "packages/junior/src/chat/scheduled-automations/runs.ts:claimDueScheduledRun",
+      "packages/junior/src/automations/schedules/heartbeat.ts:runScheduledAutomationHeartbeat",
+      "packages/junior/src/automations/schedules/runs.ts:claimDueScheduledRun",
       "packages/junior/src/chat/agent-dispatch/context.ts:dispatchScheduledAutomation ('A scheduled automation run id is its idempotency key.')",
       ".agents/skills/verify-junior/features/automations.md#create-scheduled",
       ".agents/skills/verify-junior/features/automations.md#run-now"
@@ -9619,7 +9619,7 @@
     "area": "automations-manage",
     "behavior": "Anyone in the workspace can find and manage an Automation whose Destination is a public channel, from any conversation; a private-channel or DM Automation is managed only by its creator or from its Destination; searchAutomations lists the requester's and the active conversation's.",
     "sources": [
-      "packages/junior/src/chat/automations/tool-access.ts",
+      "packages/junior/src/automations/tool-access.ts",
       "design/automations.md: \"Anyone in the workspace can see and manage an Automation whose Destination is a public channel.\""
     ],
     "entryPoints": ["searchAutomations / updateAutomation / deleteAutomation"],
@@ -9676,8 +9676,8 @@
     "area": "automations-manage",
     "behavior": "Reschedule, pause, resume (clearing stale block reasons), and delete change the existing Automation and create no new one; completed one-offs and trigger-type changes are refused.",
     "sources": [
-      "packages/junior/src/chat/automations/tools/update.ts",
-      "packages/junior/src/api/automations/operations.ts",
+      "packages/junior/src/automations/tools/update.ts",
+      "packages/junior/src/automations/operations.ts",
       ".agents/skills/verify-junior/features/automations.md#manage"
     ],
     "entryPoints": ["updateAutomation / deleteAutomation"],
@@ -9741,7 +9741,7 @@
     "area": "automations-manage",
     "behavior": "Asked in another Slack conversation, Junior moves a Scheduled or event automation there and later runs post there; anyone can move a public one, only the creator can move one out of a private channel or DM, a run that already started keeps its destination, and cross-workspace moves are refused.",
     "sources": [
-      "packages/junior/src/chat/automations/tools/update.ts (\"Anyone can move a public Automation. A private one stays where its creator put it.\")",
+      "packages/junior/src/automations/tools/update.ts (\"Anyone can move a public Automation. A private one stays where its creator put it.\")",
       ".agents/skills/verify-junior/features/automations.md#move",
       "packages/docs/src/content/docs/concepts/automations.md: \"Only the creator can enable creator credential access or change a automation's destination.\""
     ],
@@ -9778,7 +9778,7 @@
     "area": "automations-runs",
     "behavior": "Replies that a run posts carry a footer naming the Automation.",
     "sources": [
-      "packages/junior/src/chat/automations/reply-attribution.ts:automationReplyAttribution"
+      "packages/junior/src/automations/reply-attribution.ts:automationReplyAttribution"
     ],
     "entryPoints": ["run reply delivery"],
     "mainCases": [],
@@ -9794,7 +9794,7 @@
       "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn",
       "packages/junior/src/chat/services/auth-pause.ts:missingAuthorizationReason",
       "packages/junior/src/chat/agent-dispatch/store.ts:markDispatchBlocked (notifyAutomationBlocked)",
-      "packages/junior/src/chat/automations/block-run.ts:blockRunAutomation",
+      "packages/junior/src/automations/block-run.ts:blockRunAutomation",
       "design/automations.md: \"A block pauses the Automation until someone resumes it.\"",
       ".agents/skills/verify-junior/features/automations.md#blocked"
     ],
@@ -9832,8 +9832,8 @@
     "behavior": "A run whose Turn answers with reply posts the reply to its outcome Destination and completes, with that post as the run's result message.",
     "sources": [
       "packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult",
-      "packages/junior/src/chat/automations/turn-ended.ts",
-      "packages/junior/src/chat/scheduled-automations/heartbeat.ts"
+      "packages/junior/src/automations/turn-ended.ts",
+      "packages/junior/src/automations/schedules/heartbeat.ts"
     ],
     "entryPoints": ["scheduled Automation run", "reply tool"],
     "mainCases": [
@@ -9854,8 +9854,8 @@
     "behavior": "A run whose Turn answers with noReply posts nothing and completes with no result message.",
     "sources": [
       "packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult",
-      "packages/junior/src/chat/automations/turn-ended.ts",
-      "packages/junior/src/chat/scheduled-automations/heartbeat.ts"
+      "packages/junior/src/automations/turn-ended.ts",
+      "packages/junior/src/automations/schedules/heartbeat.ts"
     ],
     "entryPoints": ["scheduled Automation run", "noReply tool"],
     "mainCases": [
@@ -9877,7 +9877,7 @@
     "sources": [
       "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn",
       "packages/junior/src/chat/agent-dispatch/store.ts:markDispatchBlocked (notifyAutomationBlocked)",
-      "packages/junior/src/chat/automations/turn-ended.ts"
+      "packages/junior/src/automations/turn-ended.ts"
     ],
     "entryPoints": ["scheduled Automation run", "reportBlocked in a run"],
     "mainCases": [
@@ -9940,7 +9940,7 @@
     "area": "automations-manage",
     "behavior": "runAutomationNow marks an active Scheduled automation due at once without changing its next scheduled time; a blocked one is refused, event Automations cannot run now, and a creator-credentials Automation runs now only for its creator.",
     "sources": [
-      "packages/junior/src/api/automations/operations.ts",
+      "packages/junior/src/automations/operations.ts",
       ".agents/skills/verify-junior/features/automations.md#run-now"
     ],
     "entryPoints": ["runAutomationNow tool"],
@@ -9969,10 +9969,10 @@
     "area": "automations-runs",
     "behavior": "A run posts only its reply text, one message to each outcome Destination in order (a creator-DM or channel mention as written); a run with no reply, a no-action result, or a failure posts nothing to the Destination.",
     "sources": [
-      "packages/junior/src/chat/automation-result.ts:finishedRunReply / runDispatchOutcome",
+      "packages/junior/src/automations/dispatch-result.ts:finishedRunReply / runDispatchOutcome",
       "design/automations.md: \"A run posts nothing unless it chooses to.\" / \"It never posts a failure to the Destination.\"",
       ".agents/skills/verify-junior/features/automations.md#no-action",
-      "packages/junior/src/chat/automation-result.ts:finishedRunReply",
+      "packages/junior/src/automations/dispatch-result.ts:finishedRunReply",
       "packages/junior/src/chat/conversations/kind-behavior.ts:deliversFinalText / postsRunNotices / AUTOMATION_RUN",
       "packages/junior/src/chat/turn-answer.ts",
       "design/agent-teams.md `automation-answers`: \"Stray text never posts.\"",
@@ -10070,8 +10070,8 @@
     "area": "automations-runs",
     "behavior": "The heartbeat fails a run whose dispatch record disappeared or did not finish within a day, settles a run whose Automation was deleted while it ran, and keeps the run's Conversation when dispatch fails after the link.",
     "sources": [
-      "packages/junior/src/chat/scheduled-automations/heartbeat.ts",
-      "packages/junior/src/chat/event-automations/runs.ts:settleEventAutomationRuns",
+      "packages/junior/src/automations/schedules/heartbeat.ts",
+      "packages/junior/src/automations/events/runs.ts:settleEventAutomationRuns",
       "design/automations.md: \"Junior records every failure and block.\""
     ],
     "entryPoints": ["heartbeat"],
@@ -10113,9 +10113,7 @@
     "domain": "product-features",
     "area": "automations-manage",
     "behavior": "A schedule uses the creator's Slack timezone (saved on their user), else their saved timezone, else JUNIOR_TIMEZONE.",
-    "sources": [
-      "packages/junior/src/chat/scheduled-automations/tool-support.ts"
-    ],
+    "sources": ["packages/junior/src/automations/schedules/tool-support.ts"],
     "entryPoints": ["createAutomation"],
     "mainCases": [
       {
@@ -10148,8 +10146,8 @@
     "area": "automations-manage",
     "behavior": "Schedules are structured: relative one-offs are computed from the trusted clock, and malformed dates, unsupported frequencies, weekly without weekdays, contradicting fields, and removed top-level fields get tool errors.",
     "sources": [
-      "packages/junior/src/chat/scheduled-automations/schedule-intent.ts",
-      "packages/junior/src/chat/scheduled-automations/cadence.ts"
+      "packages/junior/src/automations/schedules/schedule-intent.ts",
+      "packages/junior/src/automations/schedules/cadence.ts"
     ],
     "entryPoints": ["createAutomation / updateAutomation"],
     "mainCases": [
@@ -10211,8 +10209,8 @@
     "area": "automations-runs",
     "behavior": "A skill-mode Automation run loads the skill named in its dispatch, and blocks the Automation when that skill is no longer installed.",
     "sources": [
-      "packages/junior/src/chat/automations/skill.ts",
-      "packages/junior/src/chat/automations/task.ts"
+      "packages/junior/src/automations/skill.ts",
+      "packages/junior/src/automations/task.ts"
     ],
     "entryPoints": ["dispatch of a skill Automation"],
     "mainCases": [
@@ -10247,7 +10245,7 @@
     "area": "automations-manage",
     "behavior": "An Automation tool that changes an Automation saves its Annotation, so the Conversation shows a card that reads the Automation live.",
     "sources": [
-      "packages/junior/src/chat/automations/result.ts:saveAutomationCardResult",
+      "packages/junior/src/automations/result.ts:saveAutomationCardResult",
       "design/annotations.md: \"An Annotation shows that a Conversation created, changed, or deleted an object\""
     ],
     "entryPoints": ["createAutomation / updateAutomation"],
@@ -10275,7 +10273,7 @@
     "area": "automations-manage",
     "behavior": "Automation create, update, delete, search, and run-now are disabled ('It needs a Turn that a person started') in Turns that no person started, such as runs, Events, and child results, and refuse at execute time too.",
     "sources": [
-      "packages/junior/src/chat/automations/tool-access.ts:automationToolsDisabledReason / requireToolCaller",
+      "packages/junior/src/automations/tool-access.ts:automationToolsDisabledReason / requireToolCaller",
       "design/automations.md: \"The agent creates or manages an Automation only in a Turn that a person started.\""
     ],
     "entryPoints": ["Automation tools"],
@@ -11135,8 +11133,8 @@
     "behavior": "A later Turn, including a later Automation run that is shown its earlier runs' open questions with ids, changes the open item by id instead of asking again, so only one item exists.",
     "sources": [
       "packages/junior/src/inbox/tools/update.ts:createUpdateInboxItemTool",
-      "packages/junior/src/chat/scheduled-automations/heartbeat.ts:buildDispatchInput",
-      "packages/junior/src/chat/event-automations/ingest.ts:eventInput",
+      "packages/junior/src/automations/schedules/heartbeat.ts:buildDispatchInput",
+      "packages/junior/src/automations/events/ingest.ts:eventInput",
       "design/inbox.md: \"A later run of the same Automation sees the open questions of its earlier runs, with their ids, and changes one by its id.\"",
       ".agents/skills/verify-junior/features/inbox.md#update-by-id"
     ],
@@ -11168,7 +11166,7 @@
     "sources": [
       "packages/junior/src/chat/memory/registration.ts:userPrompt (createMemoryPromptContributions)",
       "packages/junior/src/chat/memory/recall.ts",
-      "packages/docs/src/content/docs/concepts/data-and-privacy.md:30 'Installed memory features may add content allowed for that actor and destination.'"
+      "packages/docs/src/content/docs/concepts/security-and-authority/data-and-privacy.md:30 'Installed memory features may add content allowed for that actor and destination.'"
     ],
     "entryPoints": ["plugin userPrompt hook"],
     "mainCases": [
@@ -12766,8 +12764,8 @@
     "area": "idempotency",
     "behavior": "A replayed create tool call (same tool call) returns the existing resource; separate calls can make equivalent resources.",
     "sources": [
-      "packages/junior/src/chat/automations/tools/create.ts",
-      "packages/junior/src/chat/automations/tools/create.ts:353 ('requires a tool-call identity')"
+      "packages/junior/src/automations/tools/create.ts",
+      "packages/junior/src/automations/tools/create.ts:353 ('requires a tool-call identity')"
     ],
     "entryPoints": ["createAutomation", "createAutomation retry"],
     "mainCases": [
@@ -13686,7 +13684,7 @@
       "packages/junior/src/chat/services/mcp-auth-orchestration.ts",
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools (mcpAuth)",
       "packages/junior/src/chat/services/auth-pause.ts:AuthorizationPauseError",
-      "packages/docs/src/content/docs/concepts/credentials-and-oauth.md: \"Junior stores the grant and resumes the blocked turn\""
+      "packages/docs/src/content/docs/concepts/security-and-authority/credentials-and-oauth.md: \"Junior stores the grant and resumes the blocked turn\""
     ],
     "entryPoints": ["searchMcpTools", "callMcpTool"],
     "mainCases": [
@@ -16027,7 +16025,7 @@
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
       "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
-      "packages/docs/src/content/docs/concepts/execution-model.md ('Duplicate inbound events should resolve to the same work')"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
     "mainCases": [
@@ -16897,7 +16895,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (drainSteeringMessages, canShareTurn)",
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (mention -> interrupt)",
-      "packages/docs/src/content/docs/concepts/execution-model.md:30"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md:30"
     ],
     "entryPoints": ["Slack mention"],
     "mainCases": [
@@ -17742,7 +17740,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/worker.ts:processConversationWorkInContext (shouldYield / yieldWork / requestAnotherSlice)",
       ".agents/skills/verify-junior/features/background-work.md#host-limit",
-      "packages/docs/src/content/docs/concepts/execution-model.md (Recovery: 'work exceeds one execution window')"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Recovery: 'work exceeds one execution window')"
     ],
     "entryPoints": ["AGENT_TURN_TIMEOUT_MS", "host request deadline"],
     "mainCases": [

@@ -5,7 +5,7 @@ import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
+import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackPassiveRouteConsumer } from "@/chat/ingress/slack-passive-route";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
 import type { HostEngineContext } from "@/turn-steps/engine-context";

@@ -7,15 +7,15 @@ import type { JuniorApiEnv } from "@/api/route";
 import {
   automationExecutionListSchema,
   automationSummarySchema,
-} from "@/api/schema/automation";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+} from "@/automations/schema";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorConversations } from "@/db/schema/conversations";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
