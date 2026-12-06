@@ -8,7 +8,7 @@ import {
   automationListSchema,
   automationRunListSchema,
   automationSummarySchema,
-} from "@/api/schema/automation";
+} from "@/automations/schema";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -16,14 +16,14 @@ import { createSqlStore } from "@/chat/conversations/sql/store";
 import {
   createEventAutomation,
   getEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorIdentities } from "@/db/schema/identities";
 import { juniorConversations } from "@/db/schema/conversations";

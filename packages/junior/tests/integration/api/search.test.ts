@@ -10,13 +10,13 @@ import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { recordCodeChange } from "@/chat/code/store";
-import { insertInboxItem } from "@/chat/inbox-items/store";
-import { closeInboxItem } from "@/chat/inbox-items/close";
+import { insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { reembedMemories } from "@/chat/memory/reembed";
 import { memoryDb } from "@/chat/memory/store";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { changeTodos } from "@/chat/todos/store";
 import type { TodoStatus } from "@/chat/todos/types";
 import {

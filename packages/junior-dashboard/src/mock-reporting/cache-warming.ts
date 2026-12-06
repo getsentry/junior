@@ -127,7 +127,7 @@ export function readMockCacheHealth(window: "24h" | "7d"): CacheHealthReport {
       },
       skipReasons: {
         unlikely_return: days * 980,
-        prompt_changed: days * 50,
+        tools_changed: days * 50,
         stopped: days * 33,
         horizon: days * 10,
       },

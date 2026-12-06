@@ -9,22 +9,22 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorInboxItems } from "@/db/schema";
 import {
   createEventAutomation,
   deleteEventAutomation,
   getEventAutomation,
   setEventAutomationStatus,
-} from "@/chat/event-automations/store";
-import { automationRevision } from "@/chat/automations/revision";
+} from "@/automations/events/store";
+import { automationRevision } from "@/automations/revision";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import {
   blockScheduledAutomation,
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { measureSql } from "../../fixtures/sql-budget";
 import {
   createConversationFixture,

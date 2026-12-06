@@ -1,9 +1,10 @@
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
-import { automationToolContext } from "@/chat/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { automationToolContext } from "@/automations/tool-access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
@@ -11,8 +12,8 @@ import {
   markDispatchBlocked,
 } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
-import { getEventAutomation } from "@/chat/event-automations/store";
+import { ingestEventAutomations } from "@/automations/events/ingest";
+import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -234,7 +235,8 @@ describe("event automation blocking", () => {
         "The skill unknown-check is not installed.",
       );
       const { automation } = await create("release-check");
-      const tools = automationToolContext(context(app));
+      const runtime = context(app);
+      const tools = automationToolContext(runtime);
       const update = (input: Record<string, unknown>) =>
         execute(
           createUpdateAutomationTool(app, tools, buildEventCatalog(app)),
@@ -244,12 +246,9 @@ describe("event automation blocking", () => {
           },
         );
       const search = (skill: string) =>
-        execute(
-          createSearchAutomationsTool(app, tools, buildEventCatalog(app)),
-          {
-            skill,
-          },
-        ) as Promise<{
+        execute(createAgentOperationTool(searchAutomationsOperation, runtime), {
+          skill,
+        }) as Promise<{
           automations: Array<{ id: string; task: unknown }>;
         }>;
       await update({ context: "Only check getsentry/junior." });
@@ -390,10 +389,9 @@ describe("event automation blocking", () => {
     // Recreating a deleted automation also starts a new window.
     const remove = (automationId: string) =>
       execute(
-        createDeleteAutomationTool(
-          appContext,
-          automationToolContext(context(appContext)),
-          buildEventCatalog(appContext),
+        createAgentOperationTool(
+          deleteAutomationOperation,
+          context(appContext),
         ),
         {
           automation_id: automationId,

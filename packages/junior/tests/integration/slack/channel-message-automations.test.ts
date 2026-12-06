@@ -1,11 +1,11 @@
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { automationToolContext } from "@/chat/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { automationToolContext } from "@/automations/tool-access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { getEventAutomation } from "@/chat/event-automations/store";
+import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";

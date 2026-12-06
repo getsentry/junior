@@ -7,7 +7,7 @@ prerequisites:
   - /extend/
 related:
   - /concepts/skills-and-plugins/
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /extend/workload-identity/
   - /cli/check/
 ---

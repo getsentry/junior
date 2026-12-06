@@ -11,11 +11,8 @@ import {
   type AnyPgColumn,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type {
-  InboxItemNoticeRequest,
-  InboxItemRequest,
-} from "@/chat/inbox-items/request";
-import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
+import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
+import type { UserInputAnswer } from "@/inbox/user-input-request";
 import { juniorConversations } from "./conversations";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
@@ -232,7 +229,7 @@ export const juniorInboxItemDeliveries = pgTable(
  * What `junior upgrade` derives for each plugin item from where its data
  * lives: the ask of an open item, from the kind's registered `ask`, and the
  * code change of a `codeChange` kind. Upgrade rebuilds it from the plugins
- * after their migrations (`chat/inbox-items/subject-heads.ts`). It is a
+ * after their migrations (`inbox/subject-heads.ts`). It is a
  * plain view, so it stores nothing.
  */
 export const juniorInboxItemHeads = pgView("junior_inbox_item_heads", {

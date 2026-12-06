@@ -1,5 +1,9 @@
-import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
-import { listAutomationVersionsOperation } from "@/api/automations/operations";
+import { createSearchInboxItemsTool } from "@/inbox/tools/search";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
@@ -29,8 +33,8 @@ import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createReplyTool } from "@/chat/tools/runtime/reply";
 import { createNoReplyTool } from "@/chat/tools/runtime/no-reply";
 import { createReportBlockedTool } from "@/chat/tools/runtime/report-blocked";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
@@ -85,14 +89,10 @@ import {
   automationToolContext,
   automationToolsDisabledReason,
   type AutomationToolContext,
-} from "@/chat/automations/tool-access";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
-import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
+} from "@/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createListAutomationRunsTool } from "@/automations/tools/list-runs";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createSearchEventTypesTool } from "@/chat/tools/search-event-types";
@@ -289,17 +289,17 @@ const STATIC_TOOL_BINDERS = {
   stopWatchingResources: (run) => createStopWatchingResourcesTool(run.context),
   searchAutomations: (run) =>
     withDisabledReason(
-      createSearchAutomationsTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(searchAutomationsOperation, run.context),
       run.automationDisabledReason,
     ),
   deleteAutomation: (run) =>
     withDisabledReason(
-      createDeleteAutomationTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(deleteAutomationOperation, run.context),
       run.automationDisabledReason,
     ),
   runAutomationNow: (run) =>
     withDisabledReason(
-      createRunAutomationNowTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(runAutomationNowOperation, run.context),
       run.automationDisabledReason,
     ),
 
@@ -318,11 +318,7 @@ const STATIC_TOOL_BINDERS = {
     ),
   activateAutomationVersion: (run) =>
     withDisabledReason(
-      createActivateAutomationVersionTool(
-        run.context.app,
-        run.automation,
-        run.catalog,
-      ),
+      createAgentOperationTool(activateAutomationVersionOperation, run.context),
       run.automationDisabledReason,
     ),
   createWorkspace: (run) =>

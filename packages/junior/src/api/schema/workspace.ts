@@ -63,9 +63,10 @@ export const workspaceBodySchema = z
   })
   .strict();
 
-export const workspaceParamsSchema = z
-  .object({ id: z.string().uuid() })
-  .strict();
+/** The `:id` route param, which an operation input extends. */
+export const workspaceIdFields = { id: z.string().uuid() };
+
+export const workspaceParamsSchema = z.object(workspaceIdFields).strict();
 
 export const deleteWorkspaceResponseSchema = z
   .object({ deleted: z.literal(true) })

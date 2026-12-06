@@ -6,9 +6,9 @@ summary: Understand conversations, turns, visibility, and Slack thread behavior.
 prerequisites:
   - /start-here/using-junior/
 related:
-  - /concepts/execution-model/
-  - /concepts/security-and-authority/
-  - /concepts/data-and-privacy/
+  - /concepts/conversations/lifecycle/
+  - /concepts/conversations/execution-model/
+  - /concepts/security-and-authority/data-and-privacy/
 ---
 
 A **conversation** is Junior's durable unit of work. In Slack, one conversation usually maps to one thread.
@@ -31,7 +31,7 @@ A conversation starts `working` when it gets input. Then it may need a person, f
 - Keep one task per thread. Start a new thread when the goal changes.
 - Use public channels for shareable work and DMs for private work.
 
-Messages are processed in order. A new message from a person is a new instruction, and it steers active work at the next safe point. Other input, such as Events, waits for the current turn to finish.
+Messages are processed in order. A new message from a person steers active work. See [Execution Model](/concepts/conversations/execution-model/#turns-and-ordering).
 
 ## Visibility
 
@@ -45,10 +45,10 @@ Child work, generated files, and plugin records inherit the conversation's visib
 
 ## Context
 
-Junior uses the current thread, selected skills and files, and results from the active work. It never reads other private conversations. See [Data & Privacy](/concepts/data-and-privacy/#visibility).
+Junior uses the current thread, selected skills and files, and results from the active work. It never reads other private conversations. See [Data & Privacy](/concepts/security-and-authority/data-and-privacy/#visibility).
 
 An installed Memory plugin may add scoped recall. It does not provide unrestricted access to every conversation.
 
 ## Next Step
 
-Read [Execution Model](/concepts/execution-model/) for pauses and retries, or [Data & Privacy](/concepts/data-and-privacy/) for storage and access rules.
+Read [Conversation Lifecycle](/concepts/conversations/lifecycle/) to follow a conversation from its first turn to done.

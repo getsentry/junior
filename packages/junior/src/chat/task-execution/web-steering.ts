@@ -17,7 +17,7 @@ import type {
   ThreadConversationState,
 } from "@/chat/state/conversation";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import { loadInboxItemInput } from "@/chat/inbox-items/prompt-input";
+import { loadInboxItemInput } from "@/inbox/prompt-input";
 import { webConversationMessage } from "@/chat/task-execution/mailbox-input";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";

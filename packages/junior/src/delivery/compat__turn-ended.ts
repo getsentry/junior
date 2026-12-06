@@ -294,7 +294,7 @@ export async function compat__writeTurnEnded(
     return;
   }
   // As main, a gated Turn keeps only its `reply`, so its text stops are no
-  // Messages (chat/automation-result.ts:finishedRunReply).
+  // Messages (automations/dispatch-result.ts:finishedRunReply).
   const { behavior } = await readTurnConversation({ executor }, turn, {
     source: await findTurnRequesterSource({ executor }, turn),
   });

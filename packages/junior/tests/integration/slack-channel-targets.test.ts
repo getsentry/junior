@@ -1,9 +1,12 @@
+import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import type { AutomationToolContext } from "@/chat/automations/tool-access";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
-import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
+import type { AutomationToolContext } from "@/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { storedAutomationDeliveryTarget } from "@/automations/tool-destination";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -122,7 +125,16 @@ describe("Slack channel targets", () => {
   });
 
   it("gives no facts for a run that a person did not start", async () => {
-    const tool = createRunAutomationNowTool(testApp(), context, NO_EVENTS);
+    const tool = createAgentOperationTool(runAutomationNowOperation, {
+      app: testApp(),
+      conversationId: context.conversationId,
+      destination: context.destination,
+      source: createSlackSource({
+        teamId: "TDELIVERY",
+        channelId: "CHOME",
+        visibility: "public",
+      }),
+    } as ToolRuntimeContext);
 
     await expect(
       tool.guardian?.({ automation_id: "a1" }),

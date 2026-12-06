@@ -3,18 +3,14 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { leaveConversation } from "@/api/conversations/subscription";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
-import {
-  getInboxItem,
-  insertInboxItem,
-  takeInboxItem,
-} from "@/chat/inbox-items/store";
-import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
+import { getInboxItem, insertInboxItem, takeInboxItem } from "@/inbox/store";
+import { sendInboxItemMessages } from "@/inbox/messages";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { and, eq } from "drizzle-orm";

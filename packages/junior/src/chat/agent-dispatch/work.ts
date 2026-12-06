@@ -8,9 +8,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
+import { linkAutomationRunConversation } from "@/automations/execution-stats";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
@@ -595,10 +594,6 @@ export function createAgentDispatchConversationWorker(
       const blockingError = getDispatchBlockingError(error);
       if (blockingError) {
         await persistBlockedDispatchTurn(app, dispatch, blockingError);
-        await indexEndedTurnEvents(app, {
-          conversationId: context.conversationId,
-          turnId: getDispatchTurnId(dispatch.id),
-        });
         await acknowledge();
         return { status: "completed" };
       }
@@ -610,10 +605,6 @@ export function createAgentDispatchConversationWorker(
         dispatch.id,
         error instanceof Error ? error.message : "Dispatch turn failed",
       );
-      await indexEndedTurnEvents(app, {
-        conversationId: context.conversationId,
-        turnId: getDispatchTurnId(dispatch.id),
-      });
       await acknowledge();
       return { status: "completed" };
     }

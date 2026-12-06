@@ -4,22 +4,22 @@ import {
   listConversationAnnotations,
 } from "@/chat/plugins/annotations";
 import { readConversationDetail } from "@/api/conversations/detail";
-import { saveAutomationCardResult } from "@/chat/automations/result";
+import { saveAutomationCardResult } from "@/automations/result";
 import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { createMemoryState } from "@chat-adapter/state-memory";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import {
   blockEventAutomation,
   createEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { renderSlackObjectCard } from "@/chat/slack/object-card";
 import {

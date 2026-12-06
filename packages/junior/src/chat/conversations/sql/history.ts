@@ -242,11 +242,18 @@ class SqlConversationEventStore implements ConversationEventStore {
         const newestCreatedAtMs = Math.max(
           ...pending.map((event) => event.createdAtMs),
         );
+        const cursor = await readEventCursor(this.executor, conversationId);
         await ensureConversationRow(
           this.executor,
           conversationId,
           newestCreatedAtMs,
-          options,
+          {
+            ...options,
+            events: {
+              nextSeq: cursor.nextSeq,
+              types: pending.map((event) => event.data.type),
+            },
+          },
         );
         const newRows: NewEventRow[] = [];
         /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
@@ -266,7 +273,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         const rows = await insertEventRows(
           this.executor,
           conversationId,
-          await readEventCursor(this.executor, conversationId),
+          cursor,
           newRows,
         );
         await touchConversationDetail(this.executor.db(), [conversationId]);

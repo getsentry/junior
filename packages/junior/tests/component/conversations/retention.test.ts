@@ -40,19 +40,19 @@ import {
   dismissOpenInboxItems,
   getInboxItem,
   insertInboxItem,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import {
   snoozeInboxItems,
   snoozeTimerTrigger,
   unsnoozeInboxRow,
-} from "@/chat/inbox-snoozes/store";
+} from "@/inbox/snoozes/store";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
   useDatabase,
 } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 useDatabase();
 

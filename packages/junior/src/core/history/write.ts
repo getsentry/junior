@@ -15,6 +15,7 @@ import {
   unseenEvents,
   type EventCursor,
 } from "@/conversation-events/store";
+import { markSearchableEvents } from "@/conversation-events/search-watermark";
 import type { JuniorSqlDatabase } from "@/db/db";
 
 /** One agent history item to store, with its idempotency key and time. */
@@ -37,10 +38,11 @@ export async function appendAgentHistory(
 ): Promise<void> {
   const pending = await unseenEvents(executor, conversationId, items);
   if (pending.length === 0) return;
-  await insertEventRows(
+  const cursor = await readEventCursor(executor, conversationId);
+  const rows = await insertEventRows(
     executor,
     conversationId,
-    await readEventCursor(executor, conversationId),
+    cursor,
     pending.map(({ item, idempotencyKey, createdAtMs }) => ({
       type: item.type,
       ...encodeAgentHistoryPayload(item),
@@ -49,6 +51,10 @@ export async function appendAgentHistory(
       createdAtMs,
     })),
   );
+  await markSearchableEvents(executor, conversationId, {
+    nextSeq: cursor.nextSeq,
+    types: rows.map((row) => row.type),
+  });
 }
 
 /**

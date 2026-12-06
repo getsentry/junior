@@ -11,7 +11,7 @@
  * item.
  */
 import type { AppContext } from "@/app/context-types";
-import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
+import { inboxItemOwnedByConversation } from "@/inbox/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   conversationAccessFromRows,
@@ -21,14 +21,14 @@ import { conversationIdsWithParticipantUser } from "@/api/conversations/membersh
 import {
   clearInboxItemDeliveries,
   deleteInboxItemDeliveries,
-} from "@/chat/inbox-items/deliveries";
+} from "@/inbox/deliveries";
 import {
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
-import { closeInboxItem } from "@/chat/inbox-items/close";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemAssignees,

@@ -1,6 +1,7 @@
 import { HTTPException } from "hono/http-exception";
 import type * as z from "zod";
 import type { Operation, OperationOutput } from "@/api/operation";
+import type { Viewer } from "@/api/viewer";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -10,7 +11,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 type AgentOperation<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer,
+  TViewer extends Viewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 > = Operation<
@@ -39,7 +40,7 @@ function requireAgent<TOperation extends { agent?: unknown; name: string }>(
 export function agentOperationToolDefinition<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer,
+  TViewer extends Viewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 >(
@@ -55,6 +56,8 @@ export function agentOperationToolDefinition<
   return zodToolDefinition({
     exposure: agent.exposure,
     source: agent.source,
+    approvalMode: agent.approvalMode,
+    executionMode: agent.executionMode,
     annotations: { ...operation.annotations, openWorldHint: false },
     description: agent.description ?? operation.description,
     inputSchema: agent.input?.schema ?? operation.input,
@@ -69,7 +72,7 @@ export function agentOperationToolDefinition<
 export function createAgentOperationTool<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
-  TViewer,
+  TViewer extends Viewer,
   TAgentInput extends z.ZodObject,
   TAgentOutput extends z.ZodObject,
 >(
@@ -83,12 +86,20 @@ export function createAgentOperationTool<
   context: ToolRuntimeContext,
 ) {
   const agent = requireAgent(operation);
+  const { guardian } = agent;
   return zodTool({
     ...agentOperationToolDefinition(operation),
+    ...(guardian
+      ? {
+          guardian: (input: z.output<TAgentInput>) => guardian(input, context),
+        }
+      : undefined),
     async execute(input) {
       const viewer = await agent.viewer(context);
       const services = {
         app: context.app,
+        attachmentStorage:
+          context.attachmentStorage ?? context.app.attachmentStorage,
         queue:
           context.conversationWorkQueue ??
           createVercelConversationWorkQueue(context.app),
@@ -103,12 +114,15 @@ export function createAgentOperationTool<
               ? await agent.input.toInput(
                   agent.input.schema.parse(input),
                   context,
+                  viewer,
                 )
               : input,
           ),
           services,
         );
-        return agent.output ? agent.output.toOutput(result, context) : result;
+        return agent.output
+          ? await agent.output.toOutput(result, context, viewer)
+          : result;
       } catch (error) {
         if (error instanceof HTTPException && error.status < 500) {
           throw new ToolInputError(error.message);

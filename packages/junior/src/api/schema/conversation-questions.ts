@@ -2,9 +2,9 @@ import * as z from "zod";
 import {
   inboxItemNoticeRequestSchema,
   inboxItemRequestSchema,
-} from "@/chat/inbox-items/request";
+} from "@/inbox/request";
 import { actorIdentitySchema } from "./conversation";
-import { inboxItemAnswerSchema, personSchema } from "./inbox-item";
+import { inboxItemAnswerSchema, personSchema } from "../../inbox/schema";
 
 /** The most questions that one read returns. */
 export const CONVERSATION_QUESTIONS_MAX_IDS = 50;

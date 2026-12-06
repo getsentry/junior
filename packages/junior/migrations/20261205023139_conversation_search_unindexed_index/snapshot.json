@@ -1,0 +1,54 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "73619b97-1f73-4f7b-96ce-e11398322b69",
+  "prevIds": ["eb132d01-8164-459d-9655-3d2132510068"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_conversations",
+        "junior_conversations_search_unindexed_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_search_unindexed_idx",
+        "n|idx|public.junior_conversations_search_unindexed_idx",
+        "e|idx|public.junior_conversations_search_unindexed_idx",
+        "n|rel|public.junior_conversations_search_unindexed_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_conversations.conversation_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "junior_conversations_search_unindexed_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"last_searchable_seq\" > \"search_indexed_seq\"",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

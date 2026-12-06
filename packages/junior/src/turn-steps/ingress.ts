@@ -224,6 +224,7 @@ async function slackFacts(
       ),
       reviewItemChange: message.input.reviewItemChange,
       text,
+      trusted: saved.authorTrusted === true,
     }),
     source,
     text,
@@ -576,8 +577,7 @@ async function answerInput(
 ) {
   const record = message.input.reviewItemChange;
   if (!record) return undefined;
-  const { loadInboxItemInput } =
-    await import("@/chat/inbox-items/prompt-input");
+  const { loadInboxItemInput } = await import("@/inbox/prompt-input");
   return await loadInboxItemInput(app, record);
 }
 

@@ -51,7 +51,7 @@ export function AutomationScheduleFields(props: {
       post(
         automationSchedulePreviewSchema,
         `/api/automations/${encodeURIComponent(props.automation.id)}/preview`,
-        previewValue,
+        { schedule: previewValue },
       ),
   });
   const frequency = value.kind === "recurring" ? value.frequency : "once";

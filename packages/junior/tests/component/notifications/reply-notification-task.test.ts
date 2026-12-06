@@ -16,7 +16,6 @@ import {
   resolveViewerUser,
   type JuniorApiVariables,
 } from "@/api";
-import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import { notificationSettingsSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
@@ -31,7 +30,7 @@ import {
   scheduleSessionCompletedPluginTasks,
 } from "@/chat/plugins/task-runner";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { juniorInboxItems } from "@/db/schema";
 import { useConfig } from "../../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
@@ -110,11 +109,10 @@ async function viewerMessagesApp() {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: createMemoryAttachmentStorage(),
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -387,11 +385,7 @@ describe("reply notification task", () => {
 
     await expect(
       completeDashboardTurn(testApp(), "The deploy finished."),
-    ).resolves.toEqual([
-      "event-search.indexEvents",
-      "memory.processSession",
-      "notifications.notifyReply",
-    ]);
+    ).resolves.toEqual(["memory.processSession", "notifications.notifyReply"]);
 
     expect(pushes).toHaveLength(1);
     expect(pushes[0]!.headers.get("content-encoding")).toBe("aes128gcm");

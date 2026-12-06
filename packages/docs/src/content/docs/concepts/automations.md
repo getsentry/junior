@@ -7,8 +7,8 @@ prerequisites:
   - /start-here/using-junior/
 related:
   - /concepts/watches/
-  - /concepts/credentials-and-oauth/
-  - /operate/dashboard/
+  - /concepts/code-changes/
+  - /concepts/security-and-authority/credentials-and-oauth/
 ---
 
 Automations are saved instructions that Junior runs later. They are built into `@sentry/junior`.
@@ -95,7 +95,7 @@ So write what to post and when to post nothing, and leave out where to post. A r
 
 - Automations run as Junior and deliver to the Slack channel or DM currently set as the automation destination.
 - New automations start in the conversation where they were created; creators can later update their own automation so it delivers in another conversation they are currently talking in.
-- A new automation uses Junior's credentials. It uses its creator's connected account only when the creator asks for that when they create or update it.
+- A new automation uses Junior's credentials. It uses its creator's [connected account](/concepts/security-and-authority/credentials-and-oauth/#user-and-automation-access) only when the creator asks for that when they create or update it.
 - Only the creator can enable creator credential access or change a automation's destination.
 - Anyone in the workspace can find, edit, pause, resume, and delete an automation in a public channel, from the dashboard or from any Slack conversation. An automation in a private channel or DM can be managed only by its creator or from that conversation.
 - When someone other than the creator changes the instruction, schedule, or trigger, the automation switches to Junior's credentials. Someone other than the creator cannot resume or run an automation that uses the creator's connected account. They can switch it to Junior's credentials first.
@@ -114,4 +114,4 @@ If automations do not run, follow [Reliability Runbooks](/operate/reliability-ru
 
 ## Next Step
 
-Read [Credentials & OAuth](/concepts/credentials-and-oauth/) before using connected accounts in scheduled or event automations.
+Read [Code Changes](/concepts/code-changes/) to see watches and automations at work on a pull request.

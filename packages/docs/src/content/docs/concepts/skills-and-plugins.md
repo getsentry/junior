@@ -6,9 +6,9 @@ summary: Understand the difference between skills, tools, plugins, and sandbox c
 prerequisites:
   - /start-here/overview/
 related:
+  - /concepts/skills-and-plugins/just-in-time-steering/
   - /extend/
-  - /concepts/security-and-authority/
-  - /concepts/watches/
+  - /concepts/security-and-authority/guardian/
 ---
 
 Junior combines instructions with configured capabilities.
@@ -24,7 +24,7 @@ Junior combines instructions with configured capabilities.
 
 ## Skills
 
-Skills are focused playbooks loaded when they match the request.
+Skills are focused playbooks loaded when they match the request. They are one source of [just-in-time steering](/concepts/skills-and-plugins/just-in-time-steering/).
 
 - Local skills live in `app/skills/<skill-name>/SKILL.md`.
 - Plugins can include their own skills.
@@ -52,7 +52,7 @@ Plugins run as trusted application code. The host still owns credential handling
 
 ## Tools
 
-Core tools are part of Junior. Plugins and MCP servers can add more tools. Every tool has an input contract, and actions may require review before they run.
+Core tools are part of Junior. Plugins and MCP servers can add more tools. Every tool has an input contract, and actions may require [review](/concepts/security-and-authority/guardian/) before they run.
 
 Tool output is treated as data. It cannot change the active user, destination, or credential authority.
 
@@ -66,4 +66,4 @@ Keep package installs, CLIs, MCP servers, and API-key configuration in `plugin.y
 
 ## Next Step
 
-Browse [Plugins](/extend/) for available integrations. Read [Security & Authority](/concepts/security-and-authority/) for capability and review boundaries.
+Read [Just-in-Time Steering](/concepts/skills-and-plugins/just-in-time-steering/) to see how skills, tools, and Events guide each step, or browse [Plugins](/extend/) for available integrations.

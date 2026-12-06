@@ -8,7 +8,7 @@ import type {
   CodeChangeFilter,
   CodeChangeInput,
 } from "@sentry/junior-plugin-api";
-import { createJuniorApi } from "@/api";
+import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import {
   apiErrorSchema,
   codeOverviewReportSchema,
@@ -97,9 +97,9 @@ describe("code API", () => {
         repositoryId: repositories[0]?.id,
       });
 
-      const response = await createJuniorApi({ app: app }).request(
-        "http://localhost/api/code",
-      );
+      const response = await (
+        await signedInJuniorApi(app, "reader@example.com")
+      ).request("http://localhost/api/code");
       expect(response.status).toBe(200);
       const report = codeOverviewReportSchema.parse(await response.json());
       expect(report.summary).toEqual({
@@ -227,7 +227,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi({ app: app });
+      const api = await signedInJuniorApi(app, "reader@example.com");
 
       const report = codeRepositoryReportSchema.parse(
         await (
@@ -388,7 +388,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi({ app: app });
+      const api = await signedInJuniorApi(app, "reader@example.com");
 
       const response = await api.request(
         `http://localhost/api/code/repositories/${repository!.id}`,

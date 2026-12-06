@@ -28,10 +28,10 @@ import {
   juniorInboxItems,
   juniorUsers,
 } from "@/db/schema";
-import { inboxItemNeedsInput } from "@/chat/inbox-items/access";
-import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
+import { inboxItemNeedsInput } from "@/inbox/access";
+import { inboxItemOwnedByConversation } from "@/inbox/owner";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
-import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
+import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import { conversationSummaryFromStoredConversation } from "./projection";
 import {
   conversationAccessFromRows,
@@ -78,7 +78,7 @@ import {
   resolveAnnotationFilter,
   treeHasMatchingAnnotation,
 } from "@/chat/conversations/sql/annotation-filter";
-import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
+import type { InboxItemSubject } from "@/inbox/subjects";
 import { feedMediaSql } from "./feed-media";
 import { readFirstHumanMessageTexts } from "./first-message";
 import { readConversationTreeStates, rollUpNeedsPerson } from "./tree-state";

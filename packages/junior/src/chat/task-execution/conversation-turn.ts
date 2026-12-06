@@ -2,7 +2,7 @@
 import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
 import { isInvalidWatchRecordError } from "@/chat/events/store";
-import { blockRunAutomation } from "@/chat/automations/block-run";
+import { blockRunAutomation } from "@/automations/block-run";
 import {
   deliversToLocation,
   isPersonInput,
@@ -40,7 +40,6 @@ import {
   createTurnLifecycle,
   type TurnAnswerText,
 } from "@/chat/conversations/turn-lifecycle";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { withHeldInput } from "@/chat/conversations/held-input";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
@@ -466,10 +465,6 @@ export function createConversationTurnWorker(
               }
               throw error;
             }
-            await indexEndedTurnEvents(app, {
-              conversationId: context.conversationId,
-              turnId,
-            });
             return { status: "completed" };
           };
 
