@@ -39,6 +39,8 @@ import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/conversation-stop";
 import { useAppContext } from "../../../fixtures/app-context";
+import { startChildAgent } from "../../../fixtures/child-agent-start";
+import { spawnInput } from "../../../fixtures/child-agents";
 
 const testApp = useAppContext();
 
@@ -630,5 +632,77 @@ describe("conversation stop API on the core Turn engine", () => {
     await expect(
       stoppedConversationMessageTexts(configured, created.conversationId),
     ).resolves.toEqual(["The subscribed check failed."]);
+  });
+
+  it("stops a child agent that a stopped core Turn spawned before its step saw the stop", async () => {
+    const configured = patchConfig(testApp(), {
+      turnEngine: "core",
+      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
+    });
+    const fixture = await createConversationFixture(configured);
+    const { actor, conversationStore, queue, state } = fixture;
+    const send = vi.spyOn(configured.queue, "send");
+    onTestFinished(() => send.mockRestore());
+    const created = await createAndEnqueueConversation(
+      configured,
+      {
+        actor,
+        idempotencyKey: "core-late-spawn",
+        message: "Start a long Turn.",
+      },
+      { conversationStore, queue, state },
+    );
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const model = fakeModelClient([{ type: "text", text: "Done." }]);
+    const wake = await turnWakeConsumer(createEngineContext(configured), {
+      app: configured,
+      client: () => ({
+        complete: async (request, signal) => {
+          started.resolve();
+          await release.promise;
+          return model.complete(request, signal);
+        },
+      }),
+      bot: configured.config.bot,
+      tools: withStepClient(staticTools([])),
+    });
+    const [, message] = send.mock.calls
+      .filter(([topic]) => topic === TURN_WAKE_TOPIC)
+      .at(-1)!;
+    const step = wake.handler(message, {
+      consumerGroup: "test",
+      createdAt: new Date(),
+      deliveryCount: 1,
+      messageId: "core-late-spawn-wake",
+      topicName: TURN_WAKE_TOPIC,
+    });
+    await started.promise;
+    const stoppedAtMs = Date.now();
+    // The step's spawn raced the stop: the stop read the tree before the
+    // spawn committed, so it reached only the root.
+    const missed = await startChildAgent(configured, {
+      actor: spawnInput.actor,
+      conversationStore,
+      idempotencyKey: "core-late-spawn-child",
+      nowMs: stoppedAtMs + 1_000,
+      parentConversationId: created.conversationId,
+      queue,
+      state,
+    });
+    await stopConversationTree(configured, [created.conversationId], {
+      queue,
+      state,
+      stoppedAtMs,
+    });
+    await expect(
+      getConversationStoppedAtMs(configured, missed),
+    ).resolves.toBeUndefined();
+    release.resolve();
+    await step;
+
+    await expect(getConversationStoppedAtMs(configured, missed)).resolves.toBe(
+      stoppedAtMs,
+    );
   });
 });

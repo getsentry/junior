@@ -1,6 +1,7 @@
 // Runs the core Turn engine on this deployment: the queue consumer of wakes,
 // with the host's prompt layouts and model settings, and the model client,
 // bot settings and tools that the host passes in.
+import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getGatewayApiKey } from "@/chat/pi/client";
@@ -241,6 +242,12 @@ export async function turnWakeConsumer(
       await cacheWarming.stop();
     }
     recordWakeOutcome(outcome);
+    // As main's run that sees its stop late (chat/app/conversation-work.ts),
+    // a step that a stop cut stops the child agents that it spawned after
+    // the stop. Its tool calls ended before the step gave up its lease.
+    if (outcome === "lease_lost") {
+      await stopChildAgentsOf(app, message.conversationId, app.state);
+    }
     // Main's Turn that waits, such as for a sign-in, is not running, so the
     // thread messages that it held get their reply decision now.
     if (outcome === "waiting") {
