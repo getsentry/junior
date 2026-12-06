@@ -479,17 +479,21 @@ export type AutomationUpdate = z.output<typeof automationUpdateSchema>;
  * each event once, and `anyResourceFields` gives the filters of every
  * resource type, for a trigger with no identifier.
  */
-export const automationEventCatalogSchema = z.array(
-  z
-    .object({
-      namespace: z.string(),
-      displayName: z.string(),
-      events: z.record(z.string(), z.object({ reach: eventReachSchema })),
-      anyResourceFields: eventMatchFieldsSchema,
-      resourceTypes: z.array(pluginEventTypeSchema),
-    })
-    .strict(),
-);
+export const automationEventCatalogSchema = z
+  .object({
+    namespaces: z.array(
+      z
+        .object({
+          namespace: z.string(),
+          displayName: z.string(),
+          events: z.record(z.string(), z.object({ reach: eventReachSchema })),
+          anyResourceFields: eventMatchFieldsSchema,
+          resourceTypes: z.array(pluginEventTypeSchema),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
 export const automationScheduleIntentSchema = scheduleIntentSchema;
 export const automationSchedulePreviewSchema = scheduledAutomationSchema
   .pick({ schedule: true })
