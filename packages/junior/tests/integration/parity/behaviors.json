@@ -2708,7 +2708,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 220,
+        "line": 221,
         "name": "gives the starter a child's result after any Watch would expire",
         "path": "switchable"
       }
@@ -3311,9 +3311,10 @@
     "id": "delivery:child-final-text-stays-in-conversation",
     "domain": "delivery",
     "area": "reply-semantics",
-    "behavior": "A child agent's final text stays in its own Conversation (and goes to its parent as its update); it never posts to its root's Slack Location.",
+    "behavior": "A child agent's final text and the files it sends stay in its own Conversation (and go to its parent as its update); they never post to its root's Slack Location.",
     "sources": [
       "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.delivery=conversation)",
+      "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.tools.locationFiles)",
       "packages/junior/src/chat/task-execution/conversation-turn.ts deliverToProvider",
       "design/agent-teams.md `final-text`: \"Only a root delivers it to its Location\""
     ],
@@ -3327,7 +3328,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the child's final text is in its own events and in no Slack post."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the child's final text is in its own events and in no Slack post, and that a child's sendFiles stores the file in the child and uploads nothing to Slack."
   },
   {
     "id": "delivery:detach-api-and-notice",

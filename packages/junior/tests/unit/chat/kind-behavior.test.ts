@@ -24,6 +24,7 @@ const rootTurn = {
     reply: false,
     reportBlocked: "none",
     noReply: true,
+    locationFiles: true,
   },
 };
 
@@ -36,7 +37,12 @@ const personInThreadTurn = {
   relatedConversations: false,
   // A child runs outside its root's Slack thread.
   slackFacts: false,
-  tools: { ...rootTurn.tools, agents: "children_and_parent" },
+  // A child's files stay in its own Conversation.
+  tools: {
+    ...rootTurn.tools,
+    agents: "children_and_parent",
+    locationFiles: false,
+  },
 };
 
 const agentInThreadTurn = {
@@ -60,6 +66,7 @@ const agentInThreadTurn = {
     reportBlocked: "parent",
     // An agent's Turn reports to its parent with its final text.
     noReply: false,
+    locationFiles: false,
   },
 };
 

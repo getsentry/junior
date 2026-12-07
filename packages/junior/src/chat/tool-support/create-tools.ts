@@ -571,6 +571,15 @@ export function createAnswerTools(
   return tools;
 }
 
+// The Slack context that `sendFiles` posts to, when the Turn's files go to
+// its Location. The listed tools pick it, so the tool list stays the same.
+function slackFileDelivery(
+  slack: SlackToolContext | undefined,
+  listedTools: TurnTools,
+): SlackToolContext | undefined {
+  return listedTools.locationFiles ? slack : undefined;
+}
+
 function attachmentStore(run: ToolRun) {
   const storage = run.context.attachmentStorage;
   return storage
@@ -658,7 +667,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined,
   localSendFiles: (run) => {
     const attachments = attachmentStore(run);
-    if (run.slack || !attachments) return undefined;
+    if (slackFileDelivery(run.slack, run.listedTools) || !attachments)
+      return undefined;
     return createSendFilesTool(
       run.context.app,
       run.state,
@@ -735,12 +745,13 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined;
   },
   sendFiles: (run) => {
-    if (!run.slack) return undefined;
-    if (!resolveChannelCapabilities(run.slack.locationChannelId).canSendFiles)
+    const slack = slackFileDelivery(run.slack, run.listedTools);
+    if (!slack) return undefined;
+    if (!resolveChannelCapabilities(slack.locationChannelId).canSendFiles)
       return undefined;
     return createSlackSendFilesTool(
       run.context.app,
-      run.slack,
+      slack,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
       run.context.conversationId,
@@ -783,6 +794,7 @@ export function createTools(
 ) {
   const slack = getSlackToolContext(context);
   const listedTools = context.listedTools ?? context.turnTools;
+  const fileSlack = slackFileDelivery(slack, listedTools);
   const run: ToolRun = {
     availableSkills,
     hooks,
@@ -797,8 +809,8 @@ export function createTools(
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     },
     canSendFilesToActiveConversation: Boolean(
-      slack
-        ? resolveChannelCapabilities(slack.locationChannelId).canSendFiles
+      fileSlack
+        ? resolveChannelCapabilities(fileSlack.locationChannelId).canSendFiles
         : context.attachmentStorage,
     ),
     automation: automationToolContext(context),
