@@ -13,6 +13,7 @@ import type {
   ConversationEventData,
 } from "@/conversations/history";
 import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
+import { INPUT_READ_EVENT_TYPE } from "@/core/turn/history-entries";
 import { STEP_FACT_EVENT_TYPE } from "@/core/turn/step-facts";
 import {
   type ConversationMessageProvenance,
@@ -88,10 +89,12 @@ export function projectConversationEvents(
 
   for (const event of events) {
     if (options.maxSeq !== undefined && event.seq > options.maxSeq) break;
-    // A core step's fact about its Turn is bookkeeping, never model context.
+    // A core step's fact about its Turn, and core's mark that an input was
+    // read with another input's message, are bookkeeping, never model context.
     if (
       event.data.type === "unknown" &&
-      event.data.originalType === STEP_FACT_EVENT_TYPE
+      (event.data.originalType === STEP_FACT_EVENT_TYPE ||
+        event.data.originalType === INPUT_READ_EVENT_TYPE)
     ) {
       continue;
     }
