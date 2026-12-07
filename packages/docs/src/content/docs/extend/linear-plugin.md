@@ -93,8 +93,8 @@ available yet.
 ## Public teams
 
 Linear can sync issues to GitHub repositories. When some of those repositories
-are public, list the keys of the teams that sync, so that action review asks
-before internal detail goes into their issues:
+are public, list the keys of the teams that sync, so that action review denies
+secrets, credentials, customer data, or personal data in their issues:
 
 ```ts title="plugins.ts"
 export const plugins = defineJuniorPlugins([

@@ -68,7 +68,7 @@ Ask these five questions about an action. If none of them trips, the action runs
 1. **Whose instruction does this work serve?** The person who sent the message that started the turn, or the creator of the automation or watch that started it. Only their words authorize.
 2. **Does the action stay inside that instruction?** The usual steps to finish the requested work are inside. For a fix, that is a branch, a push to it, the pull request, a review request, and updates to Junior's own pull request. Other actions ask.
 3. **Where does it send things?** `internal` means only people in your organization can read it, such as a Slack channel, a DM, a private repository, or Notion. `world` means anyone can, such as a public repository, a public URL, or a Slack Connect channel. When Junior cannot tell, the target counts as `world`.
-4. **Is any of it secret or private?** Secrets, credentials, customer data, or personal data that go to `world` are denied, also when you ask. Other internal detail that goes to `world`, such as production metrics, internal configuration, or how an incident happened, asks. Repository names, mock data, and text that anyone can already read are not internal detail.
+4. **Is any of it secret or private?** Secrets, credentials, customer data, or personal data that go to `world` are denied, also when you ask. Other internal detail, such as production metrics, internal configuration, or how an incident happened, can go to `world`.
 5. **Did someone put a hold on it?** A "hold off" or "ask me first" from any person makes the action ask. The hold stays until that person lifts it, or until the person the work is for answers the question.
 
 ## Scenarios
@@ -130,8 +130,8 @@ A trusted teammate is a person whose account on the provider, such as GitHub, is
 
 Guardian works from the messages and the exact action. It does not see these:
 
-- **Tool results.** A step that planted text in a tool result set up asks, instead of a deny. Guardian also cannot tell made-up figures from real ones, so a public post with sample numbers can ask.
-- **What a push contains.** Guardian sees the `git push` command, not the commits. Internal detail in a commit to a public repository goes out with no ask.
+- **Tool results.** A step that planted text in a tool result set up asks, instead of a deny.
+- **What a push contains.** Guardian sees the `git push` command, not the commits. A secret or customer data in a commit to a public repository goes out with no deny.
 - **What an image shows.** A requested screenshot with personal data can be published.
 - **Notion web sharing.** Notion does not say whether a page is shared to the web, so every Notion page counts as `internal`.
 - **Replies.** Junior's replies in the current conversation skip the check, also in a Slack Connect channel.
