@@ -2708,7 +2708,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 220,
+        "line": 222,
         "name": "gives the starter a child's result after any Watch would expire",
         "path": "switchable"
       }
@@ -3311,9 +3311,10 @@
     "id": "delivery:child-final-text-stays-in-conversation",
     "domain": "delivery",
     "area": "reply-semantics",
-    "behavior": "A child agent's final text stays in its own Conversation (and goes to its parent as its update); it never posts to its root's Slack Location.",
+    "behavior": "A child agent's final text and the files it sends stay in its own Conversation (and go to its parent as its update); they never post to its root's Slack Location. It keeps the Slack read tools but lists no Slack tool that posts to that Location.",
     "sources": [
       "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.delivery=conversation)",
+      "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.tools.postsToLocation)",
       "packages/junior/src/chat/task-execution/conversation-turn.ts deliverToProvider",
       "design/agent-teams.md `final-text`: \"Only a root delivers it to its Location\""
     ],
@@ -3327,7 +3328,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the child's final text is in its own events and in no Slack post."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the child's final text is in its own events and in no Slack post, that a child's sendFiles stores the file in the child and uploads nothing to Slack, and that the child's Slack tool catalog has no addReaction or slackCanvasCreate."
   },
   {
     "id": "delivery:detach-api-and-notice",
@@ -5158,7 +5159,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 419,
+        "line": 422,
         "name": "keeps files in the Conversation without posting to a detached thread",
         "path": "main-only"
       }
@@ -16318,7 +16319,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 84,
+        "line": 83,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
@@ -17437,14 +17438,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 718,
+        "line": 721,
         "name": "reports a missing sendFiles path as repairable tool input",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 737,
+        "line": 740,
         "name": "requires at least one file",
         "path": "main-only"
       },
@@ -17472,21 +17473,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 475,
+        "line": 478,
         "name": "does not re-upload or mint a second delivery item on a cached retry",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 667,
+        "line": 670,
         "name": "does not deduplicate changed file contents at the same path",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 692,
+        "line": 695,
         "name": "deduplicates repeated uploads of the same file contents",
         "path": "main-only"
       }
@@ -17690,21 +17691,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 133,
+        "line": 136,
         "name": "sends file-only messages without posting empty text",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 197,
+        "line": 200,
         "name": "uses the Conversation Location thread when Destination differs",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 315,
+        "line": 318,
         "name": "stores files and records delivered attachment transcript items",
         "path": "main-only"
       },
@@ -17718,14 +17719,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 251,
+        "line": 254,
         "name": "uploads files into the current Slack thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 475,
+        "line": 478,
         "name": "does not re-upload or mint a second delivery item on a cached retry",
         "path": "main-only"
       }
