@@ -212,6 +212,7 @@ export async function createFixtureAgent(
   let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
   const coreQueue = await startEvalCoreQueue(appContext, {
+    run: appContext.config.turnEngine === "core",
     fetch: async (request) => await app.request(request),
     track,
   });

@@ -26,7 +26,7 @@ import { createPluginTurnEventReader } from "@/chat/plugins/conversation-event-r
 import { createPluginEmbedder, createPluginModel } from "@/chat/plugins/model";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import { createPluginState } from "@/chat/plugins/state";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 
 import {
   getPiMessageRole,
@@ -69,7 +69,7 @@ import {
 import { processStartedPluginTask } from "./started-task-runner";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 
 // Plugin task messages that one run sends at once.
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;

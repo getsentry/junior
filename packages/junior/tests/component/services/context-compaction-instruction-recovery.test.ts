@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";

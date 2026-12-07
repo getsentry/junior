@@ -25,7 +25,7 @@ import {
   automationTaskDescription,
   automationTaskSchema,
 } from "@/automations/task";
-import { agentTurnCostUsd, agentTurnTotalTokens } from "@/chat/usage";
+import { agentTurnCostUsd, agentTurnTotalTokens } from "@/core/usage";
 import { juniorConversations } from "@/db/schema/conversations";
 import { juniorAutomations } from "@/db/schema/automations";
 import {

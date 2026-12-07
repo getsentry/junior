@@ -23,7 +23,7 @@ import { readSlackActionToken } from "@/chat/slack/action-token";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import {
   RUN_BUILT_TOOL_NAMES,
@@ -169,6 +169,7 @@ async function sentTurn(
       // No Turn here is a Lead's child.
       ...bindTurnTools(run, behavior, app.config.bot.maxAgentDepth),
     },
+    { toolState: createToolState() },
   );
   return {
     disabled: Object.keys(tools).filter((name) => tools[name]!.disabledReason),
@@ -243,6 +244,7 @@ describe("static tool registry", () => {
         [],
         { writeGeneratedFiles: () => [] },
         fullContext(app, platform, mode),
+        { toolState: createToolState() },
       );
       const staticBuilt = Object.fromEntries(
         Object.entries(built).filter(
@@ -487,6 +489,7 @@ describe("static tool registry", () => {
               [],
               { writeGeneratedFiles: () => [] },
               fullContext(app, platform, mode),
+              { toolState: createToolState() },
             ),
           ),
         ),
@@ -504,6 +507,7 @@ describe("static tool registry", () => {
         ...fullContext(app, "local", "conversation"),
         mcpToolManager: new McpToolManager(app, []),
       },
+      { toolState: createToolState() },
     );
 
     expect(Object.keys(tools)).not.toContain("searchMcpTools");

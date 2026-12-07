@@ -30,6 +30,7 @@ const MODEL: ModelSettings = {
   id: "test-model",
   reasoning: "none",
   recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** A step whose model request is the history, with no new messages. */
@@ -54,6 +55,8 @@ function stepInput(
     signal: new AbortController().signal,
     deadlineAtMs: Number.MAX_SAFE_INTEGER,
     afterReply: () => Promise.resolve([]),
+    onSilentEnd: () => Promise.resolve([]),
+    facts: [],
     ...overrides,
   };
 }
@@ -418,6 +421,41 @@ describe("runStep", () => {
       },
     });
     expect(markerStep).toEqual({ outcome: "completed", messages: [marker] });
+  });
+
+  it("continues an empty reply with the first continuation whose key no earlier one answered", async () => {
+    const thinkingOnly: AssistantMessage = {
+      ...createAssistantMessage({ type: "text", text: "" }),
+      content: [{ type: "thinking", thinking: "Nothing to say." }],
+    };
+    const ask = { reason: "empty_output", answers: "ask:call-1" };
+    const summary = { reason: "compaction_empty", answers: "summary:0" };
+    const step = (facts: StepInput<string>["facts"]) =>
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: thinkingOnly }]),
+          onSilentEnd: () => Promise.resolve([ask, summary]),
+          facts,
+        }),
+      );
+
+    const first = await step([]);
+    const second = await step([{ kind: "continuation", ...ask }]);
+    const third = await step([
+      { kind: "continuation", ...ask },
+      { kind: "continuation", ...summary },
+    ]);
+
+    expect(first).toMatchObject({
+      result: { outcome: "continue", messages: [] },
+      facts: [{ kind: "continuation", ...ask }],
+    });
+    expect(second).toMatchObject({
+      result: { outcome: "continue", messages: [] },
+      facts: [{ kind: "continuation", ...summary }],
+    });
+    expect(third.result).toMatchObject({ outcome: "failed" });
   });
 
   it("asks onTextStop after a text reply, which keeps the reply and continues or completes", async () => {

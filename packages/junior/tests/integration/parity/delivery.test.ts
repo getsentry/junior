@@ -1,26 +1,42 @@
+import { http, HttpResponse } from "msw";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { messageTexts } from "../../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { pauseConversationDelivery } from "@/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   queueSlackApiError,
   queueSlackRateLimit,
   type SlackApiMethod,
 } from "../../msw/handlers/slack-api";
+import { heldReply } from "../../fixtures/ai-gateway";
+import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
+import { failFirstEventInsert } from "../../fixtures/event-insert-fault";
+import { useLogRecords } from "../../fixtures/logging";
 import {
   createEngineFixture,
   ENGINES,
   type ConversationEvent,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { rateLimitSlackPosts } from "../../fixtures/slack-post-faults";
 import {
   TEST_CHANNEL_ID,
   TEST_DM_CHANNEL_ID,
   TEST_USER_ID,
 } from "../../fixtures/slack/factories/ids";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+
+const testApp = useAppContext();
+const records = useLogRecords();
 
 const THREAD_TS = "1712345.000300";
 const MENTION_TS = "1712345.000400";
+const LATER_TS = "1712345.000500";
+const CHANNEL_TS = "1712345.000600";
 
 describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("delivery:event-turn-reply-to-location", () => {
@@ -39,6 +55,35 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "I'll check the deploy in an hour.",
+        "The deploy finished.",
+      ]);
+    });
+  });
+
+  describe("delivery:detach-suppresses-event-replies", () => {
+    it("keeps a timer Event's reply in the transcript of a detached Conversation", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("I'll check the deploy in an hour.");
+      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
+      await fixture.drain();
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await pauseConversationDelivery(testApp(), conversationId);
+
+      fixture.model.reply("The deploy finished.");
+      await fixture.timerFires({ conversationId, intent: "Check the deploy." });
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "I'll check the deploy in an hour.",
+      ]);
+      const replies = (await fixture.events(conversationId)).flatMap((event) =>
+        event.type === "message" && event.payload["role"] === "assistant"
+          ? [event.payload["text"]]
+          : [],
+      );
+      expect(replies).toEqual([
         "I'll check the deploy in an hour.",
         "The deploy finished.",
       ]);
@@ -134,6 +179,101 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
           .filter((call) => call.params["status"] !== ""),
       ).toEqual([]);
       expect(slackApiOutbox.calls("assistant.threads.setTitle")).toEqual([]);
+    });
+  });
+
+  describe("delivery:slack-assistant-thread-title", () => {
+    it("gives an assistant thread the Conversation title once, and a channel thread none", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const first = heldReply("First.");
+      fixture.model.reply(first, "Second.", "Third.");
+      const titles = () => slackApiOutbox.calls("assistant.threads.setTitle");
+
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await first.requested;
+      // As main, the title comes while the first Turn runs, before its reply.
+      await vi.waitFor(() => expect(titles()).toHaveLength(1));
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+      first.release();
+      await fixture.drain();
+      await fixture.directMessage({
+        text: "and the rollback?",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.mention({ text: "is the deploy done?", ts: CHANNEL_TS });
+      await fixture.drain();
+
+      expect(titles().map((call) => call.params)).toEqual([
+        expect.objectContaining({
+          channel_id: TEST_DM_CHANNEL_ID,
+          thread_ts: fixture.slackTs(THREAD_TS),
+          title: expect.any(String),
+        }),
+      ]);
+    });
+
+    it("posts the reply while a slow title is still on its way", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("First.");
+      let titleAsked!: () => void;
+      const asked = new Promise<void>((resolve) => (titleAsked = resolve));
+      let releaseTitle!: () => void;
+      const released = new Promise<void>((resolve) => (releaseTitle = resolve));
+      mswServer.use(
+        http.post(
+          "https://slack.com/api/assistant.threads.setTitle",
+          async () => {
+            titleAsked();
+            await released;
+            return HttpResponse.json({ ok: true });
+          },
+        ),
+      );
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      try {
+        await asked;
+        // Main does not wait for it (chat/providers/slack/turn.ts:1036).
+        await vi.waitFor(() =>
+          expect(fixture.slackPosts(THREAD_TS)).toEqual(["First."]),
+        );
+      } finally {
+        releaseTitle();
+      }
+      await fixture.drain();
+    });
+    it("posts the reply once when the title cannot be set", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("First.");
+      // Injected faults: core's queue refuses every title send, and Slack
+      // refuses main's title.
+      mswServer.use(
+        http.post(
+          new RegExp(`/api/v3/topic/${ASSISTANT_THREAD_TITLE_TOPIC}$`),
+          () => new HttpResponse(null, { status: 400 }),
+        ),
+        http.post("https://slack.com/api/assistant.threads.setTitle", () =>
+          HttpResponse.json({ ok: false, error: "internal_error" }),
+        ),
+      );
+
+      await fixture.directMessage({
+        text: "is the deploy done?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["First."]);
     });
   });
 
@@ -243,6 +383,196 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:failure-notice-runtime-failure", () => {
+    it("posts one failure notice and fails the Turn when the run throws before the model", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin()],
+      });
+      fixture.model.reply("The deploy finished.");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const failed = events.filter((event) => event.type === "turn_failed");
+      expect(failed).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            failureCode: "agent_run_failed",
+            eventId: expect.any(String),
+          }),
+        }),
+      ]);
+      expect(fixture.model.agentPrompts()).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringMatching(/^I ran into an internal error.*Reference/s),
+      ]);
+      // Each retry runs at once, as on main, so the notice does not wait
+      // for a visibility timeout per try.
+      expect(fixture.wakesRetriedByQueue()).toBe(0);
+    });
+  });
+
+  describe("delivery:failure-after-delivery-no-second-reply", () => {
+    it("posts a reply once when the write after its post fails", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      await failFirstEventInsert(
+        testApp().sql,
+        `new.type = 'message' and new.payload->>'role' = 'assistant'`,
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(fixture.slackReactions(THREAD_TS)).toContain("white_check_mark");
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(
+        assistantMessages(events).map((event) => event.payload["text"]),
+      ).toEqual(["The deploy finished."]);
+      expect(events.map((event) => event.type)).toContain("turn_completed");
+    });
+  });
+
+  describe("delivery:failure-notice-mailbox-turn-silent", () => {
+    it("posts and stores no failure notice for a timer Event whose run throws on each try", async () => {
+      const tools = { failures: 0 };
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin(tools)],
+      });
+      fixture.model.reply("I'll check the deploy in an hour.");
+      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
+      await fixture.drain();
+      tools.failures = Infinity;
+
+      fixture.model.reply("The deploy finished.");
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await fixture.timerFires({ conversationId, intent: "Check the deploy." });
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "I'll check the deploy in an hour.",
+      ]);
+      const events = await fixture.events(conversationId);
+      expect(
+        assistantMessages(events).map((event) => event.payload["text"]),
+      ).toEqual(["I'll check the deploy in an hour."]);
+      expect(events.filter((event) => event.type === "turn_failed")).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({ failureCode: "agent_run_failed" }),
+        }),
+      ]);
+    });
+
+    it("stores no failure notice for a web message whose run throws on each try", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin()],
+      });
+      fixture.model.reply("The deploy finished.");
+
+      const conversationId = await fixture.webMessage({
+        text: "is the deploy done?",
+      });
+      await fixture.drain();
+
+      const events = await fixture.events(conversationId);
+      expect(assistantMessages(events)).toEqual([]);
+      expect(events.filter((event) => event.type === "turn_failed")).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({ failureCode: "agent_run_failed" }),
+        }),
+      ]);
+    });
+  });
+
+  describe("delivery:failure-notice-empty-reply", () => {
+    // The emulator sends no reply without an event, so a space stands for
+    // an empty reply.
+    it("names the provider in the failure notice of a model reply with no text", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(" ");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringMatching(
+          /^Anthropic \(.+\) returned an invalid response\. This is an upstream provider problem, not something you did\. Please try again shortly\. Reference: `event_id=[a-f0-9]{32}`\.$/,
+        ),
+      ]);
+    });
+  });
+
+  describe("delivery:failure-notice-final-attempt-only", () => {
+    it("posts no failure notice for a run that fails and then succeeds on a retry", async () => {
+      const tools = { failures: 2 };
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin(tools)],
+      });
+      fixture.model.reply("The deploy finished.");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(events.filter((event) => event.type === "turn_failed")).toEqual(
+        [],
+      );
+      expect(tools.failures).toBe(0);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
+
+  describe("turn-lifecycle:new-input-supersedes-open-turn", () => {
+    // Main's next Turn reads the failed Turn's message from the thread, as
+    // not answered. Core's Turn failed before it saved a model request, so
+    // only the thread's Messages hold the input. Neither shows the failure
+    // notice: main's Slack fallback post does not store it.
+    describe("model-prompt:failed-turn-input-kept", () => {
+      it("answers a new message in its own Turn after a run that failed before the model, and shows it the failed message", async () => {
+        const tools = { failures: Infinity };
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [brokenToolsPlugin(tools)],
+        });
+        fixture.model.reply("The deploy finished.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+        tools.failures = 0;
+        await fixture.mention({
+          text: "and now?",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(prompts).toHaveLength(1);
+        expect(
+          messageTexts(prompts[0]!).filter((text) =>
+            text.includes("is the deploy done?"),
+          ),
+        ).toEqual([
+          expect.stringContaining(
+            "is the deploy done? (assistant skipped: reply failed; explicit mention)",
+          ),
+        ]);
+        expect(
+          messageTexts(prompts[0]!).filter((text) =>
+            text.includes("I ran into an internal error"),
+          ),
+        ).toEqual([]);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          expect.stringMatching(/^I ran into an internal error/),
+          "The deploy finished.",
+        ]);
+      });
+    });
+  });
+
   describe("delivery:failure-read-only-channel-silent", () => {
     it("posts no failure reply when the channel is read-only", async () => {
       const fixture = await createEngineFixture({ engine });
@@ -257,6 +587,54 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       expect(assistantMessages(events)).toEqual([]);
       // Only the rejected reply.
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(
+        records.filter(
+          (record) => record.eventName === "slack.thread.post.failed",
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            "app.slack.reply_stage": "thread_reply",
+            "app.slack.error_code": "read_only_channel",
+          }),
+        }),
+      ]);
+    });
+  });
+
+  describe("delivery:slack-reply-retry-exhausted", () => {
+    it("gives up a reply that Slack keeps rate-limiting, and posts the next reply", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.replyIn("and the canary?", "SECOND-ANSWER");
+      fixture.model.replyIn(
+        "is the deploy done?",
+        ...Array(4).fill("FIRST-ANSWER"),
+      );
+      const limit = rateLimitSlackPosts("FIRST-ANSWER");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "and the canary?",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(limit.tries()).toBeGreaterThan(1);
+      // Slack took no post of the first reply. The failure notice and the
+      // next reply post in order.
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        expect.stringMatching(/^I ran into an internal error/),
+        "SECOND-ANSWER",
+      ]);
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(
+        events
+          .map((event) => event.type)
+          .filter(
+            (type) => type === "turn_failed" || type === "turn_completed",
+          ),
+      ).toEqual(["turn_failed", "turn_completed"]);
     });
   });
 });
@@ -281,4 +659,25 @@ function lastCallIndex(method: SlackApiMethod): number {
     if (calls[index]?.method === method) return index;
   }
   return -1;
+}
+
+// A plugin whose tools hook throws `failures` times, so each of those runs
+// fails before the model.
+function brokenToolsPlugin(state = { failures: Infinity }) {
+  return defineJuniorPlugin({
+    manifest: {
+      name: "broken",
+      displayName: "Broken",
+      description: "Fails to list its tools",
+    },
+    hooks: {
+      tools: () => {
+        if (state.failures > 0) {
+          state.failures -= 1;
+          throw new Error("broken tools hook");
+        }
+        return {};
+      },
+    },
+  });
 }

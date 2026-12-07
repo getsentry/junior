@@ -4,7 +4,7 @@ import {
   type ConversationChangeBatch,
   type PluginConversationChanges,
 } from "@sentry/junior-plugin-api";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { ShowInboxItem } from "@/inbox/changes";
 import { closePluginInboxItems } from "@/inbox/plugin";
 

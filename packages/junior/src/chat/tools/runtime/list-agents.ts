@@ -16,7 +16,7 @@ import { conversationReportStatusSchema } from "@/conversations/schema/status";
 import { agentWatch } from "@/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { JuniorDatabase } from "@/db/db";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import {
   loadParentAgentFields,
   parentAgentFields,

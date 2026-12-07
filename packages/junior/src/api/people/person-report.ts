@@ -9,7 +9,10 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { conversationIsActiveSql } from "@/conversations/sql/status";
+import {
+  conversationExecutionStatusSql,
+  conversationIsActiveSql,
+} from "@/conversations/sql/status";
 import { conversationStatusColumn } from "@/conversations/sql/stored-status";
 import type { ConversationMetric } from "@/db/schema/conversation-metrics";
 import { microUsdSql } from "@/db/micro-usd";
@@ -323,7 +326,7 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       destinationId: juniorDestinations.id,
       durationMs: juniorConversations.durationMs,
       email: juniorUsers.primaryEmailNormalized,
-      executionStatus: juniorConversations.executionStatus,
+      executionStatus: conversationExecutionStatusSql(juniorConversations),
       executionUpdatedAt: juniorConversations.executionUpdatedAt,
       fullName: juniorUsers.displayName,
       kind: juniorConversations.kind,

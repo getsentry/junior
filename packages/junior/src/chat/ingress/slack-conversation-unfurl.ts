@@ -37,7 +37,7 @@ import {
 import { slackMessageTsSchema } from "@/chat/slack/timestamp";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import { deferConversationMove } from "@/chat/task-execution/store";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import type {
   SlackChannelScope,
@@ -354,7 +354,7 @@ async function continueHere(
       await showContinuesIn(app, conversation, click, result.locationUrl);
       return;
     }
-    const waiting = await deferConversationMove({
+    const waiting = await deferConversationMove(app, {
       state: app.state,
       conversationId: click.conversationId,
       move: click,

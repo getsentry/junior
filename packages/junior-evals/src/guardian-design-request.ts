@@ -7,7 +7,7 @@ import type { GuardianFactsContext } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context";
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import * as z from "zod";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { Action, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import { guardianMessages } from "@/chat/guardian/request";

@@ -1,13 +1,11 @@
 // An MCP provider that needs the person's sign-in waits as a plugin does.
 // Main's orchestration sends the private link, which names the core Turn, and
 // records the request as an event. The MCP tool call that asked then waits on
-// `auth:mcp:<provider>:<userId>` until the link expires.
+// `auth:mcp:<provider>:<userId>` with no end.
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, ne } from "drizzle-orm";
 import * as z from "zod";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { createWebAuthorization } from "@/conversations/web-authorization";
-import { authorizationId } from "@/chat/oauth-authorization";
 import type {
   CoreMcpTurn,
   McpAuthOrchestrationInput,
@@ -57,14 +55,14 @@ export async function openMcpSignIn(
   },
 ): Promise<McpSignIn | undefined> {
   const waiter = await signInWaiter(turnRequester, async () => waitsForSignIn);
-  if (!("userId" in waiter) || turnRequester.requester.payload.authorIsBot) {
+  if (!waiter || turnRequester.requester.payload.authorIsBot) {
     return undefined;
   }
   const { source, actor, userId } = waiter;
   return {
     waiter,
     input: {
-      coreTurn: coreMcpTurn(deps, turn, userId),
+      coreTurn: coreMcpTurn(turn),
       destination,
       channelId:
         destination.platform === "slack" ? destination.channelId : undefined,
@@ -113,19 +111,12 @@ async function signInWait(
   { pause, waiter }: NonNullable<ReturnType<TurnMcp["pendingSignIn"]>>,
   details?: ToolResult["details"],
 ): Promise<ToolResult> {
-  const request = await newestRequest(deps, turn, pause.provider, waiter);
-  if (request?.expiresAtMs === undefined) {
-    throw new Error(
-      `The MCP sign-in for "${pause.provider}" recorded no request`,
-    );
-  }
   return await signInWaitResult(deps, turn, {
     actor: waiter.actor,
     providerLabel: pause.providerDisplayName,
     request: pause.requestText ?? "",
     reused: pause.disposition === "link_already_sent",
     reason: signInWaitReason("mcp", pause.provider, waiter.userId),
-    untilMs: request.expiresAtMs,
     details,
   });
 }
@@ -142,7 +133,7 @@ export async function mcpWaitBeforeRequest(
   const provider = mcp.restoreSignIn();
   const signIn = provider ? mcp.pendingSignIn(provider) : undefined;
   const waits = signIn && (await signInWait(deps, turn, signIn)).waits;
-  return waits && { reasons: [waits.reason], untilMs: waits.untilMs };
+  return waits && { reasons: [waits.reason] };
 }
 
 // The provider that an MCP call names: searchMcpTools' `provider`, or the
@@ -162,52 +153,17 @@ const mcpCallArgsSchema = z.object({
   tool_name: z.string().optional(),
 });
 
-// The Turn's newest request for `provider`, whose attempt a link can reuse,
-// as main reuses the attempt of its pending auth.
+// Main reuses only the pending auth that its run started with, for the
+// same Turn (chat/agent/tools.ts:456). A core Turn's requests all come after
+// it started, so it reuses none.
 function coreMcpTurn(
-  deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  userId: string,
 ): CoreMcpTurn {
   return {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
-    pendingAuth: async (provider) => {
-      const request = await newestRequest(deps, turn, provider, { userId });
-      return request?.authSessionId
-        ? {
-            kind: "mcp",
-            authSessionId: request.authSessionId,
-            provider,
-            actorId: userId,
-            sessionId: turn.turnId,
-            linkSentAtMs: request.createdAtMs,
-          }
-        : undefined;
-    },
+    pendingAuth: async () => undefined,
   };
-}
-
-async function newestRequest(
-  { app, executor }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  provider: string,
-  { userId }: Pick<SignInWaiter, "userId">,
-) {
-  const id = authorizationId({ kind: "mcp", provider, sessionId: turn.turnId });
-  const events = await createSqlConversationEventStore(
-    executor,
-    app.state,
-  ).loadEventsOfType(turn.conversationId, "authorization_requested");
-  return events
-    .flatMap(({ data, createdAtMs }) =>
-      data.type === "authorization_requested" &&
-      data.authorizationId === id &&
-      data.actorId === userId
-        ? [{ ...data, createdAtMs }]
-        : [],
-    )
-    .at(-1);
 }
 
 /**

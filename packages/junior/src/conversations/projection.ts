@@ -8,7 +8,7 @@ import type { StateAdapter } from "chat";
  */
 import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
-import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
 import {
   contextProvenance,
   type ConversationMessageProvenance,

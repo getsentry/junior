@@ -6,10 +6,9 @@ import * as z from "zod";
 import type {
   QueueConsumer,
   QueueMessageMetadata,
-} from "@/chat/queue/provider";
+} from "@/core/queue-provider";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
-import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 
 const wakeMessageSchema = z
   .object({
@@ -24,7 +23,7 @@ const wakeMessageSchema = z
 type WakeMessage = { conversationId: string };
 
 const wakeTopic = signedTopic<WakeMessage>({
-  topic: TURN_WAKE_TOPIC,
+  topic: (queue) => queue.wakeTopic,
   sign: {
     context: "junior.turn_wake.v1",
     schema: wakeMessageSchema,
@@ -61,8 +60,9 @@ export type RunWake = (
 
 /**
  * Builds the queue consumer of wakes. It acknowledges a message with a bad or
- * expired signature and retries one that cannot be checked yet. The host
- * mounts the consumer on its queue provider.
+ * expired signature and retries one that cannot be checked yet. `skip`
+ * acknowledges a wake before that check. The host mounts the consumer on its
+ * queue provider.
  */
 export function createWakeConsumer(
   ctx: Pick<
@@ -70,8 +70,12 @@ export function createWakeConsumer(
     "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
   >,
   run: RunWake,
+  options: { skip?: (metadata: QueueMessageMetadata) => boolean } = {},
 ): QueueConsumer {
-  return wakeTopic.consumer(ctx, (message, metadata) =>
-    run({ conversationId: message.conversationId }, metadata),
+  return wakeTopic.consumer(
+    ctx,
+    (message, metadata) =>
+      run({ conversationId: message.conversationId }, metadata),
+    options,
   );
 }

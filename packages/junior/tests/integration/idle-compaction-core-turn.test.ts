@@ -9,7 +9,7 @@ import {
 } from "@/conversations/projection";
 import { turnBehavior } from "@/conversations/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import type { ToolDefinition } from "@/core/tool";
 import { findOpenTurns } from "@/core/turn/state";

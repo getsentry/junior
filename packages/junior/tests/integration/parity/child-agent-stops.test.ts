@@ -1,6 +1,6 @@
 // What a parent of a child agent gets when the child stops: the `stopped`
-// result of a person's stop, the To-dos it drops, and the child's unread
-// replies that the stop drops, on each engine.
+// result of a person's stop, the To-dos it drops, the child's unread
+// replies that the stop drops, and a task that never runs, on each engine.
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -9,9 +9,12 @@ import {
   SPARE_STEPS,
   THREAD_TS,
   calls,
+  executeTool,
   listAgents,
   messageAgent,
   promptWith,
+  requestsWith,
+  resultChild,
   rootResults,
   startAgent,
 } from "../../fixtures/agent-teams";
@@ -54,8 +57,9 @@ async function rootWithWorker(
     childId: string;
     fixture: Awaited<ReturnType<typeof createEngineFixture>>;
   }) => Promise<void>,
+  options: { flippable?: true } = {},
 ) {
-  const fixture = await createEngineFixture({ engine });
+  const fixture = await createEngineFixture({ engine, ...options });
   const held = heldReply(calls(listAgents));
   // The root's request after its To-do call waits too, so the To-do exists
   // before the stop. A stop before it would leave it open on each engine.
@@ -106,6 +110,41 @@ describe.each(ENGINES)(
   "child agent stops on %s",
   { timeout: 120_000 },
   (engine) => {
+    describe("agent-teams:stop-pending-child-never-runs", () => {
+      it("never runs the task of a child stopped before its Turn starts", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const spawn = heldReply(
+          calls(startAgent({ task: "TASK-PENDING.", name: "pending" })),
+        );
+        const stopped = heldReply("Stopped it.");
+        fixture.model.replyIn("TASK-PENDING", "CHILD-RAN", ...SPARE_STEPS);
+        fixture.model.reply(
+          spawn.step,
+          calls(executeTool("stopAgent", resultChild)),
+          stopped.step,
+          ...SPARE_STEPS,
+        );
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await spawn.requested;
+        // No Turn starts while the root starts the child and stops it.
+        await fixture.together(async () => {
+          spawn.release();
+          await stopped.requested;
+        });
+        stopped.release();
+        await fixture.drain();
+
+        const prompts = fixture.model.agentPrompts();
+        expect(JSON.parse(rootResults(prompts, 2)[0]!)).toEqual({
+          conversation_id: JSON.parse(rootResults(prompts, 1)[0]!)
+            .conversation_id,
+          stopped: true,
+        });
+        expect(requestsWith(prompts, "TASK-PENDING")).toBe(0);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["Stopped it."]);
+      });
+    });
+
     describe("agent-teams:person-stop-child-reports-stopped", () => {
       it("tells the parent once that a person stopped its running task", async () => {
         const { prompts } = await rootWithWorker(
@@ -194,6 +233,59 @@ describe.each(ENGINES)(
             status: "dropped",
           }),
         ]);
+      });
+    });
+
+    describe("agent-teams:child-stop-across-flip", () => {
+      it("reports a person's stop that reaches the new engine to the parent once, and drops its To-do", async () => {
+        const { prompts, todos } = await rootWithWorker(
+          engine,
+          async ({ childId, fixture }) => {
+            fixture.flipEngine();
+            await fixture.webRequest(
+              `/api/conversations/${encodeURIComponent(childId)}/stop`,
+              { method: "POST" },
+            );
+          },
+          { flippable: true },
+        );
+
+        const results = agentResults(prompts);
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatch(/status="stopped"/);
+        expect(promptWith(prompts, "WORKER-DONE")).toBeUndefined();
+        expect(todos).toEqual([
+          expect.objectContaining({
+            title: "Check the deploy",
+            status: "dropped",
+          }),
+        ]);
+      });
+
+      it("drops an idle child's waiting reply when the stop comes after a flip", async () => {
+        const fixture = await createEngineFixture({ engine, flippable: true });
+        fixture.model.replyIn("TASK-QUICK", "QUICK-REPLY", ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-QUICK.", name: "quick" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.webMessage({ text: PERSON_TEXT });
+        // The reply waits out the Event window in the old engine's input.
+        await fixture.drain();
+        const childId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id;
+
+        fixture.flipEngine();
+        await fixture.webRequest(
+          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          { method: "POST" },
+        );
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        expect(agentResults(fixture.model.agentPrompts())).toEqual([]);
       });
     });
 

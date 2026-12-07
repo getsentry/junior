@@ -2,11 +2,13 @@ import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
+import * as z from "zod";
 import { addConversationNote } from "@/conversations/notes";
 import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import type { ConversationStore } from "@/conversations/store";
 import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
+import { isStopCancelled } from "@/core/turn/cancel";
 import type { Actor } from "@/chat/actor";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
@@ -250,6 +252,14 @@ async function isStoppedInTurn(
   const runId = (await getConversationWorkState({ conversationId, state }))
     ?.execution.runId;
   if (runId && (await hasConversationStop({ conversationId, runId, state }))) {
+    return true;
+  }
+  // A stop of a core Turn writes no run stop request. It cancels the Turn.
+  // A core Turn id is a uuid, and main's is not, also after a flip.
+  if (
+    z.uuid().safeParse(turnId).success &&
+    (await isStopCancelled({ executor: app.sql }, turnId))
+  ) {
     return true;
   }
   const stoppedAtMs = await getConversationStoppedAtMs(app, conversationId);

@@ -1,7 +1,7 @@
 // Agent history items and History replacements: the event types that core
 // replays to the model. Every other event type is the host's.
 import * as z from "zod";
-import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
 
 /**
  * Who wrote a user message and with what authority, as the host recorded
@@ -11,6 +11,13 @@ export const messageProvenanceSchema = z.record(z.string(), z.unknown());
 
 /** The host's provenance of one user message. */
 export type MessageProvenance = z.output<typeof messageProvenanceSchema>;
+
+/**
+ * The provenance of a user message that is not an input, such as a prompt
+ * fragment: context, with no actor. Only an input carries the host's
+ * instruction provenance.
+ */
+export const CONTEXT_PROVENANCE: MessageProvenance = { authority: "context" };
 
 const userMessageEventDataSchema = z
   .object({

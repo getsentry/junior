@@ -18,7 +18,7 @@ import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
 
 const MCP_AUTH_SESSION_PREFIX = "junior:mcp_oauth_attempt:v2";

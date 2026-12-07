@@ -90,7 +90,7 @@ export function createSlackListUpdateItemTool(
         completed,
         title,
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

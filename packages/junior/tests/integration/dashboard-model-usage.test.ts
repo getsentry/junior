@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readConversationFeedFromSql } from "@/conversations/list";
 import { purgeConversation } from "@/conversations/retention";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import {
   appendVisibleHistory,

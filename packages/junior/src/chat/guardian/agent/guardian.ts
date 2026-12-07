@@ -7,7 +7,7 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { holdCounts } from "@/chat/guardian/agent/hold";
 import {
   AGENT_GUARDIAN_POLICY,

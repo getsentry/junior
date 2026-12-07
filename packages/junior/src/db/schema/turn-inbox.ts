@@ -43,9 +43,11 @@ export const juniorTurnInbox = pgTable(
   {
     id: uuid("id").primaryKey(),
     conversationId: text("conversation_id").notNull(),
-    actorIdentityId: text("actor_identity_id")
-      .notNull()
-      .references(() => juniorIdentities.id),
+    // Null for input whose author has no Identity, such as a bot that is not
+    // allowed to start Turns. Such input gets a Turn of its own.
+    actorIdentityId: text("actor_identity_id").references(
+      () => juniorIdentities.id,
+    ),
     // Where the input came from. Core stores it and does not read it.
     source: jsonb("source").$type<TurnSource>().notNull(),
     // The host's grouping of inputs: an input joins only a Turn whose inputs
@@ -94,7 +96,7 @@ export const juniorTurnInbox = pgTable(
     ),
     check(
       "junior_turn_inbox_delivery_check",
-      sql`${table.delivery} in ('interrupt', 'defer')`,
+      sql`${table.delivery} in ('interrupt', 'steer', 'defer')`,
     ),
     check(
       "junior_turn_inbox_destination_key_check",

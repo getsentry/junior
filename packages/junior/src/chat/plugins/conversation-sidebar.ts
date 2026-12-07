@@ -7,7 +7,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { logWarn } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 
 /** Show native objects by default and let plugins select compact sidebar labels. */
 export async function listConversationSidebarAnnotations(

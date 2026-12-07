@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import { turnBehavior } from "@/conversations/kind-behavior";
 import { describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -56,7 +56,12 @@ describe("operator SQL tool", () => {
     const toolNames = (
       app: AppContext,
       privacy: ToolRuntimeContext["conversationPrivacy"],
-    ): string[] => Object.keys(createTools([], {}, context(app, privacy)));
+    ): string[] =>
+      Object.keys(
+        createTools([], {}, context(app, privacy), {
+          toolState: createToolState(),
+        }),
+      );
     expect(toolNames(testApp(), "private")).not.toContain("runOperatorSql");
 
     const configured = patchConfig(testApp(), {

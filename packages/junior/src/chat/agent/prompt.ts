@@ -27,7 +27,7 @@ import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import { loadTurnConversationNotes } from "@/conversations/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
 import {
   renderAgentsInstructionsForPrompt,
@@ -495,9 +495,11 @@ export async function loadAskerTimezone(
   });
 }
 
-// Record the customization with the Turn input, so the dashboard can show it
-// beside plugin context such as recalled memories.
-function userCustomizationTurnContext(text: string): PluginTurnContext {
+/**
+ * Record the customization with the Turn input, so the dashboard can show it
+ * beside plugin context such as recalled memories.
+ */
+export function userCustomizationTurnContext(text: string): PluginTurnContext {
   return {
     pluginName: "junior",
     kind: "user_customization",

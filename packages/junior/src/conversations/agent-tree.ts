@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { getChildAgentLabel } from "@/chat/child-agents/store";
 import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import { readConversationLineage } from "@/conversations/lineage";

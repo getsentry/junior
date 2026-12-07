@@ -1,20 +1,21 @@
 // A stop's end of a Conversation's open Turns, whatever their state.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
-import { endTurns, runOrder } from "@/core/turn/state";
+import { runOrder } from "@/core/turn/run-order";
+import { endTurns, LEASE_ENDED, type Turn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema/turns";
 
 /**
  * Finds every queued, running and waiting Turn of a Conversation, in run
  * order, for a stop to cancel.
  */
-export async function findStoppableTurnIds(
+export async function findStoppableTurns(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
-): Promise<string[]> {
-  const open = await executor
+): Promise<Turn[]> {
+  return await executor
     .db()
-    .select({ id: juniorTurns.id })
+    .select({ turnId: juniorTurns.id, state: juniorTurns.state })
     .from(juniorTurns)
     .where(
       and(
@@ -23,11 +24,10 @@ export async function findStoppableTurnIds(
       ),
     )
     .orderBy(...runOrder);
-  return open.map(({ id }) => id);
 }
 
 /**
- * Cancels the Turns that `findStoppableTurnIds` found, with no lease. Call
+ * Cancels the Turns that `findStoppableTurns` found, with no lease. Call
  * both under the Conversation lock, as `stopTurns` does. Moving each
  * `lease_epoch` keeps a running step from committing. `handedBack` names the
  * inputs that the stop returns to wait.
@@ -46,12 +46,33 @@ export async function cancelTurns(
     { state: "cancelled" },
     {
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-      leaseOwner: null,
-      leaseExpiresAt: null,
+      ...LEASE_ENDED,
       waitReasons: null,
       waitUntil: null,
       waitKind: null,
     },
     handedBack,
   );
+}
+
+/**
+ * Whether a stop cancelled the Turn: `cancelTurns` ends it with no reason,
+ * unlike every other cancel, such as a supersede.
+ */
+export async function isStopCancelled(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<boolean> {
+  const [turn] = await executor
+    .db()
+    .select({ id: juniorTurns.id })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.id, turnId),
+        eq(juniorTurns.state, "cancelled"),
+        isNull(juniorTurns.endReason),
+      ),
+    );
+  return turn !== undefined;
 }

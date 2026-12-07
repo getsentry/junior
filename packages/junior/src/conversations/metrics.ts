@@ -9,7 +9,7 @@ import {
   agentTurnCostUsd,
   agentTurnTotalTokens,
   type AgentTurnUsage,
-} from "@/chat/usage";
+} from "@/core/usage";
 import type { ConversationRunMetrics } from "./store";
 import { nextDetailVersion } from "./sql/detail-version";
 import { costMicroUsdExpr } from "@/automations/run-cost";

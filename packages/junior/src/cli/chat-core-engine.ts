@@ -34,6 +34,8 @@ import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -125,6 +127,8 @@ export async function runCoreEnginePrompt(
   args: {
     conversationId: string;
     message: string;
+    /** Where the CLI reads Sandbox egress signals, as main's CLI does. */
+    sandboxEgressSignals: SandboxEgressSignalTransport;
   },
 ): Promise<CoreEngineResult> {
   const { config } = app;
@@ -139,16 +143,31 @@ export async function runCoreEnginePrompt(
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
       app,
-      client: createGatewayModelClient(app),
+      client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
-      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
+      delivery: NO_DELIVERY,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+      tools: createTurnTools(
+        {
+          executor: engineCtx.executor,
+          app,
+          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+          sandboxEgressSignals: args.sandboxEgressSignals,
+        },
+        config.bot,
+      ),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the
   // Turn-ended consumers have handled the end, such as its end event. The
   // work after the Turn reads that event, so it runs after them.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY, app);
+  const turnEnds = turnEndedConsumer(
+    engineCtx,
+    NO_DELIVERY,
+    app,
+    createVercelConversationWorkQueue(app),
+  );
   const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
   const turnEndedCallback = engineCtx.queue.createCallback({
     ...turnEndTasks,
@@ -162,7 +181,7 @@ export async function runCoreEnginePrompt(
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_WAKE_TOPIC,
+        topic: engineCtx.queue.wakeTopic,
         url: TURN_WAKE_CALLBACK_URL,
       },
       {

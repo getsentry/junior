@@ -14,7 +14,7 @@ import type { EventAutomation } from "@/automations/events/types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 
 /**
  * Record an event automation run with the Automation version it runs, before

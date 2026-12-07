@@ -4,7 +4,7 @@
  */
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { AGENT_REVIEWED_TOOLS, type GuardianBatch } from "@/chat/guardian/gate";
 import type { Message, ReviewRequest } from "@/chat/guardian/guardian";
 import { instructionAuthor } from "@/conversations/kind-behavior";

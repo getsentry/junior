@@ -29,6 +29,7 @@ import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
+import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
 import { moveIdleConversationDestination } from "@/chat/task-execution/store";
 import { juniorDestinations } from "@/db/schema";
 
@@ -219,7 +220,8 @@ export async function continueConversationInSlack(
   // when it finishes. Check before posting; the move checks again.
   if (
     conversation.execution.status === "running" ||
-    conversation.execution.status === "paused"
+    conversation.execution.status === "paused" ||
+    (await compat__coreTurnOpen(app, conversationId))
   ) {
     return { status: "busy" };
   }
@@ -264,6 +266,7 @@ export async function continueConversationInSlack(
   const locationId = await readChannelLocationId(app, channel);
 
   let threadTaken = false;
+  let coreTurnOpen = false;
   const moved = await moveIdleConversationDestination({
     state: app.state,
     conversationId,
@@ -274,6 +277,12 @@ export async function continueConversationInSlack(
           executor,
           conversationId,
           async () => {
+            // Compat: core places Turns under this lock, and a core Turn
+            // keeps the Destination it started with, as a Run does.
+            if (await compat__coreTurnOpen(app, conversationId)) {
+              coreTurnOpen = true;
+              return false;
+            }
             // Claim the thread first. Moves of other Conversations to the
             // same thread hold other locks, so only the unique binding
             // decides which one wins.
@@ -316,7 +325,7 @@ export async function continueConversationInSlack(
       channelId: channel.channelId,
       timestamp: posted.ts,
     });
-    if (moved === "busy") return { status: "busy" };
+    if (moved === "busy" || coreTurnOpen) return { status: "busy" };
     const current = await app.stores.conversations.get({ conversationId });
     return {
       message: threadTaken

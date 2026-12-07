@@ -415,7 +415,8 @@ likely to cost less than that write.
   the next request starts or the run ends.
 - A warmup that misses the cache ends warming for its idle period and sends a
   Sentry warning. When 10 of the last 20 warmups of a provider miss or fail,
-  Junior stops warming for that provider for 24 hours and sends a Sentry error.
+  Junior stops warming for that provider for 30 minutes and sends a Sentry
+  error.
   A failure that the provider says to retry, such as an overload, stops only
   its own idle period and does not count.
 - `JUNIOR_CACHE_WARMING_ENABLED=false` turns warming off. Junior stores no

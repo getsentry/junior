@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { logWarn, withLogContext, withSpan } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import { type QueueMessageMetadata } from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/core/queue-provider";
 import type { ConversationStore } from "@/conversations/store";
 import {
   conversationQueueMessageSchema,
@@ -119,7 +119,7 @@ export async function processConversationQueueMessage(
     return await withSpan(
       "conversation.work.process",
       "queue.process",
-      { conversationId: parsed.conversationId },
+      { conversationId: parsed.conversationId, turnEngine: "main" },
       async (setSpanAttributes) => {
         try {
           const result = await processConversationWork(app, parsed, {

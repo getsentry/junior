@@ -11,7 +11,7 @@ import {
   type SkillMetadata,
 } from "@/chat/skills";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { readTaskInstructions } from "@/chat/task-input";
 import { incrementStat } from "@/stats";
 import type { AppContext } from "@/app/context-types";

@@ -14,11 +14,14 @@ import {
   createAndEnqueueConversation,
   webActorFromUser,
 } from "@/conversations/web-input";
+import { spawnChildAgent } from "@/chat/child-agents/create";
 import { stopConversationTree } from "@/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import type { ToolDefinition } from "@/core/tool";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { projectConversationMessages } from "@/conversations/message-projection";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
@@ -33,10 +36,12 @@ import {
 } from "../../../fixtures/conversation";
 import { patchConfig } from "../../../fixtures/config";
 import { fakeModelClient } from "../../../fixtures/model-stream";
-import { staticTools } from "../../../fixtures/turn-engine";
+import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/conversation-stop";
 import { useAppContext } from "../../../fixtures/app-context";
+import { spawnInput } from "../../../fixtures/child-agents";
+import { createRecordingDelivery } from "../../../fixtures/recording-delivery";
 
 const testApp = useAppContext();
 
@@ -150,14 +155,16 @@ describe("conversation stop API on the core Turn engine", () => {
     const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
-      client: {
+      client: () => ({
         complete: (request, signal) => {
           requests.push(JSON.stringify(request.context.messages));
           return model.complete(request, signal);
         },
-      },
+      }),
       bot: configured.config.bot,
-      tools: staticTools([]),
+      tools: withStepClient(staticTools([])),
+      delivery: createRecordingDelivery().delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
     });
     const runWake = async () => {
       const [, message] = send.mock.calls
@@ -179,15 +186,23 @@ describe("conversation stop API on the core Turn engine", () => {
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
-    // Main's readers tell them from person messages by the Event fields.
+    // Main's readers tell them from person messages by the Event fields. The
+    // first message, which no Turn ran before the stop, ends cancelled.
     const history = await configured.stores.events.loadMessageHistory(
       created.conversationId,
     );
     expect(
       projectConversationMessages(history)
         .filter((message) => message.meta?.skippedReason)
-        .map((message) => message.meta?.eventType),
-    ).toEqual(["pull_request.checks.failed", "pull_request.checks.failed"]);
+        .map((message) => [
+          message.meta?.skippedReason,
+          message.meta?.eventType,
+        ]),
+    ).toEqual([
+      ["turn cancelled", undefined],
+      [expect.any(String), "pull_request.checks.failed"],
+      [expect.any(String), "pull_request.checks.failed"],
+    ]);
     await expect(
       configured.sql
         .db()
@@ -463,7 +478,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
-      client: {
+      client: () => ({
         // The step has claimed its input and shown it when the model runs.
         complete: async (request, signal) => {
           queued = await appendAndEnqueueWebMessage(
@@ -486,9 +501,11 @@ describe("conversation stop API on the core Turn engine", () => {
           ).json();
           return model.complete(request, signal);
         },
-      },
+      }),
       bot: configured.config.bot,
-      tools: staticTools([]),
+      tools: withStepClient(staticTools([])),
+      delivery: createRecordingDelivery().delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
     });
 
     await wake.handler(wakeMessage, {
@@ -514,5 +531,104 @@ describe("conversation stop API on the core Turn engine", () => {
         { inboundMessageId: queued!.messageId, text: "Also check the canary." },
       ],
     });
+  });
+
+  // Core-only: a spawn that a stop cancelled is refused, so only an injected
+  // stop between the spawn's check and its create, and an injected fault
+  // that makes the wake throw, reach this path.
+  it("stops a child agent that a stop's tree missed, also when its wake then throws", async () => {
+    const configured = patchConfig(testApp(), {
+      turnEngine: "core",
+      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
+    });
+    const fixture = await createConversationFixture(configured);
+    const { actor, conversationStore, queue, state } = fixture;
+    const send = vi.spyOn(configured.queue, "send");
+    onTestFinished(() => send.mockRestore());
+    const created = await createAndEnqueueConversation(
+      configured,
+      {
+        actor,
+        idempotencyKey: "core-late-spawn",
+        message: "Start a long Turn.",
+      },
+      { conversationStore, queue, state },
+    );
+    const [input] = await configured.sql
+      .db()
+      .select({ sentAt: juniorTurnInbox.sentAt })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
+    const stoppedAtMs = input!.sentAt.getTime();
+    // A stop that lands after the spawn's stop check and before it creates
+    // the child, so the stop's tree misses the child.
+    const createChild = configured.stores.conversations.createChild;
+    const create = vi
+      .spyOn(configured.stores.conversations, "createChild")
+      .mockImplementation(async (...args) => {
+        await stopConversationTree(configured, [created.conversationId], {
+          queue,
+          state,
+          stoppedAtMs,
+        });
+        return createChild.apply(configured.stores.conversations, args);
+      });
+    onTestFinished(() => create.mockRestore());
+    let childId = "";
+    // The step's tool spawns as `startAgent` does.
+    const spawnTool = (turnId: string): ToolDefinition => ({
+      name: "spawn",
+      description: "Spawns a child agent.",
+      parameters: { type: "object", properties: {} },
+      replay: "never",
+      execute: async () => {
+        ({ childConversationId: childId } = await spawnChildAgent(
+          configured,
+          {
+            actor: spawnInput.actor,
+            idempotencyKey: "core-late-spawn-child",
+            input: "Check the deploy.",
+            parentConversationId: created.conversationId,
+            parentToolCallId: "core-late-spawn-child",
+            parentTurnId: turnId,
+          },
+          { conversationStore, queue, state },
+        ));
+        return { content: [{ type: "text", text: "Spawned." }] };
+      },
+    });
+    const wake = await turnWakeConsumer(createEngineContext(configured), {
+      app: configured,
+      client: () =>
+        fakeModelClient([{ type: "toolCall", name: "spawn", arguments: {} }]),
+      bot: configured.config.bot,
+      // Injected fault: the tools of the step that spawned fail to close,
+      // so the wake throws.
+      tools: withStepClient(async (turn, ...rest) => ({
+        ...(await staticTools([spawnTool(turn.turnId)])(turn, ...rest)),
+        close: () => {
+          if (childId) throw new Error("close failed");
+        },
+      })),
+      delivery: createRecordingDelivery().delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
+    });
+    const [, message] = send.mock.calls
+      .filter(([topic]) => topic === TURN_WAKE_TOPIC)
+      .at(-1)!;
+    // The Turn starts after its input's sent time.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const step = wake.handler(message, {
+      consumerGroup: "test",
+      createdAt: new Date(),
+      deliveryCount: 1,
+      messageId: "core-late-spawn-wake",
+      topicName: TURN_WAKE_TOPIC,
+    });
+
+    await expect(step).rejects.toThrow("close failed");
+    await expect(getConversationStoppedAtMs(configured, childId)).resolves.toBe(
+      stoppedAtMs,
+    );
   });
 });

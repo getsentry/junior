@@ -26,7 +26,7 @@ import {
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
@@ -2506,6 +2506,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           resolveActorIdentity,
           workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         },
+        { toolState: createToolState() },
       );
 
       expect(tools).toHaveProperty("createAutomation");
@@ -2611,6 +2612,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
             channelId: "C123",
           },
         },
+        { toolState: createToolState() },
       );
       expect(located["createAutomation"]?.disabledReason).toBeUndefined();
       const created = await executeRegisteredTool<{
@@ -2648,6 +2650,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           ...webTurn(conversationId, "private"),
           destination: { platform: "local", conversationId },
         },
+        { toolState: createToolState() },
       );
       await expect(
         executeRegisteredTool(unlocated["searchAutomations"]!, {
@@ -2776,6 +2779,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           resolveActorIdentity,
           workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         },
+        { toolState: createToolState() },
       );
 
       await expect(

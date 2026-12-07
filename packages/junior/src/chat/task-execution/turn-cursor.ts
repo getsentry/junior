@@ -15,7 +15,7 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
 import { toStoredSlackActor, type Actor } from "@/chat/actor";
 import {
   credentialSubjectSchema,
@@ -33,7 +33,7 @@ import {
 } from "@/conversations/projection";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { AgentTurnUsage } from "@/chat/usage";
+import type { AgentTurnUsage } from "@/core/usage";
 import { getStateValues } from "@/chat/state/adapter";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import { resolveActorIdentityId } from "@/chat/identities/actor";

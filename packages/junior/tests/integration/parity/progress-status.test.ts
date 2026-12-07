@@ -50,20 +50,33 @@ const slowPlugin = defineJuniorPlugin({
   },
 });
 
-const progress = (via: "direct" | "executeTool") => ({
+// The progress, reported directly, through `executeTool`, or from a script,
+// then the slow call. A script's calls run in order, so the wait runs after
+// the progress shows.
+const progress = (via: "direct" | "executeTool" | "codemode") => ({
   text: "",
-  toolCalls: [
-    via === "direct"
-      ? { name: "reportProgress", arguments: { message: PROGRESS } }
-      : {
-          name: "executeTool",
-          arguments: {
-            tool_name: "reportProgress",
-            arguments: { message: PROGRESS },
+  toolCalls:
+    via === "codemode"
+      ? [
+          {
+            name: "codemode",
+            arguments: {
+              code: `await tools.reportProgress({ message: ${JSON.stringify(PROGRESS)} });\nawait tools.slow_wait({});`,
+            },
           },
-        },
-    { name: "slow_wait", arguments: {} },
-  ],
+        ]
+      : [
+          via === "direct"
+            ? { name: "reportProgress", arguments: { message: PROGRESS } }
+            : {
+                name: "executeTool",
+                arguments: {
+                  tool_name: "reportProgress",
+                  arguments: { message: PROGRESS },
+                },
+              },
+          { name: "slow_wait", arguments: {} },
+        ],
 });
 
 // An MCP provider that needs the person's sign-in. `searchMcpTools` is
@@ -98,7 +111,7 @@ describe.each(ENGINES)(
   { timeout: 60_000 },
   (engine) => {
     describe("tools-guardian:report-progress-status", () => {
-      it.each(["direct", "executeTool"] as const)(
+      it.each(["direct", "executeTool", "codemode"] as const)(
         "shows the progress that reportProgress reports (%s)",
         async (via) => {
           const fixture = await createEngineFixture({
@@ -117,7 +130,7 @@ describe.each(ENGINES)(
         },
       );
 
-      it.each(["direct", "executeTool"] as const)(
+      it.each(["direct", "executeTool", "codemode"] as const)(
         "keeps the progress while later tool calls run (%s)",
         async (via) => {
           const fixture = await createEngineFixture({

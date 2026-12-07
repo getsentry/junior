@@ -27,7 +27,7 @@ import {
   startConversationWork,
 } from "@/chat/task-execution/store";
 import type { AgentRun } from "@/chat/agent/types";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import {
   deferred,

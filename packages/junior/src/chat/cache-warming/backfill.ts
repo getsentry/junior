@@ -17,7 +17,7 @@ import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events
 import { logInfo, withSpan } from "@/chat/logging";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import {
   gapSegment,
   IDLE_HORIZON_MS,

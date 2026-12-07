@@ -5,7 +5,7 @@ import {
   tagJson,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { writeConversationMetadata } from "@/conversations/metadata/store";
 import { CONVERSATION_METADATA_TASK } from "@/conversations/metadata/task";
 import {
@@ -71,6 +71,7 @@ function piMessages(instruction: string, turnId: string): PiMessage[] {
 
 async function recordCompletedTurn(args: {
   conversationId: string;
+  cursorTtlMs?: number;
   instruction: string;
   previousPiMessages?: PiMessage[];
   source?: Source;
@@ -121,6 +122,7 @@ async function recordCompletedTurn(args: {
     source: args.source ?? createLocalSource(args.conversationId),
     state: "completed",
     surface: "internal",
+    ttlMs: args.cursorTtlMs,
   });
 
   const appended = await testApp().stores.events.append(args.conversationId, [
@@ -385,6 +387,49 @@ describe("Conversation metadata task", () => {
       summary: "Metadata summary 4.",
     });
   }, 30_000);
+
+  it("skips a newer main Turn whose cursor expired when it catches up", async () => {
+    const conversationId = `local:metadata:${randomUUID()}`;
+    await testApp().stores.conversations.recordActivity({
+      conversationId,
+      destination: { platform: "local", conversationId },
+      nowMs: 1,
+      source: "local",
+      title: "Expired cursor",
+      visibility: "private",
+    });
+    const first = await recordCompletedTurn({
+      conversationId,
+      instruction: "Summarize this work.",
+      turnId: "turn_first",
+    });
+    // Main's cursor of an ended Turn expires after an hour, but its
+    // `turn_completed` event stays.
+    await recordCompletedTurn({
+      conversationId,
+      cursorTtlMs: 1,
+      instruction: "Continue the work.",
+      turnId: "turn_expired",
+      previousPiMessages: first.piMessages,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const { processPluginTask } = await import("@/chat/plugins/task-runner");
+    await processPluginTask(
+      {
+        ...CONVERSATION_METADATA_TASK,
+        params: { conversationId, sessionId: "turn_first" },
+      },
+      { app: testApp() },
+    );
+
+    const [row] = await testApp()
+      .sql.db()
+      .select({ metadataThroughSeq: juniorConversations.metadataThroughSeq })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, conversationId));
+    expect(row?.metadataThroughSeq).toBe(first.throughSeq);
+  });
 
   it("fits the escaped transcript in the input budget, oldest messages first", async () => {
     const CLOSE = "</conversation-metadata-input>";

@@ -171,6 +171,7 @@ describe("conversation work telemetry", () => {
           "messaging.system": "vercel_queue",
           "app.worker.outcome": "completed",
           "app.worker.pending_count": 1,
+          "app.turn.engine": "main",
         }),
       }),
     ]);
@@ -229,6 +230,7 @@ describe("conversation work telemetry", () => {
       expect.objectContaining({
         trace_id: oldest?.trace_id,
         parent_span_id: oldest?.span_id,
+        attributes: expect.objectContaining({ "app.turn.engine": "main" }),
         links: [
           expect.objectContaining({
             trace_id: newest?.trace_id,

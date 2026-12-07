@@ -17,7 +17,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { unwrapCurrentInstruction } from "@/chat/current-instruction";
 import { renderThreadContext } from "@/chat/input-tags";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
 import type { ContextSummary } from "@/chat/agent/context-summary";
 import {
@@ -73,7 +73,6 @@ import {
   estimateReplacementTokens,
   measuredReplacementTokens,
 } from "@/chat/services/context-compaction-tokens";
-import { estimateMessagesTokens } from "@/chat/services/token-estimate";
 import {
   withCompactionSpan,
   type CompactionMode,
@@ -121,12 +120,6 @@ export interface ActiveContextCompactionArgs {
    * usage counts them, so a replacement estimate must count them too.
    */
   requestOverheadTokens?: number;
-  /**
-   * The provider-measured input of an earlier request that held
-   * `piMessages` and the request overhead, such as a core step's request
-   * whose reply steering made stale. Main has none.
-   */
-  measuredInputTokens?: number | undefined;
   runtimeContextMessages?: PiMessage[];
   signal?: AbortSignal | undefined;
   /** True when the runtime context message at `index` belongs to this Turn. */
@@ -606,15 +599,11 @@ function loadCompactionSource(
   return { reason: "missing_context" };
 }
 
-/**
- * Estimates the history, pending and appended messages with the request
- * overhead. A measured input replaces the estimate of what it counted.
- */
+/** Estimates history, pending and appended messages, and request overhead. */
 export function estimateSourceTokens(
   args: Pick<
     ActiveContextCompactionArgs,
     | "appendedLater"
-    | "measuredInputTokens"
     | "modelId"
     | "pendingMessages"
     | "piMessages"
@@ -623,11 +612,6 @@ export function estimateSourceTokens(
 ) {
   const pending = (args.pendingMessages ?? []).map((entry) => entry.message);
   const later = [...pending, ...(args.appendedLater ?? [])];
-  if (args.measuredInputTokens !== undefined) {
-    return (
-      args.measuredInputTokens + estimateMessagesTokens(later, args.modelId)
-    );
-  }
   return estimateHistoryTokens(
     [...args.piMessages, ...later],
     args.modelId,

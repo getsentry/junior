@@ -12,7 +12,7 @@ import {
   webActorFromUser,
 } from "./web-input";
 import { piMessageFromHistoryItem } from "@/core/history/items";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { escapeTagTextAndQuotes, renderTag } from "@sentry/junior-plugin-api";
 import { compat__loadReplyAgentMessage } from "@/delivery/compat__turn-ended";
 import { appendHistoryBase } from "@/core/history/base";

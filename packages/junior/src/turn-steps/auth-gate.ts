@@ -1,8 +1,8 @@
 // When a sandbox call of a core Turn returns main's `auth_required` signal,
 // the host decides from the Turn requester what the Turn does. A person in a
 // Conversation that waits for sign-in gets main's private link, and the Turn
-// waits on `auth:<kind>:<provider>` until the link expires. Any other
-// requester, such as a dispatch or a child agent, gets main's blocked result.
+// waits on `auth:<kind>:<provider>` with no end, as main's does. Any other
+// requester, such as a dispatch or a child agent, gets main's failed result.
 import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
@@ -24,7 +24,6 @@ import {
 import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
-  missingAuthorizationReason,
 } from "@/chat/services/auth-pause";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
@@ -70,13 +69,12 @@ export type SignInWaiter = {
 
 /**
  * Main's rule for a Turn that can wait for a sign-in: a person's Turn, with
- * their credentials, where `waitsForSignIn` allows it. Else gives whether the
- * Turn acts with a person's credentials, which main's reason names.
+ * their credentials, where `waitsForSignIn` allows it.
  */
 export async function signInWaiter(
   { requester, credentialContext }: TurnRequester,
   waitsForSignIn: () => Promise<boolean>,
-): Promise<SignInWaiter | { personCredentials: boolean }> {
+): Promise<SignInWaiter | undefined> {
   const { actor } = requester.payload;
   // The link goes to the user whose credentials the Turn acts with.
   const userId = credentialUserSubjectId(credentialContext);
@@ -86,14 +84,16 @@ export async function signInWaiter(
     !isPersonSource(requester.source) ||
     !(await waitsForSignIn())
   ) {
-    return { personCredentials: userId !== undefined };
+    return undefined;
   }
   return { userId, actor, source: requester.source };
 }
 
 /**
  * Posts main's thread notice and gives the result of a call that waits for
- * the person's sign-in: it waits on `reason` until the link expires.
+ * the person's sign-in: it waits on `reason` with no end. A
+ * message that wakes the Turn joins it, so the result tells the model to keep
+ * the request open until the sign-in, as main's supersede does.
  */
 export async function signInWaitResult(
   deps: TurnContextDeps,
@@ -104,7 +104,6 @@ export async function signInWaitResult(
     request: string;
     reused: boolean;
     reason: string;
-    untilMs: number;
     details: ToolResult["details"];
   },
 ): Promise<ToolResult> {
@@ -114,11 +113,11 @@ export async function signInWaitResult(
     content: [
       {
         type: "text",
-        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in.`,
+        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
       },
     ],
     details: args.details,
-    waits: { reason: args.reason, untilMs: args.untilMs },
+    waits: { reason: args.reason },
   };
 }
 
@@ -163,10 +162,16 @@ export function withAuthGate(
       const waiter = await signInWaiter(turnRequester, () =>
         waitsForSignIn(deps, turn.conversationId),
       );
-      if (!("userId" in waiter)) {
+      // Main turns interactive auth off for a Turn that cannot wait and for a
+      // bot author, so the sign-in fails with main's text. With no credential
+      // user, main names the signal's provider before its OAuth app check.
+      if (
+        !waiter &&
+        !credentialUserSubjectId(turnRequester.credentialContext)
+      ) {
         return failed(
           result,
-          missingAuthorizationReason(target.provider, waiter),
+          new AuthorizationFlowDisabledError("plugin", signal.provider).message,
         );
       }
       const unconfigured = unconfiguredOAuthFailure(
@@ -177,9 +182,7 @@ export function withAuthGate(
       if (unconfigured) {
         return failed(result, unconfigured.message);
       }
-      // Main disables the sign-in for a bot author. Main ends that Turn
-      // silently; here the model gets main's text and answers the bot.
-      if (requester.payload.authorIsBot) {
+      if (!waiter || requester.payload.authorIsBot) {
         return failed(
           result,
           new AuthorizationFlowDisabledError("plugin", target.provider).message,
@@ -195,7 +198,6 @@ export function withAuthGate(
         request: requestText([requester]),
         reused: link.reused,
         reason: signInWaitReason("plugin", target.provider, waiter.userId),
-        untilMs: link.expiresAtMs,
         details: result.details,
       });
     },
@@ -266,14 +268,14 @@ type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
 /**
  * Sends the person a private sign-in link, or keeps the one that this Turn
- * sent within main's reuse window, and records the request. Gives the link's
- * expiry, or the text of why no private link could go out.
+ * sent within main's reuse window, and records the request. Gives whether
+ * it kept the link, or the text of why no private link could go out.
  */
 async function sendLink(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
   { userId, actor, source, provider, scope }: LinkTarget,
-): Promise<{ expiresAtMs: number; reused: boolean } | string> {
+): Promise<{ reused: boolean } | string> {
   const id = authorizationId({
     kind: "plugin",
     provider,
@@ -327,7 +329,7 @@ async function sendLink(
       expiresAtMs,
     },
   });
-  return { expiresAtMs, reused };
+  return { reused };
 }
 
 // The expiry of the newest link of this request, when main's reuse window

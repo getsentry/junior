@@ -5,6 +5,7 @@
  * restore turns auto-archive off for that conversation and that user.
  */
 import type { User } from "@sentry/junior-plugin-api";
+import { conversationIsActiveSql } from "@/conversations/sql/status";
 import {
   and,
   asc,
@@ -98,6 +99,7 @@ function treeIsQuiet(run: ArchiveRun) {
         ),
         or(
           ne(juniorConversations.executionStatus, "idle"),
+          conversationIsActiveSql(juniorConversations),
           gt(
             sql`coalesce(${juniorConversations.stoppedAt}, ${juniorConversations.lastActivityAt})`,
             runCutoff(run),

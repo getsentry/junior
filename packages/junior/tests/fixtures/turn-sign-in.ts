@@ -162,6 +162,7 @@ export async function createSignInHarness(
             },
           },
         ],
+        onSilentEnd: () => Promise.resolve([]),
         waitBeforeRequest: () => Promise.resolve(undefined),
         afterReply: () => Promise.resolve([]),
         close: () => {},

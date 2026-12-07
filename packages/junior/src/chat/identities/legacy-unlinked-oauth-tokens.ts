@@ -9,7 +9,7 @@ import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { withSpan } from "@/chat/logging";
 import { getOAuthAccountProviders } from "@/chat/plugins/credential-hooks";
 import { isNativeIdentityProvider } from "./identity";

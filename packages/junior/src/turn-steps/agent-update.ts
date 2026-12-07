@@ -14,10 +14,7 @@ import { findUpdateWatches } from "@/conversations/watch-events";
 import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
-import {
-  failedTurnUpdate,
-  workerLostTurnUpdate,
-} from "@/conversations/turn-update";
+import { workerLostTurnUpdate } from "@/conversations/turn-update";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnInputs } from "@/core/turn/inbox";
@@ -33,7 +30,7 @@ import {
   watchDestinationKey,
 } from "@/delivery/destination";
 import type { HostEngineContext } from "./engine-context";
-import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { compat__failedTurnUpdate } from "./compat__turn-failure";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 
@@ -192,9 +189,10 @@ async function findTurnWatchIds(
   return watches.map(({ watch }) => watch.id);
 }
 
-// As main: a failed Turn reports its failure code, and one whose worker died
-// on its last try says so, as main's worker give-up does. Any other Turn
-// reports its answer, else its last reply, which is the child's final text.
+// As main: a failed Turn reports its failure as main words it, and one whose
+// worker died on its last try says so, as main's worker give-up does. Any
+// other Turn reports its answer, else its last reply, which is the child's
+// final text.
 async function turnUpdate(
   app: Pick<AppContext, "stores">,
   engineCtx: Pick<HostEngineContext, "executor">,
@@ -215,7 +213,7 @@ async function turnUpdate(
   if (turn.state === "failed") {
     return {
       status: "failed",
-      text: failedTurnUpdate(compat__turnFailureLabels(turn).failureCode).text,
+      text: (await compat__failedTurnUpdate(engineCtx, turn)).text,
     };
   }
   const answer = readTurnAnswer(

@@ -68,7 +68,7 @@ import {
   createTurnLifecycle,
   type FailConversationTurnInput,
 } from "@/conversations/turn-lifecycle";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 
 export interface AssistantLifecycleEvent {
   channelId: string;

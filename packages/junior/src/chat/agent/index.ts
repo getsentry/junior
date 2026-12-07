@@ -63,7 +63,7 @@ import {
   withAgentRequest,
   writeAgentHistory,
 } from "@/chat/pi/agent-history";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { createRepositoryInstructionsContext } from "@/chat/agent/repository-context";
 import {
@@ -113,7 +113,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/chat/usage";
+} from "@/core/usage";
 import {
   AuthPausePersistenceError,
   AuthorizationFlowDisabledError,
@@ -188,7 +188,7 @@ import {
   recordToolBatch,
   toolBatchSpanAttributes,
 } from "@/chat/agent/tool-batch";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { loadModelSession } from "@/core/history/base";
 import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 

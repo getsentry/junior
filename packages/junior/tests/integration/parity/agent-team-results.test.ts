@@ -22,7 +22,8 @@ import {
   messageTexts,
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
-import { createEngineFixture, ENGINES, mainRace } from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { mainRace } from "../../fixtures/engine-cases";
 
 // Past main's work lease, and past core's lease and the sweep's stall time.
 const WORKER_LEASE_GONE_SECONDS = 601;
@@ -272,6 +273,52 @@ describe.each(ENGINES)(
           ]);
         },
       );
+
+      it("gives a child's message and its result that wait together as one message", async () => {
+        // The root's Turn runs on until the child's Turn has ended, so the
+        // child's message and result wait together in the root's inbox.
+        const root = heldReply("Started.");
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.replyIn(
+          "TASK-WORKER",
+          calls(messageAgent("parent", "WORKER-UPDATE")),
+          "WORKER-DONE",
+          ...SPARE_STEPS,
+        );
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-WORKER.", name: "worker" })),
+          root.step,
+          ...SPARE_STEPS,
+        );
+        void vi
+          .waitFor(
+            async () => {
+              const [started] = resultsIn(
+                fixture.model.agentPrompts(),
+                PERSON_TEXT,
+              );
+              const child = JSON.parse(started!).conversation_id;
+              expect(
+                (await fixture.events(child)).map(({ type }) => type),
+              ).toContain("turn_completed");
+            },
+            { timeout: 10_000 },
+          )
+          .then(() => root.release());
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const last = rootPrompts(fixture.model.agentPrompts()).at(-1)!;
+        const message = { ...last, messages: last.messages.slice(-1) };
+        expect(messageTexts(message)).toEqual([
+          expect.stringMatching(/^<agent-message [^]*\nWORKER-UPDATE\n/),
+          expect.stringMatching(/^<agent-result [^]*\nWORKER-DONE\n/),
+        ]);
+      });
     });
 
     describe("agent-teams:result-waiting-on", () => {
@@ -425,6 +472,35 @@ describe.each(ENGINES)(
         expect(await markerOutcomes(fixture)).toEqual({
           halt: [["aborted"], ["aborted"]],
         });
+      });
+    });
+
+    describe("agent-teams:child-stop-across-flip", () => {
+      it("ends a stopped child's markers as aborted when the stop comes after a flip", async () => {
+        const child = heldReply(calls(listAgents));
+        const { fixture, run } = await delegate(
+          { engine, flippable: true },
+          calls(startAgent({ task: "TASK-HALT.", name: "halt" })),
+          calls(
+            executeTool("stopAgent", (prompt) => {
+              fixture.flipEngine();
+              return { conversation_id: startedChild(prompt) };
+            }),
+          ),
+          {
+            text: () => {
+              fixture.model.releaseHeld();
+              return "Stopped.";
+            },
+          },
+        );
+        fixture.model.replyIn("TASK-HALT", child.step, ...SPARE_STEPS);
+
+        await run();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        expect(await markerOutcomes(fixture)).toEqual({ halt: [["aborted"]] });
       });
     });
   },

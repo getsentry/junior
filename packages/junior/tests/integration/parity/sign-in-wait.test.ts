@@ -1,6 +1,7 @@
 // A sign-in wait in a sequential tool batch, on each engine: the calls after
 // the one that waits do not run, and the model gets Pi's "No result
-// provided" error for each of them once the person signs in.
+// provided" error for each of them once the person signs in. A sign-in wait
+// also outlasts its link.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -9,6 +10,8 @@ import {
 import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
+import { OAUTH_STATE_TTL_MS } from "@/chat/oauth-flow";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
@@ -90,6 +93,9 @@ function counterPlugin() {
   return { plugin, runs };
 }
 
+// The Slack person that the fixture mentions as, in the dashboard.
+const SLACK_PERSON_EMAIL = "testuser@example.com";
+
 const batch = (...calls: [string, Record<string, unknown>][]) => ({
   text: "",
   toolCalls: calls.map(([name, args]) => ({ name, arguments: args })),
@@ -115,6 +121,61 @@ function toolResults(prompt: AgentPrompt): [string, boolean][] {
 describe.each(ENGINES)("Sign-in waits on %s", { timeout: 60_000 }, (engine) => {
   beforeEach(() => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+  });
+
+  describe("turn-lifecycle:sign-in-wait-never-expires", () => {
+    type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+    const status = async (fixture: Fixture) => {
+      const id = encodeURIComponent(fixture.conversationId(THREAD_TS));
+      const response = await fixture.dashboardRequest(
+        SLACK_PERSON_EMAIL,
+        `/api/conversations/${id}`,
+      );
+      return ((await response.json()) as { status: unknown }).status;
+    };
+
+    it("keeps waiting for an MCP sign-in after its link expires", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [budgetPlugin],
+      });
+      fixture.model.reply(
+        batch([
+          "searchMcpTools",
+          { provider: EVAL_MCP_AUTH_PROVIDER, intent: "look up the budget" },
+        ]),
+      );
+      await fixture.mention({ text: "Find the budget.", ts: THREAD_TS });
+      await fixture.drain();
+      expect(await status(fixture)).toBe("needs_input");
+
+      await fixture.advanceTime(MCP_AUTH_SESSION_TTL_MS / 1000 + 60);
+      // The heartbeat's sweep ends a wait that no wake reaches.
+      await fixture.heartbeat();
+      await fixture.drain();
+
+      expect(await status(fixture)).toBe("needs_input");
+    });
+
+    it("keeps waiting for a plugin sign-in after its link expires", async () => {
+      vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+      vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [evalOAuthPlugin],
+      });
+      fixture.model.reply(batch(["evalOauth_issues", {}]));
+      await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
+      await fixture.drain();
+      expect(await status(fixture)).toBe("needs_input");
+
+      await fixture.advanceTime(OAUTH_STATE_TTL_MS / 1000 + 60);
+      // The heartbeat's sweep ends a wait that no wake reaches.
+      await fixture.heartbeat();
+      await fixture.drain();
+
+      expect(await status(fixture)).toBe("needs_input");
+    });
   });
 
   describe("tools-guardian:sign-in-wait-skips-later-calls", () => {
