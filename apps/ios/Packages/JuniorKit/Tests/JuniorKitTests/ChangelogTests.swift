@@ -80,6 +80,9 @@ private let pull = "https://github.com/getsentry/junior/pull"
         ChangelogGroup(
           title: "Bug Fixes 🐛",
           entries: ["Read Conversations from Junior 0.310 ([#3884](\(pull)/3884))"]),
+        ChangelogGroup(
+          title: "Internal Changes 🔧",
+          entries: ["Build, test, and screenshot the iOS app ([#3605](\(pull)/3605))"]),
       ])
     #expect(releases[2].groups.map(\.entries) == [["Add a native iOS client ([#3544](\(pull)/3544))"]])
   }

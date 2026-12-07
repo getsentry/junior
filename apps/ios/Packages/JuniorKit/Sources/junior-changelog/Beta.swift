@@ -88,14 +88,15 @@ func pullRequestNumbers(subjects: [String]) -> Set<Int> {
   Set(subjects.compactMap { subject in subject.firstMatch(of: #/ \(#(\d+)\)$/#).flatMap { Int($0.1) } })
 }
 
-/// `markdown` with each released entry of `pullRequests` scoped `(ios)`, in
-/// place of Craft's scope, so the app shows each pull request that changed
-/// `apps/ios`.
-func markingIOSEntries(_ markdown: String, pullRequests: Set<Int>) -> String {
-  markdown.split(separator: "\n", omittingEmptySubsequences: false).map { line in
-    guard line.hasPrefix("- "), let number = line.firstMatch(of: #/ in \[#(\d+)\]\(/#).flatMap({ Int($0.1) }),
+/// `markdown` with only the released entries of `pullRequests`, each scoped
+/// `(ios)` in place of Craft's scope. The app then lists the pull requests
+/// that changed `apps/ios`, as the TestFlight notes do, whatever their scope.
+func keepingIOSEntries(_ markdown: String, pullRequests: Set<Int>) -> String {
+  markdown.split(separator: "\n", omittingEmptySubsequences: false).compactMap { line in
+    guard line.hasPrefix("- ") else { return String(line) }
+    guard let number = line.firstMatch(of: #/ in \[#(\d+)\]\(/#).flatMap({ Int($0.1) }),
       pullRequests.contains(number)
-    else { return String(line) }
+    else { return nil }
     return "- (ios) " + line.dropFirst(2).replacing(#/^\([^)]*\) /#, with: "")
   }.joined(separator: "\n")
 }

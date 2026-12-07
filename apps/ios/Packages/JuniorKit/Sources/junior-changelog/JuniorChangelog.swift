@@ -8,8 +8,8 @@ import Foundation
 ///
 /// An iOS entry is a commit that changes `apps/ios`, whatever its scope.
 ///
-/// `beta` lists the iOS entries since the latest release tag. It scopes the
-/// released iOS entries in CHANGELOG.md `(ios)`, adds the new ones as an
+/// `beta` lists the iOS entries since the latest release tag. It keeps only
+/// the released iOS entries in CHANGELOG.md, adds the new ones as an
 /// Upcoming section, and writes
 /// `{"version", "channel", "commit", "notes"}` to `result.json`.
 ///
@@ -51,7 +51,7 @@ struct JuniorChangelog {
     let pullRequests = pullRequestNumbers(subjects: try iosSubjects("HEAD"))
 
     let changelogURL = URL(fileURLWithPath: changelogPath)
-    let released = try markingIOSEntries(String(contentsOf: changelogURL, encoding: .utf8), pullRequests: pullRequests)
+    let released = try keepingIOSEntries(String(contentsOf: changelogURL, encoding: .utf8), pullRequests: pullRequests)
     try changelog(released, upcoming: commits).write(to: changelogURL, atomically: true, encoding: .utf8)
     let notes = betaNotes(commits: commits, since: release, commit: head)
     try JSONEncoder().encode(Result(version: release, channel: channel, commit: head, notes: notes))

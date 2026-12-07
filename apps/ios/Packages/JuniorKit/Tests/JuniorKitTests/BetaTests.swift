@@ -49,7 +49,7 @@ import Testing
     #expect(betaCommit(notes: notes) == "abc1234")
   }
 
-  @Test func scopesReleasedEntriesOfIOSPullRequests() {
+  @Test func keepsOnlyReleasedEntriesOfIOSPullRequests() {
     #expect(pullRequestNumbers(subjects: [rename.subject, "Merge main", "ref(core): B (#12) (#13)"]) == [4044, 13])
     let markdown = """
       ## 0.313.0
@@ -64,11 +64,13 @@ import Testing
 
       - (conversations) Keep the drawer by @a in [#4063](https://x/4063)
       - (core) Not iOS by @a in [#4064](https://x/4064)
+      - (ios) Only a workflow by @a in [#4065](https://x/4065)
       """
-    let marked = markingIOSEntries(markdown, pullRequests: [4062, 4063])
+    let marked = keepingIOSEntries(markdown, pullRequests: [4062, 4063])
     #expect(marked.contains("- (ios) Keep the title by @a in [#4062](https://x/4062)"))
     #expect(marked.contains("- (ios) Keep the drawer by @a in [#4063](https://x/4063)"))
-    #expect(marked.contains("- (core) Not iOS by @a in [#4064](https://x/4064)"))
+    #expect(!marked.contains("#4064"))
+    #expect(!marked.contains("#4065"))
     let entries = ChangelogParser.parse(from: marked).flatMap(\.groups).flatMap(\.entries)
     #expect(entries == ["Keep the title ([#4062](https://x/4062))", "Keep the drawer ([#4063](https://x/4063))"])
   }

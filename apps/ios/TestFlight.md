@@ -15,8 +15,9 @@ label to its pull request.
 - **In-app changelog:** the beta adds the same commits as an `Upcoming`
   section to the root `CHANGELOG.md` that the app bundles. Craft writes the
   released sections at each server release, from the pull request titles.
-  The beta scopes each released entry of an iOS commit `(ios)`, because the
-  app shows only `(ios)` entries.
+  The beta keeps only the released entries of iOS commits and scopes them
+  `(ios)`, which the app reads. The app shows every category, so it lists
+  the same commits as the notes.
 
 An iOS commit is a commit that changes `apps/ios`, whatever the scope of its
 subject. A `ref(conversations)` pull request that changes the app shows, and
