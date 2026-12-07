@@ -1119,20 +1119,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 240,
+        "line": 239,
         "name": "runs a parent's message to a Thread after the person's running Turn, in a Turn of its own",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 288,
+        "line": 284,
         "name": "ends a person's sign-in pause in a Thread when the parent's message arrives",
         "path": "switchable"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "Core writes parent messages to its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage) with delivery defer (src/chat/child-agents/parent-message.ts:61). parity/child-agent-stop-trees.test.ts:165 passes on both engines: parent input that arrives during a person's Turn in a Thread runs after it, in a Turn of its own. Gap: parity/child-agent-stop-trees.test.ts:212 (coreGap). Main's new input supersedes the Thread's Turn that waits for the person's sign-in (src/chat/task-execution/conversation-turn.ts:599-611), so the sign-in pause ends. Core's placement ignores a waiting Turn of another group (src/core/turn/place.ts:66-98 assignTurn), so it runs the parent's input in a new Turn and the person's Turn keeps waiting for the sign-in."
+    "note": "Core writes parent messages to its own inbox (src/turn-steps/ingress.ts:writeCoreParentMessage) with delivery defer (src/chat/child-agents/parent-message.ts:61). parity/child-agent-stop-trees.test.ts checks on both engines that parent input that arrives during a person's Turn in a Thread runs after it, in a Turn of its own, and that a parent's message ends the person's sign-in pause. Main's new input supersedes the Thread's Turn that waits for the person's sign-in (src/chat/task-execution/conversation-turn.ts:593-605); core's placement ends it when the parent's input takes a new Turn (src/turn-steps/placement-rules.ts endsWait), as for turn-lifecycle:other-input-ends-web-sign-in-wait."
   },
   {
     "id": "agent-teams:person-input-ends-thread-stop",
@@ -2584,12 +2583,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 344,
+        "line": 337,
         "name": "does not run a grandchild's message that a tree stop skipped once new work ends the stop",
         "path": "switchable"
       }
     ],
-    "note": "The gap text is stale: neither engine runs the skipped message again. parity/child-agent-stop-trees.test.ts:268 passes on both engines with shared asserts: a message that waits for a grandchild at the stop never runs, and a newer message ends the stop and runs. Main drops it at the stop (src/chat/child-agents/stop.ts:304-315; src/chat/child-agents/parent-message.ts:178) and at the next attempt (src/chat/child-agents/child-input.ts:236-243). Core drops it at the stop (src/chat/conversations/session-stop.ts:288) and at placement (src/turn-steps/placement-rules.ts:102-112)."
+    "note": "The gap text is stale: neither engine runs the skipped message again. parity/child-agent-stop-trees.test.ts:337 passes on both engines with shared asserts: a message that waits for a grandchild at the stop never runs, and a newer message ends the stop and runs. Main drops it at the stop (src/chat/child-agents/stop.ts:304-315; src/chat/child-agents/parent-message.ts:178) and at the next attempt (src/chat/child-agents/child-input.ts:236-243). Core drops it at the stop (src/chat/conversations/session-stop.ts:288) and at placement (src/turn-steps/placement-rules.ts:102-112)."
   },
   {
     "id": "agent-teams:stop-pending-child-never-runs",
@@ -15337,7 +15336,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "Main ends the waiting Turn and answers the new message in a new Turn; the late sign-in resumes the old Turn, which sees the drop and only confirms the connection. Core answers the new message in the woken Turn, reuses its link, and a late sign-in only saves the grant. parity/mcp-auth-newer-request.test.ts:70 asserts each engine's side (:92-132).",
+    "note": "Main ends the waiting Turn and answers the new message in a new Turn; the late sign-in resumes the old Turn, which sees the drop and only confirms the connection. Core answers the new message in the woken Turn, reuses its link, and a late sign-in only saves the grant. parity/mcp-auth-newer-request.test.ts:106 asserts each engine's side (:127-167).",
     "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
@@ -15439,7 +15438,7 @@
       }
     ],
     "coreFlag": "intended-difference",
-    "note": "On core a new message joins a Turn that waits for its tool-call sign-in, which answers it, so no Turn restores the pending provider. Main ends the waiting Turn with no reply and answers in a new Turn that skips it (`chat/agent/tools.ts:687-699`). parity/mcp-auth-newer-request.test.ts:144 asserts each engine's side (:171-174). Thomas Jiang, 2026-12-03: \"Separate for early waits\". So a Turn that waits before its request takes no input: the new message runs as its own Turn, which skips the pending provider and answers, as on main (`parity/mcp-auth.test.ts`, tools-guardian:mcp-restore-connected-providers).",
+    "note": "On core a new message joins a Turn that waits for its tool-call sign-in, which answers it, so no Turn restores the pending provider. Main ends the waiting Turn with no reply and answers in a new Turn that skips it (`chat/agent/tools.ts:687-699`). parity/mcp-auth-newer-request.test.ts:231 asserts each engine's side (:256-259). Thomas Jiang, 2026-12-03: \"Separate for early waits\". So a Turn that waits before its request takes no input: the new message runs as its own Turn, which skips the pending provider and answers, as on main (`parity/mcp-auth.test.ts`, tools-guardian:mcp-restore-connected-providers).",
     "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs."
   },
   {
@@ -18490,7 +18489,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/schedule.test.ts",
-        "line": 794,
+        "line": 795,
         "name": "stops the running Turn and the Turn that supersedes it, so no Turn starts",
         "path": "core-only"
       }
@@ -19026,6 +19025,36 @@
     ],
     "note": "turn-supersede.test.ts:55 checks on both engines: the running Turn ends cancelled with no reply or further model request, the mention runs as its own Turn with its author as Actor, and that Turn's prompt has the real result of the tool call the ended Turn asked for. Main runs the step's tool batch, and at turn_end finishModelStep drains the mention, which sets the yield (src/chat/agent/index.ts:1115-1186, src/chat/task-execution/slack-work.ts:335, :352, :463); supersedeTurnForInput then ends the paused Turn (src/chat/task-execution/supersede-turns.ts:118). Core supersedes at placement (src/core/turn/place.ts:97). A superseded Turn whose committed reply asks for tools keeps its lease and runs that batch (src/core/turn/state.ts commitOutcome, src/core/turn/advance.ts runClaimedStep), and the batch's commit ends it. When a tool of that batch asks to wait, such as for a sign-in, the Turn waits instead, as main parks it for authorization and gives the mention its own Turn (src/chat/providers/slack/turn.ts:607-622); the mention's Turn runs first and the waiting Turn resumes after the sign-in. mcp-auth.test.ts checks it on both engines.",
     "decision": "Decided 2026-12-06 (Thomas Jiang): \"i just want parity with main using the new turn engine\""
+  },
+  {
+    "id": "turn-lifecycle:other-input-ends-web-sign-in-wait",
+    "domain": "turn-lifecycle",
+    "area": "supersede",
+    "behavior": "While a dashboard, Event or parent Turn waits for a sign-in, another participant's dashboard message, an Event or a parent's message starts a new Turn that ends the waiting Turn and removes its connect prompt, so a later sign-in runs nothing. A Slack Turn's sign-in wait stays.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:593-605 (supersedeOpenMailboxTurns)",
+      "packages/junior/src/chat/task-execution/supersede-turns.ts:98-109 (deleteWebAuthorization)",
+      "packages/junior/src/turn-steps/placement-rules.ts:createTurnPlacementRules (endsWait)",
+      "packages/junior/src/core/turn/place.ts:planPlacement (endWaits)"
+    ],
+    "entryPoints": ["dashboard message", "Event", "messageAgent tool"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth-newer-request.test.ts",
+        "line": 180,
+        "name": "ends a dashboard Turn's sign-in wait when another participant writes, and runs nothing after the sign-in",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mcp-auth-newer-request.test.ts",
+        "line": 205,
+        "name": "ends a dashboard Turn's sign-in wait when an Event comes, and runs nothing after the sign-in",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main supersedes every other open mailbox Turn (web, Event or parent input) when a new one starts, and drops the connect prompt of one that waited for a sign-in. Core's host rule endsWait (src/turn-steps/placement-rules.ts) names those waiting Turns, and placement ends them as superseded when the input takes a new Turn (src/core/turn/schedule.ts applyPlacement); endOpenSignIns removes the prompt at the end. A waiting Turn of the input's own group still takes the input (turn-lifecycle:supersede-clears-connect-prompt). parity/mcp-auth-newer-request.test.ts checks another participant's message and an Event on both engines; parity/child-agent-stop-trees.test.ts checks a parent's message (agent-teams:person-and-parent-input-separate). The Slack case is parity/mcp-auth.test.ts (tools-guardian:resume-credential-actor-matches)."
   },
   {
     "id": "turn-lifecycle:other-source-steering-stays-pending",
@@ -20297,7 +20326,7 @@
     "entryPoints": ["dashboard message"],
     "mainCases": [],
     "decision": "Decided 2026-11-29 (Thomas Jiang, plan B): a person's new input joins the Turn that waits for their tool-call sign-in and wakes it. Kept 2026-12-03 (Thomas Jiang, \"Separate for early waits\"): only a Turn that waits before its request takes no new inputs.",
-    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt. The Turn counts differ by that decision: main runs 2 Turns (the superseded one and the new one), core runs 1 (the woken Turn); parity/mcp-auth-newer-request.test.ts:145 asserts each engine's side (:171-174).",
+    "note": "Covered on both engines in mcp-auth-newer-request.test.ts: the dashboard shows the connect prompt while the Turn waits for a sign-in, and a new message removes it. Main supersedes the waiting Turn (supersede-turns.ts deleteWebAuthorization); core wakes the waiting Turn with the message (the decided join-and-wake for tool-call waits), and its end removes the prompt. The Turn counts differ by that decision: main runs 2 Turns (the superseded one and the new one), core runs 1 (the woken Turn); parity/mcp-auth-newer-request.test.ts:231 asserts each engine's side (:256-259).",
     "coreFlag": "intended-difference"
   },
   {
@@ -20489,14 +20518,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 142,
+        "line": 141,
         "name": "stops each running child agent below a root that a person stops",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 195,
+        "line": 194,
         "name": "stops a child agent that the stopped root's step spawns after the stop",
         "path": "switchable"
       },
@@ -20811,7 +20840,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/schedule.test.ts",
-        "line": 307,
+        "line": 308,
         "name": "writes nothing for a duplicate input, and wakes again with the same key",
         "path": "core-only"
       },

@@ -54,6 +54,7 @@ function rules(
       };
     },
     committed: async () => {},
+    endsWait: () => false,
   };
 }
 
@@ -218,6 +219,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     await placeInputs(engineCtx, CONVERSATION_ID, {
       decide,
       committed: async () => {},
+      endsWait: () => false,
     });
 
     expect(decide).not.toHaveBeenCalled();

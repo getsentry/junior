@@ -89,6 +89,7 @@ export const PLACE_EVERY_INPUT: PlacementRules = {
     ),
   }),
   committed: async () => {},
+  endsWait: () => false,
 };
 
 /** Stop rules that move every input sent after the stop and keep none. */

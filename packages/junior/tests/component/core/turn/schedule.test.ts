@@ -67,6 +67,7 @@ const PLACE_ALL: PlacementRules = {
     ),
   }),
   committed: async () => {},
+  endsWait: () => false,
 };
 // The wake a worker gets when nothing is open or waits.
 const IDLE_WAKE = { open: undefined, waiting: [] };

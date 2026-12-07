@@ -61,6 +61,11 @@ export type PlacementRules = {
       placed: Pick<WaitingInput, "source">[];
     },
   ): Promise<void>;
+  /**
+   * True when a new Turn of `input` ends `waiting`, a waiting Turn that the
+   * input does not join, as when new input replaces a wait for a sign-in.
+   */
+  endsWait(input: WaitingInput, waiting: OpenTurn): boolean;
 };
 
 /**
@@ -142,6 +147,8 @@ type PlacementStep =
       priority: number;
       /** The started Turn that the new Turn supersedes. */
       supersede?: string | undefined;
+      /** The waiting Turns that the new Turn ends. */
+      endWaits?: string[];
     };
 
 /** What a placement writes, from `planPlacement`. */
@@ -170,20 +177,22 @@ export function isPlannedNewTurn(turn: PlannedTurn): boolean {
 }
 
 /**
- * Plans a placement. Inputs come in sent order. The inputs to place go
- * interrupts first, then steers, then by rank, then in sent order, and each
- * takes the Turn that `assignTurn` picks. An input that needs a new Turn
- * while a Turn that does not wait is open, and does not supersede it, stops
- * the walk: it and every later input wait for the Turns ahead.
+ * Plans a placement. Inputs to place go interrupts first, then steers, then
+ * by rank, then in sent order, each to the Turn that `assignTurn` picks. An
+ * input that needs a new Turn while a Turn that does not wait is open, and
+ * does not supersede it, stops the walk: it and every later input wait. A
+ * new Turn ends each waiting Turn that `endsWait` names for its input.
  */
 export function planPlacement({
   inputs,
   decisions,
   openTurns,
+  endsWait,
 }: {
   inputs: WaitingInput[];
   decisions: Map<string, PlacementDecision>;
   openTurns: OpenTurn[];
+  endsWait: PlacementRules["endsWait"];
 }): PlacementPlan {
   const decided = inputs.map((input, sentOrder) => {
     const decision = decisions.get(input.inputId);
@@ -223,22 +232,36 @@ export function planPlacement({
       turnId: `${NEW_TURN_PREFIX}${steps.length}`,
       state: "queued",
       groupKey: input.groupKey,
+      source: input.source,
       started: false,
       waitKind: null,
       interrupt: input.delivery !== "defer",
     };
+    const endWaits = turns.filter(
+      (turn) =>
+        turn.state === "waiting" &&
+        !resume.has(turn.turnId) &&
+        endsWait(input, turn),
+    );
     steps.push({
       inputId: input.inputId,
       create: created.turnId,
       priority: choice.create.priority,
       supersede: choice.supersede?.turnId,
+      ...(endWaits.length > 0
+        ? { endWaits: endWaits.map((turn) => turn.turnId) }
+        : undefined),
     });
     // As `findOpenTurns` would read them: a supersede or an interrupt that
-    // goes ahead runs first, and a superseded Turn takes no more inputs.
+    // goes ahead runs first, and a superseded or ended Turn takes no more
+    // inputs.
+    const left = turns.filter(
+      (turn) => turn !== choice.supersede && !endWaits.includes(turn),
+    );
     turns =
       choice.supersede || choice.create.ahead
-        ? [created, ...turns.filter((turn) => turn !== choice.supersede)]
-        : [...turns, created];
+        ? [created, ...left]
+        : [...left, created];
   }
   const holdUntil = decided.flatMap(({ decision }) =>
     decision.kind === "hold" ? [decision.until] : [],

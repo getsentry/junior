@@ -26,7 +26,6 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
-import { coreGap } from "../../fixtures/engine-cases";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
@@ -282,62 +281,56 @@ describe.each(ENGINES)(
         expect(instruction(prompts[parentTurn]!)).not.toContain("PERSON-ASKS");
       });
 
-      // Core runs the parent's input in a new Turn and leaves the person's
-      // Turn waiting for the sign-in.
-      it(
-        "ends a person's sign-in pause in a Thread when the parent's message arrives",
-        coreGap(engine),
-        async () => {
-          vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
-          const fixture = await createEngineFixture({
-            engine,
-            plugins: [budgetPlugin],
-          });
-          const { rootId, threadId } = await rootWithThread(fixture, () =>
-            fixture.model.replyIn(
-              "SIGN-IN-ASK",
-              calls({
-                name: "searchMcpTools",
-                arguments: {
-                  provider: EVAL_MCP_AUTH_PROVIDER,
-                  intent: "look up the budget",
-                },
-              }),
-              ...SPARE_STEPS,
-            ),
-          );
-          const authorization = async () =>
-            conversationPendingMessagesReportSchema.parse(
-              await (
-                await fixture.webRequest(
-                  `${conversationPath(threadId)}/pending-messages`,
-                  {},
-                )
-              ).json(),
-            ).authorization;
-          await fixture.webMessage({
-            text: "/eval-auth SIGN-IN-ASK",
-            conversationId: threadId,
-          });
-          await settle(fixture);
-          const paused = await authorization();
-
-          await fixture.webMessage({
-            text: "FOLLOW-UP",
-            conversationId: rootId,
-          });
-          await settle(fixture);
-
-          expect(paused).toBeTruthy();
-          expect(await authorization()).toBeFalsy();
-          const parentTurn = fixture.model
-            .agentPrompts()
-            .find((prompt) => instruction(prompt).includes("PARENT-MORE"));
-          expect(parentTurn && instruction(parentTurn)).not.toContain(
+      it("ends a person's sign-in pause in a Thread when the parent's message arrives", async () => {
+        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [budgetPlugin],
+        });
+        const { rootId, threadId } = await rootWithThread(fixture, () =>
+          fixture.model.replyIn(
             "SIGN-IN-ASK",
-          );
-        },
-      );
+            calls({
+              name: "searchMcpTools",
+              arguments: {
+                provider: EVAL_MCP_AUTH_PROVIDER,
+                intent: "look up the budget",
+              },
+            }),
+            ...SPARE_STEPS,
+          ),
+        );
+        const authorization = async () =>
+          conversationPendingMessagesReportSchema.parse(
+            await (
+              await fixture.webRequest(
+                `${conversationPath(threadId)}/pending-messages`,
+                {},
+              )
+            ).json(),
+          ).authorization;
+        await fixture.webMessage({
+          text: "/eval-auth SIGN-IN-ASK",
+          conversationId: threadId,
+        });
+        await settle(fixture);
+        const paused = await authorization();
+
+        await fixture.webMessage({
+          text: "FOLLOW-UP",
+          conversationId: rootId,
+        });
+        await settle(fixture);
+
+        expect(paused).toBeTruthy();
+        expect(await authorization()).toBeFalsy();
+        const parentTurn = fixture.model
+          .agentPrompts()
+          .find((prompt) => instruction(prompt).includes("PARENT-MORE"));
+        expect(parentTurn && instruction(parentTurn)).not.toContain(
+          "SIGN-IN-ASK",
+        );
+      });
     });
 
     describe("agent-teams:stop-grandchild-rerun-gap", () => {

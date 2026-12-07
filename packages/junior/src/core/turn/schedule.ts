@@ -77,7 +77,7 @@ import {
   type PlacementPlan,
   type PlacementRules,
 } from "@/core/turn/place";
-import { resumeTurns } from "@/core/turn/wait-state";
+import { cancelWaits, resumeTurns } from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 
@@ -164,8 +164,8 @@ export async function wakeForInput(
 /**
  * Places the Conversation's waiting inputs as the host's rules and
  * `planPlacement` decide, under the Conversation lock, then sends the
- * Turn-ended message of each queued Turn that a supersede ended, and the wake
- * that a hold asks for. Call it outside a transaction.
+ * Turn-ended message of each queued or waiting Turn that a new Turn ended,
+ * and the wake that a hold asks for. Call it outside a transaction.
  */
 export async function placeInputs(
   {
@@ -198,6 +198,7 @@ export async function placeInputs(
         inputs,
         decisions,
         openTurns: await findOpenTurns({ executor }, conversationId),
+        endsWait: rules.endsWait,
       });
       const placedIds = new Set(plan.steps.map((step) => step.inputId));
       return {
@@ -231,8 +232,8 @@ export async function placeInputs(
   }
 }
 
-// Writes a plan under the Conversation lock. Returns the queued Turns that a
-// supersede ended, and the inputs it dropped.
+// Writes a plan under the Conversation lock. Returns the queued or waiting
+// Turns that a new Turn ended, and the inputs it dropped.
 async function applyPlacement(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
@@ -278,6 +279,15 @@ async function applyPlacement(
         if (endedNow) {
           ended.push(step.supersede);
         }
+      }
+      if (step.endWaits) {
+        ended.push(
+          // oxlint-disable-next-line no-await-in-loop -- As above.
+          ...(await cancelWaits(
+            { executor },
+            inArray(juniorTurns.id, step.endWaits),
+          )),
+        );
       }
       // oxlint-disable-next-line no-await-in-loop -- As above.
       const turn = await createTurn(

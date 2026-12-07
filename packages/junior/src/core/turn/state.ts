@@ -43,6 +43,7 @@ import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import type { TurnSource } from "@/db/schema/turn-inbox";
 import type {
   TurnFailureCode,
   TurnState,
@@ -370,6 +371,8 @@ export async function findOpenTurn(
 /** A Turn that has not ended, with the group key of its inputs. */
 export type OpenTurn = Turn & {
   groupKey: string;
+  /** The Source of its first input. Core passes it to the host's rules. */
+  source: TurnSource;
   /** True once any step of the Turn has been claimed. */
   started: boolean;
   /** Where a waiting Turn's step stopped, else null. */
@@ -395,6 +398,7 @@ export async function findOpenTurns(
       turnId: juniorTurns.id,
       state: juniorTurns.state,
       groupKey: juniorTurnInbox.groupKey,
+      source: sql<TurnSource>`(array_agg(${juniorTurnInbox.source} order by ${juniorTurnInbox.createdAt}))[1]`,
       waitKind: juniorTurns.waitKind,
       interrupt: sql<boolean>`bool_or(${juniorTurnInbox.delivery} <> 'defer')`,
       stepSeq: juniorTurns.stepSeq,

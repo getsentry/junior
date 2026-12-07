@@ -43,6 +43,11 @@ const isParentMessage = (input: WaitingInput) =>
 const isWork = (input: WaitingInput) =>
   isPerson(input) || isParentMessage(input);
 
+// Main's mailbox Turns: web, Event and parent input. A new one ends every
+// other open one (`supersedeOpenMailboxTurns`), such as one that waits for a
+// sign-in, and leaves a Slack Turn's wait.
+const MAILBOX_SOURCES = new Set(["web", "event", "parent_message"]);
+
 /** What the rules decide, and when an input ends the stop or the limit. */
 type Decided = {
   decisions: Map<string, PlacementDecision>;
@@ -201,6 +206,9 @@ export function createTurnPlacementRules(
       if (dropped.length > 0) await clearSlackReceipts(app, dropped);
       await compat__endMainWaitsForPlaced(app, conversationId, placed);
     },
+    endsWait: (input, waiting) =>
+      MAILBOX_SOURCES.has(input.source.kind) &&
+      MAILBOX_SOURCES.has(waiting.source.kind),
   };
 }
 

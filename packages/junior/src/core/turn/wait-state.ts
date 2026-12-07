@@ -53,13 +53,27 @@ export async function cancelOlderWaits(
   turn: TurnLease & { conversationId: string },
   wait: TurnWait,
 ): Promise<string[]> {
-  const ended = await endTurns(
+  return await cancelWaits(
     { executor },
     and(
       eq(juniorTurns.conversationId, turn.conversationId),
       ne(juniorTurns.id, turn.turnId),
       waitsOnAny(wait.reasons),
     ),
+  );
+}
+
+/**
+ * Ends the waiting Turns that `where` matches as superseded, drops their
+ * unread inputs, and returns their ids. Call it under the Conversation lock.
+ */
+export async function cancelWaits(
+  { executor }: Pick<EngineContext, "executor">,
+  where: SQL | undefined,
+): Promise<string[]> {
+  const ended = await endTurns(
+    { executor },
+    and(where, eq(juniorTurns.state, "waiting")),
     SUPERSEDED_END,
     {
       waitReasons: null,
