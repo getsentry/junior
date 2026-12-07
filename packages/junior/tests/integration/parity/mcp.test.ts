@@ -360,11 +360,13 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
 
       expect(reviews).toEqual([
         expect.objectContaining({
-          context: expect.objectContaining({ userIntent: RERUN_ASK }),
-          input: {
-            tool_name: "mcp__ci__rerun",
-            arguments: { pipeline: "filestore" },
-          },
+          action: expect.objectContaining({
+            input: {
+              tool_name: "mcp__ci__rerun",
+              arguments: { pipeline: "filestore" },
+            },
+          }),
+          messages: [`[instruction] ${RERUN_ASK}`],
         }),
       ]);
       expect(await reviewedEvents(fixture)).toEqual([

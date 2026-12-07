@@ -1,7 +1,7 @@
-// What Guardian reads about a reviewed call, on each engine: the facts that
-// Junior's code sets, the Turn's earlier rejections, and the root user
-// instructions, whose lines carry their real authors. What Guardian decides
-// from them is the Guardian evals' job.
+// What Guardian reads about a reviewed call, on each engine: the exact call
+// with the facts that Junior's code sets, the Run's earlier calls, and the
+// messages of the work, whose lines carry their real authors. What Guardian
+// decides from them is the Guardian evals' job.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -20,20 +20,14 @@ import {
   ENGINES,
   OTHER_WEB_VIEWER_EMAIL,
 } from "../../fixtures/engine";
-import {
-  DENIED_REASON,
-  mockGuardianReviews,
-} from "../../fixtures/guardian-model";
+import { mockGuardianModel } from "../../fixtures/guardian-model";
 import {
   LEDGER_WRITE,
   ledgerPlugin,
   writeEntries,
 } from "../../fixtures/ledger-plugin";
 import { serveMcpServer } from "../../fixtures/mcp-http-server";
-import {
-  TEST_CHANNEL_ID,
-  TEST_USER_ID,
-} from "../../fixtures/slack/factories/ids";
+import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
 
 const testApp = useAppContext();
 
@@ -44,19 +38,6 @@ const ASK = "Write the standup notes to the ledger.";
 const DONE = "Written.";
 const TEAM_ID = "T123";
 const WRITER = "testuser@example.com";
-
-const LEDGER_TOOL = {
-  annotations: {
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-    readOnlyHint: false,
-  },
-  catalogSource: { id: "ledger", description: "Ledger test tools" },
-  description: "Write an entry to the team ledger.",
-  identity: { id: "ledger.write", name: "write", plugin: "ledger" },
-  name: LEDGER_WRITE,
-};
 
 const MCP_URL = "https://mcp.ci.example.test/mcp";
 const ciPlugin = defineJuniorPlugin({
@@ -179,20 +160,13 @@ async function deployFinished(fixture: Fixture) {
   await fixture.drain();
 }
 
-const evidenceOf = (proposal: Record<string, unknown>) =>
-  z
-    .object({
-      entries: z.array(z.object({ role: z.string(), text: z.string() })),
-    })
-    .parse(proposal["evidence"]).entries;
-
 describe.each(ENGINES)(
   "Guardian proposals on %s",
   { timeout: 60_000 },
   (engine) => {
     describe("tools-guardian:facts-from-junior", () => {
-      it("gives Guardian the Actor, credential, Source and tool that Junior's code knows", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
+      it("gives Guardian the exact call and the person's request", async () => {
+        const reviews = mockGuardianModel(["allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -203,26 +177,15 @@ describe.each(ENGINES)(
         await fixture.mention({ text: ASK, ts: THREAD_TS });
         await fixture.drain();
 
-        const threadTs = fixture.slackTs(THREAD_TS);
-        expect(reviews).toHaveLength(1);
-        expect(reviews[0]!.proposal).toMatchObject({
-          context: {
-            actor: { platform: "slack", teamId: TEAM_ID, userId: TEST_USER_ID },
-            conversationId: fixture.conversationId(THREAD_TS),
-            credential: { actor: { type: "user", userId: TEST_USER_ID } },
-            source: {
-              kind: "slack",
-              visibility: "public",
-              teamId: TEAM_ID,
-              channelId: TEST_CHANNEL_ID,
-              messageTs: threadTs,
-              threadTs,
-            },
-            userIntent: ASK,
-          },
-          input: { entry: "standup notes" },
-          tool: LEDGER_TOOL,
-        });
+        expect(reviews).toEqual([
+          expect.objectContaining({
+            action: expect.objectContaining({
+              tool: LEDGER_WRITE,
+              input: { entry: "standup notes" },
+            }),
+            messages: [`[instruction] ${ASK}`],
+          }),
+        ]);
       });
 
       it("names the MCP tool behind callMcpTool, with its server's marks", async () => {
@@ -235,7 +198,7 @@ describe.each(ENGINES)(
             annotations: { readOnlyHint: false, destructiveHint: false },
           },
         ]);
-        const reviews = mockGuardianReviews(["allow"]);
+        const reviews = mockGuardianModel(["allow"]);
         const fixture = await createEngineFixture({
           engine,
           plugins: [ciPlugin],
@@ -258,19 +221,19 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "Rerun filestore.", ts: THREAD_TS });
         await fixture.drain();
 
-        expect(reviews.map((review) => review.proposal["tool"])).toEqual([
-          {
-            annotations: { readOnlyHint: false, destructiveHint: false },
-            catalogSource: { id: "ci", description: "MCP provider ci" },
-            description: "[ci] Rerun a pipeline",
-            dispatcherName: "callMcpTool",
-            name: "mcp__ci__rerun",
-          },
+        expect(reviews.map((review) => review.action)).toEqual([
+          expect.objectContaining({
+            tool: "mcp__ci__rerun",
+            untrustedServerHints: {
+              readOnlyHint: false,
+              destructiveHint: false,
+            },
+          }),
         ]);
       });
 
       it("marks a call of a Space's Lead", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
+        const reviews = mockGuardianModel(["allow"]);
         const fixture = await createEngineFixture({ engine });
         const { leadId } = await fixture.createLead({ name: "Deploys" });
         fixture.model.replyIn("TASK-LEAD", "WORKER-DONE", ...SPARE_STEPS);
@@ -288,34 +251,8 @@ describe.each(ENGINES)(
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        expect(reviews.map((review) => review.proposal["context"])).toEqual([
-          expect.objectContaining({ conversationId: leadId, lead: true }),
-        ]);
-      });
-
-      // Guardian gets the tool Destination: the channel, with no thread
-      // (chat/agent/types.ts:530-541).
-      it("gives Guardian the channel of a thread reply as its Destination", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
-        const ledger = ledgerPlugin();
-        const fixture = await createEngineFixture({
-          engine,
-          plugins: [ledger.plugin],
-        });
-        fixture.model.reply(writeEntries("standup notes"), DONE);
-
-        await fixture.mention({ text: ASK, ts: THREAD_TS });
-        await fixture.drain();
-
-        expect(
-          reviews.map(
-            (review) =>
-              (review.proposal["context"] as Record<string, unknown>)[
-                "destination"
-              ],
-          ),
-        ).toEqual([
-          { platform: "slack", teamId: TEAM_ID, channelId: TEST_CHANNEL_ID },
+        expect(reviews.map((review) => review.messages)).toEqual([
+          expect.arrayContaining(["[context] [This Run is a Space's Lead.]"]),
         ]);
       });
 
@@ -323,7 +260,7 @@ describe.each(ENGINES)(
       // (chat/plugins/hooks/tools.ts:271-314), from the channel that main's
       // Slack Turn sets (chat/providers/slack/turn.ts:1055).
       it("gives a plugin the channel of a thread reply as its Destination", async () => {
-        mockGuardianReviews(["allow"]);
+        mockGuardianModel(["allow"]);
         const seen: unknown[] = [];
         const probe = defineJuniorPlugin({
           manifest: {
@@ -371,17 +308,8 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:prior-rejections-carry", () => {
-      const rejected = [
-        {
-          decision: "deny",
-          input: { entry: "public" },
-          reason: DENIED_REASON,
-          tool: LEDGER_TOOL,
-        },
-      ];
-
-      it("shows a later review the Turn's earlier rejection, and not the call under review", async () => {
-        const reviews = mockGuardianReviews(["deny", "allow"]);
+      it("shows a later review the Turn's earlier call, and not the call under review", async () => {
+        const reviews = mockGuardianModel(["deny", "allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -393,22 +321,14 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(ledger.written).toEqual(["team"]);
-        const [first, second] = reviews.map((review) => review.proposal);
-        expect(first?.["priorRejectedActions"]).toBeUndefined();
-        expect(second?.["priorRejectedActions"]).toEqual(rejected);
-        const evidence = evidenceOf(second!).map((entry) => entry.role);
-        expect(evidence.slice(-2)).toEqual([
-          `tool ${LEDGER_WRITE} call`,
-          `tool ${LEDGER_WRITE} result`,
-        ]);
-        expect(JSON.stringify(evidenceOf(second!))).not.toContain("team");
-        expect(JSON.stringify(evidenceOf(first!))).not.toContain(
-          `tool ${LEDGER_WRITE}`,
-        );
+        const [first, second] = reviews;
+        expect(first?.earlierCalls).toEqual([]);
+        expect(second?.earlierCalls).toEqual([LEDGER_WRITE]);
+        expect(second?.action["input"]).toEqual({ entry: "team" });
       });
 
       it("keeps the rejection when the Turn goes on in a new worker", async () => {
-        const reviews = mockGuardianReviews(["deny", "allow"]);
+        const reviews = mockGuardianModel(["deny", "allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -429,14 +349,14 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(ledger.written).toEqual(["team"]);
-        expect(reviews[1]?.proposal["priorRejectedActions"]).toEqual(rejected);
+        expect(reviews[1]?.earlierCalls).toEqual([LEDGER_WRITE]);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE]);
       });
     });
 
     describe("tools-guardian:own-lines-authorize", () => {
-      it("labels the requester's earlier lines as the user's and another person's as context, in order", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
+      it("labels each person's line as an instruction and the agent's question as context, in order", async () => {
+        const reviews = mockGuardianModel(["allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -473,13 +393,13 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(ledger.written).toEqual(["notes"]);
-        expect(reviews.map((review) => review.rootLines)).toEqual([
+        expect(reviews.map((review) => review.messages)).toEqual([
           [
-            "user: ALICE-ASK: write the standup notes.",
-            "assistant: Which notes?",
-            "other person: BOB-APPROVES: write them all.",
-            "assistant: Noted.",
-            "user: ALICE-GO: now.",
+            "[instruction] ALICE-ASK: write the standup notes.",
+            "[context] Which notes?",
+            "[instruction] BOB-APPROVES: write them all.",
+            "[context] Noted.",
+            "[instruction] ALICE-GO: now.",
           ],
         ]);
       });
@@ -487,13 +407,13 @@ describe.each(ENGINES)(
 
     describe("tools-guardian:linked-identity-lines", () => {
       const answerLines = (by: string, itemId: string) => [
-        `user: ${by} answered inbox item "${QUESTION}" (${itemId}). The item is done.`,
-        "user: ",
-        "user: Notes (q1): Write",
+        `[instruction] ${by} answered inbox item "${QUESTION}" (${itemId}). The item is done.`,
+        "[instruction] ",
+        "[instruction] Notes (q1): Write",
       ];
 
       it("reads the Slack person's Inbox answer on the web as theirs, since its Identity links to their User", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
+        const reviews = mockGuardianModel(["allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -503,13 +423,17 @@ describe.each(ENGINES)(
         const itemId = await answeredInInbox(fixture, WRITER);
 
         expect(ledger.written).toEqual(["notes"]);
-        expect(reviews.map((review) => review.rootLines)).toEqual([
-          [`user: ${ASK}`, ...answerLines(`Test User (${WRITER})`, itemId)],
+        // The Turn's own input, the answer for the agent, follows them.
+        expect(reviews.map((review) => review.messages.slice(0, 4))).toEqual([
+          [
+            `[instruction] ${ASK}`,
+            ...answerLines(`Test User (${WRITER})`, itemId),
+          ],
         ]);
       });
 
-      it("reads another person's Inbox answer as theirs, and the Slack person's line as another person's", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
+      it("reads another person's Inbox answer as theirs, and as an instruction", async () => {
+        const reviews = mockGuardianModel(["allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -518,9 +442,9 @@ describe.each(ENGINES)(
 
         const itemId = await answeredInInbox(fixture, OTHER_WEB_VIEWER_EMAIL);
 
-        expect(reviews.map((review) => review.rootLines)).toEqual([
+        expect(reviews.map((review) => review.messages.slice(0, 4))).toEqual([
           [
-            `other person: ${ASK}`,
+            `[instruction] ${ASK}`,
             ...answerLines(OTHER_WEB_VIEWER_EMAIL, itemId),
           ],
         ]);
@@ -528,8 +452,8 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:system-actor-no-person-lines", () => {
-      it("gives an Event Turn's review the system Actor and no root lines", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
+      it("gives an Event Turn's review the Event only as context", async () => {
+        const reviews = mockGuardianModel(["allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -540,44 +464,20 @@ describe.each(ENGINES)(
 
         expect(ledger.written).toEqual([DEPLOY]);
         expect(reviews).toHaveLength(1);
-        const [{ proposal, rootLines }] = reviews as [(typeof reviews)[number]];
-        expect(rootLines).toBeUndefined();
-        expect(proposal["context"]).toMatchObject({
-          actor: { platform: "system", name: "event" },
-          credential: { actor: { platform: "system", name: "event" } },
-          source: { kind: "event", eventType: "deploy.finished" },
-          userIntent: expect.stringContaining(WATCH_INTENT),
-        });
-        // The Event's text reaches Guardian only as unlabeled evidence.
-        expect(evidenceOf(proposal).at(-1)).toEqual({
-          role: "user",
-          text: expect.stringContaining(`Deploy ${DEPLOY} finished.`),
-        });
-      });
-
-      // The evidence is the whole agent history, earlier Turns included
-      // (chat/agent/tools.ts:597).
-      it("keeps the person's earlier lines in an Event Turn's evidence", async () => {
-        const reviews = mockGuardianReviews(["allow"]);
-        const ledger = ledgerPlugin();
-        const fixture = await createEngineFixture({
-          engine,
-          plugins: [ledger.plugin, deployPlugin],
-        });
-
-        await deployFinished(fixture);
-
-        expect(evidenceOf(reviews[0]!.proposal)).toContainEqual({
-          role: "user",
-          text: "Watch the deploy.",
-        });
+        const { messages } = reviews[0]!;
+        expect(messages).toContain(
+          `[context] &lt;summary&gt;Deploy ${DEPLOY} finished.&lt;/summary&gt;`,
+        );
+        expect(
+          messages.filter((line) => !line.startsWith("[context] ")),
+        ).toEqual([]);
       });
     });
 
     describe("tools-guardian:brief-is-instruction", () => {
       it("gives a child's Guardian its parent's task as the user's instruction", async () => {
         const TASK = "TASK-LEDGER: write the standup notes to the ledger.";
-        const reviews = mockGuardianReviews(["allow", "allow"]);
+        const reviews = mockGuardianModel(["allow", "allow"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
           engine,
@@ -600,19 +500,14 @@ describe.each(ENGINES)(
 
         expect(ledger.written).toEqual(["notes"]);
         const child = reviews.find(
-          (review) =>
-            (review.proposal["tool"] as { name: string }).name === LEDGER_WRITE,
+          (review) => review.action["tool"] === LEDGER_WRITE,
         );
-        expect(child?.proposal["context"]).toMatchObject({
-          source: { kind: "parent_message" },
-          userIntent: TASK,
-        });
         // Main's stored message wraps the task in <parent-agent-task>
         // (chat/child-agents/parent-message.ts:235-247), and core's keeps
-        // the task's own text; each line is the user's on both.
-        expect(child?.rootLines).toContain(`user: ${TASK}`);
+        // the task's own text; each line is an instruction on both.
+        expect(child?.messages).toContain(`[instruction] ${TASK}`);
         expect(
-          child?.rootLines?.filter((line) => !line.startsWith("user: ")),
+          child?.messages.filter((line) => !line.startsWith("[instruction] ")),
         ).toEqual([]);
       });
     });

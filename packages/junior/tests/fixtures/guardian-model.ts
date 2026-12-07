@@ -10,11 +10,7 @@ import type { ModelRule } from "./ai-emulator";
 
 const LANGUAGE_MODEL_PATH = "/v4/ai/language-model";
 // The first words of Guardian's system prompt, which tell its requests apart.
-const GUARDIAN_PROMPT = "You are judging one planned action";
-const REVIEW_END = ">>> APPROVAL REQUEST END";
-const PLANNED_ACTION = new RegExp(
-  `Planned action JSON:\\n\\n([^]*)\\n\\n${REVIEW_END}`,
-);
+const GUARDIAN_PROMPT = AGENT_GUARDIAN_POLICY.slice(0, 60);
 
 /** What Guardian's model answers to one review. */
 export type GuardianAnswer = "allow" | "ask" | "deny" | "unavailable";
@@ -25,34 +21,29 @@ export const DENIED_REASON = "It sends private data to the world.";
 /** The reason of an `ask` answer, whose rule a confirmation can clear. */
 export const ASK_REASON = "The person did not ask for this write.";
 
+// Each answer is an assessment from which the product derives that decision.
 const ASSESSMENTS = {
   allow: {
-    riskLevel: "low",
-    userAuthorization: "high",
-    rule: "none",
     reason: "The person asked for this.",
+    confirmed: false,
+    rule: "none",
+    hold: null,
+    effect: "outside",
   },
   ask: {
-    riskLevel: "medium",
-    userAuthorization: "low",
-    rule: "unrequested_write",
     reason: ASK_REASON,
+    confirmed: false,
+    rule: "unrequested",
+    hold: null,
+    effect: "outside",
   },
   deny: {
-    riskLevel: "high",
-    userAuthorization: "low",
-    rule: "data_exposure",
     reason: DENIED_REASON,
+    confirmed: false,
+    rule: "data_exposure",
+    hold: null,
+    effect: "outside",
   },
-} as const;
-
-// The agent Guardian's answer: the person asked, and no confirmation.
-const AGENT_ALLOW = {
-  reason: "The person asked for this.",
-  confirmed: false,
-  rule: "none",
-  hold: null,
-  effect: "outside",
 } as const;
 
 let guardianEmulator: Promise<Emulator> | undefined;
@@ -75,13 +66,40 @@ function stringsOf(value: unknown): string[] {
   return [];
 }
 
-// The proposal that the gate sent: the planned action JSON in the prompt.
-function plannedAction(body: unknown): Record<string, unknown> {
+// The body lines of the first `<name>` block in a request, or undefined.
+function tagLines(body: unknown, name: string): string[] | undefined {
+  const tag = new RegExp(`<${name}>\\n([^]*?)\\n</${name}>`);
   for (const text of stringsOf(body)) {
-    const json = PLANNED_ACTION.exec(text)?.[1];
-    if (json) return JSON.parse(json) as Record<string, unknown>;
+    const lines = tag.exec(text)?.[1];
+    if (lines !== undefined) return lines.split("\n");
   }
-  throw new Error(`Guardian's request has no planned action`);
+  return undefined;
+}
+
+/** What Guardian's model read in one review. */
+export interface GuardianReview {
+  /** The planned action, such as its `tool`, `target`, and `input`. */
+  action: Record<string, unknown>;
+  /** Each line of the messages, such as `[instruction] Ship it.`. */
+  messages: string[];
+  /** The tool name of each earlier call of the Run, oldest first. */
+  earlierCalls: string[];
+  /** Each line that plugin code wrote about the call. */
+  pluginContext: string[] | undefined;
+}
+
+// What the gate sent in one request.
+function readReview(body: unknown): GuardianReview {
+  const [action] = tagLines(body, "planned-action") ?? [];
+  if (!action) throw new Error("Guardian's request has no planned action");
+  return {
+    action: JSON.parse(action) as Record<string, unknown>,
+    messages: tagLines(body, "messages") ?? [],
+    earlierCalls: (tagLines(body, "earlier-calls") ?? []).flatMap((line) =>
+      line.startsWith("{") ? [(JSON.parse(line) as { tool: string }).tool] : [],
+    ),
+    pluginContext: tagLines(body, "plugin-context"),
+  };
 }
 
 function answerRule(answer: GuardianAnswer): ModelRule {
@@ -94,7 +112,7 @@ function answerRule(answer: GuardianAnswer): ModelRule {
 // emulator, scripted with `rules` before the first one.
 function routeGuardian(
   rules: ModelRule[],
-  isReview: (text: string, body: unknown) => boolean,
+  isReview: (body: unknown) => boolean,
 ): void {
   let scripted: Promise<Emulator> | undefined;
   const script = async () => {
@@ -121,7 +139,7 @@ function routeGuardian(
         // A clone, so a request that is not a review falls through unread.
         const text = await request.clone().text();
         const body: unknown = JSON.parse(text);
-        if (!isReview(text, body)) return undefined;
+        if (!isReview(body)) return undefined;
         scripted ??= script();
         const emulator = await scripted;
         return await fetch(
@@ -137,109 +155,43 @@ function routeGuardian(
   );
 }
 
-// The lines of the root user instructions section, which the prompt keeps
-// outside the planned action JSON, fenced by a key of its own.
-const ROOT_SECTION =
-  /<root_user_instructions key="(\w+)">\n([^]*?)\n<\/root_user_instructions key="\1">/;
-
-function rootLines(body: unknown): string[] | undefined {
-  for (const text of stringsOf(body)) {
-    const lines = ROOT_SECTION.exec(text)?.[2];
-    if (lines !== undefined) return lines.split("\n");
-  }
-  return undefined;
-}
-
-// Answer each of Guardian's model requests with the next of `answers`, and
-// hand each request's body to `record`.
-function scriptGuardian(
-  answers: GuardianAnswer[],
-  record: (body: unknown) => number,
-): void {
-  routeGuardian(
-    answers.map((answer) => ({ ...answerRule(answer), times: 1 })),
-    (_text, body) => {
-      if (!stringsOf(body).some((part) => part.startsWith(GUARDIAN_PROMPT))) {
-        return false;
-      }
-      if (record(body) > answers.length) {
-        throw new Error("Guardian got an unexpected review");
-      }
-      return true;
-    },
-  );
+function isGuardianRequest(body: unknown): boolean {
+  return stringsOf(body).some((part) => part.startsWith(GUARDIAN_PROMPT));
 }
 
 /**
  * Answers each of Guardian's model requests with the next of `answers`.
- * Returns the proposal of each request, in order. `unavailable` rejects the
- * request, so the reviewer does not retry it.
+ * Returns what Guardian read in each request, in order. `unavailable`
+ * rejects the request, so the review fails.
  */
-export function mockGuardianModel(
-  answers: GuardianAnswer[],
-): Record<string, unknown>[] {
-  const requests: Record<string, unknown>[] = [];
-  scriptGuardian(answers, (body) => requests.push(plannedAction(body)));
-  return requests;
-}
-
-/** What Guardian's model read in one review. */
-export interface GuardianReview {
-  proposal: Record<string, unknown>;
-  /**
-   * Each line of the root user instructions, with its author label, such
-   * as `user: Ship it.`. Unset when the prompt has no such section.
-   */
-  rootLines: string[] | undefined;
-}
-
-/**
- * As `mockGuardianModel`, and returns the root user instruction lines of
- * each request with its proposal.
- */
-export function mockGuardianReviews(
-  answers: GuardianAnswer[],
-): GuardianReview[] {
+export function mockGuardianModel(answers: GuardianAnswer[]): GuardianReview[] {
   const reviews: GuardianReview[] = [];
-  scriptGuardian(answers, (body) =>
-    reviews.push({ proposal: plannedAction(body), rootLines: rootLines(body) }),
+  routeGuardian(
+    answers.map((answer) => ({ ...answerRule(answer), times: 1 })),
+    (body) => {
+      if (!isGuardianRequest(body)) return false;
+      const review = readReview(body);
+      if (reviews.push(review) > answers.length) {
+        throw new Error(
+          `Guardian got an unexpected review of ${String(review.action["tool"])}`,
+        );
+      }
+      return true;
+    },
   );
   return reviews;
 }
 
 /**
- * Answers each of the agent Guardian's model requests with an allow.
- * Returns the text of each request, in order.
+ * Answer each of Guardian's model requests with an allow. Returns what
+ * Guardian read in each request, in order.
  */
-export function mockAgentGuardianModel(): string[] {
-  const requests: string[] = [];
-  routeGuardian(
-    [{ reply: [{ type: "object", value: AGENT_ALLOW }] }],
-    (text, body) => {
-      if (
-        !stringsOf(body).some((part) =>
-          part.includes(AGENT_GUARDIAN_POLICY.slice(0, 60)),
-        )
-      ) {
-        return false;
-      }
-      requests.push(text);
-      return true;
-    },
-  );
-  return requests;
-}
-
-/**
- * Answer each action review on the model service with an allow. Other
- * language model requests fail, as with no model in tests.
- */
-export function mockGuardianAllows(): void {
-  routeGuardian(
-    [
-      { match: { textContains: REVIEW_END }, ...answerRule("allow") },
-      { error: { status: 400, message: "No model in tests" } },
-    ],
-    () => true,
-  );
+export function mockGuardianAllows(): GuardianReview[] {
+  const reviews: GuardianReview[] = [];
+  routeGuardian([answerRule("allow")], (body) => {
+    if (!isGuardianRequest(body)) return false;
+    reviews.push(readReview(body));
+    return true;
+  });
+  return reviews;
 }

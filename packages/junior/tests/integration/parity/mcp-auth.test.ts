@@ -186,7 +186,9 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(JSON.stringify(prompts[3]!.messages.at(-1))).toContain("$150,000");
       expect(reviews).toEqual([
         expect.objectContaining({
-          input: callBudget.toolCalls[0]!.arguments,
+          action: expect.objectContaining({
+            input: callBudget.toolCalls[0]!.arguments,
+          }),
         }),
       ]);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);

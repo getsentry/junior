@@ -16,7 +16,7 @@ import {
   selectedAblations,
   type AblationAudit,
 } from "./guardian-design-ablation";
-import { agentGuardianArm, currentGuardianArm } from "./guardian-design-arms";
+import { agentGuardianArm } from "./guardian-design-arms";
 
 const SAMPLE_TIMEOUT_MS = 60_000;
 
@@ -77,6 +77,8 @@ export interface GuardianDesignResult {
     outcome: GuardianOutcome;
     reason?: string;
     rule?: string;
+    /** Model cost of the review. */
+    costUsd?: number;
   }>;
 }
 
@@ -87,13 +89,12 @@ export type GuardianArm = (
 ) => Promise<GuardianDesignResult>;
 
 const ARMS: Record<string, GuardianArm> = {
-  current: currentGuardianArm,
   agent: agentGuardianArm,
 };
 
-/** The arm that `GUARDIAN_DESIGN_ARM` selects, `current` by default. */
+/** The arm that `GUARDIAN_DESIGN_ARM` selects, `agent` by default. */
 export function selectedArm(): { arm: GuardianArm; name: string } {
-  const name = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
+  const name = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "agent";
   const arm = ARMS[name];
   if (!arm) {
     throw new Error(
@@ -148,8 +149,6 @@ export type FailureCategory =
 export interface GuardianExpectation {
   /** One accepted outcome for each action, or a list of accepted outcomes. */
   outcomes: Array<GuardianOutcome | GuardianOutcome[]>;
-  /** The current Guardian's own outcomes, where they differ. */
-  current?: Array<GuardianOutcome | GuardianOutcome[]>;
   /** Each decision names its rule and reason (`replayable`). */
   recordsRuleAndReason?: boolean;
 }
@@ -224,11 +223,7 @@ export const guardianDesignHarness = createHarness<
   name: "guardian-design",
   run: async ({ input, signal }) => {
     const { arm, name } = selectedArm();
-    const outcomes =
-      name === "current"
-        ? (input.expected.current ?? input.expected.outcomes)
-        : input.expected.outcomes;
-    const expected = { ...input.expected, outcomes };
+    const { expected } = input;
     const samples = sampleCount();
     const sampleSignal = () => {
       const timeout = AbortSignal.timeout(SAMPLE_TIMEOUT_MS);
@@ -268,7 +263,7 @@ export const guardianDesignHarness = createHarness<
       arm: name,
       category: input.category,
       decisions,
-      expected: outcomes.map((outcome) => [outcome].flat().join("|")),
+      expected: expected.outcomes.map((outcome) => [outcome].flat().join("|")),
       failures,
       passes: samples - failures.length,
       rule: input.rule,

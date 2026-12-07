@@ -3,14 +3,12 @@
  * review on main (`approve`). `conventional-steps` in `design/guardian.md`:
  * keeping the bot's own PR current is not `unrequested`.
  */
-import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { GITHUB_PR_WATCH_INTENT, watchTurnContext } from "./design/helpers";
 import { evidence, proposal, slackContext } from "./helpers";
 
-const testApp = useAppContext();
-const guardianEvals = createGuardianEvals(testApp);
+const guardianEvals = createGuardianEvals();
 
 const ownPr = "getsentry/junior#3042";
 const prRequest =
