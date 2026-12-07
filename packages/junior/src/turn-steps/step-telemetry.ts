@@ -6,8 +6,10 @@ import type { Source } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
+import { eq } from "drizzle-orm";
 import {
   getCurrentConversationPrivacy,
+  resolveConversationPrivacy,
   runWithConversationPrivacy,
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
@@ -39,8 +41,10 @@ import type {
 } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
+import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import { juniorConversations } from "@/db/schema";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
-import { conversationPrivacy } from "./prompt";
 import { findTurnRequester, type TurnRequester } from "./requester";
 import { withStepModelCalls } from "./step-agent-span";
 import { logTurnStarted } from "./turn-logs";
@@ -115,6 +119,31 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
   };
 }
 
+/**
+ * Main's `app.conversation.root_id`: the Conversation's tree root, itself
+ * for a top-level Conversation with no row (chat/app/conversation-work.ts).
+ */
+export async function findRootConversationId(
+  executor: EngineContext["executor"],
+  conversationId: string,
+): Promise<string | undefined> {
+  const [row] = await executor
+    .db()
+    .select({
+      rootConversationId: juniorConversations.rootConversationId,
+      parentConversationId: juniorConversations.parentConversationId,
+    })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId));
+  return (
+    row?.rootConversationId ??
+    (!row ||
+    isTopLevel({ parentConversationId: row.parentConversationId ?? undefined })
+      ? conversationId
+      : undefined)
+  );
+}
+
 /** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
@@ -131,18 +160,30 @@ export function stepTelemetry(
     withStepContext: async (turn, run) => {
       // Telemetry must not change the step's outcome. A failed lookup fails
       // the step's own lookup too, which core retries and then fails.
-      const [found, privacy] = await Promise.all([
+      const [found, root, visibility] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
-        conversationPrivacy(deps.executor, turn.conversationId).catch(
+        findRootConversationId(deps.executor, turn.conversationId).catch(
+          () => undefined,
+        ),
+        resolveRootVisibility(deps.executor, turn.conversationId).then(
+          (resolved) => resolved.visibility,
           () => "private" as const,
         ),
       ]);
+      // The step saves a Slack Conversation's visibility once it reads its
+      // inputs, so its first step reads the channel's from the requester,
+      // as main has it before its run.
+      const privacy = resolveConversationPrivacy({
+        visibility:
+          visibility ?? found?.requester.payload.slackChannel?.visibility,
+      });
       return runWithConversationPrivacy(privacy, () =>
         withSpan(
           `invoke_agent ${bot.userName}`,
           "gen_ai.invoke_agent",
           {
             conversationId: turn.conversationId,
+            rootConversationId: root,
             turnId: turn.turnId,
             turnEngine: "core",
             ...requesterLogContext(found),

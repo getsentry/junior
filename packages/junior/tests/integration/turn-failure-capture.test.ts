@@ -69,6 +69,7 @@ function sentryEventsOf(message: string) {
 function stepContext(conversationId: string, turnId: string) {
   return {
     "gen_ai.conversation.id": conversationId,
+    "app.conversation.root_id": conversationId,
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
@@ -394,6 +395,7 @@ describe("the end spans of a core Turn", () => {
     ).toBeGreaterThanOrEqual(50);
     const base = {
       "gen_ai.conversation.id": harness.conversationId,
+      "app.conversation.root_id": harness.conversationId,
       "app.turn.id": turnId,
       "app.turn.engine": "core",
     };

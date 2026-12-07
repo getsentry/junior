@@ -21146,7 +21146,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-failure-capture.test.ts",
-        "line": 292,
+        "line": 293,
         "name": "marks a wake that ends its Turn completed, and a wake that finds no work no_work",
         "path": "core-only"
       }

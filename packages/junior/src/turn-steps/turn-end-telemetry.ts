@@ -20,7 +20,7 @@ import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
-import { requesterLogContext } from "./step-telemetry";
+import { findRootConversationId, requesterLogContext } from "./step-telemetry";
 import {
   logDeadLetteredInputs,
   logMissingAnswer,
@@ -54,8 +54,14 @@ export function turnEndTelemetry(
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);
-      const found = await findTurnRequester(deps, report);
-      const requester = logContextToAttributes(requesterLogContext(found));
+      const [found, rootConversationId] = await Promise.all([
+        findTurnRequester(deps, report),
+        findRootConversationId(deps.executor, report.conversationId),
+      ]);
+      const requester = logContextToAttributes({
+        rootConversationId,
+        ...requesterLogContext(found),
+      });
       const deliveryLagMs = first && inputDeliveryLagMs(first);
       const waitMs = first && inputWaitMs(first, startedAtMs);
       emitTurnSpan("chat.turn", timing, {
