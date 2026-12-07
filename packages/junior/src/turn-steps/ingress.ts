@@ -127,6 +127,7 @@ type InputFacts = {
   agentUpdate?: TurnInputPayload["agentUpdate"];
   compat__messageMeta?: TurnInputPayload["compat__messageMeta"];
   compat__heldMessageMeta?: TurnInputPayload["compat__heldMessageMeta"];
+  compat__messageAuthorIdentityId?: TurnInputPayload["compat__messageAuthorIdentityId"];
   compat__messageId?: TurnInputPayload["compat__messageId"];
   compat__slackText?: TurnInputPayload["compat__slackText"];
   source: Source;
@@ -425,6 +426,9 @@ async function eventFacts(
     text: message.input.text,
     compat__messageMeta: compat__eventMessageMeta(message),
     compat__heldMessageMeta: compat__heldEventMessageMeta(message),
+    ...(childActor
+      ? { compat__messageAuthorIdentityId: message.input.authorIdentityId }
+      : undefined),
     ...(creator && task ? { watch: { creator, task } } : undefined),
     ...(saved
       ? { eventTask: { watchId: saved.watchId, facts: saved.facts } }
@@ -622,6 +626,12 @@ async function coreInput(
         : undefined),
       ...(facts.compat__heldMessageMeta
         ? { compat__heldMessageMeta: facts.compat__heldMessageMeta }
+        : undefined),
+      ...(facts.compat__messageAuthorIdentityId
+        ? {
+            compat__messageAuthorIdentityId:
+              facts.compat__messageAuthorIdentityId,
+          }
         : undefined),
       ...(facts.compat__messageId
         ? { compat__messageId: facts.compat__messageId }
@@ -877,7 +887,7 @@ async function agentInputFacts(
   }
   const [
     { destination, answerDestinations },
-    { compat__heldEventMessageMeta },
+    { compat__eventMessageMeta, compat__heldEventMessageMeta },
   ] = await Promise.all([
     eventDestinations(app.stores.conversations, message.conversationId),
     import("./compat__event-message"),
@@ -895,7 +905,10 @@ async function agentInputFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
+    // As main's Event Turn, its visible message is an Event by the system.
+    compat__messageMeta: compat__eventMessageMeta(message),
     compat__heldMessageMeta: compat__heldEventMessageMeta(message),
+    compat__messageAuthorIdentityId: message.input.authorIdentityId,
   };
 }
 

@@ -2,6 +2,8 @@ import type { AppContext } from "@/app/context-types";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
 import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { isRuntimeInputText } from "@/chat/input-tags";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { readMessageCardRefs } from "@/conversations/cards";
 import type { ConversationEvent } from "@/conversations/history";
@@ -156,6 +158,17 @@ function reportMessageActorIdentity(
       : undefined),
   };
   return Object.keys(actorIdentity).length > 0 ? actorIdentity : undefined;
+}
+
+// An earlier core release stored an agent's update to a parent as a user
+// message with no meta, under the Identity of the person whose child sent
+// it. Main stores it as an Event, so these rows read as one too.
+function legacyAgentInputEventType(
+  data: Extract<ConversationEvent["data"], { type: "message" }>,
+): string | undefined {
+  return data.role === "user" && !data.meta && isRuntimeInputText(data.text)
+    ? AGENT_UPDATE_EVENT_TYPE
+    : undefined;
 }
 
 /**
@@ -392,6 +405,7 @@ function reportEventData(
       const actorIdentity = args.canExposePayload
         ? reportMessageActorIdentity(data)
         : undefined;
+      const legacyEventType = legacyAgentInputEventType(data);
       const parentInput = reportParentAgentInput({
         agentInvocationId: data.meta?.["agentInvocationId"],
         authorUserId: reportingMessageAuthorSchema.safeParse(
@@ -408,6 +422,7 @@ function reportEventData(
         ...(actorIdentity ? { actorIdentity } : undefined),
         ...(args.canExposePayload &&
         data.role === "user" &&
+        !legacyEventType &&
         data.authorIdentityId &&
         data.authorIdentityId !== SYSTEM_IDENTITY_ID
           ? { actorIdentityId: data.authorIdentityId }
@@ -421,7 +436,9 @@ function reportEventData(
         ).data,
         ...(typeof data.meta?.["eventType"] === "string"
           ? { eventType: data.meta["eventType"] }
-          : undefined),
+          : legacyEventType
+            ? { eventType: legacyEventType }
+            : undefined),
         ...(typeof data.meta?.["eventNamespace"] === "string"
           ? { eventNamespace: data.meta["eventNamespace"] }
           : undefined),

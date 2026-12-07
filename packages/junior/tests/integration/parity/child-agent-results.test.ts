@@ -1,8 +1,15 @@
 // What a child agent's Turns send to its parent: blocked and failed results,
 // results from nested and parallel children, the Actor of the parent's Turn,
 // and what stays in the child's own Conversation, on each engine.
+import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { isEventMessage } from "@/api/schema";
+import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
+import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { readConversationEventPage } from "@/conversations/event-page";
+import { juniorConversationEvents } from "@/db/schema";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -22,7 +29,10 @@ import {
   messageTexts,
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
+import { useAppContext } from "../../fixtures/app-context";
 import { ENGINES } from "../../fixtures/engine";
+
+const testApp = useAppContext();
 
 const MODEL_ERROR = { status: 400, message: "MODEL-REFUSED" };
 
@@ -38,6 +48,24 @@ function agentResults(prompts: readonly AgentPrompt[]): string[] {
       ),
     ),
   ];
+}
+
+// A Conversation's stored messages and the Identity that wrote each one.
+async function messageRows(conversationId: string) {
+  return await testApp()
+    .sql.db()
+    .select({
+      actorIdentityId: juniorConversationEvents.actorIdentityId,
+      payload: juniorConversationEvents.payload,
+    })
+    .from(juniorConversationEvents)
+    .where(
+      and(
+        eq(juniorConversationEvents.conversationId, conversationId),
+        eq(juniorConversationEvents.type, "message"),
+      ),
+    )
+    .orderBy(asc(juniorConversationEvents.seq));
 }
 
 // The `<actor>` block of the first request whose messages contain `text`.
@@ -332,6 +360,83 @@ describe.each(ENGINES)(
           stopped: true,
         });
         expect(agentResults(fixture.model.agentPrompts())).toEqual([]);
+      });
+    });
+
+    describe("agent-teams:result-stored-as-event", () => {
+      it("stores a child's result as an Event, not as the person's message", async () => {
+        const { fixture, run } = await delegate(
+          engine,
+          calls(startAgent({ task: "TASK-STORED." })),
+        );
+        fixture.model.replyIn("TASK-STORED", "STORED-DONE", ...SPARE_STEPS);
+
+        await run();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const rootId = fixture.conversationId(THREAD_TS);
+        const messages = await messageRows(rootId);
+        const person = messages.find(({ payload }) =>
+          String(payload["text"]).includes(PERSON_TEXT),
+        );
+        expect(
+          messages.find(({ payload }) =>
+            String(payload["text"]).includes("STORED-DONE"),
+          ),
+        ).toMatchObject({
+          actorIdentityId: SYSTEM_IDENTITY_ID,
+          payload: {
+            role: "user",
+            meta: {
+              author: EVENT_MESSAGE_AUTHOR,
+              eventType: AGENT_UPDATE_EVENT_TYPE,
+              trustedSummary: expect.any(String),
+            },
+          },
+        });
+        // A row that an earlier core release wrote: no meta, and the
+        // person's Identity.
+        await testApp().stores.events.append(rootId, [
+          {
+            idempotencyKey: "message:legacy-result",
+            createdAtMs: Date.now(),
+            data: {
+              type: "message",
+              messageId: "legacy-result",
+              role: "user",
+              text: '<agent-result name="old" status="done">\nLEGACY-DONE\n</agent-result>',
+              authorIdentityId: person!.actorIdentityId!,
+            },
+          },
+        ]);
+
+        const page = await readConversationEventPage(testApp(), {
+          canExposePayload: true,
+          conversationId: rootId,
+          limit: 200,
+        });
+        for (const text of ["STORED-DONE", "LEGACY-DONE"]) {
+          const data = page.events
+            .map((event) => event.data)
+            .find(
+              (data) => data.type === "message" && data.text?.includes(text),
+            );
+          expect(data?.type === "message" && isEventMessage(data)).toBe(true);
+          expect(data).not.toHaveProperty("actorIdentityId");
+        }
+        await fixture.mention({
+          text: "FOLLOW-UP",
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        const followUp = messageTexts(
+          promptWith(fixture.model.agentPrompts(), "FOLLOW-UP")!,
+        ).join("\n");
+        const threadContext =
+          followUp.match(/<thread-context[^]*?<\/thread-context>/g) ?? [];
+        expect(threadContext.join()).not.toMatch(/STORED-DONE|LEGACY-DONE/);
       });
     });
 

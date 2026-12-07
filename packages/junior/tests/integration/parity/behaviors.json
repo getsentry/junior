@@ -1399,7 +1399,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate). As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only. Parity case: parity/child-agent-results.test.ts:309, with shared asserts on both engines."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate). As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only. Parity case: parity/child-agent-results.test.ts:338, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:result-cards-with-parent-reply",
@@ -1509,6 +1509,29 @@
       }
     ],
     "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test fails the child's model request; a cut-off or aborted final text stays main-only."
+  },
+  {
+    "id": "agent-teams:result-stored-as-event",
+    "domain": "agent-teams",
+    "area": "results",
+    "behavior": "A child's result or message is stored in the parent as an Event message by the system, so the dashboard, the next Turn's thread context, and the metadata transcript do not show it as the person's words. Rows that an earlier core release stored with no meta read the same way.",
+    "sources": [
+      "src/chat/task-execution/conversation-turn.ts (Event batch Message with eventBatchMessageMeta)",
+      "packages/junior/src/turn-steps/ingress.ts:agentInputFacts (core)",
+      "packages/junior/src/conversations/events.ts:legacyAgentInputEventType",
+      "packages/junior/src/chat/slack/thread-context.ts:isUntaggedThreadMessage"
+    ],
+    "entryPoints": ["parent Turn"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
+        "line": 367,
+        "name": "stores a child's result as an Event, not as the person's message",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core gives an agent input main's Event meta and system author Identity. The parity test checks the stored row, the dashboard projection, and the next Turn's thread context, and the same reads of a row in the old shape."
   },
   {
     "id": "agent-teams:result-is-context",
@@ -2597,7 +2620,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 220,
+        "line": 248,
         "name": "gives the starter a child's result after any Watch would expire",
         "path": "switchable"
       }

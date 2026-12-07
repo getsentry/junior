@@ -138,6 +138,8 @@ export function compat__inputMessageEvent(
   const messageId = compat__personMessageId(input);
   const payload = turnInputPayloadSchema.parse(input.payload);
   const sender = parentMessageSender(inputSource(input.source));
+  const authorIdentityId =
+    payload.compat__messageAuthorIdentityId ?? input.actorIdentityId;
   const meta = payload.compat__messageMeta && {
     ...payload.compat__messageMeta,
     ...(firstOfTurn && payload.actor.platform === "web"
@@ -161,9 +163,9 @@ export function compat__inputMessageEvent(
         ? compat__parentMessageFields(payload, sender, firstOfTurn)
         : {
             ...(meta ? { meta } : undefined),
-            ...(payload.authorIsBot || !input.actorIdentityId
+            ...(payload.authorIsBot || !authorIdentityId
               ? undefined
-              : { authorIdentityId: input.actorIdentityId }),
+              : { authorIdentityId }),
           }),
     },
   };

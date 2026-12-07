@@ -147,6 +147,9 @@ export const turnInputPayloadSchema = z
     // Compat: main's meta of an Event input's skipped message when a stop or
     // the limit holds it. Only `compat__held-input.ts` reads it.
     compat__heldMessageMeta: z.record(z.string(), z.unknown()).optional(),
+    // Compat: main's author Identity of an agent input's visible message,
+    // which is not the Identity of the child Actor that the Turn runs as.
+    compat__messageAuthorIdentityId: z.string().min(1).optional(),
     // Compat: main's visible message id of a web input, which the API also
     // returns. Other inputs get `compat__personMessageId`'s own id.
     compat__messageId: z.string().min(1).optional(),
