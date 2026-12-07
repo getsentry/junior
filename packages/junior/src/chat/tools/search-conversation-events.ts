@@ -13,6 +13,10 @@ import {
   DEFAULT_EVENT_SEARCH_LIMIT,
   searchConversationEventText,
 } from "@/conversations/event-search";
+import {
+  conversationEventText,
+  conversationEventToolCalls,
+} from "@/conversations/event-text";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/conversations/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -21,11 +25,23 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 const MAX_LIMIT = 100;
 const MAX_EVENT_DATA_BYTES = 4_000;
+const MAX_EVENT_TEXT_CHARS = 2_000;
+const MAX_ARGUMENT_STRING_CHARS = 200;
 const MAX_IDENTITY_CHARS = 256;
 const MAX_QUERY_CHARS = 200;
 const textEncoder = new TextEncoder();
 
 const knownEventTypeSchema = z.enum(KNOWN_CONVERSATION_EVENT_TYPES);
+
+const toolCallSchema = z
+  .object({
+    id: z.string().describe("Tool call ID. Its result has it as tool_call_id."),
+    name: z.string().describe("Tool name."),
+    arguments: z
+      .record(z.string(), z.unknown())
+      .describe("Call arguments. A cut string value ends with a cut marker."),
+  })
+  .strict();
 
 const projectedEventSchema = z
   .object({
@@ -34,21 +50,38 @@ const projectedEventSchema = z
       .int()
       .nonnegative()
       .describe("Stable event position for pagination."),
-    history_version: z
-      .number()
-      .int()
-      .nonnegative()
-      .describe("Agent history generation after replacement."),
     created_at: z.iso.datetime().describe("When the event was recorded."),
-    idempotency_key: z
+    type: z.string().min(1).describe("Event type."),
+    role: z
+      .enum(["user", "assistant", "system"])
+      .optional()
+      .describe("Who wrote a message event."),
+    message_id: z.string().min(1).optional(),
+    text: z
+      .string()
+      .optional()
+      .describe(
+        "What a person or the agent wrote, or a tool result, without reasoning, tool calls, or runtime context. Cut text ends with a marker that gives the readConversationEvent call for the rest.",
+      ),
+    tool_calls: z
+      .array(toolCallSchema)
+      .optional()
+      .describe("Tool calls of an agent message, in order."),
+    tool_call_id: z
       .string()
       .min(1)
       .optional()
-      .describe("Retry-stable event identity, when assigned."),
+      .describe("Tool call that a tool result answers."),
+    tool_name: z.string().min(1).optional(),
+    is_error: z
+      .literal(true)
+      .optional()
+      .describe("The tool result is an error."),
     data: z
       .record(z.string(), z.unknown())
+      .optional()
       .describe(
-        "Bounded event data. With a query, only its identity fields. Read an omitted payload with readConversationEvent.",
+        "Bounded data of an event type without text. Read an omitted payload with readConversationEvent.",
       ),
     excerpt: z
       .string()
@@ -174,6 +207,8 @@ export function createSearchConversationEventsTool(
       }
 
       await assertCanReadConversationEvents(context, conversationId);
+      const otherConversationId =
+        conversationId === currentConversationId ? undefined : conversationId;
 
       const query = input.query ?? undefined;
       if (query) {
@@ -195,7 +230,10 @@ export function createSearchConversationEventsTool(
         return {
           conversation_id: conversationId,
           events: matches.map((match) => ({
-            ...projectEvent(match.event, { omitPayload: true }),
+            ...projectEvent(match.event, {
+              omitPayload: true,
+              otherConversationId,
+            }),
             excerpt: match.excerpt,
           })),
         };
@@ -209,7 +247,9 @@ export function createSearchConversationEventsTool(
       });
       return {
         conversation_id: conversationId,
-        events: page.events.map((event) => projectEvent(event)),
+        events: page.events.map((event) =>
+          projectEvent(event, { otherConversationId }),
+        ),
         has_older: page.hasOlder,
         has_newer: page.hasNewer,
       };
@@ -217,20 +257,125 @@ export function createSearchConversationEventsTool(
   });
 }
 
+// Stored agent messages carry thinking signatures, usage, and provider fields
+// that cost tokens and tell the model nothing. Events with text show it, their
+// tool calls, and the fields that link them, and nothing else.
 function projectEvent(
   event: ConversationEvent,
-  options: { omitPayload?: boolean } = {},
+  options: {
+    omitPayload?: boolean;
+    /** Set when the event is not in the current conversation. */
+    otherConversationId?: string | undefined;
+  },
 ) {
-  const data = boundEventData(stripReplacementHistory(event.data), options);
-  return {
+  const { data } = event;
+  const envelope = {
     seq: event.seq,
-    history_version: event.historyVersion,
     created_at: new Date(event.createdAtMs).toISOString(),
-    ...(event.idempotencyKey
-      ? { idempotency_key: event.idempotencyKey }
-      : undefined),
-    data,
+    type: data.type,
   };
+  const fullText = conversationEventText(data);
+  if (fullText === undefined) {
+    const { type: _type, ...rest } = stripReplacementHistory(data);
+    return { ...envelope, data: boundEventData(rest, options) };
+  }
+
+  const fields = {
+    ...envelope,
+    ...(data.type === "message" || data.type === "message_updated"
+      ? { role: data.role, message_id: data.messageId }
+      : undefined),
+    ...(data.type === "tool_result"
+      ? {
+          ...identityField("tool_call_id", data["toolCallId"]),
+          ...identityField("tool_name", data["toolName"]),
+          ...(data["isError"] === true
+            ? { is_error: true as const }
+            : undefined),
+        }
+      : undefined),
+  };
+  if (options.omitPayload) return fields;
+
+  const text = conversationEventText(data, { writtenOnly: true }) ?? "";
+  const toolCalls = conversationEventToolCalls(data);
+  // An offset is valid only when this text is the text that
+  // readConversationEvent reads.
+  const readText = (offset: number) =>
+    readConversationEventCall(event.seq, options.otherConversationId, {
+      ...(text === fullText ? { offset } : undefined),
+    });
+  const readCall = () =>
+    readConversationEventCall(event.seq, options.otherConversationId);
+  return {
+    ...fields,
+    ...(text
+      ? { text: cutText(text, MAX_EVENT_TEXT_CHARS, readText) }
+      : undefined),
+    ...(toolCalls.length > 0
+      ? {
+          tool_calls: toolCalls.map((call) => ({
+            ...call,
+            arguments: cutArguments(call.arguments, readCall),
+          })),
+        }
+      : undefined),
+  };
+}
+
+function identityField(key: "tool_call_id" | "tool_name", value: unknown) {
+  return typeof value === "string" && value
+    ? { [key]: value.slice(0, MAX_IDENTITY_CHARS) }
+    : undefined;
+}
+
+/** The readConversationEvent call that reads the rest of a cut event. */
+function readConversationEventCall(
+  seq: number,
+  conversationId: string | undefined,
+  extra: { offset?: number } = {},
+): string {
+  return `readConversationEvent(${JSON.stringify({
+    ...(conversationId ? { conversation_id: conversationId } : undefined),
+    seq,
+    ...extra,
+  })})`;
+}
+
+/** Cut text at `max` chars and end it with how much is left and where. */
+function cutText(
+  text: string,
+  max: number,
+  readRest: (offset: number) => string,
+): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)}…[+${(text.length - max).toLocaleString("en-US")} chars: ${readRest(max)}]`;
+}
+
+/** Cut every long string in JSON arguments, keeping their shape. */
+function cutArguments(
+  args: Record<string, unknown>,
+  readCall: () => string,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(args).map(([key, value]) => [
+      key,
+      cutValue(value, readCall),
+    ]),
+  );
+}
+
+function cutValue(value: unknown, readCall: () => string): unknown {
+  if (typeof value === "string") {
+    return cutText(value, MAX_ARGUMENT_STRING_CHARS, readCall);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => cutValue(item, readCall));
+  }
+  if (value && typeof value === "object") {
+    return cutArguments(Object.fromEntries(Object.entries(value)), readCall);
+  }
+  return value;
 }
 
 function boundEventData(
