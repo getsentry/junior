@@ -224,6 +224,7 @@ async function slackFacts(
       ),
       reviewItemChange: message.input.reviewItemChange,
       text,
+      trusted: saved.authorTrusted === true,
     }),
     source,
     text,

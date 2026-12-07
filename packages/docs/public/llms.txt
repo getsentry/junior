@@ -19,10 +19,18 @@ Junior runs as a Hono app, receives Slack events, processes turns through queue-
 
 ## Core Concepts
 
-- Execution Model: https://junior.sentry.dev/concepts/execution-model/
-- Thread Routing: https://junior.sentry.dev/concepts/thread-routing/
+- Conversations: https://junior.sentry.dev/concepts/conversations/
+- Conversation Lifecycle: https://junior.sentry.dev/concepts/conversations/lifecycle/
+- Execution Model: https://junior.sentry.dev/concepts/conversations/execution-model/
 - Skills & Plugins: https://junior.sentry.dev/concepts/skills-and-plugins/
-- Credentials & OAuth: https://junior.sentry.dev/concepts/credentials-and-oauth/
+- Just-in-Time Steering: https://junior.sentry.dev/concepts/skills-and-plugins/just-in-time-steering/
+- Watches: https://junior.sentry.dev/concepts/watches/
+- Automations: https://junior.sentry.dev/concepts/automations/
+- Code Changes: https://junior.sentry.dev/concepts/code-changes/
+- Security & Authority: https://junior.sentry.dev/concepts/security-and-authority/
+- Guardian: https://junior.sentry.dev/concepts/security-and-authority/guardian/
+- Credentials & OAuth: https://junior.sentry.dev/concepts/security-and-authority/credentials-and-oauth/
+- Data & Privacy: https://junior.sentry.dev/concepts/security-and-authority/data-and-privacy/
 
 ## Plugins
 
