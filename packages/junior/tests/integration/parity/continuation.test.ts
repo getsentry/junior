@@ -4,7 +4,7 @@ import {
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 import { http } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import {
   createEngineFixture,
@@ -102,6 +102,24 @@ describe.each(ENGINES)(
         expect(
           turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
         ).toEqual(["success"]);
+      });
+
+      it("stops after three retries of a model request that keeps timing out", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          ...Array(6).fill({ text: "", error: TIMEOUT }),
+          REPLY,
+        );
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        // Main waits out its 2 s, 4 s, and 8 s backoffs in the run.
+        await vi.waitFor(() => expect(fixture.model.agentRequests()).toBe(4), {
+          timeout: 30_000,
+        });
+        await fixture.drain();
+
+        expect(fixture.model.agentRequests()).toBe(4);
+        expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
       });
     });
 
@@ -429,7 +447,7 @@ describe.each(ENGINES)(
         // Main fails at its slice limit. Core has no slices: the time limit
         // cuts off each try, and the Turn fails when the step has no tries
         // left (MAX_ATTEMPTS in src/turn-steps/consumer.ts).
-        const requests = engine === "main" ? 1 : 4;
+        const requests = engine === "main" ? 1 : 5;
         fixture.model.reply(
           ...Array.from({ length: requests }, () => heldReply(REPLY)),
         );

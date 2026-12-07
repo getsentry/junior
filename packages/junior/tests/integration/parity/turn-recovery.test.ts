@@ -1,7 +1,8 @@
 // How a Turn recovers on each engine: input that lost its wake still gets a
 // Turn from the heartbeat, new input does not give failing work more tries,
-// tool work saved before a lost worker does not run again, and a tool call
-// that the time limit cut off is known to the continued Turn.
+// tool work saved before a lost worker does not run again, a step that
+// throws gets main's five tries, and a tool call that the time limit cut
+// off is known to the continued Turn.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -56,6 +57,27 @@ function counterPlugin() {
     },
   });
   return { plugin, runs };
+}
+
+/** A plugin whose tools hook throws `failures` times, then lists none. */
+function throwingToolsPlugin(state: { failures: number; calls: number }) {
+  return defineJuniorPlugin({
+    manifest: {
+      name: "broken",
+      displayName: "Broken",
+      description: "Fails to list its tools",
+    },
+    hooks: {
+      tools: () => {
+        state.calls += 1;
+        if (state.failures > 0) {
+          state.failures -= 1;
+          throw new Error("broken tools hook");
+        }
+        return {};
+      },
+    },
+  });
 }
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
@@ -122,6 +144,39 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
 
       expect(cyclesToFailure[OTHER_TS]).toBeGreaterThan(0);
       expect(cyclesToFailure[THREAD_TS]).toBe(cyclesToFailure[OTHER_TS]);
+    });
+  });
+
+  describe("turn-lifecycle:thrown-step-tries", () => {
+    it("answers when a step throws on its first four tries", async () => {
+      const tools = { failures: 4, calls: 0 };
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [throwingToolsPlugin(tools)],
+      });
+      fixture.model.reply(REPLY);
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(tools.calls).toBe(5);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(await failed(fixture, THREAD_TS)).toBe(false);
+    });
+
+    it("fails a step after five tries that throw", async () => {
+      const tools = { failures: Infinity, calls: 0 };
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [throwingToolsPlugin(tools)],
+      });
+      fixture.model.reply(REPLY);
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(tools.calls).toBe(5);
+      expect(await failed(fixture, THREAD_TS)).toBe(true);
     });
   });
 

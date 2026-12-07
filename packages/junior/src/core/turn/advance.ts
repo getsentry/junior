@@ -141,6 +141,11 @@ export type AdvanceTurnOptions = {
    */
   maxAttempts: number;
   /**
+   * Caps the tries of one step whose model request fails in a way that can
+   * work later. The step's other failed tries count toward it too.
+   */
+  maxModelAttempts: number;
+  /**
    * The longest time that one `advanceConversation` call runs steps. Its
    * deadline is this long after it starts, or `STEP_DEADLINE_BUFFER_MS`
    * before its lease ends when that comes first.
@@ -500,6 +505,7 @@ async function runClaimedStep(
     historyOmissions,
     tools,
     maxAttempts,
+    maxModelAttempts,
     beforeInputsRead,
     traceSection = (_section, run) => run(),
     captureFailure,
@@ -734,7 +740,7 @@ async function runClaimedStep(
       const delayMs = modelRetryDelayMs(
         result.failure,
         claim.attempts,
-        maxAttempts,
+        maxModelAttempts,
       );
       if (delayMs !== undefined) {
         const retried = await retryStep(ctx, claim, {

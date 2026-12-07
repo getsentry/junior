@@ -7849,7 +7849,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 457,
+        "line": 475,
         "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
@@ -9382,9 +9382,16 @@
         "line": 93,
         "name": "answers after the model request times out once",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/continuation.test.ts",
+        "line": 107,
+        "name": "stops after three retries of a model request that keeps timing out",
+        "path": "switchable"
       }
     ],
-    "note": "Core retries through the queue (packages/junior/src/core/turn/advance.ts:advanceTurn:modelRetryDelayMs) with up to +50% jitter and a maxAttempts budget; classification by status/type (core/model/failure.ts) rather than main's text classifier."
+    "note": "Core retries through the queue (packages/junior/src/core/turn/advance.ts:advanceTurn:modelRetryDelayMs) with up to +50% jitter; classification by status/type (core/model/failure.ts) rather than main's text classifier. The host caps a failed model request at 4 tries with maxModelAttempts (src/turn-steps/consumer.ts MAX_MODEL_ATTEMPTS), apart from the 5 tries of a step that throws, so both engines make 4 model requests for a request that keeps timing out."
   },
   {
     "id": "model-prompt:provider-retry-cancel",
@@ -9400,7 +9407,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 109,
+        "line": 127,
         "name": "starts no retry when a person stops the Turn during the backoff",
         "path": "switchable"
       }
@@ -9419,7 +9426,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 287,
+        "line": 305,
         "name": "stops a retried model request at the time limit that the first request started",
         "path": "switchable"
       }
@@ -18684,7 +18691,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 70,
+        "line": 92,
         "name": "runs a mention whose wake send failed once the heartbeat finds it",
         "path": "switchable"
       }
@@ -19595,12 +19602,41 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 92,
+        "line": 114,
         "name": "fails work whose workers keep dying after as many tries when a person adds input",
         "path": "switchable"
       }
     ],
-    "note": "parity/turn-recovery.test.ts:91 kills every worker of two threads and adds a person's input to one after its first retry; on both engines that thread fails after as many heartbeat cycles as the other. The budgets differ (main resumes a lost worker once, src/chat/task-execution/checkpoint.ts:471; core takes 4 attempts, src/core/turn/advance.ts:389), so the case compares the two threads. Input before any retry gives main one more cycle, as main fails the stranded Turn and starts a new run (src/chat/task-execution/paused-turn.ts:895; src/chat/task-execution/state.ts:2017); the case does not assert that."
+    "note": "parity/turn-recovery.test.ts:91 kills every worker of two threads and adds a person's input to one after its first retry; on both engines that thread fails after as many heartbeat cycles as the other. The budgets differ (main resumes a lost worker once, src/chat/task-execution/checkpoint.ts:471; core takes 5 attempts, src/turn-steps/consumer.ts MAX_ATTEMPTS), so the case compares the two threads. Input before any retry gives main one more cycle, as main fails the stranded Turn and starts a new run (src/chat/task-execution/paused-turn.ts:895; src/chat/task-execution/state.ts:2017); the case does not assert that."
+  },
+  {
+    "id": "turn-lifecycle:thrown-step-tries",
+    "domain": "turn-lifecycle",
+    "area": "retries",
+    "behavior": "Work whose run throws gets 5 tries: a run that throws on its first 4 tries still answers, and one that throws on all 5 fails its Turn.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:CONVERSATION_WORK_MAX_DELIVERY_ATTEMPTS",
+      "packages/junior/src/chat/task-execution/state.ts:isFinalAttempt",
+      "packages/junior/src/turn-steps/consumer.ts:MAX_ATTEMPTS"
+    ],
+    "entryPoints": ["any input"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
+        "line": 151,
+        "name": "answers when a step throws on its first four tries",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
+        "line": 167,
+        "name": "fails a step after five tries that throw",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/turn-recovery.test.ts with a plugin tools hook that throws. Main delivers a Conversation's work 5 times (CONVERSATION_WORK_MAX_DELIVERY_ATTEMPTS). Core gave a step 4 tries, from one cap that also held main's 3 provider retries. Core now takes both caps from the host: maxAttempts (5) for every failed try and maxModelAttempts (4) for a failed model request (src/turn-steps/consumer.ts). With MAX_ATTEMPTS at 4, both core cases fail: the tools hook runs 4 times, and the Turn that throws 4 times fails."
   },
   {
     "id": "turn-lifecycle:saved-tool-work-not-rerun",
@@ -19623,7 +19659,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 129,
+        "line": 184,
         "name": "does not run a finished tool call again when a new worker resumes the Turn",
         "path": "switchable"
       }
@@ -19718,14 +19754,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 133,
+        "line": 151,
         "name": "gives the author's mention to the running Turn at its next step",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 223,
+        "line": 241,
         "name": "keeps a steering message that the Turn took when it continues in a new slice",
         "path": "switchable"
       }
@@ -19903,7 +19939,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 424,
+        "line": 442,
         "name": "fails the Turn, with no reply, when its last slice runs out of time",
         "path": "switchable"
       }
@@ -20785,7 +20821,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-recovery.test.ts",
-        "line": 156,
+        "line": 211,
         "name": "continues with the cut-off call's timed-out result and the message sent meanwhile",
         "path": "switchable"
       }
@@ -20930,21 +20966,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 349,
+        "line": 367,
         "name": "gives the model a timed-out result for a tool that the time limit stopped",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 372,
+        "line": 390,
         "name": "gives a later call of a sequential batch no result when the time limit stops the call before it",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 402,
+        "line": 420,
         "name": "continues in a new slice and posts one reply",
         "path": "switchable"
       }
@@ -20965,7 +21001,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 320,
+        "line": 338,
         "name": "names the tool in main's timed-out result for a plugin call that throws after the time limit",
         "path": "switchable"
       }

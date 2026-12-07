@@ -74,11 +74,14 @@ import type { HostEngineContext } from "./engine-context";
 import type { ScriptCallObserver } from "./script-pipeline";
 import { engineTracer } from "./tracer";
 
-// A step that fails this many times fails its Turn. A try that throws and a
-// model request that fails in a way that can work later both count, so a
-// step gets main's three provider retries. A try that throws can take a full
-// lease.
-const MAX_ATTEMPTS = 4;
+// A step that fails this many times fails its Turn, as main gives a
+// Conversation's work five deliveries (chat/task-execution/state.ts
+// CONVERSATION_WORK_MAX_DELIVERY_ATTEMPTS). A try that throws can take a
+// full lease.
+const MAX_ATTEMPTS = 5;
+// A failed model request that can work later gets main's three provider
+// retries (chat/services/provider-retry.ts PROVIDER_RETRY_DELAYS_MS).
+const MAX_MODEL_ATTEMPTS = 4;
 
 /**
  * The model client of core Turns on this deployment: the AI Gateway. Its
@@ -249,6 +252,7 @@ export async function turnWakeConsumer(
         historyOmissions: (turn) =>
           findRefusedReplySeqs(engineCtx, turn.conversationId),
         maxAttempts: MAX_ATTEMPTS,
+        maxModelAttempts: MAX_MODEL_ATTEMPTS,
         // Main's run gives each execution slice this time.
         timeLimitMs: bot.turnTimeoutMs,
         compactHistory: turnCompaction({

@@ -105,7 +105,7 @@ export const MOVE_EVERY_INPUT = {
  * `testPrompt()` for every Turn, `MODEL` and no tools.
  */
 export type Step = Partial<
-  Omit<AdvanceTurnOptions, "maxAttempts" | "tools">
+  Omit<AdvanceTurnOptions, "maxAttempts" | "maxModelAttempts" | "tools">
 > & {
   /** The model client of every step's tools. */
   client?: ModelClient;
@@ -267,6 +267,7 @@ export async function startTurnEngine(
       historyOmissions: () => Promise.resolve(new Set()),
       tools: (turn, inputs, wake) => tools(turn, inputs, wake, client),
       maxAttempts: MAX_ATTEMPTS,
+      maxModelAttempts: MAX_ATTEMPTS,
       // The lease limits each call unless the step sets a shorter time.
       timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
