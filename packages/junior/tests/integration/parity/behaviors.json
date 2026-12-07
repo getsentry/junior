@@ -8393,7 +8393,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
-        "line": 112,
+        "line": 138,
         "name": "counts the refused reply that the fallback model's retry dropped",
         "path": "switchable"
       }
@@ -9890,6 +9890,28 @@
     "note": "Parity case: tests/integration/parity/turn-usage.test.ts:59: a tool call, then a reply; the stored Turn metrics hold the tokens of both model calls once. Main sums them in src/chat/agent/index.ts:1630-1638; core writes metrics in turn-steps/metrics.ts:16 from turn-steps/usage.ts:turnUsage. Slices and compaction phases are not in the case. Dashboard aggregation is product-features."
   },
   {
+    "id": "model-prompt:failed-turn-zero-usage",
+    "domain": "model-prompt",
+    "area": "usage",
+    "behavior": "A Turn whose model request failed stores zero tokens and zero cost with its duration, so the dashboard's detail, list and people spend show zero usage for it, not none.",
+    "sources": [
+      "packages/junior/src/chat/usage.ts:extractGenAiUsageSummary (the failed reply's zero usage)",
+      "packages/junior/src/chat/agent/index.ts:1612-1616",
+      "packages/junior/src/turn-steps/metrics.ts:recordTurnMetrics"
+    ],
+    "entryPoints": ["failed Turn"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
+        "line": 83,
+        "name": "stores zero usage for a Turn whose model request failed",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main keeps the failed request's reply, whose usage is zero, and sums it into the Run's metrics, so all seven metrics are written. Core drops the failed reply from the agent history, so turn-steps/metrics.ts adds zero usage for a Turn that failed with model_failed. Limit: the detail's modelUsage reads assistant_message rows (src/chat/pi/sql-model-usage.ts), and main's failed reply is one with zero usage, so main shows a zero entry for the model and core shows none. Core keeps failed replies out of the agent history (src/core/turn/advance.ts, the failed case), and writing them there changes what core's history readers see."
+  },
+  {
     "id": "model-prompt:turn-duration-active-time",
     "domain": "model-prompt",
     "area": "usage",
@@ -9903,7 +9925,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-usage.test.ts",
-        "line": 83,
+        "line": 109,
         "name": "leaves a sign-in wait out of the Turn's duration",
         "path": "switchable"
       }
@@ -18550,12 +18572,34 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/handled-rows.test.ts",
-        "line": 51,
+        "line": 53,
         "name": "marks the input handled when the Turn ends without a reply",
         "path": "switchable"
       }
     ],
     "note": "core: delivery/compat__turn-ended.ts writes the inputs' message_handled first, and at the end of a completed Turn with no reply failure even when it has no reply. Before this, core wrote it after the replies and not at all for a no-reply Turn, so main would read a core no-reply input as unanswered after a rollback."
+  },
+  {
+    "id": "turn-lifecycle:failed-turn-handled-rows",
+    "domain": "turn-lifecycle",
+    "area": "turn-end",
+    "behavior": "When a Turn fails after it ran, its input Messages get message_handled before the failure notice's Message, and the notice gets its own message_handled before turn_failed, so main's projection reads the input as answered.",
+    "sources": [
+      "packages/junior/src/chat/services/conversation-memory.ts:146-182 (recordDeliveredAssistantMessage marks the input and the reply replied)",
+      "packages/junior/src/chat/conversations/messages.ts:appendConversationMessages",
+      "packages/junior/src/delivery/compat__turn-ended.ts:compat__writeFailureNotice, compat__writeTurnEnded"
+    ],
+    "entryPoints": ["failed Turn"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/handled-rows.test.ts",
+        "line": 74,
+        "name": "marks the input and the failure notice handled when the Turn fails",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main returns the failure text as the Turn's reply and records it with recordDeliveredAssistantMessage, which marks the input and the reply replied. Core writes the inputs' message_handled with the notice's Message (compat__writeFailureNotice) and the notice's message_handled with turn_failed (compat__writeTurnEnded). Before this, core wrote neither, so main read a failed core Turn's input as unanswered."
   },
   {
     "id": "turn-lifecycle:interrupts-before-deferred",

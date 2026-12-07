@@ -22,7 +22,9 @@ function messageRows(events: ConversationEvent[]): string[] {
         event.payload["messageId"] === user ? "handled:input" : "handled:reply",
       ];
     }
-    return event.type === "turn_completed" ? ["turn_completed"] : [];
+    return event.type === "turn_completed" || event.type === "turn_failed"
+      ? [event.type]
+      : [];
   });
 }
 
@@ -64,6 +66,31 @@ describe.each(ENGINES)(
           "message:user",
           "handled:input",
           "turn_completed",
+        ]);
+      });
+    });
+
+    describe("turn-lifecycle:failed-turn-handled-rows", () => {
+      it("marks the input and the failure notice handled when the Turn fails", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply({
+          text: "",
+          error: { status: 400, message: "MODEL-REFUSED" },
+        });
+
+        await fixture.mention({ text: "Hi.", ts: THREAD_TS });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          expect.stringMatching(/rejected this request as invalid/),
+        ]);
+        expect(messageRows(events)).toEqual([
+          "message:user",
+          "handled:input",
+          "message:assistant",
+          "handled:reply",
+          "turn_failed",
         ]);
       });
     });

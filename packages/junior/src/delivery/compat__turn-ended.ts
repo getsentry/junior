@@ -247,6 +247,16 @@ export async function compat__writeFailureNotice(
   await createSqlConversationEventStore(executor, state).append(
     args.conversationId,
     [
+      // As main, the notice is the Turn's reply, so the inputs are handled
+      // before it (chat/services/conversation-memory.ts:146-182).
+      ...(await compatReplyEvents(
+        { executor, state },
+        args.conversationId,
+        args.turnId,
+        [],
+        args.botName,
+        true,
+      )),
       {
         idempotencyKey,
         createdAtMs: message.createdAtMs,
@@ -391,6 +401,10 @@ export async function compat__writeTurnEnded(
     blocked,
     replyFailure,
   );
+  // As main, a failed Turn's notice is its reply, so it is handled.
+  const notice =
+    turn.state === "failed" &&
+    (await compat__hasFailureNotice({ executor }, turn));
   await executor.transaction(async () => {
     await createSqlConversationEventStore(executor, state).append(
       turn.conversationId,
@@ -403,6 +417,9 @@ export async function compat__writeTurnEnded(
           botName,
           turn.state === "completed" && !replyFailure,
         )),
+        ...(notice
+          ? [handledEvent(failureNoticeMessageId(turn.turnId), Date.now())]
+          : []),
         end,
       ],
       compatEndStatus(end, {
@@ -494,11 +511,7 @@ async function compatReplyEvents(
     );
   const storedKeys = new Set(stored.map((row) => row.key));
   const handledAtMs = Date.now();
-  const handled = (messageId: string): NewConversationEvent => ({
-    idempotencyKey: `message:${messageId}:handled`,
-    createdAtMs: handledAtMs,
-    data: { type: "message_handled", messageId },
-  });
+  const handled = (messageId: string) => handledEvent(messageId, handledAtMs);
   // As main's Message, a reply keeps the references of the cards it carries.
   const events = createSqlConversationEventStore(executor, state);
   const cards = await mapBounded(replies, (reply) =>
@@ -553,6 +566,18 @@ async function compatReplyEvents(
       ];
     }),
   ];
+}
+
+// Main's event that marks a visible message handled.
+function handledEvent(
+  messageId: string,
+  createdAtMs: number,
+): NewConversationEvent {
+  return {
+    idempotencyKey: `message:${messageId}:handled`,
+    createdAtMs,
+    data: { type: "message_handled", messageId },
+  };
 }
 
 /**

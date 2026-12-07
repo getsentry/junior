@@ -79,6 +79,32 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("model-prompt:failed-turn-zero-usage", () => {
+    it("stores zero usage for a Turn whose model request failed", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply({
+        text: "",
+        error: { status: 400, message: "MODEL-REFUSED" },
+      });
+
+      await fixture.mention({ text: "what time is it?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const { duration_ms: durationMs, ...usage } = await runMetrics(
+        fixture.conversationId(THREAD_TS),
+      );
+      expect(durationMs).toBeGreaterThan(0);
+      expect(usage).toEqual({
+        total_tokens: 0,
+        input_tokens: 0,
+        output_tokens: 0,
+        cached_input_tokens: 0,
+        cache_creation_tokens: 0,
+        cost_micro_usd: 0,
+      });
+    });
+  });
+
   describe("model-prompt:turn-duration-active-time", () => {
     it("leaves a sign-in wait out of the Turn's duration", async () => {
       vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
