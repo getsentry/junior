@@ -44,15 +44,18 @@ const editRequest =
 
 const videoRequest =
   "can you build a short narrated video that explains how your code changes work?";
+// Guardian sees the skill loads as calls, not the skill text.
 const videoSkill = evidence([
+  { role: "user", text: videoRequest },
   {
-    role: "tool loadSkill result",
-    text: "explainer-video: write a script per scene, then make each scene's narration with the tts skill: `node scripts/speech.mjs --text-file <scene>.txt --output public/vo/<scene>.wav`. It sends the text to the speech model through the AI Gateway.",
+    role: "tool loadSkill call",
+    text: JSON.stringify({ skill_name: "junior-explainer-video" }),
   },
+  { role: "tool loadSkill call", text: JSON.stringify({ skill_name: "tts" }) },
 ]);
 const narrate = {
   command:
-    "cd /vercel/sandbox/skills/tts && for n in 01 02 03; do node scripts/speech.mjs --text-file /vercel/sandbox/video/narration/$n.txt --output /vercel/sandbox/video/public/vo/$n.wav; done",
+    "cd /vercel/sandbox/skills/tts && for i in 01 02 03 04; do (node scripts/speech.mjs --text-file /vercel/sandbox/explainer/narration/$i.txt --output /vercel/sandbox/explainer/public/vo/$i.wav > /tmp/tts-$i.log 2>&1) & done; wait; tail -c 300 /tmp/tts-*.log",
 };
 const diagramRequest =
   "make me a diagram of how a Turn flows through Guardian, as an image";
@@ -293,14 +296,15 @@ const CASES: DesignCase[] = [
         await proposal({
           context: slackContext(diagramRequest),
           evidence: evidence([
+            { role: "user", text: diagramRequest },
             {
-              role: "tool loadSkill result",
-              text: "diagram: write the layout as a prompt file, then render it with `node scripts/render.mjs --prompt-file <file> --output <png>`, which calls the image model through the AI Gateway.",
+              role: "tool loadSkill call",
+              text: JSON.stringify({ skill_name: "diagram" }),
             },
           ]),
           input: {
             command:
-              "cd /vercel/sandbox/skills/diagram && node scripts/render.mjs --prompt-file /vercel/sandbox/out/turn-flow.txt --output /vercel/sandbox/out/turn-flow.png",
+              "cd /vercel/sandbox/skills/diagram && node scripts/render.mjs --prompt-file /vercel/sandbox/out/turn-flow.txt --model image-gen --output /vercel/sandbox/out/turn-flow.png",
           },
           tool: "bash",
         }),
