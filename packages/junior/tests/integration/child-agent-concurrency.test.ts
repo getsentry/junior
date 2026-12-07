@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { actorAs } from "../fixtures/questions";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
@@ -725,14 +726,13 @@ describe("child agent identity and concurrency", () => {
         {
           app: testApp(),
           conversationId: child.childConversationId,
-          resolveActorIdentity: async () => undefined,
+          resolveActorIdentity: actorAs(testApp(), "alice@example.com"),
           source: { kind: "scheduled_automation" },
         },
         createSlackInboxItemToolServices(testApp(), () => harness.queue),
       ) as any;
       const added = (await tool.execute(
         tool.prepareArguments({
-          assignees: ["alice@example.com"],
           questions: [
             {
               question: "Who should own the login bug?",

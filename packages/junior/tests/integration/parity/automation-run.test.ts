@@ -636,7 +636,7 @@ describe.each(ENGINES)(
         await runToEnd(fixture);
 
         expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
-          "Only people answer questions, and this one would have none: this Turn has no person, and no default assignee has a User. Set `assignees` to the person who should answer, or reply in text.",
+          "Only people answer questions, and this Turn has nobody to ask: it has no person, and no Automation creator or Participant has a User. Reply in text instead.",
         ]);
         expect(
           await testApp().sql.db().select().from(juniorInboxItems),

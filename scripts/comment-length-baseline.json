@@ -259,7 +259,7 @@
     "packages/junior/src/chat/identities/slack-mention-text.ts": 1,
     "packages/junior/src/chat/identities/trust.ts": 6,
     "packages/junior/src/chat/identities/user-cache.ts": 5,
-    "packages/junior/src/inbox/access.ts": 9,
+    "packages/junior/src/inbox/access.ts": 5,
     "packages/junior/src/inbox/change-record.ts": 2,
     "packages/junior/src/inbox/changes.ts": 1,
     "packages/junior/src/inbox/messages.ts": 3,

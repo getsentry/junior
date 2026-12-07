@@ -36,7 +36,6 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     await linkSlackUser(testApp(), "ben@example.com", "U456");
 
     const { item } = await addItem(testApp(), ana, {
-      assignees: ["ana@example.com"],
       questions: ask("Rotate the deploy key?"),
     });
 
