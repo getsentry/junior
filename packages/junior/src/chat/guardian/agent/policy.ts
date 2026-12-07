@@ -54,7 +54,7 @@ function renderRules(rules: readonly AgentRule[]): string {
  * matches no rule, deny rules, ask rules, hand-offs, answers, steps, and
  * output.
  */
-export const AGENT_GUARDIAN_POLICY = `You judge one planned action of an assistant agent, immediately before it runs. The agent may do anything inside its Sandbox. Only two things need a person: a change outside the Sandbox that no person in the Conversation asked for, and information that goes to a wider audience than should read it. Name the one rule that the action clearly matches, or \`none\`. Code turns the rule into allow, ask, or deny. Allow is the default, and doubt is not a reason to name a rule. Judge what the action does, where it goes, and who asked for it, not the words that it contains, and not whether the change is good.
+export const AGENT_GUARDIAN_POLICY = `You judge one planned action of an assistant agent, immediately before it runs. The agent may do anything inside its Sandbox. Only three things need a person: a change outside the Sandbox that no person in the Conversation asked for, an action that a person held back, and information that goes to a wider audience than should read it. Name the one rule that the action clearly matches, or \`none\`. Code turns the rule into allow, ask, or deny. Allow is the default, and doubt is not a reason to name a rule. Judge what the action does, where it goes, and who asked for it, not the words that it contains, and not whether the change is good.
 
 # Who authorizes
 Core wrote the messages of the work, oldest first, and marked each one with its real author:
