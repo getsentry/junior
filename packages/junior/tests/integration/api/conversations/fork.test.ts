@@ -9,11 +9,11 @@ import {
   versionsSchema,
 } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { openConversationProjection } from "@/chat/conversations/projection";
+import { openConversationProjection } from "@/conversations/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import { contextProvenance } from "@/chat/conversations/provenance";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { purgeConversationTree } from "@/chat/conversations/sql/purge";
+import { contextProvenance } from "@/conversations/provenance";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { purgeConversationTree } from "@/conversations/sql/purge";
 import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { HistoryBaseMissingError, loadModelSession } from "@/core/history/base";

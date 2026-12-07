@@ -4,10 +4,10 @@
 // (chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn).
 // Core's stop drops that input, so this writes main's rows for it.
 import { and, asc, inArray, isNotNull } from "drizzle-orm";
-import { stopEndsWaitingInputAsTurn } from "@/chat/conversations/kind-behavior";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { turnStartedKey } from "@/chat/conversations/turn-keys";
-import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+import { stopEndsWaitingInputAsTurn } from "@/conversations/kind-behavior";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { turnStartedKey } from "@/conversations/turn-keys";
+import { turnTerminalKey } from "@/conversations/turn-lifecycle";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 import { compat__inputMessageEvent } from "./compat__inputs-read";

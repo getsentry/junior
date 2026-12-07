@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
-import { addConversationNote } from "@/chat/conversations/notes";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import type { ConversationStore } from "@/chat/conversations/store";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { addConversationNote } from "@/conversations/notes";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import type { ConversationStore } from "@/conversations/store";
+import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { isStopCancelled } from "@/core/turn/cancel";
 import type { Actor } from "@/chat/actor";
@@ -26,8 +26,8 @@ import {
   agentConfigSchema,
   readAgentConfig,
   type AgentConfig,
-} from "@/chat/conversations/agent-config";
-import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+} from "@/conversations/agent-config";
+import { nextDetailVersion } from "@/conversations/sql/detail-version";
 import {
   ChildAgentLimitError,
   AgentNameInUseError,

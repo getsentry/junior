@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { readUserCustomization } from "@/chat/identities/customization";
 import { resolveViewerUser } from "@/chat/plugins/viewer";

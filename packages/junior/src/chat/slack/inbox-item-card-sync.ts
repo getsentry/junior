@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/core/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { runBestEffort } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import {

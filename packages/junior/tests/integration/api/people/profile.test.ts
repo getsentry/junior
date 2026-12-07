@@ -4,14 +4,14 @@ import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { eq } from "drizzle-orm";
 import { readPeopleListFromSql } from "@/api/people/list.query";
 import { readPeopleProfileFromSql } from "@/api/people/profile.query";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import { actorProfileReportSchema, apiErrorSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import {
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   juniorConversationMetrics,
   juniorConversations,

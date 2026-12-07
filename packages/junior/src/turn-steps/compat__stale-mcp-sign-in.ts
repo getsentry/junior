@@ -4,7 +4,7 @@
 // a supersede. A superseded or expired core wait holds no provider, so this
 // reads the slot from the sign-in events.
 import { eq } from "drizzle-orm";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema";
 import { readsFirstTurnInputs } from "./requester";

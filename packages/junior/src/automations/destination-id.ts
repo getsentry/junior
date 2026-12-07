@@ -2,7 +2,7 @@ import type { JuniorDatabase } from "@/db/db";
 import {
   destinationUpsertFromDestination,
   upsertDestination,
-} from "@/chat/conversations/sql/destination-upsert";
+} from "@/conversations/sql/destination-upsert";
 import type { AutomationDestination } from "./creator";
 
 /**

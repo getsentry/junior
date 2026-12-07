@@ -14,7 +14,7 @@ import {
 import {
   cancelConversationPendingMessagesResponseSchema,
   conversationPendingMessagesReportSchema,
-} from "@/api/schema/conversation-pending-messages";
+} from "@/conversations/schema/pending-messages";
 import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
 import { juniorConversationEvents } from "@/db/schema/conversation-events";
 import { useAppContext } from "../../fixtures/app-context";

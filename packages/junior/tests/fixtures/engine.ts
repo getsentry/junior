@@ -19,11 +19,11 @@ import {
   type JuniorApiVariables,
 } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
-import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload";
+import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
 import { spaceSchema } from "@/api/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
-import { readConversationMetadata } from "@/chat/conversations/metadata/store";
+import { readConversationMetadata } from "@/conversations/metadata/store";
 import {
   createTimerWatch,
   createWatch,

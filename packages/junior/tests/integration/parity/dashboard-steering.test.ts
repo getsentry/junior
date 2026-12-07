@@ -2,7 +2,7 @@
 // Turn engines.
 import { describe, expect, it } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
-import { cancelConversationPendingMessagesResponseSchema } from "@/api/schema/conversation-pending-messages";
+import { cancelConversationPendingMessagesResponseSchema } from "@/conversations/schema/pending-messages";
 import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 

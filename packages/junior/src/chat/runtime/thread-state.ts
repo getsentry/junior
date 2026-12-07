@@ -6,7 +6,7 @@ import { createDurableLocationConfigurationService } from "@/chat/configuration/
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { buildConversationStatePatch } from "@/chat/state/conversation";
 import type { ThreadConversationState } from "@/chat/state/conversation";
-import { persistConversationMessages } from "@/chat/conversations/messages";
+import { persistConversationMessages } from "@/conversations/messages";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 

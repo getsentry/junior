@@ -8,7 +8,7 @@ import { createJuniorApi } from "@/api";
 import { defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlStore } from "@/conversations/sql/store";
 import { recordCodeChange } from "@/chat/code/store";
 import { insertInboxItem } from "@/inbox/store";
 import { closeInboxItem } from "@/inbox/close";

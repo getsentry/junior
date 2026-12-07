@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConversationRunMetrics } from "@/chat/conversations/metrics";
+import { readConversationRunMetrics } from "@/conversations/metrics";
 import type { EngineQueue } from "@/core/engine-context";
 import { stopTurns } from "@/core/turn/schedule";
 import { sweepTurns } from "@/core/turn/sweep";

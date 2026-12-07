@@ -28,7 +28,7 @@ import {
 } from "@/inbox/snoozes/store";
 import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
 import { readLinkObjectType } from "@/api/objects/resolve";
-import type { ActorIdentity } from "@/api/schema/conversation";
+import type { ActorIdentity } from "@/conversations/schema/conversation";
 import type {
   InboxSnoozeWake,
   InboxViewerSnooze,

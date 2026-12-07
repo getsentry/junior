@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationDeliveryResponseSchema } from "@/api/schema";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,

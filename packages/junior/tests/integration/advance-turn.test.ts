@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   fragment,

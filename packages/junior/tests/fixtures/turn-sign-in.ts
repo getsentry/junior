@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import type { AppContext } from "@/app/context";
-import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import { getWebAuthorization } from "@/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
@@ -27,7 +27,7 @@ import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "./oauth-callback-after-harness";
-import { createEvalOAuthAccountApp } from "./eval-oauth-account";
+import { createEvalProviderAccountApp } from "./eval-provider-account";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { resetTestEnv } from "./stub-env";
 import { ACTOR, createTurnHarness, type TurnHarness } from "./turn-harness";
@@ -136,7 +136,7 @@ export async function resetSignInTest(): Promise<AppContext> {
     JUNIOR_BASE_URL: "https://junior.example.com",
     JUNIOR_SECRET: "test-secret",
   });
-  return await createEvalOAuthAccountApp({ id: "eval-account-1" });
+  return await createEvalProviderAccountApp({ id: "eval-account-1" });
 }
 
 /** A core Turn harness whose one tool is `tool` behind the sign-in gate. */

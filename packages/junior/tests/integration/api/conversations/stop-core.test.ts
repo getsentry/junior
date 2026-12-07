@@ -13,16 +13,16 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { spawnChildAgent } from "@/chat/child-agents/create";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { stopConversationTree } from "@/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import type { ToolDefinition } from "@/core/tool";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { projectConversationMessages } from "@/conversations/message-projection";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {

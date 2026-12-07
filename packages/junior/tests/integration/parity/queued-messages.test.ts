@@ -3,12 +3,12 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { acceptedConversationMessageSchema } from "@/api/schema";
-import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
+import { stopConversationTurnResponseSchema } from "@/conversations/schema/stop";
 import {
   cancelConversationPendingMessagesResponseSchema,
   conversationDetailWithMailboxReportSchema,
   conversationPendingMessagesReportSchema,
-} from "@/api/schema/conversation-pending-messages";
+} from "@/conversations/schema/pending-messages";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,

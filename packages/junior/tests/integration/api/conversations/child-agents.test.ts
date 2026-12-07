@@ -7,7 +7,7 @@ import {
   conversationChildAgentsReportSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { setConversationTitle } from "@/chat/conversations/sql/title";
+import { setConversationTitle } from "@/conversations/sql/title";
 import { juniorConversations } from "@/db/schema";
 import {
   spawnInput,
@@ -17,7 +17,7 @@ import {
   slackSpawnInput,
   slackParentConversationId,
 } from "../../../fixtures/child-agents";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";

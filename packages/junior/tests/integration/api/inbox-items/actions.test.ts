@@ -3,7 +3,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import webPush from "web-push";
-import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { createAndEnqueueConversation } from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { useConfig } from "../../../fixtures/config";
 import { describe, expect, it } from "vitest";

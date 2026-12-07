@@ -2,7 +2,7 @@ import { type AppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { createAutomationTool } from "@/automations/tools/create";
 import { automationToolContext } from "@/automations/tool-access";
 import { createSlackSource, type SlackActor } from "@sentry/junior-plugin-api";

@@ -15,7 +15,7 @@ import { recordCodeChange } from "@/chat/code/store";
 import {
   createAndEnqueueConversation,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { juniorCodeRepositories } from "@/db/schema";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";

@@ -35,7 +35,7 @@ describe("active context compaction instruction recovery", () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "active-compaction-instruction-recovery";
     const instruction = user(
       '<current-instruction author_id="U123" author_name="Alice Example" slack_ts="1712345.000100">\nMake the requested edit.\n</current-instruction>',

@@ -7,8 +7,8 @@ import {
   acceptsWebMessages,
   appendAndEnqueueWebMessage,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
-import { addConversationNote } from "@/chat/conversations/notes";
+} from "@/conversations/web-input";
+import { addConversationNote } from "@/conversations/notes";
 import { logWarn } from "@/chat/logging";
 import { EVENT_AUTHOR_ID } from "@/chat/events/actor";
 import {

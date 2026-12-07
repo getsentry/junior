@@ -35,7 +35,7 @@ import {
   type ConversationWorkerContext,
 } from "@/chat/task-execution/worker";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import {
   signConversationQueueMessage,
   verifySignedConversationQueueMessage,

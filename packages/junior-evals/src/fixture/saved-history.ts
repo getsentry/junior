@@ -6,7 +6,7 @@ import type { AppContext } from "@/app/context";
 import {
   type ConversationMessageProvenance,
   conversationMessageProvenanceSchema,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 
 /** One saved agent-history item, in commit order. */
 export type SavedHistoryItem =

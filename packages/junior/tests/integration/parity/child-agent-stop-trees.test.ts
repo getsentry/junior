@@ -6,7 +6,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, vi } from "vitest";
 import { conversationChildAgentsReportSchema } from "@/api/schema/child-agent";
-import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
+import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,

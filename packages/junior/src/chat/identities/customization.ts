@@ -26,6 +26,7 @@ export async function saveUserCustomization(
   userId: string,
   customization: string,
 ): Promise<boolean> {
+  // oxlint-disable-next-line junior/no-response-schema-parse -- Write input: the text comes from a tool or a request before it is stored.
   const text = userCustomizationTextSchema.parse(customization);
   const rows = await app.sql
     .db()

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
-import { stopConversation } from "@/chat/conversations/stop";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
+import { stopConversation } from "@/conversations/stop";
+import { enqueueAutomatedInput } from "@/conversations/session-stop";
 import {
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
 import { getConversationWorkState } from "@/chat/task-execution/store";

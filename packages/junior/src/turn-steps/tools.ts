@@ -12,7 +12,7 @@ import {
   createAgentSandbox,
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
-import { instructionActors } from "@/chat/conversations/provenance";
+import { instructionActors } from "@/conversations/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,

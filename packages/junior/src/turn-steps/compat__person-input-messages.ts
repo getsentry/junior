@@ -4,7 +4,7 @@
 // the viewer's own text back in the composer, and the pending messages. This
 // builds that shape from core inputs that no Turn has read.
 import { parseDestination } from "@/chat/destination";
-import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
+import type { LegacyWebMailboxMetadata } from "@/conversations/web-mailbox";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
 import { compat__personMessageId } from "./compat__message-id";

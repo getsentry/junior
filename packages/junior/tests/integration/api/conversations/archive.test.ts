@@ -1,18 +1,18 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import {
   readConversationFeed,
   readConversationFeedFromSql,
-} from "@/api/conversations/list";
+} from "@/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   apiErrorSchema,
-  archiveConversationResponseSchema,
+  archiveConversationsResponseSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { webActorFromUser } from "@/chat/conversations/web-input";
+import { webActorFromUser } from "@/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -51,6 +51,15 @@ async function addParticipant(args: {
   return viewer;
 }
 
+/** The archive time of the one Conversation that an archive request changed. */
+async function archivedAtOf(response: Response): Promise<string | null> {
+  const [row] = archiveConversationsResponseSchema.parse(
+    await response.json(),
+  ).conversations;
+  if (!row) throw new Error("The archive changed no conversation.");
+  return row.archivedAt;
+}
+
 describe("conversation archive API", () => {
   it("archives a conversation for everyone and exposes archivedAt on detail", async () => {
     const conversationId = "local:test:archive-route";
@@ -75,17 +84,22 @@ describe("conversation archive API", () => {
     const { app } = await authenticatedApi(viewer.email);
 
     const archive = await app.request(
-      `http://localhost/api/conversations/${conversationId}/archive`,
+      "http://localhost/api/conversations/archive",
       {
-        body: JSON.stringify({ archived: true, lastSeenAt }),
+        body: JSON.stringify({
+          archived: true,
+          conversations: [{ conversationId, lastSeenAt }],
+        }),
         headers: { "content-type": "application/json" },
-        method: "PATCH",
+        method: "POST",
       },
     );
     expect(archive.status).toBe(200);
     expect(
-      archiveConversationResponseSchema.parse(await archive.json()),
-    ).toEqual({ archivedAt: expect.any(String) });
+      archiveConversationsResponseSchema.parse(await archive.json()),
+    ).toEqual({
+      conversations: [{ archivedAt: expect.any(String), conversationId }],
+    });
     // Archive applies to everyone, so another participant sees it archived.
     for (const feedViewer of [viewer, otherViewer]) {
       await expect(
@@ -107,17 +121,20 @@ describe("conversation archive API", () => {
       source: "internal",
     });
     const restore = await app.request(
-      `http://localhost/api/conversations/${conversationId}/archive`,
+      "http://localhost/api/conversations/archive",
       {
-        body: JSON.stringify({ archived: false, lastSeenAt }),
+        body: JSON.stringify({
+          archived: false,
+          conversations: [{ conversationId, lastSeenAt }],
+        }),
         headers: { "content-type": "application/json" },
-        method: "PATCH",
+        method: "POST",
       },
     );
     expect(restore.status).toBe(200);
     expect(
-      archiveConversationResponseSchema.parse(await restore.json()),
-    ).toEqual({ archivedAt: null });
+      archiveConversationsResponseSchema.parse(await restore.json()),
+    ).toEqual({ conversations: [{ archivedAt: null, conversationId }] });
     await expect(
       readConversationFeed(testApp(), { viewer: otherViewer }),
     ).resolves.toMatchObject({
@@ -187,14 +204,15 @@ describe("conversation archive API", () => {
       at: string,
       applyToChildren?: boolean,
     ) =>
-      app.request(
-        `http://localhost/api/conversations/${conversationId}/archive`,
-        {
-          body: JSON.stringify({ applyToChildren, archived, lastSeenAt: at }),
-          headers: { "content-type": "application/json" },
-          method: "PATCH",
-        },
-      );
+      app.request("http://localhost/api/conversations/archive", {
+        body: JSON.stringify({
+          applyToChildren,
+          archived,
+          conversations: [{ conversationId, lastSeenAt: at }],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
     const feedThreads = async (feedViewer: typeof viewer) =>
       (
         await readConversationFeed(testApp(), { viewer: feedViewer })
@@ -322,8 +340,7 @@ describe("conversation archive API", () => {
       await lastSeen(threadId),
     );
     expect(archivedThread.status).toBe(200);
-    const { archivedAt: threadArchivedAt } =
-      archiveConversationResponseSchema.parse(await archivedThread.json());
+    const threadArchivedAt = await archivedAtOf(archivedThread);
     expect(threadArchivedAt).toEqual(expect.any(String));
     for (const feedViewer of [viewer, otherViewer]) {
       await expect(feedThreads(feedViewer)).resolves.toEqual([
@@ -349,8 +366,7 @@ describe("conversation archive API", () => {
       await lastSeen(taskThreadTaskId),
     );
     expect(archivedLeaf.status).toBe(200);
-    const { archivedAt: leafArchivedAt } =
-      archiveConversationResponseSchema.parse(await archivedLeaf.json());
+    const leafArchivedAt = await archivedAtOf(archivedLeaf);
     const leafArchiveTime = async () =>
       (await readChildRows())
         .find((row) => row.conversationId === taskThreadTaskId)
@@ -364,8 +380,7 @@ describe("conversation archive API", () => {
       true,
     );
     expect(archivedTask.status).toBe(200);
-    const { archivedAt: taskArchivedAt } =
-      archiveConversationResponseSchema.parse(await archivedTask.json());
+    const taskArchivedAt = await archivedAtOf(archivedTask);
     await expect(archivedChildIds()).resolves.toEqual(
       [threadId, ...taskSubtree].sort(),
     );
@@ -562,11 +577,14 @@ describe("conversation archive API", () => {
     const viewer = (await resolveViewerUser(testApp(), email))!;
     const { app } = await authenticatedApi(email);
     const archive = await app.request(
-      `http://localhost/api/conversations/${conversationId}/archive`,
+      "http://localhost/api/conversations/archive",
       {
-        body: JSON.stringify({ archived: true, lastSeenAt }),
+        body: JSON.stringify({
+          archived: true,
+          conversations: [{ conversationId, lastSeenAt }],
+        }),
         headers: { "content-type": "application/json" },
-        method: "PATCH",
+        method: "POST",
       },
     );
     expect(archive.status).toBe(200);
@@ -595,26 +613,30 @@ describe("conversation archive API", () => {
 
     const unauthenticated = await createJuniorApi({
       app: testApp(),
-    }).request(`http://localhost/api/conversations/${conversationId}/archive`, {
+    }).request("http://localhost/api/conversations/archive", {
       body: JSON.stringify({
         archived: true,
-        lastSeenAt: "1970-01-01T00:00:01.000Z",
+        conversations: [
+          { conversationId, lastSeenAt: "1970-01-01T00:00:01.000Z" },
+        ],
       }),
       headers: { "content-type": "application/json" },
-      method: "PATCH",
+      method: "POST",
     });
     expect(unauthenticated.status).toBe(401);
 
     const { app } = await authenticatedApi("viewer@example.com");
     const stale = await app.request(
-      `http://localhost/api/conversations/${conversationId}/archive`,
+      "http://localhost/api/conversations/archive",
       {
         body: JSON.stringify({
           archived: true,
-          lastSeenAt: "1970-01-01T00:00:00.999Z",
+          conversations: [
+            { conversationId, lastSeenAt: "1970-01-01T00:00:00.999Z" },
+          ],
         }),
         headers: { "content-type": "application/json" },
-        method: "PATCH",
+        method: "POST",
       },
     );
     expect(stale.status).toBe(409);

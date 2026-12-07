@@ -11,8 +11,8 @@ import {
   appendConversationMessages,
   hydrateConversationMessages,
   persistConversationMessageWindow,
-} from "@/chat/conversations/messages";
-import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
+} from "@/conversations/messages";
+import { loadThreadContextTrimFloor } from "@/conversations/thread-context";
 import { fetchThreadBackfill } from "@/chat/runtime/turn-preparation";
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
 import { loadConversationVisionCache } from "@/chat/slack/vision-cache";

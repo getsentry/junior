@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
-import type { ConversationAccess } from "@/api/conversations/access";
-import type { Conversation } from "@/chat/conversations/store";
+import type { ConversationAccess } from "@/conversations/access";
+import type { Conversation } from "@/conversations/store";
 import {
   claimProviderConversation,
   getConversationIdByProviderConversation,
-} from "@/chat/conversations/sql/bindings";
-import { setFirstConversationLocation } from "@/chat/conversations/sql/location";
-import { withConversationMutationLock } from "@/chat/conversations/sql/store";
+} from "@/conversations/sql/bindings";
+import { setFirstConversationLocation } from "@/conversations/sql/location";
+import { withConversationMutationLock } from "@/conversations/sql/store";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   parseSlackChannelId,

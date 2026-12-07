@@ -1,7 +1,7 @@
 import type { JuniorDatabase } from "@/db/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { notSpaceRoot } from "@/chat/conversations/sql/listed";
+import { notSpaceRoot } from "@/conversations/sql/listed";
 import {
   juniorConversationMetrics,
   juniorConversations,
@@ -12,8 +12,8 @@ import {
 import {
   conversationExecutionStatusSql,
   conversationIsActiveSql,
-} from "@/chat/conversations/sql/status";
-import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
+} from "@/conversations/sql/status";
+import { conversationStatusColumn } from "@/conversations/sql/stored-status";
 import type { ConversationMetric } from "@/db/schema/conversation-metrics";
 import { microUsdSql } from "@/db/micro-usd";
 import type {

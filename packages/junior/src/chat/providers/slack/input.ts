@@ -5,11 +5,11 @@ import { createActor, parseActorUserId } from "@/chat/actor";
 import {
   instructionProvenanceFor,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import {
   commitMessages,
   loadConversationProjection,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";

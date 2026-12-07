@@ -19,7 +19,7 @@ import {
   automationSkillNameSchema,
   automationTaskSchema,
 } from "@/automations/task";
-import { actorIdentitySchema } from "../api/schema/conversation";
+import { actorIdentitySchema } from "../conversations/schema/conversation";
 
 const automationDestinationSchema = z
   .object({

@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/chat/conversations/kind-behavior";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { isPersonInput } from "@/conversations/kind-behavior";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   getPersistedThreadState,
   persistThreadStateById,

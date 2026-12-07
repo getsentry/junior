@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
+import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
 import { CONVERSATION_WORK_STALE_ENQUEUE_MS } from "@/chat/task-execution/state";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorConversationEvents, juniorTurns } from "@/db/schema";

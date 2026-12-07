@@ -5,7 +5,7 @@
 // dashboard message or an Event ends a dashboard Turn's wait on both.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
+import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {

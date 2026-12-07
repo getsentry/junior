@@ -4,10 +4,10 @@
 // outside SQL (slack-passive-route.ts), where status readers cannot see it.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { compat__coreWorkOpen } from "@/chat/conversations/sql/compat__core-work";
-import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
-import { mainExecutionIsActiveSql } from "@/chat/conversations/sql/status";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { compat__coreWorkOpen } from "@/conversations/sql/compat__core-work";
+import { nextDetailVersion } from "@/conversations/sql/detail-version";
+import { mainExecutionIsActiveSql } from "@/conversations/sql/status";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { juniorConversations, juniorTurns } from "@/db/schema";
 
 /**
@@ -44,7 +44,7 @@ export async function compat__markHeldMessage(
 /**
  * Ends the pending execution once no held message waits for its decision,
  * and sets `idle` over `working` unless core work is open, as main's
- * `endedWork` (src/chat/conversations/sql/store.ts).
+ * `endedWork` (src/conversations/sql/store.ts).
  */
 export async function compat__clearHeldMessages(
   app: Pick<AppContext, "sql">,

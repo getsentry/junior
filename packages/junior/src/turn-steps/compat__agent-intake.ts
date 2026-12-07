@@ -5,7 +5,7 @@
 // engine's Turns end (`compat__whileCoreIdle`, `compat__holdWhileMainRuns`).
 import type { AppContext } from "@/app/context-types";
 import type { ChildTurnInbox } from "@/chat/child-agents/create";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
+import { enqueueAutomatedInput } from "@/conversations/session-stop";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import { wakeCoreInput, writeCoreParentMessage } from "./ingress";

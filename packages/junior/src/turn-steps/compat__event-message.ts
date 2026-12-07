@@ -1,8 +1,8 @@
 // Compat: exists only so main's readers keep working; delete it once they
 // read `junior_turns`. The dashboard shows an Event input's visible message
 // as an Event row from its meta. Ingress loads this file only for Events.
-import { toStoredConversationMessage } from "@/chat/conversations/messages";
-import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
+import { toStoredConversationMessage } from "@/conversations/messages";
+import { STOPPED_CONVERSATION_SKIP_REASON } from "@/conversations/held-input";
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
 import { eventBatchMessageMeta } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/state";

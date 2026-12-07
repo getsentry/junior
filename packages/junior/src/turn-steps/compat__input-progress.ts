@@ -2,7 +2,7 @@
 // delete it with main's mailbox. Main's mailbox write moves that time for
 // each saved input (chat/task-execution/store.ts:appendInboundMessage), so
 // listAgents and `lastProgressAt` see queued work.
-import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
+import { compat__recordCoreProgress } from "@/conversations/sql/compat__core-work";
 import type { EngineContext } from "@/core/engine-context";
 import {
   appendInput,

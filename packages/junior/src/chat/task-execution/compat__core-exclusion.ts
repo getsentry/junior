@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/chat/conversations/kind-behavior";
+import { isPersonInput } from "@/conversations/kind-behavior";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { publishEndedTurns } from "@/core/turn/ended";
 import { dropUnreadInputs, findWaitingInputs } from "@/core/turn/inbox";

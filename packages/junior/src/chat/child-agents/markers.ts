@@ -7,7 +7,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
+import { readAgentConfig } from "@/conversations/agent-config";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { findOpenInputKeys, findTurnInputs } from "@/core/turn/inbox";
 import { juniorConversationEvents } from "@/db/schema";

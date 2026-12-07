@@ -3,8 +3,8 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
-import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
-import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
+import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { stopConversationTurnResponseSchema } from "@/conversations/schema/stop";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";

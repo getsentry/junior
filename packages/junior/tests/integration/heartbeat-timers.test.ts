@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { messageChildAgent } from "@/chat/child-agents/create";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { stopConversation } from "@/chat/conversations/stop";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { stopConversation } from "@/conversations/stop";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import {
   createWatch,
@@ -17,7 +17,7 @@ import { guardianMessages } from "@/chat/guardian/request";
 import {
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { readTurnWatch } from "@/chat/events/turn-watch";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {

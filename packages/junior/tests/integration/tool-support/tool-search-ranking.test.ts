@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   createWebSource,

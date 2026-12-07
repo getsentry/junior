@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
-import { publishAgentUpdate } from "@/chat/conversations/watch-events";
+import { publishAgentUpdate } from "@/conversations/watch-events";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { createWatch } from "@/chat/events/store";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorConversations } from "@/db/schema";
 import { deliverToWatch } from "@/delivery/watch";

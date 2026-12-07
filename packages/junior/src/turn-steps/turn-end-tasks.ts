@@ -5,7 +5,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import type { QueueConsumer } from "@/core/queue-provider";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   scheduleConversationTitle,
   settleConversationTitleWork,

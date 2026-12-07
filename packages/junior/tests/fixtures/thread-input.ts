@@ -11,8 +11,8 @@ import {
 import { buildTurnResult } from "@/chat/services/turn-result";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnAnswer } from "@/chat/turn-answer";
-import { appendAndEnqueueWebMessage } from "@/chat/conversations/web-input";
-import { openConversationProjection } from "@/chat/conversations/projection";
+import { appendAndEnqueueWebMessage } from "@/conversations/web-input";
+import { openConversationProjection } from "@/conversations/projection";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
@@ -28,7 +28,7 @@ import {
 } from "./child-agents";
 import { webTestActor } from "./conversation";
 import { createConversationWorkHarness } from "./conversation-work";
-import { createWebAuthorization } from "@/chat/conversations/web-authorization";
+import { createWebAuthorization } from "@/conversations/web-authorization";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
 
 /** Compose production Conversation work with a Slack root. */

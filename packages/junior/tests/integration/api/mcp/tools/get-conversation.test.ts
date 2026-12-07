@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { McpMessage } from "@/api/mcp/conversation";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
 import {

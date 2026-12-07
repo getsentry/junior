@@ -10,7 +10,7 @@ import {
 import { createActor, type Actor, type WebActor } from "@/chat/actor";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { Location } from "@/chat/conversations/location";
+import type { Location } from "@/conversations/location";
 import type {
   ConversationAuthor,
   ConversationMessage,
@@ -36,7 +36,7 @@ import {
 } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
-import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
+import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
 
 /** Mailbox Message with the Actor and Source facts needed to start a Turn. */
 export type MailboxTurnInput = {

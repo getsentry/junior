@@ -11,12 +11,12 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   ConversationEvent,
   HistoryReplacementResult,
-} from "@/chat/conversations/history";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+} from "@/conversations/history";
+import { loadConversationProjection } from "@/conversations/projection";
 import {
   contextProvenance,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import { setSpanAttributes } from "@/chat/logging";
 import { loadLatestBackgroundCompaction } from "@/chat/services/background-compaction";
 import { historyItemFromPiMessage } from "@/core/history/items";

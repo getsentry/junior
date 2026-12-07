@@ -13,8 +13,8 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
-import { messageCardText } from "@/chat/conversations/cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { messageCardText } from "@/conversations/cards";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { commitAssistantMessage } from "@/chat/task-execution/assistant-message";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -31,7 +31,7 @@ import {
   getDispatchStorageKey,
   markDispatchCompleted,
 } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { automationRevision } from "@/automations/revision";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import {

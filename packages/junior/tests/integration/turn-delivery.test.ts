@@ -8,7 +8,7 @@ import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import {
   juniorConversationBindings,
   juniorConversations,

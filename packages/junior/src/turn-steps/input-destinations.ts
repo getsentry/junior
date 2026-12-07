@@ -10,8 +10,8 @@ import {
   deliversToLocation,
   isTopLevel,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
-import type { ConversationStore } from "@/chat/conversations/store";
+} from "@/conversations/kind-behavior";
+import type { ConversationStore } from "@/conversations/store";
 import type { TurnInputPayload } from "./input-payload";
 
 /** Where an Event input of the Conversation answers, from its Location. */

@@ -13,7 +13,7 @@ import {
   getSlackErrorObservabilityAttributes,
   isRetryableSlackPostError,
 } from "@/chat/slack/errors";
-import type { MessageCard } from "@/chat/conversations/cards";
+import type { MessageCard } from "@/conversations/cards";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { sendSlackReply } from "@/chat/slack/reply";
 import {

@@ -4,7 +4,7 @@
 // old engine's Turn ends.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
+import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
 import { describe, expect, it, vi } from "vitest";
 import { useLogRecords } from "../../fixtures/logging";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";

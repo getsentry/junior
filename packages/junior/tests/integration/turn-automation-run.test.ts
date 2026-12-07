@@ -12,7 +12,7 @@ import {
 } from "@/chat/agent-dispatch/store";
 import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";

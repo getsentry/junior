@@ -59,16 +59,13 @@ final class HomeModel {
   func setArchived(_ row: MCPConversation, archived: Bool, app: AppModel) async throws {
     let before = rows.first { $0.conversationId == row.conversationId }?.archivedAt
     update(row.conversationId) { $0.archivedAt = archived ? Timestamp(raw: Date.now.ISO8601Format()) : nil }
-    struct Archived: Decodable, Sendable { var archivedAt: Timestamp? }
     do {
       // `lastSeenAt` is the exact text from the server; archive compares it to
       // the millisecond and fails when the Conversation has newer activity.
       _ = try await app.call(
-        "archiveConversation",
-        [
-          "conversationId": .string(row.conversationId), "archived": .bool(archived),
-          "lastSeenAt": .string(row.lastSeenAt.raw), "applyToChildren": true,
-        ], as: Archived.self)
+        "archiveConversations",
+        ArchiveResult.arguments(conversationId: row.conversationId, archived: archived, lastSeenAt: row.lastSeenAt),
+        as: ArchiveResult.self)
     } catch {
       update(row.conversationId) { $0.archivedAt = before }
       throw error

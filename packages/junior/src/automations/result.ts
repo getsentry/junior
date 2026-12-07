@@ -2,7 +2,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { AnnotatedObject, TaskOutcome } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
+import { saveObjectAnnotations } from "@/conversations/annotation-results";
 import {
   ANNOTATION_SUBJECT_KINDS,
   CORE_ANNOTATION_PLUGIN,

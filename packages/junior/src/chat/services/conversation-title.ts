@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import { hasConversationMetadata } from "@/chat/conversations/kind-behavior";
-import type { ConversationStore } from "@/chat/conversations/store";
+import { hasConversationMetadata } from "@/conversations/kind-behavior";
+import type { ConversationStore } from "@/conversations/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
 import { logException, logWarn } from "@/chat/logging";

@@ -1,12 +1,12 @@
 import type { AppContext } from "@/app/context-types";
-import { conversationExecutionStatusSql } from "@/chat/conversations/sql/status";
+import { conversationExecutionStatusSql } from "@/conversations/sql/status";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
 import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDashboardPersonLink } from "@/chat/dashboard-link";
-import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
+import { conversationStatusColumn } from "@/conversations/sql/stored-status";
 import { createCache } from "@/chat/state/cache";
 import {
   juniorConversationMetrics,
@@ -15,8 +15,8 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { readPersonMergedChanges } from "../code/overview";
-import { readConversationAccessFromSql } from "../conversations/access";
-import { summaryFromRow } from "../conversations/reporting";
+import { readConversationAccessFromSql } from "@/conversations/access";
+import { summaryFromRow } from "@/conversations/reporting";
 import { resolvePersonLink } from "../objects/person";
 import {
   PERSON_CARD_RECENT_LIMIT,

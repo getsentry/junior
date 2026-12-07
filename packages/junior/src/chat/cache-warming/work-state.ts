@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import { readLastUserMessageAtByConversation } from "@/api/conversations/user-message-activity";
-import { rootConversationIsArchived } from "@/chat/conversations/sql/participants";
+import { readLastUserMessageAtByConversation } from "@/conversations/user-message-activity";
+import { rootConversationIsArchived } from "@/conversations/sql/participants";
 import {
   isConversationWorkDone,
   listConversationWork,

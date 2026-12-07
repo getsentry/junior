@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { createAutomationTool } from "@/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createUpdateAutomationTool } from "@/automations/tools/update";

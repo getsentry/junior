@@ -10,10 +10,10 @@ import {
   searchConversations,
   type ConversationSearchChannelPort,
   type ConversationSearchResult,
-} from "@/chat/conversations/search";
-import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-filter";
-import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
-import { agentWatch } from "@/chat/conversations/watch-events";
+} from "@/conversations/search";
+import { resolveAnnotationFilter } from "@/conversations/sql/annotation-filter";
+import { conversationReportStatusSchema } from "@/conversations/schema/status";
+import { agentWatch } from "@/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/core/fan-out";

@@ -1,7 +1,7 @@
 // What the Conversation API shows for a Turn that failed, on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const ALICE = "alice@example.com";

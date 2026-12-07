@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { mapBounded } from "@/core/fan-out";
 import { logException } from "@/chat/logging";
 import { persistWithRetry } from "@/chat/services/persist-retry";

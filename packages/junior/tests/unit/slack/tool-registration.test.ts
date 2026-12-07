@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import {
   createEventSource,
   createLocalSource,

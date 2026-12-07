@@ -3,7 +3,7 @@
 // and a failed delivery to another Watch does not fail the child's work.
 import { describe, expect, it, vi } from "vitest";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
-import { AGENT_RESOURCE_TYPE } from "@/chat/conversations/watch-events";
+import { AGENT_RESOURCE_TYPE } from "@/conversations/watch-events";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {

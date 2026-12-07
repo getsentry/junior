@@ -1,4 +1,4 @@
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import { signedInViewer, testViewer } from "../fixtures/user";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
@@ -23,7 +23,7 @@ import {
   listConversationAnnotations,
 } from "@/chat/plugins/annotations";
 import { juniorConversationAnnotations } from "@/db/schema";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { createConversationWebHarness } from "../fixtures/conversation";
 import { mockGuardianAllows } from "../fixtures/guardian-model";

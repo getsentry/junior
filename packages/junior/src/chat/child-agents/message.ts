@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type {
   AgentRun,
   MessageAgent,

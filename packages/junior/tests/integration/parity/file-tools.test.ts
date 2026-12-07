@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { pauseConversationDelivery } from "@/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   heldReply,

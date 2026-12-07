@@ -3,7 +3,7 @@ import { mapBounded } from "@/core/fan-out";
 import { createHash } from "node:crypto";
 import { storeAttachments } from "@/chat/attachments/store";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { recordAttachmentsDelivered } from "@/chat/conversations/projection";
+import { recordAttachmentsDelivered } from "@/conversations/projection";
 import type { JuniorSqlDatabase } from "@/db/db";
 import * as z from "zod";
 import { createOperationKey } from "@/chat/tool-support/idempotency";

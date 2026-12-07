@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import { conversationExecutionStatusSql } from "@/chat/conversations/sql/status";
+import { conversationExecutionStatusSql } from "@/conversations/sql/status";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
-import { topLevelConversation } from "@/chat/conversations/sql/listed";
+import { topLevelConversation } from "@/conversations/sql/listed";
 import { alias } from "drizzle-orm/pg-core";
 import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import type { JuniorDatabase } from "@/db/db";
@@ -29,13 +29,13 @@ import {
 import {
   conversationAggregateColumns,
   conversationRangeColumns,
-} from "../conversations/aggregate";
-import type { ActorIdentity } from "../schema/conversation";
-import { readConversationAccessFromSql } from "../conversations/access";
-import { readFirstHumanMessageTexts } from "../conversations/first-message";
-import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
-import { summaryFromRow } from "../conversations/reporting";
-import { readConversationTreeMetricsFromSql } from "../conversations/usage";
+} from "@/conversations/aggregate";
+import type { ActorIdentity } from "@/conversations/schema/conversation";
+import { readConversationAccessFromSql } from "@/conversations/access";
+import { readFirstHumanMessageTexts } from "@/conversations/first-message";
+import { conversationStatusColumn } from "@/conversations/sql/stored-status";
+import { summaryFromRow } from "@/conversations/reporting";
+import { readConversationTreeMetricsFromSql } from "@/conversations/usage";
 import type {
   LocationActorSummaryReport,
   LocationActivityDayReport,
@@ -43,7 +43,7 @@ import type {
   LocationDirectoryReport,
   LocationSummaryReport,
 } from "../schema/location";
-import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { isPublicConversation } from "@/conversations/sql/privacy";
 
 const RECENT_LIMIT = 25;
 const ACTIVITY_DAYS = 90;

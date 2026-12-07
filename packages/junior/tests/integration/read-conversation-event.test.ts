@@ -1,9 +1,9 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { guardianAppDeps } from "../fixtures/guardian-gate";
 import { describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
-import { commitMessages } from "@/chat/conversations/projection";
-import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
+import { commitMessages } from "@/conversations/projection";
+import { MAX_CONVERSATION_EVENT_SEQ } from "@/conversations/history";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {

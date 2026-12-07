@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { webActorFromUser } from "@/chat/conversations/web-input";
+import { webActorFromUser } from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   resolveActorIdentityId,

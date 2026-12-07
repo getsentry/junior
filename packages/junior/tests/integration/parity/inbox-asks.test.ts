@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { pauseConversationDelivery } from "@/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { messageTexts, type AgentStep } from "../../fixtures/ai-gateway";

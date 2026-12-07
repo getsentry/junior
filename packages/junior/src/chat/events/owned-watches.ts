@@ -11,7 +11,7 @@ import {
   listDescendantAgents,
   type DescendantAgent,
 } from "@/chat/child-agents/list";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addConversationNote } from "@/conversations/notes";
 import {
   cancelWatch,
   getWatch,

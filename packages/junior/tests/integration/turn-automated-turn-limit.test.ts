@@ -2,7 +2,7 @@
 // main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { conversationNoteEvent } from "@/chat/conversations/structured-events";
+import { conversationNoteEvent } from "@/conversations/structured-events";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorTurnInbox } from "@/db/schema";
 import { heldReply } from "../fixtures/ai-gateway";

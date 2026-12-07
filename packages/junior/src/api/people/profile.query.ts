@@ -3,7 +3,7 @@ import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
-import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
+import { conversationIsActiveSql } from "@/conversations/sql/status";
 import { microUsdSql, microUsdToUsd } from "@/db/micro-usd";
 import {
   juniorConversationMetrics,
@@ -15,10 +15,10 @@ import {
   slackLocationLabel,
   summaryFromRow,
   surfaceLabel,
-} from "../conversations/reporting";
-import { readConversationAccessFromSql } from "../conversations/access";
-import { readFirstHumanMessageTexts } from "../conversations/first-message";
-import { readConversationTreeMetricsFromSql } from "../conversations/usage";
+} from "@/conversations/reporting";
+import { readConversationAccessFromSql } from "@/conversations/access";
+import { readFirstHumanMessageTexts } from "@/conversations/first-message";
+import { readConversationTreeMetricsFromSql } from "@/conversations/usage";
 import type {
   ConversationStatsItem,
   ActorActivityDayReport,

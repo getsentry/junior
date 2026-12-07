@@ -3,7 +3,7 @@
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
-import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 import type { Destination, Location, Source } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
@@ -18,7 +18,7 @@ import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
 import {
   promptModeTurnTools,
   type TurnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";

@@ -8,7 +8,7 @@ import {
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   appendInboundMessage,
   getConversation,
@@ -23,7 +23,7 @@ import {
   SLACK_DESTINATION,
 } from "../../../fixtures/conversation-work";
 import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
-import { cancelConversationPendingMessagesForViewer } from "@/api/conversations/cancel-pending-messages";
+import { cancelConversationPendingMessagesForViewer } from "@/conversations/cancel-pending-messages";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();

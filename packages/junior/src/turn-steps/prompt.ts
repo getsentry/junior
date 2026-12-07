@@ -13,10 +13,10 @@ import {
 import {
   isPersonSource,
   steeredInputNamesAuthor,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
+import { readAgentConfig } from "@/conversations/agent-config";
+import { resolveRootVisibility } from "@/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
@@ -38,7 +38,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
-import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {

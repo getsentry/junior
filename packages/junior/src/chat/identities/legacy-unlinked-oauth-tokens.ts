@@ -7,7 +7,7 @@
 import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import { mapBounded } from "@/core/fan-out";
 import { withSpan } from "@/chat/logging";

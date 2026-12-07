@@ -123,11 +123,11 @@ public struct ConversationScreen: View {
           Task {
             // `lastSeenAt` is the exact value the viewer saw; newer activity wins.
             await model.write(
-              "archiveConversation",
-              [
-                "archived": .bool(!archived), "lastSeenAt": .string(conversation.lastSeenAt.raw),
-                "applyToChildren": true,
-              ], as: ArchiveResult.self, app: app)
+              "archiveConversations",
+              ArchiveResult.arguments(
+                conversationId: model.conversationId, archived: !archived,
+                lastSeenAt: conversation.lastSeenAt),
+              as: ArchiveResult.self, app: app, withConversationId: false)
           }
         }
       }

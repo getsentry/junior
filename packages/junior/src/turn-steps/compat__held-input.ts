@@ -4,7 +4,7 @@
 // that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
 import * as z from "zod";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import { juniorTurnInbox } from "@/db/schema";

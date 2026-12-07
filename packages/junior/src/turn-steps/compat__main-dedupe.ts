@@ -2,7 +2,7 @@
 // with main's mailbox. After a flip of `JUNIOR_TURN_ENGINE`, a Slack retry
 // can reach the deployment of the engine that did not save the message.
 import type { AppContext } from "@/app/context-types";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { withSavedInboundMessageIds } from "@/chat/task-execution/state";
 import type { createEngineContext } from "./engine-context";
 

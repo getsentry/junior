@@ -4,12 +4,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import { isPersonSource } from "@/conversations/kind-behavior";
 import {
   agentInstructionProvenance,
   instructionProvenanceFor,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import {
   credentialContextForActor,
   type CredentialContext,

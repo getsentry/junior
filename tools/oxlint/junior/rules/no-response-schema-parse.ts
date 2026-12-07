@@ -12,19 +12,28 @@ const parseMethods = new Set([
   "safeParseAsync",
 ]);
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-const schemaAlias = "@/api/schema";
-const schemaDir = path.join(REPO_ROOT, "packages/junior/src/api/schema");
+const SRC = path.join(REPO_ROOT, "packages/junior/src");
 
-/** Tell if an import source names `api/schema.ts` or a file in `api/schema/`. */
+/**
+ * Tell if an import source names a response schema module: `api/schema.ts`,
+ * a file in `api/schema/`, or a feature module's `schema.ts` or `schema/`,
+ * such as `inbox/schema.ts`. `db/` holds tables and `api/acp` the ACP wire
+ * format, so neither counts.
+ */
 function isResponseSchemaSource(source: string, filename: string): boolean {
-  if (source === schemaAlias || source.startsWith(`${schemaAlias}/`)) {
+  let resolved: string;
+  if (source.startsWith("@/")) resolved = path.join(SRC, source.slice(2));
+  else if (source.startsWith(".")) {
+    resolved = path.resolve(path.dirname(filename), source);
+  } else return false;
+  const relative = path.relative(SRC, resolved).split(path.sep).join("/");
+  if (relative.startsWith("..")) return false;
+  if (relative === "api/schema" || relative.startsWith("api/schema/")) {
     return true;
   }
-  if (!source.startsWith(".")) return false;
-  const resolved = path.resolve(path.dirname(filename), source);
-  return (
-    resolved === schemaDir || resolved.startsWith(`${schemaDir}${path.sep}`)
-  );
+  const [top] = relative.split("/");
+  if (top === "db" || top === "api") return false;
+  return /(^|\/)schema(\/|$)/.test(relative);
 }
 
 function memberName(node: ESTree.MemberExpression): string | null {
@@ -34,7 +43,7 @@ function memberName(node: ESTree.MemberExpression): string | null {
 }
 
 /**
- * Report a parse of an `api/schema` response schema. `jsonResponse` parses
+ * Report a parse of a response schema. `jsonResponse` parses
  * every REST response against its schema, so a reader that parses the same
  * value first does the work twice.
  */
@@ -43,7 +52,7 @@ export const noResponseSchemaParseRule = defineRule({
     type: "problem",
     docs: {
       description:
-        "Parse an `api/schema` schema only in `jsonResponse`, or at a real input edge.",
+        "Parse a response schema only in `jsonResponse`, or at a real input edge.",
     },
     messages: {
       responseSchemaParse:

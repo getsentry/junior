@@ -10,20 +10,20 @@ import * as z from "zod";
 import type {
   ConversationEvent,
   NewConversationEvent,
-} from "@/chat/conversations/history";
-import { toStoredConversationMessage } from "@/chat/conversations/messages";
-import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
-import { conversationTakesDestination } from "@/chat/conversations/destination-rule";
-import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
-import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { createSqlStore } from "@/chat/conversations/sql/store";
-import { startLocationThread } from "@/chat/conversations/sql/location";
+} from "@/conversations/history";
+import { toStoredConversationMessage } from "@/conversations/messages";
+import { selectMessageCardRefs } from "@/conversations/pending-cards";
+import { conversationTakesDestination } from "@/conversations/destination-rule";
+import { claimProviderConversation } from "@/conversations/sql/bindings";
+import { compat__recordCoreProgress } from "@/conversations/sql/compat__core-work";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlStore } from "@/conversations/sql/store";
+import { startLocationThread } from "@/conversations/sql/location";
 import {
   turnEndStatus,
   type ConversationStatusWrite,
-} from "@/chat/conversations/sql/stored-status";
-import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/sql/stored-status";
+import { turnTerminalKey } from "@/conversations/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";

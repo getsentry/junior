@@ -4,7 +4,7 @@
 // Turn's first inputs.
 // Slack intake saves those Messages; the agent history does not hold them.
 import type { AppContext } from "@/app/context-types";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
 import { coerceThreadConversationState } from "@/chat/state/conversation";

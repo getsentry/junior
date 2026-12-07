@@ -8,11 +8,11 @@ import type { AppContext } from "@/app/context-types";
 import {
   isFromStoredParent,
   isPersonInput,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import {
   getConversationHolds,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+} from "@/conversations/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { eventBatchWaitMs } from "@/chat/task-execution/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";

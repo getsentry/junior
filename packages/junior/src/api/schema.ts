@@ -13,7 +13,7 @@ export {
   isLegacyResultEventType,
   isAgentUpdateEventType,
 } from "../chat/child-agents/result-event-type";
-export { webMessageId } from "../chat/conversations/web-message-id";
+export { webMessageId } from "../conversations/web-message-id";
 export {
   buttonUserInputField,
   isEmptyUserInputAnswer,
@@ -34,8 +34,8 @@ export {
   annotationCard,
   messageCardText,
   resolveMessageCards,
-} from "../chat/conversations/cards";
-export type { MessageCard } from "../chat/conversations/cards";
+} from "../conversations/cards";
+export type { MessageCard } from "../conversations/cards";
 export {
   conversationObjectCard,
   messageObjectCard,
@@ -82,12 +82,12 @@ export {
   acceptedConversationMessageSchema,
   createConversationBodySchema,
   createConversationMessageBodySchema,
-} from "./schema/conversation-create";
+} from "../conversations/schema/create";
 export type {
   AcceptedConversationMessage,
   CreateConversationBody,
   CreateConversationMessageBody,
-} from "./schema/conversation-create";
+} from "../conversations/schema/create";
 export {
   conversationAuxiliaryCostsSchema,
   conversationDetailQuerySchema,
@@ -105,20 +105,20 @@ export {
   conversationTurnFailureReasonSchema,
   conversationSummaryReportSchema,
   isEventMessage,
-} from "./schema/conversation";
+} from "../conversations/schema/conversation";
 export {
   forkConversationBodySchema,
   forkConversationResponseSchema,
-} from "./schema/conversation-fork";
+} from "../conversations/schema/fork";
 export { activityPreviewText } from "./schema/activity-preview-text";
 export {
   attachmentUploadSchema,
   createAttachmentUploadBodySchema,
-} from "./schema/conversation-attachment-upload";
+} from "../conversations/schema/attachment-upload";
 export type {
   AttachmentUpload,
   CreateAttachmentUploadBody,
-} from "./schema/conversation-attachment-upload";
+} from "../conversations/schema/attachment-upload";
 export {
   cancelConversationPendingMessagesBodySchema,
   cancelConversationPendingMessagesResponseSchema,
@@ -130,27 +130,26 @@ export {
   conversationPendingMessagesReportSchema,
   conversationDetailWithMailboxReportSchema,
   conversationUnchangedDetailWithMailboxSchema,
-} from "./schema/conversation-pending-messages";
+} from "../conversations/schema/pending-messages";
 export {
   conversationFeedQuerySchema,
   conversationFeedSchema,
-} from "./schema/conversation-feed";
+} from "../conversations/schema/feed";
 export type {
   ConversationFeed,
   ConversationFeedItem,
-} from "./schema/conversation-feed";
+} from "../conversations/schema/feed";
 export {
-  archiveConversationBodySchema,
-  archiveConversationResponseSchema,
-  archiveDoneConversationsResponseSchema,
+  archiveConversationsBodySchema,
+  archiveConversationsResponseSchema,
   conversationAutoArchiveSchema,
-} from "./schema/conversation-archive";
+} from "../conversations/schema/archive";
 export type {
-  ArchiveConversationBody,
-  ArchiveConversationResponse,
+  ArchiveConversationsBody,
+  ArchiveConversationsResponse,
   ConversationAutoArchive,
-} from "./schema/conversation-archive";
-export { conversationStatsReportSchema } from "./schema/conversation-stats";
+} from "../conversations/schema/archive";
+export { conversationStatsReportSchema } from "../conversations/schema/stats";
 export type {
   ConversationMetricDay,
   ConversationStatsItem,
@@ -158,75 +157,75 @@ export type {
   GuardianMetricDay,
   GuardianStats,
   PersonSpendDay,
-} from "./schema/conversation-stats";
-export { stopConversationTurnResponseSchema } from "./schema/conversation-stop";
+} from "../conversations/schema/stats";
+export { stopConversationTurnResponseSchema } from "../conversations/schema/stop";
 export {
   continueConversationInSlackBodySchema,
   continueConversationInSlackResponseSchema,
-} from "./schema/conversation-continue-in-slack";
+} from "../conversations/schema/continue-in-slack";
 export type {
   ContinueConversationInSlackBody,
   ContinueConversationInSlackResponse,
-} from "./schema/conversation-continue-in-slack";
-export type { StopConversationTurnResponse } from "./schema/conversation-stop";
-export { conversationReadPositionSchema } from "./schema/conversation-read-position";
-export type { ConversationReadPosition } from "./schema/conversation-read-position";
+} from "../conversations/schema/continue-in-slack";
+export type { StopConversationTurnResponse } from "../conversations/schema/stop";
+export { conversationReadPositionSchema } from "../conversations/schema/read-position";
+export type { ConversationReadPosition } from "../conversations/schema/read-position";
 export {
   conversationCatchUpBodySchema,
   conversationCatchUpSchema,
-} from "./schema/conversation-catch-up";
+} from "../conversations/schema/catch-up";
 export type {
   ConversationCatchUp,
   ConversationCatchUpBody,
-} from "./schema/conversation-catch-up";
+} from "../conversations/schema/catch-up";
 export {
   pinConversationBodySchema,
   pinConversationResponseSchema,
   reorderPinnedConversationsBodySchema,
   reorderPinnedConversationsResponseSchema,
-} from "./schema/conversation-pin";
+} from "../conversations/schema/pin";
 export type {
   PinConversationBody,
   PinConversationResponse,
   ReorderPinnedConversationsBody,
   ReorderPinnedConversationsResponse,
-} from "./schema/conversation-pin";
+} from "../conversations/schema/pin";
 export {
   conversationDeliveryBodySchema,
   conversationDeliveryResponseSchema,
-} from "./schema/conversation-delivery";
+} from "../conversations/schema/delivery";
 export type {
   ConversationDeliveryBody,
   ConversationDeliveryResponse,
-} from "./schema/conversation-delivery";
+} from "../conversations/schema/delivery";
 export {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
   conversationLeaveResponseSchema,
   conversationSubscriptionBodySchema,
   conversationSubscriptionResponseSchema,
-} from "./schema/conversation-subscription";
+} from "../conversations/schema/subscription";
 export type {
   ConversationInviteBody,
   ConversationInviteResponse,
   ConversationLeaveResponse,
   ConversationSubscriptionBody,
   ConversationSubscriptionResponse,
-} from "./schema/conversation-subscription";
+} from "../conversations/schema/subscription";
 export {
   CONVERSATION_OUTLINE_TEXT_LENGTH,
   conversationOutlineSchema,
-} from "./schema/conversation-outline";
-export type { ConversationOutline } from "./schema/conversation-outline";
+} from "../conversations/schema/outline";
+export type { ConversationOutline } from "../conversations/schema/outline";
 export {
   CONVERSATION_TITLE_MAX_LENGTH,
   renameConversationBodySchema,
   renameConversationResponseSchema,
-} from "./schema/conversation-title";
+} from "../conversations/schema/title";
 export type {
   RenameConversationBody,
   RenameConversationResponse,
-} from "./schema/conversation-title";
+} from "../conversations/schema/title";
 export type {
   ActorIdentity,
   ConversationActivityPreview,
@@ -247,8 +246,8 @@ export type {
   ConversationSummaryReport,
   ConversationSurface,
   ConversationUsage,
-} from "./schema/conversation";
-export type { ConversationReportStatus } from "./schema/conversation-status";
+} from "../conversations/schema/conversation";
+export type { ConversationReportStatus } from "../conversations/schema/status";
 export type {
   CancelConversationPendingMessagesBody,
   CancelConversationPendingMessagesResponse,
@@ -257,7 +256,7 @@ export type {
   ConversationPendingMessage,
   ConversationPendingMessageDelivery,
   ConversationPendingMessagesReport,
-} from "./schema/conversation-pending-messages";
+} from "../conversations/schema/pending-messages";
 export {
   conversationChildAgentSchema,
   conversationChildAgentsReportSchema,
@@ -276,11 +275,11 @@ export {
   conversationQuestionsQuerySchema,
   conversationQuestionsReportSchema,
   CONVERSATION_QUESTIONS_MAX_IDS,
-} from "./schema/conversation-questions";
+} from "../conversations/schema/questions";
 export type {
   ConversationQuestion,
   ConversationQuestionsReport,
-} from "./schema/conversation-questions";
+} from "../conversations/schema/questions";
 export {
   conversationTodoSchema,
   conversationTodosReportSchema,
@@ -423,12 +422,12 @@ export {
   setConversationSpaceBodySchema,
   setConversationSpaceResponseSchema,
   setConversationSpaceRootBodySchema,
-} from "./schema/conversation-space";
+} from "../conversations/schema/space";
 export type {
   SetConversationSpaceBody,
   SetConversationSpaceResponse,
   SetConversationSpaceRootBody,
-} from "./schema/conversation-space";
+} from "../conversations/schema/space";
 export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,

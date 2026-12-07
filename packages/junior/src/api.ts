@@ -10,7 +10,7 @@ import {
 import {
   CONVERSATIONS_API_PATH,
   createConversationRoutes,
-} from "./api/conversations/routes";
+} from "./conversations/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";

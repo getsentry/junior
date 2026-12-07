@@ -22,9 +22,9 @@ import {
   type PromptHookContext,
 } from "@/chat/agent/prompt";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import { ownLocalDestination } from "@/chat/conversations/destination";
-import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { locationSchema, type Location } from "@/chat/conversations/location";
+import { ownLocalDestination } from "@/conversations/destination";
+import { loadTurnConversationNotes } from "@/conversations/notes";
+import { locationSchema, type Location } from "@/conversations/location";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";

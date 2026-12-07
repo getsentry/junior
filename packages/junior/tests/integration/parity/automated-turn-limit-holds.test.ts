@@ -3,7 +3,7 @@
 // root whose Delivery is paused gets no notice.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { pauseConversationDelivery } from "@/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorConversations } from "@/db/schema";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";

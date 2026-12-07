@@ -2,7 +2,7 @@
 // summary request and replacement as a main Turn. Core commits the
 // replacement under the step's lease, so the hook only keeps the plan.
 import type { BotConfig } from "@/chat/config";
-import { conversationMessageProvenanceSchema } from "@/chat/conversations/provenance";
+import { conversationMessageProvenanceSchema } from "@/conversations/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,

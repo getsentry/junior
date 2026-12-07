@@ -2,8 +2,8 @@ import { http, HttpResponse } from "msw";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
-import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
-import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { pauseConversationDelivery } from "@/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   queueSlackApiError,

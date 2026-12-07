@@ -1,7 +1,7 @@
 import type { MessageAttachment } from "@/chat/attachments/input";
 /** Input for one Run through Junior's agent. */
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { AgentTools } from "@/chat/conversations/kind-behavior";
+import type { AgentTools } from "@/conversations/kind-behavior";
 import type {
   Destination,
   ReplyAttribution,
@@ -9,8 +9,8 @@ import type {
   SystemActor,
   TaskOutcome,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/chat/conversations/location";
-import type { ConversationKind } from "@/chat/conversations/store";
+import type { Location } from "@/conversations/location";
+import type { ConversationKind } from "@/conversations/store";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -21,7 +21,7 @@ import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
 import type { SlackConversationContext } from "@/chat/slack/conversation-context";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { ConversationMessageProvenance } from "@/conversations/provenance";
 import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";

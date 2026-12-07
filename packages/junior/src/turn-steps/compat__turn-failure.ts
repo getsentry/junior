@@ -6,9 +6,9 @@ import {
   type ConversationTurnFailureCode,
   type ConversationTurnFailureReason,
   conversationTurnFailureReasonSchema,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
-import { failedTurnUpdate } from "@/chat/conversations/turn-update";
+import { failedTurnUpdate } from "@/conversations/turn-update";
 import { CUT_OFF_ERRORS } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";

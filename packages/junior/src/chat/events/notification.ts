@@ -4,7 +4,7 @@ import {
   eventTaskFactsSchema,
   type EventTaskFacts,
 } from "@/chat/events/watch-creator";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
+import { enqueueAutomatedInput } from "@/conversations/session-stop";
 import {
   renderTaskBatchInput,
   renderTaskInput,
@@ -35,7 +35,7 @@ import {
   type CredentialSubject,
 } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addConversationNote } from "@/conversations/notes";
 import { eventInboundMessageId } from "@/chat/events/inbound-message-id";
 import {
   isEventMailboxMetadata,

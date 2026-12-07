@@ -6,7 +6,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/core/fan-out";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import type { Message, Thread } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
@@ -109,7 +109,7 @@ import {
 } from "@/chat/runtime/turn";
 import { buildDeterministicTurnId } from "@/chat/runtime/turn";
 import { buildDeterministicAssistantMessageId } from "@/chat/state/turn-id";
-import type { ConversationTurnFailureReason } from "@/chat/conversations/history";
+import type { ConversationTurnFailureReason } from "@/conversations/history";
 import { markTurnClosed, markTurnFailed } from "@/chat/runtime/turn";
 import { startActiveTurn } from "@/chat/runtime/turn";
 import {
@@ -118,7 +118,7 @@ import {
 } from "@/chat/services/turn-failure-response";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
-import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
+import { holdAtAutomatedTurnLimit } from "@/conversations/automated-turn-limit";
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
@@ -133,19 +133,19 @@ import {
   recordTurnSummary,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
+import { resolveDestinationVisibility } from "@/conversations/destination-visibility";
 import {
   commitAcceptedReply,
   loadConversationProjection,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { trimTrailingAssistantMessages } from "@/chat/pi/transcript";
 import { requireSlackDestination, sameDestination } from "@/chat/destination";
-import { persistConversationMessages } from "@/chat/conversations/messages";
+import { persistConversationMessages } from "@/conversations/messages";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { withHeldInput } from "@/chat/conversations/held-input";
+import { withHeldInput } from "@/conversations/held-input";
 import {
   scheduleSessionCompletedPluginTasks,
   type SendPluginTask,
@@ -158,7 +158,7 @@ import {
 import {
   deliversFinalText,
   postsRunNotices,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import type {
   DispatchTurnContext,
   DispatchTurnResult,

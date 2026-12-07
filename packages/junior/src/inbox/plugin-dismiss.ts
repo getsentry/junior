@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
-import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
+import { touchConversationDetail } from "@/conversations/sql/detail-version";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
 import { inboxItemPlugin } from "./access";
 import { leaveInboxItem } from "./deliveries";

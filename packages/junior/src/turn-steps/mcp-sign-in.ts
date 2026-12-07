@@ -5,7 +5,7 @@
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, ne } from "drizzle-orm";
 import * as z from "zod";
-import { createWebAuthorization } from "@/chat/conversations/web-authorization";
+import { createWebAuthorization } from "@/conversations/web-authorization";
 import type {
   CoreMcpTurn,
   McpAuthOrchestrationInput,

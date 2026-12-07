@@ -13,7 +13,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { findLegacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { findLegacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
 import {
   createEncryptedState,
   readEncryptedState,

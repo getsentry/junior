@@ -20,9 +20,9 @@ import type { JuniorApiEnv } from "@/api/route";
 import { notificationSettingsSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createSlackActor } from "@/chat/actor";
-import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
-import { webActorFromUser } from "@/chat/conversations/web-input";
-import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
+import { CONVERSATION_METADATA_TASK } from "@/conversations/metadata/task";
+import { webActorFromUser } from "@/conversations/web-input";
+import { recordConversationParticipant } from "@/conversations/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {

@@ -6,7 +6,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 
 /** Services and the authenticated user for one MCP request. */
 export interface McpToolContext {

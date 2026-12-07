@@ -5,7 +5,7 @@ import {
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import { findChildAgentConversationId } from "@/chat/child-agents/bindings";
 import { renderTodoAssignee } from "@/chat/todos/prompt";
 import {

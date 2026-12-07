@@ -5,7 +5,7 @@
 // reads the Turn's first inputs, so its own consumer owns it.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { logException, logWarn } from "@/chat/logging";
 import type { QueueConsumer } from "@/core/queue-provider";
 import {

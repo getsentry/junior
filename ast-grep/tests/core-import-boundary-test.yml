@@ -12,7 +12,7 @@ valid:
 invalid:
   - 'import { juniorTurns } from "@/db/schema";'
   - 'import { logWarn } from "@/chat/logging";'
-  - 'import { contextProvenance } from "@/chat/conversations/provenance";'
+  - 'import { contextProvenance } from "@/conversations/provenance";'
   - 'import type { PiMessage } from "@/chat/pi/messages";'
   - 'import { mapBounded } from "@/chat/fan-out";'
   - 'import type { StateAdapter } from "chat";'
@@ -23,7 +23,7 @@ invalid:
   - 'export { deliverTurn } from "@/delivery/deliver";'
   - 'const { deliverTurn } = await import("@/delivery/deliver");'
   - 'import { sendSlackReply } from "@/chat/slack/reply";'
-  - 'import type { ConversationTurnFailureCode } from "@/chat/conversations/history";'
+  - 'import type { ConversationTurnFailureCode } from "@/conversations/history";'
   - 'import { juniorConversations } from "@/db/schema/conversations";'
   - 'import { getDb } from "@/db/neon";'
   - 'import { getQueueProvider } from "@/chat/queue/vercel";'

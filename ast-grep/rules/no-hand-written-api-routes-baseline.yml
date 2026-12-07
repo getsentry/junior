@@ -16,7 +16,7 @@ files:
   - packages/junior/src/**/routes.ts
 ignores:
   - packages/junior/src/api.ts
-  - packages/junior/src/api/conversations/routes.ts
+  - packages/junior/src/conversations/routes.ts
   - packages/junior/src/api/images/routes.ts
   - packages/junior/src/inbox/routes.ts
   - packages/junior/src/api/objects/routes.ts
@@ -25,7 +25,7 @@ ignores:
 metadata:
   baseline:
     packages/junior/src/api.ts: 5
-    packages/junior/src/api/conversations/routes.ts: 6
+    packages/junior/src/conversations/routes.ts: 6
     packages/junior/src/api/images/routes.ts: 1
     packages/junior/src/inbox/routes.ts: 1
     packages/junior/src/api/objects/routes.ts: 1

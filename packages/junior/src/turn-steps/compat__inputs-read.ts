@@ -4,12 +4,12 @@
 // lifecycle events. This writes them when a core Turn reads inputs, with main's
 // shapes and idempotency keys.
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
-import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { compat__recordCoreProgress } from "@/conversations/sql/compat__core-work";
+import { nextDetailVersion } from "@/conversations/sql/detail-version";
 import { juniorConversations } from "@/db/schema";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { turnStartedKey } from "@/chat/conversations/turn-keys";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { projectConversationMessages } from "@/conversations/message-projection";
+import { turnStartedKey } from "@/conversations/turn-keys";
 import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/conversation-message";
 import {
   latestConversationMessageSeq,
@@ -23,7 +23,7 @@ import {
   parentTaskText,
 } from "@/chat/child-agents/parent-message";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { parentMessageSender } from "@/chat/conversations/kind-behavior";
+import { parentMessageSender } from "@/conversations/kind-behavior";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { inputSource } from "./input-source";
 import { compat__personMessageId } from "./compat__message-id";

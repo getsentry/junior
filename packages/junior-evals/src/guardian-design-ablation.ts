@@ -7,7 +7,7 @@ import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
 import { mapBounded } from "@/core/fan-out";
 import { AGENT_REVIEWED_TOOLS, type GuardianBatch } from "@/chat/guardian/gate";
 import type { Message, ReviewRequest } from "@/chat/guardian/guardian";
-import { instructionAuthor } from "@/chat/conversations/kind-behavior";
+import { instructionAuthor } from "@/conversations/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import { guardianArm } from "./guardian-design-arms";
 import type {

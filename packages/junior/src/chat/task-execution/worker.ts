@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import { isTopLevel } from "@/conversations/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -10,15 +10,12 @@ import {
   setSpanAttributes,
   withLogContext,
 } from "@/chat/logging";
-import {
-  holdPendingInput,
-  saveHeldInput,
-} from "@/chat/conversations/session-stop";
+import { holdPendingInput, saveHeldInput } from "@/conversations/session-stop";
 import {
   getConversationStoppedAtMs,
   isHoldingAutomatedInput,
-} from "@/chat/conversations/stop-state";
-import type { ConversationStore } from "@/chat/conversations/store";
+} from "@/conversations/stop-state";
+import type { ConversationStore } from "@/conversations/store";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import {

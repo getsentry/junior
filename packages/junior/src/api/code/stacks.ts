@@ -7,7 +7,7 @@ import {
   juniorAutomations,
   juniorConversations,
 } from "@/db/schema";
-import { readConversationAccessFromSql } from "../conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import type { CodeChangeStack } from "../schema/code";
 
 /**

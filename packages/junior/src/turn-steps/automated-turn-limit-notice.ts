@@ -3,7 +3,7 @@
 // sends it after the Turn's replies, as main posts it after its reply.
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { appendAutomatedTurnLimitNotice } from "@/chat/conversations/automated-turn-limit";
+import { appendAutomatedTurnLimitNotice } from "@/conversations/automated-turn-limit";
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorConversations, juniorTurns } from "@/db/schema";

@@ -17,13 +17,13 @@ import { executeAgentRun } from "@/chat/agent";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   createConversationWork,
   type ConversationWorkCallbackOptions,
 } from "@/chat/app/conversation-work";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import type { ConversationStore } from "@/chat/conversations/store";
+import { projectConversationMessages } from "@/conversations/message-projection";
+import type { ConversationStore } from "@/conversations/store";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";

@@ -40,8 +40,8 @@ import type {
 } from "@/core/turn/advance";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
-import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
-import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import { resolveRootVisibility } from "@/conversations/sql/privacy";
+import { isTopLevel } from "@/conversations/kind-behavior";
 import { juniorConversations } from "@/db/schema";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { modelFailureAttributes } from "./model-spans";

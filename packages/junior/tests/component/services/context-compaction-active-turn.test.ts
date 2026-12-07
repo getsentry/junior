@@ -145,7 +145,7 @@ describe("active-turn context compaction", () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "conversation-active-capacity";
     await commitMessages(testApp(), {
       conversationId,

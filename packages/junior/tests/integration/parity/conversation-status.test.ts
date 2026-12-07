@@ -6,12 +6,12 @@ import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import {
   acceptedConversationMessageSchema,
-  archiveDoneConversationsResponseSchema,
+  archiveConversationsResponseSchema,
 } from "@/api/schema";
 import {
   conversationExecutionStatusSql,
   conversationIsActiveSql,
-} from "@/chat/conversations/sql/status";
+} from "@/conversations/sql/status";
 import { juniorConversations } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
 import { heldReply, type AgentStep } from "../../fixtures/ai-gateway";
@@ -317,13 +317,19 @@ describe.each(ENGINES)(
           now: Date.now() + (AUTO_ARCHIVE_DEFAULT_GRACE_HOURS + 1) * 3_600_000,
         });
         const archived = await fixture
-          .webRequest("/api/conversations/archive-done", { method: "POST" })
+          .webRequest("/api/conversations/archive", {
+            body: JSON.stringify({ filter: "done" }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          })
           .finally(() => {
             vi.useRealTimers();
           });
         expect(
-          archiveDoneConversationsResponseSchema.parse(await archived.json()),
-        ).toEqual({ archived: 1 });
+          archiveConversationsResponseSchema.parse(await archived.json()),
+        ).toEqual({
+          conversations: [{ conversationId, archivedAt: expect.any(String) }],
+        });
       });
     });
 

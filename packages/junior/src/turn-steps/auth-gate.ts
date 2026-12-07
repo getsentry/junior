@@ -10,14 +10,11 @@ import { credentialUserSubjectId } from "@/chat/credentials/context";
 import {
   authorizationKindSchema,
   type AuthorizationKind,
-} from "@/chat/conversations/history";
-import {
-  isPersonSource,
-  turnBehavior,
-} from "@/chat/conversations/kind-behavior";
-import { recordAuthorizationRequested } from "@/chat/conversations/projection";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { createWebAuthorization } from "@/chat/conversations/web-authorization";
+} from "@/conversations/history";
+import { isPersonSource, turnBehavior } from "@/conversations/kind-behavior";
+import { recordAuthorizationRequested } from "@/conversations/projection";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createWebAuthorization } from "@/conversations/web-authorization";
 import { authorizationId } from "@/chat/oauth-authorization";
 import {
   formatProviderLabel,
