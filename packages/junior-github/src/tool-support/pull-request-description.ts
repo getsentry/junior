@@ -14,12 +14,12 @@ const MISSING_REASON_FIX = "Say why the change is needed.";
 const DESCRIPTION_CHECKS = [
   {
     question:
-      "Does the description report how tests, lint, typecheck, or CI went when the author ran them, passing or failing, locally or in CI, or describe a test plan or test coverage, including what has no tests? Text about what the product does with such commands does not count, and neither do before and after measurements of the change's effect, such as CI wall time for a CI speedup.",
+      "Does the description report how tests, lint, typecheck, or CI went when the author ran them, passing or failing, locally or in CI, or describe a test plan or test coverage, including what has no tests? Text about what the product does with such commands does not count, and neither do before and after measurements of the change's effect, such as CI wall time for a CI speedup. When the change itself is tests, such as a new test suite or test tool, saying what those tests check or catch and why they are needed does not count.",
     fix: "Remove check results, test plans, test coverage notes, and commands. Reviewers see checks on the pull request.",
   },
   {
     question:
-      "Does the description narrate the author's own work session, such as what the author investigated, approaches or names the author tried first and dropped, or how many runs the author looked at? Old behavior compared with new behavior does not count, including the run counts and run IDs behind before and after measurements.",
+      "Does the description narrate the author's own work session, such as what the author investigated, approaches or names the author tried first and dropped, or how many runs the author looked at? Old behavior compared with new behavior does not count, including the run counts and run IDs behind before and after measurements. The problem that makes the change needed does not count, even when someone found it by testing by hand.",
     fix: "Remove the work log. Describe the change as it is now.",
   },
   {
