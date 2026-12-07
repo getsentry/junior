@@ -11473,19 +11473,41 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run-failures.test.ts",
-        "line": 48,
+        "line": 49,
         "name": "stores the error of a run that throws on each try, and the creator's alert shows it",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run-failures.test.ts",
-        "line": 79,
+        "line": 80,
         "name": "stores the provider's error of a run whose model request fails",
         "path": "switchable"
       }
     ],
     "note": "Proven on both engines in parity/automation-run-failures.test.ts. Main stores the failed reply's error (src/automations/dispatch-result.ts:47-53) or the thrown error of the final attempt (src/chat/agent-dispatch/work.ts:603-607). Core stored 'Agent turn failed' for each. Core now reads the Turn's failed_reply_error fact for a model failure, and the Turn's end reason otherwise. A step that throws on its last try now ends the Turn in that try, with the error's message as its end reason (src/core/turn/advance.ts runNextStep), as main's final attempt does; before, a later claim ended it as attempts_exhausted with no message. A Turn that a later claim ends, such as after a lost worker, still stores 'Agent turn failed'. Without the fix, both core cases fail with 'Agent turn failed'."
+  },
+  {
+    "id": "product-features:auto-run-refused-post-fails",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run whose outcome post Slack refuses for good, such as with channel_not_found, fails with Slack's error, and the creator's Automation alert shows it.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/turn.ts:deliverAssistantMessage (ConversationTurnBoundaryError delivery_failed)",
+      "packages/junior/src/chat/agent-dispatch/work.ts:createAgentDispatchConversationWorker",
+      "packages/junior/src/automations/turn-ended.ts:settleDispatchTurn"
+    ],
+    "entryPoints": ["scheduled Automation run", "reply tool"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-run-failures.test.ts",
+        "line": 102,
+        "name": "fails a run whose outcome post Slack refuses, and the creator's alert shows Slack's error",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/automation-run-failures.test.ts. Main throws delivery_failed when an outcome post fails for good (src/chat/providers/slack/turn.ts:896-912), so the dispatch fails with the error of its final attempt (src/chat/agent-dispatch/work.ts:600-607). Core's run Turn had already ended with its answer, and its consumer completed the run, since a refused row is not pending (src/delivery/turn-replies.ts). Core now fails the run with the refused row's error. Intended difference: main posts again on each try of the run, and core posts once, since channel_not_found is not retryable. Without the fix, core's case fails with status completed."
   },
   {
     "id": "product-features:auto-run-without-outcomes-cannot-reply",

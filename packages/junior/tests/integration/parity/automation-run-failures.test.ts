@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { useAppContext } from "../../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -93,6 +94,47 @@ describe.each(ENGINES)(
               /^400 \{"type":"error","error":\{"type":"invalid_request_error","message":"Bad request"\}/,
             ),
           },
+        ]);
+      });
+    });
+
+    describe("product-features:auto-run-refused-post-fails", () => {
+      it("fails a run whose outcome post Slack refuses, and the creator's alert shows Slack's error", async () => {
+        const fixture = await createEngineFixture({ engine });
+        // A mention gives the creator a User, who gets the alert.
+        fixture.model.reply("Hi.");
+        await fixture.mention({ text: "Hello.", ts: "hello" });
+        await fixture.drain();
+        fixture.model.reply({
+          text: "",
+          toolCalls: [
+            { name: "reply", arguments: { text: "The weekly digest." } },
+          ],
+        });
+        // Each try of main's run posts again, so Slack refuses each.
+        for (let post = 0; post < 10; post += 1) {
+          queueSlackApiError("chat.postMessage", {
+            error: "channel_not_found",
+          });
+        }
+
+        const automationId = await runToEnd(fixture);
+        await fixture.heartbeat();
+        await fixture.drain();
+
+        expect(await fixture.automationRuns(automationId)).toEqual([
+          {
+            status: "failed",
+            resultMessageTs: null,
+            errorMessage: "An API error occurred: channel_not_found",
+          },
+        ]);
+        expect(
+          (await testApp().sql.db().select().from(juniorInboxItems)).map(
+            (item) => item.body,
+          ),
+        ).toEqual([
+          "Last run failed: An API error occurred: channel_not_found",
         ]);
       });
     });

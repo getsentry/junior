@@ -26,6 +26,7 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
+  type SettledTurnReply,
 } from "@/delivery/turn-replies";
 import {
   answerDestinations,
@@ -121,7 +122,12 @@ async function settleDispatchTurn(
   if (turn?.state !== "completed") {
     return;
   }
-  const resultMessageTs = await findResultMessage(engineCtx, turn.turnId);
+  const replies = await settledTurnReplies(engineCtx, turn.turnId);
+  const resultMessageTs = await findResultMessage(
+    engineCtx,
+    turn.turnId,
+    replies,
+  );
   if (!answersRun) {
     await markDispatchCompleted(app, dispatchId, resultMessageTs);
     return;
@@ -136,13 +142,22 @@ async function settleDispatchTurn(
       "Automation run ended without an answer.",
       resultMessageTs,
     );
-  } else if ("blocked" in answer) {
+    return;
+  }
+  if ("blocked" in answer) {
     await markDispatchBlocked(
       app,
       dispatchId,
       answer.blocked.missing,
       resultMessageTs,
     );
+    return;
+  }
+  // Main fails a run whose outcome post Slack refused, with Slack's error
+  // (chat/providers/slack/turn.ts:896-912, chat/agent-dispatch/work.ts:603).
+  const refusedError = replies.find((reply) => reply.error)?.error;
+  if (refusedError) {
+    await markDispatchFailed(app, dispatchId, refusedError);
   } else {
     await markDispatchCompleted(app, dispatchId, resultMessageTs);
   }
@@ -168,13 +183,12 @@ async function runFailureMessage(
 }
 
 // The provider message id of the Turn's last sent post, in event order and
-// then answer order, as main's dispatch stores its reply's last post. Throws
-// while a row of the Turn waits to send.
+// then answer order, as main's dispatch stores its reply's last post.
 async function findResultMessage(
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
+  rows: readonly SettledTurnReply[],
 ): Promise<string | undefined> {
-  const rows = await settledTurnReplies(engineCtx, turnId);
   const order = (await answerDestinations(engineCtx, turnId))?.map(
     (place) => place.key,
   );

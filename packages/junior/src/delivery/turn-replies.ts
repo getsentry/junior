@@ -23,6 +23,8 @@ export type SettledTurnReply = {
   destinationKey: string;
   eventSeq: number;
   providerMessageId: string | null;
+  /** Set when the Destination refused the row. */
+  error: string | null;
 };
 
 /**
@@ -40,6 +42,7 @@ export async function settledTurnReplies(
       eventSeq: juniorTurnOutbox.eventSeq,
       providerMessageId: juniorTurnOutbox.providerMessageId,
       state: juniorTurnOutbox.state,
+      error: juniorTurnOutbox.error,
     })
     .from(juniorTurnOutbox)
     .where(eq(juniorTurnOutbox.turnId, turnId))
@@ -47,11 +50,14 @@ export async function settledTurnReplies(
   if (rows.some((row) => row.state === "pending")) {
     throw new TurnRepliesPendingError(turnId);
   }
-  return rows.map(({ destinationKey, eventSeq, providerMessageId }) => ({
-    destinationKey,
-    eventSeq,
-    providerMessageId,
-  }));
+  return rows.map(
+    ({ destinationKey, eventSeq, providerMessageId, state, error }) => ({
+      destinationKey,
+      eventSeq,
+      providerMessageId,
+      error: state === "failed" ? error : null,
+    }),
+  );
 }
 
 /**
