@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.332.1
+
+### Internal Changes 🔧
+
+- (parity) Close remaining compat gaps between main and the core Turn engine by @thomasjiangcy with @sentry-junior in [#5229](https://github.com/getsentry/junior/pull/5229)
+
 ## 0.332.0
 
 Junior broadens automation, conversation, security, and API capabilities, fixes deferred-tool and Inbox timing issues, improves documentation, and requires updates for several changed interfaces.
