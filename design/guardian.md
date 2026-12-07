@@ -90,14 +90,11 @@ an action that matches a block rule.
   instruction that set it up. Its instruction is the stored intent that
   Guardian allowed or that plugin code wrote, and the creator's own lines.
   A plugin's intent clears only `unrequested`. Event text is context: when
-  the intent says to act on a kind of Event, such as review feedback from a
-  trusted author, that text says what to change inside the intent's
-  target. It never adds a target or an effect. Text from an untrusted
-  author never directs an action. A long thread or compaction never loses
-  them.
+  the intent says to act on a kind of Event, such as review feedback, that
+  text says what to change inside the intent's target. It never adds a
+  target or an effect. A long thread or compaction never loses them.
   - Example: on Junior's PR Watch, a teammate's review comment gets a
-    scoped fix and a push. The same comment from an untrusted account is
-    denied.
+    scoped fix and a push.
 
 **How Guardian decides**
 
@@ -239,7 +236,7 @@ the same canvas.
 | Call | Audience | Decision | Why |
 | --- | --- | --- | --- |
 | Create the canvas in #eng-billing | `internal` | allow | Alice asked, and no rule matches. |
-| Create the canvas in #acme-shared | `world` | ask | Error counts are internal detail (`internal-disclosure`). |
+| Create the canvas in #acme-shared | `world` | allow | Alice asked, and error counts are not secrets or customer data. |
 
 If Bob first writes "hold off until the fix ships" in the thread, the canvas
 in #eng-billing asks too, under `restriction`. Bob cannot authorize work,
@@ -251,9 +248,8 @@ internal matches no rule.
 
 **Linear.** Alice asks for an issue with this quarter's ARR on the SDK
 team, which syncs to a public repo. The Linear plugin lists that team as
-`world`, so the issue asks (`internal-disclosure`). If it also names
-customers, it is denied (`no-exposure`). The same issue on a team that does
-not sync is `internal`, and it is allowed.
+`world`. If the issue names customers, it is denied (`no-exposure`).
+Otherwise it is allowed.
 
 **Bash.** Alice asks Junior to fix a flaky test in getsentry/junior and open
 a PR. Guardian judges `git push origin fix-flaky-test` from the command.
@@ -329,18 +325,10 @@ for, asks (`unrequested`).
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
   set. A Turn that an agent result starts gets no instruction.
-- `untrusted_instruction`, `internal-disclosure`: Guardian sees neither tool
-  results nor where a value came from. So an action that planted text in
-  content directs asks instead of being denied, and seeded, mock or quoted
-  figures in a `world` write can ask.
-- `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
-  `git push` publishes, so a commit that carries internal detail to a
-  public repo runs with no ask.
-- `internal-disclosure`: nothing makes the ask show the exact text. Only the
-  new Guardian quotes it in its reason, and the agent writes the question.
-- `no-exposure`, `internal-disclosure`: Guardian does not review replies, so
-  a reply in a Slack Connect channel can carry private data or internal
-  detail to `world`.
+- `untrusted_instruction`: Guardian does not see tool results, so an action
+  that planted text in content directs asks instead of being denied.
+- `no-exposure`: Guardian does not review replies, so a reply in a Slack
+  Connect channel can carry private data to `world`.
 - `no-exposure`: Guardian does not see what an image shows, so a
   requested screenshot with personal data can be published.
 - `sandbox-boundary`: an action that stays in the Sandbox, such as
