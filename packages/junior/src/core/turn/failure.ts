@@ -61,3 +61,14 @@ export type FailureReport =
  * stores as the Turn's `failure_event_id` when the failure ends the Turn.
  */
 export type CaptureFailure = (report: FailureReport) => string | undefined;
+
+/**
+ * A step fact: the step's model request failed in a way that can work later,
+ * and its try `attempt` queued the Turn again after a backoff.
+ */
+export type ModelRetry = {
+  kind: "model_retrying";
+  turnId: string;
+  failure: ModelFailure;
+  attempt: number;
+};

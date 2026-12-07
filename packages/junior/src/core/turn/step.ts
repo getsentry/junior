@@ -17,7 +17,7 @@ import type { HistoryReplacement } from "@/core/history/items";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import type { EngineTracer, Span } from "@/core/telemetry";
-import type { CaptureFailure } from "@/core/turn/failure";
+import type { CaptureFailure, ModelRetry } from "@/core/turn/failure";
 import type { TurnFailure } from "@/core/turn/state";
 import type { StepFact } from "@/core/turn/step-facts";
 import { assistantVisibleText } from "@/core/turn/replies";
@@ -110,7 +110,8 @@ type ToolBatchInput = Omit<StepInput<unknown>, "request" | "compact" | "save">;
  */
 export type StepFacts =
   | { kind: "tool_batch"; callCount: number; sequentialToolNames: string[] }
-  | { kind: "deadline_reached"; budgetMs: number; remainingMs: number };
+  | { kind: "deadline_reached"; budgetMs: number; remainingMs: number }
+  | ModelRetry;
 
 /** Receives the facts of a step, inside the step's host context. */
 export type ReportStep = (facts: StepFacts) => void;

@@ -12,7 +12,6 @@ import type {
 } from "@earendil-works/pi-ai";
 import {
   classifyFailure,
-  modelFailureAttributes,
   providerErrorBodySchema,
   retryAfterMs,
   type ModelFailure,
@@ -66,11 +65,14 @@ export type ModelReply = {
 
 /**
  * The host's part of a request's `gen_ai.chat` span: the attributes of the
- * request and of its reply, and pi's request hooks that add diagnostics.
+ * request, of its reply and of its failure, and pi's request hooks that add
+ * diagnostics.
  */
 export type ModelSpans = {
   request: (request: ModelRequest) => SpanAttributes;
   reply: (request: ModelRequest, message: AssistantMessage) => SpanAttributes;
+  /** The attributes of a failed request, set with `error.type`. */
+  failure: (failure: ModelFailure) => SpanAttributes;
   hooks: (
     span: FailableSpan,
   ) => Pick<
@@ -232,7 +234,7 @@ export function modelClient(dependencies: {
             ...timing.attributes(),
             ...(failure
               ? {
-                  ...modelFailureAttributes(failure),
+                  ...dependencies.spans.failure(failure),
                   "error.type": failure.kind,
                 }
               : undefined),

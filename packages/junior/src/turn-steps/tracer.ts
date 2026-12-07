@@ -9,6 +9,7 @@ import type {
   TraceContext,
   WithSpanOptions,
 } from "@/core/telemetry";
+import { compat__engineSpanAttributes } from "./compat__engine-telemetry";
 
 const SENTRY_TRACE_PATTERN = /^([0-9a-f]{32})-([0-9a-f]{16})(?:-([01]))?$/;
 
@@ -88,7 +89,13 @@ export function withSpan<T>(
 
 /** Records core's spans and metrics with the Sentry SDK. */
 export const engineTracer: EngineTracer = {
-  withSpan,
+  withSpan: (name, attributes, run, options) =>
+    withSpan(
+      name,
+      { ...attributes, ...compat__engineSpanAttributes(name) },
+      run,
+      options,
+    ),
   activeTraceContext,
   setActiveSpanAttributes,
   countMetric,

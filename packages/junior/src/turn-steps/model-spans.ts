@@ -17,6 +17,7 @@ import {
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import type { ModelSpans } from "@/core/model/client";
+import type { ModelFailure } from "@/core/model/failure";
 import { noteStepModelReply, noteStepModelRequest } from "./step-agent-span";
 
 const GATEWAY_ATTRIBUTES = {
@@ -69,6 +70,7 @@ export const gatewayModelSpans: ModelSpans = {
     noteStepModelReply(message);
     return replyAttributes(model, message);
   },
+  failure: (failure) => modelFailureAttributes(failure),
   // The cache prefix hashes of the request body, the Vercel request id and
   // event loop load when the response starts, and how AI Gateway routed the
   // request.
@@ -123,5 +125,25 @@ function replyAttributes(
     ],
     "gen_ai.response.model": message.model,
     "gen_ai.response.id": message.responseId,
+  };
+}
+
+/** The span and log attributes of a failed model request, with main's names. */
+export function modelFailureAttributes(
+  failure: ModelFailure,
+): Record<string, string | number | boolean> {
+  return {
+    "app.ai.provider_error.kind": failure.kind,
+    "app.ai.provider_error.retryable": failure.retryable,
+    "app.ai.provider_error.summary": failure.message,
+    ...(failure.status !== undefined
+      ? { "app.ai.provider_error.status": failure.status }
+      : undefined),
+    ...(failure.providerType
+      ? { "app.ai.provider_error.type": failure.providerType }
+      : undefined),
+    ...(failure.retryAfterMs !== undefined
+      ? { "app.ai.provider_error.retry_after_ms": failure.retryAfterMs }
+      : undefined),
   };
 }

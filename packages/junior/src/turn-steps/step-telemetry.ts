@@ -31,7 +31,6 @@ import {
   toolErrorSpanAttributes,
 } from "@/chat/tool-support/tool-error-handler";
 import type { EngineContext } from "@/core/engine-context";
-import { modelFailureAttributes } from "@/core/model/failure";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";
 import type {
@@ -45,6 +44,7 @@ import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { juniorConversations } from "@/db/schema";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { modelFailureAttributes } from "./model-spans";
 import { findTurnRequester, type TurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
 import { withStepModelCalls } from "./step-agent-span";
@@ -217,8 +217,9 @@ export function stepTelemetry(
 
 /**
  * Gives a step's facts main's names: a tool batch's counts on the step's
- * `gen_ai.invoke_agent`, and the `agent.turn.timed_out` warning. Main
- * totals the counts over a run, and a core step has at most one batch.
+ * `gen_ai.invoke_agent`, and the `agent.turn.timed_out` and
+ * `agent.turn.provider.retrying` warnings. Main totals the counts over a
+ * run, and a core step has at most one batch.
  */
 export function reportStepFacts(
   facts: StepFacts,
@@ -247,6 +248,13 @@ export function reportStepFacts(
         "gen_ai.request.reasoning.level": bot.reasoningLevel,
         "app.ai.turn_timeout_ms": facts.budgetMs,
         "app.ai.turn_deadline_remaining_ms": facts.remainingMs,
+      });
+      return;
+    case "model_retrying":
+      logWarn("agent.turn.provider.retrying", {
+        ...modelFailureAttributes(facts.failure),
+        "app.ai.provider_error.retry_attempt": facts.attempt,
+        "app.turn.id": facts.turnId,
       });
       return;
     default: {

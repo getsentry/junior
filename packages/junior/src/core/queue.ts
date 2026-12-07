@@ -137,8 +137,6 @@ export function signedTopic<Message extends object>(def: {
         "queue.process",
         {
           ...def.attributes(message),
-          // Tells core's work from main's in queries.
-          "app.turn.engine": "core",
           "messaging.destination.name": metadata.topicName,
           "messaging.system": queue.messagingSystem,
           "messaging.message.id": metadata.messageId,

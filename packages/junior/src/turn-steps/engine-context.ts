@@ -17,6 +17,7 @@ import { recordAgentUpdate } from "./agent-update";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
+import { compat__engineLogRecords } from "./compat__engine-telemetry";
 import { compat__wakeTopic } from "./compat__wake-topic";
 
 /**
@@ -31,7 +32,11 @@ export type HostEngineContext = EngineContext & {
 
 /** Writes core's log events with main's logger. */
 export const engineLogger: EngineLogger = {
-  warn: (event, attributes) => logWarn(event, attributes),
+  warn: (event, attributes) => {
+    for (const record of compat__engineLogRecords(event, attributes)) {
+      logWarn(record.event, record.attributes);
+    }
+  },
   exception: (error, event, attributes) => {
     logException(error, event, attributes);
   },

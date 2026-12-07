@@ -22,11 +22,7 @@ import type { EngineContext } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
 import type { ModelSettings } from "@/core/model/client";
-import {
-  ModelRequestError,
-  modelFailureAttributes,
-  type ModelFailure,
-} from "@/core/model/failure";
+import { ModelRequestError, type ModelFailure } from "@/core/model/failure";
 import { assemblePrompt, type PromptMessage } from "@/core/prompt/assemble";
 import type { PromptLayout } from "@/core/prompt/layout";
 import type { StepTools, ToolsWake } from "@/core/tool";
@@ -750,10 +746,11 @@ async function runClaimedStep(
         if (retried !== "queued") {
           return retried ?? "lease_lost";
         }
-        log.warn("agent.turn.provider.retrying", {
-          ...modelFailureAttributes(result.failure),
-          "app.ai.provider_error.retry_attempt": claim.attempts,
-          "app.turn.id": claim.turnId,
+        reportStep?.({
+          kind: "model_retrying",
+          turnId: claim.turnId,
+          failure: result.failure,
+          attempt: claim.attempts,
         });
         return "yielded";
       }
