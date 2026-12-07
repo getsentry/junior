@@ -4,10 +4,8 @@ import {
   canAgentChangeInboxItem,
   isPluginInboxItem,
   readInboxItemAgentScope,
-  requireInboxItemAssignees,
   requireInboxItemLinks,
 } from "@/inbox/access";
-import { resolveAssignees } from "@/inbox/assignees";
 import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import {
   ownerConversationId,
@@ -20,7 +18,6 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   INBOX_TOOL_SOURCE,
-  assigneesSchema,
   conversationIdsSchema,
   itemResult,
   ownerLinks,
@@ -58,10 +55,6 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
         .describe(
           "Replaces every question of an open question item, in the same form as `askUserQuestion`. Omit to keep them.",
         ),
-      assignees: assigneesSchema
-        .nullable()
-        .optional()
-        .describe("Replaces every assignee."),
       conversation_ids: conversationIdsSchema
         .nullable()
         .optional()
@@ -100,8 +93,7 @@ export function createUpdateInboxItemTool(
       const db = context.app.sql.db();
       const scope = await readInboxItemAgentScope(context.app, context);
       const item = await readableItem(context.app, input.id, scope);
-      const changesContent =
-        input.questions || input.assignees || input.conversation_ids;
+      const changesContent = input.questions || input.conversation_ids;
       // A retry of the same agent close finds the item closed. It still sends
       // the close: the message has a key, so only missing messages go.
       const retriesClose =
@@ -178,30 +170,9 @@ export function createUpdateInboxItemTool(
           tenant: item.tenant,
           visibility,
         });
-        const assignees = input.assignees
-          ? await resolveAssignees(
-              context.app,
-              db,
-              input.assignees,
-              item.tenant,
-              services.findMentionedUserId,
-            )
-          : {
-              everyone: item.assignedToEveryone,
-              userIds: item.assignees.map((assignee) => assignee.userId),
-            };
-        if (input.assignees) {
-          await requireInboxItemAssignees(context.app, {
-            assignees,
-            automationId: item.addedByAutomationId,
-            conversationIds: [context.conversationId, ...ownerLinks(item)],
-            scope,
-            visibility,
-          });
-        }
         const updated = await updateInboxItemContent(db, {
-          assignedToEveryone: assignees.everyone,
-          assigneeUserIds: assignees.userIds,
+          assignedToEveryone: item.assignedToEveryone,
+          assigneeUserIds: item.assignees.map((assignee) => assignee.userId),
           body: asked?.body ?? item.body,
           conversationIds,
           id: item.id,

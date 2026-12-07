@@ -12384,14 +12384,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 751,
+        "line": 716,
         "name": "leaves Automation alerts to core",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 317,
+        "line": 298,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       },
@@ -12427,14 +12427,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 596,
+        "line": 561,
         "name": "lets an agent close an item once, with a reason",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 658,
+        "line": 623,
         "name": "keeps a person's close when the agent closes the item after them",
         "path": "main-only"
       },
@@ -12571,7 +12571,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 317,
+        "line": 298,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       }
@@ -12592,14 +12592,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 512,
+        "line": 477,
         "name": "assigns the active Participants when a Turn without a person asks",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 405,
+        "line": 376,
         "name": "keeps the people of a private Automation item in later runs",
         "path": "main-only"
       }
@@ -12844,7 +12844,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 273,
+        "line": 261,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "main-only"
       },
@@ -12858,7 +12858,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 273,
+        "line": 261,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "engine-neutral"
       }
@@ -13021,7 +13021,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 649,
+        "line": 629,
         "name": "pushes an item that Slack shows at once when its Conversation detaches from or attaches to Slack",
         "path": "main-only"
       },
@@ -13155,14 +13155,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 273,
+        "line": 261,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 87,
+        "line": 86,
         "name": "is up for grabs like an item for Everyone, so To do and its count match",
         "path": "engine-neutral",
         "note": "Covered on both engines in inbox-asks.test.ts: a person takes an Everyone ask from the dashboard, becomes its only assignee, the take is saved as a Message with a taken change, and no Turn starts (no model request)."
@@ -13782,7 +13782,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 222,
+        "line": 210,
         "name": "is up for grabs for the Space's members, not for a member who left it",
         "path": "engine-neutral",
         "note": "Visibility is a SQL read."
@@ -13790,8 +13790,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 143,
-        "name": "cannot go to Everyone yet, and is only for the people who can see the Conversation",
+        "line": 142,
+        "name": "is only for the people who can see its private Conversation",
         "path": "engine-neutral",
         "note": "Same."
       }

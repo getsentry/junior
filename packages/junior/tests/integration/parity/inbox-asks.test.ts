@@ -7,6 +7,7 @@ import * as z from "zod";
 import { pauseConversationDelivery } from "@/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
+import { insertInboxItem } from "@/inbox/store";
 import { messageTexts, type AgentStep } from "../../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
 import { useAppContext } from "../../fixtures/app-context";
@@ -373,37 +374,34 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
   describe("product-features:inbox-take-everyone-item", () => {
     it("makes the person who takes an Everyone item its only assignee, with no Turn", async () => {
       const fixture = await createEngineFixture({ engine });
-      // The agent asks, then opens the question to Everyone.
-      const askedId = (prompt: Parameters<typeof toolResults>[0]) =>
-        z
-          .object({ item: z.object({ id: z.string() }) })
-          .parse(JSON.parse(String(toolResults(prompt)[0]))).item.id;
-      fixture.model.reply(
-        {
-          text: "",
-          toolCalls: [
-            { name: "askUserQuestion", arguments: { questions: QUESTIONS } },
-          ],
-        },
-        {
-          text: "",
-          toolCalls: [
-            executeTool("updateInboxItem", (prompt) => ({
-              id: askedId(prompt),
-              assignees: ["everyone"],
-            })),
-          ],
-        },
-        NO_REPLY,
-      );
+      fixture.model.reply("Hi.");
       await fixture.mention({ text: "Can we ship?", ts: "root" });
       await fixture.drain();
       const conversationId = fixture.conversationId("root");
-      const [asked] = await testApp()
-        .sql.db()
-        .select()
-        .from(juniorInboxItems)
-        .where(eq(juniorInboxItems.ownerId, conversationId));
+      // The agent tools assign no one to Everyone. Items from before that
+      // still exist, so the test stores one.
+      const asked = await insertInboxItem(testApp(), testApp().sql.db(), {
+        owner: { id: conversationId, kind: "conversation" },
+        assignedToEveryone: true,
+        assigneeUserIds: [],
+        body: "Ship it now?",
+        conversationIds: [conversationId],
+        subject: { id: "everyone-ask", kind: "question" },
+        kind: "action",
+        nowMs: Date.now(),
+        request: {
+          fields: [
+            {
+              id: "decision",
+              kind: "choice",
+              label: "Decision",
+              options: [{ label: "Ship" }, { label: "Wait" }],
+            },
+          ],
+          question: "Can we ship?",
+        },
+        title: "Can we ship?",
+      });
       const prompts = fixture.model.agentPrompts().length;
 
       const taken = await fixture.dashboardRequest(

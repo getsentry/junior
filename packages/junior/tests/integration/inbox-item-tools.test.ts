@@ -219,12 +219,11 @@ describe("inbox item tools", () => {
     const again = await execute(second.update, {
       id: added.item.id,
       questions: [{ ...QUESTION, question: "Approve the acme entry again?" }],
-      assignees: ["ana@example.com"],
     });
     expect(again.item).toMatchObject({
       id: added.item.id,
       title: "Approve the acme entry again?",
-      assignees: ["ana@example.com"],
+      assignees: ["ana@example.com", "ben@example.com"],
       visibility: "public",
     });
     expect(
@@ -268,24 +267,6 @@ describe("inbox item tools", () => {
     expect(
       (await execute(reader.search, { assignee: "ana@example.com" })).count,
     ).toBe(1);
-
-    // A Slack mention resolves only inside the workspace of the item.
-    await testApp()
-      .sql.db()
-      .insert(juniorIdentities)
-      .values({
-        createdAt: new Date(1),
-        id: "identity:T999:U999",
-        kind: "user",
-        provider: "slack",
-        providerSubjectId: "U999",
-        providerTenantId: "T999",
-        updatedAt: new Date(1),
-        userId: ben.id,
-      });
-    await expect(
-      execute(first.update, { id: added.item.id, assignees: ["<@U999>"] }),
-    ).rejects.toThrow("<@U999> has no User yet");
 
     // A public item stays inside its Slack workspace.
     await conversation("slack:CFAR:1.000004", "CFAR", "public", "T999");
@@ -334,16 +315,6 @@ describe("inbox item tools", () => {
       assignees: ["ana@example.com"],
       visibility: "private",
     });
-    await expect(
-      execute(owner.update, { id: added.item.id, assignees: ["everyone"] }),
-    ).rejects.toThrow("cannot be assigned to Everyone");
-    // Ben never took part in the private Conversation.
-    await expect(
-      execute(owner.update, {
-        id: added.item.id,
-        assignees: ["ben@example.com"],
-      }),
-    ).rejects.toThrow("only to people in its Conversation");
     // Its own Conversation cannot make it public by changing its links.
     await expect(
       execute(owner.update, {
@@ -472,12 +443,6 @@ describe("inbox item tools", () => {
     await user("ben@example.com");
     const fresh = await execute(run("slack:DRUN:1.000003").add, notice);
     expect(fresh.item.assignees).toEqual(["ana@example.com"]);
-    await expect(
-      execute(run("slack:DRUN:1.000003").update, {
-        id: fresh.item.id,
-        assignees: ["ben@example.com"],
-      }),
-    ).rejects.toThrow("only to people in its Conversation");
 
     await started("slack:DRUN:1.000001");
     const added = await execute(run("slack:DRUN:1.000001").add, notice);

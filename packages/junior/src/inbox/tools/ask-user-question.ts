@@ -8,14 +8,12 @@ import { askQuestionId } from "@/inbox/request";
 import {
   questionSubject,
   readInboxItemAgentScope,
-  requireInboxItemAssignees,
   requireInboxItemLinks,
   type InboxItemAgentScope,
 } from "@/inbox/access";
 import {
   activeParticipantUserIds,
   automationCreatorUserId,
-  type ResolvedAssignees,
 } from "@/inbox/assignees";
 import {
   getOpenInboxItemBySubject,
@@ -50,22 +48,19 @@ async function defaultAssignees(
   app: Pick<AppContext, "sql">,
   scope: InboxItemAgentScope,
   conversationId: string,
-): Promise<ResolvedAssignees> {
+): Promise<string[]> {
   const userId =
     scope.user?.id ??
     (scope.reader.automationId
       ? await automationCreatorUserId(app.sql.db(), scope.reader.automationId)
       : undefined);
-  if (userId) return { everyone: false, userIds: [userId] };
-  if (scope.actorIsPerson) return { everyone: false, userIds: [] };
+  if (userId) return [userId];
+  if (scope.actorIsPerson) return [];
   const participants = await activeParticipantUserIds(
     app.sql.db(),
     conversationId,
   );
-  return {
-    everyone: false,
-    userIds: participants.filter((id) => id !== scope.appUserId),
-  };
+  return participants.filter((id) => id !== scope.appUserId);
 }
 
 export const askUserQuestionToolDefinition = zodToolDefinition({
@@ -124,28 +119,17 @@ export function createAskUserQuestionTool(
       // Only an assignee gets the item in their Inbox count. A Turn
       // without a person, such as one that an app asked for, has nobody to
       // show it to, so it needs an assignee.
-      if (
-        !assignees.everyone &&
-        assignees.userIds.length === 0 &&
-        !scope.actorIsPerson
-      ) {
+      if (assignees.length === 0 && !scope.actorIsPerson) {
         throw new ToolInputError(
           "Only people answer questions, and this Turn has nobody to ask: it has no person, and no Automation creator or Participant has a User. Reply in text instead.",
         );
       }
-      await requireInboxItemAssignees(context.app, {
-        assignees,
-        automationId: scope.reader.automationId,
-        conversationIds,
-        scope,
-        visibility,
-      });
       // A Turn replays a call that committed before its result was saved.
       // Its question already has the item, so the replay goes on with it.
       const item =
         (await insertInboxItem(context.app, db, {
-          assignedToEveryone: assignees.everyone,
-          assigneeUserIds: assignees.userIds,
+          assignedToEveryone: false,
+          assigneeUserIds: assignees,
           body: content.body,
           conversationIds,
           kind: "action",
