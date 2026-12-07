@@ -4,7 +4,7 @@
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
 import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
-import type { Destination, Location } from "@sentry/junior-plugin-api";
+import type { Destination, Location, Source } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
   canMessageAgents,
@@ -76,18 +76,32 @@ export type TurnPlace = {
   locationConfiguration: LocationConfigurationService | undefined;
 };
 
-/** Reads where a step's Turn acts, before its sandbox and tools exist. */
+// Main reads a Slack channel's configuration only in the Turns that its Slack
+// and dispatch runners run. Its web and mailbox Turns, such as a web message
+// in a Slack Conversation, an Event, or a person's Turn in a Thread, have
+// none.
+const CONFIGURED_SOURCES: ReadonlySet<Source["kind"]> = new Set([
+  "slack",
+  "scheduled_automation",
+  "event_automation",
+  "plugin_dispatch",
+]);
+
+/**
+ * Reads where a step's Turn acts, for its requester's Source, before its
+ * sandbox and tools exist.
+ */
 export async function readTurnPlace(
   deps: Pick<TurnToolDeps, "app" | "executor">,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  source: Source,
 ): Promise<TurnPlace> {
   const { destination, location } = await readTurnDestination(deps, turn);
   return {
     destination,
     location,
-    // As on main, a Slack Destination's channel or DM has a configuration.
     locationConfiguration:
-      destination.platform === "slack"
+      destination.platform === "slack" && CONFIGURED_SOURCES.has(source.kind)
         ? getLocationConfigurationService(deps.app, destination)
         : undefined,
   };

@@ -22,6 +22,10 @@ const READ_ONLY = {
   readOnlyHint: true,
 } as const;
 
+const THREAD_TS = "1712345.000100";
+const NO_CONFIGURATION =
+  "This conversation has no Slack channel or Space, so it has no configuration to change.";
+
 const resultsPlugin = defineJuniorPlugin({
   manifest: {
     name: "results",
@@ -64,6 +68,11 @@ const resultsPlugin = defineJuniorPlugin({
 const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
+});
+
+const SET_ORG = call("executeTool", {
+  tool_name: "setConfiguration",
+  arguments: { key: "github.org", value: "getsentry" },
 });
 
 function firstResult(prompt: AgentPrompt) {
@@ -161,6 +170,52 @@ describe.each(ENGINES)("tool results on %s", { timeout: 60_000 }, (engine) => {
       expect(result?.content).toContain(
         "This conversation has no Slack channel or Space",
       );
+    });
+
+    it("refuses setConfiguration for a web message in a Slack Conversation", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("Hi.", SET_ORG, "Done.");
+      await fixture.mention({ text: "hello", ts: THREAD_TS });
+      await fixture.drain();
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(conversationId);
+      await fixture.webMessage({ conversationId, text: "Set the GitHub org." });
+      await fixture.drain();
+
+      expect(firstResult(fixture.model.agentPrompts()[2]!)).toEqual({
+        content: expect.stringContaining(NO_CONFIGURATION),
+        isError: true,
+      });
+    });
+
+    it("refuses setConfiguration in a person's Turn in a Slack root's Thread", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.replyIn("IN-THREAD", SET_ORG, "Done.");
+      fixture.model.replyIn("TASK-THREAD", "TASK-DONE");
+      fixture.model.reply(
+        call("startAgent", {
+          task: "TASK-THREAD.",
+          title: "Dig",
+          kind: "thread",
+        }),
+        "Started.",
+        "Noted.",
+      );
+      await fixture.mention({ text: "dig in", ts: THREAD_TS });
+      await fixture.drain();
+      const started = firstResult(fixture.model.agentPrompts()[1]!);
+      const threadId = JSON.parse(String(started?.content)).conversation_id;
+      await fixture.webJoin(fixture.conversationId(THREAD_TS));
+      await fixture.webMessage({ text: "IN-THREAD", conversationId: threadId });
+      await fixture.drain();
+
+      const prompts = fixture.model
+        .agentPrompts()
+        .filter((prompt) => JSON.stringify(prompt).includes("IN-THREAD"));
+      expect(firstResult(prompts[1]!)).toEqual({
+        content: expect.stringContaining(NO_CONFIGURATION),
+        isError: true,
+      });
     });
   });
 });

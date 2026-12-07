@@ -16975,7 +16975,7 @@
     ],
     "entryPoints": ["setConfiguration", "slackPublicSearch", "addReaction"],
     "mainCases": [],
-    "note": "Covered on both engines in tool-results.test.ts for setConfiguration in a web Conversation. The slackPublicSearch and addReaction parts are not exercised. Parity case: parity/tool-results.test.ts:146, with shared asserts on both engines."
+    "note": "Covered on both engines in tool-results.test.ts for setConfiguration in a web Conversation, for a web message in a Slack Conversation (:175), and for a person's Turn in a Slack root's Thread (:191). Main reads a channel's configuration only in its Slack and dispatch runners (src/chat/runtime/turn-preparation.ts:207, src/chat/app/factory.ts:211); core reads it only for those Sources (src/turn-steps/tool-context.ts readTurnPlace). The slackPublicSearch and addReaction parts are not exercised. Parity case: parity/tool-results.test.ts:146, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:slack-public-search",

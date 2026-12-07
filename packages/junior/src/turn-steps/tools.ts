@@ -290,16 +290,15 @@ async function turnTools(
   client: ModelClient,
   afterScriptCall: ScriptCallObserver = async () => {},
 ): Promise<StepTools> {
-  const [sandboxRef, toolState, place, facts, { requester, review, skills }] =
+  const [sandboxRef, toolState, facts, { requester, review, skills, place }] =
     await Promise.all([
       getPersistedThreadState(deps.app, turn.conversationId).then(
         getPersistedSandboxState,
       ),
       loadTurnToolState(deps.app, turn.turnId),
-      readTurnPlace(deps, turn),
       loadTurnStepFacts(deps, turn.turnId),
       findTurnRequester(deps, turn).then(async (requester) => {
-        const [review, skills] = await Promise.all([
+        const [review, skills, place] = await Promise.all([
           // Read at review time, after `sandbox` below exists.
           createTurnToolReview(
             deps,
@@ -309,8 +308,9 @@ async function turnTools(
             () => sandbox.sandboxRef()?.workspaceId,
           ),
           findTurnSkills(deps.app, turn, requester),
+          readTurnPlace(deps, turn, requester.requester.source),
         ]);
-        return { requester, review, skills };
+        return { requester, review, skills, place };
       }),
     ]);
   const pluginHookRunner = createPluginHookRunner(deps.app, {
