@@ -4,7 +4,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { messageTexts } from "../../fixtures/ai-gateway";
+import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -12,11 +12,14 @@ import {
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000600";
+const STOP_TS = "1712345.000650";
 const DEPLOY = "deploy-42";
 const EVENT_ROUTE = "/parity/deploy-events";
 const QUIET_NOTE =
   "A Watch received this Event quietly: it started no Turn, and nobody was told.";
 const FINISHED = "Deploy deploy-42 finished.";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const eventBodySchema = z.object({ eventType: z.string(), key: z.string() });
 
@@ -66,6 +69,11 @@ async function watchingDeploy(engine: Engine) {
   fixture.model.reply("Watching the deploy.");
   await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
   await fixture.drain();
+  return { fixture, ...watchesOf(fixture) };
+}
+
+/** Watches of the thread's deploy, the deploy's end, and a later question. */
+function watchesOf(fixture: Fixture) {
   const watch = (input: { events: string[]; quietEvents?: string[] }) =>
     fixture.watch({
       conversationId: fixture.conversationId(THREAD_TS),
@@ -94,7 +102,7 @@ async function watchingDeploy(engine: Engine) {
     await fixture.drain();
     return messageTexts(fixture.model.agentPrompts().at(-1)!).join("\n");
   };
-  return { fixture, watch, finish, ask };
+  return { watch, finish, ask };
 }
 
 describe.each(ENGINES)("Quiet Events on %s", { timeout: 60_000 }, (engine) => {
@@ -130,6 +138,31 @@ describe.each(ENGINES)("Quiet Events on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.model.agentRequests()).toBe(2);
       fixture.model.reply("It finished.");
       expect(await ask()).not.toContain(QUIET_NOTE);
+    });
+
+    it("adds the note when a stop holds the other Watch's Event", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [deployPlugin],
+      });
+      const step = heldReply("Watching the deploy.");
+      fixture.model.reply(step);
+      await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
+      await step.requested;
+      await fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS });
+      await fixture.drain();
+      const { watch, finish, ask } = watchesOf(fixture);
+      await watch({
+        events: ["deploy.failed", "deploy.finished"],
+        quietEvents: ["deploy.finished"],
+      });
+      await watch({ events: ["deploy.finished"] });
+
+      await finish();
+
+      expect(fixture.model.agentRequests()).toBe(1);
+      fixture.model.reply("It finished.");
+      expect(await ask()).toContain(QUIET_NOTE);
     });
   });
 

@@ -5782,7 +5782,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). tests/integration/parity/quiet-events.test.ts proves the note and the skip on both engines."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). tests/integration/parity/quiet-events.test.ts proves the note and the skip on both engines. In a stopped Conversation the other Watch's Event is held and starts no Turn, so the quiet Watch still adds its note: main's renderText hold (chat/conversations/session-stop.ts:enqueueAutomatedInput) returns held, and core reports held there too while the hold that its placement reads lasts."
   },
   {
     "id": "intake:slack-actor-profile",

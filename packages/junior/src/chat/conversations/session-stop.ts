@@ -72,6 +72,15 @@ export async function enqueueAutomatedInput(
   if (args.message.source !== "event") {
     throw new Error("Automated input must be an Event");
   }
+  if (app.config.turnEngine === "core") {
+    // Core's placement keeps the Event as a note for the next Turn while
+    // this hold lasts (turn-steps/placement-rules.ts), so report it as held.
+    const result = await appendAndEnqueueInboundMessage(app, args);
+    return result.status === "appended" &&
+      (await isHoldingAutomatedInput(app, args.message.conversationId))
+      ? { status: "held" }
+      : result;
+  }
   let held = false;
   const result = await appendAndEnqueueInboundMessage(app, {
     ...args,
