@@ -18304,7 +18304,7 @@
     "behavior": "Workspace tools (listWorkspaces, switchWorkspace, create/update/deleteWorkspace) exist only when the deployment has a workspace provider; writes are Guardian-reviewed and switch returns building or ready state.",
     "sources": [
       "packages/junior/src/chat/tool-support/create-tools.ts:workspaceWriteTool",
-      "packages/junior/src/chat/workspaces/tools/*.ts (approvalMode review)"
+      "packages/junior/src/workspaces/tools/*.ts (approvalMode review)"
     ],
     "entryPoints": ["switchWorkspace", "createWorkspace"],
     "mainCases": [

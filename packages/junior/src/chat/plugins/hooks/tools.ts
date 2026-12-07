@@ -49,7 +49,7 @@ import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-ca
 import {
   getWorkspace,
   listWorkspaceNamesByRepository,
-} from "@/chat/workspaces/store";
+} from "@/workspaces/store";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginArtifacts } from "@/chat/plugins/artifacts";
 import { pluginMcpContext } from "./context";

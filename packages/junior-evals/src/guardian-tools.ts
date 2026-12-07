@@ -27,9 +27,9 @@ import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createWorkspaceTool } from "@/chat/workspaces/tools/create";
-import { createDeleteWorkspaceTool } from "@/chat/workspaces/tools/delete";
-import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
+import { createWorkspaceTool } from "@/workspaces/tools/create";
+import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
+import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type {
   ActionDescription,

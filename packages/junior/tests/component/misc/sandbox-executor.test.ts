@@ -29,8 +29,8 @@ import {
 import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
-import { createWorkspace } from "@/chat/workspaces/store";
-import type { Workspace } from "@/chat/workspaces/types";
+import { createWorkspace } from "@/workspaces/store";
+import type { Workspace } from "@/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
 import { isRetryableSandboxFailure } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";

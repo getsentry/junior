@@ -25,7 +25,7 @@ import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { createSandbox, type SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import { writeSandboxGeneratedFiles } from "@/chat/sandbox/generated-files";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";

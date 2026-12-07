@@ -60,7 +60,7 @@ import {
 } from "@/chat/tool-exposure";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import { getWorkspace } from "@/chat/workspaces/store";
+import { getWorkspace } from "@/workspaces/store";
 import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
 import { createArtifactSync } from "@/chat/artifacts/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";

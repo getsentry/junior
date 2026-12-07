@@ -21,7 +21,7 @@ import { systemOperations } from "./system/operations";
 import { userCustomizationOperations } from "./user-customization/operations";
 import { userPageOperations } from "./user-pages/operations";
 import { versionOperations } from "./versions/operations";
-import { workspaceOperations } from "./workspaces/operations";
+import { workspaceOperations } from "../workspaces/operations";
 import type { SignedInOperation } from "./operation";
 
 /** Every operation, as REST and MCP see it. */

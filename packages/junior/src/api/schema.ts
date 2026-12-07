@@ -421,12 +421,12 @@ export {
   workspaceParamsSchema,
   workspaceRepoSchema,
   workspaceSchema,
-} from "./schema/workspace";
+} from "../workspaces/schema/workspace";
 export type {
   BaselineSnapshotReport,
   WorkspaceListReport,
   WorkspaceReport,
-} from "./schema/workspace";
+} from "../workspaces/schema/workspace";
 export {
   automationEventCatalogSchema,
   automationScheduleIntentSchema,
