@@ -80,7 +80,8 @@ import {
 } from "@/core/turn/place";
 import { cancelWaits, resumeTurns } from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
-import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
+import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 
 /**
  * Stores an input to wait for placement, then wakes its Conversation, whose

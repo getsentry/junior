@@ -1,7 +1,6 @@
 id: core-import-boundary
 valid:
   - 'import { appendInput } from "@/core/turn/schedule";'
-  - 'import { juniorTurns } from "@/db/schema";'
   - 'import { juniorTurns } from "@/db/schema/turns";'
   - 'import type { JuniorSqlDatabase } from "@/db/db";'
   - 'import { withConversationEventLock } from "@/conversation-events/lock";'
@@ -11,6 +10,7 @@ valid:
   - 'import { thing } from "chat-other";'
   - 'import type { Source } from "@sentry/junior-plugin-api";'
 invalid:
+  - 'import { juniorTurns } from "@/db/schema";'
   - 'import { logWarn } from "@/chat/logging";'
   - 'import { contextProvenance } from "@/chat/conversations/provenance";'
   - 'import type { PiMessage } from "@/chat/pi/messages";'

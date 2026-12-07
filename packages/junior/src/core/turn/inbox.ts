@@ -22,11 +22,9 @@ import type { EngineContext } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
 import type { MailboxDelivery, WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
-import {
-  juniorConversationEvents,
-  juniorTurnInbox,
-  juniorTurns,
-} from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
+import { juniorTurnInbox } from "@/db/schema/turn-inbox";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
 import type {
   TurnDestination,
   TurnInputTraceContext,

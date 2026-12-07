@@ -22,7 +22,7 @@ import { and, asc, eq, inArray, max } from "drizzle-orm";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { readEventCursor } from "@/conversation-events/store";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
 
 const READ_TYPES = [
   ...AGENT_HISTORY_ITEM_TYPES,

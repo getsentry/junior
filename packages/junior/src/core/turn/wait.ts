@@ -13,7 +13,7 @@ import {
   waitExpired,
 } from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
-import { juniorTurns } from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
 
 /** Starts the idempotency key of the wake that ends a Turn's wait. */
 export const WAIT_WAKE_KEY_PREFIX = "wait:";

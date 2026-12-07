@@ -43,7 +43,8 @@ import type { StepResult } from "@/core/turn/step";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
-import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
+import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 import type {
   TurnFailureCode,

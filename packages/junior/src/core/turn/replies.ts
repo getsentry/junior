@@ -7,7 +7,7 @@ import { and, asc, eq, like } from "drizzle-orm";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import { agentHistoryFromRow } from "@/core/history/rows";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 

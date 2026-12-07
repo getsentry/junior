@@ -5,8 +5,6 @@
 # below by exact path: the database client, core's own tables, the event
 # store, and the event search watermark that core's writes raise.
 # `core-import-closure:check` checks what those modules import.
-# The schema barrel below is allowed here only because
-# `core-import-baseline.yml` checks it, and its list only shrinks.
 id: core-import-boundary
 language: TypeScript
 severity: error
@@ -39,5 +37,3 @@ utils:
           - not:
               any:
                 - regex: ^["']@/(core(/[^"']+)?|db/(db|micro-usd|schema/(turns|turn-inbox|turn-outbox|conversation-events))|conversation-events/(store|lock|search-watermark)|usage-schema)["']$
-                # In core-import-baseline.yml.
-                - regex: ^["']@/db/schema["']$

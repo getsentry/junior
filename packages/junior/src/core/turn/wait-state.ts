@@ -11,7 +11,7 @@ import {
   type TurnLease,
 } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
-import { juniorTurns } from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
 
 /**
  * The wait's reasons that the host cleared while the step ran, so the Turn
