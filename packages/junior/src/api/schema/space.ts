@@ -26,7 +26,9 @@ const spaceInstructionsSchema = z
 export const spaceVisibilitySchema = z.enum(["public", "private"]);
 
 /** The `:spaceId` route param, which an operation input extends. */
-export const spaceIdFields = { spaceId: z.string().uuid() };
+export const spaceIdFields = {
+  spaceId: z.string().uuid().describe("ID of the Space."),
+};
 
 export const spaceParamsSchema = z.object(spaceIdFields).strict();
 
@@ -51,10 +53,20 @@ export const createSpaceBodySchema = z
 
 export const updateSpaceBodySchema = z
   .object({
-    name: spaceNameSchema.optional(),
-    instructions: spaceInstructionsSchema.optional(),
+    name: spaceNameSchema
+      .optional()
+      .describe("New name of the Space. Omit it to keep the name."),
+    instructions: spaceInstructionsSchema
+      .optional()
+      .describe(
+        "New instructions for the Space. null or an empty string removes them. Omit it to keep them.",
+      ),
     // Accepted only so the route can say why it refuses the change.
-    visibility: spaceVisibilitySchema.optional(),
+    visibility: spaceVisibilitySchema
+      .optional()
+      .describe(
+        "Not changeable: a Space keeps the visibility it was created with.",
+      ),
   })
   .strict()
   .refine(

@@ -610,7 +610,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested. Parity case: parity/leads.test.ts:124, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested. Parity case: parity/leads.test.ts:125, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-child-update-starts-turn",
@@ -650,7 +650,7 @@
     "entryPoints": ["Lead Turn end", "Lead event/child Turn"],
     "mainCases": [],
     "mergedIds": ["delivery:lead-runtime-turn-final-text-posts"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap. Parity case: parity/leads.test.ts:153, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap. Parity case: parity/leads.test.ts:154, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-one-per-space",
@@ -682,14 +682,14 @@
     "id": "agent-teams:lead-runtime-turn-no-settings",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration and moveConversationToSpace but cannot use them; only a member's Turn changes settings or moves a Conversation.",
+    "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration, moveConversationToSpace, and updateSpace but cannot use them; only a member's Turn changes settings, changes the Space, or moves a Conversation.",
     "sources": [
       "src/conversations/kind-behavior.ts:LEAD_RUNTIME_TURN",
       "design/lead.md Rules \"Only a member's Turn changes settings or moves a Conversation.\""
     ],
     "entryPoints": ["Lead Turn"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration and moveConversationToSpace as disabled. Parity case: parity/leads.test.ts:105, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration, moveConversationToSpace, and updateSpace as disabled. Parity case: parity/leads.test.ts:105, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-steering-evals",
@@ -752,13 +752,13 @@
         "path": "main-only"
       }
     ],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request. Parity case: parity/leads.test.ts:171, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request. Parity case: parity/leads.test.ts:172, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists only the steering tools (startAgent, messageAgent, listAgents, stopAgent, archiveAgent, conversation search/read, Inbox tools, watch tools, systemTime, setConfiguration, listSpaces, moveConversationToSpace, noReply) and no sandbox, skill, MCP, plugin, provider, or Automation tool; a person's Turn and a Watch Turn list the same tools.",
+    "behavior": "A Lead's Turn lists only the steering tools (startAgent, messageAgent, listAgents, stopAgent, archiveAgent, conversation search/read, Inbox tools, watch tools, systemTime, setConfiguration, listSpaces, moveConversationToSpace, updateSpace, noReply) and no sandbox, skill, MCP, plugin, provider, or Automation tool; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
       "src/conversations/kind-behavior.ts:LEAD_TOOLS, LEAD",
       "design/lead.md Rules Tools \"The Lead never lists a tool that writes or runs code\"",
@@ -13719,6 +13719,19 @@
     "note": "Covered on both engines in space-tools.test.ts: a web Turn moves its Conversation into a public Space and out again, gets main's error for a private Space, and another person who is not in the Space gets 'Join the Space to add work to it.'. Moving child agents along and moves between Spaces stay main-only. Parity case: parity/space-tools.test.ts:84, with shared asserts on both engines."
   },
   {
+    "id": "product-features:space-update-tool",
+    "domain": "product-features",
+    "area": "spaces",
+    "behavior": "In a person's Turn, updateSpace renames the Space of its Conversation or changes its instructions, with the dashboard's member check; the Space keeps its ID, and a Conversation in no Space gets a tool error.",
+    "sources": [
+      "packages/junior/src/api/spaces/operations.ts:updateSpaceOperation",
+      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.updateSpace"
+    ],
+    "entryPoints": ["updateSpace tool"],
+    "mainCases": [],
+    "note": "Covered on both engines in space-tools.test.ts: a web Turn in no Space gets the tool error, then moves into a public Space and, in the same Turn, renames that Space and sets its instructions. Parity case: parity/space-tools.test.ts:120, with shared asserts on both engines."
+  },
+  {
     "id": "product-features:space-move-drops-slack-location",
     "domain": "product-features",
     "area": "spaces",
@@ -16298,7 +16311,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 502,
+        "line": 503,
         "name": "leaves out the MCP tools when the deployment has no MCP provider",
         "path": "main-only"
       },
@@ -17187,7 +17200,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 483,
+        "line": 484,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }

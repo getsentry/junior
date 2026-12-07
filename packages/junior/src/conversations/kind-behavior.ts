@@ -270,6 +270,7 @@ const LEAD_TOOLS = [
   "setConfiguration",
   "listSpaces",
   "moveConversationToSpace",
+  "updateSpace",
   "noReply",
 ] as const satisfies readonly StaticToolName[];
 
