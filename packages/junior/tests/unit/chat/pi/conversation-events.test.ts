@@ -259,6 +259,19 @@ describe("projectConversationEvents", () => {
     );
   });
 
+  it("skips core's input-read marks", () => {
+    const inputRead = decodeStoredConversationEvent({
+      schemaVersion: 1,
+      seq: 13,
+      historyVersion: 2,
+      createdAtMs: 1_013,
+      type: "turn_input_read",
+      payload: { inputId: "input-2", readWith: "input-1" },
+    });
+
+    expect(projectConversationEvents([inputRead]).messages).toEqual([]);
+  });
+
   it("replays runtime context as exact model history", () => {
     const projection = projectConversationEvents([
       event(20, {

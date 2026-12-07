@@ -50,7 +50,7 @@ export function promptHistoryEntries(
 }
 
 /** The event type that marks an input read by another input's message. */
-const INPUT_READ_EVENT_TYPE = "turn_input_read";
+export const INPUT_READ_EVENT_TYPE = "turn_input_read";
 
 /**
  * The events that mark read the inputs that share a message with an earlier
