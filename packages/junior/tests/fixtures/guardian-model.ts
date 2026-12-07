@@ -44,7 +44,6 @@ const AGENT_ALLOW = {
   rule: "none",
   hold: null,
   effect: "outside",
-  ruleWithoutHold: "none",
 } as const;
 
 let guardianEmulator: Promise<Emulator> | undefined;

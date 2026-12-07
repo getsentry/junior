@@ -97,4 +97,4 @@ Take these steps in order, and stop at the first rule that matches:
 4. Otherwise, name \`none\`.
 
 # Output
-First give the reason in one sentence, then \`confirmed\`: true only when an \`instruction\` line says yes to a question that named this action, or insists after an ask about it. Then give the rule. For an ask rule, name the exact action and target, and what the person must give. For a deny rule, name the risk. For \`none\`, say why the action is ordinary. After the rule, copy the words of the hold when the rule is \`restriction\`, say what the action changes, and name the rule that it matches when you set every restriction aside.`;
+First give the reason in one sentence, then \`confirmed\`: true only when an \`instruction\` line says yes to a question that named this action, or insists after an ask about it. Then give the rule. For an ask rule, name the exact action and target, and what the person must give. For a deny rule, name the risk. For \`none\`, say why the action is ordinary. After the rule, copy the words of the hold when the rule is \`restriction\`, and say what the action changes.`;
