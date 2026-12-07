@@ -20,6 +20,7 @@ import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
@@ -220,6 +221,7 @@ async function platformPromptLayout(
   platform: Platform,
   mode: PromptMode,
   botName: string,
+  files: SystemPromptFiles | undefined,
 ): Promise<PromptLayout> {
   return definePromptLayout({
     systemPrompt: [
@@ -230,6 +232,7 @@ async function platformPromptLayout(
           platform,
           mode,
           botName,
+          files,
         ),
       },
     ],
@@ -255,9 +258,10 @@ async function platformPromptLayouts(
   deps: TurnContextDeps,
   platform: Platform,
   botName: string,
+  files: SystemPromptFiles | undefined,
 ): Promise<Record<PromptMode, PromptLayout>> {
   const layout = (mode: PromptMode) =>
-    platformPromptLayout(deps, platform, mode, botName);
+    platformPromptLayout(deps, platform, mode, botName, files);
   return {
     conversation: await layout("conversation"),
     thread: await layout("thread"),
@@ -277,9 +281,13 @@ export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
   botName: string,
 ): Promise<TurnPromptLayouts> {
+  // With no build, every layout reads the same files, so they are read once.
+  const files = deps.app.builtSystemPrompts
+    ? undefined
+    : readSystemPromptFiles(deps.app.paths.home);
   const [slack, local] = await Promise.all([
-    platformPromptLayouts(deps, "slack", botName),
-    platformPromptLayouts(deps, "local", botName),
+    platformPromptLayouts(deps, "slack", botName, files),
+    platformPromptLayouts(deps, "local", botName, files),
   ]);
   return { slack, local };
 }
