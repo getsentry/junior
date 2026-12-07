@@ -114,8 +114,6 @@ export function objectPresentation(object: {
   let tone: ObjectTone = type === "automation" ? "info" : "neutral";
   if (type === "code_change") {
     if (status === "draft") icon = "git-pull-request-draft";
-    // GitHub shows a pull request in the merge queue in its attention
-    // (amber) color.
     if (status === "queued") {
       icon = "git-merge-queue";
       tone = "warning";
