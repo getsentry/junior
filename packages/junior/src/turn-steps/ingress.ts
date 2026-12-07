@@ -11,7 +11,6 @@ import {
   createWebSource,
   exactDestinationKey,
   type Actor,
-  type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
@@ -30,7 +29,6 @@ import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
 import { assertConversationTakesDestination } from "@/chat/conversations/destination-rule";
 import {
-  deliversToLocation,
   isTopLevel,
   showsWorkingWhenAccepted,
   steersOnlyOwnTurn,
@@ -91,6 +89,11 @@ import {
 } from "./compat__main-dedupe";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
+import {
+  eventDestinations,
+  keyedDestinations,
+  withDestinationKey,
+} from "./input-destinations";
 import { keepFilesOfDuplicateInput } from "./input-redelivery";
 import {
   turnInputPayloadSchema,
@@ -367,60 +370,6 @@ async function webFacts(
     ),
     ...(storedAttachments.length ? { storedAttachments } : undefined),
     text: message.input.text,
-  };
-}
-
-// Main posts an Event Turn's text to the Conversation's Location when the
-// Turn delivers there, and a gated Turn's `reply` there, and reads the
-// Location when its worker runs. Core reads it when the Event arrives.
-async function eventDestinations(
-  conversationStore: ConversationStore,
-  conversationId: string,
-): Promise<{
-  destination: Destination | null;
-  answerDestinations?: InputFacts["answerDestinations"];
-}> {
-  const conversation = await conversationStore.get({ conversationId });
-  if (!conversation) return { destination: null };
-  const { location } = conversation;
-  const behavior = turnBehavior({
-    kind: conversation.kind,
-    hasParent: !isTopLevel(conversation),
-    personInput: false,
-  });
-  const place: Destination | undefined =
-    location?.provider === "slack"
-      ? {
-          platform: "slack",
-          teamId: location.teamId,
-          channelId: location.channelId,
-          ...(location.threadTs ? { threadTs: location.threadTs } : undefined),
-        }
-      : undefined;
-  return {
-    destination:
-      place && deliversToLocation(behavior, conversation) ? place : null,
-    ...(behavior.gated
-      ? { answerDestinations: keyedDestinations(place ? [place] : []) }
-      : undefined),
-  };
-}
-
-// Each place once, in order, so a `reply` posts to a thread once.
-function keyedDestinations(destinations: Destination[]) {
-  const seen = new Set<string>();
-  return destinations.flatMap((destination) => {
-    const key = exactDestinationKey(destination);
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [{ destination, key }];
-  });
-}
-
-function withDestinationKey(destination: Destination | null) {
-  return {
-    destination,
-    destinationKey: destination ? exactDestinationKey(destination) : null,
   };
 }
 

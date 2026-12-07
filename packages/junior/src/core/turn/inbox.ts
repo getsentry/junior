@@ -697,6 +697,33 @@ export function clearTurnScopedPayloads(
 }
 
 /**
+ * Sets the Destination of unread inputs and merges `fields` into their
+ * payloads, such as when the host reads where an input answers again as its
+ * Turn starts. A read input keeps its own.
+ */
+export async function setUnreadInputDestination(
+  { executor }: Pick<EngineContext, "executor">,
+  inputIds: readonly string[],
+  place: { destination: TurnDestination | null; destinationKey: string | null },
+  fields: Record<string, unknown>,
+): Promise<void> {
+  if (inputIds.length === 0) {
+    return;
+  }
+  await executor
+    .db()
+    .update(juniorTurnInbox)
+    .set({
+      destination: place.destination,
+      destinationKey: place.destinationKey,
+      payload: sql`${juniorTurnInbox.payload} || ${JSON.stringify(fields)}::jsonb`,
+    })
+    .where(
+      and(inArray(juniorTurnInbox.id, [...inputIds]), notRead({ executor })),
+    );
+}
+
+/**
  * Drops the unread inputs of Turns that ended while they waited. Only a Turn
  * that waits before its request has any, and as main's paused Turn, nothing
  * answers them. Call it under the Conversation lock.

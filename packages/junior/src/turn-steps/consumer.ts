@@ -46,6 +46,7 @@ import {
   compat__writeInputMessages,
   compat__writeTurnStarted,
 } from "./compat__inputs-read";
+import { refreshEventDestinations } from "./event-location";
 import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
@@ -266,6 +267,7 @@ export async function turnWakeConsumer(
             turn,
           );
           await commitTurnForkHistory(app, turn.conversationId, inputs);
+          await refreshEventDestinations(app, engineCtx, turn, inputs);
           // Vision and the thread-context loader read the seeded Messages,
           // and `turn_started`'s thread-context cursor goes after them. As
           // main, they save before the inputs, so the Message window, which

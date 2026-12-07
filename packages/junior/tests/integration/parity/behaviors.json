@@ -3153,7 +3153,8 @@
       "packages/junior/src/chat/task-execution/conversation-turn.ts (postsToProvider = Location && isEventTurn)",
       "packages/junior/src/chat/providers/slack/system-turn.ts:createSlackSystemTurnDelivery",
       "packages/junior/src/chat/events/notification.ts:enqueueEventNotification ('Destination stays on the conversation and is applied when the worker runs')",
-      "packages/junior/src/turn-steps/ingress.ts:eventFacts (destination: null)",
+      "packages/junior/src/turn-steps/input-destinations.ts:eventDestinations",
+      "packages/junior/src/turn-steps/event-location.ts:refreshEventDestinations",
       "packages/junior/src/core/turn/outbox.ts:recordReplies",
       "design/lead.md 'On a Turn that a child or an Event started, the Lead's final text posts.'"
     ],
@@ -3189,7 +3190,7 @@
       }
     ],
     "mergedIds": ["intake:watch-event-reply-destination"],
-    "note": "Core reads an Event's Destination from the Conversation's Location when the Event arrives (src/turn-steps/ingress.ts:353-388). Parity case: parity/delivery.test.ts:37."
+    "note": "Core reads an Event's Destination from the Conversation's Location when the Event arrives (src/turn-steps/input-destinations.ts:eventDestinations), and again, as main's worker does, at the step that reads the Turn's first inputs (src/turn-steps/event-location.ts:refreshEventDestinations). So an Event that waits while \"Continue here\" moves a dashboard Conversation into a Slack thread posts its reply in that thread on both engines. Parity cases: parity/delivery.test.ts:41, parity/slack-continue-here.test.ts:89."
   },
   {
     "id": "delivery:failure-after-delivery-no-second-reply",
@@ -6166,7 +6167,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/slack-continue-here.test.ts",
-        "line": 21,
+        "line": 22,
         "name": "moves the Conversation into the thread when its running Turn ends",
         "path": "switchable"
       }

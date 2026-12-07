@@ -2,6 +2,7 @@
 // into the link's thread. While a Turn runs, the move waits for it to end.
 import { describe, expect, it } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -82,6 +83,57 @@ describe.each(ENGINES)(
         expect(
           JSON.stringify(slackApiOutbox.calls("chat.unfurl").at(-1)?.params),
         ).toContain("Continues in");
+      });
+    });
+
+    describe("delivery:event-turn-reply-to-location", () => {
+      it("posts a waiting Event's reply in the thread that the Conversation moved to", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          dashboardUrl: DASHBOARD,
+        });
+        fixture.model.reply("WEB-DONE", "TIMER-DONE");
+        const { conversationId } = acceptedConversationMessageSchema.parse(
+          await (
+            await fixture.webRequest("/api/conversations", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                idempotencyKey: "continue-here-event",
+                message: "Check the deploy later.",
+                visibility: "public",
+              }),
+            })
+          ).json(),
+        );
+        await fixture.drain();
+        // The timer's Event waits out its batching window.
+        await fixture.timerFires({ conversationId, intent: "TIMER-CHECK" });
+        await fixture.linkSlackUser();
+        const url = `${DASHBOARD}/conversations/${encodeURIComponent(conversationId)}`;
+        await fixture.settleNewWork(() =>
+          fixture.slackEvent({
+            type: "link_shared",
+            channel: TEST_CHANNEL_ID,
+            user: TEST_USER_ID,
+            message_ts: fixture.slackTs(SHARED_TS),
+            unfurl_id: `${TEST_CHANNEL_ID}.${fixture.slackTs(SHARED_TS)}.abc`,
+            source: "conversations_history",
+            links: [{ domain: "junior.example.com", url }],
+          }),
+        );
+        await fixture.settleNewWork(() =>
+          fixture.pressUnfurlButton({ actionId: "junior_continue_here", url }),
+        );
+
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        expect(fixture.model.agentRequests()).toBe(2);
+        // The move notice, then the Event Turn's reply.
+        const posts = fixture.slackPosts(SHARED_TS);
+        expect(posts).toHaveLength(2);
+        expect(posts[1]).toBe("TIMER-DONE");
       });
     });
   },
