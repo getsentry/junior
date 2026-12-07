@@ -268,7 +268,7 @@ describe("the Turn context of a core Turn", () => {
     expect(embedded.flat().join("\n")).not.toContain("answered inbox item");
   });
 
-  it("gives the channel id's type and the name for an input saved before ingress kept the other Slack facts", async () => {
+  it("gives the channel id's type, the name and the adapter's bot id for an input saved before ingress kept the other Slack facts", async () => {
     harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Done.")]);
     const { inputId } = await harness.send({ text: "Check the deploy." });
@@ -292,6 +292,6 @@ describe("the Turn context of a core Turn", () => {
     const [context] = contextBlocks((await modelCalls())[0]);
     expect(context).toContain("- slack.conversation.type: public_channel");
     expect(context).toContain("- slack.conversation.name: #deploys");
-    expect(context).not.toContain("slack.bot_user_id");
+    expect(context).toContain("- slack.bot_user_id: U0BOT");
   });
 });
