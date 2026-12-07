@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { WebClient } from "@slack/web-api";
 import type { KnownBlock, SectionBlock } from "@slack/types";
-import { readConnectedOAuthTokens } from "@/chat/credentials/connections";
+import { readConnectedOAuthTokens } from "@/connections/accounts";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { discoverSkills } from "@/chat/skills";
