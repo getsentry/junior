@@ -917,7 +917,10 @@ export function InboxList(props: {
         <div
           className="thin-scrollbar min-h-0 overflow-y-auto overscroll-contain"
           data-inbox-scroll=""
-          onScroll={state.onScroll}
+          onScroll={(event) => {
+            state.onScroll(event);
+            focus.handlers.onScroll();
+          }}
           ref={state.scroller}
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") setHeld(rowPlaces(streamRows));

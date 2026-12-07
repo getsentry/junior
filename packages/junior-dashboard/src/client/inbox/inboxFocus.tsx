@@ -17,8 +17,9 @@ import { HoverPreviewGate } from "../components/ui/hover-preview";
 import { useConversationDensity } from "../conversations/conversationDensity";
 
 /**
- * The card in focus grows this much; its neighbors about half as much. The
- * list's side inset (`DOCK_GUTTER`) follows it.
+ * The card under the pointer grows this much; its neighbors less, by how
+ * far they are from the pointer. The list's side inset (`DOCK_GUTTER`)
+ * follows it.
  */
 const DOCK_GROW = 0.05;
 /**
@@ -26,6 +27,12 @@ const DOCK_GROW = 0.05;
  * in focus reaches about 1.02, and no card covers the gap to the next.
  */
 const COMPACT_STRENGTH = 0.4;
+/**
+ * A card leans toward the pointer by up to this many degrees, so its side
+ * under the pointer looks closer, as under a lens.
+ */
+const TILT_DEG = 1.5;
+const TILT_PERSPECTIVE = "1000px";
 const MAGNIFY_STORAGE_KEY = "junior:inbox:magnify";
 
 /**
@@ -47,55 +54,78 @@ const RADIUS_CARDS = 2;
 export const DOCK_MEDIA =
   "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 /**
- * How long the pointer stays on a card before it grows. A pointer that
- * sweeps past cards moves nothing. Growing is only `transform`, so no row
- * moves.
- */
-const FOCUS_INTENT_MS = 90;
-/**
  * How long the pointer holds still before a link preview may open. Cards
- * move for as long as the card transitions in `inboxCardClass` after a
- * focus change, so this is longer.
+ * move for as long as the card transitions in `inboxCardClass` after the
+ * pointer stops, so this is longer.
  */
 const STILL_MS = 300;
+
+const DOCK_CARD = "[data-dock-list] > li";
 
 /** A card of a dock list, and the key it takes focus under. */
 function cardKey(card: HTMLElement): string | undefined {
   return card.dataset["inboxRow"] ?? card.dataset["dockKey"];
 }
 
-function dockCardOf(target: EventTarget | null): HTMLElement | undefined {
+/**
+ * The list whose cards the lens moves for a pointer on `target`. A card can
+ * hold its own list, as a pull request holds its asks: the outermost card
+ * with a key grows, so the lens moves its list. A stack has no key, so its
+ * rows grow by themselves.
+ */
+function lensListOf(target: EventTarget | null): HTMLElement | undefined {
   if (!(target instanceof Element)) return undefined;
-  let card = target.closest<HTMLElement>("[data-dock-list] > li");
-  // A card can hold its own list, as a pull request holds its asks: the
-  // innermost card takes focus.
-  while (card && cardKey(card) === undefined) {
-    card =
-      card.parentElement?.closest<HTMLElement>("[data-dock-list] > li") ?? null;
+  let list = target.closest<HTMLElement>("[data-dock-list]") ?? undefined;
+  let card = list?.closest<HTMLElement>(DOCK_CARD);
+  while (card?.parentElement && cardKey(card) !== undefined) {
+    // A card's parent is its dock list.
+    list = card.parentElement;
+    card = list.closest<HTMLElement>(DOCK_CARD);
   }
-  return card ?? undefined;
+  return list;
+}
+
+type Box = { height: number; left: number; top: number; width: number };
+
+/**
+ * A card's box on screen without its own transform, so the lens reads where
+ * the card sits, not where it grew to. Its list does not move.
+ */
+function layoutBox(card: HTMLElement, list: HTMLElement, at: DOMRect): Box {
+  const inList = card.offsetParent === list;
+  return {
+    height: card.offsetHeight,
+    left:
+      at.left + (inList ? list.clientLeft : -list.offsetLeft) + card.offsetLeft,
+    top: at.top + (inList ? list.clientTop : -list.offsetTop) + card.offsetTop,
+    width: card.offsetWidth,
+  };
 }
 
 /**
- * The card that grows for `card`: itself, or the card it sits in, as an ask
- * in its pull request. A stack has no key, so its rows grow by themselves.
+ * Where `y` is in the list, in cards: 2 at the center of the third card,
+ * 2.5 halfway to the center of the fourth. It moves on without steps, also
+ * over the gaps between cards.
  */
-function outermostCard(card: HTMLElement): HTMLElement {
-  let outer = card;
-  for (
-    let next = outer.parentElement?.closest<HTMLElement>(
-      "[data-dock-list] > li",
-    );
-    next && cardKey(next) !== undefined;
-    next = outer.parentElement?.closest<HTMLElement>("[data-dock-list] > li")
-  )
-    outer = next;
-  return outer;
+function lensIndex(y: number, boxes: readonly Box[]): number {
+  const center = (box: Box) => box.top + box.height / 2;
+  const first = boxes[0]!;
+  if (y <= center(first))
+    return (y - center(first)) / Math.max(1, first.height);
+  for (let index = 0; index < boxes.length - 1; index++) {
+    const from = center(boxes[index]!);
+    const to = center(boxes[index + 1]!);
+    if (y < to) return index + (y - from) / Math.max(1, to - from);
+  }
+  const last = boxes.at(-1)!;
+  return boxes.length - 1 + (y - center(last)) / Math.max(1, last.height);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 type FocusState = {
-  /** The card that grows under the pointer. */
-  key?: string;
   /** The pointer has not moved for `STILL_MS`, and no card is moving. */
   still: boolean;
 };
@@ -109,13 +139,10 @@ function createFocusStore() {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    update(next: Partial<FocusState>) {
-      const merged = { ...state, ...next };
-      if (merged.key === state.key && merged.still === state.still)
-        return false;
-      state = merged;
+    update(next: FocusState) {
+      if (next.still === state.still) return;
+      state = next;
       for (const listener of listeners) listener();
-      return true;
     },
   };
 }
@@ -124,7 +151,7 @@ type FocusStore = ReturnType<typeof createFocusStore>;
 
 const FocusContext = createContext<FocusStore | undefined>(undefined);
 
-/** Lets the rows of a list read the card in focus from `useInboxFocus`. */
+/** Lets the rows of a list read the pointer state from `useInboxFocus`. */
 export function InboxFocusProvider(props: {
   children: ReactNode;
   focus: FocusStore;
@@ -156,10 +183,11 @@ export function InboxPreviewGate(props: { children: ReactNode }) {
 }
 
 /**
- * One driver for an Inbox list's pointer motion. The card the pointer
- * stays on takes focus; it and its neighbors grow on one transition, like
- * a dock. Spread `handlers` on the scroll area, and wrap the list in
- * `InboxFocusProvider`.
+ * One driver for an Inbox list's pointer motion. A lens follows the
+ * pointer: the card under it and the cards near it grow by how far they
+ * are from the pointer, like a dock. Each card grows out from the pointer
+ * and leans toward it, so the lens seems to glide over the cards. Spread
+ * `handlers` on the scroll area, and wrap the list in `InboxFocusProvider`.
  */
 export function useInboxFocus(
   scroller: RefObject<HTMLElement | null>,
@@ -169,86 +197,111 @@ export function useInboxFocus(
   const [grows] = useInboxMagnify();
   const strength = density === "compact" ? COMPACT_STRENGTH : 1;
   const [store] = useState(createFocusStore);
-  const pending = useRef<string>(undefined);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lens = useRef<{ x: number; y: number }>(undefined);
+  const frame = useRef<number>(undefined);
   const stillTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lastPoint = useRef("");
   const scaled = useRef(new Set<HTMLElement>());
 
   const unscale = useCallback((card: HTMLElement) => {
+    // The origin stays, so the card shrinks back from where it grew.
     card.style.transform = "";
     card.style.willChange = "";
     scaled.current.delete(card);
   }, []);
 
-  // Grow the card in focus and the cards near it in its list. An open card
-  // stays still.
-  const applyScale = useCallback(() => {
-    const { key } = store.read();
-    const focused = key
-      ? scroller.current?.querySelector<HTMLElement>(
-          `[data-dock-list] > li[data-inbox-row="${CSS.escape(key)}"], [data-dock-list] > li[data-dock-key="${CSS.escape(key)}"]`,
-        )
-      : null;
-    const outer = focused ? outermostCard(focused) : null;
-    const cards = outer?.parentElement
-      ? [...outer.parentElement.children].filter(
+  // Grow the cards near the lens in its list. An open card stays still.
+  const applyLens = useCallback(() => {
+    frame.current = undefined;
+    const area = scroller.current;
+    const point = lens.current;
+    // The cards move under a still pointer as the list scrolls, so the
+    // lens asks what is under the pointer now.
+    const list =
+      grows && point
+        ? lensListOf(document.elementFromPoint(point.x, point.y))
+        : undefined;
+    const cards = list
+      ? [...list.children].filter(
           (child): child is HTMLElement => child instanceof HTMLLIElement,
         )
       : [];
-    const at = outer ? cards.indexOf(outer) : -1;
     for (const card of scaled.current) if (!cards.includes(card)) unscale(card);
+    if (!area || !list || !point || cards.length === 0) return;
+    // Read every box before the first write, so the frame lays out once.
+    const at = list.getBoundingClientRect();
+    const boxes = cards.map((card) => layoutBox(card, list, at));
+    const view = area.getBoundingClientRect();
+    const viewLeft = view.left + area.clientLeft;
+    const viewRight = viewLeft + area.clientWidth;
+    const position = lensIndex(point.y, boxes);
     for (const [index, card] of cards.entries()) {
+      const box = boxes[index]!;
       // A stack is no card: it stays still, so it never covers its
       // neighbors.
       const grow =
-        grows &&
-        cardKey(card) !== undefined &&
-        card.dataset["expanded"] === undefined
-          ? dockFalloff(Math.abs(index - at), RADIUS_CARDS)
+        cardKey(card) !== undefined && card.dataset["expanded"] === undefined
+          ? dockFalloff(Math.abs(index - position), RADIUS_CARDS)
           : 0;
       if (grow === 0) {
         if (scaled.current.has(card)) unscale(card);
         continue;
       }
-      // Neighbors stretch a little more in height than in width, so the
-      // list reads as one surface under a lens.
-      const x = 1 + DOCK_GROW * strength * grow * (index === at ? 1 : 0.7);
-      const y = 1 + DOCK_GROW * strength * grow;
-      card.style.transform = `scale(${x.toFixed(4)}, ${y.toFixed(4)})`;
+      // Cards far from the pointer stretch a little more in height than in
+      // width, so the list reads as one surface under a lens.
+      const extra = DOCK_GROW * strength * grow;
+      const x = 1 + extra * (0.7 + 0.3 * grow);
+      const y = 1 + extra;
+      // The point under the pointer stays put, as under a lens. Each side
+      // grows only as far as the inset beside it, so no card reaches the
+      // scroll area's edge.
+      const room = (side: number) => Math.max(0, side) / (x - 1);
+      const minX = box.width - room(viewRight - box.left - box.width);
+      const maxX = room(box.left - viewLeft);
+      const originX =
+        minX <= maxX
+          ? clamp(
+              point.x - box.left,
+              Math.max(0, minX),
+              Math.min(box.width, maxX),
+            )
+          : box.width / 2;
+      const originY = clamp(point.y - box.top, 0, box.height);
+      // How far the pointer is from the card's center, from -1 to 1.
+      const leanX =
+        clamp((point.x - box.left) / box.width - 0.5, -0.5, 0.5) * 2;
+      const leanY =
+        clamp((point.y - box.top) / box.height - 0.5, -0.5, 0.5) * 2;
+      const tilt = TILT_DEG * strength * grow;
+      card.style.transformOrigin = `${originX.toFixed(1)}px ${originY.toFixed(1)}px`;
+      card.style.transform = `perspective(${TILT_PERSPECTIVE}) rotateX(${(leanY * tilt).toFixed(3)}deg) rotateY(${(-leanX * tilt).toFixed(3)}deg) scale(${x.toFixed(4)}, ${y.toFixed(4)})`;
       card.style.willChange = "transform";
       scaled.current.add(card);
     }
-  }, [grows, scroller, store, strength, unscale]);
-  // A card that opens or closes, or a density change, scales again.
-  useEffect(applyScale, [applyScale, expandedKey]);
+  }, [grows, scroller, strength, unscale]);
 
-  const setFocus = useCallback(
-    (key: string | undefined) => {
-      if (store.update({ key })) applyScale();
-    },
-    [applyScale, store],
-  );
+  const schedule = useCallback(() => {
+    frame.current ??= requestAnimationFrame(applyLens);
+  }, [applyLens]);
+  // A card that opens or closes, or a density change, moves the lens again.
+  useEffect(schedule, [schedule, expandedKey]);
 
   const setStill = useCallback(
-    (still: boolean) => {
-      store.update({ still });
-    },
+    (still: boolean) => store.update({ still }),
     [store],
   );
 
   const clear = useCallback(() => {
-    clearTimeout(timer.current);
     clearTimeout(stillTimer.current);
     lastPoint.current = "";
     setStill(true);
-    pending.current = undefined;
-    setFocus(undefined);
-  }, [setFocus, setStill]);
+    lens.current = undefined;
+    schedule();
+  }, [schedule, setStill]);
   useEffect(
     () => () => {
-      clearTimeout(timer.current);
       clearTimeout(stillTimer.current);
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
     },
     [],
   );
@@ -257,28 +310,24 @@ export function useInboxFocus(
     (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "mouse") return;
       if (!window.matchMedia(DOCK_MEDIA).matches) return clear();
+      lens.current = { x: event.clientX, y: event.clientY };
+      schedule();
       // The browser also sends a move when the page scrolls or moves under
-      // a still pointer. Only the reader's own moves count.
+      // a still pointer. Only the reader's own moves count as motion.
       const point = `${event.clientX},${event.clientY}`;
       if (point === lastPoint.current) return;
       lastPoint.current = point;
       setStill(false);
       clearTimeout(stillTimer.current);
       stillTimer.current = setTimeout(() => setStill(true), STILL_MS);
-      const card = dockCardOf(event.target);
-      const key = card ? cardKey(card) : undefined;
-      if (key === pending.current) return;
-      pending.current = key;
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setFocus(key), FOCUS_INTENT_MS);
     },
-    [clear, setFocus, setStill],
+    [clear, schedule, setStill],
   );
 
   return {
     /** Pass to `InboxFocusProvider` around the list. */
     focus: store,
-    handlers: { onPointerLeave: clear, onPointerMove },
+    handlers: { onPointerLeave: clear, onPointerMove, onScroll: schedule },
   };
 }
 
