@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.333.0
+
+Users get simpler Inbox storage, selectable Turn engines with fallback handling, corrected attribution and gated flows, more responsive Inbox cards, and clean refreshes for closed-card Answers.
+
+### New Features ✨
+
+- (inbox) Drop the Inbox item title column by @BYK with @sentry-junior in [#5371](https://github.com/getsentry/junior/pull/5371)
+- (turn-engine) Let a Slack channel or a Space choose its Turn engine by @thomasjiangcy with @sentry-junior in [#5377](https://github.com/getsentry/junior/pull/5377)
+
+### Bug Fixes 🐛
+
+Core attribution and gated Turn flow are corrected, while Inbox cards respond better and closed-card Answers refresh cleanly.
+
+- (cache-warming) Do not start an idle period at a gated core Turn's text stop by @BYK and @thomasjiangcy with @sentry-junior in [#5309](https://github.com/getsentry/junior/pull/5309)
+- (core) Store each input's visible message the way main does by @thomasjiangcy with @sentry-junior in [#5375](https://github.com/getsentry/junior/pull/5375)
+- (dashboard) Fix minor UI defects by @BYK with @sentry-junior in [#5376](https://github.com/getsentry/junior/pull/5376)
+- (inbox) Skip the closed note on the Answer button of a closed card by @sentry-junior in [#5139](https://github.com/getsentry/junior/pull/5139)
+
 ## 0.332.2
 
 ### Bug Fixes 🐛
