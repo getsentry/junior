@@ -13,6 +13,7 @@ import {
   DEFAULT_EVENT_SEARCH_LIMIT,
   searchConversationEventText,
 } from "@/conversations/event-search";
+import { conversationEventText } from "@/conversations/event-text";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/conversations/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -21,6 +22,7 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 const MAX_LIMIT = 100;
 const MAX_EVENT_DATA_BYTES = 4_000;
+const MAX_EVENT_TEXT_CHARS = 2_000;
 const MAX_IDENTITY_CHARS = 256;
 const MAX_QUERY_CHARS = 200;
 const textEncoder = new TextEncoder();
@@ -48,8 +50,18 @@ const projectedEventSchema = z
     data: z
       .record(z.string(), z.unknown())
       .describe(
-        "Bounded event data. With a query, only its identity fields. Read an omitted payload with readConversationEvent.",
+        "Bounded event data. Only its identity fields for a query or an event with text. Read an omitted payload with readConversationEvent.",
       ),
+    text: z
+      .string()
+      .optional()
+      .describe(
+        "Text of a message, agent message, or tool result, without reasoning or runtime context. Omitted for a query.",
+      ),
+    text_truncated: z
+      .literal(true)
+      .optional()
+      .describe("Text was cut. Read all of it with readConversationEvent."),
     excerpt: z
       .string()
       .optional()
@@ -221,15 +233,37 @@ function projectEvent(
   event: ConversationEvent,
   options: { omitPayload?: boolean } = {},
 ) {
-  const data = boundEventData(stripReplacementHistory(event.data), options);
-  return {
+  const envelope = {
     seq: event.seq,
     history_version: event.historyVersion,
     created_at: new Date(event.createdAtMs).toISOString(),
     ...(event.idempotencyKey
       ? { idempotency_key: event.idempotencyKey }
       : undefined),
-    data,
+  };
+  // Stored agent messages carry thinking signatures, usage, and provider
+  // fields that cost tokens and tell the model nothing. Show their text.
+  const text = options.omitPayload
+    ? undefined
+    : conversationEventText(event.data, { omitRuntimeContext: true });
+  if (text !== undefined) {
+    return {
+      ...envelope,
+      data: {
+        ...eventIdentity(event.data),
+        ...(event.data.type === "tool_result" && event.data["isError"] === true
+          ? { isError: true }
+          : undefined),
+      },
+      text: text.slice(0, MAX_EVENT_TEXT_CHARS),
+      ...(text.length > MAX_EVENT_TEXT_CHARS
+        ? { text_truncated: true as const }
+        : undefined),
+    };
+  }
+  return {
+    ...envelope,
+    data: boundEventData(stripReplacementHistory(event.data), options),
   };
 }
 

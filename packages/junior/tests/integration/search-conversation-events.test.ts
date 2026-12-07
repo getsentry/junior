@@ -184,7 +184,7 @@ describe("searchConversationEvents", () => {
       has_older: true,
       has_newer: false,
       events: [
-        { seq: 1, data: { type: "message", text: "second" } },
+        { seq: 1, data: { type: "message" }, text: "second" },
         {
           seq: 2,
           data: {
@@ -206,7 +206,7 @@ describe("searchConversationEvents", () => {
     ).resolves.toMatchObject({
       conversation_id: CURRENT_CONVERSATION_ID,
       events: [
-        { seq: 1, data: { type: "message", text: "second" } },
+        { seq: 1, data: { type: "message" }, text: "second" },
         {
           seq: 2,
           data: {
@@ -225,7 +225,7 @@ describe("searchConversationEvents", () => {
     ).resolves.toMatchObject({
       conversation_id: CURRENT_CONVERSATION_ID,
       events: [
-        { seq: 1, data: { type: "message", text: "second" } },
+        { seq: 1, data: { type: "message" }, text: "second" },
         {
           seq: 2,
           data: {
@@ -288,16 +288,99 @@ describe("searchConversationEvents", () => {
 
     expect(oversized.events).toEqual([
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: {
           type: "tool_result",
           toolCallId: "tool-1",
           toolName: "oversized",
-          payload_omitted: true,
-          payload_json_bytes: expect.any(Number),
-        }),
+        },
+        text: "x".repeat(2_000),
+        text_truncated: true,
       }),
     ]);
-    expect(oversized.events[0]!.data).not.toHaveProperty("json_preview");
+
+    // Agent history shows its text, not reasoning, signatures, usage, or
+    // runtime context.
+    await events.append(CURRENT_CONVERSATION_ID, [
+      {
+        createdAtMs: 5,
+        data: {
+          type: "user_message",
+          content: [
+            {
+              type: "text",
+              text: "<runtime-turn-context>skills</runtime-turn-context>",
+            },
+            {
+              type: "text",
+              text: "<current-instruction>Why did CI fail?</current-instruction>",
+            },
+          ],
+          timestamp: 5,
+          provenance: { authority: "instruction" },
+        },
+      },
+      {
+        createdAtMs: 6,
+        data: {
+          type: "assistant_message",
+          content: [
+            {
+              type: "thinking",
+              thinking: "Check the logs.",
+              thinkingSignature: "s".repeat(500),
+            },
+            { type: "text", text: "Reading the CI log." },
+            {
+              type: "toolCall",
+              id: "call-2",
+              name: "bash",
+              arguments: { command: "cat ci.log" },
+              thoughtSignature: "t".repeat(500),
+            },
+          ],
+          api: "anthropic-messages",
+          provider: "anthropic",
+          model: "claude-test",
+          usage: { input: 10, output: 5, totalTokens: 15 },
+          stopReason: "toolUse",
+          timestamp: 6,
+        },
+      },
+      {
+        createdAtMs: 7,
+        data: {
+          type: "tool_result",
+          toolCallId: "call-2",
+          toolName: "bash",
+          isError: true,
+          content: [{ type: "text", text: "No such file" }],
+          timestamp: 7,
+        },
+      },
+    ]);
+    const history = await executeTool({
+      conversation_id: CURRENT_CONVERSATION_ID,
+      after_seq: 3,
+    });
+    expect(history.events).toEqual([
+      expect.objectContaining({
+        data: { type: "user_message" },
+        text: "<current-instruction>Why did CI fail?</current-instruction>",
+      }),
+      expect.objectContaining({
+        data: { type: "assistant_message", provider: "anthropic" },
+        text: 'Reading the CI log.\n[tool call: bash {"command":"cat ci.log"}]',
+      }),
+      expect.objectContaining({
+        data: {
+          type: "tool_result",
+          toolCallId: "call-2",
+          toolName: "bash",
+          isError: true,
+        },
+        text: "No such file",
+      }),
+    ]);
   });
 
   it("finds history that compaction replaced by words and by meaning", async () => {
