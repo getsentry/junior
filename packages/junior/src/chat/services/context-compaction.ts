@@ -34,14 +34,14 @@ import {
 import {
   contextProvenance,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import {
   type CompactContextResult,
   type CompactionPlan,
   type CompactionWrite,
 } from "@/chat/services/context-compaction-plan";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+import { loadConversationProjection } from "@/conversations/projection";
 import {
   isStandaloneRuntimeContextMessage,
   retainRuntimeTurnContext,

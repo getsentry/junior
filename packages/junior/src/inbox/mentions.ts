@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { InboxItem } from "@/inbox/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions } from "../api/mentions";
-import type { ActorIdentity } from "../api/schema/conversation";
+import type { ActorIdentity } from "../conversations/schema/conversation";
 import { inboxItemQuestion } from "@/inbox/request";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 import { userInputQuestionText } from "@/inbox/user-input-request";

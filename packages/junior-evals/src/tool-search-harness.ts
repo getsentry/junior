@@ -16,7 +16,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";

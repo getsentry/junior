@@ -26,7 +26,7 @@ import { buildDeterministicTurnId } from "@/chat/runtime/turn";
 import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
 import { markConversationMessage } from "@/chat/services/conversation-memory";
 import { cancelSubscriptions as cancelWatches } from "@/chat/events/store";
-import { recordSubscribedReplyRoute } from "@/chat/conversations/projection";
+import { recordSubscribedReplyRoute } from "@/conversations/projection";
 import { createSlackDispatchTurnRunner } from "@/chat/slack/dispatch-turn";
 import {
   ensureSlackMessageActorIdentity,

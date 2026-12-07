@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
+import { recordConversationParticipant } from "@/conversations/sql/participants";
 import {
   juniorConversations,
   juniorDestinations,

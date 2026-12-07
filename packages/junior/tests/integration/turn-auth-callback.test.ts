@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import { getWebAuthorization } from "@/conversations/web-authorization";
 import { stopTurns } from "@/core/turn/schedule";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";

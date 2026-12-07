@@ -5,8 +5,8 @@ import { createSpace, listSpaces, updateSpace } from "@/chat/spaces/store";
 import {
   setConversationArchive,
   stopArchivedWork,
-} from "../conversations/archive";
-import { readConversationRollUps } from "../conversations/tree-state";
+} from "@/conversations/archive";
+import { readConversationRollUps } from "@/conversations/tree-state";
 import { throwApiError } from "../http";
 import {
   defineOperation,

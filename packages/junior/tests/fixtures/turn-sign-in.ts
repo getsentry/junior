@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import type { AppContext } from "@/app/context";
-import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import { getWebAuthorization } from "@/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";

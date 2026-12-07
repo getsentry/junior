@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { readLocationDirectoryFromSql } from "@/api/locations/query";
 import { locationDirectoryReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import {
   buildJuniorSqlConversation,

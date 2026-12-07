@@ -7,12 +7,12 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
-import { leaveConversation } from "@/api/conversations/subscription";
+import { leaveConversation } from "@/conversations/subscription";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { getInboxItem, insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { sendInboxItemMessages } from "@/inbox/messages";
-import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { loadTurnConversationNotes } from "@/conversations/notes";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { and, eq } from "drizzle-orm";
 import { buildSlackInboxItemCard } from "@/chat/slack/inbox-item-card";
 import {

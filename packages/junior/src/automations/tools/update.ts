@@ -33,7 +33,7 @@ import {
   triggerKind,
   type AutomationTriggerChangesInput,
 } from "@/automations/tool-support";
-import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
+import { resolveDestinationVisibility } from "@/conversations/destination-visibility";
 import { sameDestination } from "@/chat/destination";
 import { editEventAutomation } from "@/automations/events/edit";
 import type { EventAutomation } from "@/automations/events/types";

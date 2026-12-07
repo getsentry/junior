@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -26,7 +26,7 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 // The contract is the comment at the top of
-// `src/api/conversations/subscription.ts`. Each test is one of its
+// `src/conversations/subscription.ts`. Each test is one of its
 // scenarios. Tests go through the public API, the agent tool, and stored
 // Slack Turns only, so storage can change without test changes.
 

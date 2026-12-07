@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { purgeConversation } from "@/chat/conversations/retention";
+import { readConversationFeedFromSql } from "@/conversations/list";
+import { purgeConversation } from "@/conversations/retention";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";

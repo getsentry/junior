@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import type { ProviderTenant } from "@/api/conversations/access";
+import type { ProviderTenant } from "@/conversations/access";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";

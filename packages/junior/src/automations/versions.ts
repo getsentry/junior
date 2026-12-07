@@ -92,6 +92,7 @@ function parseVersionRow(row: {
   kind: "scheduled" | "event";
   version: number;
 }): AutomationVersion {
+  // oxlint-disable-next-line junior/no-response-schema-parse -- Stored read: the definition and editor come from the database as unknown.
   return automationVersionSchema.parse({
     kind: row.kind,
     version: row.version,

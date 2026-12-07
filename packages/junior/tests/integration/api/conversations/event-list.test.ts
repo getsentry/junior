@@ -8,7 +8,7 @@ import {
   conversationEventPageSchema,
   type ConversationReportEvent,
 } from "@/api/schema";
-import { purgeConversation } from "@/chat/conversations/retention";
+import { purgeConversation } from "@/conversations/retention";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();

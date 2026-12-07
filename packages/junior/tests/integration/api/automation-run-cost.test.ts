@@ -2,15 +2,15 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
-import { conversationUsageCostExpr } from "@/api/conversations/aggregate";
+import { conversationUsageCostExpr } from "@/conversations/aggregate";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   automationExecutionListSchema,
   automationSummarySchema,
 } from "@/automations/schema";
 import { recordAutomationExecution } from "@/automations/execution-stats";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,

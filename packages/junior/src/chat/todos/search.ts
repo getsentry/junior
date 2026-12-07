@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { conversationVisibleTo } from "@/api/conversations/membership";
+import { conversationVisibleTo } from "@/conversations/membership";
 import { juniorConversations, juniorTodos } from "@/db/schema";
 import { todoFuzzyTitle, todoSearchDocument } from "@/db/schema/todos";
 import { rankSearchMatches, scoredSearchMatches } from "@/search/match-ranking";

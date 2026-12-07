@@ -8,9 +8,9 @@ import {
   withoutSavedSteeringMessages,
 } from "@/chat/agent/prompt";
 import { readMessageAttachments } from "@/chat/attachments/input";
-import { persistConversationMessages } from "@/chat/conversations/messages";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
+import { persistConversationMessages } from "@/conversations/messages";
+import { instructionProvenanceFor } from "@/conversations/provenance";
+import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
 import { upsertConversationMessage } from "@/chat/services/conversation-memory";
 import type {
   ConversationAuthor,

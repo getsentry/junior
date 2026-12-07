@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { readAutomationExecutionByConversationId } from "@/automations/execution-stats";
-import { readConversationRoot } from "@/chat/conversations/root";
+import { readConversationRoot } from "@/conversations/root";
 
 /** The Automation of one run, read from the run's stored record. */
 export interface ConversationAutomationRun {

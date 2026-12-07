@@ -3,7 +3,7 @@ import {
   createPluginAnnotations,
   listConversationAnnotations,
 } from "@/chat/plugins/annotations";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import { saveAutomationCardResult } from "@/automations/result";
 import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";

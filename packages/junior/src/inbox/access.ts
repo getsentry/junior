@@ -12,8 +12,8 @@ import { alias } from "drizzle-orm/pg-core";
 import {
   readConversationAccessFromSql,
   type ProviderTenant,
-} from "@/api/conversations/access";
-import { conversationVisibleTo } from "@/api/conversations/membership";
+} from "@/conversations/access";
+import { conversationVisibleTo } from "@/conversations/membership";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {

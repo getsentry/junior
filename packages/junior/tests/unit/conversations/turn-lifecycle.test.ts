@@ -9,8 +9,8 @@ import type {
   HistoryReplacementResult,
   MessageHistory,
   NewConversationEvent,
-} from "@/chat/conversations/history";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/history";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 

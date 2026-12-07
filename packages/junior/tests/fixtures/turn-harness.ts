@@ -17,8 +17,8 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/chat/conversations/location";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import type { Location } from "@/conversations/location";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";

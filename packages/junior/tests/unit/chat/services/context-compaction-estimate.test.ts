@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
-import { contextProvenance } from "@/chat/conversations/provenance";
+import { contextProvenance } from "@/conversations/provenance";
 import { estimateSourceTokens } from "@/chat/services/context-compaction";
 import { estimateMessagesTokens } from "@/chat/services/token-estimate";
 

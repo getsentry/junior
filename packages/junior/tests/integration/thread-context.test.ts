@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   hydrateConversationMessages,
   persistConversationMessages,
-} from "@/chat/conversations/messages";
-import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
+} from "@/conversations/messages";
+import { loadThreadContextTrimFloor } from "@/conversations/thread-context";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import {
   coerceThreadConversationState,

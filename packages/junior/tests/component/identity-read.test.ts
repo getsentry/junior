@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import {
   findActorIdentityId,
   resolveActorIdentityId,

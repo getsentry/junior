@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
@@ -8,9 +8,9 @@ import {
 import {
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
-import { embedConversationEvents } from "@/chat/conversations/event-embedding";
-import { storeConversationEventLexemes } from "@/chat/conversations/event-lexemes";
+} from "@/conversations/web-input";
+import { embedConversationEvents } from "@/conversations/event-embedding";
+import { storeConversationEventLexemes } from "@/conversations/event-lexemes";
 import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {

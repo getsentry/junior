@@ -10,13 +10,13 @@ import * as z from "zod";
 import type {
   ConversationEvent,
   NewConversationEvent,
-} from "@/chat/conversations/history";
-import { toStoredConversationMessage } from "@/chat/conversations/messages";
-import { selectMessageCardRefs } from "@/chat/conversations/pending-cards";
-import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { startLocationThread } from "@/chat/conversations/sql/location";
-import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/history";
+import { toStoredConversationMessage } from "@/conversations/messages";
+import { selectMessageCardRefs } from "@/conversations/pending-cards";
+import { claimProviderConversation } from "@/conversations/sql/bindings";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { startLocationThread } from "@/conversations/sql/location";
+import { turnTerminalKey } from "@/conversations/turn-lifecycle";
 import { mapBounded } from "@/chat/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type { EngineContext } from "@/core/engine-context";

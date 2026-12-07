@@ -1,7 +1,7 @@
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { MessageAttachment } from "@/chat/attachments/input";
-import type { MessageCard, MessageCardRef } from "@/chat/conversations/cards";
+import type { MessageCard, MessageCardRef } from "@/conversations/cards";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 
 type ConversationRole = "assistant" | "system" | "user";

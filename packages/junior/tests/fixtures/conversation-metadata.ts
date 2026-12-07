@@ -1,4 +1,4 @@
-import { writeConversationMetadata } from "@/chat/conversations/metadata/store";
+import { writeConversationMetadata } from "@/conversations/metadata/store";
 import type { JuniorDatabase } from "@/db/db";
 
 /** Store Conversation metadata as the metadata task would after a Turn. */

@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { conversationReportStatusSchema } from "./conversation-status";
+import { conversationReportStatusSchema } from "@/conversations/schema/status";
 
 /** The longest Space name, so a form can stop at it. */
 export const SPACE_NAME_MAX_CHARS = 80;

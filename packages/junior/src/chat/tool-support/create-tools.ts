@@ -6,8 +6,8 @@ import { listAutomationVersionsOperation } from "@/automations/operations/list-a
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
-import { createConversationEmbedder } from "@/chat/conversations/embedding";
+import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
+import { createConversationEmbedder } from "@/conversations/embedding";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
@@ -73,7 +73,7 @@ import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
-import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
+import type { TurnBehavior } from "@/conversations/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolRegistry,

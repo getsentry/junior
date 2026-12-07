@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { ConversationEvent } from "@/chat/conversations/history";
-import { openConversationProjection } from "@/chat/conversations/projection";
+import type { ConversationEvent } from "@/conversations/history";
+import { openConversationProjection } from "@/conversations/projection";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { appendHistoryBase } from "@/core/history/base";

@@ -9,8 +9,8 @@ import {
 } from "@/chat/agent/user-intent";
 import { selectedGuardian } from "@/chat/agent/tools";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
+import { recordGuardianActionReviewed } from "@/conversations/projection";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,

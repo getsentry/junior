@@ -1,6 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { conversationUsageCostExpr } from "@/api/conversations/aggregate";
+import { conversationUsageCostExpr } from "@/conversations/aggregate";
 import { juniorConversations } from "@/db/schema";
 import { usdToMicroUsdSql } from "@/db/micro-usd";
 

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import { publishAgentUpdate } from "@/chat/conversations/watch-events";
+import { publishAgentUpdate } from "@/conversations/watch-events";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/inbox/changes";
 import { askQuestionId } from "@/inbox/request";

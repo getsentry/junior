@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import type { EventAutomationRecord } from "@/automations/events/types";

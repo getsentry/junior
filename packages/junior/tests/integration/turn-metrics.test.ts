@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConversationRunMetrics } from "@/chat/conversations/metrics";
+import { readConversationRunMetrics } from "@/conversations/metrics";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { stopTurns } from "@/core/turn/schedule";
 import { createTurn, TURN_PRIORITY } from "@/core/turn/state";

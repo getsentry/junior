@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { recordStartedConversationParticipants } from "@/chat/conversations/sql/participants";
+import { recordStartedConversationParticipants } from "@/conversations/sql/participants";
 import {
   clearCachedIdentityUser,
   clearCachedLinkedHandles,

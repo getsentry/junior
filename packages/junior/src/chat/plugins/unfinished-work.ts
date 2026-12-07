@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import {
   type ConversationTreeNode,
   readConversationTrees,
-} from "@/chat/conversations/sql/conversation-tree";
+} from "@/conversations/sql/conversation-tree";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";

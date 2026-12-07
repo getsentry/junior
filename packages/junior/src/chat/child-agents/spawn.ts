@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
-import { readConversationLineage } from "@/chat/conversations/lineage";
+import { readConversationLineage } from "@/conversations/lineage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { spawnChildAgent, type ChildTurnInbox } from "./create";
 import { AgentDepthLimitError } from "./errors";

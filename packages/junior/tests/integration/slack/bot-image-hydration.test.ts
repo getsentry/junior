@@ -13,7 +13,7 @@ import { createModelStream } from "../../fixtures/model-stream";
 import {
   hydrateConversationMessages,
   persistConversationMessages,
-} from "@/chat/conversations/messages";
+} from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { resetTestEnv } from "../../fixtures/stub-env";
 

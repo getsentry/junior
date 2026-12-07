@@ -4,17 +4,17 @@ import {
   defineJuniorPlugin,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { projectConversationReportEventPage } from "@/api/conversations/events";
+import { projectConversationReportEventPage } from "@/conversations/events";
 import {
   conversationDetailReportSchema,
   conversationReportEventSchema,
-} from "@/api/schema/conversation";
+} from "@/conversations/schema/conversation";
 import {
   conversationEventSchema,
   decodeStoredConversationEvent,
   type ConversationEvent,
   type ConversationEventData,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 import {
   createTestAppContext,
   useAppContext,

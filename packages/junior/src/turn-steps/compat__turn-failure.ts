@@ -5,7 +5,7 @@ import {
   type ConversationTurnFailureCode,
   type ConversationTurnFailureReason,
   conversationTurnFailureReasonSchema,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 import type { TurnFailureCode } from "@/db/schema/turns";
 
 /** Main's failure labels for a core Turn's stored failure. */

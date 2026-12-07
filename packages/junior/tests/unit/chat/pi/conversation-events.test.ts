@@ -4,7 +4,7 @@ import {
   decodeStoredConversationEvent,
   type ConversationEvent,
   type ConversationEventData,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 import {
   agentHistoryItemSchema,
   historyItemFromPiMessage,

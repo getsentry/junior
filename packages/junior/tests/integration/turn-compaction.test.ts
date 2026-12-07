@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   contextProvenance,
   instructionProvenanceFor,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import type { PiMessage } from "@/chat/pi/messages";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
 import {

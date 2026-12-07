@@ -3,11 +3,8 @@ import {
   fuseEventRanks,
   rankKeywordCandidates,
   type KeywordCandidate,
-} from "@/chat/conversations/event-search";
-import {
-  eventExcerpt,
-  excerptTerms,
-} from "@/chat/conversations/event-search-text";
+} from "@/conversations/event-search";
+import { eventExcerpt, excerptTerms } from "@/conversations/event-search-text";
 
 describe("event search ranking", () => {
   it("ranks a rare query word above a common one", () => {

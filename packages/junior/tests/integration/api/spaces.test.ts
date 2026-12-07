@@ -13,7 +13,7 @@ import {
   spaceSchema,
   versionsSchema,
 } from "@/api/schema";
-import { canReadConversation } from "@/api/conversations/access";
+import { canReadConversation } from "@/conversations/access";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
 import { createLocationConfigurationService } from "@/chat/configuration/service";

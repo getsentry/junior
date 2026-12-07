@@ -6,7 +6,7 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { PiMessage } from "@/chat/pi/messages";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { buildAgentsInstructionsMessage } from "@/chat/repository-instructions";
@@ -27,7 +27,7 @@ import {
   loadTurnCheckpoint,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
+import { resolveDestinationVisibility } from "@/conversations/destination-visibility";
 import { appendInboundMessage } from "@/chat/task-execution/store";
 import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -35,8 +35,8 @@ import {
   commitMessages,
   loadConversationProjection,
   recordAuthorizationCompleted,
-} from "@/chat/conversations/projection";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/projection";
+import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { useSentryCapture } from "../../fixtures/sentry";

@@ -12,7 +12,7 @@ import type { AgentInstructionInput } from "@/chat/agent/types";
 import {
   appendAndEnqueueWebMessage,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/inbox/actions";

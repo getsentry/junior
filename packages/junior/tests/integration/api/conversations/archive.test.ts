@@ -1,18 +1,18 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import {
   readConversationFeed,
   readConversationFeedFromSql,
-} from "@/api/conversations/list";
+} from "@/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   apiErrorSchema,
   archiveConversationResponseSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { webActorFromUser } from "@/chat/conversations/web-input";
+import { webActorFromUser } from "@/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {

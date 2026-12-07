@@ -1,7 +1,7 @@
 import { readChatConfig } from "@/chat/config";
 import { describe, expect, it } from "vitest";
 import type { Message } from "chat";
-import { persistConversationMessages } from "@/chat/conversations/messages";
+import { persistConversationMessages } from "@/conversations/messages";
 import { createPrepareTurnState } from "@/chat/runtime/turn-preparation";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {

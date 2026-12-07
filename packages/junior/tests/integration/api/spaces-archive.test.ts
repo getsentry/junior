@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
-import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationArchive } from "@/conversations/archive";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+} from "@/conversations/stop-state";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import {
   apiFor,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
+import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   queueSlackApiError,
