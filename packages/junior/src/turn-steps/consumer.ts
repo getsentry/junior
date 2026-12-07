@@ -188,9 +188,10 @@ export async function turnWakeConsumer(
           // it.
           await queueAssistantThreadTitle(engineCtx, turn, inputs);
           const warming = await cacheWarming.turn(turn);
-          // The status starts after the tools are built, and before any
-          // script runs, so it sees each script call.
+          // The status and receipts start after the tools are built, and
+          // before any script runs, so they see each script call.
           let status: Awaited<ReturnType<typeof showStepStatus>>;
+          let receipts: Awaited<ReturnType<typeof showStepReceipts>>;
           const built = await tools(
             turn,
             inputs,
@@ -198,6 +199,7 @@ export async function turnWakeConsumer(
             warming.client,
             async (call, result) => {
               await status?.afterScriptCall(call, result);
+              await receipts.afterScriptCall(call, result);
             },
           );
           status = await showStepStatus(app, engineCtx, {
@@ -205,7 +207,7 @@ export async function turnWakeConsumer(
             inputs,
             loadingMessages: bot.loadingMessages,
           });
-          const receipts = await showStepReceipts(app, engineCtx, turn, inputs);
+          receipts = await showStepReceipts(app, engineCtx, turn, inputs);
           return receipts.watch({
             ...built,
             hooks: withToolPayloadAttributes({

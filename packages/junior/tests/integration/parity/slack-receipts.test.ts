@@ -31,6 +31,18 @@ const ADD_PROCESSING_REACTION = {
     },
   ],
 };
+// The same reaction from a codemode script.
+const SCRIPT_PROCESSING_REACTION = {
+  text: "",
+  toolCalls: [
+    {
+      name: "codemode",
+      arguments: {
+        code: `await tools.addReaction({ emoji: "${PROCESSING_EMOJI}" });`,
+      },
+    },
+  ],
+};
 const NO_REPLY = {
   text: "",
   toolCalls: [{ name: "noReply", arguments: {} }],
@@ -121,6 +133,31 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+        expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
+      });
+
+      it("keeps it when a script adds it", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(SCRIPT_PROCESSING_REACTION, NO_REPLY);
+
+        await fixture.mention({ text: "just ack this", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+        expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
+      });
+
+      it("keeps it when a script's `addReaction` fails", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reaction = heldReply(SCRIPT_PROCESSING_REACTION);
+        fixture.model.reply(reaction, NO_REPLY);
+        await fixture.mention({ text: "just ack this", ts: THREAD_TS });
+        await reaction.requested;
+
+        queueSlackApiError("reactions.add", { error: "invalid_name" });
+        reaction.release();
+        await fixture.drain();
+
         expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
       });
 

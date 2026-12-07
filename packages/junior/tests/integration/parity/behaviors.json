@@ -3937,7 +3937,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/slack-receipts.test.ts",
-        "line": 211,
+        "line": 248,
         "name": "posts the reply that missed a newer input, then the reply to that input",
         "path": "switchable"
       }
@@ -4172,12 +4172,13 @@
     "id": "delivery:slack-processing-reaction-kept-by-addreaction",
     "domain": "delivery",
     "area": "slack-reactions-status",
-    "behavior": "When the agent itself adds the processing emoji with addReaction (a seen-only acknowledgment), the reaction stays and no completed reaction is added; a reaction-only Turn posts no text.",
+    "behavior": "When the agent itself adds the processing emoji with addReaction (a seen-only acknowledgment), directly or from a codemode script, the reaction stays and no completed reaction is added; a reaction-only Turn posts no text.",
     "sources": [
       "packages/junior/src/chat/providers/slack/processing-reaction.ts:shouldKeepProcessingReactionForToolInvocation",
+      "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:callFromScript (tool_started)",
       "packages/junior/src/chat/providers/slack/turn-receipts.ts (core)"
     ],
-    "entryPoints": ["addReaction tool"],
+    "entryPoints": ["addReaction tool", "codemode"],
     "mainCases": [
       {
         "kind": "eval",
@@ -4185,9 +4186,23 @@
         "line": 9,
         "name": "when asked for no visible reply, complete silently",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-receipts.test.ts",
+        "line": 139,
+        "name": "keeps it when a script adds it",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/slack-receipts.test.ts",
+        "line": 150,
+        "name": "keeps it when a script's `addReaction` fails",
+        "path": "switchable"
       }
     ],
-    "note": "Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992). Known core gap: a failed `addReaction` that targeted a message that joined the Turn but wasn't read yet keeps the wrong receipt. The receipt consumer infers the target from inputs read before the result, because the tool's error result doesn't name its target. It needs a failed call plus a message joining between the model step and the tool batch, so we accept it (https://github.com/getsentry/junior/pull/4992#discussion_r4765791001, https://github.com/getsentry/junior/pull/4992#discussion_r4766433108)."
+    "note": "A script's addReaction reaches core's receipts through the step's ScriptCallObserver, and the codemode result keeps what each one gave (details.processingReactions), so the Turn's end keeps that receipt as it does for a direct call. Core keeps the receipt of the message that the Turn's addReaction named, also when the Turn fails or the addReaction call fails, and settles the Turn's other receipts (getsentry/junior#4970). A Turn stopped before its addReaction runs has its receipt removed. A failed addReaction keeps the receipt it targeted when a newer message joins the Turn after it (getsentry/junior#4992). Known core gap: a failed `addReaction` that targeted a message that joined the Turn but wasn't read yet keeps the wrong receipt. The receipt consumer infers the target from inputs read before the result, because the tool's error result doesn't name its target. It needs a failed call plus a message joining between the model step and the tool batch, so we accept it (https://github.com/getsentry/junior/pull/4992#discussion_r4765791001, https://github.com/getsentry/junior/pull/4992#discussion_r4766433108)."
   },
   {
     "id": "delivery:slack-processing-reaction-lifecycle",
