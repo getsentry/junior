@@ -81,7 +81,7 @@ In Remotion, put the track in one `Audio` element over the whole composition. Lo
 
 Smooth the duck over about 8 frames so it does not pump. Loop or trim the track to the composition length. Do not cut it in the middle of a phrase at the end.
 
-After render, measure loudness. Speech-led videos for chat and laptops work at about −16 to −18 LUFS integrated, with true peaks below −1 dBFS:
+After render, measure loudness. Speech-led videos for chat and laptops work at about −16 to −18 LUFS integrated, with true peaks below −1 dBFS. For YouTube and other video platforms, master to −14 LUFS:
 
 ```bash
 ffmpeg -hide_banner -i out/demo.mp4 -af ebur128=peak=true -f null - 2>&1 | grep -A14 Summary
@@ -118,11 +118,15 @@ ffmpeg -v error -i out/demo.mp4 -f null -
 # Measure audio level; this is not a listening check.
 ffmpeg -hide_banner -i out/demo.mp4 -vn -af volumedetect -f null -
 
+# List black stretches and stretches where the picture does not change.
+# A freeze_start with no freeze_end runs to the end of the file.
+ffmpeg -hide_banner -i out/demo.mp4 -vf "blackdetect=d=0.5,freezedetect=n=-60dB:d=0.5" -an -f null - 2>&1 | grep -E "black_|freeze_"
+
 # Seek directly to a representative frame instead of decoding the full film per still.
 ffmpeg -v error -ss 12 -i out/demo.mp4 -frames:v 1 -update 1 out/frame.png
 ```
 
-Extract and inspect representative frames from all scenes and changed transitions. Keep captions outside the UI crop. Do not treat a contact sheet as proof that motion or speech timing is correct.
+Black for 0.5 s or more, or a black first frame, is a defect: many players show the first frame as the poster. A freeze is a defect where something should move, such as a presenter that speaks or a camera move; a held graphic is not. Extract and inspect representative frames from all scenes and changed transitions. Keep captions outside the UI crop. Do not treat a contact sheet as proof that motion or speech timing is correct.
 
 Check the destination's current limit and the file's byte size. Do not assume the upload limit from a previous conversation still applies. A rejected `sendFiles` call reports the limit; one run saw 10,485,760 bytes. If necessary, re-encode the existing master:
 
