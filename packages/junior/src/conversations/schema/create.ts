@@ -9,7 +9,7 @@ export const createConversationMessageBodySchema = z
   .object({
     idempotencyKey: idempotencyKeySchema,
     message: z.string().trim().max(32_000),
-    /** Uploads from `POST /api/conversations/attachment-uploads`. */
+    /** Uploads from `POST /api/attachment-uploads`. */
     uploadIds: z
       .array(z.string().min(1).max(64))
       .max(MAX_INPUT_ATTACHMENTS)

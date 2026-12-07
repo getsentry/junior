@@ -365,7 +365,7 @@ describe.each(ENGINES)(
           conversationPendingMessagesReportSchema.parse(
             await (
               await fixture.webRequest(
-                `${conversationPath(threadId)}/pending-messages`,
+                `${conversationPath(threadId)}/queued-messages`,
                 {},
               )
             ).json(),

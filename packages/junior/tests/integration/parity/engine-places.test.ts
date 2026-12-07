@@ -256,7 +256,7 @@ describe.each(ENGINES)(
           conversationPendingMessagesReportSchema.parse(
             await (
               await fixture.webRequest(
-                `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+                `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
                 { method: "GET" },
               )
             ).json(),

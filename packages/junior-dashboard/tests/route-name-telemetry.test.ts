@@ -99,8 +99,8 @@ describe("HTTP route names on request spans", () => {
 
   it.each([
     [
-      "/api/conversations/c%3A1/pending-messages",
-      "/api/conversations/:conversationId/pending-messages",
+      "/api/conversations/c%3A1/queued-messages",
+      "/api/conversations/:conversationId/queued-messages",
       undefined,
     ],
     ["/api/plugins/notes/memories", "/api/plugins/notes/*", undefined],

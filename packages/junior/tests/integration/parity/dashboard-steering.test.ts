@@ -144,7 +144,7 @@ describe.each(ENGINES)(
         const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+              `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
               {
                 method: "DELETE",
                 headers: { "content-type": "application/json" },

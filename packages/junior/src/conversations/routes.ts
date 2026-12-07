@@ -44,6 +44,9 @@ import type { OperationServices } from "@/api/operation";
 /** Where the API mounts these routes. */
 export const CONVERSATIONS_API_PATH = "/api/conversations";
 
+/** Where the API mounts the upload route. */
+export const ATTACHMENT_UPLOADS_API_PATH = "/api/attachment-uploads";
+
 /** Create the HTTP routes owned by the conversations API. */
 export function createConversationRoutes(
   options: OperationServices & { waitUntil: WaitUntilFn },
@@ -105,34 +108,6 @@ export function createConversationRoutes(
         waitUntil: options.waitUntil,
       }),
     ),
-  );
-
-  app.put(
-    "/attachment-uploads/:uploadId",
-    requireViewer,
-    bodyLimit({
-      maxSize: MAX_ATTACHMENT_BYTES,
-      onError: () => {
-        throwApiError(
-          413,
-          `Files must be ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB or less.`,
-        );
-      },
-    }),
-    validateRequest(
-      "param",
-      attachmentUploadParamsSchema,
-      "Invalid route parameters.",
-    ),
-    async (context) => {
-      await writeAttachmentUploadForViewer(options.app, {
-        readBody: () => context.req.arrayBuffer(),
-        storage: options.attachmentStorage,
-        uploadId: context.req.valid("param").uploadId,
-        viewer: context.get("viewer"),
-      });
-      return context.body(null, 204);
-    },
   );
 
   app.get(
@@ -281,6 +256,47 @@ export function createConversationRoutes(
             init,
           )
         : jsonResponse(conversationDetailReportSchema, report, init);
+    },
+  );
+
+  return app;
+}
+
+/**
+ * Create the route that takes the bytes of an upload when storage cannot sign
+ * a browser write. An upload belongs to no Conversation until a Message
+ * attaches it, so it has its own path.
+ */
+export function createAttachmentUploadRoutes(
+  options: Pick<OperationServices, "app" | "attachmentStorage">,
+): Hono<JuniorApiEnv> {
+  const app = new Hono<JuniorApiEnv>();
+
+  app.put(
+    "/:uploadId",
+    requireViewer,
+    bodyLimit({
+      maxSize: MAX_ATTACHMENT_BYTES,
+      onError: () => {
+        throwApiError(
+          413,
+          `Files must be ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB or less.`,
+        );
+      },
+    }),
+    validateRequest(
+      "param",
+      attachmentUploadParamsSchema,
+      "Invalid route parameters.",
+    ),
+    async (context) => {
+      await writeAttachmentUploadForViewer(options.app, {
+        readBody: () => context.req.arrayBuffer(),
+        storage: options.attachmentStorage,
+        uploadId: context.req.valid("param").uploadId,
+        viewer: context.get("viewer"),
+      });
+      return context.body(null, 204);
     },
   );
 

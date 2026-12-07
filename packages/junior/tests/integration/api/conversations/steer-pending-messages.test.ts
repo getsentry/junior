@@ -56,7 +56,7 @@ describe("conversation steer pending messages API", () => {
       },
       { conversationStore, queue, state },
     );
-    const path = `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`;
+    const path = `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`;
     const steer = (email: string) =>
       apiFor(email).request(`${path}/steer`, {
         body: JSON.stringify({

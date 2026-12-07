@@ -176,7 +176,7 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
       );
       const steer = (viewerEmail: string) =>
         fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages/steer`,
+          `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages/steer`,
           {
             method: "POST",
             headers: { "content-type": "application/json" },

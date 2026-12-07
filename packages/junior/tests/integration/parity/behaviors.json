@@ -8081,8 +8081,8 @@
       ".agents/skills/verify-junior/features/composer.md#attach"
     ],
     "entryPoints": [
-      "POST /api/conversations/attachment-uploads",
-      "PUT /api/conversations/attachment-uploads/:id",
+      "POST /api/attachment-uploads",
+      "PUT /api/attachment-uploads/:id",
       "POST /api/conversations[/:id/messages] uploadIds"
     ],
     "mainCases": [
@@ -19936,8 +19936,8 @@
       "packages/junior/src/conversations/compat__cancel-pending.ts:34 (cancel drops both)"
     ],
     "entryPoints": [
-      "GET /api/conversations/:id/pending-messages",
-      "DELETE /api/conversations/:id/pending-messages",
+      "GET /api/conversations/:id/queued-messages",
+      "DELETE /api/conversations/:id/queued-messages",
       "a change of JUNIOR_TURN_ENGINE"
     ],
     "mainCases": [
@@ -20062,7 +20062,7 @@
       ".agents/skills/verify-junior/features/composer.md#queue"
     ],
     "entryPoints": [
-      "GET /api/conversations/:id/pending-messages",
+      "GET /api/conversations/:id/queued-messages",
       "MCP getConversation pendingMessages"
     ],
     "mainCases": [

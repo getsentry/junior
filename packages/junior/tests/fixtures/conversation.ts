@@ -130,7 +130,7 @@ export type ConversationWebHarness = {
   }) => Promise<{ messageId: string }>;
   /** Drain the durable queue through the production Conversation route. */
   drain: () => Promise<void>;
-  /** Read participant pending-messages, including authorization prompts. */
+  /** Read participant queued messages, including authorization prompts. */
   pendingMessages: (
     conversationId: string,
   ) => Promise<ConversationPendingMessagesReport>;
@@ -254,11 +254,11 @@ export async function createConversationWebHarness(
     },
     pendingMessages: async (conversationId) => {
       const response = await api().request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
       );
       if (response.status !== 200) {
         throw new Error(
-          `pending-messages failed: ${response.status} ${await response.text()}`,
+          `queued-messages failed: ${response.status} ${await response.text()}`,
         );
       }
       return conversationPendingMessagesReportSchema.parse(

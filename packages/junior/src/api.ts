@@ -8,7 +8,9 @@ import {
   revalidateContent,
 } from "./api/content-version";
 import {
+  ATTACHMENT_UPLOADS_API_PATH,
   CONVERSATIONS_API_PATH,
+  createAttachmentUploadRoutes,
   createConversationRoutes,
 } from "./conversations/routes";
 import { createObjectRoutes } from "./api/objects/routes";
@@ -110,6 +112,10 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(
     CONVERSATIONS_API_PATH,
     createConversationRoutes({ ...services, waitUntil }),
+  );
+  app.route(
+    ATTACHMENT_UPLOADS_API_PATH,
+    createAttachmentUploadRoutes(services),
   );
   app.route(
     INBOX_ITEMS_API_PATH,
