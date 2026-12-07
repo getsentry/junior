@@ -8,7 +8,7 @@ import {
   conversationEventPageSchema,
   type ConversationReportEvent,
 } from "@/api/schema";
-import { purgeConversation } from "@/chat/conversations/retention";
+import { purgeConversation } from "@/conversations/retention";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -714,7 +714,8 @@ describe("conversation event list API", () => {
     );
     expect(invalidLimit.status).toBe(400);
     expect(apiErrorSchema.parse(await invalidLimit.json())).toEqual({
-      error: "Invalid query parameters.",
+      error:
+        "Invalid query parameters. limit: Too big: expected number to be <=1000.",
     });
   });
 

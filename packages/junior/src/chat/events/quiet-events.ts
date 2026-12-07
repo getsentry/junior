@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { readConversationLineage } from "@/chat/conversations/lineage";
+import { readConversationLineage } from "@/conversations/lineage";
 
 /**
  * Whether the Watches of a Conversation get Quiet Events now: only when it has

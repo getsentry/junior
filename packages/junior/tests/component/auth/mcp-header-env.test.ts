@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   mcpHandshakeResponse,
   type McpJsonRpcMessage,
@@ -14,15 +14,10 @@ const REDIRECTED_MCP_URL = `${MCP_URL}/endpoint`;
 const API_KEY_ENV = "TEST_BOT_MCP_API_KEY";
 const API_KEY = "bot-api-key";
 
-const testApp = useAppContext();
+const testApp = useAppContext({ env: { [API_KEY_ENV]: API_KEY } });
 
 describe("env-backed MCP headers through PluginMcpClient", () => {
-  afterEach(() => {
-    delete process.env[API_KEY_ENV];
-  });
-
   it("sends the deployment env value through a same-origin redirect", async () => {
-    process.env[API_KEY_ENV] = API_KEY;
     mswServer.use(
       http.get(MCP_URL, () => new HttpResponse(null, { status: 405 })),
       http.get(
@@ -76,7 +71,6 @@ describe("env-backed MCP headers through PluginMcpClient", () => {
   });
 
   it("does not send the bot key or request body to another origin", async () => {
-    process.env[API_KEY_ENV] = API_KEY;
     const forwardedRequests: Request[] = [];
     mswServer.use(
       http.get(MCP_URL, () => new HttpResponse(null, { status: 405 })),

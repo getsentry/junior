@@ -4,12 +4,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import { isPersonSource } from "@/conversations/kind-behavior";
 import {
   agentInstructionProvenance,
   instructionProvenanceFor,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import {
   credentialContextForActor,
   type CredentialContext,
@@ -17,7 +17,8 @@ import {
 } from "@/chat/credentials/context";
 import { combineTurnWatch } from "@/chat/events/turn-watch";
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
+import { readTaskInstructions } from "@/chat/task-input";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
 import { findInputsReadBefore, findUnreadInputs } from "@/core/turn/inbox";
@@ -32,6 +33,32 @@ import { inputSource } from "./input-source";
  */
 export function isInstructionInput(source: Source): boolean {
   return isPersonSource(source) || source.kind === "local";
+}
+
+/** True when the input is an Automation run's dispatch. */
+export function isAutomationRunInput(source: Source): boolean {
+  return (
+    source.kind === "scheduled_automation" || source.kind === "event_automation"
+  );
+}
+
+/**
+ * The text that an input's author asked for, as main's request text: a
+ * person's or the CLI's text, a parent agent's task or message, or the
+ * instructions of an Automation run. The task and Event text around an
+ * Automation's instructions asks nothing.
+ */
+export function instructionText(
+  { text }: Pick<TurnInputPayload, "text">,
+  source: Source,
+): string {
+  if (isAutomationRunInput(source)) {
+    return readTaskInstructions(text) ?? "";
+  }
+  if (source.kind === "parent_message") {
+    return text;
+  }
+  return isInstructionInput(source) ? text : "";
 }
 
 /**
@@ -54,7 +81,10 @@ export function inputProvenance(input: {
 
 /** An input of a Turn, with what a step needs to act for its Actor. */
 export type SourcedTurnInput = {
-  actorIdentityId: string;
+  /** Null when the input's author has no Identity. */
+  actorIdentityId: string | null;
+  /** The input's key in its Conversation, which binds its sealed fields. */
+  idempotencyKey: string;
   payload: TurnInputPayload;
   source: Source;
 };
@@ -163,6 +193,7 @@ export async function findTurnRequester(
     .db()
     .select({
       actorIdentityId: juniorTurnInbox.actorIdentityId,
+      idempotencyKey: juniorTurnInbox.idempotencyKey,
       payload: juniorTurnInbox.payload,
       source: juniorTurnInbox.source,
     })

@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { createDashboardApp } from "../src/app";
-import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { createTestBuild } from "../../junior/tests/fixtures/test-build";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 import { createTestApp } from "../../junior/tests/fixtures/test-app";
 
@@ -17,11 +17,6 @@ function concreteRoutePath(path: string): string | undefined {
   }
   return path.replaceAll(/:[^/]+/g, "contract").replace(/\*$/, "contract");
 }
-
-afterEach(() => {
-  vi.doUnmock("#junior/config");
-  vi.doUnmock("#junior/system-prompts");
-});
 
 it("forwards every dashboard route through the Junior app", async () => {
   const registeredDashboard = createDashboardApp({
@@ -43,19 +38,13 @@ it("forwards every dashboard route through the Junior app", async () => {
       return new Response(`dashboard:${new URL(request.url).pathname}`);
     },
   }));
-  vi.doMock("#junior/config", () => ({
-    botName: "junior",
-    createDashboardApp: createForwardingDashboard,
-    functionMaxDurationSeconds: undefined,
-    dashboard: {
-      authRequired: false,
-    },
-    pluginRuntimeRegistrations: [],
-    pluginSet: defineJuniorPlugins([]),
-    plugins: undefined,
-  }));
-  mockBuiltSystemPrompts();
-  const { app } = await createTestApp();
+  const { app } = await createTestApp({
+    build: await createTestBuild({
+      createDashboardApp: createForwardingDashboard,
+      dashboard: { authRequired: false },
+      pluginSet: defineJuniorPlugins([]),
+    }),
+  });
 
   for (const route of registeredRoutes) {
     const response = await app.fetch(

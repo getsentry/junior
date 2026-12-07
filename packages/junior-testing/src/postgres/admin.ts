@@ -68,6 +68,21 @@ export async function dropPostgresTestDatabase(
   });
 }
 
+/** Whether a harness-owned test database exists. */
+export async function postgresTestDatabaseExists(
+  options: PostgresAdminOptions,
+  databaseName: string,
+): Promise<boolean> {
+  assertHarnessDatabaseName(databaseName);
+  return await withAdminClient(options, async (client) => {
+    const result = await client.query(
+      "SELECT 1 FROM pg_database WHERE datname = $1",
+      [databaseName],
+    );
+    return result.rowCount === 1;
+  });
+}
+
 /** Create an empty harness-owned test database. */
 export async function createEmptyPostgresTestDatabase(
   options: PostgresAdminOptions,

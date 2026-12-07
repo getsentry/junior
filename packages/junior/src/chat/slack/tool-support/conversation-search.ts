@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ConversationSearchChannelPort } from "@/chat/conversations/search";
+import type { ConversationSearchChannelPort } from "@/conversations/search";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { SlackTeamId } from "@/chat/slack/ids";
 import { getSlackMessagePermalink } from "@/chat/slack/outbound";

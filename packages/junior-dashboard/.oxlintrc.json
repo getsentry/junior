@@ -243,20 +243,6 @@
         "react/rules-of-hooks": "off",
         "eslint/no-empty-pattern": "off"
       }
-    },
-    {
-      "files": [
-        "tests/dashboard-plugin-routes.test.ts",
-        "tests/dashboard-shell-routes.test.ts",
-        "tests/dashboard-host-routes.test.ts",
-        "tests/dashboard-routes.test.ts",
-        "tests/route-name-telemetry.test.ts",
-        "tests/telemetry-components.test.tsx",
-        "tests/telemetry-metrics.test.tsx"
-      ],
-      "rules": {
-        "anti-slop/no-module-mocking": "off"
-      }
     }
   ]
 }

@@ -5,7 +5,7 @@ type: tutorial
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /operate/security-hardening/
 ---
 
@@ -95,4 +95,4 @@ Figma's hosted MCP server accepts only approved clients. For this reason, the pl
 
 ## Next step
 
-Review [Credentials & OAuth](/concepts/credentials-and-oauth/) and [Security Hardening](/operate/security-hardening/).
+Review [Credentials & OAuth](/concepts/security-and-authority/credentials-and-oauth/) and [Security Hardening](/operate/security-hardening/).

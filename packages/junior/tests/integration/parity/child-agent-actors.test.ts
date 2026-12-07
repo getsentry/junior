@@ -8,7 +8,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -30,7 +30,7 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const settle = async (fixture: Fixture) => {
   await fixture.drain();
-  await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 };
 
@@ -184,8 +184,20 @@ describe.each(ENGINES)(
         const child = prompts.filter((prompt) =>
           promptWith([prompt], "TASK-FIND"),
         );
-        expect(found(finder[1])).toEqual([target]);
-        expect(found(child[1])).toEqual([target]);
+        const childId = JSON.parse(toolResults(finder[1])[1]!)
+          .conversation_id as string;
+        // Other tests' public roots share the database, so count only the
+        // Conversations that this test creates.
+        const finderId = fixture.conversationId("finder");
+        const own = new Set([target, finderId, childId]);
+        const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
+          found(prompt).filter((id) => own.has(id));
+        expect(foundOwn(finder[1])).toEqual([target]);
+        // The child also finds its parent, its team, once the search indexes
+        // the parent's listAgents result, which names the target.
+        expect(foundOwn(child[1]).filter((id) => id !== finderId)).toEqual([
+          target,
+        ]);
       });
     });
 

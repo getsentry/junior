@@ -15,7 +15,7 @@ import {
   promptModeTurnTools,
   type AgentTools,
   type TurnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import type {
   ParentMessageSource,
   Destination,
@@ -23,6 +23,7 @@ import type {
   PluginDispatchSource,
   EventSource,
   ScheduledAutomationSource,
+  SlackLocation,
 } from "@sentry/junior-plugin-api";
 import type { FileUpload } from "chat";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
@@ -43,7 +44,7 @@ import {
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
 } from "@/chat/mcp/errors";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { DisabledToolPromptContext } from "@/chat/prompt";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -60,7 +61,7 @@ import {
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/chat/workspaces/store";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
 import { createArtifactSync } from "@/chat/artifacts/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { turnRequestText, type PromptHookContext } from "@/chat/agent/prompt";
@@ -70,7 +71,7 @@ import {
   createPluginEgress,
   pluginEgressAuthSignal,
 } from "@/chat/egress/plugin";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { LogContext } from "@/chat/logging";
 import { logWarn } from "@/chat/logging";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
@@ -104,7 +105,7 @@ import { createToolActionReview } from "@/chat/guardian/gate";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
-import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
+import { recordGuardianActionReviewed } from "@/conversations/projection";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
@@ -238,6 +239,8 @@ interface ToolWiringArgs {
   conversationPrivacy?: ConversationPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
+  /** From `loadForkPromptLocation`. */
+  forkPromptLocation?: SlackLocation | undefined;
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];
   invokedSkillNames: readonly string[];
@@ -533,6 +536,7 @@ export async function wireAgentTools(
       : undefined),
     conversationPrivacy: args.conversationPrivacy,
     spaceId: args.spaceId,
+    forkPromptLocation: args.forkPromptLocation,
     userText: args.userInput,
     configuration: args.configurationValues,
     locationConfiguration: args.run.environment?.locationConfiguration,
@@ -678,6 +682,7 @@ export async function wireAgentTools(
       pluginSandbox: createPluginToolSandbox(agentSandbox, {
         handleAuthSignal: pluginAuth.maybeHandleAuthSignal,
       }),
+      toolState: createToolState(),
     },
   );
 

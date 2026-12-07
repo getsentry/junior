@@ -4,7 +4,7 @@
 // starts no Turn, so its request and answer are only there.
 import type { Message } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { appendConversationMessages } from "@/chat/conversations/messages";
+import { appendConversationMessages } from "@/conversations/messages";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import {
   normalizeConversationText,

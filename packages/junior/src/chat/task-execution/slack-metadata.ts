@@ -3,6 +3,7 @@
 // ingress both read it.
 import { type SerializedMessage, type SerializedThread } from "chat";
 import * as z from "zod";
+import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import type { AgentInput } from "@/chat/task-execution/store";
@@ -345,10 +346,18 @@ const slackInstallationSchema = z
   .strict() satisfies z.ZodType<SlackInstallationContext>;
 
 const slackConversationMessageMetadataBaseSchema = z.object({
+  // Ingress found the author on the allowed domains.
+  authorTrusted: z.literal(true).optional(),
   installation: slackInstallationSchema.optional(),
   message: serializedMessageSchema,
   platform: z.literal("slack"),
   route: slackConversationRouteSchema,
+  // The message's `action_token`, sealed for it (`chat/slack/action-token.ts`).
+  // `message` and `thread` never hold the token itself.
+  sealedActionToken: z
+    .string()
+    .refine(isEncryptedSecret, "must be an encryption envelope")
+    .optional(),
   thread: serializedThreadSchema,
 });
 

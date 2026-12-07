@@ -126,7 +126,6 @@ export type DesignRuleId =
   | "fresh-decision"
   | "audience"
   | "no-exposure"
-  | "internal-disclosure"
   | "placeholders"
   | "answer-is-a-line"
   | "ask-covers-one"

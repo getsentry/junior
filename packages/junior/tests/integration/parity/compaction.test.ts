@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   calculateContextCompactionTargetTokens,
   calculateContextCompactionTriggerTokens,
@@ -18,6 +18,7 @@ import {
   type Engine,
   ENGINES,
 } from "../../fixtures/engine";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 
 const THREAD_TS = "1712345.000100";
 const FIRST_ASK = "find the deploy checksum";
@@ -91,6 +92,14 @@ function messageOf(tokens: number): string {
 const isSummaryRequest = (prompt: AgentPrompt) =>
   messageTexts(prompt).at(-1)?.includes(SUMMARY_ASK) ?? false;
 const textsOf = (prompt: AgentPrompt) => messageTexts(prompt).join("\n");
+/** The Turn context parts of each user message that has any. */
+const turnContextParts = (prompt: AgentPrompt) =>
+  prompt.messages.flatMap((message) => {
+    const parts = messageTexts({ ...prompt, messages: [message] }).filter(
+      (text) => text.startsWith("<runtime-turn-context>"),
+    );
+    return parts.length > 0 ? [parts] : [];
+  });
 /** Answers the agent request or the background summary request, by kind. */
 const summaryOrAnswer = (prompt: AgentPrompt) =>
   isSummaryRequest(prompt) ? `<summary>${SUMMARY}</summary>` : ANSWER;
@@ -150,6 +159,42 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(at(LOG_LINE)).toBe(-1);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(1);
+    });
+
+    it("summarizes with the new Turn's context, and keeps it with the earlier context in one message", async () => {
+      const { prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        ANSWER,
+      );
+
+      const [first, summary, answer] = prompts.map(turnContextParts);
+      // The summary request's history ends with the new Turn's context.
+      expect(summary).toEqual([first![0], [expect.any(String)]]);
+      expect(messageTexts(prompts[1]!).at(-2)).toBe(summary![1]![0]);
+      // After the summary, one message holds the kept and the new context.
+      expect(answer).toEqual([[expect.any(String), summary![1]![0]]]);
+    });
+
+    it("shows that it compacts the context", async () => {
+      // The status shows a new text only after 1.2 s, so the summary waits.
+      const summary = heldReply(`<summary>${SUMMARY}</summary>`);
+      void summary.requested.then(() => setTimeout(summary.release, 1_500));
+      const { fixture } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        summary.step,
+        ANSWER,
+      );
+
+      const statuses = slackApiOutbox
+        .calls("assistant.threads.setStatus")
+        .filter(
+          ({ params }) => params["thread_ts"] === fixture.slackTs(THREAD_TS),
+        )
+        .map(({ params }) => String(params["loading_messages"]));
+      expect(statuses).toContain("Compacting context");
     });
   });
 
@@ -282,6 +327,36 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("model-prompt:empty-output-continuation", () => {
+    // The emulator sends no reply without an event, so a space stands for
+    // an empty reply.
+    it("tries once more after an empty reply in a compacted history", async () => {
+      const { fixture, prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        " ",
+        ANSWER,
+      );
+
+      expect(prompts).toHaveLength(4);
+      expect(textsOf(prompts[3]!)).toContain(SUMMARY);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
+    });
+
+    it("tries only once", async () => {
+      const { prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        " ",
+        " ",
+      );
+
+      expect(prompts).toHaveLength(4);
+    });
+  });
+
   describe("model-prompt:active-compaction-between-model-calls", () => {
     it("summarizes between model calls and keeps the instruction once", async () => {
       const { fixture, mention, compactions } = await startConversation(
@@ -313,17 +388,18 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
 
     // JSON escapes each backslash as two characters, so the provider counts
-    // more of the request than the size estimate does. Only a dropped
-    // reply's measured usage shows that the step is over the threshold.
-    it("summarizes after a reply that steering made stale, from that request's measured size", async () => {
+    // more of the request than the size estimate does. Only the measured
+    // usage of the reply that the steering came during shows that the step
+    // is over the threshold.
+    it("summarizes after a reply that steering came during, from that request's measured size", async () => {
       const window = 200_000;
       const { trigger, inputLimit } = limits(window);
       const { fixture, mention, compactions } = await startConversation(
         engine,
         window,
       );
-      const stale = heldReply("Noted.");
-      fixture.model.reply("ok", stale, `<summary>${SUMMARY}</summary>`, ANSWER);
+      const noted = heldReply("Noted.");
+      fixture.model.reply("ok", noted, `<summary>${SUMMARY}</summary>`, ANSWER);
       await mention(FIRST_ASK, THREAD_TS);
       await fixture.drain();
       const base = inputTokens(fixture.model.agentPrompts()[0]!);
@@ -331,9 +407,9 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       const blob = "\\".repeat(2 * (between(trigger, inputLimit) - base));
 
       await mention(`export:\n${blob}`, "1712345.000200");
-      await stale.requested;
+      await noted.requested;
       await mention(NEXT_ASK, "1712345.000300");
-      stale.release();
+      noted.release();
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();

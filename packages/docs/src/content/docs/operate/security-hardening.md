@@ -6,7 +6,7 @@ summary: Verify production security boundaries after deployment or during an inc
 prerequisites:
   - /concepts/security-and-authority/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /reference/config-and-env/
   - /operate/reliability-runbooks/
 ---

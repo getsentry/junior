@@ -19,6 +19,10 @@ const REQUIRED_HINTS = [
   "readOnlyHint",
 ];
 
+const OPERATION_HINTS = REQUIRED_HINTS.filter(
+  (hint) => hint !== "openWorldHint",
+);
+
 function propertyName(property, sourceFile) {
   if (!property.name) {
     return undefined;
@@ -86,6 +90,15 @@ function annotationErrors(call, sourceFile, filePath) {
 
   const values = new Map();
   for (const property of annotationsProperty.initializer.properties) {
+    // The `Operation` type requires every hint but openWorldHint, so a
+    // tool built from an operation spreads them and sets openWorldHint.
+    if (
+      ts.isSpreadAssignment(property) &&
+      /\boperation\.annotations$/.test(property.expression.getText(sourceFile))
+    ) {
+      for (const hint of OPERATION_HINTS) values.set(hint, undefined);
+      continue;
+    }
     if (!ts.isPropertyAssignment(property)) {
       continue;
     }

@@ -20,8 +20,8 @@ import type { SandboxFileUpload } from "@/chat/sandbox/file-uploads";
 import {
   conversationDetailTouch,
   touchConversationDetail,
-} from "@/chat/conversations/sql/detail-version";
-import { mapBounded } from "@/chat/fan-out";
+} from "@/conversations/sql/detail-version";
+import { mapBounded } from "@/core/fan-out";
 import {
   AttachmentSourceUnavailableError,
   type AttachmentSource,

@@ -205,6 +205,8 @@ Canonical words for Junior code and docs. One concept, one word.
   the leading one) event. Not `model_item` or `model_message`.
 - **History replacement**: a compaction that sets later history.
   **History version**: the internal partition loaded after it.
+- **History base**: a fork's event that the model reads as the agent history
+  of its source through one seq. The fork stores no copy of that history.
 - **Message**: normalized chat content stored for display, privacy, delivery,
   and search. **Message update**: later state stored as `message_updated`.
 - **Reply**: a destination-visible Message owned by delivery or reply-policy

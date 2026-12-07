@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentWrite } from "@/chat/attachments/storage";
-import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { pauseConversationDelivery } from "@/conversations/delivery-pause";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
@@ -25,7 +25,7 @@ function createToolState(): ToolState {
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey, result) => {
+    setOperationResult: async (operationKey, result) => {
       operationResultCache.set(operationKey, result);
     },
   };

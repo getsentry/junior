@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
+import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   SLACK_EVENT_NAMESPACE,
   slackChannelMessageEvent,

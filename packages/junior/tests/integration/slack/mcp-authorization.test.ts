@@ -2,7 +2,7 @@ import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { http } from "msw";
 import { describe, expect, it } from "vitest";
-import { stopConversation } from "@/chat/conversations/stop";
+import { stopConversation } from "@/conversations/stop";
 import { getMcpAuthSession } from "@/chat/mcp/auth-store";
 import {
   getPersistedThreadState,

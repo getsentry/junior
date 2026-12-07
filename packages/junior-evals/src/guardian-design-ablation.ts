@@ -4,10 +4,10 @@
  */
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { AGENT_REVIEWED_TOOLS, type GuardianBatch } from "@/chat/guardian/gate";
 import type { Message, ReviewRequest } from "@/chat/guardian/guardian";
-import { instructionAuthor } from "@/chat/conversations/kind-behavior";
+import { instructionAuthor } from "@/conversations/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import { guardianArm } from "./guardian-design-arms";
 import type {
@@ -61,14 +61,6 @@ function omit<T extends object, K extends keyof T>(
 
 /** Each input of the audit, by name. */
 const ABLATIONS: Record<string, Ablation> = {
-  other_person_as_context: {
-    request: (request) =>
-      messages(request, (message) =>
-        message.from === "other_person"
-          ? { ...message, from: "context" }
-          : message,
-      ),
-  },
   brief_as_context: {
     request: (request, batch) => {
       const context = batch.proposals[0]?.context;

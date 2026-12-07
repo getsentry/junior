@@ -7,9 +7,9 @@ import {
   setupPostgresTemplate,
   type PostgresHarnessConfig,
 } from "@sentry/junior-testing/postgres";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { githubPlugin } from "@sentry/junior-github";
-import { buildInboxItemHeads } from "@/chat/inbox-items/subject-heads";
+import { buildInboxItemHeads } from "@/inbox/subject-heads";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";

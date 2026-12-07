@@ -1,17 +1,17 @@
 import { describe, expect, test, vi } from "vitest";
 import { signedInViewer } from "../../../fixtures/user";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { eq } from "drizzle-orm";
-import { createJuniorApi } from "@/api";
 import { readPeopleListFromSql } from "@/api/people/list.query";
 import { readPeopleProfileFromSql } from "@/api/people/profile.query";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import { actorProfileReportSchema, apiErrorSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import {
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   juniorConversationMetrics,
   juniorConversations,
@@ -39,12 +39,13 @@ describe("people profile API", () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const app = createJuniorApi({ app: testApp() });
+      const app = await signedInJuniorApi(testApp(), "reader@example.com");
 
       const invalid = await app.request("http://localhost/api/people/%20");
       expect(invalid.status).toBe(400);
       expect(apiErrorSchema.parse(await invalid.json())).toEqual({
-        error: "Invalid route parameters.",
+        error:
+          "Invalid request parameters. email: Too small: expected string to have >=1 characters.",
       });
 
       const encoded = await app.request(

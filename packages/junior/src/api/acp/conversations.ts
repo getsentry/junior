@@ -7,19 +7,19 @@ import {
   canAddConversationMessages,
   readConversationAccessFromSql,
   type ConversationAccess,
-} from "@/api/conversations/access";
+} from "@/conversations/access";
 import {
   conversationTurnIdForMessage,
   appendAndEnqueueWebMessage,
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
-import { stopConversation } from "@/chat/conversations/stop";
+import { stopConversation } from "@/conversations/stop";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import type { ConversationEventStore } from "@/chat/conversations/history";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationEventStore } from "@/conversations/history";
+import { projectConversationMessages } from "@/conversations/message-projection";
+import type { ConversationStore } from "@/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { EngineContext } from "@/core/engine-context";
 import { compat__promptTurn } from "./compat__prompt-turn";

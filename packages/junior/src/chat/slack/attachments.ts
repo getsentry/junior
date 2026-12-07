@@ -12,7 +12,7 @@ import {
 import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorAttachments } from "@/db/schema";
-import { conversationDetailTouch } from "@/chat/conversations/sql/detail-version";
+import { conversationDetailTouch } from "@/conversations/sql/detail-version";
 import { fileFields } from "@/chat/attachments/store";
 import type { AppContext } from "@/app/context-types";
 

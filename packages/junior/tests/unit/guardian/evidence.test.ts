@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 
 /** Incomplete transcript fixtures for evidence selection tests. */

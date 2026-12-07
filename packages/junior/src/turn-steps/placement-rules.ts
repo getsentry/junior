@@ -8,13 +8,13 @@ import type { AppContext } from "@/app/context-types";
 import {
   isFromStoredParent,
   isPersonInput,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import {
   getConversationHolds,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+} from "@/conversations/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
+import { eventBatchWaitMs } from "@/chat/task-execution/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
@@ -23,6 +23,11 @@ import type {
 } from "@/core/turn/place";
 import { juniorConversations } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
+import {
+  compat__endMainWaitsForPlaced,
+  compat__holdWhileMainRuns,
+  type MainTurnsApp,
+} from "./compat__main-exclusion";
 import { compat__writeHeldInputs } from "./compat__held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
@@ -38,6 +43,11 @@ const isParentMessage = (input: WaitingInput) =>
 const isWork = (input: WaitingInput) =>
   isPerson(input) || isParentMessage(input);
 
+// Main's mailbox Turns: web, Event and parent input. A new one ends every
+// other open one (`supersedeOpenMailboxTurns`), such as one that waits for a
+// sign-in, and leaves a Slack Turn's wait.
+const MAILBOX_SOURCES = new Set(["web", "event", "parent_message"]);
+
 /** What the rules decide, and when an input ends the stop or the limit. */
 type Decided = {
   decisions: Map<string, PlacementDecision>;
@@ -49,8 +59,8 @@ type Decided = {
 
 /**
  * Decides the waiting inputs of one Conversation, given its holds and the
- * time now. Events wait until `EVENT_WAIT_MS` after the oldest waiting
- * Event arrived, as main's delayed wake does, so Events that arrive close
+ * time now. Events wait after the oldest waiting Event arrived as long as
+ * main's delayed wake does for that many Events, so Events that arrive close
  * together share a Turn. An Event's sent time is when it occurred, which a
  * late webhook puts outside the window.
  */
@@ -59,6 +69,7 @@ export function decidePlacement({
   storedParent,
   stoppedAtMs,
   atTurnLimit = false,
+  eventWaitMs,
   nowMs,
 }: {
   inputs: WaitingInput[];
@@ -66,6 +77,7 @@ export function decidePlacement({
   storedParent?: string | undefined;
   stoppedAtMs: number | undefined;
   atTurnLimit?: boolean;
+  eventWaitMs: number;
   nowMs: number;
 }): Decided {
   const decisions = new Map<string, PlacementDecision>();
@@ -132,7 +144,7 @@ export function decidePlacement({
   const windowEndMs =
     events.length > 0
       ? Math.min(...events.map((input) => input.receivedAt.getTime())) +
-        EVENT_WAIT_MS
+        eventBatchWaitMs(events.length, eventWaitMs)
       : undefined;
   for (const input of inputs) {
     if (isEvent(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
@@ -155,7 +167,7 @@ export function decidePlacement({
 
 /** Build the placement rules that the host gives core. */
 export function createTurnPlacementRules(
-  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
+  app: MainTurnsApp & Pick<AppContext, "slackAdapter">,
 ): PlacementRules {
   return {
     async decide(conversationId, inputs, context) {
@@ -165,6 +177,7 @@ export function createTurnPlacementRules(
           ? await readStoredParent(context, conversationId)
           : undefined,
         ...(await getConversationHolds(app, conversationId)),
+        eventWaitMs: app.config.bot.eventWaitMs,
         nowMs: context.nowMs,
       });
       if (kept) {
@@ -178,13 +191,24 @@ export function createTurnPlacementRules(
         // the lock order matches every other writer's.
         await resumeConversationTree(app, conversationId, resumeAtMs);
       }
-      return { decisions };
+      return {
+        decisions: await compat__holdWhileMainRuns(
+          app,
+          conversationId,
+          decisions,
+          context.nowMs,
+        ),
+      };
     },
     // A dropped input lost its Turn, so its receipt clears as a stop clears
     // it. A parent message from another parent has no receipt.
-    async dropped(inputs) {
-      await clearSlackReceipts(app, inputs);
+    async committed(conversationId, { dropped, placed }) {
+      if (dropped.length > 0) await clearSlackReceipts(app, dropped);
+      await compat__endMainWaitsForPlaced(app, conversationId, placed);
     },
+    endsWait: (input, waiting) =>
+      MAILBOX_SOURCES.has(input.source.kind) &&
+      MAILBOX_SOURCES.has(waiting.source.kind),
   };
 }
 

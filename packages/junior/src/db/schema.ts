@@ -47,6 +47,7 @@ import { juniorPushSubscriptions } from "./schema/push-subscriptions";
 import { juniorSnapshots } from "./schema/snapshots";
 import { juniorSpaceConfigurations, juniorSpaces } from "./schema/spaces";
 import { juniorTurnInbox } from "./schema/turn-inbox";
+import { juniorTurnOperationResults } from "./schema/turn-operation-results";
 import { juniorTurnOutbox } from "./schema/turn-outbox";
 import { juniorTurns } from "./schema/turns";
 import { juniorUsers } from "./schema/users";
@@ -97,6 +98,7 @@ export {
   juniorAutomationVersions,
   juniorAutomations,
   juniorTurnInbox,
+  juniorTurnOperationResults,
   juniorTurnOutbox,
   juniorTurns,
   juniorUsers,
@@ -147,6 +149,7 @@ export const juniorSqlSchema = {
   juniorAutomationVersions,
   juniorAutomations,
   juniorTurnInbox,
+  juniorTurnOperationResults,
   juniorTurnOutbox,
   juniorTurns,
   juniorUsers,

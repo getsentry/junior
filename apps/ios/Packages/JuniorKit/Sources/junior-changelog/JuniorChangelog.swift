@@ -68,8 +68,3 @@ struct JuniorChangelog {
     exit(1)
   }
 }
-
-struct GitError: Error {
-  let arguments: [String]
-  let status: Int32
-}

@@ -262,6 +262,11 @@ example, `eventAutomationRunLimit: { maxRuns: 100, windowMs: 3_600_000 }`
 allows 100 runs per hour. When an automation reaches the limit, Junior blocks it, sends
 its creator a direct message, and reports a warning issue to Sentry.
 
+An event, such as a check result on a watched pull request, waits 30 seconds
+for more events before it wakes its agent, so events that arrive close
+together share one turn. Set `limits.eventWaitMs` to change the wait, in ms.
+`0` wakes the agent at once.
+
 Each turn can spend at most $100 of model cost and make at most 1,000 tool
 calls, including later execution slices of the turn. Set
 `limits.maxTurnCostUsd` (whole USD) or `limits.maxToolCallsPerTurn` to change
@@ -410,7 +415,8 @@ likely to cost less than that write.
   the next request starts or the run ends.
 - A warmup that misses the cache ends warming for its idle period and sends a
   Sentry warning. When 10 of the last 20 warmups of a provider miss or fail,
-  Junior stops warming for that provider for 24 hours and sends a Sentry error.
+  Junior stops warming for that provider for 30 minutes and sends a Sentry
+  error.
   A failure that the provider says to retry, such as an overload, stops only
   its own idle period and does not count.
 - `JUNIOR_CACHE_WARMING_ENABLED=false` turns warming off. Junior stores no

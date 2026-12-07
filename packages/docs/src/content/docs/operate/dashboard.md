@@ -8,7 +8,7 @@ prerequisites:
   - /reference/config-and-env/
 related:
   - /reference/handler-surface/
-  - /concepts/data-and-privacy/
+  - /concepts/security-and-authority/data-and-privacy/
   - /operate/security-hardening/
   - /start-here/verify-and-troubleshoot/
 ---
@@ -244,4 +244,4 @@ After deployment:
 
 ## Next step
 
-Read [Data & Privacy](/concepts/data-and-privacy/) for retention and access rules, then use [Security Hardening](/operate/security-hardening/) and [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) for production checks.
+Read [Data & Privacy](/concepts/security-and-authority/data-and-privacy/) for retention and access rules, then use [Security Hardening](/operate/security-hardening/) and [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) for production checks.

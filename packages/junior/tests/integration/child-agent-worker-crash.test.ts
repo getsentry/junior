@@ -9,7 +9,7 @@ import {
 import { listChildAgents } from "@/chat/child-agents/list";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
-import { appendAndEnqueueWebMessage } from "@/chat/conversations/web-input";
+import { appendAndEnqueueWebMessage } from "@/conversations/web-input";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
@@ -38,7 +38,7 @@ import {
 } from "../fixtures/conversation-work";
 import { webTestActor } from "../fixtures/conversation";
 import { finishRun } from "../fixtures/thread-input";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { StateAdapter } from "chat";
 import { useAppContext } from "../fixtures/app-context";
 

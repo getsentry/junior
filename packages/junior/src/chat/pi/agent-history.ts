@@ -25,7 +25,7 @@ import {
   type SimpleStreamOptions,
   type SystemMessage,
 } from "@earendil-works/pi-ai/compat";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
 /**

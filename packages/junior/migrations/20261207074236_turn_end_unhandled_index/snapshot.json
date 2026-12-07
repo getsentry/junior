@@ -1,0 +1,62 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0dbcb8de-4028-4d0e-8aec-f0d21c9ed77b",
+  "prevIds": ["bfbc567d-0510-4f2b-a491-9db57567449b"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_turns",
+        "junior_turns_end_unhandled_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_turns_end_unhandled_idx",
+        "n|idx|public.junior_turns_end_unhandled_idx",
+        "e|idx|public.junior_turns_end_unhandled_idx",
+        "n|rel|public.junior_turns_end_unhandled_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turns",
+        "n|sch|public",
+        "n|col|public.junior_turns.conversation_id",
+        "n|col|public.junior_turns.end_published_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "junior_turns_end_unhandled_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "end_published_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"ended_at\" is not null and \"end_handled_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

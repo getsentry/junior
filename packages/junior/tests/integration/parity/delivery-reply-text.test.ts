@@ -1,5 +1,5 @@
-// What a reply delivers: only cleaned text reaches Slack, and a reply that was
-// already delivered is not run or posted again.
+// What a reply delivers: only cleaned text reaches Slack, a reply that was
+// already delivered is not run or posted again, and `noReply` posts nothing.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
@@ -44,6 +44,32 @@ describe.each(ENGINES)("Reply text on %s", { timeout: 30_000 }, (engine) => {
 
       expect(fixture.model.agentRequests()).toBe(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+    });
+  });
+
+  describe("delivery:noreply-ends-turn-silently", () => {
+    it("posts nothing for `noReply` and keeps its note out of the Messages", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply({
+        text: "",
+        toolCalls: [{ name: "noReply", arguments: { note: "QUIET-NOTE" } }],
+      });
+
+      await fixture.mention({ text: "anything new?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(
+        events
+          .filter((event) => event.type === "message")
+          .map((event) => event.payload["role"]),
+      ).toEqual(["user"]);
+      expect(
+        events
+          .filter((event) => event.type === "turn_completed")
+          .map((event) => event.payload["outcome"]),
+      ).toEqual(["no_reply"]);
     });
   });
 });

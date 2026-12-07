@@ -1,19 +1,20 @@
 /** Own the MCP view of one Conversation, shared by the conversation tools. */
 import * as z from "zod";
-import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
+import { conversationReportStatusSchema } from "@/conversations/schema/status";
 import {
   conversationSurfaceSchema,
+  isEventMessage,
   type ActorIdentity,
   type ConversationReportEvent,
   type ConversationSummaryReport,
-} from "@/api/schema/conversation";
+} from "@/conversations/schema/conversation";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { logException } from "@/chat/logging";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { readConversationPendingMessages } from "@/api/conversations/pending-messages";
-import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
+import { readConversationPendingMessages } from "@/conversations/pending-messages";
+import { conversationPendingMessageDeliverySchema } from "@/conversations/schema/pending-messages";
 
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpConversationSchema = z
@@ -52,7 +53,7 @@ export const mcpConversationSchema = z
     lastSeenAt: z
       .string()
       .describe(
-        "Time of the newest activity. archiveConversation takes this value.",
+        "Time of the newest activity. archiveConversations takes this value.",
       ),
     archivedAt: z
       .string()
@@ -142,6 +143,14 @@ export const mcpMessageSchema = z
     author: z.string().optional(),
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    events: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "How many Events delivered this Message, such as Watch Events. Its text is input for the agent, not chat. Omitted for chat messages.",
+      ),
   })
   .strict();
 
@@ -171,6 +180,9 @@ export function mcpMessages(
         ...(author ? { author } : undefined),
         text,
         ...(attachments ? { attachments } : undefined),
+        ...(isEventMessage(data)
+          ? { events: data.events?.length || 1 }
+          : undefined),
       },
     ];
   });

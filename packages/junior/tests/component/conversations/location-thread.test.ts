@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { startLocationThread } from "@/chat/conversations/sql/location";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { startLocationThread } from "@/conversations/sql/location";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { useAppContext } from "../../fixtures/app-context";
 import { createJuniorSqlFixture, useDatabase } from "../../fixtures/sql";
 

@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { TurnFailedError } from "@/core/turn/failure";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { reportStepFacts } from "@/turn-steps/step-telemetry";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -44,11 +44,13 @@ afterEach(async () => {
 function failingTools(
   failures: Error[],
   tools: ToolDefinition[] = [],
-): AdvanceTurnOptions["tools"] {
+): TestToolsBuilder {
   const build = staticTools(tools);
-  return (turn, inputs, wake) => {
+  return (turn, inputs, wake, client) => {
     const failure = failures.shift();
-    return failure ? Promise.reject(failure) : build(turn, inputs, wake);
+    return failure
+      ? Promise.reject(failure)
+      : build(turn, inputs, wake, client);
   };
 }
 
@@ -67,6 +69,7 @@ function sentryEventsOf(message: string) {
 function stepContext(conversationId: string, turnId: string) {
   return {
     "gen_ai.conversation.id": conversationId,
+    "app.conversation.root_id": conversationId,
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
@@ -94,9 +97,13 @@ describe("the failure reports of a core Turn's steps", () => {
       state: "completed",
     });
     const [failed] = recordsNamed("conversation.work.failed");
-    expect(failed?.attributes).toMatchObject(
-      stepContext(harness.conversationId, turnId),
-    );
+    expect(failed?.attributes).toMatchObject({
+      ...stepContext(harness.conversationId, turnId),
+      // Logs, not spans, carry the model and the Slack thread, as on main.
+      "gen_ai.request.model": testApp().config.bot.modelId,
+      "messaging.destination.name": harness.location.channelId,
+      "messaging.message.conversation_id": expect.stringMatching(/^slack:/),
+    });
     expect(sentryEventsOf("The tools could not be built")).toEqual([
       expect.objectContaining({
         user: expect.objectContaining({ id: ACTOR.userId }),
@@ -128,6 +135,40 @@ describe("the failure reports of a core Turn's steps", () => {
         }),
       }),
     );
+  });
+
+  it("reports a model failure with main's diagnostics of the Turn's messages", async () => {
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([sendTool([])]),
+    });
+    await setModelReplies([
+      sendCallReply(),
+      { error: { status: 400, message: "Invalid request" } },
+    ]);
+
+    const { turnId } = await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "model_failed",
+    });
+    // The earlier step's call and result count, with the failed reply.
+    expect(recordsNamed("agent.turn.provider_error")).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          ...stepContext(harness.conversationId, turnId),
+          "app.ai.outcome": "provider_error",
+          "app.ai.assistant_messages": 2,
+          "app.ai.tool_call_count": 1,
+          "app.ai.tool_results": 1,
+          "app.ai.tool_error_results": 0,
+          "app.ai.used_primary_text": false,
+          "gen_ai.request.reasoning.level": testApp().config.bot.reasoningLevel,
+          "gen_ai.response.finish_reasons": ["error"],
+        }),
+      }),
+    ]);
   });
 
   it("runs each step in main's agent span, with prompt assembly in its own span", async () => {
@@ -183,6 +224,24 @@ describe("the failure reports of a core Turn's steps", () => {
     });
     expect(toolCall?.attributes).not.toHaveProperty("app.tool_batch.count");
     expect(reply?.attributes).not.toHaveProperty("app.tool_batch.count");
+    // As main, a step's agent span sums its model requests. A private
+    // Conversation records message metadata, never content.
+    for (const step of [toolCall, reply]) {
+      expect(step?.attributes).toMatchObject({
+        "gen_ai.usage.input_tokens": expect.any(Number),
+        "gen_ai.usage.output_tokens": expect.any(Number),
+        "app.cost.total_usd": expect.any(Number),
+        "gen_ai.input.roles": expect.arrayContaining(["system"]),
+        "gen_ai.output.message_count": 1,
+        "messaging.destination.name": harness.location.channelId,
+      });
+      expect(step?.attributes).not.toHaveProperty("gen_ai.input.messages");
+      expect(step?.attributes).not.toHaveProperty("gen_ai.output.messages");
+    }
+    expect(toolCall?.attributes).toMatchObject({
+      "gen_ai.response.finish_reasons": ["tool_call"],
+    });
+    expect(batch?.attributes).not.toHaveProperty("gen_ai.usage.input_tokens");
     expect(childOps(toolCall)).toEqual(["agent.step.prepare", "gen_ai.chat"]);
     expect(childOps(batch)).toEqual(["gen_ai.execute_tool"]);
     expect(childOps(reply)).toEqual(
@@ -277,6 +336,13 @@ describe("the wake spans of a core Turn", () => {
     await harness.runUntilIdle();
 
     expect(workerOutcomes()).toEqual(["completed", "no_work"]);
+    // Each of core's queue messages names its engine: the wakes, and the
+    // Turn-ended and delivery messages.
+    const engines = spans
+      .filter((span) => span.attributes?.["sentry.op"] === "queue.process")
+      .map((span) => span.attributes?.["app.turn.engine"]);
+    expect(engines.length).toBeGreaterThan(1);
+    expect(new Set(engines)).toEqual(new Set(["core"]));
   });
 
   it("marks a wake whose Turn failed failed", async () => {
@@ -363,7 +429,18 @@ describe("the end spans of a core Turn", () => {
     ).toBeGreaterThanOrEqual(50);
     const base = {
       "gen_ai.conversation.id": harness.conversationId,
+      "app.conversation.root_id": harness.conversationId,
       "app.turn.id": turnId,
+      "app.turn.engine": "core",
+    };
+    // Main's run context of the requester: the platform, the person and the
+    // Slack thread.
+    const requester = {
+      "app.platform": "slack",
+      "user.id": ACTOR.userId,
+      "messaging.message.conversation_id": expect.stringMatching(
+        new RegExp(`^slack:${harness.location.channelId}:`),
+      ),
     };
     expect(spansOf("chat.turn")).toEqual([
       expect.objectContaining({
@@ -371,6 +448,7 @@ describe("the end spans of a core Turn", () => {
         status: "ok",
         attributes: expect.objectContaining({
           ...base,
+          ...requester,
           "app.turn.input_count": 1,
         }),
       }),
@@ -385,6 +463,8 @@ describe("the end spans of a core Turn", () => {
         status: "ok",
         attributes: expect.objectContaining({
           ...base,
+          ...requester,
+          "app.run.id": turnId,
           "messaging.destination.name": harness.location.channelId,
           "gen_ai.request.model": testApp().config.bot.modelId,
           "app.ai.outcome": "success",
@@ -392,6 +472,8 @@ describe("the end spans of a core Turn", () => {
           "app.ai.tool_call_count": 1,
           "app.ai.tool_results": 1,
           "app.ai.tool_error_results": 0,
+          "app.ai.used_primary_text": true,
+          "gen_ai.response.finish_reasons": ["stop"],
         }),
       }),
     ]);
@@ -423,6 +505,7 @@ describe("the end spans of a core Turn", () => {
           "sentry.status.message": "internal_error",
           "app.ai.outcome": "execution_failure",
           "app.ai.failure_code": "agent_run_failed",
+          "exception.message": "The tools could not be built",
         }),
       }),
     ]);
@@ -435,8 +518,11 @@ describe("the end spans of a core Turn", () => {
       createAssistantMessage({ type: "text", text: "Done again." }),
     ]);
     const db = harness.engineCtx.executor.db();
-    /** Sends an input that ingress received `lagMs` after its send. */
-    async function sendReceivedAfter(lagMs: number) {
+    /**
+     * Sends an input that ingress received `lagMs` after its send. Gives
+     * its Turn's wait from that receipt to its start.
+     */
+    async function sendReceivedAfter(lagMs: number): Promise<number> {
       const sent = await harness.send({ text: "Summarize it." });
       const [row] = await db
         .select({
@@ -455,11 +541,16 @@ describe("the end spans of a core Turn", () => {
         })
         .where(eq(juniorTurnInbox.id, sent.inputId));
       await harness.runUntilIdle();
+      const [turn] = await db
+        .select({ startedAt: juniorTurns.startedAt })
+        .from(juniorTurns)
+        .where(eq(juniorTurns.id, sent.turnId));
+      return turn!.startedAt!.getTime() - (row!.sentAt.getTime() + lagMs);
     }
 
     await sendReceivedAfter(250);
     // A clock that runs behind gives a negative lag.
-    await sendReceivedAfter(-1_000);
+    const skewedWaitMs = await sendReceivedAfter(-1_000);
 
     const [lagged, skewed] = spansOf("chat.turn");
     expect(lagged?.attributes).toMatchObject({
@@ -467,6 +558,10 @@ describe("the end spans of a core Turn", () => {
     });
     expect(skewed?.attributes).toBeDefined();
     expect(skewed?.attributes).not.toHaveProperty("app.turn.delivery_lag_ms");
+    // Its wait still runs from ingress's receipt to the Turn's start.
+    expect(skewed?.attributes?.["app.turn.wait_ms"]).toBe(
+      Math.round(skewedWaitMs),
+    );
   });
 
   it("gives a Turn that a local input started no chat.reply", async () => {
@@ -490,5 +585,126 @@ describe("the end spans of a core Turn", () => {
 
     expect(spansOf("chat.turn")).toHaveLength(1);
     expect(spansOf("chat.reply")).toEqual([]);
+  });
+});
+
+// Main logs a run's start and end only in development
+// (chat/providers/slack/turn.ts:734, :1469, :1653), and its dead letters
+// always (chat/task-execution/worker.ts:157).
+describe("main's log events of a core Turn", () => {
+  const devApp = useAppContext({
+    options: { development: { enabled: true } },
+  });
+
+  it("logs agent.turn.started at the first claim and agent.turn.completed at the end, in development", async () => {
+    harness = await createTurnHarness(devApp(), {
+      tools: [sendTool([])],
+    });
+    await setModelReplies([
+      sendCallReply(),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
+
+    const { turnId } = await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    // One start for the Turn, not one for each of its two steps. The
+    // harness's Slack input has no ts, so its id is its key.
+    expect(recordsNamed("agent.turn.started")).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          "gen_ai.conversation.id": harness.conversationId,
+          "app.turn.id": turnId,
+          "app.turn.engine": "core",
+          "app.message.id": expect.stringMatching(/^slack-event:/),
+        }),
+      }),
+    ]);
+    expect(recordsNamed("agent.turn.completed")).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          "gen_ai.conversation.id": harness.conversationId,
+          "app.turn.id": turnId,
+          "app.turn.engine": "core",
+          "app.ai.outcome": "success",
+          "app.ai.tool_call_count": 1,
+          "app.ai.tool_error_results": 0,
+        }),
+      }),
+    ]);
+    expect(recordsNamed("agent.message.generated")).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          "app.turn.id": turnId,
+          "app.message.kind": "assistant_outbound",
+          "app.message.length": "Sent.".length,
+          "app.ai.outcome": "success",
+          "app.ai.assistant_messages": 2,
+        }),
+      }),
+    ]);
+    expect(recordsNamed("agent.turn.failed")).toEqual([]);
+  });
+
+  it("logs agent.turn.failed for a Turn that failed, in development", async () => {
+    harness = await createTurnHarness(devApp(), {
+      tools: failingTools([
+        new TurnFailedError("The tools could not be built", {
+          failureCode: "step_failed",
+        }),
+      ]),
+    });
+
+    const { turnId } = await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    expect(recordsNamed("agent.turn.failed")).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          "gen_ai.conversation.id": harness.conversationId,
+          "app.turn.id": turnId,
+          "app.turn.engine": "core",
+        }),
+      }),
+    ]);
+    expect(recordsNamed("agent.turn.completed")).toEqual([]);
+  });
+
+  it("logs no start or end of a Turn outside development", async () => {
+    harness = await createTurnHarness(testApp());
+
+    await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+
+    expect(recordsNamed("agent.turn.started")).toEqual([]);
+    expect(recordsNamed("agent.turn.completed")).toEqual([]);
+  });
+
+  it("logs conversation.work.dead_lettered for each input of a Turn that failed on each try", async () => {
+    // Injected fault: building the step's tools fails each time.
+    harness = await createTurnHarness(testApp(), {
+      tools: () => Promise.reject(new Error("The tool registry is down")),
+    });
+
+    const { turnId, inputId } = await harness.send({ text: "How many?" });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      failureCode: "attempts_exhausted",
+    });
+    expect(recordsNamed("conversation.work.dead_lettered")).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          "gen_ai.conversation.id": harness.conversationId,
+          "app.turn.id": turnId,
+          "app.turn.engine": "core",
+          "app.conversation.source": "slack",
+          // The last of four tries ends the Turn.
+          "app.inbound.attempt_count": 5,
+          "app.inbound.message_id": inputId,
+          "app.inbound.pending_count": 0,
+        }),
+      }),
+    ]);
   });
 });

@@ -1,0 +1,7 @@
+id: no-build-cli-env-reads
+valid:
+  - 'const topic = env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim();'
+  - "const config = loadConfig({ env: args.env });"
+invalid:
+  - 'const topic = process.env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim();'
+  - "const config = loadConfig({ env: process.env });"

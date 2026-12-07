@@ -2,20 +2,20 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
-import { conversationUsageCostExpr } from "@/api/conversations/aggregate";
+import { conversationUsageCostExpr } from "@/conversations/aggregate";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   automationExecutionListSchema,
   automationSummarySchema,
-} from "@/api/schema/automation";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+} from "@/automations/schema";
+import { recordAutomationExecution } from "@/automations/execution-stats";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorConversations } from "@/db/schema/conversations";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";

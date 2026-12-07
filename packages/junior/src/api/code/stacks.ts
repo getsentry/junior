@@ -1,13 +1,13 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, inArray, sql } from "drizzle-orm";
-import { collectionRowTitle } from "@/chat/automations/read";
+import { collectionRowTitle } from "@/automations/read";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
   juniorAutomations,
   juniorConversations,
 } from "@/db/schema";
-import { readConversationAccessFromSql } from "../conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import type { CodeChangeStack } from "../schema/code";
 
 /**

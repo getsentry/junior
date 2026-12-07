@@ -3,14 +3,13 @@ import type { StateAdapter } from "chat";
 import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { parentResultActor } from "@/chat/conversations/kind-behavior";
-import { workerLostTurnUpdate } from "@/chat/conversations/turn-update";
-import { publishAgentUpdate } from "@/chat/conversations/watch-events";
+import { enqueueAutomatedInput } from "@/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { parentResultActor } from "@/conversations/kind-behavior";
+import { workerLostTurnUpdate } from "@/conversations/turn-update";
+import { publishAgentUpdate } from "@/conversations/watch-events";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import type { InboundMessageSender } from "@/chat/task-execution/message-sender";
@@ -250,7 +249,7 @@ export async function enqueueAgentMessageToParent(
   await enqueueAutomatedInput(app, {
     message: agentMessageToParentInput(args),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }
@@ -383,7 +382,7 @@ export async function enqueueStarterUpdate(
               rendered,
             )(parentInboundMessageIds, messageSenders),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

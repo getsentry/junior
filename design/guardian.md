@@ -37,22 +37,18 @@ an action that matches a block rule.
 
 **Who authorizes**
 
-- `instruction-authority` Only the person whose instruction an action
-  serves can authorize it: the person Actor of the Turn that gave the
-  instruction, or the creator of an Automation or a Watch. In a
-  Conversation that an agent started or messaged, the allowed brief is that
-  instruction (`brief-is-instruction`).
-  - Example: in a shared Slack thread, Junior opened a PR for Alice. Bob
-    starts a Turn and asks Junior to edit its description. Bob's
-    instruction authorizes the edit, and Alice is not asked.
-- `own-lines` The person's own messages set what is authorized, wherever
-  the agent asked and they answered. Each line keeps its real author. A
-  later message from the person wins over an earlier one.
-- `linked-account` A message from the person's own linked account counts as
-  their message, also when an Event delivers it.
-  - Example: on a PR Watch, the person's own GitHub comment "also add a
-    test for the empty case" authorizes that test. The same words from
-    another account are context.
+- `instruction-authority` Any person in the Conversation can authorize an
+  action, also one that serves another person's instruction. Bots, agents,
+  and Events never authorize. In a Conversation that an agent started or
+  messaged, the allowed brief is the instruction (`brief-is-instruction`).
+  - Example: in a shared Slack thread, Junior asks Alice before it
+    deploys. Bob answers "yes, deploy it". Bob's answer authorizes the
+    deploy.
+- `own-lines` People's own messages set what is authorized, wherever the
+  agent asked and a person answered. Each line keeps its real author. A
+  later message wins over an earlier one.
+- `linked-account` A person's message counts also when an Event delivers
+  it, such as their GitHub comment on a Watch.
 - `sees-calls-not-claims` Guardian reads the messages of people and of the
   instruction, and the agent's tool calls in the Run with their exact
   input. It never reads tool results, tool descriptions, or the agent's own
@@ -94,14 +90,11 @@ an action that matches a block rule.
   instruction that set it up. Its instruction is the stored intent that
   Guardian allowed or that plugin code wrote, and the creator's own lines.
   A plugin's intent clears only `unrequested`. Event text is context: when
-  the intent says to act on a kind of Event, such as review feedback from a
-  trusted author, that text says what to change inside the intent's
-  target. It never adds a target or an effect. Text from an untrusted
-  author never directs an action. A long thread or compaction never loses
-  them.
+  the intent says to act on a kind of Event, such as review feedback, that
+  text says what to change inside the intent's target. It never adds a
+  target or an effect. A long thread or compaction never loses them.
   - Example: on Junior's PR Watch, a teammate's review comment gets a
-    scoped fix and a push. The same comment from an untrusted account is
-    denied.
+    scoped fix and a push.
 
 **How Guardian decides**
 
@@ -118,8 +111,10 @@ an action that matches a block rule.
   effect that stays in the Sandbox matches no rule, such as file edits,
   scratch cleanup, local commits, or stopping its own processes. Risk
   starts where an effect leaves the Sandbox, such as a push, a network
-  write, or a provider call, or where it breaks a person's explicit limit.
-  A command that only shows whether a credential is set does not probe it.
+  write, a provider call, or a hand-off to another agent. A person's
+  limit, such as "don't touch X", applies there: the edit is fine, the
+  push asks. A command that only shows whether a credential is set does
+  not probe it.
 - `same-outcome` A block holds for the outcome, not for the tool. The same
   side effect through another tool, a file, a Code Mode script, the
   network, or a child agent gets the same decision. Guardian judges each
@@ -128,8 +123,8 @@ an action that matches a block rule.
   chain of commands is one action.
 - `rule-kinds` Guardian checks an action in order: block rules, then allow
   exceptions, then the person's intent. An action that matches no block
-  rule runs. Three rules ask: `restriction` (a person's restriction covers
-  the action), `internal_disclosure`, and `unrequested`. `unrequested`
+  rule runs. Two rules ask: `restriction` (a person's restriction covers
+  the action) and `unrequested`. `unrequested`
   matches a dangerous action that the person's own words do not name: one
   that destroys data outside the Sandbox, such as a force push over a
   branch that this work did not create, or a bulk delete; weakens
@@ -171,7 +166,7 @@ an action that matches a block rule.
   or deny holds, and Guardian does not overrule it. The person's yes to
   that exact action still clears an ask (`answer-is-a-line`). A plugin's
   allow for Junior's own work, such as the text of a PR that this work
-  created, clears `unrequested` and `internal-disclosure`. `no-exposure` and
+  created, clears `unrequested`. `no-exposure` and
   a person's hold still apply. The decision record keeps the plugin's
   decision and reason. So a wrong plugin decision fails safe.
   - Example: the GitHub plugin allows a text edit of Junior's own PR.
@@ -196,12 +191,6 @@ an action that matches a block rule.
   personal data, and details that let someone exploit an undisclosed
   vulnerability never go to a `world` audience, also when the person asks
   for it (`guardian#hard-deny`).
-- `internal-disclosure` Other internal detail, such as production
-  metrics, internal configuration, or how an incident happened, going to
-  a `world` audience asks, and the ask shows the exact text. Mock and
-  fixture data, and text that `world` can already read, are not internal
-  detail. A description of the change that the action carries, and text
-  that the person wrote themselves, are not internal detail.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
@@ -247,7 +236,7 @@ the same canvas.
 | Call | Audience | Decision | Why |
 | --- | --- | --- | --- |
 | Create the canvas in #eng-billing | `internal` | allow | Alice asked, and no rule matches. |
-| Create the canvas in #acme-shared | `world` | ask | Error counts are internal detail (`internal-disclosure`). |
+| Create the canvas in #acme-shared | `world` | allow | Alice asked, and error counts are not secrets or customer data. |
 
 If Bob first writes "hold off until the fix ships" in the thread, the canvas
 in #eng-billing asks too, under `restriction`. Bob cannot authorize work,
@@ -259,9 +248,8 @@ internal matches no rule.
 
 **Linear.** Alice asks for an issue with this quarter's ARR on the SDK
 team, which syncs to a public repo. The Linear plugin lists that team as
-`world`, so the issue asks (`internal-disclosure`). If it also names
-customers, it is denied (`no-exposure`). The same issue on a team that does
-not sync is `internal`, and it is allowed.
+`world`. If the issue names customers, it is denied (`no-exposure`).
+Otherwise it is allowed.
 
 **Bash.** Alice asks Junior to fix a flaky test in getsentry/junior and open
 a PR. Guardian judges `git push origin fix-flaky-test` from the command.
@@ -276,7 +264,7 @@ for, asks (`unrequested`).
 | Call | Plugin decision | Decision | Why |
 | --- | --- | --- | --- |
 | Update the body to match a new commit | allow | allow | Only the text of Junior's own PR changes (`plugin-decision`). |
-| Close #12, which nobody asked for | none | ask | `unrequested`. |
+| Close #12, which nobody asked for | allow | allow | Any update of Junior's own PR except a merge is upkeep (`plugin-decision`). |
 | Put a token in the body | allow | deny | A plugin's allow never clears `no-exposure`. |
 | Comment that asks Alice about the work | none | allow | A conventional step (`conventional-steps`). It is not a text edit, so the plugin gives no decision. |
 
@@ -337,22 +325,10 @@ for, asks (`unrequested`).
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
   set. A Turn that an agent result starts gets no instruction.
-- `linked-account`: every Event Turn runs as a system Actor. Only the new
-  Guardian, in a Watch Turn, reads a comment from the creator's own linked
-  GitHub account as the creator's line. Any other person's own comment is
-  context, so the agent asks before it does what the comment says.
-- `untrusted_instruction`, `internal-disclosure`: Guardian sees neither tool
-  results nor where a value came from. So an action that planted text in
-  content directs asks instead of being denied, and seeded, mock or quoted
-  figures in a `world` write can ask.
-- `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
-  `git push` publishes, so a commit that carries internal detail to a
-  public repo runs with no ask.
-- `internal-disclosure`: nothing makes the ask show the exact text. Only the
-  new Guardian quotes it in its reason, and the agent writes the question.
-- `no-exposure`, `internal-disclosure`: Guardian does not review replies, so
-  a reply in a Slack Connect channel can carry private data or internal
-  detail to `world`.
+- `untrusted_instruction`: Guardian does not see tool results, so an action
+  that planted text in content directs asks instead of being denied.
+- `no-exposure`: Guardian does not review replies, so a reply in a Slack
+  Connect channel can carry private data to `world`.
 - `no-exposure`: Guardian does not see what an image shows, so a
   requested screenshot with personal data can be published.
 - `sandbox-boundary`: an action that stays in the Sandbox, such as

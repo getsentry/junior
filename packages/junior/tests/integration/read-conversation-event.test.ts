@@ -1,11 +1,11 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { guardianAppDeps } from "../fixtures/guardian-gate";
 import { describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
-import { commitMessages } from "@/chat/conversations/projection";
-import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
+import { commitMessages } from "@/conversations/projection";
+import { MAX_CONVERSATION_EVENT_SEQ } from "@/conversations/history";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,
@@ -17,7 +17,7 @@ import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createToolPipeline } from "@/chat/tool-support/pi-tool-adapter";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -91,7 +91,9 @@ async function runScript(source: string) {
     surface: "internal",
     turnId: "turn-read-event",
   });
-  const { scriptTools } = planToolExposure(createTools([], {}, context()));
+  const { scriptTools } = planToolExposure(
+    createTools([], {}, context(), { toolState: createToolState() }),
+  );
   const result = await runCodeModeScript({
     maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
     countToolCall: resume.countToolCall,

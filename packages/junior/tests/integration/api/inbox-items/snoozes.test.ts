@@ -7,7 +7,7 @@ import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem } from "@/inbox/store";
 import {
   juniorInboxItemAssignees,
   juniorInboxSnoozes,

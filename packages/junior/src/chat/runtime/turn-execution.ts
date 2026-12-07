@@ -1,11 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { AgentRun } from "@/chat/agent/types";
-import { parentResultActor } from "@/chat/conversations/kind-behavior";
+import { parentResultActor } from "@/conversations/kind-behavior";
 import type {
   CompleteConversationTurnInput,
   ConversationTurnLifecycle,
   FailConversationTurnInput,
-} from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";

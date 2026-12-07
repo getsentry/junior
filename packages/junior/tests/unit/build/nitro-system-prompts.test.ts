@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
 import { buildPluginSystemPromptContributions } from "@/chat/prompt";
 import {
@@ -15,7 +15,9 @@ import type {
   BuiltSystemPrompts,
   SystemPromptTable,
 } from "@/chat/system-prompt-table";
-import { juniorNitro, type JuniorNitroOptions } from "@/nitro";
+import { setupJuniorNitro } from "@/build/nitro-setup";
+import type { Env } from "@/config/fields";
+import type { JuniorNitroOptions } from "@/nitro";
 import { useConfig } from "../../fixtures/config";
 import {
   createTestAppContext,
@@ -42,6 +44,16 @@ const PROMPT_MODES: PromptMode[] = [
   "thread",
 ];
 
+/** A plugin that the runtime registers, with its own system prompt guidance. */
+const runtimeSystemPromptPlugin: PluginRegistration = {
+  manifest: {
+    name: "runtime-demo",
+    displayName: "Runtime demo",
+    description: "Demo",
+  },
+  hooks: { systemPrompt: () => [{ text: "Runtime guidance" }] },
+};
+
 /** Write `plugins.mjs` with one plugin that has the `systemPrompt` hook body. */
 async function writeSystemPromptPlugin(
   tempRoot: string,
@@ -65,21 +77,29 @@ async function writeSystemPromptPlugin(
   return file;
 }
 
-/** Render the virtual modules that `juniorNitro` injects at build. */
+/**
+ * Render the virtual modules that `juniorNitro` injects at build. By default
+ * the build's env has the runtime's bot name.
+ */
 async function renderBuild(
   tempRoot: string,
   options: JuniorNitroOptions = {},
+  env: Env = { JUNIOR_BOT_NAME: testApp().config.bot.userName },
 ): Promise<{ config: string; systemPrompts: string }> {
   const virtual: Record<string, (() => Promise<string>) | string> = {};
-  await juniorNitro({ plugins: "./plugins", ...options }).nitro.setup({
-    hooks: { hook() {} },
-    options: {
-      output: { serverDir: path.join(tempRoot, ".output", "server") },
-      rootDir: tempRoot,
-      vercel: {},
-      virtual,
-    },
-  });
+  setupJuniorNitro(
+    {
+      hooks: { hook() {} },
+      options: {
+        output: { serverDir: path.join(tempRoot, ".output", "server") },
+        rootDir: tempRoot,
+        vercel: {},
+        virtual,
+      },
+    } as never,
+    { plugins: "./plugins", ...options },
+    env,
+  );
   const render = async (id: string) => {
     const template = virtual[id];
     if (template === undefined) {
@@ -109,7 +129,6 @@ async function importSystemPrompts(code: string): Promise<SystemPromptTable> {
 }
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   for (const tempDir of tempDirs.splice(0)) {
     await fs.rm(tempDir, { recursive: true, force: true });
   }
@@ -161,8 +180,11 @@ describe("juniorNitro system prompts", () => {
   it("builds the system prompts and the runtime bot name from juniorNitro({ botName })", async () => {
     const tempRoot = await makeTempDir();
     await writeSystemPromptPlugin(tempRoot, "return [];");
-    vi.stubEnv("JUNIOR_BOT_NAME", "junior");
-    const named = await renderBuild(tempRoot, { botName: "jr" });
+    const named = await renderBuild(
+      tempRoot,
+      { botName: "jr" },
+      { JUNIOR_BOT_NAME: "junior" },
+    );
     const unnamed = await importSystemPrompts(
       await renderSystemPrompts(tempRoot),
     );
@@ -244,6 +266,92 @@ describe("juniorNitro system prompts", () => {
         app.config.bot.userName,
       ),
     );
+  });
+
+  it("fails the build when WORLD.md exists but can't be read", async () => {
+    const tempRoot = await fs.realpath(await makeTempDir());
+    await writeSystemPromptPlugin(tempRoot, "return [];");
+    const worldPath = path.join(tempRoot, "app", "WORLD.md");
+    // A directory where the file should be gives a read error other than
+    // "not found", as a file that the build user can't read does.
+    await fs.mkdir(worldPath, { recursive: true });
+    await expect(renderSystemPrompts(tempRoot)).rejects.toThrow(
+      `WORLD.md at ${worldPath} can't be read`,
+    );
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", " \n\t\n"],
+  ])("builds no World section when WORLD.md is %s", async (_case, world) => {
+    const tempRoot = await fs.realpath(await makeTempDir());
+    await writeSystemPromptPlugin(tempRoot, "return [];");
+    await fs.mkdir(path.join(tempRoot, "app"));
+    if (world !== undefined) {
+      await fs.writeFile(path.join(tempRoot, "app", "WORLD.md"), world);
+    }
+    const app = createTestAppContext({
+      paths: { home: path.join(tempRoot, "app") },
+    });
+    const built = await importSystemPrompts(
+      await renderSystemPrompts(tempRoot),
+    );
+    const sections = built.local.conversation;
+    expect(sections.map((section) => section.name)).not.toContain("world");
+    // The runtime also builds no World section.
+    const runtimePrompt = await buildDeploymentSystemPrompt(
+      app,
+      "local",
+      "conversation",
+      app.config.bot.userName,
+    );
+    expect(runtimePrompt).not.toContain("# World");
+    expect(sections.map((section) => section.text).join("\n\n")).toBe(
+      runtimePrompt,
+    );
+  });
+
+  it("reads each Turn's system prompt from the build's table", async () => {
+    const tempRoot = await makeTempDir();
+    await writeSystemPromptPlugin(
+      tempRoot,
+      'return [{ text: "Built guidance" }];',
+    );
+    const built = await importBuiltSystemPrompts(
+      await renderSystemPrompts(tempRoot),
+    );
+    const app = createTestAppContext({
+      builtSystemPrompts: built,
+      plugins: [runtimeSystemPromptPlugin],
+    });
+
+    const prompt = await buildDeploymentSystemPrompt(
+      app,
+      "slack",
+      "conversation",
+      app.config.bot.userName,
+    );
+
+    expect(prompt).toBe(
+      built.systemPrompts.slack.conversation
+        .map((section) => section.text)
+        .join("\n\n"),
+    );
+    expect(prompt).toContain("Built guidance");
+    expect(prompt).not.toContain("Runtime guidance");
+  });
+
+  it("builds each Turn's system prompt from the registered plugins with no build", async () => {
+    const app = createTestAppContext({ plugins: [runtimeSystemPromptPlugin] });
+
+    await expect(
+      buildDeploymentSystemPrompt(
+        app,
+        "slack",
+        "conversation",
+        app.config.bot.userName,
+      ),
+    ).resolves.toContain("Runtime guidance");
   });
 
   it("runs each systemPrompt hook once per platform with no db, cache or mode", async () => {

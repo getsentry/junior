@@ -5,7 +5,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { buildAgentDispatchInboundMessage } from "@/chat/agent-dispatch/work";
 import { bindScheduledAutomationCredentialSubject } from "@/chat/credentials/subject";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
@@ -51,7 +51,7 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
   const app = appContext;
   const harness = await createTurnHarness(appContext, {
     conversationId,
-    tools: async (turn) => ({
+    tools: async (turn, _inputs, wake) => ({
       definitions: [
         sendTool(executed),
         { ...sendTool(executed), name: "note" },
@@ -66,7 +66,7 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
         review: await createTurnToolReview(
           { executor: appContext.sql, app },
           turn,
-          { startSeq: 0 },
+          wake,
           await findTurnRequester(
             { app: appContext, executor: appContext.sql },
             turn,
@@ -108,6 +108,7 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
         },
         workspace: { writeFiles: async () => {} },
       }),
+      onSilentEnd: () => Promise.resolve([]),
       waitBeforeRequest: () => Promise.resolve(undefined),
       afterReply: () => Promise.resolve([]),
       close: () => {},
@@ -145,17 +146,17 @@ async function fireTimer(
 }
 
 // Runs the waiting Events once their batching window ends. Placement reads
-// the window on the database clock, so the Events arrive a window earlier,
-// and the queue delivers the hold's wake.
+// the window on the database clock, so the Events arrive the longest window
+// earlier, and the queue delivers the hold's wake.
 async function runAfterEventWindow(harness: TurnHarness) {
   await harness.engineCtx.executor
     .db()
     .update(juniorTurnInbox)
     .set({
-      createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
+      createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_MAX_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
     .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
-  await harness.advanceTime(EVENT_WAIT_MS / 1000);
+  await harness.advanceTime(EVENT_MAX_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
 
@@ -207,7 +208,11 @@ describe("core Turn tool review", () => {
           actor: ACTOR,
           conversationId: harness.conversationId,
           credential: { actor: { type: "user", userId: ACTOR.userId } },
-          destination: harness.destination,
+          // The Slack channel, with no thread, as on main.
+          destination: {
+            ...harness.destination,
+            threadTs: undefined,
+          },
           source: expect.objectContaining({ kind: "slack" }),
           userIntent: "Send it.",
         },

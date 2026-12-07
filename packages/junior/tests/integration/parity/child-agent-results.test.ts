@@ -2,7 +2,7 @@
 // results from nested and parallel children, the Actor of the parent's Turn,
 // and what stays in the child's own Conversation, on each engine.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -67,7 +67,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(agentResults(fixture.model.agentPrompts())).toEqual([
@@ -91,7 +91,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(agentResults(fixture.model.agentPrompts())).toEqual([
@@ -119,9 +119,9 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
@@ -162,7 +162,7 @@ describe.each(ENGINES)(
 
         await run();
         for (let round = 0; round < 3; round++) {
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
         }
 
@@ -197,7 +197,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         await fixture.mention({
           text: "FOLLOW-UP",
@@ -205,7 +205,7 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const results = agentResults(fixture.model.agentPrompts());
@@ -232,7 +232,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         // A Watch lasts at most 30 days.
         await fixture.advanceTime(31 * 24 * 60 * 60);
@@ -243,7 +243,7 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(agentResults(rootPrompts(fixture.model.agentPrompts()))).toEqual(
@@ -268,7 +268,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-CONTEXT", "CONTEXT-DONE", ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const result = promptWith(
@@ -296,7 +296,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-ACTOR", "ACTOR-DONE", ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
@@ -325,7 +325,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-CANCELLED", child.step, ...SPARE_STEPS);
 
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(JSON.parse(rootResults(prompts, 2)[0]!)).toMatchObject({
@@ -350,7 +350,7 @@ describe.each(ENGINES)(
         const root = (await run()).length;
 
         for (let round = 0; round < 2; round++) {
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
         }
 
@@ -371,7 +371,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-QUIET", "CHILD-FINAL-TEXT", ...SPARE_STEPS);
 
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
@@ -397,7 +397,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-TASKED", "Task done.", ...SPARE_STEPS);
 
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const [thread, task] = rootResults(prompts, 1).map(

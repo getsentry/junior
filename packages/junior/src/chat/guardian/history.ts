@@ -1,4 +1,4 @@
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import * as z from "zod";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import {

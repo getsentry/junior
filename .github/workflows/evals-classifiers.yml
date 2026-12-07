@@ -21,9 +21,12 @@ jobs:
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
+      # The path filter diffs the pull request against its base. That needs
+      # the commits and trees back to the merge base, but no file contents.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: getsentry/action-filter-paths@98a158469c63115591d1c2952d34450838ab3bc1 # v0.1.0
         id: changes
@@ -42,7 +45,7 @@ jobs:
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
               - 'packages/junior/src/chat/pi/client.ts'
-              - 'packages/junior/src/chat/inbox-items/reply-match.ts'
+              - 'packages/junior/src/inbox/reply-match.ts'
               - 'packages/junior-github/src/tool-support/pull-request-description.ts'
       - id: decision
         env:

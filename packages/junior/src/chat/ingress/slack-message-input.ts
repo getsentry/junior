@@ -8,7 +8,7 @@ import {
 } from "./slack-passive-route";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import {
   normalizeIncomingSlackThreadId,
   withNormalizedThreadId,
@@ -115,19 +115,22 @@ export async function resolveSlackConversationId(
  * Build the mailbox input for one Slack message. A message and a `stop` get
  * the same `inboundMessageId`, so each Slack message is handled once.
  */
-export async function buildSlackInput(args: {
-  adapter: SlackAdapter;
-  conversationId: string;
-  facts?: SlackInteractionInputFacts | undefined;
-  installation: SlackInstallationContext;
-  message: Message;
-  receivedAtMs: number;
-  route: SlackConversationRoute;
-  state: StateAdapter;
-}): Promise<{ inbound: InboundMessage; thread: ThreadImpl }> {
+export async function buildSlackInput(
+  app: Pick<AppContext, "config">,
+  args: {
+    adapter: SlackAdapter;
+    conversationId: string;
+    facts?: SlackInteractionInputFacts | undefined;
+    installation: SlackInstallationContext;
+    message: Message;
+    receivedAtMs: number;
+    route: SlackConversationRoute;
+    state: StateAdapter;
+  },
+): Promise<{ inbound: InboundMessage; thread: ThreadImpl }> {
   const thread = await buildThread(args);
   return {
-    inbound: buildSlackInboundMessage({
+    inbound: buildSlackInboundMessage(app, {
       conversationId: args.conversationId,
       installation: args.installation,
       reviewItemChange: args.facts?.reviewItemChange,
@@ -178,7 +181,7 @@ export async function persistSlackMessage(
       conversationStore: args.conversationStore,
       installation: args.installation,
     }));
-  const { inbound, thread } = await buildSlackInput({
+  const { inbound, thread } = await buildSlackInput(app, {
     ...args,
     conversationId,
   });

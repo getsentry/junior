@@ -3,8 +3,8 @@
 // root whose Delivery is paused gets no notice.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { pauseConversationDelivery } from "@/conversations/delivery-pause";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorConversations } from "@/db/schema";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
@@ -47,7 +47,7 @@ async function tick(
   intent: string,
 ) {
   await fixture.timerFires({ conversationId, intent });
-  await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 }
 

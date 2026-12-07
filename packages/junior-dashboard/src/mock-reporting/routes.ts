@@ -11,19 +11,14 @@ import {
   forkConversationBodySchema,
   forkConversationResponseSchema,
   webMessageId,
-  archiveConversationBodySchema,
-  archiveConversationResponseSchema,
+  archiveConversationsBodySchema,
+  archiveConversationsResponseSchema,
   pinConversationBodySchema,
   pinConversationResponseSchema,
-  conversationDeliveryBodySchema,
-  conversationDeliveryResponseSchema,
   conversationSubscriptionBodySchema,
   conversationSubscriptionResponseSchema,
   reorderPinnedConversationsBodySchema,
   reorderPinnedConversationsResponseSchema,
-  renameConversationBodySchema,
-  renameConversationResponseSchema,
-  archiveDoneConversationsResponseSchema,
   conversationAutoArchiveSchema,
   conversationChildAgentsReportSchema,
   conversationDetailQuerySchema,
@@ -68,6 +63,9 @@ import {
   notificationScheduleSchema,
   notificationSettingsSchema,
   type NotificationSchedule,
+  updateConversationBodySchema,
+  updateConversationResponseSchema,
+  type UpdateConversationResponse,
 } from "@sentry/junior/api/schema";
 import { mockChartPng } from "./chart-png";
 import { errorResponse } from "./errors";
@@ -129,6 +127,7 @@ import {
   mockSpaceForWork,
   startMockConversationInSpace,
   withMockSpace,
+  moveMockConversationToSpace,
 } from "./spaces";
 
 function viewerIdentity(viewer: User) {
@@ -571,23 +570,29 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(continueConversationInSlackResponseSchema, result)
       : errorResponse("Conversation or channel not found.", 404);
   });
-  app.patch("/conversations/:conversationId/archive", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = archiveConversationBodySchema.safeParse(await c.req.json());
+  app.post("/conversations/archive", async (c) => {
+    const body = archiveConversationsBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = setMockConversationArchived(
-      params.data.conversationId,
-      body.data.archived,
-      body.data.applyToChildren,
-    );
-    if (!result) return errorResponse("Conversation not found.", 404);
-    if ("error" in result) return errorResponse(result.error, 409);
-    return jsonResponse(archiveConversationResponseSchema, result);
+    if (body.data.filter === "done") {
+      return jsonResponse(
+        archiveConversationsResponseSchema,
+        archiveMockDoneConversations(),
+      );
+    }
+    const conversations = [];
+    for (const { conversationId } of body.data.conversations ?? []) {
+      const result = setMockConversationArchived(
+        conversationId,
+        body.data.archived,
+        body.data.applyToChildren,
+      );
+      if (!result) return errorResponse("Conversation not found.", 404);
+      if ("error" in result) return errorResponse(result.error, 409);
+      conversations.push({ conversationId, archivedAt: result.archivedAt });
+    }
+    return jsonResponse(archiveConversationsResponseSchema, { conversations });
   });
   app.patch("/conversations/:conversationId/pin", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
@@ -625,39 +630,41 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(conversationSubscriptionResponseSchema, result)
       : errorResponse("Conversation not found.", 404);
   });
-  app.patch("/conversations/:conversationId/delivery", async (c) => {
+  app.patch("/conversations/:conversationId", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const body = conversationDeliveryBodySchema.safeParse(await c.req.json());
+    const body = updateConversationBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = setMockConversationDeliveryPaused(
-      params.data.conversationId,
-      body.data.paused,
-    );
-    if (!result) return errorResponse("Conversation not found.", 404);
-    if ("error" in result) return errorResponse(result.error, 409);
-    return jsonResponse(conversationDeliveryResponseSchema, result);
-  });
-  app.patch("/conversations/:conversationId/title", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
+    const { conversationId } = params.data;
+    const update = body.data;
+    if (update.spaceRoot !== undefined) {
+      return errorResponse("The mock does not make Space roots.", 400);
     }
-    const body = renameConversationBodySchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
+    const response: UpdateConversationResponse = {};
+    if (update.title !== undefined) {
+      const renamed = setMockConversationTitle(conversationId, update.title);
+      if (!renamed) return errorResponse("Conversation not found.", 404);
+      response.title = renamed.title;
     }
-    const result = setMockConversationTitle(
-      params.data.conversationId,
-      body.data.title,
-    );
-    return result
-      ? jsonResponse(renameConversationResponseSchema, result)
-      : errorResponse("Conversation not found.", 404);
+    if (update.spaceId !== undefined) {
+      const moved = moveMockConversationToSpace(conversationId, update.spaceId);
+      if ("error" in moved) return errorResponse(moved.error, moved.status);
+      response.space = moved.space;
+    }
+    if (update.deliveryPaused !== undefined) {
+      const delivery = setMockConversationDeliveryPaused(
+        conversationId,
+        update.deliveryPaused,
+      );
+      if (!delivery) return errorResponse("Conversation not found.", 404);
+      if ("error" in delivery) return errorResponse(delivery.error, 409);
+      response.deliveryPaused = delivery.paused;
+    }
+    return jsonResponse(updateConversationResponseSchema, response);
   });
   app.put("/conversations/pin-order", async (c) => {
     const body = reorderPinnedConversationsBodySchema.safeParse(
@@ -671,12 +678,6 @@ export function createMockReportingApi(): Hono<{
       setMockPinOrder(body.data.conversationIds),
     );
   });
-  app.post("/conversations/archive-done", () =>
-    jsonResponse(
-      archiveDoneConversationsResponseSchema,
-      archiveMockDoneConversations(),
-    ),
-  );
   app.patch("/conversations/:conversationId/auto-archive", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {

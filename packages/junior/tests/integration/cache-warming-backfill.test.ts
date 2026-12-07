@@ -13,7 +13,7 @@ import { GLOBAL_GAPS_TTL_MS } from "@/chat/cache-warming/warmup";
 import {
   contextProvenance,
   instructionProvenanceFor,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { createAgent } from "../fixtures/agent";
 import { useConfig } from "../fixtures/config";

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Actor } from "@sentry/junior-plugin-api";
 import { isUserActor } from "@/chat/actor";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
-import { sameActorIdentity } from "@/chat/conversations/provenance";
+import { sameActorIdentity } from "@/conversations/provenance";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { TurnRecord } from "./checkpoint";
 import type { ConversationWorkState, InboundMessage } from "./store";

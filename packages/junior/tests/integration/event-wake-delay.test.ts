@@ -8,7 +8,7 @@ import {
   appendAndEnqueueWebMessage,
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   resolveMailboxTurnWork,
   type MailboxTurnWork,

@@ -9,10 +9,9 @@ import type { StateAdapter } from "chat";
 import {
   canAccessConversation,
   readConversationAccessFromSql,
-} from "@/api/conversations/access";
+} from "@/conversations/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import {
   renderDataTag,
@@ -21,7 +20,7 @@ import {
 } from "@/chat/input-tags";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
+import { enqueueAutomatedInput } from "@/conversations/session-stop";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
@@ -174,7 +173,7 @@ export async function enqueueTopLevelAgentMessage(
   await enqueueAutomatedInput(app, {
     message: await topLevelAgentMessageInput(app, args),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

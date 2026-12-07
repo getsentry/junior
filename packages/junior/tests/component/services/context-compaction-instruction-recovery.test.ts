@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -35,7 +35,7 @@ describe("active context compaction instruction recovery", () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "active-compaction-instruction-recovery";
     const instruction = user(
       '<current-instruction author_id="U123" author_name="Alice Example" slack_ts="1712345.000100">\nMake the requested edit.\n</current-instruction>',

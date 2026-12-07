@@ -4,7 +4,7 @@ import {
   decodeStoredConversationEvent,
   type ConversationEvent,
   type ConversationEventData,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 import {
   agentHistoryItemSchema,
   historyItemFromPiMessage,
@@ -257,6 +257,19 @@ describe("projectConversationEvents", () => {
     expect(() => projectConversationEvents([unsupported])).toThrow(
       'Unsupported conversation event "old_context_marker" at seq 12 (schema version 1)',
     );
+  });
+
+  it("skips core's input-read marks", () => {
+    const inputRead = decodeStoredConversationEvent({
+      schemaVersion: 1,
+      seq: 13,
+      historyVersion: 2,
+      createdAtMs: 1_013,
+      type: "turn_input_read",
+      payload: { inputId: "input-2", readWith: "input-1" },
+    });
+
+    expect(projectConversationEvents([inputRead]).messages).toEqual([]);
   });
 
   it("replays runtime context as exact model history", () => {

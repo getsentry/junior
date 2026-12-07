@@ -2,11 +2,11 @@ import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { StoredSlackActor } from "@/chat/actor";
 import { recordCodeChange } from "@/chat/code/store";
-import { readConversationStatsFromSql } from "@/api/conversations/stats.query";
+import { readConversationStatsFromSql } from "@/conversations/stats.query";
 import { conversationStatsReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlStore } from "@/conversations/sql/store";
 import { cacheKeyPrefix } from "@/chat/state/cache";
 import { juniorConversations } from "@/db/schema";
 import {

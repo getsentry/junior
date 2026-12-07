@@ -9,7 +9,7 @@ import type {
   Model,
 } from "@earendil-works/pi-ai/compat";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { nextProviderRetry } from "@/chat/services/provider-retry";
 import { installEvalAiGatewayDispatcher } from "../../src/eval-ai-gateway-dispatcher";
 

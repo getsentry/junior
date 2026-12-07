@@ -46,6 +46,7 @@ import {
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionConversations } from "./question-conversations";
+import { mockWatchEventConversation } from "./watch-event-conversation";
 import {
   isUnlistedMockConversation,
   mockLeadSpaceId,
@@ -2429,6 +2430,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
       detail(nowMs, options),
     ),
     dashboardQaConversation(nowMs),
+    detail(nowMs, mockWatchEventConversation(nowMs)),
     advisorConversation(
       nowMs,
       DASHBOARD_QA_PLAN_ID,
@@ -3200,9 +3202,11 @@ export function setMockPinOrder(conversationIds: string[]): {
   return { conversationIds: placed };
 }
 
-/** Archive every done mock conversation once, like the archive-done API. */
-export function archiveMockDoneConversations(): { archived: number } {
-  let archived = 0;
+/** Archive every done mock conversation once, like the `done` filter. */
+export function archiveMockDoneConversations(): {
+  conversations: { archivedAt: string; conversationId: string }[];
+} {
+  const conversations: { archivedAt: string; conversationId: string }[] = [];
   for (const summary of mockConversationFeed(NOW_MS).conversations) {
     if (
       summary.archivedAt ||
@@ -3215,9 +3219,12 @@ export function archiveMockDoneConversations(): { archived: number } {
       continue;
     }
     mockArchivedAt.set(summary.conversationId, NOW);
-    archived += 1;
+    conversations.push({
+      archivedAt: NOW,
+      conversationId: summary.conversationId,
+    });
   }
-  return { archived };
+  return { conversations };
 }
 
 /**

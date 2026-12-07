@@ -1,7 +1,7 @@
 /** Shared setup of the Guardian gate unit tests. */
 import { vi } from "vitest";
 import type { AppContext } from "@/app/context";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import {

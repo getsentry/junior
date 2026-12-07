@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { recordStartedConversationParticipants } from "@/chat/conversations/sql/participants";
+import { recordStartedConversationParticipants } from "@/conversations/sql/participants";
 import {
   clearCachedIdentityUser,
   clearCachedLinkedHandles,
@@ -27,6 +27,20 @@ function tenantId(value: string | undefined): string {
   return value ?? "";
 }
 
+type UserByEmail = { id: string; displayName: string | null } | undefined;
+
+async function readUserByEmail(
+  executor: JuniorSqlDatabase,
+  emailNormalized: string,
+): Promise<UserByEmail> {
+  const [user] = await executor
+    .db()
+    .select({ id: juniorUsers.id, displayName: juniorUsers.displayName })
+    .from(juniorUsers)
+    .where(eq(juniorUsers.primaryEmailNormalized, emailNormalized));
+  return user;
+}
+
 async function upsertUser(
   executor: JuniorSqlDatabase,
   args: {
@@ -35,15 +49,11 @@ async function upsertUser(
     emailNormalized: string;
     nowMs: number;
   },
+  existing: UserByEmail,
 ): Promise<string> {
   // The upsert locks the User row until the caller's transaction commits. A
   // long transaction, such as a fork copy, would then block every other write
   // for this User, such as GitHub webhooks. Skip it when it changes nothing.
-  const [existing] = await executor
-    .db()
-    .select({ id: juniorUsers.id, displayName: juniorUsers.displayName })
-    .from(juniorUsers)
-    .where(eq(juniorUsers.primaryEmailNormalized, args.emailNormalized));
   if (existing && (existing.displayName !== null || !args.displayName)) {
     return existing.id;
   }
@@ -105,7 +115,16 @@ async function upsertIdentityRecord(
   const email = emailNormalized
     ? identity.email?.trim() || emailNormalized
     : undefined;
-  const existing = await existingIdentity(executor, identity);
+  // The User of a verified email is most often the one to link, so read it
+  // beside the Identity. The Identity's own verified email wins below.
+  const guessedEmail =
+    identity.kind === "user" && identity.emailVerified
+      ? emailNormalized
+      : undefined;
+  const [existing, guessedUser] = await Promise.all([
+    existingIdentity(executor, identity),
+    guessedEmail ? readUserByEmail(executor, guessedEmail) : undefined,
+  ]);
   const userEmailNormalized =
     existing?.emailVerified && existing.emailNormalized
       ? existing.emailNormalized
@@ -118,14 +137,20 @@ async function upsertIdentityRecord(
       : (email ?? userEmailNormalized);
   const verifiedUserId =
     identity.kind === "user" && userEmailNormalized
-      ? await upsertUser(executor, {
-          email: userEmail ?? userEmailNormalized,
-          emailNormalized: userEmailNormalized,
-          nowMs,
-          ...(existing?.displayName || identity.displayName
-            ? { displayName: existing?.displayName ?? identity.displayName }
-            : undefined),
-        })
+      ? await upsertUser(
+          executor,
+          {
+            email: userEmail ?? userEmailNormalized,
+            emailNormalized: userEmailNormalized,
+            nowMs,
+            ...(existing?.displayName || identity.displayName
+              ? { displayName: existing?.displayName ?? identity.displayName }
+              : undefined),
+          },
+          userEmailNormalized === guessedEmail
+            ? guessedUser
+            : await readUserByEmail(executor, userEmailNormalized),
+        )
       : undefined;
   if (
     existing?.userId &&

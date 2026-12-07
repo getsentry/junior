@@ -325,7 +325,7 @@ function webhookRoute(
     db: fixture.db(),
     installationId: () => "456",
     installationIdEnv: "GITHUB_INSTALLATION_ID",
-    log: { error },
+    log: { error, info() {}, warn() {} },
     markFeedbackReviewing,
     privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
     state: memoryState(),

@@ -2,24 +2,24 @@
 import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
 import { isInvalidWatchRecordError } from "@/chat/events/store";
-import { blockRunAutomation } from "@/chat/automations/block-run";
+import { blockRunAutomation } from "@/automations/block-run";
 import {
   deliversToLocation,
   isPersonInput,
   isTopLevel,
   parentResultActor,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import {
   readMessageAttachments,
   type MessageAttachment,
 } from "@/chat/attachments/input";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { createHash } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { createWebAuthorization } from "@/chat/conversations/web-authorization";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+import { createWebAuthorization } from "@/conversations/web-authorization";
+import { loadConversationProjection } from "@/conversations/projection";
 import {
   childAgentTurnOptions,
   commitParentMessageFork,
@@ -29,7 +29,7 @@ import { isChildAgentEvent } from "@/chat/child-agents/child-input";
 import {
   hydrateConversationMessages,
   persistConversationMessages,
-} from "@/chat/conversations/messages";
+} from "@/conversations/messages";
 import {
   commitAssistantMessage,
   type DeliverMessage,
@@ -39,11 +39,10 @@ import {
   ConversationTurnLifecycleService,
   createTurnLifecycle,
   type TurnAnswerText,
-} from "@/chat/conversations/turn-lifecycle";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
+} from "@/conversations/turn-lifecycle";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { withHeldInput } from "@/chat/conversations/held-input";
-import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
+import { withHeldInput } from "@/conversations/held-input";
+import type { ConversationTurnFailureCode } from "@/conversations/history";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { setTags } from "@/chat/logging";
 import {
@@ -76,7 +75,7 @@ import {
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
-import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
+import { holdAtAutomatedTurnLimit } from "@/conversations/automated-turn-limit";
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import {
@@ -117,7 +116,7 @@ import {
 import type { AgentInstructionInput } from "@/chat/agent/types";
 import type { AgentRunResult } from "@/chat/services/turn-result";
 import { createWebSteeringDrain } from "@/chat/task-execution/web-steering";
-import { resolveConversationDestination } from "@/chat/conversations/destination";
+import { resolveConversationDestination } from "@/conversations/destination";
 import {
   type eventBatchMessageMeta,
   timerWatchCredentialSubject,
@@ -195,6 +194,7 @@ export function createConversationTurnWorker(
     if (resolved.kind === "mailbox") {
       const delayMs = getEventBatchDelayMs(
         resolved.batch.map((entry) => entry.message),
+        app.config.bot.eventWaitMs,
       );
       if (delayMs > 0) return { status: "deferred", delayMs };
     }
@@ -465,10 +465,6 @@ export function createConversationTurnWorker(
               }
               throw error;
             }
-            await indexEndedTurnEvents(app, {
-              conversationId: context.conversationId,
-              turnId,
-            });
             return { status: "completed" };
           };
 
@@ -503,13 +499,15 @@ export function createConversationTurnWorker(
               },
             });
           }
-          await persistConversationMessages(app, {
-            conversation,
-            conversationId: context.conversationId,
-          });
+          // A fork's History base goes first, so its own events never share
+          // a seq with the inherited history (`appendHistoryBase`).
           await commitParentMessageFork(app, {
             conversationId: context.conversationId,
             inputs: resolved.batch.map((entry) => entry.message),
+          });
+          await persistConversationMessages(app, {
+            conversation,
+            conversationId: context.conversationId,
           });
           await lifecycle.start({
             conversationId: context.conversationId,

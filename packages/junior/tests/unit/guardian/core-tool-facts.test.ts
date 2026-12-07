@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
 import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
+import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
@@ -20,6 +22,11 @@ describe("core tool Guardian facts", () => {
     [
       "moveConversationToSpace",
       moveConversationToSpaceToolDefinition.guardian?.({ space: "s1" }),
+      { ref: "Space of this Conversation", audience: "internal" },
+    ],
+    [
+      "setConversationSpaceRoot",
+      setConversationSpaceRootToolDefinition.guardian?.({ space_root: true }),
       { ref: "Space of this Conversation", audience: "internal" },
     ],
     [
@@ -44,7 +51,10 @@ describe("core tool Guardian facts", () => {
     ],
     [
       "deleteAutomation",
-      deleteAutomationToolDefinition.guardian?.({ automation_id: "a1" }),
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        {} as never,
+      ).guardian?.({ automation_id: "a1" }),
       { ref: "Automation a1", audience: "internal" },
     ],
     [

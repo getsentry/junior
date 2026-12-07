@@ -9,8 +9,8 @@ import type {
   HistoryReplacementResult,
   MessageHistory,
   NewConversationEvent,
-} from "@/chat/conversations/history";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/history";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -120,13 +120,14 @@ class MemoryConversationEventStore implements ConversationEventStore {
       .find((event) => types.includes(event.data.type));
   }
 
-  async loadCurrentEventsOfType(
-    conversationId: string,
-    type: string,
+  async loadCurrentEventsOfTypes(
+    _conversationId: string,
+    types: readonly string[],
   ): Promise<ConversationEvent[]> {
     const version = await this.loadCurrentHistoryVersion();
-    return (await this.loadEventsOfType(conversationId, type)).filter(
-      (event) => event.historyVersion === version,
+    return this.history.filter(
+      (event) =>
+        types.includes(event.data.type) && event.historyVersion === version,
     );
   }
 

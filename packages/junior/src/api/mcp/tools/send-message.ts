@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeConversationCursor } from "@/api/conversations/cursor";
-import { appendConversationMessageForViewer } from "@/api/conversations/create";
+import { encodeConversationCursor } from "@/conversations/cursor";
+import { appendConversationMessageForViewer } from "@/conversations/create";
 import {
   readConversationLastEventSeq,
   readConversationMessageEventSeq,
-} from "@/api/conversations/event-page";
-import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
+} from "@/conversations/event-page";
+import { conversationPendingMessageDeliverySchema } from "@/conversations/schema/pending-messages";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,

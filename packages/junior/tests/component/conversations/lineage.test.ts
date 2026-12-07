@@ -1,10 +1,10 @@
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readConversationLineage } from "@/chat/conversations/lineage";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore, type SqlStore } from "@/chat/conversations/sql/store";
+import { readConversationLineage } from "@/conversations/lineage";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore, type SqlStore } from "@/conversations/sql/store";
 import { juniorConversations } from "@/db/schema";
 import {
   createConfiguredJuniorSqlFixture,

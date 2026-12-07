@@ -89,4 +89,33 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       expect(toolEvents(events)).toEqual(["tool_result:systemTime"]);
     });
   });
+
+  describe("tools-guardian:tool-call-events", () => {
+    it("writes a start and a result for each call, also one that the checks refuse", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        // Not in the tool list, then arguments that do not match the schema.
+        { text: "", toolCalls: [{ name: "listSpaces", arguments: {} }] },
+        CHECK_TIME,
+        {
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: { timezone: 5 } }],
+        },
+        "Checked.",
+      );
+
+      await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(toolEvents(events)).toEqual([
+        "tool_execution_started:listSpaces",
+        "tool_result:listSpaces",
+        "tool_execution_started:systemTime",
+        "tool_result:systemTime",
+        "tool_execution_started:systemTime",
+        "tool_result:systemTime",
+      ]);
+    });
+  });
 });

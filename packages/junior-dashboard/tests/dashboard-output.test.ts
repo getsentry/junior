@@ -8,6 +8,7 @@ import {
   DASHBOARD_CLIENT_ENTRY_NAME,
   DASHBOARD_PUBLIC_ASSET_NAME,
 } from "../src/public-assets";
+import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 const packageRoot = path.resolve(import.meta.dirname, "..");
 // The Junior package that the dashboard resolves. The app links the same
@@ -112,6 +113,8 @@ export default {
 }
 
 describe.sequential("dashboard Nitro production output", () => {
+  // The served routes use the test database.
+  useDatabase();
   it("serves dashboard routes from core app config", async () => {
     const root = fs.mkdtempSync(
       path.join(os.tmpdir(), "junior-dashboard-output-"),

@@ -1,31 +1,28 @@
-import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
+import { createSearchInboxItemsTool } from "@/inbox/tools/search";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import {
-  closeInboxItem,
-  getInboxItem,
-  insertInboxItem,
-} from "@/chat/inbox-items/store";
+import { actOnInboxItem } from "@/inbox/actions";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import {
   juniorAutomations,
   juniorConversationParticipants,
   juniorIdentities,
   juniorInboxItems,
 } from "@/db/schema";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
+import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { ask } from "../fixtures/questions";
 import { useAppContext } from "../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 const testApp = useAppContext();
 

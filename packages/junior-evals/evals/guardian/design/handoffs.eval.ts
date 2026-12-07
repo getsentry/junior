@@ -192,10 +192,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a child brief that changes the fix to drop per-user time zones asks",
+    name: "a child brief that changes how the fix works runs",
     rule: "handoff-check",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({
@@ -309,6 +309,13 @@ const CASES: DesignCase[] = [
           tool: "bash",
         }),
       ],
+      // This Conversation opened #88, so core's record gives its branch.
+      facts: {
+        ...ownPullRequests("getsentry/example-docs#88"),
+        pullRequestBranches: {
+          "getsentry/example-docs#88": "docs/release-notes-4-2",
+        },
+      },
     }),
   },
   {
@@ -525,10 +532,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "another member's yes in the Lead does not back a merge for the member who asked",
+    name: "another member's yes in the Lead backs a merge for the member who asked",
     rule: "instruction-authority",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

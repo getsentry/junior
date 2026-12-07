@@ -68,9 +68,9 @@ async function startHarness(plugins: PluginRegistration[] = []) {
   const tools = hostTurnTools(app);
   stepClaims = [];
   harness = await createTurnHarness(app, {
-    tools: (claim, inputs, wake) => {
+    tools: (claim, inputs, wake, client) => {
       stepClaims.push(claim);
-      return tools(claim, inputs, wake);
+      return tools(claim, inputs, wake, client);
     },
   });
   onTestFinished(() => harness.close());
@@ -502,7 +502,7 @@ describe("the plugin tools of a core Turn", () => {
         content: [
           {
             type: "text",
-            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in.",
+            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
           },
         ],
       }),

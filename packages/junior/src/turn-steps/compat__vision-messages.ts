@@ -2,7 +2,7 @@
 // reads their image file ids. Core writes them only while main's Messages
 // hold the thread.
 import type { AppContext } from "@/app/context-types";
-import { appendConversationMessages } from "@/chat/conversations/messages";
+import { appendConversationMessages } from "@/conversations/messages";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 
 /** Saves the image file ids that vision set on the thread's Messages. */

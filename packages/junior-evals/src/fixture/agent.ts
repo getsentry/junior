@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
 import { forkConversationResponseSchema } from "@/api/schema";
-import { createConversationId } from "@/chat/conversations/web-input";
+import { createConversationId } from "@/conversations/web-input";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
@@ -182,6 +182,10 @@ export async function createFixtureAgent(
     const deployed = await createApp({
       ...appOptions,
       turnEngine: engine,
+      // The product waits 30 seconds after a watched event for more events.
+      // An eval sends its events as one batch, so the wait only adds time.
+      // `event-wake-delay.test.ts` in `packages/junior` covers the wait.
+      limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
       conversationWorkQueue: (consume) => queue.connect(consume),
       // Plugin tasks run in process. A call is idle only after they finish.
@@ -208,6 +212,7 @@ export async function createFixtureAgent(
   let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
   const coreQueue = await startEvalCoreQueue(appContext, {
+    run: appContext.config.turnEngine === "core",
     fetch: async (request) => await app.request(request),
     track,
   });

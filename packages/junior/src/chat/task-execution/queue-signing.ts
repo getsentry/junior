@@ -3,7 +3,7 @@ import {
   signQueueMessage,
   verifyQueueMessage,
   type QueueVerifyResult,
-} from "@/chat/queue/sign";
+} from "@/core/queue-sign";
 import {
   conversationQueueMessageSchema,
   type ConversationQueueMessage,

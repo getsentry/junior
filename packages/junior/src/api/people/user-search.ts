@@ -1,6 +1,6 @@
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
-import { readConversationAccessFromSql } from "../conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import { throwApiError } from "../http";
 import type { UserSearchQuery, UserSearchResult } from "../schema/user-search";
 import {

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,13 +12,13 @@ import type { AgentInstructionInput } from "@/chat/agent/types";
 import {
   appendAndEnqueueWebMessage,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
-import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { actOnInboxItem } from "@/inbox/actions";
+import { sendInboxItemMessages } from "@/inbox/messages";
+import { eventInboxItemInputs } from "@/inbox/prompt-input";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { webTurnInputs } from "@/chat/task-execution/mailbox-input";
 import {

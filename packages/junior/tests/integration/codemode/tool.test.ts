@@ -9,10 +9,10 @@ import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { turnBehavior } from "@/conversations/kind-behavior";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { useAppContext } from "../../fixtures/app-context";
@@ -74,6 +74,7 @@ describe("codemode tool", () => {
         turnTools: ROOT_TURN_TOOLS,
         workspace: {} as never,
       },
+      { toolState: createToolState() },
     );
     const resume = createResumeState(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,

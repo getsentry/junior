@@ -3,6 +3,7 @@ import {
   type DashboardBootstrap,
 } from "../src/api/schema";
 import type { DashboardAuth, DashboardSession } from "../src/auth";
+import type { ConversationOpenDetail } from "../src/conversation-open";
 
 export const dashboardEnvNames = [
   "BETTER_AUTH_SECRET",
@@ -53,5 +54,18 @@ export function embeddedBootstrap(
   const match = /window\.__JUNIOR_DASHBOARD_BOOTSTRAP__ = (.*);\n/.exec(html);
   return match
     ? dashboardBootstrapSchema.parse(JSON.parse(match[1]!))
+    : undefined;
+}
+
+/** Read the detail read that a Conversation page hands to the client. */
+export function embeddedConversationDetail(
+  html: string,
+): ConversationOpenDetail | undefined {
+  const match =
+    /&& window\.__JUNIOR_DASHBOARD_EARLY_DETAIL__\((.*)\);<\/script>/.exec(
+      html,
+    );
+  return match?.[1]
+    ? (JSON.parse(match[1]) as ConversationOpenDetail)
     : undefined;
 }

@@ -1,12 +1,12 @@
 // A completed core Turn as the work after a Turn reads it, from the rows that
 // core already stores: the Turn, its inputs, and the history it wrote.
 import type { AppContext } from "@/app/context-types";
-import type { CompletedTurn } from "@/chat/conversations/completed-turn";
+import type { CompletedTurn } from "@/conversations/completed-turn";
 import {
   conversationMessageProvenanceSchema,
   instructionActors,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { findTurn } from "@/core/turn/state";
 import { findTurnRequester, inputProvenance } from "./requester";

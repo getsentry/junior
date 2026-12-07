@@ -4,10 +4,10 @@ import type { KnownBlock } from "@slack/types";
 import type { User } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import { createSlackActor } from "@/chat/actor";
-import { getConversationIdByProviderConversation } from "@/chat/conversations/sql/bindings";
-import type { Conversation } from "@/chat/conversations/store";
+import { getConversationIdByProviderConversation } from "@/conversations/sql/bindings";
+import type { Conversation } from "@/conversations/store";
 import { parseDashboardConversationLink } from "@/chat/dashboard-link";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { withSpan } from "@/chat/logging";
@@ -37,7 +37,7 @@ import {
 import { slackMessageTsSchema } from "@/chat/slack/timestamp";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import { deferConversationMove } from "@/chat/task-execution/store";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import type {
   SlackChannelScope,
@@ -354,7 +354,7 @@ async function continueHere(
       await showContinuesIn(app, conversation, click, result.locationUrl);
       return;
     }
-    const waiting = await deferConversationMove({
+    const waiting = await deferConversationMove(app, {
       state: app.state,
       conversationId: click.conversationId,
       move: click,

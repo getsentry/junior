@@ -6,10 +6,10 @@
 import {
   deleteWebAuthorization,
   getWebAuthorization,
-} from "@/chat/conversations/web-authorization";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
-import { mapBounded } from "@/chat/fan-out";
+} from "@/conversations/web-authorization";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
+import { mapBounded } from "@/core/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurn } from "@/core/turn/state";
 import type { HostEngineContext } from "./engine-context";

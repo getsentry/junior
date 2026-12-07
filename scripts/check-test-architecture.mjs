@@ -30,13 +30,18 @@ const SHARED_WORKER_TEST_ROOTS = [
   `${JUNIOR_TESTS_ROOT}integration/`,
   `${JUNIOR_TESTS_ROOT}fixtures/`,
 ];
-// Integration tests may not mock any module. These layers may mock only an
+const DASHBOARD_TESTS_DIR = "packages/junior-dashboard/tests";
+// Integration tests may not mock any module. These roots may mock only an
 // external package.
 const MODULE_MOCK_TEST_ROOTS = [
   `${JUNIOR_TESTS_ROOT}unit/`,
   `${JUNIOR_TESTS_ROOT}component/`,
+  `${JUNIOR_TESTS_ROOT}fixtures/`,
+  "packages/junior-evals/",
+  `${DASHBOARD_TESTS_DIR}/`,
 ];
-const JUNIOR_SOURCE_ROOT = "packages/junior/src/";
+// A relative mock path that resolves into a package's own source.
+const PACKAGE_SOURCE_PATH = /^packages\/[^/]+\/src\//;
 // Guardian and classifier evals call one model boundary and do not run the
 // agent.
 const ISOLATED_EVAL_ROOTS = [
@@ -98,6 +103,16 @@ const RULES = [
   },
 ];
 
+const JUNIOR_MODULE_MOCK_RULE = {
+  id: "junior-module-mocks",
+  message:
+    "tests, test fixtures, and evals must not mock Junior modules; build a real app context and pass it in. Mock only an external package",
+  count: (file) =>
+    MODULE_MOCK_TEST_ROOTS.some((root) => file.path.startsWith(root))
+      ? countJuniorModuleMocks(file)
+      : 0,
+};
+
 /**
  * Rules from the agent test fixture contract. Each rule has a baseline list of
  * the files that break it today. A list can only get shorter.
@@ -144,16 +159,7 @@ const AGENT_TEST_RULES = [
         ? countMatches(file.contents, /\bprocess\.env\s*=(?!=)/g)
         : 0,
   },
-  {
-    id: "junior-module-mocks",
-    message:
-      "unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package",
-    pathPrefix: JUNIOR_TESTS_ROOT,
-    count: (file) =>
-      MODULE_MOCK_TEST_ROOTS.some((root) => file.path.startsWith(root))
-        ? countJuniorModuleMocks(file)
-        : 0,
-  },
+  JUNIOR_MODULE_MOCK_RULE,
   {
     id: "runtime-composition",
     message:
@@ -307,9 +313,9 @@ export const SOURCE_RULES = [
   {
     id: "kind-behavior",
     message:
-      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in chat/conversations/kind-behavior.ts; read turnBehavior instead",
+      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in conversations/kind-behavior.ts; read turnBehavior instead",
     pathPrefix: "packages/junior/src/",
-    exclude: ["packages/junior/src/chat/conversations/kind-behavior.ts"],
+    exclude: ["packages/junior/src/conversations/kind-behavior.ts"],
     count: countKindBranches,
   },
 ];
@@ -367,7 +373,7 @@ function isJuniorModule(filePath, source) {
   const resolved = path.posix.normalize(
     path.posix.join(path.posix.dirname(filePath), source),
   );
-  return resolved.startsWith(JUNIOR_SOURCE_ROOT);
+  return PACKAGE_SOURCE_PATH.test(resolved);
 }
 
 function agentRuleApplies(rule, filePath) {
@@ -604,6 +610,11 @@ export async function run({ root, files }) {
     ...checkIntegrationTestArchitecture(await tests(TEST_ROOTS)),
     ...checkDatabaseTestFixtures(await tests(DATABASE_TEST_ROOTS)),
     ...checkAgentTestArchitecture(await sources(AGENT_TEST_ROOTS), baseline),
+    ...checkAgentTestArchitecture(
+      await collect([DASHBOARD_TESTS_DIR], /\.tsx?$/),
+      baseline,
+      [JUNIOR_MODULE_MOCK_RULE],
+    ),
     ...checkAgentTestArchitecture(
       await sources(SOURCE_ROOTS),
       baseline,

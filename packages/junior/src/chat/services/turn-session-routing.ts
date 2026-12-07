@@ -15,11 +15,8 @@ import {
   getDispatchConversationId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
-import type {
-  Conversation,
-  ConversationStore,
-} from "@/chat/conversations/store";
-import type { Location } from "@/chat/conversations/location";
+import type { Conversation, ConversationStore } from "@/conversations/store";
+import type { Location } from "@/conversations/location";
 import type { SessionSource } from "@/chat/source";
 
 // TODO(dcramer): Remove TurnSessionRouting and this module after every resume

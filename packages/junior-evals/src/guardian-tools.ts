@@ -17,13 +17,13 @@ import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
@@ -113,8 +113,16 @@ async function unavailable(): Promise<never> {
 /** Linear teams whose issues sync to public GitHub repositories. */
 export const LINEAR_PUBLIC_TEAMS = ["PY", "RUBY", "GO", "JAVA"];
 
+/** The person who asks in the Guardian evals' Slack thread. */
+export const GUARDIAN_ACTOR = {
+  platform: "slack",
+  teamId: "TGUARDIAN",
+  userId: "UGUARDIAN",
+} as const;
+
 /** A public Slack thread, like the one of the evals' `slackContext()`. */
 const context = {
+  actor: GUARDIAN_ACTOR,
   conversationId: "slack:CGUARDIAN:1700000000.100000",
   conversationPrivacy: "public",
   destination: {
@@ -181,7 +189,7 @@ async function buildEvalAgent(): Promise<EvalAgent> {
   process.env["GOOGLE_WORKSPACE_ACCOUNT_EMAIL"] ??= "junior@example.com";
   // createApp registers the plugins as a host does. It only reads the env
   // that the Guardian eval config already set, so the reviewer model stays
-  // the same, and the database client it makes does not connect.
+  // the same.
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([
       githubPlugin(),
@@ -196,10 +204,12 @@ async function buildEvalAgent(): Promise<EvalAgent> {
   return {
     app,
     tools: {
-      ...(createTools([], {}, { ...context, app }) as Record<
-        string,
-        AnyToolDefinition
-      >),
+      ...(createTools(
+        [],
+        {},
+        { ...context, app },
+        { toolState: createToolState() },
+      ) as Record<string, AnyToolDefinition>),
       // Tools that production offers only on some installs or Runs.
       runOperatorSql: createRunOperatorSqlTool(app),
       updateUserCustomization: createUpdateUserCustomizationTool({

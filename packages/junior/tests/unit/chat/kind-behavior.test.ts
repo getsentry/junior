@@ -3,7 +3,7 @@ import {
   isPersonInput,
   promptModeTurnTools,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 
 const rootTurn = {
   delivery: "location",
@@ -103,6 +103,13 @@ describe("turnBehavior", () => {
         relatedConversations: false,
         tools: { ...rootTurn.tools, settings: false },
       },
+    },
+    // A Quick question asks only about its inherited history.
+    {
+      kind: "quick_question",
+      hasParent: false,
+      personInput: true,
+      expected: { ...rootTurn, relatedConversations: false },
     },
     // A person's reply in the run's thread runs like a root Turn.
     {

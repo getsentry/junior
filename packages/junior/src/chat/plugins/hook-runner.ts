@@ -1,6 +1,6 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/core/fan-out";
 
 /** The result of one plugin hook: its value, or the error it threw. */
 export type PluginHookOutcome<T> =

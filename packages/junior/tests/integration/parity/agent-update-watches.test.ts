@@ -1,11 +1,11 @@
 // Watches on a child agent's updates: another Conversation that watches the
-// child hears when the child's Turns end, on each engine.
+// child hears when the child's Turns end or wait on a person, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
-import { AGENT_RESOURCE_TYPE } from "@/chat/conversations/watch-events";
+import { AGENT_RESOURCE_TYPE } from "@/conversations/watch-events";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -100,8 +100,8 @@ async function watchedChild(
     kind?: "task" | "thread";
     /** How the child answers its deploy Event. */
     deployStep?: AgentStep | string;
-    /** How the child answers a person's PERSON-IN-THREAD. */
-    personStep?: AgentStep;
+    /** How the child answers a person's PERSON-IN-THREAD: a step, or steps. */
+    personStep?: AgentStep | Array<AgentStep | string>;
   } = {},
 ) {
   const fixture = await createEngineFixture({
@@ -110,7 +110,11 @@ async function watchedChild(
   });
   // Later requests hold earlier texts, so the newest text routes first.
   if (personStep) {
-    fixture.model.replyIn("PERSON-IN-THREAD", personStep, "", ...SPARE_STEPS);
+    fixture.model.replyIn(
+      "PERSON-IN-THREAD",
+      ...(Array.isArray(personStep) ? personStep : [personStep, ""]),
+      ...SPARE_STEPS,
+    );
   }
   // The update's text reaches the starter and each watcher.
   fixture.model.replyIn("SECOND-DONE", "Noted.", ...SPARE_STEPS);
@@ -132,7 +136,7 @@ async function watchedChild(
 
   const settle = async () => {
     await fixture.drain();
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
     return fixture.model.agentPrompts();
   };
@@ -239,6 +243,59 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("agent-teams:watch-quiet-update-note", () => {
+      it("adds no quiet note when another Watch of the watcher starts a Turn for the update", async () => {
+        const { fixture, childId, messageChild, settle } =
+          await watchedChild(engine);
+        // createWatch refuses a Watch whose every event is quiet, and an
+        // agent sends only agent.update, so this Watch names one more event.
+        await fixture.watch({
+          conversationId: fixture.conversationId(WATCHER_TS),
+          events: [AGENT_UPDATE_EVENT_TYPE, "agent.retired"],
+          quietEvents: [AGENT_UPDATE_EVENT_TYPE],
+          expiresAtMs: Date.now() + 3_600_000,
+          identifier: childId,
+          intent: "Keep track of the worker.",
+          label: "The worker, quietly",
+          namespace: CORE_EVENT_NAMESPACE,
+          resourceType: AGENT_RESOURCE_TYPE,
+        });
+
+        expect(watchResults(await messageChild())).toHaveLength(1);
+        fixture.model.replyIn("WATCHER-AGAIN", "Still here.", ...SPARE_STEPS);
+        await fixture.mention({
+          text: "WATCHER-AGAIN",
+          ts: "1712345.000500",
+          threadTs: WATCHER_TS,
+        });
+        const prompts = await settle();
+
+        expect(prompts.flatMap(messageTexts).join("\n")).not.toContain(
+          "A Watch received this Event quietly",
+        );
+      });
+    });
+
+    describe("agent-teams:stopped-keeps-watches", () => {
+      it("tells the child's Watch that a stop stopped it", async () => {
+        const { fixture, childId, settle } = await watchedChild(engine);
+
+        await fixture.threadMessage({
+          text: "stop",
+          ts: "1712345.000400",
+          threadTs: THREAD_TS,
+        });
+        const results = watchResults(await settle());
+
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatch(
+          new RegExp(
+            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="stopped"`,
+          ),
+        );
+      });
+    });
+
     describe("agent-teams:result-watch-event-turn-skip", () => {
       it("skips a Turn that only the child's own Watch Events started", async () => {
         const { fixture, childId, messageChild, settle } =
@@ -267,6 +324,70 @@ describe.each(ENGINES)(
         );
         expect(results).toHaveLength(1);
         expect(results[0]).toMatch(/ source="watch" status="failed"/);
+      });
+    });
+
+    describe("agent-teams:result-waiting-not-to-starter", () => {
+      it("tells the Thread's Watch once that it waits on a person, and its parent nothing", async () => {
+        const { fixture, childId, settle } = await watchedChild(engine, {
+          kind: "thread",
+          personStep: [
+            calls({
+              name: "askUserQuestion",
+              arguments: {
+                questions: [
+                  {
+                    question: "Ship it?",
+                    header: "Ship",
+                    options: [
+                      { label: "Ship", description: "Ship." },
+                      { label: "Wait", description: "Wait." },
+                    ],
+                  },
+                ],
+              },
+            }),
+            "Asked.",
+          ],
+        });
+
+        await fixture.webJoin(fixture.conversationId(THREAD_TS));
+        await fixture.webMessage({
+          text: "PERSON-IN-THREAD",
+          conversationId: childId,
+        });
+        await settle();
+        const prompts = await settle();
+
+        const watcherInputs = (
+          await fixture.events(fixture.conversationId(WATCHER_TS))
+        ).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "user"
+            ? [String(event.payload["text"])]
+            : [],
+        );
+        const waiting = watcherInputs.flatMap(
+          (text) =>
+            text.match(
+              /<agent-result [^>]*source="watch" status="waiting"[^>]*>[^]*?<\/agent-result>/g,
+            ) ?? [],
+        );
+        expect(waiting).toEqual([expect.stringContaining("Ship it?")]);
+        const parent = prompts.flatMap((prompt) =>
+          messageTexts(prompt).flatMap(
+            (text) =>
+              text.match(
+                /<agent-result [^>]*source="child_agent" status="(\w+)"[^>]*>[^]*?<\/agent-result>/g,
+              ) ?? [],
+          ),
+        );
+        // The parent hears that the person's Turn ended, but not the wait.
+        expect(parent).toContainEqual(
+          expect.stringMatching(/Asked\.\n<\/agent-result>$/),
+        );
+        expect(
+          parent.filter((text) => text.includes('status="waiting"')),
+        ).toEqual([]);
       });
     });
 

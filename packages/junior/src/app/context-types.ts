@@ -11,14 +11,13 @@ import type { AppStores } from "@/chat/db";
 import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { QueueProvider } from "@/core/queue-provider";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
 import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
-import type { Env } from "@/config/fields";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
 
@@ -57,8 +56,6 @@ export interface AppContext {
    */
   builtSystemPrompts: BuiltSystemPrompts | undefined;
   config: ChatConfig;
-  /** The environment that `config` was loaded from. */
-  env: Readonly<Env>;
   paths: AppPaths;
   sql: JuniorSqlExecutor;
   stores: AppStores;
@@ -103,6 +100,10 @@ export interface AppContext {
     ClaimedTurn,
     ToolPlan & {
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
+      /** False for a Turn with an `only` tool list, which gets no skills. */
+      listsSkills: boolean;
+      /** A Quick question with its Slack source's system prompt. */
+      repliesOnWeb: boolean;
       sandbox: Pick<
         AgentSandbox,
         "captureRepositoryInstructions" | "sandboxRef"

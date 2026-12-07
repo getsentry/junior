@@ -13,7 +13,7 @@ import path from "node:path";
 
 const BASELINE = "scripts/inbox-item-fields-baseline.json";
 const SCHEMA = "packages/junior/src/db/schema/inbox-items.ts";
-const PAYLOAD_SCHEMA = "packages/junior/src/api/schema/inbox-item.ts";
+const PAYLOAD_SCHEMA = "packages/junior/src/inbox/schema.ts";
 const TABLE = "junior_inbox_items";
 const FIX =
   "An Inbox item stores only fields that every item uses, and its subject { kind, id }. Read a field that one subject kind uses, such as a state, a title, or a provider id, from the subject (design/inbox.md).";

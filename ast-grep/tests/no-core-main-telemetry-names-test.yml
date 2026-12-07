@@ -1,0 +1,8 @@
+id: no-core-main-telemetry-names
+valid:
+  - 'log.warn("turn.sweep.requeued", { "app.turn.id": turnId });'
+  - 'span.setAttributes({ ...spans.failure(failure), "error.type": failure.kind });'
+invalid:
+  - 'log.warn("conversation.work.pending.requeued", attributes);'
+  - 'const attributes = { "app.ai.provider_error.kind": failure.kind };'
+  - 'const attributes = { "app.turn.engine": "core" };'

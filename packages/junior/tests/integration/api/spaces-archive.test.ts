@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
-import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationArchive } from "@/conversations/archive";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+} from "@/conversations/stop-state";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import {
   apiFor,
@@ -42,17 +42,17 @@ describe("Space archive API", () => {
       const conversation = await testApp().stores.conversations.get({
         conversationId,
       });
-      return await request(
-        ana,
-        "PATCH",
-        `/conversations/${encodeURIComponent(conversationId)}/archive`,
-        {
-          applyToChildren: true,
-          lastSeenAt: new Date(
-            conversation?.lastActivityAtMs ?? 0,
-          ).toISOString(),
-        },
-      );
+      return await request(ana, "POST", "/conversations/archive", {
+        applyToChildren: true,
+        conversations: [
+          {
+            conversationId,
+            lastSeenAt: new Date(
+              conversation?.lastActivityAtMs ?? 0,
+            ).toISOString(),
+          },
+        ],
+      });
     };
     // A Conversation archived on its own stays archived after a restore.
     expect((await archiveConversation(done)).status).toBe(200);
@@ -123,16 +123,15 @@ describe("Space archive API", () => {
     expect(await getConversationStoppedAtMs(testApp(), first)).toBeUndefined();
     expect(
       (
-        await request(
-          ana,
-          "PATCH",
-          `/conversations/${encodeURIComponent(lead.conversationId)}/archive`,
-          {
-            applyToChildren: true,
-            archived: true,
-            lastSeenAt: new Date(0).toISOString(),
-          },
-        )
+        await request(ana, "POST", "/conversations/archive", {
+          applyToChildren: true,
+          conversations: [
+            {
+              conversationId: lead.conversationId,
+              lastSeenAt: new Date(0).toISOString(),
+            },
+          ],
+        })
       ).status,
     ).toBe(200);
     expect(await getConversationStoppedAtMs(testApp(), first)).toBeDefined();
@@ -145,12 +144,15 @@ describe("Space archive API", () => {
     // A restore of the Lead as any root restores the Space row too.
     expect(
       (
-        await request(
-          ana,
-          "PATCH",
-          `/conversations/${encodeURIComponent(lead.conversationId)}/archive`,
-          { archived: false, lastSeenAt: new Date(0).toISOString() },
-        )
+        await request(ana, "POST", "/conversations/archive", {
+          archived: false,
+          conversations: [
+            {
+              conversationId: lead.conversationId,
+              lastSeenAt: new Date(0).toISOString(),
+            },
+          ],
+        })
       ).status,
     ).toBe(200);
   });

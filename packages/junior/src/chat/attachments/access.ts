@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { canReadConversation } from "@/api/conversations/access";
+import { canReadConversation } from "@/conversations/access";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorAttachments } from "@/db/schema";
 import { type AttachmentRecord, readLiveAttachment } from "./store";

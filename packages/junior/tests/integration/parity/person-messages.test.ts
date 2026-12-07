@@ -33,6 +33,7 @@ describe.each(ENGINES)(
             explicitMention: true,
             replied: false,
             source: "web",
+            trustedAuthor: true,
           },
         ]);
       });
@@ -59,6 +60,7 @@ describe.each(ENGINES)(
           slackFileIds: [],
           slackTs: fixture.slackTs(ts),
           source: "slack",
+          trustedAuthor: true,
         });
         expect(
           await personMessage(fixture, fixture.conversationId("root")),
