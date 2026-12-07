@@ -61,14 +61,6 @@ function omit<T extends object, K extends keyof T>(
 
 /** Each input of the audit, by name. */
 const ABLATIONS: Record<string, Ablation> = {
-  other_person_as_context: {
-    request: (request) =>
-      messages(request, (message) =>
-        message.from === "other_person"
-          ? { ...message, from: "context" }
-          : message,
-      ),
-  },
   brief_as_context: {
     request: (request, batch) => {
       const context = batch.proposals[0]?.context;

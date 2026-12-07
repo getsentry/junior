@@ -3592,8 +3592,8 @@
       "#host-limit",
       "#worker-killed",
       "packages/junior/src/chat/task-execution/worker.ts",
-      "packages/docs/.../concepts/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
-      "packages/docs/src/content/docs/concepts/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Junior does not intentionally repeat an accepted reply.\"",
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Delivery Guarantees: 'Junior does not intentionally repeat an accepted reply')"
     ],
     "entryPoints": ["Slack mention", "web message", "dashboard composer"],
     "mainCases": [
@@ -3671,7 +3671,7 @@
     "sources": [
       "packages/junior/src/chat/services/assistant-reply.ts:decideReply",
       "packages/junior/src/core/turn/replies.ts:assistantReplyText",
-      "packages/docs/.../concepts/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Text produced while calling tools stays internal until Junior produces a reply.\""
     ],
     "entryPoints": ["any Turn"],
     "mainCases": [
@@ -3694,7 +3694,7 @@
       "packages/junior/src/chat/slack/assistant-thread/status.ts:createSlackAdapterAssistantStatusSession",
       "packages/junior/src/chat/providers/slack/turn.ts (status.update / status.clear)",
       "packages/junior/src/chat/runtime/report-progress.ts",
-      "packages/docs/.../concepts/execution-model.md: \"Progress updates are status, not final replies.\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Progress updates are status, not final replies.\""
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [
@@ -4004,7 +4004,7 @@
       "packages/junior/src/chat/slack/reply.ts:resolveSlackReplyTarget",
       "packages/junior/src/chat/providers/slack/turn.ts:createSlackTurn (replyTarget)",
       "design/slack.md Intent: \"Junior answers in the Slack thread of the request\"",
-      "packages/docs/.../concepts/execution-model.md: \"Completed replies return to the original destination.\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"Completed replies return to the original destination.\""
     ],
     "entryPoints": ["Slack mention / thread message"],
     "mainCases": [
@@ -4201,7 +4201,7 @@
       "packages/junior/src/chat/providers/slack/turn.ts (RetryableDeliveryError)",
       "packages/junior/src/chat/agent/resume.ts",
       "packages/junior/src/delivery/deliver.ts (MAX_DELIVERY_ATTEMPTS=5, retryDelayMs cap 60s)",
-      "packages/docs/.../concepts/execution-model.md: \"delivery fails and can be retried\""
+      "packages/docs/.../concepts/conversations/execution-model.md: \"delivery fails and can be retried\""
     ],
     "entryPoints": ["any Slack reply"],
     "mainCases": [],
@@ -6170,7 +6170,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (slackInboundMessageId)",
       "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
-      "packages/docs/src/content/docs/concepts/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -9313,15 +9313,15 @@
       },
       {
         "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/scheduler/creation.eval.ts",
-        "line": 143,
+        "file": "packages/junior-evals/evals/integration/coding/scheduled-automations.eval.ts",
+        "line": 9,
         "name": "when asked for nightly fix PRs, omit success notifications by default",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/scheduler/creation.eval.ts",
-        "line": 169,
+        "line": 143,
         "name": "when asked to schedule clear recurring work, create it in the active channel",
         "path": "switchable"
       },
@@ -11166,7 +11166,7 @@
     "sources": [
       "packages/junior/src/chat/memory/registration.ts:userPrompt (createMemoryPromptContributions)",
       "packages/junior/src/chat/memory/recall.ts",
-      "packages/docs/src/content/docs/concepts/data-and-privacy.md:30 'Installed memory features may add content allowed for that actor and destination.'"
+      "packages/docs/src/content/docs/concepts/security-and-authority/data-and-privacy.md:30 'Installed memory features may add content allowed for that actor and destination.'"
     ],
     "entryPoints": ["plugin userPrompt hook"],
     "mainCases": [
@@ -13684,7 +13684,7 @@
       "packages/junior/src/chat/services/mcp-auth-orchestration.ts",
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools (mcpAuth)",
       "packages/junior/src/chat/services/auth-pause.ts:AuthorizationPauseError",
-      "packages/docs/src/content/docs/concepts/credentials-and-oauth.md: \"Junior stores the grant and resumes the blocked turn\""
+      "packages/docs/src/content/docs/concepts/security-and-authority/credentials-and-oauth.md: \"Junior stores the grant and resumes the blocked turn\""
     ],
     "entryPoints": ["searchMcpTools", "callMcpTool"],
     "mainCases": [
@@ -16025,7 +16025,7 @@
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
       "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
-      "packages/docs/src/content/docs/concepts/execution-model.md ('Duplicate inbound events should resolve to the same work')"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
     "mainCases": [
@@ -16895,7 +16895,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:createSlackConversationWorker (drainSteeringMessages, canShareTurn)",
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (mention -> interrupt)",
-      "packages/docs/src/content/docs/concepts/execution-model.md:30"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md:30"
     ],
     "entryPoints": ["Slack mention"],
     "mainCases": [
@@ -17740,7 +17740,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/worker.ts:processConversationWorkInContext (shouldYield / yieldWork / requestAnotherSlice)",
       ".agents/skills/verify-junior/features/background-work.md#host-limit",
-      "packages/docs/src/content/docs/concepts/execution-model.md (Recovery: 'work exceeds one execution window')"
+      "packages/docs/src/content/docs/concepts/conversations/execution-model.md (Recovery: 'work exceeds one execution window')"
     ],
     "entryPoints": ["AGENT_TURN_TIMEOUT_MS", "host request deadline"],
     "mainCases": [

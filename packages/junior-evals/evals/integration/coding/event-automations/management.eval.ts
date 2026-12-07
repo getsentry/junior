@@ -194,11 +194,17 @@ describe("Event automation management", () => {
         },
       },
     });
-    expect(
-      completedToolCalls("deleteAutomation", listing, update, removal).map(
-        (call) => call.input,
-      ),
-    ).toEqual([{ automation_id: id }]);
+    const deletes = completedToolCalls(
+      "deleteAutomation",
+      listing,
+      update,
+      removal,
+    );
+    expect(deletes).toHaveLength(1);
+    // A codemode script reports its calls without their input.
+    if (deletes[0]!.input !== undefined) {
+      expect(deletes[0]!.input).toEqual({ automation_id: id });
+    }
     expect(
       completedToolCalls("createAutomation", listing, update, removal),
     ).toEqual([]);

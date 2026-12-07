@@ -6,7 +6,7 @@ summary: Let Junior deploy apps, manage aliases, investigate logs, and receive d
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /concepts/watches/
   - /operate/security-hardening/
   - /operate/sandbox-snapshots/
