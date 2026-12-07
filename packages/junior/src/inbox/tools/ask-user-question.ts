@@ -86,7 +86,7 @@ export const askUserQuestionToolDefinition = zodToolDefinition({
         .nullable()
         .optional()
         .describe(
-          "Who is asked. Omit for the person in this Turn, else the Automation creator in an Automation run, else the people still subscribed to the Conversation.",
+          "Who is asked. Omit for the person in this Turn, else the Automation creator in an Automation run, else the Participants who have not left the Conversation.",
         ),
     })
     .strict(),

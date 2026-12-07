@@ -211,7 +211,7 @@ describe("Spaces API", () => {
     const lead = await leadOf(bo, space.id);
     expect((await postMessage(bo, lead, "spaces-api-post")).status).toBe(403);
     expect(await readByBo()).toMatchObject({ viewerIsMember: false });
-    expect(await detail(bo, lead)).toHaveProperty("subscribed", false);
+    expect(await detail(bo, lead)).toHaveProperty("joined", false);
     const joined = await request(
       bo,
       "PUT",
@@ -405,7 +405,7 @@ describe("Spaces API", () => {
     // Only a root is joined or left. The Space's work follows its Lead, so
     // its detail offers neither, and both refuse.
     const inSpaceDetail = await detail(ana, inSpace);
-    expect(inSpaceDetail).not.toHaveProperty("subscribed");
+    expect(inSpaceDetail).not.toHaveProperty("joined");
     const leadId = inSpaceDetail.parentConversationId!;
     for (const method of ["PUT", "DELETE"] as const) {
       const refused = await request(
@@ -416,8 +416,8 @@ describe("Spaces API", () => {
       expect(refused.status).toBe(409);
     }
 
-    // The last subscriber leaving the Lead never archives it.
-    expect(await detail(ana, leadId)).toHaveProperty("subscribed", true);
+    // The last joined Participant leaving the Lead never archives it.
+    expect(await detail(ana, leadId)).toHaveProperty("joined", true);
     const left = await request(
       ana,
       "DELETE",

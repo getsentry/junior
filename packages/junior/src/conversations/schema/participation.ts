@@ -16,7 +16,7 @@ export const conversationJoinResponseSchema = z
 
 /**
  * The root after the viewer left it. `archivedAt` is set when the viewer
- * was the last subscriber, so leaving archived it for everyone.
+ * was the last joined Participant, so leaving archived it for everyone.
  */
 export const conversationLeaveResponseSchema = z
   .object({
@@ -50,9 +50,3 @@ export type ConversationLeaveResponse = z.infer<
 export type ConversationJoinResponse = z.infer<
   typeof conversationJoinResponseSchema
 >;
-
-/** The person's subscription after a Join or Leave in their feed. */
-export type ConversationSubscriptionResponse = {
-  archivedAt: string | null;
-  subscribed: boolean;
-};

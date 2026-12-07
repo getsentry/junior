@@ -405,9 +405,9 @@ async function readConversationDetailFromSql(
     // is not a Participant of a public root can Join it.
     ...(isRoot &&
     (report.isParticipant
-      ? state.subscribed !== undefined
+      ? state.joined !== undefined
       : access?.visibility === "public")
-      ? { subscribed: report.isParticipant && state.subscribed === true }
+      ? { joined: report.isParticipant && state.joined === true }
       : undefined),
     ...(canContinueInSlack(record.conversation, access)
       ? { canContinueInSlack: true as const }

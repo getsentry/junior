@@ -52,7 +52,8 @@ import {
   type StaticZodToolDefinition,
   zodTool,
 } from "@/chat/tool-support/zod-tool";
-import { setConversationSubscriptionToolDefinition } from "@/chat/tools/conversation-subscription";
+import { joinConversationToolDefinition } from "@/chat/tools/join-conversation";
+import { leaveConversationToolDefinition } from "@/chat/tools/leave-conversation";
 import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
 import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
 import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
@@ -218,9 +219,13 @@ const CORE_TOOLS = {
       listedTools.userCustomization,
     definition: () => updateUserCustomizationToolDefinition,
   },
-  setConversationSubscription: {
-    when: ({ listedTools }) => listedTools.subscriptions,
-    definition: () => setConversationSubscriptionToolDefinition,
+  joinConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => joinConversationToolDefinition,
+  },
+  leaveConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => leaveConversationToolDefinition,
   },
   listSpaces: always(listSpacesToolDefinition),
   moveConversationToSpace: {

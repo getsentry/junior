@@ -102,7 +102,7 @@ import {
   setMockConversationArchived,
   setMockConversationPinned,
   setMockConversationDeliveryPaused,
-  setMockConversationSubscribed,
+  setMockConversationJoined,
   setMockPinOrder,
   setMockConversationTitle,
   setMockConversationAutoArchive,
@@ -620,7 +620,7 @@ export function createMockReportingApi(): Hono<{
       if (!params.success) {
         return errorResponse("Invalid route parameters.", 400);
       }
-      const result = setMockConversationSubscribed(
+      const result = setMockConversationJoined(
         params.data.conversationId,
         joined,
       );

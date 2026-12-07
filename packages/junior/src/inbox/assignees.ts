@@ -132,7 +132,7 @@ export async function conversationParticipantUserIds(
 
 /**
  * Return the active Participants of a Conversation: the people who have not
- * unsubscribed from it.
+ * left it.
  */
 export async function activeParticipantUserIds(
   db: JuniorDatabase,
@@ -141,7 +141,7 @@ export async function activeParticipantUserIds(
   return await participantUserIds(
     db,
     [conversationId],
-    isNull(juniorConversationParticipants.unsubscribedAt),
+    isNull(juniorConversationParticipants.leftAt),
   );
 }
 

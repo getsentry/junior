@@ -155,10 +155,10 @@ function treeNeedsNoOne() {
 }
 
 /**
- * True when no subscribed participant of the row's root pinned it or turned
+ * True when no joined Participant of the row's root pinned it or turned
  * auto-archive off for it. Archive applies to everyone, so one person's run
- * must not undo another person's pin or manual restore. A person who
- * unsubscribed no longer keeps it.
+ * must not undo another person's pin or manual restore. A person who left
+ * no longer keeps it.
  */
 function noParticipantKeepsRoot() {
   const keeper = alias(juniorConversationParticipants, "keeping_participant");
@@ -171,7 +171,7 @@ function noParticipantKeepsRoot() {
           keeper.rootConversationId,
           juniorConversationParticipants.rootConversationId,
         ),
-        isNull(keeper.unsubscribedAt),
+        isNull(keeper.leftAt),
         or(isNotNull(keeper.pinnedAt), eq(keeper.autoArchive, false)),
       ),
     );
@@ -209,8 +209,8 @@ function rootIsArchivable() {
 function archivableRow(run: ArchiveRun) {
   return and(
     eq(juniorConversationParticipants.userId, run.userId),
-    // A person who unsubscribed left the conversation to the others.
-    isNull(juniorConversationParticipants.unsubscribedAt),
+    // A person who left gave the conversation to the others.
+    isNull(juniorConversationParticipants.leftAt),
     rootIsArchivable(),
     // A pin keeps the conversation in the feed on purpose.
     noParticipantKeepsRoot(),

@@ -67,8 +67,8 @@ export function ConversationDock(
   const data = dock.detail.data;
   if (view === "rich" && data && data.kind !== "task") {
     // The detail offers Join only on a public root, to a reader who is not
-    // a Participant (`subscribed: false`).
-    if (data.subscribed === false) {
+    // a Participant (`joined: false`).
+    if (data.joined === false) {
       return <ConversationJoinDock joining={joining} onJoin={onJoin} />;
     }
     // The person who started a Conversation is a Participant until they

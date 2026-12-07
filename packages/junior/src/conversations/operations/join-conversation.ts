@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { defineOperation, writeAnnotations } from "@/api/operation";
-import { conversationJoinResponseSchema } from "../schema/subscription";
-import { joinConversation } from "../subscription";
+import { conversationJoinResponseSchema } from "../schema/participation";
+import { joinConversation } from "../participation";
 import { conversationIdInput } from "./inputs";
 
 /** The viewer joins a Conversation. Nobody adds another person this way. */

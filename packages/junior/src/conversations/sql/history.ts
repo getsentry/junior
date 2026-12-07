@@ -83,8 +83,8 @@ const messageHistoryEventTypes = [
 ] as const;
 
 /**
- * True when a Turn input message is addressed to Junior, which subscribes its
- * author again (contract: `conversations/subscription.ts`). A Slack
+ * True when a Turn input message is addressed to Junior, which joins its
+ * author again (contract: `conversations/participation.ts`). A Slack
  * message in a subscribed thread that does not mention Junior is marked
  * `explicitMention: false`. Other Sources, such as the dashboard and Slack
  * mentions and DMs, always address Junior.
@@ -344,9 +344,9 @@ class SqlConversationEventStore implements ConversationEventStore {
           ),
         ),
       );
-    // A person who restores an archived root also subscribes again, so a
+    // A person who restores an archived root also joins again, so a
     // restored root is never left in no feed (contract:
-    // `conversations/subscription.ts`).
+    // `conversations/participation.ts`).
     const rootArchived = await rootConversationIsArchived(
       this.executor,
       conversationId,
@@ -367,7 +367,7 @@ class SqlConversationEventStore implements ConversationEventStore {
         conversationId,
         atMs: row.createdAt.getTime(),
         message: true,
-        resubscribe: eventAddressesJunior(data) || (rootArchived && unarchives),
+        rejoin: eventAddressesJunior(data) || (rootArchived && unarchives),
       });
       restores ||= isParticipant && unarchives;
     }

@@ -84,7 +84,7 @@ export type TurnBehavior = {
   tools: {
     agents: AgentTools;
     inbox: boolean;
-    subscriptions: boolean;
+    joinLeave: boolean;
     userCustomization: boolean;
     /**
      * The Turn changes settings for its person, such as the configuration of
@@ -129,7 +129,7 @@ const ROOT: TurnBehavior = {
   tools: {
     agents: "children",
     inbox: true,
-    subscriptions: true,
+    joinLeave: true,
     userCustomization: true,
     settings: true,
     reply: false,
@@ -184,7 +184,7 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   tools: {
     agents: "children_and_parent",
     inbox: false,
-    subscriptions: false,
+    joinLeave: false,
     userCustomization: false,
     settings: false,
     reply: false,
@@ -207,7 +207,7 @@ const AGENT_IN_THREAD: TurnBehavior = {
 const THREAD_TOOLS: TurnBehavior["tools"] = {
   ...AGENT_IN_THREAD.tools,
   inbox: PERSON_IN_THREAD.tools.inbox,
-  subscriptions: PERSON_IN_THREAD.tools.subscriptions,
+  joinLeave: PERSON_IN_THREAD.tools.joinLeave,
   userCustomization: PERSON_IN_THREAD.tools.userCustomization,
   settings: PERSON_IN_THREAD.tools.settings,
   noReply: PERSON_IN_THREAD.tools.noReply,
@@ -293,7 +293,7 @@ const LEAD: TurnBehavior = {
   conversationMetadata: false,
   tools: {
     ...ROOT.tools,
-    subscriptions: false,
+    joinLeave: false,
     only: LEAD_TOOLS,
     direct: LEAD_DIRECT_TOOLS,
   },

@@ -855,10 +855,10 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
      */
     deliveryPaused: z.boolean().optional(),
     /**
-     * The viewer gets this conversation in their active feed. Participants
-     * only. False after an unsubscribe, until they mention Junior again.
+     * The viewer joined this conversation, so it is in their active feed.
+     * False after they leave, until they join or mention Junior again.
      */
-    subscribed: z.boolean().optional(),
+    joined: z.boolean().optional(),
     /** How far the signed-in viewer has read. Absent until they read. */
     readPosition: conversationReadPositionSchema.optional(),
     /**

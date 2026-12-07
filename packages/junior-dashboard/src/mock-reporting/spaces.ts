@@ -314,7 +314,7 @@ function leadParticipation(
     canInvite: space.viewerParticipant ? true : undefined,
     isParticipant: space.viewerParticipant,
     participants,
-    subscribed: member,
+    joined: member,
     visibility: space.visibility,
     ...(space.visibility === "private" && member
       ? { leaveEndsAccess: true as const }

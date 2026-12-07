@@ -60,7 +60,7 @@ export interface SpaceListFilter {
 const spaceRoot = alias(juniorConversations, "space_root");
 const participants = juniorConversationParticipants;
 
-// Members are the root's subscribed Participants, as `viewerMembership`.
+// Members are the root's joined Participants, as `viewerMembership`.
 function memberCountSql() {
   return subqueries
     .select({ value: count() })
@@ -68,20 +68,17 @@ function memberCountSql() {
     .where(
       and(
         eq(participants.rootConversationId, spaceRoot.conversationId),
-        isNull(participants.unsubscribedAt),
+        isNull(participants.leftAt),
       ),
     );
 }
 
 /**
- * The viewer's Participant row on the Space's root. With `subscribed`, only
+ * The viewer's Participant row on the Space's root. With `joined`, only
  * while the root is in their feed: a member who leaves a public Space keeps
  * the row, like any public root, but is no longer a member.
  */
-function viewerMembership(
-  viewerUserId: string,
-  options?: { subscribed: true },
-) {
+function viewerMembership(viewerUserId: string, options?: { joined: true }) {
   return subqueries
     .select({ one: participants.userId })
     .from(participants)
@@ -89,7 +86,7 @@ function viewerMembership(
       and(
         eq(participants.rootConversationId, spaceRoot.conversationId),
         eq(participants.userId, viewerUserId),
-        options?.subscribed ? isNull(participants.unsubscribedAt) : undefined,
+        options?.joined ? isNull(participants.leftAt) : undefined,
       ),
     );
 }
@@ -112,7 +109,7 @@ async function selectSpaces(
       archivedAt: spaceRoot.archivedAt,
       memberCount: sql<number>`(${memberCountSql()})`.mapWith(Number),
       viewerIsMember: sql<boolean>`${exists(
-        viewerMembership(viewerUserId, { subscribed: true }),
+        viewerMembership(viewerUserId, { joined: true }),
       )}`.mapWith(Boolean),
       rootConversationId: spaceRoot.conversationId,
     })
@@ -146,7 +143,7 @@ export async function listSpaces(
         ? isNotNull(spaceRoot.archivedAt)
         : isNull(spaceRoot.archivedAt),
       filter.membership === "member"
-        ? exists(viewerMembership(viewerUserId, { subscribed: true }))
+        ? exists(viewerMembership(viewerUserId, { joined: true }))
         : undefined,
     ),
   );

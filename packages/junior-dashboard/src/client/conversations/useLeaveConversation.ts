@@ -28,7 +28,7 @@ export function useLeaveConversation(
         queryKey: conversationDetailQueryKey(conversationId),
       });
     },
-    // A Lead's subscribed Participants are its Space's members.
+    // A Lead's joined Participants are its Space's members.
     onSettled: () =>
       Promise.all([
         invalidateConversationFeeds(queryClient),

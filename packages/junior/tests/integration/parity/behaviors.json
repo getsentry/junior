@@ -489,7 +489,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 336,
+        "line": 337,
         "name": "sends a Task Turn no noReply",
         "path": "main-only"
       }
@@ -770,7 +770,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 406,
+        "line": 407,
         "name": "sends a Lead only the tools that steer work",
         "path": "main-only"
       }
@@ -9669,7 +9669,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 349,
+        "line": 350,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       },
@@ -10298,7 +10298,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 349,
+        "line": 350,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10438,7 +10438,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 349,
+        "line": 350,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -16311,7 +16311,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 503,
+        "line": 504,
         "name": "leaves out the MCP tools when the deployment has no MCP provider",
         "path": "main-only"
       },
@@ -17200,7 +17200,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 484,
+        "line": 485,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -18027,7 +18027,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 336,
+        "line": 337,
         "name": "sends a Task Turn no noReply",
         "path": "main-only"
       },

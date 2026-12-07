@@ -129,8 +129,8 @@ export async function setConversationArchive(
     );
     if (args.conversationId === rootConversationId) {
       // A manual restore means the conversation is not done for this person,
-      // so no auto-archive may archive it again, and it subscribes them
-      // again (contract: `subscription.ts`).
+      // so no auto-archive may archive it again, and it joins them again
+      // (contract: `participation.ts`).
       // oxlint-disable-next-line junior/touch-conversation-detail -- the detail ETag reads the auto-archive choice on each request.
       await db
         .insert(juniorConversationParticipants)
@@ -145,7 +145,7 @@ export async function setConversationArchive(
             juniorConversationParticipants.userId,
             juniorConversationParticipants.rootConversationId,
           ],
-          set: { autoArchive: false, unsubscribedAt: null },
+          set: { autoArchive: false, leftAt: null },
         });
     }
     return { status: "restored" as const };

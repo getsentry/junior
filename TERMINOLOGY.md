@@ -110,7 +110,7 @@ Canonical words for Junior code and docs. One concept, one word.
   Conversation has no owner. The root Actor (`actor_identity_id`, the Actor
   of the first Turn) is a Participant like any other, and is kept only for
   attribution such as spend.
-- **Invite**: a person subscribes someone to a Conversation's feed, with
+- **Invite**: a person adds someone to a Conversation's feed, with
   the people picker of its Participants or by email. A mention does not
   Invite. In a public Conversation, access stays the same, because anyone
   can already read it and Join it.
@@ -119,7 +119,7 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Leave**: a Participant takes a Conversation out of their feed, and Join
   puts it back. In a private Conversation with its own Participant list,
   Leave also ends access until someone Invites them again. Nobody removes
-  another person.
+  another person. Do not say subscribe or unsubscribe for Join or Leave.
 - **Work owner**: who a Turn's work is credited to, for attribution only: the
   person Actor of the Turn, else the root Actor if it is a person, else the
   system record that started the root, such as an Automation run.

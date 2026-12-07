@@ -7,7 +7,7 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
-import { leaveConversation } from "@/conversations/subscription";
+import { leaveConversation } from "@/conversations/participation";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { getInboxItem, insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { sendInboxItemMessages } from "@/inbox/messages";
