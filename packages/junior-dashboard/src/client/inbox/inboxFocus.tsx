@@ -21,17 +21,17 @@ import { useConversationDensity } from "../conversations/conversationDensity";
  * far they are from the pointer. The list's side inset (`DOCK_GUTTER`)
  * follows it.
  */
-const DOCK_GROW = 0.05;
+const DOCK_GROW = 0.07;
 /**
  * Compact rows are short and close together, so they grow less: the card
- * in focus reaches about 1.02, and no card covers the gap to the next.
+ * in focus reaches about 1.03, and no card covers the gap to the next.
  */
 const COMPACT_STRENGTH = 0.4;
 /**
  * A card leans toward the pointer by up to this many degrees, so its side
  * under the pointer looks closer, as under a lens.
  */
-const TILT_DEG = 1.5;
+const TILT_DEG = 3;
 const TILT_PERSPECTIVE = "1000px";
 const MAGNIFY_STORAGE_KEY = "junior:inbox:magnify";
 
