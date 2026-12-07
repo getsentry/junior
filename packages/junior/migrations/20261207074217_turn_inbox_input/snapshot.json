@@ -2,9 +2,27 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "b1684e76-c57a-4cfe-920d-ee855c84620a",
-  "prevIds": ["7dcedf2b-bf41-4557-809b-1744fd2a878d"],
+  "id": "d71b2726-80fb-415a-80a8-d4819a934e77",
+  "prevIds": ["73619b97-1f73-4f7b-96ce-e11398322b69"],
   "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turn_inbox",
+        "actor_identity_id"
+      ],
+      "writes": [
+        "s|colprop|public.junior_turn_inbox.actor_identity_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.actor_identity_id"
+      ],
+      "sqlHash": "891804b45172d5e5"
+    },
     {
       "statementType": "alter_check",
       "statementTarget": ["table", "public", "junior_turn_inbox"],
@@ -21,6 +39,13 @@
     }
   ],
   "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_turn_inbox\",\"actor_identity_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
     {
       "op": "alter",
       "key": "checks\u0000[\"public\",\"junior_turn_inbox\",\"junior_turn_inbox_delivery_check\"]",

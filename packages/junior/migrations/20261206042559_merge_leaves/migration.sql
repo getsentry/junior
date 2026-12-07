@@ -1,2 +1,0 @@
--- This branch and main each added a migration. This migration joins their
--- snapshots into one leaf. It changes no schema.
