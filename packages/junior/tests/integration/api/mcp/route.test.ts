@@ -514,6 +514,7 @@ describe("remote MCP HTTP", () => {
       "stopConversation",
       "updateAutomation",
       "updateConversation",
+      "updateSpace",
     ]);
     expect(await toolNames(readOnly)).toEqual([
       "getConversation",

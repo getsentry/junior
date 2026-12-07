@@ -445,6 +445,7 @@ describe("static tool registry", () => {
         "stopWatchingResources",
         "systemTime",
         "updateInboxItem",
+        "updateSpace",
         // `updateUserCustomization` is listed only with its experiment on.
         "watchEvents",
         "watchTimer",

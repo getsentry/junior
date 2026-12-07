@@ -4,6 +4,7 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { updateSpaceOperation } from "@/api/spaces/operations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
@@ -351,6 +352,8 @@ const STATIC_TOOL_BINDERS = {
     createMoveConversationToSpaceTool(run.context),
   setConversationSpaceRoot: (run) =>
     createSetConversationSpaceRootTool(run.context),
+  updateSpace: (run) =>
+    createAgentOperationTool(updateSpaceOperation, run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
   // a Conversation with a Slack channel or a Space can use it.
   setConfiguration: (run) =>
@@ -524,6 +527,8 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.settings
       ? undefined
       : "Only a person's request makes or removes a Space.",
+  updateSpace: (turnTools) =>
+    turnTools.settings ? undefined : "Only a person's request changes a Space.",
   setConfiguration: (turnTools) =>
     turnTools.settings
       ? undefined

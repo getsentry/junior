@@ -17,6 +17,7 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { updateSpaceOperation } from "@/api/spaces/operations";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
@@ -229,6 +230,10 @@ const CORE_TOOLS = {
   setConversationSpaceRoot: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConversationSpaceRootToolDefinition,
+  },
+  updateSpace: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => agentOperationToolDefinition(updateSpaceOperation),
   },
   setConfiguration: {
     when: ({ listedTools }) => listedTools.settings,
