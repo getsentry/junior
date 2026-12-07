@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import dns from "node:dns/promises";
 import http from "node:http";
 import net from "node:net";
-import { Duplex, Readable } from "node:stream";
+import { Duplex, Readable, pipeline } from "node:stream";
 import tls from "node:tls";
 import type { KeyObject } from "node:crypto";
 import {
@@ -244,7 +244,10 @@ function requestHeaders(rawHeaders: string[]): Headers {
   return headers;
 }
 
-async function writeResponse(response: Response, res: http.ServerResponse) {
+export async function writeResponse(
+  response: Response,
+  res: http.ServerResponse,
+) {
   const headers: Record<string, string | string[]> = {};
   for (const [name, value] of response.headers) {
     if (name !== "set-cookie" && !HOP_BY_HOP.has(name)) headers[name] = value;
@@ -253,7 +256,9 @@ async function writeResponse(response: Response, res: http.ServerResponse) {
   if (cookies.length > 0) headers["set-cookie"] = cookies;
   res.writeHead(response.status, headers);
   if (!response.body) return void res.end();
-  Readable.fromWeb(response.body as never).pipe(res);
+  // pipeline() destroys the response when the upstream body errors; a bare
+  // .pipe() leaves the source "error" event unhandled and crashes the process.
+  pipeline(Readable.fromWeb(response.body as never), res, () => {});
 }
 
 /** Send a trace-domain request upstream with the policy's trace headers. */
