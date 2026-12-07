@@ -9,7 +9,7 @@ const described = {
 } as AnyToolDefinition;
 
 describe("describedProposal", () => {
-  it("gives the current Guardian the summary, else the tool's own line", () => {
+  it("gives Guardian the summary, else the tool's own line", () => {
     expect(
       describedProposal(
         {

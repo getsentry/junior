@@ -146,7 +146,11 @@ describe.each(ENGINES)("Workspaces on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       const [created, listed, switched, missing] = resultsOf(fixture);
-      expect(reviews).toEqual([expect.objectContaining({ input: RELAY })]);
+      expect(reviews).toEqual([
+        expect.objectContaining({
+          action: expect.objectContaining({ input: RELAY }),
+        }),
+      ]);
       expect(JSON.parse(created!)).toMatchObject({
         workspace: { name: "relay" },
       });

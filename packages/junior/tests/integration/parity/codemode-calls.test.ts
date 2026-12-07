@@ -170,7 +170,7 @@ describe.each(ENGINES)(
             })),
           ),
         );
-        expect(reviews.map((review) => review["input"])).toEqual([
+        expect(reviews.map((review) => review.action["input"])).toEqual([
           { id: "a" },
           { id: "b" },
           { id: "c" },
