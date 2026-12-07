@@ -1,3 +1,4 @@
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
@@ -8,6 +9,8 @@ import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
+import { publishWake } from "@/core/turn/wake";
+import { juniorTurns } from "@/db/schema";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
@@ -110,7 +113,7 @@ describe("the sign-in gate of a core Turn", () => {
   });
   afterEach(() => resetTestEnv());
 
-  it("sends the person a private link, records the request, and waits until the link expires", async () => {
+  it("sends the person a private link, records the request, and waits for the sign-in", async () => {
     await startHarness(({ credentialContext }) =>
       egressBash(testApp(), credentialContext),
     );
@@ -122,10 +125,6 @@ describe("the sign-in gate of a core Turn", () => {
 
     const turn = await harness.turn(turnId);
     expect(turn).toMatchObject({ state: "waiting", waitReasons: [REASON] });
-    // The wait lasts as long as the link, on the database clock.
-    const waitMs = turn.waitUntil!.getTime() - turn.updatedAt.getTime();
-    expect(waitMs).toBeGreaterThan(LINK_TTL_MS - 1_000);
-    expect(waitMs).toBeLessThanOrEqual(LINK_TTL_MS);
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
     // As main, the thread gets a notice that names the request.
     expect(
@@ -176,7 +175,6 @@ describe("the sign-in gate of a core Turn", () => {
     await setModelReplies([bashCallReply("call-1"), bashCallReply("call-2")]);
     const { turnId } = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
-    const first = await harness.turn(turnId);
 
     // A follow-up of the same person joins the waiting Turn and runs it.
     await harness.send({ text: "Any news?" });
@@ -185,10 +183,6 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(modelCalls()).resolves.toHaveLength(2);
     const second = await harness.turn(turnId);
     expect(second).toMatchObject({ state: "waiting", waitReasons: [REASON] });
-    // The same link expiry, put on the database clock again at this park.
-    expect(
-      Math.abs(second.waitUntil!.getTime() - first.waitUntil!.getTime()),
-    ).toBeLessThan(1_000);
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
     await expect(authorizationRequests()).resolves.toHaveLength(1);
     expect((await toolResults()).at(-1)).toMatchObject({
@@ -234,7 +228,7 @@ describe("the sign-in gate of a core Turn", () => {
     );
   });
 
-  it("puts the link of a person on the web in their web prompt until the wait expires", async () => {
+  it("puts the link of a person on the web in their web prompt, and keeps it after the link expires", async () => {
     await startHarness();
     await setModelReplies([bashCallReply()]);
     const actor = WEB_ACTOR;
@@ -264,15 +258,15 @@ describe("the sign-in gate of a core Turn", () => {
     ]);
     await expect(conversationStatus()).resolves.toBe("needs_input");
 
+    // As main's paused Turn, the wait outlives the link.
     await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "cancelled",
-      endReason: "wait_expired",
+      state: "waiting",
     });
-    await expect(webPrompt()).resolves.toBeUndefined();
-    await expect(conversationStatus()).resolves.toBe("idle");
+    await expect(webPrompt()).resolves.toBeDefined();
+    await expect(conversationStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
 
@@ -310,7 +304,13 @@ describe("the sign-in gate of a core Turn", () => {
     await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
     const older = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
-    await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
+    // A wait from before sign-in waits lost their end expires at its wake.
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurns)
+      .set({ waitUntil: sql`now() - make_interval(mins => 1)` })
+      .where(eq(juniorTurns.id, older.turnId));
+    await publishWake(harness.engineCtx, harness.conversationId);
     await harness.runUntilIdle();
     await expect(harness.turn(older.turnId)).resolves.toMatchObject({
       state: "cancelled",
