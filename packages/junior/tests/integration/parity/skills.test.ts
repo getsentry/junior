@@ -169,6 +169,21 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
       );
       expect(listed).not.toMatch(/secret-ops|other-manual/);
     });
+
+    it("lists no skills on a Lead Turn, whose tools are an `only` list", async () => {
+      const fixture = await createEngineFixture({ engine, skills: SKILLS });
+      fixture.model.reply("Done.");
+      const { leadId } = await fixture.createLead({ name: "Deploys" });
+      await fixture.webMessage({
+        text: "Check the deploy.",
+        conversationId: leadId,
+      });
+      await fixture.drain();
+
+      const [prompt] = fixture.model.agentPrompts();
+      expect(prompt!.system).not.toContain("<available-skills>");
+      expect(sectionTags(prompt!)).not.toContain("available-skills");
+    });
   });
 
   describe("model-prompt:capability-sections-delta", () => {

@@ -24,8 +24,9 @@ export function capabilitySectionsFragment(
       "capability-sections",
       async (ctx) => {
         const plan = findStepToolPlan(app, ctx.turn);
+        // As on main, a Turn with an `only` tool list gets no skills.
         const [availableSkills, workspaces] = await Promise.all([
-          discoverRunSkills(app, {}),
+          plan?.listsSkills === false ? [] : discoverRunSkills(app, {}),
           listWorkspaces(app.sql.db()),
         ]);
         return buildCapabilitySections({

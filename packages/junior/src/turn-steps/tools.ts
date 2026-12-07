@@ -431,6 +431,7 @@ async function turnTools(
   );
   const plan = planStepTools(deps.app, turn, tools, {
     activeMcpCatalogs,
+    listsSkills: !toolContext.listedTools?.only,
     repliesOnWeb: Boolean(toolContext.forkPromptLocation),
     sandbox,
   });

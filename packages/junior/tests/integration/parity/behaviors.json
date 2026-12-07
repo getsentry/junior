@@ -7825,9 +7825,16 @@
         "line": 164,
         "name": "sends a capability section again only when it changed",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/skills.test.ts",
+        "line": 173,
+        "name": "lists no skills on a Lead Turn, whose tools are an `only` list",
+        "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill with its name, description and sandbox SKILL.md location, and no manual-only skill. A Turn with an only tool list stays main-only. Parity case: parity/skills.test.ts:103, with shared asserts on both engines."
+    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill with its name, description and sandbox SKILL.md location, and no manual-only skill. A Lead Turn, whose tools are an only list, gets no <available-skills> on either engine: core reads the step's tool plan (src/turn-steps/capability-sections.ts). Parity cases: parity/skills.test.ts, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:background-job-stale-history",
@@ -8039,7 +8046,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 175,
+        "line": 190,
         "name": "folds the first sections into the system prompt, and later sends only a changed one",
         "path": "switchable"
       }
@@ -16813,7 +16820,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 191,
+        "line": 206,
         "name": "loads a skill that a deploy added after the first Turn",
         "path": "switchable"
       }
