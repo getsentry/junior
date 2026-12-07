@@ -54,6 +54,7 @@ import {
 import { cancelTurns, findStoppableTurnIds } from "@/core/turn/cancel";
 import {
   promptHistoryEntries,
+  promptInputReadEvents,
   stepHistoryEntries,
 } from "@/core/turn/history-entries";
 import {
@@ -604,7 +605,11 @@ export async function endFailedTurn(
             ...promptHistoryEntries(lease, prompt),
             ...stepHistoryEntries(lease, messages),
           ],
-          [...promptHostEvents(prompt), ...stepFactEvents(lease, facts)],
+          [
+            ...promptHostEvents(prompt),
+            ...promptInputReadEvents(prompt),
+            ...stepFactEvents(lease, facts),
+          ],
         );
       }
       const leftovers = (

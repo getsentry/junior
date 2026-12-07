@@ -18,6 +18,7 @@ import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
+import { renderEventTaskBatch } from "@/chat/events/notification";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -27,6 +28,7 @@ import {
   definePromptLayout,
   fragment,
   inputs,
+  type InputBatch,
   type InputPrompt,
   type PromptLayout,
 } from "@/core/prompt/layout";
@@ -106,6 +108,46 @@ function formatInput(
   };
 }
 
+// Main writes two or more Watch Events of a Turn as one `<task>` first, and
+// each other input as its own message after it.
+const eventBatch: InputBatch<StepInputs> = {
+  group: (all) => {
+    const events = all.filter(
+      (input) => turnInputPayloadSchema.parse(input.payload).eventTask,
+    );
+    const alone = (list: readonly UnreadInput[]) => list.map((one) => [one]);
+    if (events.length < 2) return alone(all);
+    return [events, ...alone(all.filter((input) => !events.includes(input)))];
+  },
+  format: (group) => {
+    const [first] = group;
+    if (!first) throw new Error("An Event batch has no input");
+    const entries = group.map((input) => {
+      const { eventTask } = turnInputPayloadSchema.parse(input.payload);
+      const source = inputSource(input.source);
+      if (!eventTask || source.kind !== "event") {
+        throw new Error(`Input ${input.inputId} is not a Watch Event`);
+      }
+      return {
+        watchId: eventTask.watchId,
+        facts: eventTask.facts,
+        eventType: source.eventType,
+        source: source.namespace,
+      };
+    });
+    return {
+      message: {
+        role: "user",
+        content: [{ type: "text", text: renderEventTaskBatch(entries) }],
+      },
+      provenance: inputProvenance({
+        payload: turnInputPayloadSchema.parse(first.payload),
+        source: inputSource(first.source),
+      }),
+    };
+  },
+};
+
 // A cleared sign-in gets main's note that the authorization completed. Any
 // other reason gets a neutral note.
 function resumeNoteText(reason: string): string {
@@ -162,7 +204,11 @@ async function platformPromptLayout(
       agentsInstructionsFragment(deps.app),
       // Main shows thread context only in a Slack thread.
       ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
-      inputs({ loader: stepInputsLoader(deps), format: formatInput }),
+      inputs({
+        loader: stepInputsLoader(deps),
+        format: formatInput,
+        batch: eventBatch,
+      }),
     ],
   });
 }

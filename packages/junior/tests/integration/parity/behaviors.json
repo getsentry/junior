@@ -18169,7 +18169,7 @@
       }
     ],
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Covered on both engines in turn-lifecycle.test.ts: three timers that fire together wait 30 s plus 5 s for each extra Event (no Turn at 31 s), then run in one Turn. Core's placement (src/turn-steps/placement-rules.ts) now uses main's window from getEventBatchDelayMs (eventBatchWaitMs in src/chat/task-execution/mailbox-turn.ts). Child results on core are not batched (agent-teams:result-done-final-text). Parity case: parity/turn-lifecycle.test.ts:263, with shared asserts on both engines."
+    "note": "Covered on both engines in turn-lifecycle.test.ts: three timers that fire together wait 30 s plus 5 s for each extra Event (no Turn at 31 s), then run in one Turn. Core's placement (src/turn-steps/placement-rules.ts) now uses main's window from getEventBatchDelayMs (eventBatchWaitMs in src/chat/task-execution/mailbox-turn.ts). Child results on core are not batched (agent-teams:result-done-final-text). The Turn's prompt has main's batch shape on both engines: one `<task>` \"You received 3 events.\" with a group per Watch (chat/events/notification.ts:renderEventTaskBatch), which core writes through the `batch` of its inputs fragment (src/turn-steps/prompt.ts:eventBatch), and the next Turn's history keeps it as one message. Parity case: parity/turn-lifecycle.test.ts:342, with shared asserts on both engines."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",

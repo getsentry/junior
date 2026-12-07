@@ -38,7 +38,8 @@ export type PromptMessage =
     }
   | {
       source: "input";
-      inputId: string;
+      /** The inputs that the message reads, oldest first. */
+      inputIds: readonly [string, ...string[]];
       message: UserMessage;
       provenance: MessageProvenance;
     };
@@ -108,17 +109,17 @@ export async function assemblePrompt(
       fragments.push({ name, field: "messages", status: "disabled" });
       continue;
     }
-    const formatInput = inputFormatOf(item);
-    if (formatInput) {
-      for (const input of ctx.inputs) {
-        const { message, provenance } = inFragment(name, () =>
-          formatInput(input, values),
-        );
+    const formatInputs = inputFormatOf(item);
+    if (formatInputs) {
+      const groups = inFragment(name, () => formatInputs(ctx.inputs, values));
+      for (const { inputs: group, prompt } of groups) {
+        const [first, ...rest] = group;
+        if (!first) continue;
         newMessages.push({
           source: "input",
-          inputId: input.inputId,
-          message: { ...message, timestamp: input.sentAt.getTime() },
-          provenance,
+          inputIds: [first.inputId, ...rest.map(({ inputId }) => inputId)],
+          message: { ...prompt.message, timestamp: first.sentAt.getTime() },
+          provenance: prompt.provenance,
         });
       }
       fragments.push({ name, field: "messages", status: "included" });

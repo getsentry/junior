@@ -17,7 +17,7 @@ function fragmentMessage(fragment: string, text: string): PromptMessage {
 function inputMessage(inputId: string, text: string): PromptMessage {
   return {
     source: "input",
-    inputId,
+    inputIds: [inputId],
     message: { role: "user", content: text, timestamp: 1 },
     provenance: contextProvenance,
   };

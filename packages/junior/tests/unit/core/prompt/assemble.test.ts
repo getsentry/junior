@@ -522,7 +522,7 @@ describe("assemblePrompt", () => {
         },
         {
           source: "input",
-          inputId: "input-1",
+          inputIds: ["input-1"],
           message: userText("How many Turns?", INPUT_TIME),
           provenance: { authority: "instruction" },
         },
@@ -760,7 +760,7 @@ describe("assemblePrompt", () => {
         },
         {
           source: "input",
-          inputId: "input-1",
+          inputIds: ["input-1"],
           message: userText("How many Turns?", INPUT_TIME),
           provenance: { authority: "instruction" },
         },

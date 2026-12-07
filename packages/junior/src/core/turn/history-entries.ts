@@ -7,6 +7,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
+import type { HostEvent } from "@/core/history/write";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { inputEventKey } from "@/core/turn/inbox";
 import {
@@ -31,7 +32,7 @@ export function promptHistoryEntries(
     entry.source === "input"
       ? {
           item: historyItemFromPiMessage(entry.message, entry.provenance),
-          idempotencyKey: inputEventKey(entry.inputId),
+          idempotencyKey: inputEventKey(entry.inputIds[0]),
           createdAtMs: entry.message.timestamp,
         }
       : {
@@ -44,6 +45,27 @@ export function promptHistoryEntries(
           createdAtMs: entry.message.timestamp,
         },
   );
+}
+
+/** The event type that marks an input read by another input's message. */
+const INPUT_READ_EVENT_TYPE = "turn_input_read";
+
+/**
+ * The events that mark read the inputs that share a message with an earlier
+ * input, keyed by each input, as a message keys its first input.
+ */
+export function promptInputReadEvents(prompt: PromptMessage[]): HostEvent[] {
+  return prompt.flatMap((entry) => {
+    if (entry.source !== "input") return [];
+    const [first, ...rest] = entry.inputIds;
+    return rest.map((inputId) => ({
+      type: INPUT_READ_EVENT_TYPE,
+      schemaVersion: 1,
+      payload: { inputId, readWith: first },
+      idempotencyKey: inputEventKey(inputId),
+      createdAtMs: entry.message.timestamp,
+    }));
+  });
 }
 
 function fragmentPart(seen: Map<string, number>, fragment: string): string {

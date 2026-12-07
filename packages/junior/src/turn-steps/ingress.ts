@@ -117,6 +117,7 @@ type InputFacts = {
   slackReceipt?: true | undefined;
   slackActionToken?: string | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
+  eventTask?: TurnInputPayload["eventTask"];
   /** Splits the group of the Actor Identity and Source kind further. */
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
@@ -447,7 +448,8 @@ async function eventFacts(
     import("./compat__event-message"),
   ]);
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
-  const task = readEventTaskFacts(message)?.facts;
+  const saved = readEventTaskFacts(message);
+  const task = saved?.facts;
   const [{ destination, answerDestinations }, childActor] = await Promise.all([
     eventDestinations(conversationStore, message.conversationId),
     childInputActor(app, message),
@@ -475,6 +477,9 @@ async function eventFacts(
     compat__messageMeta: compat__eventMessageMeta(message),
     compat__heldMessageMeta: compat__heldEventMessageMeta(message),
     ...(creator && task ? { watch: { creator, task } } : undefined),
+    ...(saved
+      ? { eventTask: { watchId: saved.watchId, facts: saved.facts } }
+      : undefined),
   };
 }
 
@@ -649,6 +654,7 @@ async function coreInput(
         ? { storedAttachments: facts.storedAttachments }
         : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
+      ...(facts.eventTask ? { eventTask: facts.eventTask } : undefined),
       ...(facts.answerDestinations
         ? { answerDestinations: facts.answerDestinations }
         : undefined),

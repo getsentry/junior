@@ -487,7 +487,7 @@ describe("Turn state", () => {
     const inputId = await addTestInput("How many Turns?");
     const input: PromptMessage = {
       source: "input",
-      inputId,
+      inputIds: [inputId],
       message: question(),
       provenance: instructionProvenanceFor(ACTOR),
     };

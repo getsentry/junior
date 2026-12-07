@@ -111,6 +111,12 @@ export const turnInputPayloadSchema = z
       .object({ creator: watchCreatorSchema, task: eventTaskFactsSchema })
       .strict()
       .optional(),
+    // A Watch Event's Watch id and task facts, which several Events of one
+    // Turn share a `<task>` by, as main's `renderEventBatchInputs` does.
+    eventTask: z
+      .object({ watchId: z.string().min(1), facts: eventTaskFactsSchema })
+      .strict()
+      .optional(),
     // A parent agent's task or message: the `startAgent` or `messageAgent`
     // call that sent it, the child's Agent type, a fork's mark, and the
     // credentials of the parent's Turn, which the child's Turn acts with.

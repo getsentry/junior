@@ -359,11 +359,29 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(2);
-        const burst = messageTexts(prompts[1]!).join("\n");
+        // Main writes the burst as one `<task>` with a group per Watch.
+        const tasks = messageTexts(prompts[1]!).filter((text) =>
+          text.startsWith("<task"),
+        );
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0]).toMatch(/^<task>\nYou received 3 events\./);
         for (const intent of ["BURST-1", "BURST-2", "BURST-3"]) {
-          expect(burst).toContain(intent);
+          expect(tasks[0]).toContain(`<instructions>${intent}</instructions>`);
         }
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "BURST-DONE"]);
+
+        // The next Turn's history keeps the batch as one message.
+        fixture.model.reply("NEXT-DONE");
+        await fixture.mention({
+          text: "anything new?",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        const history = messageTexts(fixture.model.agentPrompts().at(-1)!);
+        expect(history.filter((text) => text.startsWith("<task"))).toEqual(
+          tasks,
+        );
       });
     });
 

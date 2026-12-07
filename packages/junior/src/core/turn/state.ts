@@ -36,6 +36,7 @@ import { endWorkPending, runOrder, turnAhead } from "@/core/turn/run-order";
 import {
   afterReplyHistoryEntries,
   promptHistoryEntries,
+  promptInputReadEvents,
   stepHistoryEntries,
 } from "@/core/turn/history-entries";
 import type { StepResult } from "@/core/turn/step";
@@ -690,7 +691,11 @@ export async function commitStep(
           ...stepHistoryEntries(turn, "messages" in step ? step.messages : []),
           ...afterReplyHistoryEntries(turn, afterReply),
         ],
-        [...promptHostEvents(prompt), ...stepFactEvents(turn, facts)],
+        [
+          ...promptHostEvents(prompt),
+          ...promptInputReadEvents(prompt),
+          ...stepFactEvents(turn, facts),
+        ],
       );
       await recordReplies({ executor }, turn);
       if (!wait && outcome === "completed") {
@@ -720,7 +725,7 @@ async function commitOutcome(
   if (step.outcome !== "continue") {
     const read = new Set(
       prompt.flatMap((entry) =>
-        entry.source === "input" ? [entry.inputId] : [],
+        entry.source === "input" ? entry.inputIds : [],
       ),
     );
     // A wait before the model request read no input, so its inputs stay
