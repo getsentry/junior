@@ -15573,7 +15573,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Shared asserts on both engines in parity/mcp-auth.test.ts:379 (cases :380 and :412) and parity/mcp.test.ts:279. Core matches main after a sign-in link expires. Main's later Turns skip the provider in `pendingAuth` (`chat/agent/tools.ts:697-711`), and only the waiting Turn's own end clears it. Core's wait ends at its `wait_until`, so restore also skips the provider of the Conversation's newest sign-in request when it is an MCP request with no completion and its Turn ended `wait_expired` or `superseded` (`src/turn-steps/compat__stale-mcp-sign-in.ts`). Parity case: parity/mcp-auth.test.ts:453 checks on both engines that the next Turn sends no new link and answers. Not exercised: the `superseded` end, and a newer plugin sign-in that replaces the slot.",
+    "note": "Shared asserts on both engines in parity/mcp-auth.test.ts:379 (cases :380 and :412) and parity/mcp.test.ts:279. Core matches main after a sign-in link expires. Main's later Turns skip the provider in `pendingAuth` (`chat/agent/tools.ts:697-711`), and only the waiting Turn's own end clears it. Core's sign-in wait has no end, so restore skips the provider that a waiting Turn holds (`src/turn-steps/mcp-sign-in.ts:providersAwaitingSignIn`), and also the provider of the Conversation's newest sign-in request when it is an MCP request with no completion and its Turn ended `superseded`, or `wait_expired` for a wait written before sign-in waits lost their end (`src/turn-steps/compat__stale-mcp-sign-in.ts`). Parity case: parity/mcp-auth.test.ts:453 checks on both engines that the next Turn sends no new link and answers. Not exercised: the `superseded` end, and a newer plugin sign-in that replaces the slot.",
     "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". After a sign-in link expires, later Turns skip that provider until a newer sign-in replaces main's slot."
   },
   {
@@ -19024,6 +19024,35 @@
       }
     ],
     "note": "A core Turn that waits holds the Conversation, so main deferred a person's input until the wait ended, up to a day for a sign-in. Main now ends those waits under the Conversation lock before it writes its lease. A main web Turn paused for a sign-in holds no lease, so core ran beside it and left it open with its connect prompt; once core commits the placement of a person's input, it now ends main's open mailbox Turns under the same lock. A main Slack Turn paused for a sign-in stays open, as on main, where the same person's new message does not end it. The parity case runs with each engine as the old one. Edge case after a rollback, kept on purpose: when a different person writes in the Slack thread of a core Turn that waits for a sign-in, main ends that Turn, so the sign-in prompt is lost and the person asks again. Neither engine alone ends a sign-in wait for another person's message (parity/mcp-auth.test.ts resume-credential-actor-matches), but keeping the wait would block main in that Conversation until the sign-in or the wait ends, up to a day."
+  },
+  {
+    "id": "turn-lifecycle:sign-in-wait-never-expires",
+    "domain": "turn-lifecycle",
+    "area": "sign-in",
+    "behavior": "A Turn that waits for a person's MCP or plugin sign-in keeps waiting after its sign-in link expires; the Conversation stays needs_input until a sign-in, a stop or new input ends the wait.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts (a paused Turn has no expiry)",
+      "packages/junior/src/turn-steps/auth-gate.ts:signInWaitResult (waits with no untilMs)",
+      "packages/junior/src/core/turn/state.ts:commitStep (wait_until infinity)"
+    ],
+    "entryPoints": ["OAuth/MCP auth pause"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/sign-in-wait.test.ts",
+        "line": 137,
+        "name": "keeps waiting for an MCP sign-in after its link expires",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/sign-in-wait.test.ts",
+        "line": 160,
+        "name": "keeps waiting for a plugin sign-in after its link expires",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main's auth-paused Turn has no timer: it stays paused, and the Conversation needs_input, after the link expires. Core's sign-in waits give no untilMs, so core stores wait_until as infinity and sends no wake, and neither the wake nor the heartbeat's sweep ends the wait. parity/sign-in-wait.test.ts checks on both engines that the Conversation is still needs_input after the MCP (24 h) and plugin (10 min) link lifetimes pass and the heartbeat runs. A wait that a core tool gives an untilMs still ends cancelled with wait_expired (turn-wait.test.ts)."
   },
   {
     "id": "turn-lifecycle:sign-in-takeover-rollback",

@@ -656,8 +656,11 @@ export async function commitStep(
                       state: "waiting",
                       waitReasons: wait.reasons,
                       // On the database clock, which `waitExpired` compares
-                      // it to.
-                      waitUntil: afterMs(wait.untilMs - Date.now()),
+                      // it to. A wait with no end never passes it.
+                      waitUntil:
+                        wait.untilMs === undefined
+                          ? sql`'infinity'::timestamptz`
+                          : afterMs(wait.untilMs - Date.now()),
                       waitKind:
                         step.outcome === "waiting_before_request"
                           ? "before_request"

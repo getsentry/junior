@@ -1,7 +1,7 @@
 // When a sandbox call of a core Turn returns main's `auth_required` signal,
 // the host decides from the Turn requester what the Turn does. A person in a
 // Conversation that waits for sign-in gets main's private link, and the Turn
-// waits on `auth:<kind>:<provider>` until the link expires. Any other
+// waits on `auth:<kind>:<provider>` with no end, as main's does. Any other
 // requester, such as a dispatch or a child agent, gets main's failed result.
 import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -94,7 +94,7 @@ export async function signInWaiter(
 
 /**
  * Posts main's thread notice and gives the result of a call that waits for
- * the person's sign-in: it waits on `reason` until the link expires. A
+ * the person's sign-in: it waits on `reason` with no end. A
  * message that wakes the Turn joins it, so the result tells the model to keep
  * the request open until the sign-in, as main's supersede does.
  */
@@ -107,7 +107,6 @@ export async function signInWaitResult(
     request: string;
     reused: boolean;
     reason: string;
-    untilMs: number;
     details: ToolResult["details"];
   },
 ): Promise<ToolResult> {
@@ -121,7 +120,7 @@ export async function signInWaitResult(
       },
     ],
     details: args.details,
-    waits: { reason: args.reason, untilMs: args.untilMs },
+    waits: { reason: args.reason },
   };
 }
 
@@ -202,7 +201,6 @@ export function withAuthGate(
         request: requestText([requester]),
         reused: link.reused,
         reason: signInWaitReason("plugin", target.provider, waiter.userId),
-        untilMs: link.expiresAtMs,
         details: result.details,
       });
     },
@@ -273,14 +271,14 @@ type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
 /**
  * Sends the person a private sign-in link, or keeps the one that this Turn
- * sent within main's reuse window, and records the request. Gives the link's
- * expiry, or the text of why no private link could go out.
+ * sent within main's reuse window, and records the request. Gives whether
+ * it kept the link, or the text of why no private link could go out.
  */
 async function sendLink(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
   { userId, actor, source, provider, scope }: LinkTarget,
-): Promise<{ expiresAtMs: number; reused: boolean } | string> {
+): Promise<{ reused: boolean } | string> {
   const id = authorizationId({
     kind: "plugin",
     provider,
@@ -334,7 +332,7 @@ async function sendLink(
       expiresAtMs,
     },
   });
-  return { expiresAtMs, reused };
+  return { reused };
 }
 
 // The expiry of the newest link of this request, when main's reuse window

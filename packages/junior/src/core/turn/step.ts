@@ -122,8 +122,11 @@ export type ReportStep = (facts: StepFacts) => void;
  */
 export class StepDeadlineError extends Error {}
 
-/** What a waiting Turn waits on: any of `reasons`, until `untilMs`. */
-export type TurnWait = { reasons: string[]; untilMs: number };
+/**
+ * What a waiting Turn waits on: any of `reasons`, until `untilMs`. With no
+ * `untilMs`, the wait does not expire.
+ */
+export type TurnWait = { reasons: string[]; untilMs?: number };
 
 /**
  * What the step adds to the history, and what the Turn does next. `continue`
@@ -592,12 +595,15 @@ async function finishToolCalls(
     result.waits ? [result.waits] : [],
   );
   if (waits.length > 0) {
+    const ends = waits.flatMap((wait) =>
+      wait.untilMs === undefined ? [] : [wait.untilMs],
+    );
     return {
       outcome: "waiting",
       messages,
       wait: {
         reasons: [...new Set(waits.map((wait) => wait.reason))],
-        untilMs: Math.min(...waits.map((wait) => wait.untilMs)),
+        ...(ends.length > 0 ? { untilMs: Math.min(...ends) } : undefined),
       },
     };
   }

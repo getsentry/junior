@@ -1,8 +1,8 @@
 // Compat: delete it with main's one sign-in slot per Conversation. Main's
-// restore skips the MCP provider in that slot (chat/agent/tools.ts:697-711),
-// which only the waiting Turn's end or a newer sign-in request clears, so it
-// stays after the link expires or the Turn is superseded. Core ends the wait
-// at `wait_until`, so this reads the slot from the sign-in events.
+// restore skips the MCP provider in that slot (chat/agent/tools.ts:697-711)
+// until the waiting Turn ends or a newer sign-in request comes, also after
+// a supersede. A superseded or expired core wait holds no provider, so this
+// reads the slot from the sign-in events.
 import { eq } from "drizzle-orm";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import type { ClaimedTurn } from "@/core/turn/state";

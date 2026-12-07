@@ -205,10 +205,10 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
   endsTurn?: boolean;
   /**
    * The Turn waits after this batch, with its results committed, until the
-   * host clears `reason` with `clearWait` or `untilMs` (epoch ms) passes.
-   * One result that waits is enough. Core only compares `reason`.
+   * host clears `reason` with `clearWait` or `untilMs` (epoch ms), if set,
+   * passes. One result that waits is enough. Core only compares `reason`.
    */
-  waits?: { reason: string; untilMs: number };
+  waits?: { reason: string; untilMs?: number };
   /**
    * The Turn fails after this batch, with its results committed, and stores
    * `failure`, with `reason` as its end reason. It wins over `waits`, and

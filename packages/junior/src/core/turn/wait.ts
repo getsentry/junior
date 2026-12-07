@@ -52,8 +52,8 @@ export async function clearWait(
 
 /**
  * After a commit made a Turn wait: sends the Turn-ended message of each older
- * waiting Turn that it cancelled, and a wake at `untilMs`, which ends the
- * wait, when the queue can hold it that long. The waiting Turn gets no
+ * waiting Turn that it cancelled, and a wake at `untilMs`, if set, which ends
+ * the wait, when the queue can hold it that long. The waiting Turn gets no
  * Turn-ended message: a reply ends a Turn, so it has no reply to send.
  */
 export async function announceWait(
@@ -68,13 +68,16 @@ export async function announceWait(
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
   turn: { conversationId: string; turnId: string; stepSeq: number },
-  { untilMs, cancelled }: { untilMs: number; cancelled: string[] },
+  { untilMs, cancelled }: { untilMs: number | undefined; cancelled: string[] },
 ): Promise<void> {
   if (cancelled.length > 0) {
     await publishEndedTurns(
       { executor, queue, queueSecret, tracer, reportTurnEnded },
       turn.conversationId,
     );
+  }
+  if (untilMs === undefined) {
+    return;
   }
   const delayMs = untilMs - Date.now();
   if (delayMs <= MAX_WAKE_DELAY_MS) {

@@ -99,8 +99,8 @@ export const juniorTurns = pgTable(
     // backoff.
     notBefore: timestamptz("not_before"),
     // A waiting Turn holds no lease and blocks no other Turn. It waits until
-    // any of these opaque reasons clears, or until `wait_until`. Core only
-    // compares the reasons.
+    // any of these opaque reasons clears, or until `wait_until`, which is
+    // `infinity` for a wait with no end. Core only compares the reasons.
     waitReasons: jsonb("wait_reasons").$type<string[]>(),
     waitUntil: timestamptz("wait_until"),
     // Where the waiting step stopped. Placement lets an input join only a
