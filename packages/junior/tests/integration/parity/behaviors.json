@@ -13729,7 +13729,7 @@
     ],
     "entryPoints": ["updateSpace tool"],
     "mainCases": [],
-    "note": "Covered on both engines in space-tools.test.ts: a web Turn in no Space gets the tool error, then after a move into a public Space renames it and sets its instructions. Parity case: parity/space-tools.test.ts:120, with shared asserts on both engines."
+    "note": "Covered on both engines in space-tools.test.ts: a web Turn in no Space gets the tool error, then moves into a public Space and, in the same Turn, renames that Space and sets its instructions. Parity case: parity/space-tools.test.ts:120, with shared asserts on both engines."
   },
   {
     "id": "product-features:space-move-drops-slack-location",

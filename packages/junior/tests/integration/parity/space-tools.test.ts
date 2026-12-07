@@ -117,25 +117,20 @@ describe.each(ENGINES)("Space tools on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("product-features:space-update-tool", () => {
-    it("renames the Space of its Conversation, and refuses a Conversation in no Space", async () => {
+    it("renames the Space that its Conversation is in now, and refuses a Conversation in no Space", async () => {
       const { fixture, alpha } = await twoSpaces();
       fixture.model.reply(
         call("updateSpace", { name: "Alpha 2" }),
         call("moveConversationToSpace", { space: alpha }),
-        "Done.",
+        // The Space comes from the move earlier in this Turn.
         call("updateSpace", { name: "Alpha 2", instructions: "Be brief." }),
         "Done.",
       );
-      const mine = await fixture.webMessage({ text: "rename the space" });
-      await fixture.drain();
-      await fixture.webMessage({
-        text: "rename the space",
-        conversationId: mine,
-      });
+      await fixture.webMessage({ text: "rename the space" });
       await fixture.drain();
       const results = fixture.model.agentPrompts().map(firstResult);
 
-      expect([results[1], results[4]]).toEqual([
+      expect([results[1], results[3]]).toEqual([
         {
           content:
             "This conversation is in no Space. No change to the call can fix this.",

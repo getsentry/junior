@@ -1,7 +1,10 @@
 /** Own the Space operations. */
 import * as z from "zod";
 import { getDashboardSpaceLink } from "@/chat/dashboard-link";
-import { listSpaceConfiguration } from "@/chat/spaces/configuration";
+import {
+  listSpaceConfiguration,
+  readConversationSpace,
+} from "@/chat/spaces/configuration";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace, listSpaces, updateSpace } from "@/chat/spaces/store";
 import { SPACES_TOOL_SOURCE } from "@/chat/spaces/tool-source";
@@ -155,13 +158,18 @@ export const updateSpaceOperation = defineOperation({
             input.name !== undefined || input.instructions !== undefined,
           "Change the name or the instructions.",
         ),
-      toInput: (changes, context) => {
-        if (!context.spaceId) {
+      toInput: async (changes, context) => {
+        // A move earlier in the Turn can change the Space, so read it now.
+        const space = await readConversationSpace(
+          context.app,
+          context.conversationId,
+        );
+        if (!space) {
           throw new ToolInputError(
             "This conversation is in no Space. No change to the call can fix this.",
           );
         }
-        return { ...changes, spaceId: context.spaceId };
+        return { ...changes, spaceId: space.id };
       },
     },
     output: {
