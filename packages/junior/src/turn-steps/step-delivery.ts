@@ -8,6 +8,7 @@ import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { compat__writeOpenTurnReplies } from "@/delivery/compat__turn-ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import {
   findReplyFailure,
@@ -25,7 +26,8 @@ const RETRY_DELAY_MS = 1_000;
  * Wraps `withStepContext` so that a step that leaves its Turn open with a
  * pending reply sends the Conversation's replies before the next step. A
  * Turn that ends sends them from its Turn-ended message. When the send
- * throws, the stream's retry message sends them.
+ * throws, the stream's retry message sends them. An open Turn with no
+ * Destination gets its replies in the transcript after each step.
  */
 export function deliverAfterStep(
   app: Parameters<typeof deliverConversation>[0],
@@ -41,6 +43,7 @@ export function deliverAfterStep(
     withStepContext(turn, async () => {
       await failAfterRefusedReply(engineCtx, turn);
       const result = await run();
+      await writeOpenTurnReplies(engineCtx, turn, args.botName);
       const [pending] = await engineCtx.executor
         .db()
         .select({ destinationKey: juniorTurnOutbox.destinationKey })
@@ -83,6 +86,23 @@ export function deliverAfterStep(
       }
       return result;
     });
+}
+
+// A failed write leaves the replies to the Turn-ended message, as the
+// step that stored them has committed.
+async function writeOpenTurnReplies(
+  engineCtx: HostEngineContext,
+  turn: { conversationId: string; turnId: string },
+  botName: string,
+): Promise<void> {
+  try {
+    await compat__writeOpenTurnReplies(engineCtx, { ...turn, botName });
+  } catch (error) {
+    logException(error, "turn.open_replies.write_failed", {
+      "app.turn.id": turn.turnId,
+      "gen_ai.conversation.id": turn.conversationId,
+    });
+  }
 }
 
 /**

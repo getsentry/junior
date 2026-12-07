@@ -1,5 +1,6 @@
-// When a Turn's tool-free message reaches Slack: main posts it as soon as the
-// model sends it, before the Turn's next model request ends.
+// When a Turn's tool-free message reaches Slack or the web transcript: main
+// posts or stores it as soon as the model sends it, before the Turn's next
+// model request ends.
 import { describe, expect, it } from "vitest";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -42,6 +43,45 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "FIRST-ANSWER",
           "SECOND-ANSWER",
+        ]);
+      });
+    });
+
+    describe("delivery:web-reply-each-tool-free-message-stored-mid-turn", () => {
+      it("stores a web Turn's tool-free message before the Turn's next model request ends", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const first = heldReply("FIRST-ANSWER");
+        const second = heldReply("SECOND-ANSWER");
+        fixture.model.reply(first.step, second.step);
+        const conversationId = await fixture.webMessage({
+          text: "check the deploy",
+        });
+        const transcript = async () =>
+          (await fixture.events(conversationId)).flatMap((event) =>
+            event.type === "message"
+              ? [
+                  `${String(event.payload["role"])}: ${String(event.payload["text"])}`,
+                ]
+              : [],
+          );
+        await first.requested;
+        await fixture.webMessage({ conversationId, text: "and the canary?" });
+        first.release();
+        await second.requested;
+
+        expect(await transcript()).toEqual([
+          "user: check the deploy",
+          "assistant: FIRST-ANSWER",
+          "user: and the canary?",
+        ]);
+
+        second.release();
+        await fixture.drain();
+        expect(await transcript()).toEqual([
+          "user: check the deploy",
+          "assistant: FIRST-ANSWER",
+          "user: and the canary?",
+          "assistant: SECOND-ANSWER",
         ]);
       });
     });

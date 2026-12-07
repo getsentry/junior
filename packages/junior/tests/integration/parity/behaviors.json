@@ -3971,13 +3971,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
-        "line": 16,
+        "line": 17,
         "name": "posts a tool-free message before the Turn's next model request ends",
         "path": "switchable"
       }
     ],
     "note": "Main posts each tool-free message as the model ends it (src/chat/agent/index.ts:1011-1028, from message_end at :1375-1383), before the next model call. Core commits the message with its outbox row and keeps the Turn open when a newer input came (src/core/turn/state.ts:714), sends a reply while its Turn runs (src/delivery/deliver.ts:422), and sends the pending replies after each step that leaves its Turn open, before the next step (src/turn-steps/step-delivery.ts, wired in src/turn-steps/consumer.ts:238). A Watch or Conversation Destination still gets its rows at the Turn's end. The parity case (tests/integration/parity/delivery-mid-turn.test.ts:15) holds the steered Turn's second model request and checks the first message is posted on both engines.",
     "decision": "Decided 2026-12-06 (Thomas Jiang): \"Match main\"."
+  },
+  {
+    "id": "delivery:web-reply-each-tool-free-message-stored-mid-turn",
+    "domain": "delivery",
+    "area": "replies",
+    "behavior": "A Turn with no Destination, such as a web message, stores each tool-free message in the transcript as the model sends it, before the Turn's next model request ends, so the dashboard and ACP's readTurn show it while the Turn runs.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:536-584",
+      "packages/junior/src/delivery/compat__turn-ended.ts:compat__writeOpenTurnReplies",
+      "packages/junior/src/turn-steps/step-delivery.ts:deliverAfterStep"
+    ],
+    "entryPoints": ["dashboard message", "ACP prompt"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
+        "line": 51,
+        "name": "stores a web Turn's tool-free message before the Turn's next model request ends",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/delivery-mid-turn.test.ts: a web message, a second web message steers the running Turn, and the first answer is in the transcript while the second model request is held. Main commits each tool-free message as a message event from its delivery callback (src/chat/task-execution/conversation-turn.ts:536-584, passed at :699). Core gave a Turn with no Destination no outbox row, so it wrote main's message events only at the Turn's end (compat__writeTurnEnded). step-delivery.ts now writes them after each step that leaves such a Turn open; the Turn-ended message skips the ones already written by key. ACP's readTurn reads the same message events (src/api/acp/conversations.ts:262-305). An ACP session accepts no second prompt while one runs and no web message, so its Turn gets no steering input, and its one tool-free message is also its last on both engines. Without the fix, the core case fails with no assistant message mid-Turn."
   },
   {
     "id": "delivery:failure-mid-turn-reply-rejected-ends-turn",
@@ -3996,7 +4018,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery-mid-turn.test.ts",
-        "line": 50,
+        "line": 90,
         "name": "fails the Turn when Slack refuses its mid-Turn message, and runs the steering message as its own Turn",
         "path": "switchable"
       }

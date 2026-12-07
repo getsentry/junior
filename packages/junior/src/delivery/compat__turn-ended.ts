@@ -146,6 +146,54 @@ export async function compat__writeReplySettled(
 }
 
 /**
+ * Compat: writes main's `message` for each reply that an open Turn with no
+ * Destination stored so far, as main commits each tool-free message while
+ * its Turn runs (chat/task-execution/conversation-turn.ts:536-584). The
+ * dashboard and ACP's `readTurn` then show it before the Turn ends. The
+ * Turn-ended message writes the rest; written ones are skipped by key.
+ */
+export async function compat__writeOpenTurnReplies(
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
+  args: { conversationId: string; turnId: string; botName: string },
+): Promise<void> {
+  if ((await findTurnDestination({ executor }, args.turnId)) !== null) {
+    return;
+  }
+  const turn = await findTurn({ executor }, args.turnId);
+  if (!turn || (turn.state !== "queued" && turn.state !== "running")) {
+    return;
+  }
+  const replies = (
+    await findTurnReplies({ executor }, turn.conversationId, turn.turnId)
+  ).flatMap((row) => {
+    const text = replyText(row);
+    return text
+      ? [{ eventSeq: row.seq, text, createdAtMs: row.createdAt.getTime() }]
+      : [];
+  });
+  if (replies.length === 0) {
+    return;
+  }
+  // As main, a gated Turn keeps only its `reply`, which its end writes.
+  const { behavior } = await readTurnConversation({ executor }, turn, {
+    source: await findTurnRequesterSource({ executor }, turn),
+  });
+  if (behavior.gated) {
+    return;
+  }
+  await createSqlConversationEventStore(executor, state).append(
+    turn.conversationId,
+    await compatReplyEvents(
+      { executor, state },
+      turn.conversationId,
+      turn.turnId,
+      replies,
+      args.botName,
+    ),
+  );
+}
+
+/**
  * Compat: after the sender posted a reply that started a Slack thread, claims
  * the thread for the Conversation, so replies there reach it. As main, only
  * a thread at the Conversation's Destination: ingress refuses a reply in one
