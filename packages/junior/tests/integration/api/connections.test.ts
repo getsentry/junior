@@ -174,8 +174,9 @@ describe("connections API", () => {
   it("sends the OAuth callback to the host dashboard base URL", async () => {
     appContext = await createEvalProviderAccountApp(
       { id: "eval-account-1", label: "person" },
-      "eval-oauth",
-      { baseURL: "https://dashboard.example.com", disabled: true },
+      {
+        dashboard: { baseURL: "https://dashboard.example.com", disabled: true },
+      },
     );
     const app = authenticatedApi(appContext, "person@example.com");
 
