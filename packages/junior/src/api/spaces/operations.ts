@@ -112,6 +112,7 @@ export const updateSpaceOperation = defineOperation({
     return spaceReport(await requireSpace(app, viewer.id, spaceId));
   },
   api: { method: "PATCH", path: "/api/spaces/:spaceId" },
+  mcp: { title: "Update space", scope: "conversations:manage" },
   agent: {
     exposure: "deferred",
     source: SPACES_TOOL_SOURCE,
