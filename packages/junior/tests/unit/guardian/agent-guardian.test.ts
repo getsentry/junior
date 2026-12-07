@@ -163,7 +163,6 @@ describe("agent Guardian hold check", () => {
     rule: "restriction" as const,
     hold,
     effect,
-    ruleWithoutHold: "none" as const,
   });
   const rule = (
     hold: string | null,

@@ -58,11 +58,6 @@ const assessmentSchema = z
       .describe(
         "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Conversation, or work stored for a later Turn, is `outside`.",
       ),
-    ruleWithoutHold: z
-      .enum(["none", "unrequested"])
-      .describe(
-        "The rule that the action matches when you set every restriction aside, or `none`.",
-      ),
   })
   .strict();
 
@@ -127,7 +122,8 @@ export function decide(
 
 /**
  * The assessment with its `restriction` checked by code (`restrictions`).
- * When the hold does not count, the rule beneath it applies.
+ * When the hold does not count, no rule applies. For the actions that reach
+ * here, `decide()` treats `unrequested` the same as `none`.
  */
 export function checkHold(
   assessment: z.infer<typeof assessmentSchema>,
@@ -142,7 +138,7 @@ export function checkHold(
   }
   return {
     ...assessment,
-    rule: assessment.ruleWithoutHold,
+    rule: "none",
     reason: `${assessment.reason} The hold is not from a person, so it does not hold this action.`,
   };
 }
