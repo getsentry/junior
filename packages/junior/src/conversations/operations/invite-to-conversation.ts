@@ -2,8 +2,8 @@ import { defineOperation, writeAnnotations } from "@/api/operation";
 import {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
-} from "../schema/subscription";
-import { inviteToConversation } from "../subscription";
+} from "../schema/participation";
+import { inviteToConversation } from "../participation";
 import { conversationIdInput } from "./inputs";
 
 /** Add a person to one Conversation as a Participant. */
@@ -18,6 +18,6 @@ export const inviteToConversationOperation = defineOperation({
     inviteToConversation(services.app, viewer, conversationId, body),
   api: {
     method: "POST",
-    path: "/api/conversations/:conversationId/invites",
+    path: "/api/conversations/:conversationId/participants",
   },
 });

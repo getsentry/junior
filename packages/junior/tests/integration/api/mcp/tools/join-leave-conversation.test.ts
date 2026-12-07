@@ -10,8 +10,8 @@ import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-describe("setConversationSubscription MCP tool", () => {
-  it("unsubscribes the viewer and cannot reach another person's Conversation", async () => {
+describe("joinConversation and leaveConversation MCP tools", () => {
+  it("leave acts on the viewer and cannot reach another person's Conversation", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000400",
       email: MCP_TEST_VIEWER,
@@ -24,19 +24,14 @@ describe("setConversationSubscription MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const own = await call("setConversationSubscription", {
+    const own = await call("leaveConversation", {
       conversationId: "slack:C123:1700000000.000400",
-      subscribed: false,
     });
-    const other = await call("setConversationSubscription", {
+    const other = await call("leaveConversation", {
       conversationId: "slack:C123:1700000000.000500",
-      subscribed: false,
     });
 
-    expect(own.structuredContent).toEqual({
-      archivedAt: expect.any(String),
-      subscribed: false,
-    });
+    expect(own.structuredContent).toEqual({ archivedAt: expect.any(String) });
     expect(await call("searchConversations")).toMatchObject({
       structuredContent: { conversations: [] },
     });
@@ -63,15 +58,11 @@ describe("setConversationSubscription MCP tool", () => {
       });
 
     expect(await send()).toMatchObject({ isError: true });
-    const joined = await call("setConversationSubscription", {
+    const joined = await call("joinConversation", {
       conversationId: "slack:C123:1700000000.000600",
-      subscribed: true,
     });
 
-    expect(joined.structuredContent).toEqual({
-      archivedAt: null,
-      subscribed: true,
-    });
+    expect(joined.structuredContent).toEqual({ archivedAt: null });
     expect((await send()).structuredContent).toMatchObject({
       status: "accepted",
     });

@@ -18,7 +18,7 @@ const rootTurn = {
   tools: {
     agents: "children",
     inbox: true,
-    subscriptions: true,
+    joinLeave: true,
     userCustomization: true,
     settings: true,
     reply: false,
@@ -53,7 +53,7 @@ const agentInThreadTurn = {
   tools: {
     agents: "children_and_parent",
     inbox: false,
-    subscriptions: false,
+    joinLeave: false,
     userCustomization: false,
     settings: false,
     reply: false,
@@ -162,7 +162,7 @@ describe("turnBehavior", () => {
     expect(promptModeTurnTools("thread")).toEqual({
       ...agentInThreadTurn.tools,
       inbox: true,
-      subscriptions: true,
+      joinLeave: true,
       userCustomization: true,
       settings: true,
       noReply: true,

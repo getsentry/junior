@@ -109,11 +109,9 @@ public struct ConversationScreen: View {
           }
         }
         Button("Rename", systemImage: "pencil") { renaming = conversation }
-        Button("Unfollow", systemImage: "bell.slash") {
+        Button("Leave", systemImage: "rectangle.portrait.and.arrow.right") {
           Task {
-            if await model.write(
-              "setConversationSubscription", ["subscribed": false], as: SubscriptionResult.self, app: app)
-            {
+            if await model.write("leaveConversation", [:], as: LeaveResult.self, app: app) {
               window.path.removeLast()
             }
           }

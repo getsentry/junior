@@ -538,11 +538,11 @@ describe("inbox item tools", () => {
     expect([...added.item.assignees].sort()).toEqual([ana.email, ben.email]);
 
     // The person who started it gets no special place. Once Ana
-    // unsubscribes, only Ben is assigned.
+    // leaves, only Ben is assigned.
     await testApp()
       .sql.db()
       .update(juniorConversationParticipants)
-      .set({ unsubscribedAt: new Date("2026-10-01T12:10:00.000Z") })
+      .set({ leftAt: new Date("2026-10-01T12:10:00.000Z") })
       .where(eq(juniorConversationParticipants.userId, ana.id));
     const left = await execute(eventTurn("local:web:shared").add, question);
     expect(left.item.assignees).toEqual([ben.email]);

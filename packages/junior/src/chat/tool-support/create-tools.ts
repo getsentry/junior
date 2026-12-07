@@ -69,7 +69,8 @@ import { createSystemTimeTool } from "@/chat/tools/system-time";
 import { createSubmitFeedbackTool } from "@/chat/tools/submit-feedback";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
+import { createJoinConversationTool } from "@/chat/tools/join-conversation";
+import { createLeaveConversationTool } from "@/chat/tools/leave-conversation";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
@@ -345,8 +346,8 @@ const STATIC_TOOL_BINDERS = {
     isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
   updateUserCustomization: (run) =>
     createUpdateUserCustomizationTool(run.context),
-  setConversationSubscription: (run) =>
-    createSetConversationSubscriptionTool(run.context),
+  joinConversation: (run) => createJoinConversationTool(run.context),
+  leaveConversation: (run) => createLeaveConversationTool(run.context),
   listSpaces: (run) => createListSpacesTool(run.context),
   moveConversationToSpace: (run) =>
     createMoveConversationToSpaceTool(run.context),
@@ -515,10 +516,14 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.userCustomization
       ? undefined
       : "Only a person's Turn can change user customization.",
-  setConversationSubscription: (turnTools) =>
-    turnTools.subscriptions
+  joinConversation: (turnTools) =>
+    turnTools.joinLeave
       ? undefined
-      : "Only a person's Turn can change subscriptions.",
+      : "Only a person's Turn can join a conversation.",
+  leaveConversation: (turnTools) =>
+    turnTools.joinLeave
+      ? undefined
+      : "Only a person's Turn can leave a conversation.",
   moveConversationToSpace: (turnTools) =>
     turnTools.settings
       ? undefined

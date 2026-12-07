@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import type { Event, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inviteToConversation } from "@/conversations/subscription";
+import { inviteToConversation } from "@/conversations/participation";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { getInboxItem } from "@/inbox/store";

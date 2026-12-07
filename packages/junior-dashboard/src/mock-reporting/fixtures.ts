@@ -286,8 +286,8 @@ const mockTitles = new Map<string, string>();
 /** Process-local auto-archive choices for mock visual QA. */
 const mockAutoArchiveByConversationId = new Map<string, boolean>();
 
-/** Process-local unsubscribes for mock visual QA. */
-const mockUnsubscribedConversationIds = new Set<string>();
+/** Process-local Leaves for mock visual QA. */
+const mockLeftConversationIds = new Set<string>();
 
 /** Process-local Joins of public roots for mock visual QA. */
 const mockJoinedConversationIds = new Set<string>();
@@ -318,7 +318,7 @@ export function resetMockConversationViewerState(): void {
   mockPinPositions.clear();
   mockTitles.clear();
   mockAutoArchiveByConversationId.clear();
-  mockUnsubscribedConversationIds.clear();
+  mockLeftConversationIds.clear();
   mockJoinedConversationIds.clear();
   mockDeliveryPausedConversationIds.clear();
   mockArchivedAt.clear();
@@ -3058,7 +3058,7 @@ export function readMockConversationFeed(
     .filter((conversation) =>
       status === "archived"
         ? Boolean(conversation.archivedAt)
-        : !mockUnsubscribedConversationIds.has(conversation.conversationId) &&
+        : !mockLeftConversationIds.has(conversation.conversationId) &&
           (!conversation.archivedAt ||
             Date.parse(conversation.archivedAt) >= recentArchiveCutoffMs),
     )
@@ -3228,29 +3228,29 @@ export function archiveMockDoneConversations(): {
 }
 
 /**
- * Subscribe to or unsubscribe from one mock root for local dashboard visual
- * QA. Like the API, an unsubscribe drops the pin. The mock viewer is never
- * the last subscriber, so it never archives.
+ * Join or leave one mock root for local dashboard visual QA. Like the API,
+ * Leave drops the pin. The mock viewer is never the last joined Participant,
+ * so it never archives.
  */
-export function setMockConversationSubscribed(
+export function setMockConversationJoined(
   conversationId: string,
-  subscribed: boolean,
-): { archivedAt: string | null; subscribed: boolean } | undefined {
+  joined: boolean,
+): { archivedAt: string | null; joined: boolean } | undefined {
   const conversation = mockConversations(NOW_MS).find(
     (candidate) => candidate.conversationId === conversationId,
   );
   if (!conversation) return undefined;
   const rootId =
     mockAgentTree(conversation)?.[0]?.conversationId ?? conversationId;
-  if (subscribed) {
-    mockUnsubscribedConversationIds.delete(rootId);
+  if (joined) {
+    mockLeftConversationIds.delete(rootId);
     mockJoinedConversationIds.add(rootId);
   } else {
-    mockUnsubscribedConversationIds.add(rootId);
+    mockLeftConversationIds.add(rootId);
     mockPinnedConversationIds.delete(rootId);
     mockPinPositions.delete(rootId);
   }
-  return { archivedAt: mockArchivedAt.get(rootId) ?? null, subscribed };
+  return { archivedAt: mockArchivedAt.get(rootId) ?? null, joined };
 }
 
 /**
@@ -3579,12 +3579,12 @@ export function readMockConversationDetail(
       ? {
           autoArchive:
             mockAutoArchiveByConversationId.get(conversationId) ?? false,
-          subscribed: !mockUnsubscribedConversationIds.has(rootId),
+          joined: !mockLeftConversationIds.has(rootId),
         }
       : // Match the API: a reader of a public root can Join it.
         !conversation.parentConversationId &&
           conversation.visibility === "public"
-        ? { subscribed: false }
+        ? { joined: false }
         : undefined),
   };
   const withViewerState = withMockViewerState(

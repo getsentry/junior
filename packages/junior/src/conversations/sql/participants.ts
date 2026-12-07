@@ -44,8 +44,8 @@ export async function rootConversationIsArchived(
 /**
  * Upsert one linked user as a participant on a root conversation, and
  * return whether they are one now. No-ops and returns false when the
- * identity is missing, unlinked, or not a user. `resubscribe` ends an
- * unsubscribe: the user addressed Junior again. With `message`, only a Slack
+ * identity is missing, unlinked, or not a user. `rejoin` ends a Leave:
+ * the user addressed Junior again. With `message`, only a Slack
  * author is added: on the web and other surfaces a person joins explicitly,
  * so their Message only updates a row that they already have.
  */
@@ -56,7 +56,7 @@ export async function recordConversationParticipant(
     conversationId: string;
     atMs: number;
     message?: boolean;
-    resubscribe?: boolean;
+    rejoin?: boolean;
   },
 ): Promise<boolean> {
   const [identity] = await executor
@@ -80,7 +80,7 @@ export async function recordConversationParticipant(
   const at = new Date(args.atMs);
   const set = {
     lastMessageAt: sql`greatest(${juniorConversationParticipants.lastMessageAt}, ${at})`,
-    ...(args.resubscribe ? { unsubscribedAt: null } : undefined),
+    ...(args.rejoin ? { leftAt: null } : undefined),
   };
   // Each caller bumps the Conversation in the same transaction: event appends
   // carry the touch, and the root upsert sets `detailVersion`. The root needs

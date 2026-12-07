@@ -11,7 +11,8 @@ import {
 } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
+import { createJoinConversationTool } from "@/chat/tools/join-conversation";
+import { createLeaveConversationTool } from "@/chat/tools/leave-conversation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
@@ -26,11 +27,11 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 // The contract is the comment at the top of
-// `src/conversations/subscription.ts`. Each test is one of its
+// `src/conversations/participation.ts`. Each test is one of its
 // scenarios. Tests go through the public API, the agent tool, and stored
 // Slack Turns only, so storage can change without test changes.
 
-const CONVERSATION_ID = "slack:C1:subscription";
+const CONVERSATION_ID = "slack:C1:participation";
 let nowMs = 1_000;
 
 /** The Slack user id of a test person, such as `UANA`. */
@@ -38,7 +39,7 @@ function slackUserId(name: string): string {
   return `U${name.toUpperCase()}`;
 }
 
-/** A dashboard viewer who is also a Slack user, by default in this workspace. */
+/** A dashboard viewer who is also a Slack user, by default in workspace T1. */
 async function person(name: string, teamId = "T1") {
   const email = `${name}@example.com`;
   const viewer = await resolveViewerUser(testApp(), email);
@@ -88,7 +89,7 @@ async function person(name: string, teamId = "T1") {
     },
     /** Invite a person by their User id. Returns the response. */
     async invite(invitee: { viewer: { id: string } }) {
-      return await api(`/${CONVERSATION_ID}/invites`, {
+      return await api(`/${CONVERSATION_ID}/participants`, {
         body: JSON.stringify({ userId: invitee.viewer.id }),
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -126,9 +127,15 @@ async function person(name: string, teamId = "T1") {
       });
       expect(response.status).toBe(200);
     },
-    async setSubscribed(subscribed: boolean) {
-      const response = await patch(`/${CONVERSATION_ID}/subscription`, {
-        subscribed,
+    async join() {
+      const response = await api(`/${CONVERSATION_ID}/participants/me`, {
+        method: "PUT",
+      });
+      expect(response.status).toBe(200);
+    },
+    async leave() {
+      const response = await api(`/${CONVERSATION_ID}/participants/me`, {
+        method: "DELETE",
       });
       expect(response.status).toBe(200);
     },
@@ -137,8 +144,8 @@ async function person(name: string, teamId = "T1") {
 
 type Person = Awaited<ReturnType<typeof person>>;
 
-/** Call the agent tool in a Turn that `actor` started in this Conversation. */
-async function agentSetsSubscription(actor: Person, subscribed: boolean) {
+/** Call an agent tool in a Turn that `actor` started in this Conversation. */
+async function agentJoinsOrLeaves(actor: Person, joined: boolean) {
   const identity: Identity = {
     id: actor.identityId,
     provider: "slack",
@@ -154,11 +161,13 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
     source: createLocalSource(CONVERSATION_ID),
     workspace: {} as ToolRuntimeContext["workspace"],
   } as ToolRuntimeContext;
-  const tool = createSetConversationSubscriptionTool(context);
+  const tool = joined
+    ? createJoinConversationTool(context)
+    : createLeaveConversationTool(context);
   if (!tool.execute || !tool.prepareArguments) {
-    throw new Error("setConversationSubscription is missing");
+    throw new Error("the join or leave tool is missing");
   }
-  return await tool.execute(tool.prepareArguments({ subscribed }), {});
+  return await tool.execute(tool.prepareArguments({}), {});
 }
 
 /** Store one Slack Message from the person, and a Turn that reads it. */
@@ -224,21 +233,21 @@ async function sharedThread(
   return { ana, ben };
 }
 
-describe("conversation subscription", () => {
-  it("unsubscribing removes it from only your feed, and you keep access", async () => {
+describe("conversation Join and Leave", () => {
+  it("leaving a Slack conversation removes it from only your feed, and you keep access", async () => {
     const { ana, ben } = await sharedThread();
 
-    await ana.setSubscribed(false);
+    await ana.leave();
 
     expect(await ana.feed()).toEqual([]);
     expect(await ben.feed()).toEqual([CONVERSATION_ID]);
-    expect(await ana.open()).toMatchObject({ subscribed: false });
+    expect(await ana.open()).toMatchObject({ joined: false });
     expect(await ana.feed("?q=shared")).toEqual([CONVERSATION_ID]);
   });
 
   it("stays out of your feed until you address Junior again", async () => {
     const { ana, ben } = await sharedThread();
-    await ana.setSubscribed(false);
+    await ana.leave();
 
     await say(ben, true);
     await say(ana, false);
@@ -246,40 +255,40 @@ describe("conversation subscription", () => {
 
     await say(ana, true);
     expect(await ana.feed()).toEqual([CONVERSATION_ID]);
-    expect(await ana.open()).toMatchObject({ subscribed: true });
+    expect(await ana.open()).toMatchObject({ joined: true });
   });
 
-  it("pin and subscribe also bring it back, and unsubscribe drops the pin", async () => {
+  it("pin and join also bring it back, and leave drops the pin", async () => {
     const { ana } = await sharedThread();
     await ana.pin();
 
-    await ana.setSubscribed(false);
+    await ana.leave();
     expect((await ana.open()).pinnedAt).toBeFalsy();
     await ana.pin();
     expect(await ana.feed()).toEqual([CONVERSATION_ID]);
 
-    await ana.setSubscribed(false);
-    await ana.setSubscribed(true);
+    await ana.leave();
+    await ana.join();
     expect(await ana.feed()).toEqual([CONVERSATION_ID]);
   });
 
-  it("the last subscriber leaving archives it for everyone", async () => {
+  it("the last joined Participant leaving archives it for everyone", async () => {
     const { ana, ben } = await sharedThread();
 
-    await ana.setSubscribed(false);
+    await ana.leave();
     expect((await ben.open()).archivedAt).toBeFalsy();
-    await ben.setSubscribed(false);
+    await ben.leave();
     expect((await ana.open()).archivedAt).toEqual(expect.any(String));
     expect(await ana.feed("?status=archived")).toEqual([CONVERSATION_ID]);
   });
 
-  it("the person who started it counts as subscribed before they post", async () => {
+  it("the person who started it counts as joined before they post", async () => {
     const { ana, ben } = await sharedThread("cleo");
     const cleo = await person("cleo");
     expect(await cleo.feed()).toEqual([CONVERSATION_ID]);
 
-    await ana.setSubscribed(false);
-    await ben.setSubscribed(false);
+    await ana.leave();
+    await ben.leave();
     expect((await cleo.open()).archivedAt).toBeFalsy();
     expect(await cleo.feed()).toEqual([CONVERSATION_ID]);
   });
@@ -288,28 +297,28 @@ describe("conversation subscription", () => {
     const { ana, ben } = await sharedThread();
     const cleo = await person("cleo");
 
-    await agentSetsSubscription(ana, false);
+    await agentJoinsOrLeaves(ana, false);
     expect(await ana.feed()).toEqual([]);
     expect(await ben.feed()).toEqual([CONVERSATION_ID]);
 
-    await agentSetsSubscription(ana, true);
+    await agentJoinsOrLeaves(ana, true);
     expect(await ana.feed()).toEqual([CONVERSATION_ID]);
-    await expect(agentSetsSubscription(cleo, false)).rejects.toBeInstanceOf(
+    await expect(agentJoinsOrLeaves(cleo, false)).rejects.toBeInstanceOf(
       ToolInputError,
     );
   });
 
-  it("whoever restores an archived conversation is subscribed again", async () => {
+  it("whoever restores an archived conversation joins it again", async () => {
     const { ana, ben } = await sharedThread();
-    await ana.setSubscribed(false);
-    await ben.setSubscribed(false);
+    await ana.leave();
+    await ben.leave();
 
     // A Message that does not address Junior still restores the archive.
     await say(ben, false);
     expect(await ben.feed()).toEqual([CONVERSATION_ID]);
     expect(await ana.feed()).toEqual([]);
 
-    await ben.setSubscribed(false);
+    await ben.leave();
     await ana.restore();
     expect(await ana.feed()).toEqual([CONVERSATION_ID]);
   });
@@ -323,10 +332,10 @@ describe("conversation subscription", () => {
     expect(invited.status).toBe(200);
     expect(await invited.json()).toEqual({ added: true });
     expect(await cleo.feed()).toEqual([CONVERSATION_ID]);
-    expect(await cleo.open()).toMatchObject({ subscribed: true });
+    expect(await cleo.open()).toMatchObject({ joined: true });
 
-    // An existing Participant keeps their own choice to unsubscribe.
-    await ben.setSubscribed(false);
+    // An existing Participant keeps their own choice to leave.
+    await ben.leave();
     expect(await (await ana.invite(ben)).json()).toEqual({
       added: false,
     });
@@ -342,7 +351,7 @@ describe("conversation subscription", () => {
     expect(refused.status).toBe(403);
     expect(await dana.feed()).toEqual([]);
 
-    await cleo.setSubscribed(true);
+    await cleo.join();
     expect(await (await cleo.invite(dana)).json()).toEqual({ added: true });
     expect(await dana.feed()).toEqual([CONVERSATION_ID]);
   });
@@ -393,8 +402,8 @@ describe("conversation subscription", () => {
   it("Invite on an archived conversation is refused", async () => {
     const { ana, ben } = await sharedThread();
     const cleo = await person("cleo");
-    await ana.setSubscribed(false);
-    await ben.setSubscribed(false);
+    await ana.leave();
+    await ben.leave();
 
     expect((await ana.invite(cleo)).status).toBe(409);
     expect(await cleo.feed("?status=archived")).toEqual([]);
@@ -421,12 +430,12 @@ async function privateDashboardConversation() {
   const path = `/${encodeURIComponent(conversationId)}`;
   const as = (someone: Person) => ({
     invite: (invitee: Person) =>
-      someone.api(`${path}/invites`, {
+      someone.api(`${path}/participants`, {
         body: JSON.stringify({ userId: invitee.viewer.id }),
         headers: { "content-type": "application/json" },
         method: "POST",
       }),
-    leave: () => someone.api(`${path}/leave`, { method: "POST" }),
+    leave: () => someone.api(`${path}/participants/me`, { method: "DELETE" }),
     open: async () => {
       const response = await someone.api(path);
       expect(response.status).toBe(200);
@@ -497,27 +506,18 @@ describe("private conversation membership", () => {
     expect(await as(ben).reads()).toBe(true);
   });
 
-  it("the last subscriber leaving archives it for everyone", async () => {
-    const { ana, as, conversationId } = await privateDashboardConversation();
+  it("the last joined Participant leaving archives it for everyone", async () => {
+    const { ana, as } = await privateDashboardConversation();
     const ben = await person("ben");
     await as(ana).invite(ben);
-    const benPath = `/${encodeURIComponent(conversationId)}/subscription`;
-    expect(
-      (
-        await ben.api(benPath, {
-          body: JSON.stringify({ subscribed: false }),
-          headers: { "content-type": "application/json" },
-          method: "PATCH",
-        })
-      ).status,
-    ).toBe(200);
+    const benLeft = await as(ben).leave();
+    expect(await benLeft.json()).toEqual({ archivedAt: null });
 
     const left = await as(ana).leave();
     expect(left.status).toBe(200);
     expect(
       ((await left.json()) as { archivedAt: string | null }).archivedAt,
     ).not.toBeNull();
-    expect(await ben.feed("?status=archived")).toEqual([conversationId]);
   });
 
   it("a mention in a private Message adds nobody: only Invite shares it", async () => {
@@ -541,8 +541,8 @@ describe("private conversation membership", () => {
   it("Leave on a public conversation only takes it out of your feed", async () => {
     const { ana, ben } = await sharedThread();
     expect(await ana.open()).not.toHaveProperty("leaveEndsAccess");
-    const left = await ana.api(`/${CONVERSATION_ID}/leave`, {
-      method: "POST",
+    const left = await ana.api(`/${CONVERSATION_ID}/participants/me`, {
+      method: "DELETE",
     });
     expect(left.status).toBe(200);
 
@@ -550,7 +550,7 @@ describe("private conversation membership", () => {
     expect(await ana.feed()).toEqual([]);
     expect(await ben.feed()).toEqual([CONVERSATION_ID]);
     expect(await ana.feed("?q=shared")).toEqual([CONVERSATION_ID]);
-    await ana.setSubscribed(true);
+    await ana.join();
     expect(await ana.feed()).toEqual([CONVERSATION_ID]);
   });
 });

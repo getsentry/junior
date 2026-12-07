@@ -293,7 +293,8 @@ describe("static tool registry", () => {
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
-        "setConversationSubscription",
+        "joinConversation",
+        "leaveConversation",
         "moveConversationToSpace",
         "askUserQuestion",
         "searchInboxItems",
@@ -311,9 +312,9 @@ describe("static tool registry", () => {
       expect(turn.piTools.map((tool) => tool.name)).not.toContain("reply");
     }
 
-    await expect(
-      callTool(agent, "setConversationSubscription", { subscribed: true }),
-    ).rejects.toThrow("setConversationSubscription is disabled in this Turn.");
+    await expect(callTool(agent, "joinConversation", {})).rejects.toThrow(
+      "joinConversation is disabled in this Turn.",
+    );
     await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
       "askUserQuestion is disabled in this Turn.",
     );

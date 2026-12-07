@@ -47,15 +47,11 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
   return app;
 }
 
-/** Join a public root through its Subscribe route, as the dashboard does. */
+/** Join a public root, as the dashboard does. */
 async function join(email: string, conversationId: string) {
   return await apiFor(email).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-    {
-      body: JSON.stringify({ subscribed: true }),
-      headers: { "content-type": "application/json" },
-      method: "PATCH",
-    },
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    { method: "PUT" },
   );
 }
 

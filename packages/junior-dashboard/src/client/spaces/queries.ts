@@ -18,7 +18,7 @@ import {
   conversationDetailQueryKey,
   type ConversationSnapshot,
 } from "../conversations/queries";
-import { fetchDashboardJson, patch, post } from "../http";
+import { del, fetchDashboardJson, patch, post } from "../http";
 import { invalidateInboxItemCollections } from "../inbox/queries";
 
 const spacesKey = ["dashboard", "spaces"] as const;
@@ -133,10 +133,9 @@ export function useLeaveSpace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (space: SpaceReport) =>
-      post(
+      del(
         conversationLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/leave`,
-        {},
+        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/participants/me`,
       ),
     onSuccess: (_left, space) => {
       const leadId = space.rootConversationId;

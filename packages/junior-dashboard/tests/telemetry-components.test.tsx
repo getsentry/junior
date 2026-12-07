@@ -406,7 +406,7 @@ describe("dashboard canonical-event components", () => {
                 eventLog: () => {},
                 pin: () => {},
                 rename: () => {},
-                subscription: () => {},
+                join: () => {},
               },
               conversation: undefined,
               conversationId: "conversation-1",
@@ -416,7 +416,7 @@ describe("dashboard canonical-event components", () => {
                 archive: false,
                 delivery: false,
                 pin: false,
-                subscription: false,
+                join: false,
               },
             }}
             onDetailsClick={() => {}}

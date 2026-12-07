@@ -1,19 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
-import { conversationSubscriptionResponseSchema } from "@sentry/junior/api/schema";
+import {
+  conversationJoinResponseSchema,
+  conversationLeaveResponseSchema,
+} from "@sentry/junior/api/schema";
 
-import { patch } from "../http";
+import { del, put } from "../http";
 import { withoutVersion } from "../revalidation";
 import { conversationDetailQueryKey } from "./queries";
 import { invalidateMemberSpaces } from "../spaces/queries";
 import { invalidateConversationFeeds } from "./conversationFeedCache";
 
 /**
- * Subscribe the viewer to one conversation, or unsubscribe them. An
- * unsubscribe drops the viewer's pin, and it archives the conversation when
- * the viewer was the last subscriber.
+ * The viewer joins one conversation, or leaves one where Leave keeps access.
+ * Leave drops the viewer's pin, and it archives the conversation when the
+ * viewer was the last joined Participant. `useLeaveConversation` leaves a
+ * private conversation, which ends access.
  */
-export function useConversationSubscription(
+export function useJoinOrLeaveConversation(
   conversationId: string,
   options?: { onError?(): void },
 ) {
@@ -21,12 +25,13 @@ export function useConversationSubscription(
   const detailQueryKey = conversationDetailQueryKey(conversationId);
   return useMutation({
     onError: () => options?.onError?.(),
-    mutationFn: (subscribed: boolean) =>
-      patch(
-        conversationSubscriptionResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-        { subscribed },
-      ),
+    mutationFn: async (joined: boolean) => {
+      const path = `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`;
+      const result = joined
+        ? await put(conversationJoinResponseSchema, path, {})
+        : await del(conversationLeaveResponseSchema, path);
+      return { ...result, joined };
+    },
     onSuccess: (result) => {
       queryClient.setQueryData<
         ConversationDetailReport & { detailEtag?: string }
@@ -36,12 +41,12 @@ export function useConversationSubscription(
               {
                 ...detail,
                 archivedAt: result.archivedAt,
-                // A subscriber is a Participant, so a Join shows the reply
-                // box before the detail reloads.
-                ...(result.subscribed
+                // Joining makes the viewer a Participant, so a Join shows
+                // the reply box before the detail reloads.
+                ...(result.joined
                   ? { isParticipant: true }
                   : { pinnedAt: null, pinPosition: undefined }),
-                subscribed: result.subscribed,
+                joined: result.joined,
               },
               "detailEtag",
             )
@@ -49,7 +54,7 @@ export function useConversationSubscription(
       );
     },
     // A Join makes the viewer a Participant, which changes what the detail
-    // lets them do. A Lead's subscribed Participants are its Space's members.
+    // lets them do. A Lead's joined Participants are its Space's members.
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: detailQueryKey }),

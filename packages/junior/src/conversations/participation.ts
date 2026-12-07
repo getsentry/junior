@@ -15,9 +15,8 @@ import type {
   ConversationInviteBody,
   ConversationInviteResponse,
   ConversationLeaveResponse,
-  ConversationSubscriptionBody,
-  ConversationSubscriptionResponse,
-} from "./schema/subscription";
+  ConversationJoinResponse,
+} from "./schema/participation";
 import {
   canInviteToConversation,
   leaveEndsAccess,
@@ -26,60 +25,75 @@ import {
 } from "./access";
 
 /*
- * Conversation subscription: archive applies to everyone, so a person drops
- * a shared root from only their own feed by unsubscribing. Entry points act
- * only on the signed-in person or the Turn actor, and only Invite adds
- * another person. The last subscriber's leave archives the tree for
+ * Join and Leave: archive applies to everyone, so a person drops a shared
+ * root from only their own feed by leaving it. Entry points act only on the
+ * signed-in person or the Turn actor, and only Invite adds another person.
+ * When the last joined Participant leaves, the tree is archived for
  * everyone; root row locks order it against a concurrent mention or pin.
  */
 
-const NOT_ROOT_MESSAGE =
-  "Only a root conversation has a subscription. Change it on the root.";
+/** Why a person cannot join or leave a Conversation. */
+export type JoinLeaveRefusal = "not_participant" | "not_root";
 
-/** Subscribe the viewer to a root Conversation, or unsubscribe them. */
-export async function setConversationSubscription(
+const NOT_ROOT_MESSAGE =
+  "Only a root conversation can be joined or left. Use the root.";
+
+/**
+ * The viewer joins a public root, or rejoins a root they left. Only Invite
+ * adds someone to a private root that they left.
+ */
+export async function joinConversation(
   app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
-  body: ConversationSubscriptionBody,
-): Promise<ConversationSubscriptionResponse> {
-  const result = await updateConversationSubscription(
-    app,
-    viewer,
-    conversationId,
-    body.subscribed,
+): Promise<ConversationJoinResponse> {
+  return throwJoinLeaveRefusal(
+    await joinConversationAs(app, viewer, conversationId),
   );
-  if (result === "not_participant") {
-    throwApiError(404, "Conversation not found.");
-  }
-  if (result === "not_root") throwApiError(409, NOT_ROOT_MESSAGE);
-  return result;
 }
 
-/**
- * Subscribe a person to a root Conversation, or unsubscribe them. Every
- * caller passes the person who asked, so nobody changes another person's
- * subscription.
- */
-export async function updateConversationSubscription(
+/** The person joins a root Conversation, as `joinConversation` does. */
+export async function joinConversationAs(
   app: Pick<AppContext, "sql">,
   person: User,
   conversationId: string,
-  subscribed: boolean,
-): Promise<ConversationSubscriptionResponse | "not_participant" | "not_root"> {
+): Promise<ConversationJoinResponse | JoinLeaveRefusal> {
+  return await setJoined(app, person, conversationId, true);
+}
+
+/** Throw the API error for a refusal, or return the result. */
+function throwJoinLeaveRefusal<T extends object>(
+  result: T | JoinLeaveRefusal,
+): T {
+  if (typeof result !== "string") return result;
+  if (result === "not_root") throwApiError(409, NOT_ROOT_MESSAGE);
+  throwApiError(404, "Conversation not found.");
+}
+
+/**
+ * Put a root Conversation in a person's feed, or take it out, and return
+ * the root's archive time. Every caller passes the person who asked, so
+ * nobody changes another person's feed.
+ */
+async function setJoined(
+  app: Pick<AppContext, "sql">,
+  person: User,
+  conversationId: string,
+  joined: boolean,
+): Promise<ConversationJoinResponse | JoinLeaveRefusal> {
   const access = (
     await readConversationAccessFromSql(app.sql.db(), [conversationId], person)
   ).get(conversationId);
   // A person joins a public root explicitly. A Message on the web does not
   // add its author.
-  const joins = subscribed && access?.visibility === "public";
+  const joins = joined && access?.visibility === "public";
   if (!access || (!access.isParticipant && !joins)) return "not_participant";
   if (access.rootConversationId !== conversationId) return "not_root";
   const rootConversationId = conversationId;
   const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
-    // Unsubscribes, pins, archives, and Turns in the root itself all lock the
+    // Join, Leave, pins, archives, and Turns in the root itself all lock the
     // root row, so they run one at a time. `no key update` does not block a
     // Turn in a child that adds a participant or child row (a foreign key to
     // the root), so this transaction never waits on a lock that such a Turn
@@ -93,16 +107,15 @@ export async function updateConversationSubscription(
       .where(eq(juniorConversations.conversationId, rootConversationId))
       .for("no key update");
     if (!root) return "not_participant";
-    const unsubscribedAt = subscribed ? null : new Date();
-    // The detail ETag and the feed version read the subscription on each
-    // request.
+    const leftAt = joined ? null : new Date();
+    // The detail ETag and the feed version read `leftAt` on each request.
     // oxlint-disable-next-line junior/touch-conversation-detail -- see above.
     await db
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: root.lastActivityAt,
         rootConversationId,
-        unsubscribedAt,
+        leftAt,
         userId: person.id,
       })
       .onConflictDoUpdate({
@@ -110,67 +123,61 @@ export async function updateConversationSubscription(
           juniorConversationParticipants.userId,
           juniorConversationParticipants.rootConversationId,
         ],
-        set: subscribed
-          ? { unsubscribedAt }
-          : { pinnedAt: null, pinPosition: null, unsubscribedAt },
+        set: joined
+          ? { leftAt }
+          : { leftAt, pinnedAt: null, pinPosition: null },
       });
-    if (subscribed || root.archivedAt) {
-      return {
-        archivedAt: root.archivedAt?.toISOString() ?? null,
-        subscribed,
-      };
+    if (joined || root.archivedAt) {
+      return { archivedAt: root.archivedAt?.toISOString() ?? null };
     }
     return {
-      archivedAt: await archiveWithoutSubscribers(db, rootConversationId),
-      subscribed: false,
+      archivedAt: await archiveWhenNobodyJoined(db, rootConversationId),
     };
   });
 }
 
 /**
- * Remove the viewer from a private Conversation's Participants. Only the
- * viewer leaves, so nobody removes another person.
+ * The viewer leaves a Conversation. In a private Conversation with its own
+ * Participant list, this also ends access. Nobody removes another person.
  */
 export async function leaveConversation(
   app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
 ): Promise<ConversationLeaveResponse> {
+  return throwJoinLeaveRefusal(
+    await leaveConversationAs(app, viewer, conversationId),
+  );
+}
+
+/** The person leaves a root Conversation, as `leaveConversation` does. */
+export async function leaveConversationAs(
+  app: Pick<AppContext, "sql">,
+  person: User,
+  conversationId: string,
+): Promise<ConversationLeaveResponse | JoinLeaveRefusal> {
   const access = (
-    await readConversationAccessFromSql(app.sql.db(), [conversationId], viewer)
+    await readConversationAccessFromSql(app.sql.db(), [conversationId], person)
   ).get(conversationId);
   const rootConversationId = access?.rootConversationId;
-  if (!rootConversationId || !access.isParticipant) {
-    throwApiError(404, "Conversation not found.");
-  }
-  if (rootConversationId !== conversationId) {
-    throwApiError(409, NOT_ROOT_MESSAGE);
-  }
+  if (!rootConversationId || !access.isParticipant) return "not_participant";
+  if (rootConversationId !== conversationId) return "not_root";
   // Where the Conversation is public, or a Slack channel decides who reads
-  // it, Leave only takes it out of the viewer's feed.
+  // it, Leave only takes it out of the person's feed.
   if (!leaveEndsAccess(access)) {
-    const result = await updateConversationSubscription(
-      app,
-      viewer,
-      conversationId,
-      false,
-    );
-    if (typeof result === "string") {
-      throwApiError(404, "Conversation not found.");
-    }
-    return { archivedAt: result.archivedAt };
+    return await setJoined(app, person, conversationId, false);
   }
   const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
-    // Lock the root as an unsubscribe does, so a last-subscriber archive
+    // Lock the root as a feed-only Leave does, so a last-Participant archive
     // and a concurrent Invite are ordered.
     const [root] = await db
       .select({ archivedAt: juniorConversations.archivedAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, rootConversationId))
       .for("no key update");
-    if (!root) throwApiError(404, "Conversation not found.");
+    if (!root) return "not_participant";
     await db
       .delete(juniorConversationParticipants)
       .where(
@@ -179,25 +186,25 @@ export async function leaveConversation(
             juniorConversationParticipants.rootConversationId,
             rootConversationId,
           ),
-          eq(juniorConversationParticipants.userId, viewer.id),
+          eq(juniorConversationParticipants.userId, person.id),
         ),
       );
     // The root's detail lists its Participants.
     await touchConversationDetail(db, [rootConversationId]);
     if (root.archivedAt) return { archivedAt: root.archivedAt.toISOString() };
     return {
-      archivedAt: await archiveWithoutSubscribers(db, rootConversationId),
+      archivedAt: await archiveWhenNobodyJoined(db, rootConversationId),
     };
   });
 }
 
 /**
  * Archive the tree for everyone when no Participant still has it in their
- * feed. Returns the archive time, or null when a subscriber remains. Runs
- * under the root's row lock. A Space root's tree is its whole Space, which
- * only a Space archive ends, so it never archives here.
+ * feed. Returns the archive time, or null when a joined Participant
+ * remains. Runs under the root's row lock. A Space root's tree is its whole
+ * Space, which only a Space archive ends, so it never archives here.
  */
-async function archiveWithoutSubscribers(
+async function archiveWhenNobodyJoined(
   db: JuniorDatabase,
   rootConversationId: string,
 ): Promise<string | null> {
@@ -211,7 +218,7 @@ async function archiveWithoutSubscribers(
       ),
     );
   if (spaceRoot) return null;
-  if (await hasSubscriber(db, rootConversationId)) return null;
+  if (await hasJoinedParticipant(db, rootConversationId)) return null;
   const archivedAt = new Date();
   // Archive the root and each descendant that is not archived, so an
   // archived descendant keeps its own time. The guard runs on the latest
@@ -225,9 +232,9 @@ async function archiveWithoutSubscribers(
     isNull(juniorConversations.archivedAt),
   );
   // The archive waited for each Turn in a child that held its row. Such a
-  // Turn can subscribe someone, so check again and undo the archive if it
+  // Turn can join someone, so check again and undo the archive if it
   // did. A Turn that starts later sees the archive and restores it.
-  if (await hasSubscriber(db, rootConversationId)) {
+  if (await hasJoinedParticipant(db, rootConversationId)) {
     // Restore only what this archive wrote.
     await setArchivedAt(
       db,
@@ -242,7 +249,7 @@ async function archiveWithoutSubscribers(
 
 /**
  * Invite a User into a Conversation's feed. An existing Participant keeps
- * their row, so Invite does not undo their unsubscribe. An archived root
+ * their row, so Invite does not undo their Leave. An archived root
  * refuses Invite, because a restore is for everyone.
  */
 export async function inviteToConversation(
@@ -310,7 +317,7 @@ async function readInvitableConversation(
   };
 }
 
-/** Add each User as a subscribed Participant of the root. */
+/** Add each User as a joined Participant of the root. */
 async function addInvitedParticipants(
   executor: JuniorSqlExecutor,
   rootConversationId: string,
@@ -319,8 +326,8 @@ async function addInvitedParticipants(
 ): Promise<number> {
   return await executor.transaction(async () => {
     const db = executor.db();
-    // Lock the root as an unsubscribe does, so a last-subscriber archive
-    // either sees these subscribers or happens before them.
+    // Lock the root as a Leave does, so a last-Participant archive either
+    // sees these Participants or happens before them.
     const [root] = await db
       .select({
         archivedAt: juniorConversations.archivedAt,
@@ -339,7 +346,7 @@ async function addInvitedParticipants(
         userIds.map((userId) => ({
           lastMessageAt: root.lastActivityAt,
           rootConversationId,
-          unsubscribedAt: null,
+          leftAt: null,
           userId,
         })),
       )
@@ -353,12 +360,12 @@ async function addInvitedParticipants(
   });
 }
 
-/** True when an active Participant still has the root in their feed. */
-async function hasSubscriber(
+/** True when a Participant who has not left still has the root. */
+async function hasJoinedParticipant(
   db: JuniorDatabase,
   rootConversationId: string,
 ): Promise<boolean> {
-  const [subscriber] = await db
+  const [participant] = await db
     .select({ userId: juniorConversationParticipants.userId })
     .from(juniorConversationParticipants)
     .where(
@@ -367,11 +374,11 @@ async function hasSubscriber(
           juniorConversationParticipants.rootConversationId,
           rootConversationId,
         ),
-        isNull(juniorConversationParticipants.unsubscribedAt),
+        isNull(juniorConversationParticipants.leftAt),
       ),
     )
     .limit(1);
-  return Boolean(subscriber);
+  return Boolean(participant);
 }
 
 function inConversationTree(rootConversationId: string) {

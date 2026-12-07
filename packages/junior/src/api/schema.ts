@@ -193,17 +193,15 @@ export type {
 export {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
+  conversationJoinResponseSchema,
   conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
-} from "../conversations/schema/subscription";
+} from "../conversations/schema/participation";
 export type {
   ConversationInviteBody,
   ConversationInviteResponse,
+  ConversationJoinResponse,
   ConversationLeaveResponse,
-  ConversationSubscriptionBody,
-  ConversationSubscriptionResponse,
-} from "../conversations/schema/subscription";
+} from "../conversations/schema/participation";
 export {
   CONVERSATION_OUTLINE_TEXT_LENGTH,
   conversationOutlineSchema,
