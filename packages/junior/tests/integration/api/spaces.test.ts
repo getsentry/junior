@@ -215,7 +215,7 @@ describe("Spaces API", () => {
     const joined = await request(
       bo,
       "PATCH",
-      `/conversations/${encodeURIComponent(lead)}/subscription`,
+      `/conversations/${encodeURIComponent(lead)}/participants/me`,
       { subscribed: true },
     );
     expect(joined.status).toBe(200);
@@ -410,7 +410,7 @@ describe("Spaces API", () => {
     const leadId = inSpaceDetail.parentConversationId!;
     for (const [path, body] of [
       ["leave", undefined],
-      ["subscription", { subscribed: false }],
+      ["participants/me", { subscribed: false }],
     ] as const) {
       const refused = await request(
         ana,

@@ -142,12 +142,10 @@ export type {
 export {
   archiveConversationsBodySchema,
   archiveConversationsResponseSchema,
-  conversationAutoArchiveSchema,
 } from "../conversations/schema/archive";
 export type {
   ArchiveConversationsBody,
   ArchiveConversationsResponse,
-  ConversationAutoArchive,
 } from "../conversations/schema/archive";
 export { conversationStatsReportSchema } from "../conversations/schema/stats";
 export type {
@@ -179,14 +177,10 @@ export type {
   ConversationCatchUpBody,
 } from "../conversations/schema/catch-up";
 export {
-  pinConversationBodySchema,
-  pinConversationResponseSchema,
   reorderPinnedConversationsBodySchema,
   reorderPinnedConversationsResponseSchema,
 } from "../conversations/schema/pin";
 export type {
-  PinConversationBody,
-  PinConversationResponse,
   ReorderPinnedConversationsBody,
   ReorderPinnedConversationsResponse,
 } from "../conversations/schema/pin";
@@ -194,15 +188,11 @@ export {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
   conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
 } from "../conversations/schema/subscription";
 export type {
   ConversationInviteBody,
   ConversationInviteResponse,
   ConversationLeaveResponse,
-  ConversationSubscriptionBody,
-  ConversationSubscriptionResponse,
 } from "../conversations/schema/subscription";
 export {
   CONVERSATION_OUTLINE_TEXT_LENGTH,
@@ -218,6 +208,14 @@ export type {
   UpdateConversationBody,
   UpdateConversationResponse,
 } from "../conversations/schema/update";
+export {
+  updateConversationParticipantBodySchema,
+  updateConversationParticipantResponseSchema,
+} from "../conversations/schema/participant";
+export type {
+  UpdateConversationParticipantBody,
+  UpdateConversationParticipantResponse,
+} from "../conversations/schema/participant";
 export type {
   ActorIdentity,
   ConversationActivityPreview,

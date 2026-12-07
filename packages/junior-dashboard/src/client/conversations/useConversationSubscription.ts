@@ -1,12 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
-import { conversationSubscriptionResponseSchema } from "@sentry/junior/api/schema";
+import { updateConversationParticipantResponseSchema } from "@sentry/junior/api/schema";
 
 import { patch } from "../http";
 import { withoutVersion } from "../revalidation";
 import { conversationDetailQueryKey } from "./queries";
 import { invalidateMemberSpaces } from "../spaces/queries";
 import { invalidateConversationFeeds } from "./conversationFeedCache";
+
+const subscriptionResponseSchema =
+  updateConversationParticipantResponseSchema.required({
+    archivedAt: true,
+    subscribed: true,
+  });
 
 /**
  * Subscribe the viewer to one conversation, or unsubscribe them. An
@@ -23,8 +29,8 @@ export function useConversationSubscription(
     onError: () => options?.onError?.(),
     mutationFn: (subscribed: boolean) =>
       patch(
-        conversationSubscriptionResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
+        subscriptionResponseSchema,
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
         { subscribed },
       ),
     onSuccess: (result) => {

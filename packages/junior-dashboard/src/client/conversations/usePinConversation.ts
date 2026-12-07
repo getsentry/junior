@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
-import { pinConversationResponseSchema } from "@sentry/junior/api/schema";
+import { updateConversationParticipantResponseSchema } from "@sentry/junior/api/schema";
 
 import { patch } from "../http";
 import { withoutVersion } from "../revalidation";
@@ -15,6 +15,10 @@ import { conversationDetailQueryKey } from "./queries";
 type DetailCache = ConversationDetailReport & { detailEtag?: string };
 
 const PIN_MUTATION_KEY = ["dashboard", "conversation-pin"];
+
+const pinResponseSchema = updateConversationParticipantResponseSchema.required({
+  pinnedAt: true,
+});
 
 /** The viewer's marks on one Conversation that a pin changes. */
 type ViewerMarks = {
@@ -65,8 +69,8 @@ export function usePinConversation(
     mutationKey: PIN_MUTATION_KEY,
     mutationFn: (pinned: boolean) =>
       patch(
-        pinConversationResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/pin`,
+        pinResponseSchema,
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
         { pinned },
       ),
     onMutate: async (pinned) => {

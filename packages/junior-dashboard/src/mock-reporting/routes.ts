@@ -13,13 +13,8 @@ import {
   webMessageId,
   archiveConversationsBodySchema,
   archiveConversationsResponseSchema,
-  pinConversationBodySchema,
-  pinConversationResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
   reorderPinnedConversationsBodySchema,
   reorderPinnedConversationsResponseSchema,
-  conversationAutoArchiveSchema,
   conversationChildAgentsReportSchema,
   conversationDetailQuerySchema,
   conversationDetailReportSchema,
@@ -31,7 +26,6 @@ import {
   conversationParamsSchema,
   continueConversationInSlackBodySchema,
   continueConversationInSlackResponseSchema,
-  conversationReadPositionSchema,
   conversationOutlineSchema,
   conversationPendingMessagesReportSchema,
   conversationStatsReportSchema,
@@ -64,6 +58,9 @@ import {
   notificationSettingsSchema,
   type NotificationSchedule,
   updateConversationBodySchema,
+  updateConversationParticipantBodySchema,
+  updateConversationParticipantResponseSchema,
+  type UpdateConversationParticipantResponse,
   updateConversationResponseSchema,
   type UpdateConversationResponse,
 } from "@sentry/junior/api/schema";
@@ -519,22 +516,49 @@ export function createMockReportingApi(): Hono<{
         })
       : jsonResponse(conversationDetailReportSchema, detail);
   });
-  app.put("/conversations/:conversationId/read-position", async (c) => {
+  app.patch("/conversations/:conversationId/participants/me", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const body = conversationReadPositionSchema.safeParse(await c.req.json());
+    const body = updateConversationParticipantBodySchema.safeParse(
+      await c.req.json(),
+    );
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = markMockConversationRead(
-      params.data.conversationId,
-      body.data.lastReadSeq,
-    );
-    return result
-      ? jsonResponse(conversationReadPositionSchema, result)
-      : errorResponse("Conversation not found.", 404);
+    const { conversationId } = params.data;
+    const update = body.data;
+    const response: UpdateConversationParticipantResponse = {};
+    if (update.subscribed !== undefined) {
+      const subscription = setMockConversationSubscribed(
+        conversationId,
+        update.subscribed,
+      );
+      if (!subscription) return errorResponse("Conversation not found.", 404);
+      response.subscribed = subscription.subscribed;
+      response.archivedAt = subscription.archivedAt;
+    }
+    if (update.pinned !== undefined) {
+      const pin = setMockConversationPinned(conversationId, update.pinned);
+      if (!pin) return errorResponse("Conversation not found.", 404);
+      if ("error" in pin) return errorResponse(pin.error, 409);
+      response.pinnedAt = pin.pinnedAt;
+    }
+    if (update.autoArchive !== undefined) {
+      const autoArchive = setMockConversationAutoArchive(
+        conversationId,
+        update.autoArchive,
+      );
+      if (!autoArchive) return errorResponse("Conversation not found.", 404);
+      response.autoArchive = autoArchive.autoArchive;
+    }
+    if (update.lastReadSeq !== undefined) {
+      const read = markMockConversationRead(conversationId, update.lastReadSeq);
+      if (!read) return errorResponse("Conversation not found.", 404);
+      response.lastReadSeq = read.lastReadSeq;
+    }
+    return jsonResponse(updateConversationParticipantResponseSchema, response);
   });
   app.post("/conversations/:conversationId/catch-up", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
@@ -594,42 +618,6 @@ export function createMockReportingApi(): Hono<{
     }
     return jsonResponse(archiveConversationsResponseSchema, { conversations });
   });
-  app.patch("/conversations/:conversationId/pin", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = pinConversationBodySchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
-    }
-    const result = setMockConversationPinned(
-      params.data.conversationId,
-      body.data.pinned,
-    );
-    if (!result) return errorResponse("Conversation not found.", 404);
-    if ("error" in result) return errorResponse(result.error, 409);
-    return jsonResponse(pinConversationResponseSchema, result);
-  });
-  app.patch("/conversations/:conversationId/subscription", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = conversationSubscriptionBodySchema.safeParse(
-      await c.req.json(),
-    );
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
-    }
-    const result = setMockConversationSubscribed(
-      params.data.conversationId,
-      body.data.subscribed,
-    );
-    return result
-      ? jsonResponse(conversationSubscriptionResponseSchema, result)
-      : errorResponse("Conversation not found.", 404);
-  });
   app.patch("/conversations/:conversationId", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
@@ -677,23 +665,6 @@ export function createMockReportingApi(): Hono<{
       reorderPinnedConversationsResponseSchema,
       setMockPinOrder(body.data.conversationIds),
     );
-  });
-  app.patch("/conversations/:conversationId/auto-archive", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = conversationAutoArchiveSchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
-    }
-    const result = setMockConversationAutoArchive(
-      params.data.conversationId,
-      body.data.autoArchive,
-    );
-    return result
-      ? jsonResponse(conversationAutoArchiveSchema, result)
-      : errorResponse("Conversation not found.", 404);
   });
   // Every mock description image is the same chart.
   app.get(

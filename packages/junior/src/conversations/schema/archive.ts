@@ -83,23 +83,9 @@ export const archiveConversationsResponseSchema = z
   })
   .strict();
 
-/** Viewer's auto-archive choice for one conversation. */
-export const conversationAutoArchiveSchema = z
-  .object({
-    autoArchive: z
-      .boolean()
-      .describe(
-        "True lets auto-archive archive the conversation for everyone after its work is done. False keeps it from auto-archive for everyone.",
-      ),
-  })
-  .strict();
-
 export type ArchiveConversationsBody = z.input<
   typeof archiveConversationsBodySchema
 >;
 export type ArchiveConversationsResponse = z.infer<
   typeof archiveConversationsResponseSchema
->;
-export type ConversationAutoArchive = z.infer<
-  typeof conversationAutoArchiveSchema
 >;

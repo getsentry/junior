@@ -131,7 +131,7 @@ export const mcpMessageSchema = z
       .number()
       .int()
       .describe(
-        "Position in the transcript. markConversationRead takes this value.",
+        "Position in the transcript. updateConversationParticipant takes this value as lastReadSeq.",
       ),
     messageId: z
       .string()

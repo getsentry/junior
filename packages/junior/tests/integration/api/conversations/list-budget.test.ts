@@ -138,7 +138,7 @@ describe("conversation list API response budget", () => {
       );
       await makeHeavy(fixture, conversationId);
       const pin = await fixture.request(
-        `/api/conversations/${encodeURIComponent(conversationId)}/pin`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
         {
           body: JSON.stringify({ pinned: true }),
           headers: { "content-type": "application/json" },

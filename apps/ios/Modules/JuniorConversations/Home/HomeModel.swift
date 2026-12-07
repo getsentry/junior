@@ -75,7 +75,9 @@ final class HomeModel {
   func setPinned(_ row: MCPConversation, pinned: Bool, app: AppModel) async throws {
     struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
     let result = try await app.call(
-      "pinConversation", ["conversationId": .string(row.conversationId), "pinned": .bool(pinned)], as: Pinned.self)
+      "updateConversationParticipant",
+      ["conversationId": .string(row.conversationId), "pinned": .bool(pinned)],
+      as: Pinned.self)
     update(row.conversationId) { $0.pinnedAt = result.pinnedAt }
   }
 

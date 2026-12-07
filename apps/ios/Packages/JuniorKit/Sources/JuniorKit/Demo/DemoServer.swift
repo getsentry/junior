@@ -77,16 +77,8 @@ public actor DemoServer {
     case "createConversation": return try createConversation(arguments)
     case "sendMessage": return try sendMessage(arguments)
     case "archiveConversations": return try archive(arguments)
-    case "pinConversation": return try pin(arguments)
     case "updateConversation": return try update(arguments)
-    case "setConversationAutoArchive":
-      _ = try conversationIndex(arguments)
-      return .object(["autoArchive": .bool(arguments.flag("autoArchive") ?? true)])
-    case "setConversationSubscription": return try subscribe(arguments)
-    case "markConversationRead":
-      let index = try conversationIndex(arguments)
-      let lastReadSeq = arguments.integer("lastReadSeq") ?? conversations[index].lastSeq
-      return .object(["lastReadSeq": .number(Double(lastReadSeq))])
+    case "updateConversationParticipant": return try updateParticipant(arguments)
     case "stopConversation": return try stop(arguments)
     case "cancelQueuedMessages":
       let index = try conversationIndex(arguments)
@@ -299,15 +291,6 @@ public actor DemoServer {
     return changed
   }
 
-  private func pin(_ arguments: JSONObject) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
-    let pinned = arguments.flag("pinned") ?? true
-    conversations[index].summary["pinnedAt"] = pinned ? timestamp(now()) : nil
-    // A pin restores an archived Conversation.
-    if pinned { conversations[index].summary["archivedAt"] = nil }
-    return .object(["pinnedAt": conversations[index].summary["pinnedAt"] ?? .null])
-  }
-
   /// The demo changes only the title, the one field that the app sets.
   private func update(_ arguments: JSONObject) throws -> JSONValue {
     let index = try conversationIndex(arguments)
@@ -318,15 +301,35 @@ public actor DemoServer {
     return .object(["title": .string(title)])
   }
 
-  /// Unsubscribe removes the Conversation from the viewer's feed.
-  private func subscribe(_ arguments: JSONObject) throws -> JSONValue {
+  /// Apply each field that the call sets, in the order subscription, pin,
+  /// auto-archive, read position. Unsubscribe removes the Conversation from
+  /// the viewer's feed and clears the pin.
+  private func updateParticipant(_ arguments: JSONObject) throws -> JSONValue {
     let index = try conversationIndex(arguments)
-    let subscribed = arguments.flag("subscribed") ?? true
-    conversations[index].listed = subscribed
-    if !subscribed { conversations[index].summary["pinnedAt"] = nil }
-    return .object([
-      "archivedAt": conversations[index].summary["archivedAt"] ?? .null, "subscribed": .bool(subscribed),
-    ])
+    var result: JSONObject = [:]
+    if let subscribed = arguments.flag("subscribed") {
+      conversations[index].listed = subscribed
+      if !subscribed { conversations[index].summary["pinnedAt"] = nil }
+      result["subscribed"] = .bool(subscribed)
+      result["archivedAt"] = conversations[index].summary["archivedAt"] ?? .null
+    }
+    if let pinned = arguments.flag("pinned") {
+      conversations[index].summary["pinnedAt"] = pinned ? timestamp(now()) : nil
+      // A pin restores an archived Conversation.
+      if pinned { conversations[index].summary["archivedAt"] = nil }
+      result["pinnedAt"] = conversations[index].summary["pinnedAt"] ?? .null
+    }
+    if let autoArchive = arguments.flag("autoArchive") {
+      result["autoArchive"] = .bool(autoArchive)
+    }
+    if arguments.flag("markAllRead") == true || arguments.integer("lastReadSeq") != nil {
+      let lastReadSeq = arguments.integer("lastReadSeq") ?? conversations[index].lastSeq
+      result["lastReadSeq"] = .number(Double(lastReadSeq))
+    }
+    guard !result.isEmpty else {
+      throw DemoToolError("Set at least one of subscribed, pinned, autoArchive, or lastReadSeq.")
+    }
+    return .object(result)
   }
 
   private func stop(_ arguments: JSONObject) throws -> JSONValue {

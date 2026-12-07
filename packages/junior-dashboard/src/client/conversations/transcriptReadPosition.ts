@@ -16,13 +16,13 @@ import { useLocalStorage } from "@uidotdev/usehooks";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
-  conversationReadPositionSchema,
+  updateConversationParticipantResponseSchema,
   type ConversationDetailReport,
   type ConversationEventPage,
   type ConversationReadPosition,
 } from "@sentry/junior/api/schema";
 import { CONVERSATION_START_POSITION_STORAGE_KEY as START_POSITION_STORAGE_KEY } from "../../conversation-open";
-import { put } from "../http";
+import { patch } from "../http";
 import { conversationDetailQueryKey, conversationReadScope } from "./queries";
 import { scrollRootFor } from "./transcriptScrollRoot";
 
@@ -170,6 +170,9 @@ function withReadPosition(
   return { ...rest, readPosition };
 }
 
+const readPositionResponseSchema =
+  updateConversationParticipantResponseSchema.required({ lastReadSeq: true });
+
 /**
  * Send read positions for one Conversation. A position at or before the one
  * in the cached detail is not sent, because the server already has it. The
@@ -181,15 +184,17 @@ export function useMarkConversationRead(conversationId: string) {
   const { mutate } = useMutation({
     scope: conversationReadScope(conversationId),
     mutationFn: (lastReadSeq: number) =>
-      put(
-        conversationReadPositionSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+      patch(
+        readPositionResponseSchema,
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
         { lastReadSeq },
       ),
-    onSuccess: (readPosition) => {
+    onSuccess: (result) => {
       queryClient.setQueryData<ConversationDetailReport>(
         conversationDetailQueryKey(conversationId),
-        (detail) => detail && withReadPosition(detail, readPosition),
+        (detail) =>
+          detail &&
+          withReadPosition(detail, { lastReadSeq: result.lastReadSeq }),
       );
     },
   });

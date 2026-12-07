@@ -82,11 +82,11 @@ function putReadPosition(
   lastReadSeq: number,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
     {
       body: JSON.stringify({ lastReadSeq }),
       headers: { "content-type": "application/json" },
-      method: "PUT",
+      method: "PATCH",
     },
   );
 }
@@ -316,11 +316,11 @@ describe("conversation read position API", () => {
     const unauthenticated = await createJuniorApi({
       app: testApp(),
     }).request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
       {
         body: JSON.stringify({ lastReadSeq: 0 }),
         headers: { "content-type": "application/json" },
-        method: "PUT",
+        method: "PATCH",
       },
     );
     expect(unauthenticated.status).toBe(401);

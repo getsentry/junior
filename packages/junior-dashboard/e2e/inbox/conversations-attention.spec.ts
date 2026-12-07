@@ -49,7 +49,9 @@ test.describe("new UI", () => {
       // Pin from the row's hover action.
       const pinRequest = page.waitForRequest(
         (request) =>
-          request.method() === "PATCH" && request.url().endsWith("/pin"),
+          request.method() === "PATCH" &&
+          request.url().endsWith("/participants/me") &&
+          "pinned" in request.postDataJSON(),
       );
       await row.hover();
       await list.getByRole("button", { name: `Pin ${title}` }).click();

@@ -99,7 +99,7 @@ export async function mockReadPositionConversation(
     },
   );
   await page.route(
-    `**/api/conversations/${conversationId}/read-position`,
+    `**/api/conversations/${conversationId}/participants/me`,
     async (route) => {
       const { lastReadSeq } = route.request().postDataJSON() as {
         lastReadSeq: number;

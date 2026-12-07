@@ -116,7 +116,7 @@ final class ConversationModel {
     struct Read: Decodable, Sendable { var lastReadSeq: Int }
     // A failed report only leaves the Conversation unread elsewhere.
     if let read = try? await app.call(
-      "markConversationRead", ["conversationId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
+      "updateConversationParticipant", ["conversationId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
     {
       reportedSeq = max(reportedSeq, read.lastReadSeq)
     }

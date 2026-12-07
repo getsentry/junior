@@ -99,7 +99,8 @@ test.describe("new UI", () => {
     const unpinned = page.waitForResponse(
       (response) =>
         response.request().method() === "PATCH" &&
-        response.url().endsWith("/pin"),
+        response.url().endsWith("/participants/me") &&
+        "pinned" in response.request().postDataJSON(),
     );
     await unpin.click();
     expect((await unpinned).request().postDataJSON()).toEqual({

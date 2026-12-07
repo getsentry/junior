@@ -11,7 +11,7 @@ import {
 import type { JuniorApiEnv } from "@/api/route";
 import {
   conversationDetailReportSchema,
-  pinConversationResponseSchema,
+  updateConversationParticipantResponseSchema,
   reorderPinnedConversationsResponseSchema,
 } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -67,7 +67,7 @@ function setPin(
   pinned: boolean,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${conversationId}/pin`,
+    `http://localhost/api/conversations/${conversationId}/participants/me`,
     {
       body: JSON.stringify({ pinned }),
       headers: { "content-type": "application/json" },
@@ -132,7 +132,9 @@ describe("conversation pin API", () => {
 
     const pin = await setPin(app, older, true);
     expect(pin.status).toBe(200);
-    expect(pinConversationResponseSchema.parse(await pin.json())).toEqual({
+    expect(
+      updateConversationParticipantResponseSchema.parse(await pin.json()),
+    ).toEqual({
       pinnedAt: expect.any(String),
     });
     // The older pinned root sorts before newer activity, so it stays inside

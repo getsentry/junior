@@ -10,7 +10,7 @@ import { readConversationFeedFromSql } from "@/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   archiveConversationsResponseSchema,
-  conversationAutoArchiveSchema,
+  updateConversationParticipantResponseSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
 import { setConversationStatus } from "@/conversations/sql/stored-status";
@@ -213,7 +213,7 @@ describe("conversation auto-archive API", () => {
       CONVERSATION_DETAIL_VERSION_HEADER,
     )!;
     const optOut = await app.request(
-      `http://localhost/api/conversations/${optedOutId}/auto-archive`,
+      `http://localhost/api/conversations/${optedOutId}/participants/me`,
       {
         body: JSON.stringify({ autoArchive: false }),
         headers: { "content-type": "application/json" },
@@ -221,7 +221,9 @@ describe("conversation auto-archive API", () => {
       },
     );
     expect(optOut.status).toBe(200);
-    expect(conversationAutoArchiveSchema.parse(await optOut.json())).toEqual({
+    expect(
+      updateConversationParticipantResponseSchema.parse(await optOut.json()),
+    ).toEqual({
       autoArchive: false,
     });
     // An open details panel refetches the new choice instead of a 304.
@@ -794,13 +796,13 @@ describe("conversation auto-archive API", () => {
     });
     const { app } = await authenticatedApi(created, viewer.email);
     const read = await app.request(
-      `http://localhost/api/conversations/${readId}/read-position`,
+      `http://localhost/api/conversations/${readId}/participants/me`,
       {
         body: JSON.stringify({
           lastReadSeq: await lastSeq(created, readId),
         }),
         headers: { "content-type": "application/json" },
-        method: "PUT",
+        method: "PATCH",
       },
     );
     expect(read.status).toBe(200);

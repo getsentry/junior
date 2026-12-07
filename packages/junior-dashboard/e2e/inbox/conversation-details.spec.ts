@@ -267,7 +267,8 @@ test.describe("new UI", () => {
     const joined = page.waitForResponse(
       (response) =>
         response.request().method() === "PATCH" &&
-        response.url().endsWith("/subscription"),
+        response.url().endsWith("/participants/me") &&
+        "subscribed" in response.request().postDataJSON(),
     );
     await join.click();
     expect((await joined).request().postDataJSON()).toEqual({

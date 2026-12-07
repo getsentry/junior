@@ -138,9 +138,9 @@ async function postFollowUp(conversationId: string, idempotencyKey: string) {
 async function readConversation(conversationId: string, lastReadSeq: number) {
   const app = await viewerApp();
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
     {
-      method: "PUT",
+      method: "PATCH",
       body: JSON.stringify({ lastReadSeq }),
       headers: { "content-type": "application/json" },
     },

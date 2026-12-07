@@ -72,8 +72,9 @@ test.describe("new UI", () => {
     // position.
     const readSaved = page.waitForResponse(
       (response) =>
-        response.request().method() === "PUT" &&
-        new URL(response.url()).pathname.endsWith("/read-position"),
+        response.request().method() === "PATCH" &&
+        new URL(response.url()).pathname.endsWith("/participants/me") &&
+        "lastReadSeq" in response.request().postDataJSON(),
     );
     await activity
       .locator(':scope > [data-slot="collapsible-trigger"]')

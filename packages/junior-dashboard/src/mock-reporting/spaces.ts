@@ -3,8 +3,8 @@ import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import {
   archiveSpaceBodySchema,
   conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
+  updateConversationParticipantBodySchema,
+  updateConversationParticipantResponseSchema,
   conversationParamsSchema,
   createSpaceBodySchema,
   spaceListQuerySchema,
@@ -404,26 +404,37 @@ export function addMockConversationSpaceRoutes(
     if (space.visibility === "private") space.viewerParticipant = false;
     return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
   });
-  app.patch("/conversations/:conversationId/subscription", async (c, next) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    const space = params.success
-      ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
-      : undefined;
-    if (!space) return next();
-    const body = conversationSubscriptionBodySchema.safeParse(
-      await c.req.json(),
-    );
-    if (!body.success) return errorResponse("Invalid request body.", 400);
-    // Match the API: only a public Lead takes a Join from a non-Participant.
-    if (!space.viewerParticipant && space.visibility === "private")
-      return errorResponse("Conversation not found.", 404);
-    space.viewerMember = body.data.subscribed;
-    if (body.data.subscribed) space.viewerParticipant = true;
-    return jsonResponse(conversationSubscriptionResponseSchema, {
-      archivedAt: null,
-      subscribed: body.data.subscribed,
-    });
-  });
+  app.patch(
+    "/conversations/:conversationId/participants/me",
+    async (c, next) => {
+      const params = conversationParamsSchema.safeParse(c.req.param());
+      const space = params.success
+        ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
+        : undefined;
+      if (!space) return next();
+      const body = updateConversationParticipantBodySchema.safeParse(
+        await c.req.json(),
+      );
+      if (!body.success) return errorResponse("Invalid request body.", 400);
+      const { subscribed, ...rest } = body.data;
+      if (subscribed === undefined) return next();
+      if (Object.keys(rest).length > 0) {
+        return errorResponse(
+          "The mock changes only the subscription of a Lead.",
+          400,
+        );
+      }
+      // Match the API: only a public Lead takes a Join from a non-Participant.
+      if (!space.viewerParticipant && space.visibility === "private")
+        return errorResponse("Conversation not found.", 404);
+      space.viewerMember = subscribed;
+      if (subscribed) space.viewerParticipant = true;
+      return jsonResponse(updateConversationParticipantResponseSchema, {
+        archivedAt: null,
+        subscribed,
+      });
+    },
+  );
 }
 
 /**

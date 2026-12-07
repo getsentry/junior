@@ -122,7 +122,8 @@ import Testing
     #expect(archived.conversations.contains { $0.conversationId == row.conversationId })
 
     struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
-    let pinned = try await client.call("pinConversation", id(row.conversationId), as: Pinned.self)
+    let pinned = try await client.call(
+      "updateConversationParticipant", ["conversationId": .string(row.conversationId), "pinned": true], as: Pinned.self)
     #expect(pinned.pinnedAt != nil)
     let restored = try await client.call("searchConversations", as: ConversationList.self)
     #expect(restored.conversations.contains { $0.conversationId == row.conversationId && $0.pinnedAt != nil })

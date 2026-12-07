@@ -105,7 +105,7 @@ async function person(name: string, teamId = "T1") {
       expect(response.status).toBe(200);
     },
     async pin() {
-      const response = await patch(`/${CONVERSATION_ID}/pin`, {
+      const response = await patch(`/${CONVERSATION_ID}/participants/me`, {
         pinned: true,
       });
       expect(response.status).toBe(200);
@@ -127,7 +127,7 @@ async function person(name: string, teamId = "T1") {
       expect(response.status).toBe(200);
     },
     async setSubscribed(subscribed: boolean) {
-      const response = await patch(`/${CONVERSATION_ID}/subscription`, {
+      const response = await patch(`/${CONVERSATION_ID}/participants/me`, {
         subscribed,
       });
       expect(response.status).toBe(200);
@@ -501,7 +501,7 @@ describe("private conversation membership", () => {
     const { ana, as, conversationId } = await privateDashboardConversation();
     const ben = await person("ben");
     await as(ana).invite(ben);
-    const benPath = `/${encodeURIComponent(conversationId)}/subscription`;
+    const benPath = `/${encodeURIComponent(conversationId)}/participants/me`;
     expect(
       (
         await ben.api(benPath, {

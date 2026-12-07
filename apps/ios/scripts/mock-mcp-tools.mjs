@@ -549,35 +549,17 @@ export function createMockMcpTools({ app, origin }) {
           });
           // The API also reads an archived conversation to the end.
           if (archived) {
-            await apiJson("PUT", `/conversations/${enc(id)}/read-position`, {
-              lastReadSeq: Number.MAX_SAFE_INTEGER,
-            });
+            await apiJson(
+              "PATCH",
+              `/conversations/${enc(id)}/participants/me`,
+              {
+                lastReadSeq: Number.MAX_SAFE_INTEGER,
+              },
+            );
           }
           changed.push(...result.conversations);
         }
         return { conversations: changed };
-      },
-    },
-    {
-      name: "pinConversation",
-      scope: "conversations:manage",
-      title: "Pin conversation",
-      description:
-        "Pin one of your top-level conversations, or unpin it. A child conversation cannot be pinned or unpinned; it uses the pin of its root. A pin applies only to you, restores an archived conversation, and keeps auto-archive from archiving it.",
-      annotations: MANAGE,
-      input: {
-        conversationId,
-        pinned: {
-          type: "boolean",
-          default: true,
-          description: "False unpins the conversation.",
-        },
-      },
-      async run({ conversationId: id, pinned }) {
-        const result = await apiJson("PATCH", `/conversations/${enc(id)}/pin`, {
-          pinned,
-        });
-        return { pinnedAt: result.pinnedAt };
       },
     },
     {
@@ -601,73 +583,51 @@ export function createMockMcpTools({ app, origin }) {
       },
     },
     {
-      name: "setConversationAutoArchive",
+      name: "updateConversationParticipant",
       scope: "conversations:manage",
-      title: "Set conversation auto-archive",
+      title: "Update conversation participant",
       description:
-        "Turn auto-archive on or off for one of your conversations. This overrides your default for that conversation only.",
+        "Change your own settings in a conversation: your subscription, your pin, your auto-archive choice, or your read position. Set only the fields to change. Returns the fields that changed.",
       annotations: MANAGE,
       input: {
         conversationId,
+        subscribed: {
+          type: "boolean",
+          optional: true,
+          description: "false unsubscribes you. true subscribes you again.",
+        },
+        pinned: {
+          type: "boolean",
+          optional: true,
+          description: "true pins the conversation for you. false unpins it.",
+        },
         autoArchive: {
           type: "boolean",
+          optional: true,
           description:
-            "True lets auto-archive archive the conversation for everyone after its work is done. False keeps it from auto-archive for everyone.",
+            "Overrides your auto-archive default for this conversation.",
         },
-      },
-      async run({ autoArchive, conversationId: id }) {
-        const result = await apiJson(
-          "PATCH",
-          `/conversations/${enc(id)}/auto-archive`,
-          { autoArchive },
-        );
-        return { autoArchive: result.autoArchive };
-      },
-    },
-    {
-      name: "setConversationSubscription",
-      scope: "conversations:manage",
-      title: "Set conversation subscription",
-      description:
-        "Subscribe to one of your conversations, or unsubscribe from it. Unsubscribe removes it only from your feed and clears your pin. When nobody else is subscribed, it archives the conversation for everyone. Your next mention of the bot in it subscribes you again.",
-      annotations: MANAGE,
-      input: {
-        conversationId,
-        subscribed: { type: "boolean", description: "False unsubscribes you." },
-      },
-      async run({ conversationId: id, subscribed }) {
-        const result = await apiJson(
-          "PATCH",
-          `/conversations/${enc(id)}/subscription`,
-          { subscribed },
-        );
-        return { archivedAt: result.archivedAt, subscribed: result.subscribed };
-      },
-    },
-    {
-      name: "markConversationRead",
-      scope: "conversations:manage",
-      title: "Mark conversation read",
-      description:
-        "Mark one of your conversations as read for you. The read position only moves forward.",
-      annotations: MANAGE,
-      input: {
-        conversationId,
         lastReadSeq: {
           type: "integer",
           min: 0,
           optional: true,
+          description: "`seq` of the last message that you read.",
+        },
+        markAllRead: {
+          type: "boolean",
+          optional: true,
           description:
-            "`seq` of the last message read, from listConversationMessages or getConversation. Omit it to mark every message read.",
+            "true marks every message read. Use it instead of lastReadSeq.",
         },
       },
-      async run({ conversationId: id, lastReadSeq }) {
-        const result = await apiJson(
-          "PUT",
-          `/conversations/${enc(id)}/read-position`,
-          { lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER },
+      async run({ conversationId: id, markAllRead, ...changes }) {
+        const body = { ...changes };
+        if (markAllRead) body.lastReadSeq = Number.MAX_SAFE_INTEGER;
+        return await apiJson(
+          "PATCH",
+          `/conversations/${enc(id)}/participants/me`,
+          body,
         );
-        return { lastReadSeq: result.lastReadSeq };
       },
     },
     {

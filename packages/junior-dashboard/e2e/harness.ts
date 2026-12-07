@@ -125,8 +125,8 @@ export function waitForReadPosition(page: Page, afterSeq: number) {
   return page.waitForResponse((response) => {
     const request = response.request();
     return (
-      request.method() === "PUT" &&
-      new URL(response.url()).pathname.endsWith("/read-position") &&
+      request.method() === "PATCH" &&
+      new URL(response.url()).pathname.endsWith("/participants/me") &&
       request.postDataJSON().lastReadSeq > afterSeq
     );
   });

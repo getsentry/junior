@@ -15,15 +15,12 @@ import { listConversationAgentsOperation } from "./operations/list-conversation-
 import { listConversationQuestionsOperation } from "./operations/list-conversation-questions";
 import { listConversationWatchesOperation } from "./operations/list-conversation-watches";
 import { listQueuedMessagesOperation } from "./operations/list-queued-messages";
-import { markConversationReadOperation } from "./operations/mark-conversation-read";
-import { pinConversationOperation } from "./operations/pin-conversation";
 import { reorderPinnedConversationsOperation } from "./operations/reorder-pinned-conversations";
 import { sendConversationMessageOperation } from "./operations/send-conversation-message";
-import { setConversationAutoArchiveOperation } from "./operations/set-conversation-auto-archive";
-import { setConversationSubscriptionOperation } from "./operations/set-conversation-subscription";
 import { steerQueuedMessagesOperation } from "./operations/steer-queued-messages";
 import { stopConversationOperation } from "./operations/stop-conversation";
 import { updateConversationOperation } from "./operations/update-conversation";
+import { updateConversationParticipantOperation } from "./operations/update-conversation-participant";
 
 /** Every Conversation operation. */
 export const conversationOperations: readonly SignedInOperation[] = [
@@ -45,10 +42,7 @@ export const conversationOperations: readonly SignedInOperation[] = [
   steerQueuedMessagesOperation,
   archiveConversationsOperation,
   leaveConversationOperation,
-  markConversationReadOperation,
-  pinConversationOperation,
-  setConversationAutoArchiveOperation,
-  setConversationSubscriptionOperation,
   stopConversationOperation,
   updateConversationOperation,
+  updateConversationParticipantOperation,
 ];

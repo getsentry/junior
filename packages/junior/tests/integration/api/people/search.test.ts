@@ -339,7 +339,7 @@ describe("user search API", () => {
     ]);
     // Only a Participant may Invite, so the owner joins first.
     const joined = await owner.app.request(
-      "http://localhost/api/conversations/slack:C2:1.0/subscription",
+      "http://localhost/api/conversations/slack:C2:1.0/participants/me",
       {
         body: JSON.stringify({ subscribed: true }),
         headers: { "content-type": "application/json" },

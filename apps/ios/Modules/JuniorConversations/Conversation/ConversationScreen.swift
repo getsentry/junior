@@ -105,14 +105,17 @@ public struct ConversationScreen: View {
         let pinned = conversation.pinnedAt != nil
         if conversation.archivedAt == nil {
           Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
-            Task { await model.write("pinConversation", ["pinned": .bool(!pinned)], as: PinResult.self, app: app) }
+            Task {
+              await model.write(
+                "updateConversationParticipant", ["pinned": .bool(!pinned)], as: PinResult.self, app: app)
+            }
           }
         }
         Button("Rename", systemImage: "pencil") { renaming = conversation }
         Button("Unfollow", systemImage: "bell.slash") {
           Task {
             if await model.write(
-              "setConversationSubscription", ["subscribed": false], as: SubscriptionResult.self, app: app)
+              "updateConversationParticipant", ["subscribed": false], as: SubscriptionResult.self, app: app)
             {
               window.path.removeLast()
             }

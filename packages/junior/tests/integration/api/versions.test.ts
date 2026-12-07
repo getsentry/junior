@@ -195,7 +195,7 @@ describe("versions API", () => {
 
     // A pin writes no detail version, but the feed and the detail show it.
     const pinned = await app.request(
-      `http://localhost/api/conversations/${OWN}/pin`,
+      `http://localhost/api/conversations/${OWN}/participants/me`,
       {
         body: JSON.stringify({ pinned: true }),
         headers: { "content-type": "application/json" },
@@ -518,11 +518,11 @@ describe("versions API", () => {
     const reportRead = async (lastReadSeq: number) =>
       (
         await app.request(
-          `http://localhost/api/conversations/${OWN}/read-position`,
+          `http://localhost/api/conversations/${OWN}/participants/me`,
           {
             body: JSON.stringify({ lastReadSeq }),
             headers: { "content-type": "application/json" },
-            method: "PUT",
+            method: "PATCH",
           },
         )
       ).json();

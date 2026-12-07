@@ -117,7 +117,7 @@ export async function mockLongConversation(
     },
   );
   await page.route(
-    `**/api/conversations/${conversationId}/read-position`,
+    `**/api/conversations/${conversationId}/participants/me`,
     async (route) => {
       await route.fulfill({
         json: route.request().postDataJSON(),

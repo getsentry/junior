@@ -222,9 +222,9 @@ test.describe("new UI", () => {
     await mockInboxItems(page, { open: [...asks] });
     let fails = true;
     await page.route(
-      `**/api/conversations/${encodeURIComponent(conversationId)}/pin`,
+      `**/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
       (route) =>
-        fails
+        fails && "pinned" in route.request().postDataJSON()
           ? route.fulfill({ json: { error: "Failed" }, status: 500 })
           : route.fallback(),
     );
