@@ -17,7 +17,7 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
-import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
+import { setModelReplies } from "../fixtures/ai-emulator";
 import {
   agentDispatchTestDestination,
   createAgentDispatchTestRecord,
@@ -503,17 +503,6 @@ describe("an Automation run's dispatch outcome on core", () => {
     await expect(dispatchOf(conversationId)).resolves.toMatchObject({
       status: "failed",
       errorMessage: "Automation run ended without an answer.",
-    });
-  });
-
-  it("fails a dispatch whose Turn fails", async () => {
-    const run = await harness();
-
-    const conversationId = await runDispatch(run, undefined, [modelRejected()]);
-
-    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
-      status: "failed",
-      errorMessage: "Agent turn failed",
     });
   });
 

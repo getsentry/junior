@@ -428,6 +428,26 @@ export async function runNextStep(
     ) {
       return await turnEnded(ctx, claim.turnId, true);
     }
+    // The last try ends the Turn now, with the error's message as its end
+    // reason, so the host can show why it failed.
+    if (
+      !failed &&
+      claim.attempts >= options.maxAttempts &&
+      (await endFailedTurn(
+        ctx,
+        claim,
+        error instanceof Error ? error.message : String(error),
+        captureAttemptsExhausted(
+          claim,
+          options.captureFailure,
+          claim.attempts,
+          { failureCode: "attempts_exhausted" },
+        ),
+        { prompt: [], messages: [] },
+      ))
+    ) {
+      return await turnEnded(ctx, claim.turnId, true);
+    }
     // With a live lease, a retry would claim nothing and the Turn would stay
     // running.
     try {

@@ -97,18 +97,16 @@ describe("advanceTurn when a step fails", () => {
     const failure = new Error("The model settings could not be read");
     const modelSettings = vi.fn(() => Promise.reject(failure));
     const { reports, captureFailure } = recordReports("reference-1");
-    // Each try queues the Turn again and sends the wake of the next.
+    // Each try but the last queues the Turn again and sends the wake of the
+    // next. The last ends the Turn.
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       await engine.advance({ modelSettings, captureFailure });
     }
-    expect(engine.sentWakes()).toBe(MAX_ATTEMPTS);
-
-    await engine.advance({ modelSettings, captureFailure });
 
     expect(modelSettings).toHaveBeenCalledTimes(MAX_ATTEMPTS);
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
-      endReason: "attempts_exhausted",
+      endReason: "The model settings could not be read",
       failureCode: "attempts_exhausted",
       failureReason: null,
       failureEventId: "reference-1",
@@ -116,7 +114,7 @@ describe("advanceTurn when a step fails", () => {
       leaseOwner: null,
     });
     await expect(engine.loadHistory()).resolves.toEqual([]);
-    expect(engine.sentWakes()).toBe(MAX_ATTEMPTS);
+    expect(engine.sentWakes()).toBe(MAX_ATTEMPTS - 1);
     expect(reports.at(-1)).toEqual({
       kind: "attempts_exhausted",
       conversationId: CONVERSATION_ID,

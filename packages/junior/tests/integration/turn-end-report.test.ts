@@ -194,7 +194,7 @@ describe("the end report of a core Turn", () => {
   it("reports a Turn whose attempts are used up", async () => {
     const failure = new Error("The model settings could not be read");
     const modelSettings = () => Promise.reject(failure);
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
       await engine.advance({ modelSettings });
     }
     expect(engine.turnEnds).toEqual([]);

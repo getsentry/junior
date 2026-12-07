@@ -3329,7 +3329,7 @@
         "path": "main-only"
       }
     ],
-    "note": "A run that throws before the model posts one internal-error notice and ends agent_run_failed on both engines, with each retry at once. Main's worker releases its lease and sends a new wake when a run throws (src/chat/task-execution/worker.ts:871-890), and the final try posts the notice. Core's step releases its claim, so the Turn is queued, and sends a new wake keyed by the claim's lease epoch (src/core/turn/advance.ts runNextStep), so each try is a new claim and the one past maxAttempts ends the Turn (attempts_exhausted, labeled agent_run_failed by compat__turnFailureLabels). Before, core threw, and the queue delivered the wake again only after its visibility timeout of the lease plus 30 s (src/core/queue.ts), so the notice came about four leases late. The wake's visibility timeout still covers the lease while a step runs; only a failed release leaves the retry to the queue. Covered in delivery.test.ts, which checks that no core wake waits for a queue redelivery. Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Shorten core's retry so the failure notice arrives as fast as on main.\""
+    "note": "A run that throws before the model posts one internal-error notice and ends agent_run_failed on both engines, with each retry at once. Main's worker releases its lease and sends a new wake when a run throws (src/chat/task-execution/worker.ts:871-890), and the final try posts the notice. Core's step releases its claim, so the Turn is queued, and sends a new wake keyed by the claim's lease epoch (src/core/turn/advance.ts runNextStep), so each try is a new claim, and the last try, as main's final attempt, ends the Turn (attempts_exhausted, labeled agent_run_failed by compat__turnFailureLabels). Before, core threw, and the queue delivered the wake again only after its visibility timeout of the lease plus 30 s (src/core/queue.ts), so the notice came about four leases late. The wake's visibility timeout still covers the lease while a step runs; only a failed release leaves the retry to the queue. Covered in delivery.test.ts, which checks that no core wake waits for a queue redelivery. Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Shorten core's retry so the failure notice arrives as fast as on main.\""
   },
   {
     "id": "delivery:failure-read-only-channel-silent",
@@ -11407,6 +11407,43 @@
       }
     ],
     "note": "Covered on both engines in automation-settlement.test.ts, for Scheduled automations. Both engines' heartbeats fail a run whose dispatch record is gone (src/chat/scheduled-automations/heartbeat.ts:318) or that runs for more than a day (heartbeat.ts:346). A run whose Automation was deleted ends completed: main settles it from its dispatch, core in src/chat/automations/turn-ended.ts:139. Event Automation runs (settleEventAutomationRuns) are not exercised. Parity case: parity/automation-settlement.test.ts:37, with shared asserts on both engines."
+  },
+  {
+    "id": "product-features:auto-run-failure-error",
+    "domain": "product-features",
+    "area": "automations-runs",
+    "behavior": "A run that fails stores the error that failed it, and the creator's Automation alert shows it: the failed model request's provider error, or the error that the run's last try threw.",
+    "sources": [
+      "packages/junior/src/automations/dispatch-result.ts:runDispatchOutcome",
+      "packages/junior/src/chat/agent-dispatch/work.ts:projectDispatchTurnResult",
+      "packages/junior/src/automations/turn-ended.ts:runFailureMessage",
+      "packages/junior/src/automations/alert-items.ts"
+    ],
+    "entryPoints": ["scheduled Automation run"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
+        "line": 572,
+        "name": "posts nothing for a run without a reply or outcomes, also when it fails",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-run-failures.test.ts",
+        "line": 48,
+        "name": "stores the error of a run that throws on each try, and the creator's alert shows it",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-run-failures.test.ts",
+        "line": 79,
+        "name": "stores the provider's error of a run whose model request fails",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/automation-run-failures.test.ts. Main stores the failed reply's error (src/automations/dispatch-result.ts:47-53) or the thrown error of the final attempt (src/chat/agent-dispatch/work.ts:603-607). Core stored 'Agent turn failed' for each. Core now reads the Turn's failed_reply_error fact for a model failure, and the Turn's end reason otherwise. A step that throws on its last try now ends the Turn in that try, with the error's message as its end reason (src/core/turn/advance.ts runNextStep), as main's final attempt does; before, a later claim ended it as attempts_exhausted with no message. A Turn that a later claim ends, such as after a lost worker, still stores 'Agent turn failed'. Without the fix, both core cases fail with 'Agent turn failed'."
   },
   {
     "id": "product-features:auto-run-without-outcomes-cannot-reply",

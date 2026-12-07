@@ -417,11 +417,9 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       await engine.advance({ prompt });
     }
 
-    await engine.advance(stepWith(testApp(), []));
-
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
-      endReason: "attempts_exhausted",
+      endReason: 'Loader "memory" failed',
     });
     await expect(
       readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId),

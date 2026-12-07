@@ -18,7 +18,8 @@ import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findInputTurn } from "@/core/turn/inbox";
-import { findTurn } from "@/core/turn/state";
+import { loadTurnStepFacts } from "@/core/turn/step-facts";
+import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
@@ -110,7 +111,11 @@ async function settleDispatchTurn(
   }
   const turn = await findTurn(engineCtx, message.turnId);
   if (turn?.state === "failed") {
-    await markDispatchFailed(app, dispatchId, "Agent turn failed");
+    await markDispatchFailed(
+      app,
+      dispatchId,
+      await runFailureMessage(engineCtx, turn),
+    );
     return;
   }
   if (turn?.state !== "completed") {
@@ -141,6 +146,25 @@ async function settleDispatchTurn(
   } else {
     await markDispatchCompleted(app, dispatchId, resultMessageTs);
   }
+}
+
+// Main's error of a failed run: the failed model reply's error, or else the
+// error that ended the Turn (chat/agent-dispatch/work.ts:395-401,603-607).
+// A Turn that ran out of tries in a later claim has no error to show.
+async function runFailureMessage(
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: TurnRecord,
+): Promise<string> {
+  if (turn.failureCode === "model_failed") {
+    const facts = await loadTurnStepFacts(engineCtx, turn.turnId);
+    const error = facts.find((fact) => fact.kind === "failed_reply_error");
+    if (error) {
+      return error.text;
+    }
+  }
+  return turn.endReason && turn.endReason !== "attempts_exhausted"
+    ? turn.endReason
+    : "Agent turn failed";
 }
 
 // The provider message id of the Turn's last sent post, in event order and

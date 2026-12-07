@@ -653,8 +653,8 @@ describe("main's log events of a core Turn", () => {
           "app.turn.id": turnId,
           "app.turn.engine": "core",
           "app.conversation.source": "slack",
-          // Four tries, then the claim that ends the Turn.
-          "app.inbound.attempt_count": 5,
+          // The last of four tries ends the Turn.
+          "app.inbound.attempt_count": 4,
           "app.inbound.message_id": inputId,
           "app.inbound.pending_count": 0,
         }),
