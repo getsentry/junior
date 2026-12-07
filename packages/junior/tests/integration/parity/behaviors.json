@@ -15,7 +15,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts). Core takes no parent messages, so a timer subject is checked for the Turn's own Conversation only and never comes from an ancestor. No parity case yet. What would prove it: a root with a creator-granted timer after a person signs in to eval-auth, then timer → child → grandchild, where the child's result Turn gets \"Authorization is required\". That needs the timer-grant fixture of intake:timer-creator-credentials extended to a child chain."
+    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts:findTurnRequester). As on main, a parent message acts with the credentials of the parent's Turn. Any other input, such as the child's own timer, uses its own subject, which is checked against the Turn's own Conversation (delegatedSubject), so it likely never takes an ancestor's grant (inferred). No parity case yet. What would prove it: a root with a creator-granted timer after a person signs in to eval-auth, then timer → child → grandchild, where the child's result Turn gets \"Authorization is required\". That needs the timer-grant fixture of intake:timer-creator-credentials extended to a child chain."
   },
   {
     "id": "agent-teams:archive-closes-child-todos",
@@ -565,7 +565,7 @@
     "id": "agent-teams:lead-one-per-space",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "Each Space has exactly one Lead, a public-or-private-as-the-Space root Conversation named for the Space that follows a rename.",
+    "behavior": "Each Space has exactly one root Conversation, of any kind (a new Space gets a `thread` root), public or private as the Space, named for the Space, and it follows a rename. A Lead is a root of kind `lead`, which nothing creates by default.",
     "sources": ["src/chat/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
     "entryPoints": ["create Space", "rename Space"],
     "mainCases": [
@@ -2131,7 +2131,7 @@
     "id": "agent-teams:spawn-fork-history",
     "domain": "agent-teams",
     "area": "spawn",
-    "behavior": "fork: true starts the child with a copy of the parent's history up to the spawn call (cut at the last complete tool round) and fork instructions; sandbox, approvals, and credentials are not copied.",
+    "behavior": "fork: true starts the child with the parent's history up to the spawn call (cut at the last complete tool round), which it reads through a History base and does not copy, and fork instructions; sandbox, approvals, and credentials do not carry over.",
     "sources": [
       "src/chat/child-agents/fork-history.ts:commitForkHistory, forkHistoryFrom, FORK_INSTRUCTIONS",
       "src/chat/child-agents/parent-message.ts:commitParentMessageFork"
@@ -2146,7 +2146,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts:190-192) and copies the fork's history in src/turn-steps/fork-history.ts. Parity case: parity/agent-teams.test.ts:187. That the sandbox, approvals and credentials are not copied has no parity case."
+    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts) and stores the fork's History base before the child's first Turn in src/turn-steps/fork-history.ts (commitForkHistory). Parity case: parity/agent-teams.test.ts:187. That the sandbox, approvals and credentials do not carry over has no parity case."
   },
   {
     "id": "agent-teams:spawn-fresh-unnamed",
@@ -3534,7 +3534,7 @@
     "id": "delivery:reader-fork-delivered-reply",
     "domain": "delivery",
     "area": "turn-readers",
-    "behavior": "A Quick question at a delivered reply forks history through that reply and the end rows of its Turns, keeps old history versions, rejects unfinished cutoffs, and the fork does not know later Turns.",
+    "behavior": "A Quick question at a delivered reply stores a History base, so the model reads the history through that reply and the end rows of its Turns from the History version it saw, with no copy; it rejects unfinished cutoffs, and the fork does not know later Turns.",
     "sources": ["packages/junior/src/chat/conversations/fork.ts"],
     "entryPoints": ["Quick question"],
     "mainCases": [
@@ -3559,7 +3559,8 @@
         "name": "when a Quick question asks about a private Slack thread reply, it continues from that reply",
         "path": "switchable"
       }
-    ]
+    ],
+    "note": "The fork stores a History base and its note, not the source rows (api/conversations/fork.test.ts, src/core/history/base.ts)."
   },
   {
     "id": "delivery:reader-fork-source-prompt-cache",
@@ -5164,10 +5165,17 @@
         "line": 688,
         "name": "rejects malformed local conversation ids before generation",
         "path": "engine-neutral"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/local-chat-cli.test.ts",
+        "line": 151,
+        "name": "starts a new conversation for each prompt run",
+        "path": "engine-neutral"
       }
     ],
     "engineNeutral": true,
-    "note": "The runner calls the agent directly with no mailbox, so JUNIOR_TURN_ENGINE does not affect it. The core path is the separate `--engine core` flag (next row). The local Source in ingress.ts throws, but nothing sends it through the switch. Main's case \"uses a fresh local conversation for each prompt invocation\" (chat-cli.test.ts) is gone, and no test checks a fresh Conversation per prompt now."
+    "note": "The runner calls the agent directly with no mailbox, so JUNIOR_TURN_ENGINE does not affect it. The core path is the separate `--engine core` flag (next row). The local Source in ingress.ts throws, but nothing sends it through the switch. tests/integration/local-chat-cli.test.ts checks a fresh Conversation per prompt run."
   },
   {
     "id": "intake:event-author-trust",
@@ -5715,10 +5723,11 @@
     "id": "intake:quiet-event-note",
     "domain": "intake",
     "area": "events-watches",
-    "behavior": "An Event that a Watch marks quiet starts no Turn. It adds a Conversation note that the next Turn reads, and adds no note when another Watch, or an earlier delivery, already started a Turn for that Event.",
+    "behavior": "An Event that a root Conversation's Watch marks quiet starts no Turn. It adds a Conversation note that the next Turn reads, and adds no note when another Watch, or an earlier delivery, already started a Turn for that Event. A child agent gets no Quiet Events: each of its Watch Events starts a Turn.",
     "sources": [
       "packages/junior/src/chat/events/ingest.ts:ingestEvent (isQuietEvent, turnConversations)",
-      "packages/junior/src/chat/events/notification.ts:addQuietEventNote"
+      "packages/junior/src/chat/events/notification.ts:addQuietEventNote",
+      "packages/junior/src/chat/events/quiet-events.ts:receivesQuietEvents"
     ],
     "entryPoints": ["EventPublisher.publish"],
     "mainCases": [
@@ -7931,7 +7940,8 @@
         "path": "switchable"
       }
     ],
-    "note": "Core runs main's compaction through src/turn-steps/compaction.ts."
+    "note": "Core runs main's compaction through src/turn-steps/compaction.ts, but it shows no \"Compacting context\" status: only main's agent sends it (src/chat/agent/index.ts onStatus), and core steps have no status hook.",
+    "coreFlag": "known-core-gap"
   },
   {
     "id": "model-prompt:built-system-prompt-table-required",
@@ -7965,7 +7975,7 @@
     "id": "model-prompt:cache-warming-eligibility-and-breaker",
     "domain": "model-prompt",
     "area": "cache-warming",
-    "behavior": "Junior warms only models whose cache write costs more than a read, and when 10 of a provider's last 20 warmups miss or fail it stops warming that provider for 24 hours; an admin can turn it back on.",
+    "behavior": "Junior warms only models whose cache write costs more than a read, and when 10 of a provider's last 20 warmups miss or fail it stops warming that provider for 30 minutes; an admin can turn it back on.",
     "sources": [
       "design/cache-warming.md Rules: \"Junior warms only models whose cache write costs more than a read.\" / \"When many warmups of one provider miss the cache, Junior stops warming for that provider for a while\"",
       "packages/junior/src/chat/cache-warming/request.ts",
@@ -7982,7 +7992,7 @@
       }
     ],
     "engineNeutral": true,
-    "note": "Breaker state and API are shared, but on core nothing feeds them (no warmups)."
+    "note": "The breaker state and API are shared, and core's warmups feed them too (src/turn-steps/compat__cache-warming.ts, model-prompt:idle-cache-warming). The open breaker lasts 30 minutes (src/chat/cache-warming/request.ts:BREAKER_OPEN_TTL_MS)."
   },
   {
     "id": "model-prompt:cache-warming-kill-switch",
@@ -8142,10 +8152,30 @@
         "line": 876,
         "name": "swaps the summary in only while no Run holds or waits for the Conversation",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
+        "line": 219,
+        "name": "swaps the summary in when no core Turn is open",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
+        "line": 249,
+        "name": "keeps the History and warms while a core Turn runs",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
+        "line": 286,
+        "name": "keeps the History and warms while a core Turn waits",
+        "path": "core-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Remaining gap. What would prove it: an AI emulator that reports cached tokens, so an idle warmup slot reaches the compaction choice. Core Turns now start idle periods (model-prompt:idle-cache-warming), and compat__withIdleConversation sees open core Turns (tests/integration/idle-compaction-core-turn.test.ts). No parity case reaches a compaction slot, because the emulator reports no cached tokens. Cost choice is unit-tested only."
+    "note": "Core runs main's idle compaction: tests/integration/idle-compaction-core-turn.test.ts swaps the summary in when no core Turn is open, and keeps the History and warms while a core Turn is queued, runs, or waits (compat__withIdleConversation sees open core Turns). Core Turns start idle periods (model-prompt:idle-cache-warming). No parity case reaches a compaction slot, because the emulator reports no cached tokens. The cost choice is shared code, unit-tested only."
   },
   {
     "id": "model-prompt:compaction-skip-rules",
@@ -9175,7 +9205,7 @@
     "id": "model-prompt:provider-retry-backoff",
     "domain": "model-prompt",
     "area": "provider-retry",
-    "behavior": "A retryable provider failure (SDK-retryable, 408, or capacity) whose history ends at a user or tool result is retried up to 3 times after 2 s, 4 s, 8 s (Retry-After honored up to 60 s); the failed reply is dropped and the Turn continues from the last safe boundary.",
+    "behavior": "A retryable provider failure (SDK-retryable, 408, or capacity) whose history ends at a user or tool result is retried up to 3 times after 2 s, 4 s, 8 s (core adds up to 50% jitter) (Retry-After honored up to 60 s); the failed reply is dropped and the Turn continues from the last safe boundary.",
     "sources": [
       "packages/junior/src/chat/services/provider-retry.ts:nextProviderRetry",
       "packages/junior/src/chat/agent/index.ts:1686-1730"
@@ -13118,7 +13148,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Passes trivially on core because core has no To-do tool.",
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core Turns have the To-do tool through main's plugin tools since getsentry/junior@9c7e5495b, so the eval tests the same choice on both engines.",
     "proof": "eval"
   },
   {
@@ -16248,7 +16278,7 @@
     "id": "tools-guardian:review-unavailable-fails-closed",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "When review cannot run (no Actor, empty intent, credential/Actor mismatch, Guardian model error, proposal over 192,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference. Other calls of the same batch still run before the Run ends.",
+    "behavior": "When review cannot run (no Actor, credential/Actor mismatch, Guardian model error, proposal over 192,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference. Other calls of the same batch still run before the Run ends.",
     "sources": [
       "packages/junior/src/chat/guardian/gate.ts:assertAuthoritativeContext/unavailableStep/settle (onFatal)",
       "packages/junior/src/chat/agent/index.ts onFatalToolError → agent.abort()",
@@ -16280,7 +16310,7 @@
         "path": "switchable"
       }
     ],
-    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts). The Turn's end reason keeps the kind, so the failure notice words it as main does (src/chat/services/provider-error.ts PROVIDER_ERROR_MESSAGES; tests/integration/parity/mcp.test.ts). In a batch, both engines run the other calls, give the unreviewable call a preempted result, and fail the Turn after the batch (main: src/chat/agent/index.ts:791 onFatalToolError; core: src/turn-steps/tool-hooks.ts:111), as the parity case in parity/mcp.test.ts shows."
+    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts). The Turn's end reason keeps the kind, so the failure notice words it as main does (src/chat/services/provider-error.ts PROVIDER_ERROR_MESSAGES; tests/integration/parity/mcp.test.ts). In a batch, both engines run the other calls, give the unreviewable call a preempted result, and fail the Turn after the batch (main: src/chat/agent/index.ts:791 onFatalToolError; core: src/turn-steps/tool-hooks.ts:111), as the parity case in parity/mcp.test.ts shows. An empty intent does not stop review: both engines send `[empty]` as the intent and still review (src/chat/agent/user-intent.ts:EMPTY_USER_INTENT; main: src/chat/agent/index.ts, core: src/turn-steps/tool-review.ts)."
   },
   {
     "id": "tools-guardian:mcp-provider-kept-after-failed-turn",
@@ -17689,7 +17719,7 @@
     "id": "turn-lifecycle:automated-turn-limit-reset",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "A finished person Turn, or a parent agent's task, resets the automated-Turn count; person input already waiting keeps the limit from holding the Conversation, and a person's input or new work from its parent ends a hold.",
+    "behavior": "A finished person Turn, or a parent agent's task or message, resets the automated-Turn count; person input or a parent message already waiting keeps the limit from holding the Conversation, and a person's input or a parent message ends a hold.",
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:resetAutomatedTurnLimit",
       "packages/junior/src/chat/task-execution/conversation-turn.ts (fromParent -> resetAutomatedTurnLimit)",
@@ -17714,7 +17744,7 @@
       }
     ],
     "mergedIds": ["agent-teams:automated-turn-limit-reset-by-parent"],
-    "note": "[agent-teams:automated-turn-limit-reset-by-parent] Shared asserts on both engines in parity/automated-turn-limit.test.ts:93: a person's message ends the hold, its Turn reads the held Event, and the count starts again. The reset by a parent agent's task and by waiting person input are not checked here."
+    "note": "[agent-teams:automated-turn-limit-reset-by-parent] Shared asserts on both engines in parity/automated-turn-limit.test.ts:93: a person's message ends the hold, its Turn reads the held Event, and the count starts again. The reset by a parent agent's task and by waiting person input are not checked here. Core treats a parent message as a person's input does (src/turn-steps/automated-turn-limit.ts:endsAutomatedTurnLimit)."
   },
   {
     "id": "turn-lifecycle:automated-turn-limit-stop",
@@ -18308,7 +18338,7 @@
     "id": "turn-lifecycle:heartbeat-requeues-stranded-input",
     "domain": "turn-lifecycle",
     "area": "mailbox-and-wake",
-    "behavior": "When a queue send fails after the input was saved, or no wake reached it for 60 s, the heartbeat sends a new wake so the input still gets a Turn.",
+    "behavior": "When a queue send fails after the input was saved, or no wake reached it for a while (60 s on main, 5 min on core), the heartbeat sends a new wake so the input still gets a Turn.",
     "sources": [
       "packages/junior/src/chat/task-execution/heartbeat.ts:recoverConversationWork (pending + no lease -> ensureConversationWake)",
       "packages/junior/src/chat/ingress/slack-webhook.ts:338-356 (keeps receipt when append landed)"
@@ -18344,7 +18374,38 @@
         "path": "switchable"
       }
     ],
-    "note": "parity/turn-recovery.test.ts:69 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverConversationWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts:131). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
+    "note": "parity/turn-recovery.test.ts:69 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverConversationWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
+  },
+  {
+    "id": "turn-lifecycle:wake-send-failure-notice",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "When main cannot send the wake that continues an active Turn for a person's new mention, it posts 'I ran into an internal error while processing that.', starts no new Turn, and keeps the active Turn paused. Core posts nothing: its sweep sends the wake again later.",
+    "sources": [
+      "packages/junior/src/chat/providers/slack/runtime.ts",
+      "packages/junior/src/core/turn/sweep.ts:sweepTurns"
+    ],
+    "entryPoints": ["Slack mention", "queue send failure"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack/bot-handlers.test.ts",
+        "line": 178,
+        "name": "does not start a new turn when rescheduling an active continuation fails",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 301,
+        "name": "runs an input whose intake wake failed, once it stayed unplaced",
+        "path": "core-only"
+      }
+    ],
+    "coreFlag": "intended-difference",
+    "proof": "main-only",
+    "decision": "Marked 2026-12-06 (Lead): intended difference. Core's sweep recovers the lost wake, so the person gets the Turn's reply and no error notice.",
+    "note": "Main's case drives main's old runtime. On the webhook path both engines recover a failed wake send with no notice (turn-lifecycle:heartbeat-requeues-stranded-input)."
   },
   {
     "id": "turn-lifecycle:heartbeat-settles-stale-working",
@@ -18603,7 +18664,7 @@
     "id": "turn-lifecycle:lost-lease-requeue",
     "domain": "turn-lifecycle",
     "area": "lease-and-crash",
-    "behavior": "A slice that loses its lease counts one retry and hands the work to a new slice; after 5 retries the Conversation fails and drops its pending input.",
+    "behavior": "A slice that loses its lease counts one retry and hands the work to a new slice; after 5 retries the Conversation fails and drops its pending input. Core fails only the Turn and keeps input that came after its last claim.",
     "sources": [
       "packages/junior/src/chat/task-execution/lost-lease.ts:requestLostLeaseRecovery",
       "packages/junior/src/chat/task-execution/state.ts:recordConversationRetry (CONVERSATION_WORK_MAX_RETRIES=5)"
@@ -18633,7 +18694,9 @@
       }
     ],
     "proof": "main-only",
-    "note": "Main-only mechanism. Core: a wake that comes again takes over a Turn whose invocation died mid-step."
+    "note": "Main-only mechanism (src/chat/task-execution/state.ts:recordConversationRetry drops all pending input). Core: a wake that comes again takes over a Turn whose invocation died mid-step, and after its last attempt the Turn fails attempts_exhausted; it moves only inputs that came after its last claim, which wait for a new Turn (src/core/turn/advance.ts:runNextStep, takeUnreadInputs).",
+    "coreFlag": "intended-difference",
+    "decision": "Marked 2026-12-06 (Lead): intended difference. Core has no slices. A Turn that runs out of attempts fails alone, and later input still gets its own Turn."
   },
   {
     "id": "turn-lifecycle:mcp-send-defer-default",
@@ -19337,6 +19400,35 @@
     "note": "[intake:slack-stop-keyword] What a stop does to Turns, and how it ends, belongs to turn-lifecycle (handoff). Intake only routes the keyword as a stop."
   },
   {
+    "id": "turn-lifecycle:slack-bang-stop",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A Slack thread message with `!stop` anywhere in it stops the Conversation as the bare `stop` keyword does: one 'Stopped.' reply, the running Turn ends with no reply, and the message is saved as skipped.",
+    "sources": [
+      "packages/junior/src/chat/services/subscribed-decision.ts:getThreadStopDecision (BANG_STOP_RE)",
+      "packages/junior/src/chat/ingress/slack-webhook.ts:getThreadStopDecision, handleSlackStop",
+      "packages/junior/src/chat/ingress/slack-stop.ts:handleSlackStop"
+    ],
+    "entryPoints": ["Slack `!stop`"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
+        "line": 292,
+        "name": "forces unsubscribe on !stop, cancels the owning Conversation's Watches, and only re-engages on a later direct mention",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/turn-lifecycle.test.ts",
+        "line": 87,
+        "name": "stops the Turn on a `!stop` inside a thread message, as on `stop`",
+        "path": "switchable"
+      }
+    ],
+    "note": "Slack ingress makes the stop decision before it picks an engine, so both engines run the same stop. Parity case: parity/turn-lifecycle.test.ts, with shared asserts on both engines. Main's case drives main's old runtime, which also cancels the Conversation's Watches; the parity case does not check Watches."
+  },
+  {
     "id": "turn-lifecycle:slack-stop-ends-running-turn",
     "domain": "turn-lifecycle",
     "area": "stop",
@@ -19444,6 +19536,39 @@
     ],
     "proof": "main-only",
     "note": "Main-only mechanism. Core has no soft slice deadline; core has no equivalent."
+  },
+  {
+    "id": "turn-lifecycle:lost-worker-recovery-latency",
+    "domain": "turn-lifecycle",
+    "area": "lease-and-crash",
+    "behavior": "A Turn whose worker dies is taken over by a new worker about 75 to 150 s later: main's work lease lasts 90 s, and the heartbeat runs each minute. Core takes it over about 330 s later.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:CONVERSATION_WORK_LEASE_TTL_MS",
+      "packages/junior/src/deployment.ts:JUNIOR_HEARTBEAT_CRON_SCHEDULE",
+      "packages/junior/src/core/turn/advance.ts:runNextStep (leaseMs, STEP_DEADLINE_BUFFER_MS)",
+      "packages/junior/src/core/turn/sweep.ts:sweepTurns"
+    ],
+    "entryPoints": ["worker crash"],
+    "mainCases": [
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
+        "line": 474,
+        "name": "recovers an expired lease after the mutation lock ttl elapses",
+        "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 369,
+        "name": "takes over a running Turn whose worker died and whose redelivery was lost",
+        "path": "core-only"
+      }
+    ],
+    "coreFlag": "intended-difference",
+    "proof": "main-only",
+    "decision": "Decided 2026-12-06 (Lead): intended difference. Core's lease lasts until the invocation's deadline plus 20 s, so no second worker runs the step while the first can still be alive. A short renewed lease could run a tool call again that was already sent.",
+    "note": "Core's lease ends at the invocation's deadline plus STEP_DEADLINE_BUFFER_MS (20 s), and the sweep runs each minute, so a takeover comes about 330 s after a crash. The parity cases in worker-lost.test.ts advance past both windows and do not assert when the takeover comes."
   },
   {
     "id": "turn-lifecycle:stalled-worker-returns",
@@ -19965,7 +20090,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-lifecycle.test.ts",
-        "line": 195,
+        "line": 213,
         "name": "keeps a timer that waits in a Turn of its own at the stop, as a note for the next person Turn",
         "path": "switchable"
       },

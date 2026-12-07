@@ -151,6 +151,25 @@ test("counts only the row ids named inside an engine block", () => {
   assert.deepEqual(engineBlockRowIds(parityTest), ["intake:a"]);
 });
 
+test("counts no row id that only a coreGap test covers", () => {
+  const source = [
+    'describe.each(ENGINES)("on %s", (engine) => {',
+    '  describe("intake:gap", () => {',
+    '    it("fails on core", coreGap(engine), async () => {});',
+    "  });",
+    '  describe("intake:mixed", () => {',
+    '    it("runs on both", async () => {});',
+    "    it(",
+    '      "fails on core for intake:named",',
+    "      coreGap(engine),",
+    "      async () => {},",
+    "    );",
+    "  });",
+    "});",
+  ].join("\n");
+  assert.deepEqual(engineBlockRowIds(source), ["intake:mixed"]);
+});
+
 test("passes a case that cites the line where its test starts", () => {
   const rows = [
     {

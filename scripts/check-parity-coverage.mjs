@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * Parity coverage check. Each row of `behaviors.json` needs a parity test
- * that names its id inside `describe.each(ENGINES)`, or `engineNeutral`, or
- * a `proof` that no parity test can give, or an entry in `BASELINE`, which
- * may only shrink. Each `mainCases` entry cites the line where its test
- * starts, and a `switchable` parity case runs under `describe.each(ENGINES)`.
+ * Parity coverage check. Each row of `behaviors.json` needs a parity test,
+ * not a `coreGap` one, that names its id in `describe.each(ENGINES)`, or
+ * `engineNeutral`, or a `proof` that no parity test can give, or a `BASELINE`
+ * entry, which may only shrink. Each `mainCases` entry cites the line where
+ * its test starts, and a `switchable` parity case runs in an engine block.
  */
 
 const BEHAVIORS = "packages/junior/tests/integration/parity/behaviors.json";
@@ -18,6 +18,10 @@ const ROW_ID = /^[a-z]+(?:-[a-z]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const QUOTED_ID = /["'`]([a-z]+(?:-[a-z]+)*:[a-z0-9]+(?:-[a-z0-9]+)*)["'`]/g;
 
 const ENGINES_BLOCK = /^(\s*)describe\.each\(ENGINES\)\(/;
+const SUITE = /^(\s*)describe\(/;
+const TEST = /^(\s*)it(?:\.[a-zA-Z]+(?:\([^)]*\))?)?\(/;
+// A test's options follow its title, on its first three lines.
+const CORE_GAP = /\bcoreGap\(/;
 
 // The proofs a row can give when no input reaches it through both engines,
 // and the case each one must cite.
@@ -66,16 +70,14 @@ export function namedRowIds(source) {
   return [...source.matchAll(QUOTED_ID)].map((match) => match[1]);
 }
 
-/**
- * Return the first and last line of each `describe.each(ENGINES)` block in a
- * test file. The formatter closes a block on a line at its own indentation.
- */
-export function engineBlocks(source) {
-  const lines = source.split("\n");
+// The first and last line of each call that `open` matches. The formatter
+// closes a call on its first line or on a line at its own indentation.
+function callBlocks(lines, open) {
   return lines.flatMap((line, index) => {
-    const open = ENGINES_BLOCK.exec(line);
-    if (!open) return [];
-    const indent = open[1];
+    const match = open.exec(line);
+    if (!match) return [];
+    if (/\);?\s*$/.test(line)) return [[index + 1, index + 1]];
+    const indent = match[1];
     const end = lines.findIndex(
       (next, after) =>
         after > index &&
@@ -86,16 +88,45 @@ export function engineBlocks(source) {
   });
 }
 
-/** Return the row ids that a parity test names inside its engine blocks. */
+const within = (blocks, line) =>
+  blocks.some(([first, last]) => line >= first && line <= last);
+
+/**
+ * Return the first and last line of each `describe.each(ENGINES)` block in a
+ * test file.
+ */
+export function engineBlocks(source) {
+  return callBlocks(source.split("\n"), ENGINES_BLOCK);
+}
+
+/**
+ * Return the row ids that a parity test names inside its engine blocks. A
+ * `coreGap` test fails on core, so it covers no row: neither the ids it names
+ * nor a `describe` whose tests are all `coreGap` tests count.
+ */
 export function engineBlockRowIds(source) {
-  const blocks = engineBlocks(source);
-  return source
-    .split("\n")
-    .flatMap((line, index) =>
-      blocks.some(([first, last]) => index + 1 >= first && index + 1 <= last)
-        ? namedRowIds(line)
-        : [],
-    );
+  const lines = source.split("\n");
+  const blocks = callBlocks(lines, ENGINES_BLOCK);
+  const tests = callBlocks(lines, TEST);
+  const gaps = tests.filter(([first]) =>
+    CORE_GAP.test(lines.slice(first - 1, first + 2).join("\n")),
+  );
+  const suites = callBlocks(lines, SUITE);
+  return lines.flatMap((line, index) => {
+    const number = index + 1;
+    if (!within(blocks, number) || within(gaps, number)) return [];
+    const suite = suites.find(([first]) => first === number);
+    if (
+      suite &&
+      !tests.some(
+        ([first]) =>
+          first > suite[0] && first <= suite[1] && !within(gaps, first),
+      )
+    ) {
+      return [];
+    }
+    return namedRowIds(line);
+  });
 }
 
 const UPDATE_COMMAND = "pnpm parity-coverage:check --update";

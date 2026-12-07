@@ -83,6 +83,24 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("turn-lifecycle:slack-bang-stop", () => {
+      it("stops the Turn on a `!stop` inside a thread message, as on `stop`", async () => {
+        const fixture = await startRunningTurn(engine);
+
+        await fixture.threadMessage({
+          text: "please !stop now",
+          ts: LATER_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([SLACK_STOP_ACK]);
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["cancelled"]);
+      });
+    });
+
     describe("turn-lifecycle:stop-is-run-scoped", () => {
       it("runs and replies to the next Turn after a stop", async () => {
         const fixture = await startRunningTurn(engine);
