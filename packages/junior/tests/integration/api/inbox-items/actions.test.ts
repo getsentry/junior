@@ -566,14 +566,14 @@ describe("inbox item actions API", () => {
     // One read of the item before the close. The card and the push reuse
     // the closed item while the message saves. They run beside the message,
     // so the rounds hold the order where all three of their rounds start
-    // after the message is saved.
+    // after the message is saved. The message reads its Turn engine too.
     const submitted = await expectSqlBudget(
       () =>
         inboxItemsApi(app, fixture, viewer).act(item!.id, {
           action: "submit",
           answer: { values: { decision: ["Approve"] } },
         }),
-      { statements: 27, serialRounds: 21 },
+      { statements: 28, serialRounds: 21 },
     );
     expect(submitted.status).toBe(200);
     expect(
