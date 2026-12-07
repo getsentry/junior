@@ -45,7 +45,7 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 // The sign-in that a Conversation waits for, if any.
 async function pendingAuthorization(fixture: Fixture, conversationId: string) {
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
     {},
   );
   return conversationPendingMessagesReportSchema.parse(await response.json())

@@ -717,7 +717,7 @@ test.describe("new UI", () => {
       const response = await page.request.get(`${dashboard.baseURL}${api}`);
       const report = await response.json();
       const mailbox = await (
-        await page.request.get(`${dashboard.baseURL}${api}/pending-messages`)
+        await page.request.get(`${dashboard.baseURL}${api}/queued-messages`)
       ).json();
       const item = {
         owner: { id: conversationId, kind: "conversation" },

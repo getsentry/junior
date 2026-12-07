@@ -51,7 +51,7 @@ describe("conversation pending messages API", () => {
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -180,7 +180,7 @@ describe("conversation pending messages API", () => {
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -236,7 +236,7 @@ describe("conversation pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -269,7 +269,7 @@ describe("conversation pending messages API", () => {
     await createConversationFixture(testApp());
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      "http://localhost/api/conversations/missing/pending-messages",
+      "http://localhost/api/conversations/missing/queued-messages",
     );
     expect(response.status).toBe(404);
   });
@@ -299,7 +299,7 @@ describe("conversation pending messages API", () => {
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
     );
     const report = conversationPendingMessagesReportSchema.parse(
       await response.json(),

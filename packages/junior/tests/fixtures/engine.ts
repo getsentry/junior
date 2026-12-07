@@ -715,7 +715,7 @@ export async function createEngineFixture({
         const upload = attachmentUploadSchema.parse(
           await (
             await postJson(
-              "/api/conversations/attachment-uploads",
+              "/api/attachment-uploads",
               {
                 bytes: bytes.byteLength,
                 contentType: file.contentType,

@@ -211,7 +211,7 @@ export function createMockMcpTools({ app, origin }) {
   async function readPendingWork(id) {
     const result = await api(
       "GET",
-      `/conversations/${enc(id)}/pending-messages`,
+      `/conversations/${enc(id)}/queued-messages`,
     );
     if (!result.ok) throw apiFailure(result);
     const report = result.json;

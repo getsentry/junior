@@ -304,7 +304,7 @@ export function createMockReportingApi(): Hono<{
       : errorResponse("Invalid conversation feed cursor.", 400);
   });
   // Uploads take the bytes and drop them. A mock send shows only the text.
-  app.post("/conversations/attachment-uploads", async (c) => {
+  app.post("/attachment-uploads", async (c) => {
     if (!c.get("viewer"))
       return errorResponse("Sign in to send messages.", 401);
     const body = createAttachmentUploadBodySchema.safeParse(await c.req.json());
@@ -315,11 +315,11 @@ export function createMockReportingApi(): Hono<{
       target: {
         headers: { "content-type": body.data.contentType },
         method: "PUT",
-        url: `/api/conversations/attachment-uploads/${uploadId}`,
+        url: `/api/attachment-uploads/${uploadId}`,
       },
     });
   });
-  app.put("/conversations/attachment-uploads/:uploadId", async (c) => {
+  app.put("/attachment-uploads/:uploadId", async (c) => {
     if (!c.get("viewer"))
       return errorResponse("Sign in to send messages.", 401);
     await c.req.arrayBuffer();
@@ -484,7 +484,7 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(conversationTodosReportSchema, report)
       : errorResponse("Conversation not found.", 404);
   });
-  app.get("/conversations/:conversationId/pending-messages", (c) => {
+  app.get("/conversations/:conversationId/queued-messages", (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);

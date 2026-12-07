@@ -15,7 +15,7 @@ import { requireWebMessageConversation } from "./create";
 
 /** API path that takes upload bytes when storage cannot sign browser writes. */
 function apiUploadPath(uploadId: string): string {
-  return `/api/conversations/attachment-uploads/${encodeURIComponent(uploadId)}`;
+  return `/api/attachment-uploads/${encodeURIComponent(uploadId)}`;
 }
 
 /**

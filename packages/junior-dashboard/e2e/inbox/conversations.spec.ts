@@ -479,7 +479,7 @@ test.describe("new UI", () => {
       },
     );
     await page.route(
-      "**/api/conversations/long-0/pending-messages",
+      "**/api/conversations/long-0/queued-messages",
       async (route) => {
         await route.fulfill({
           json: { conversationId: "long-0", generatedAt, messages: [] },

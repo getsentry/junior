@@ -362,7 +362,7 @@ describe.each(ENGINES)(
         const authorization = async () =>
           conversationPendingMessagesReportSchema.parse(
             await (
-              await fixture.webRequest(`${path}/pending-messages`, {})
+              await fixture.webRequest(`${path}/queued-messages`, {})
             ).json(),
           ).authorization;
         expect(await authorization()).toBeTruthy();

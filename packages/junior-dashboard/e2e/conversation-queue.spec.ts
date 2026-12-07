@@ -154,7 +154,7 @@ test("edits a queued message back into the composer", async ({
   };
   let queued: ConversationPendingMessage[] = [queuedMessage, readMessage];
   const steerRequests: string[][] = [];
-  await page.route(`${path}/pending-messages/steer`, async (route) => {
+  await page.route(`${path}/queued-messages/steer`, async (route) => {
     const ids = route.request().postDataJSON().inboundMessageIds as string[];
     steerRequests.push(ids);
     queued = queued.map((message) =>
@@ -166,7 +166,7 @@ test("edits a queued message back into the composer", async ({
       json: { conversationId, steeredInboundMessageIds: ids },
     });
   });
-  await page.route(`${path}/pending-messages`, async (route) => {
+  await page.route(`${path}/queued-messages`, async (route) => {
     const [id] = route.request().postDataJSON().inboundMessageIds as string[];
     const cancelled = id === queuedMessage.inboundMessageId ? [id] : [];
     queued = queued.filter((message) => message.inboundMessageId !== id);
@@ -309,7 +309,7 @@ test("moves queued text to the composer before the cancel lands", async ({
   });
   // Each cancel waits until the test answers it.
   const cancels: ((ok: boolean) => void)[] = [];
-  await page.route(`${path}/pending-messages`, async (route) => {
+  await page.route(`${path}/queued-messages`, async (route) => {
     const ok = await new Promise<boolean>((resolve) => cancels.push(resolve));
     if (!ok) {
       await route.fulfill({ status: 500, json: { error: "Unavailable" } });

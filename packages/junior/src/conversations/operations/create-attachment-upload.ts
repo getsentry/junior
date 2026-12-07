@@ -22,7 +22,7 @@ export const createAttachmentUploadOperation = defineOperation({
     ),
   api: {
     method: "POST",
-    path: "/api/conversations/attachment-uploads",
+    path: "/api/attachment-uploads",
     bodyLimit: 8_192,
   },
 });

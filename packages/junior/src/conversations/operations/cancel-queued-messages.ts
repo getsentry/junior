@@ -24,7 +24,7 @@ export const cancelQueuedMessagesOperation = defineOperation({
     ),
   api: {
     method: "DELETE",
-    path: "/api/conversations/:conversationId/pending-messages",
+    path: "/api/conversations/:conversationId/queued-messages",
   },
   mcp: { title: "Cancel queued messages", scope: "conversations:manage" },
 });

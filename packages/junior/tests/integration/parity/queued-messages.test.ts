@@ -60,7 +60,7 @@ async function pendingReport(
   viewerEmail?: string,
 ) {
   const response = await fixture.webRequest(
-    `${path}/pending-messages`,
+    `${path}/queued-messages`,
     { method: "GET" },
     viewerEmail,
   );
@@ -200,14 +200,14 @@ describe.each(ENGINES)(
         await expect(
           fixture.dashboardRequest(
             "mallory@example.com",
-            `${path}/pending-messages`,
+            `${path}/queued-messages`,
             cancelInit({ receivedBefore: generatedAt }),
           ),
         ).rejects.toThrow(/returned 404/);
         const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
-              `${path}/pending-messages`,
+              `${path}/queued-messages`,
               cancelInit({ receivedBefore: generatedAt }),
             )
           ).json(),
@@ -249,7 +249,7 @@ describe.each(ENGINES)(
           path = conversationPath(first.conversationId);
           statusBefore = (await conversationDetail(fixture, path)).status;
           await fixture.webRequest(
-            `${path}/pending-messages`,
+            `${path}/queued-messages`,
             cancelInit({ inboundMessageIds: [first.messageId] }),
           );
         });
@@ -273,7 +273,7 @@ describe.each(ENGINES)(
         const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
-              `${path}/pending-messages`,
+              `${path}/queued-messages`,
               cancelInit({ inboundMessageIds: [edited.messageId] }),
             )
           ).json(),

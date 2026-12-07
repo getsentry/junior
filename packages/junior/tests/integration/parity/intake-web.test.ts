@@ -254,7 +254,7 @@ describe.each(ENGINES)(
           { idempotencyKey: "steer", message: "WEB-STEER" },
         );
         const pending = await fixture.webRequest(
-          `${conversationPath(first.conversationId)}/pending-messages`,
+          `${conversationPath(first.conversationId)}/queued-messages`,
           { method: "GET" },
         );
         const { messages } = conversationPendingMessagesReportSchema.parse(

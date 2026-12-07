@@ -43,13 +43,10 @@ test.describe("new UI", () => {
         .filter((upload) => upload.idempotencyKey === idempotencyKey)
         .map((upload) => upload.filename)
         .sort();
-    await page.route(
-      "**/api/conversations/attachment-uploads",
-      async (route) => {
-        uploadRequests.push(route.request().postDataJSON());
-        await route.fallback();
-      },
-    );
+    await page.route("**/api/attachment-uploads", async (route) => {
+      uploadRequests.push(route.request().postDataJSON());
+      await route.fallback();
+    });
     let releaseFirstContinue: (() => void) | undefined;
     const firstContinueHeld = new Promise<void>((resolve) => {
       releaseFirstContinue = resolve;
@@ -463,7 +460,7 @@ test.describe("new UI", () => {
     let historyHeld: Promise<void> | undefined;
     let failCancel = true;
     // Polls read the mailbox with the detail below. This route only cancels.
-    await page.route(`${path}/pending-messages`, async (route) => {
+    await page.route(`${path}/queued-messages`, async (route) => {
       if (failCancel) {
         await route.fulfill({
           status: 500,
