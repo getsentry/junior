@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
 import { cancelConversationPendingMessagesResponseSchema } from "@/api/schema/conversation-pending-messages";
-import { heldReply } from "../../fixtures/ai-gateway";
+import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
@@ -44,6 +44,14 @@ async function joinAs(
     viewerEmail,
   );
 }
+
+/** The text parts of one prompt message. */
+const inputParts = ({ content }: AgentPrompt["messages"][number]) =>
+  typeof content === "string"
+    ? [content]
+    : content.flatMap((part) =>
+        typeof part["text"] === "string" ? [part["text"]] : [],
+      );
 
 /** The Conversation's visible messages and Turn rows, in order. */
 async function transcript(fixture: Fixture, conversationId: string) {
@@ -103,6 +111,25 @@ describe.each(ENGINES)(
           "user: WEB-STEER",
           "assistant: FIRST-DONE",
           "turn_completed",
+        ]);
+      });
+
+      it("joins two messages of the author's running Turn as two messages", async () => {
+        const { fixture, messagesPath, release } =
+          await runningPublicConversation();
+        for (const key of ["steer-1", "steer-2"]) {
+          await post(fixture, messagesPath, {
+            idempotencyKey: key,
+            message: key.toUpperCase(),
+          });
+        }
+        release();
+        await fixture.drain();
+
+        const steered = fixture.model.agentPrompts()[1]!.messages.slice(-2);
+        expect(steered.map(inputParts)).toEqual([
+          [expect.stringContaining("STEER-1")],
+          [expect.stringContaining("STEER-2")],
         ]);
       });
     });
@@ -201,8 +228,11 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(3);
-        expect(JSON.stringify(prompts[2])).toContain("WEB-BOB-1");
-        expect(JSON.stringify(prompts[2])).toContain("WEB-BOB-2");
+        // As main's web batch, one user message has a part for each.
+        expect(inputParts(prompts[2]!.messages.at(-1)!)).toEqual([
+          expect.stringContaining("WEB-BOB-1"),
+          expect.stringContaining("WEB-BOB-2"),
+        ]);
         const events = await transcript(fixture, conversationId);
         expect(events.filter((event) => event === "turn_started")).toHaveLength(
           2,

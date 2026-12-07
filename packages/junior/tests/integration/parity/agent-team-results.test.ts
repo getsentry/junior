@@ -273,6 +273,52 @@ describe.each(ENGINES)(
           ]);
         },
       );
+
+      it("gives a child's message and its result that wait together as one message", async () => {
+        // The root's Turn runs on until the child's Turn has ended, so the
+        // child's message and result wait together in the root's inbox.
+        const root = heldReply("Started.");
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.replyIn(
+          "TASK-WORKER",
+          calls(messageAgent("parent", "WORKER-UPDATE")),
+          "WORKER-DONE",
+          ...SPARE_STEPS,
+        );
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-WORKER.", name: "worker" })),
+          root.step,
+          ...SPARE_STEPS,
+        );
+        void vi
+          .waitFor(
+            async () => {
+              const [started] = resultsIn(
+                fixture.model.agentPrompts(),
+                PERSON_TEXT,
+              );
+              const child = JSON.parse(started!).conversation_id;
+              expect(
+                (await fixture.events(child)).map(({ type }) => type),
+              ).toContain("turn_completed");
+            },
+            { timeout: 10_000 },
+          )
+          .then(() => root.release());
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const last = rootPrompts(fixture.model.agentPrompts()).at(-1)!;
+        const message = { ...last, messages: last.messages.slice(-1) };
+        expect(messageTexts(message)).toEqual([
+          expect.stringMatching(/^<agent-message [^]*\nWORKER-UPDATE\n/),
+          expect.stringMatching(/^<agent-result [^]*\nWORKER-DONE\n/),
+        ]);
+      });
     });
 
     describe("agent-teams:result-waiting-on", () => {

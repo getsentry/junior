@@ -341,7 +341,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/agent-team-results.test.ts",
-        "line": 433,
+        "line": 479,
         "name": "ends a stopped child's markers as aborted when the stop comes after a flip",
         "path": "switchable"
       }
@@ -1727,7 +1727,7 @@
         "path": "main-only"
       }
     ],
-    "note": "childAgentStillWorks also counts a core child whose update waits for delivery (src/chat/child-agents/store.ts:40-51). Parity case: parity/agent-team-results.test.ts:159."
+    "note": "childAgentStillWorks also counts a core child whose update waits for delivery (src/chat/child-agents/store.ts:40-51). Parity cases: parity/agent-team-results.test.ts:159, and :277, which checks that a child's message and result that wait together reach the parent as one user message with a text part for each, as main's batch (src/chat/agent/prompt.ts:219 renderInputParts)."
   },
   {
     "id": "agent-teams:result-text-fenced",
@@ -18146,7 +18146,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in dashboard-steering.test.ts."
+    "note": "Covered on both engines in dashboard-steering.test.ts. Two messages that steer in stay two user messages."
   },
   {
     "id": "turn-lifecycle:dashboard-batch-same-owner",
@@ -18160,7 +18160,7 @@
     "entryPoints": ["dashboard message"],
     "mainCases": [],
     "mergedIds": ["turn-lifecycle:batch-same-owner"],
-    "note": "Covered on both engines in dashboard-steering.test.ts: while the author's Turn runs, another participant posts two dashboard messages; after it ends, one Turn reads both and posts one reply."
+    "note": "Covered on both engines in dashboard-steering.test.ts: while the author's Turn runs, another participant posts two dashboard messages; after it ends, one Turn reads both and posts one reply. Its prompt has one user message with a text part for each, as main's batch (src/chat/agent/prompt.ts:219 renderInputParts); core groups the inputs that start a Turn in src/turn-steps/prompt.ts inputBatch."
   },
   {
     "id": "turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn",

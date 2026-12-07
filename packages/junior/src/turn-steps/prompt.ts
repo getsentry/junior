@@ -85,44 +85,45 @@ function inputText(
   return renderCurrentInstruction(text, author);
 }
 
+function promptText(input: UnreadInput, steered: boolean): string {
+  const payload = turnInputPayloadSchema.parse(input.payload);
+  return (
+    payload.runtimeInput?.text ??
+    inputText(payload, inputSource(input.source), steered)
+  );
+}
+
+function promptProvenance(input: UnreadInput) {
+  return inputProvenance({
+    payload: turnInputPayloadSchema.parse(input.payload),
+    source: inputSource(input.source),
+  });
+}
+
 // Main's prompt parts of an input's files follow its text.
 function formatInput(
   input: UnreadInput,
   { files, steered }: StepInputs,
 ): InputPrompt {
-  const payload = turnInputPayloadSchema.parse(input.payload);
-  const source = inputSource(input.source);
   return {
     message: {
       role: "user",
       content: [
-        {
-          type: "text",
-          text:
-            payload.runtimeInput?.text ?? inputText(payload, source, steered),
-        },
+        { type: "text", text: promptText(input, steered) },
         ...(files.get(input.inputId) ?? []),
       ],
     },
-    provenance: inputProvenance({ payload, source }),
+    provenance: promptProvenance(input),
   };
 }
 
-// Main writes two or more Watch Events of a Turn as one `<task>` first, and
-// each other input as its own message after it.
-const eventBatch: InputBatch<StepInputs> = {
-  group: (all) => {
-    const events = all.filter(
-      (input) => turnInputPayloadSchema.parse(input.payload).eventTask,
-    );
-    const alone = (list: readonly UnreadInput[]) => list.map((one) => [one]);
-    if (events.length < 2) return alone(all);
-    return [events, ...alone(all.filter((input) => !events.includes(input)))];
-  },
-  format: (group) => {
-    const [first] = group;
-    if (!first) throw new Error("An Event batch has no input");
-    const entries = group.map((input) => {
+const isEventTask = (input: UnreadInput) =>
+  Boolean(turnInputPayloadSchema.parse(input.payload).eventTask);
+
+// Main's one `<task>` for two or more Watch Events of a Turn.
+function eventTaskText(events: readonly UnreadInput[]): string {
+  return renderEventTaskBatch(
+    events.map((input) => {
       const { eventTask } = turnInputPayloadSchema.parse(input.payload);
       const source = inputSource(input.source);
       if (!eventTask || source.kind !== "event") {
@@ -134,16 +135,53 @@ const eventBatch: InputBatch<StepInputs> = {
         eventType: source.eventType,
         source: source.namespace,
       };
-    });
+    }),
+  );
+}
+
+// Main's batch that starts a Turn, such as a parent's messages, a child's
+// message and result, or one person's web messages, is one user message:
+// one text part per input, then their files. Two or more Watch Events are
+// one `<task>` part first. Main steers each Slack message and each input of
+// a running Turn in as its own message, and a batch has one Actor.
+const inputBatch: InputBatch<StepInputs> = {
+  group: (all, { steered }) => {
+    const groups = new Map<string, UnreadInput[]>();
+    for (const input of all) {
+      const alone =
+        inputSource(input.source).kind === "slack" ||
+        (steered && !isEventTask(input));
+      const key = alone
+        ? input.inputId
+        : steered
+          ? "events"
+          : JSON.stringify(promptProvenance(input));
+      groups.set(key, [...(groups.get(key) ?? []), input]);
+    }
+    return [...groups.values()];
+  },
+  format: (group, { files, steered }) => {
+    const [first] = group;
+    if (!first) throw new Error("An input batch has no input");
+    const events = group.filter(isEventTask);
+    const texts =
+      events.length < 2
+        ? group.map((input) => promptText(input, steered))
+        : [
+            eventTaskText(events),
+            ...group
+              .filter((input) => !events.includes(input))
+              .map((input) => promptText(input, steered)),
+          ];
     return {
       message: {
         role: "user",
-        content: [{ type: "text", text: renderEventTaskBatch(entries) }],
+        content: [
+          ...texts.map((text) => ({ type: "text" as const, text })),
+          ...group.flatMap((input) => files.get(input.inputId) ?? []),
+        ],
       },
-      provenance: inputProvenance({
-        payload: turnInputPayloadSchema.parse(first.payload),
-        source: inputSource(first.source),
-      }),
+      provenance: promptProvenance(first),
     };
   },
 };
@@ -207,7 +245,7 @@ async function platformPromptLayout(
       inputs({
         loader: stepInputsLoader(deps),
         format: formatInput,
-        batch: eventBatch,
+        batch: inputBatch,
       }),
     ],
   });
