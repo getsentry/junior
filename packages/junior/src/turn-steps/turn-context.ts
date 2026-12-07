@@ -12,6 +12,7 @@ import {
   getDispatchIdForConversation,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
+import { toolInvocationDestination } from "@/chat/agent/types";
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 import { listReferenceFiles } from "@/chat/discovery";
 import {
@@ -156,8 +157,9 @@ export function requestText(
 }
 
 // The context that main gives plugin prompt hooks: the Turn requester's
-// Source and Actor, and where the Turn acts. The hooks keep only an Actor of
-// the Source's platform.
+// Source and Actor, and where the Turn acts, as a Slack Destination's
+// channel with no thread (`chat/agent/tools.ts:214`). The hooks keep only an
+// Actor of the Source's platform.
 async function promptHookContext(
   { executor, app }: TurnContextDeps,
   { turn, inputs }: PromptBuildContext,
@@ -172,7 +174,11 @@ async function promptHookContext(
     conversationId: turn.conversationId,
     ...(location ? { locationId: location.id } : undefined),
     source: requester.source,
-    destination,
+    destination: toolInvocationDestination({
+      destination,
+      toolChannelId:
+        destination.platform === "slack" ? destination.channelId : undefined,
+    }),
     actor: requester.payload.actor,
     resolveActorIdentity: async () =>
       requester.actorIdentityId

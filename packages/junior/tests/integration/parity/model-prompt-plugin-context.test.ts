@@ -158,6 +158,34 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("model-prompt:plugin-user-prompt-destination", () => {
+      it("gives the hooks the Slack channel, with no thread", async () => {
+        const destinations: unknown[] = [];
+        const where = defineJuniorPlugin({
+          manifest: {
+            name: "where",
+            displayName: "Where",
+            description: "Where",
+          },
+          hooks: {
+            userPrompt: (ctx) => {
+              destinations.push(ctx.destination);
+              return [];
+            },
+          },
+        });
+        const fixture = await createEngineFixture({ engine, plugins: [where] });
+        fixture.model.reply("Done.");
+
+        await fixture.mention({ text: "hi", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(destinations).toEqual([
+          { platform: "slack", teamId: "T123", channelId: "C0TEST" },
+        ]);
+      });
+    });
+
     describe("model-prompt:plugin-user-prompt-when-run", () => {
       it("runs the hooks once for each new prompt, not for each step", async () => {
         const { calls, contexts } = await runTurns(engine);
