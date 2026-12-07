@@ -1399,7 +1399,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate). As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only. Parity case: parity/child-agent-results.test.ts:338, with shared asserts on both engines."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate). As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only. Parity case: parity/child-agent-results.test.ts:341, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:result-cards-with-parent-reply",
@@ -1526,7 +1526,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 367,
+        "line": 370,
         "name": "stores a child's result as an Event, not as the person's message",
         "path": "switchable"
       }
@@ -2620,7 +2620,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 248,
+        "line": 251,
         "name": "gives the starter a child's result after any Watch would expire",
         "path": "switchable"
       }

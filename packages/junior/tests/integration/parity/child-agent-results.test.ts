@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import { isEventMessage } from "@/api/schema";
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import {
+  AGENT_MESSAGE_EVENT_TYPE,
+  AGENT_UPDATE_EVENT_TYPE,
+} from "@/chat/child-agents/result-event-type";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { readConversationEventPage } from "@/conversations/event-page";
 import { juniorConversationEvents } from "@/db/schema";
@@ -409,6 +412,17 @@ describe.each(ENGINES)(
               authorIdentityId: person!.actorIdentityId!,
             },
           },
+          {
+            idempotencyKey: "message:legacy-note",
+            createdAtMs: Date.now(),
+            data: {
+              type: "message",
+              messageId: "legacy-note",
+              role: "user",
+              text: '<agent-message source="child_agent">\nLEGACY-NOTE\n</agent-message>',
+              authorIdentityId: person!.actorIdentityId!,
+            },
+          },
         ]);
 
         const page = await readConversationEventPage(testApp(), {
@@ -416,15 +430,22 @@ describe.each(ENGINES)(
           conversationId: rootId,
           limit: 200,
         });
-        for (const text of ["STORED-DONE", "LEGACY-DONE"]) {
-          const data = page.events
+        const projected = (text: string) =>
+          page.events
             .map((event) => event.data)
             .find(
               (data) => data.type === "message" && data.text?.includes(text),
             );
+        for (const text of ["STORED-DONE", "LEGACY-DONE"]) {
+          const data = projected(text);
           expect(data?.type === "message" && isEventMessage(data)).toBe(true);
           expect(data).not.toHaveProperty("actorIdentityId");
         }
+        // A child's message stays a message, as main shows it.
+        expect(projected("LEGACY-NOTE")).toMatchObject({
+          eventType: AGENT_MESSAGE_EVENT_TYPE,
+        });
+        expect(projected("LEGACY-NOTE")).not.toHaveProperty("actorIdentityId");
         await fixture.mention({
           text: "FOLLOW-UP",
           ts: "1712345.000200",
@@ -436,7 +457,9 @@ describe.each(ENGINES)(
         ).join("\n");
         const threadContext =
           followUp.match(/<thread-context[^]*?<\/thread-context>/g) ?? [];
-        expect(threadContext.join()).not.toMatch(/STORED-DONE|LEGACY-DONE/);
+        expect(threadContext.join()).not.toMatch(
+          /STORED-DONE|LEGACY-DONE|LEGACY-NOTE/,
+        );
       });
     });
 

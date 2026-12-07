@@ -1,8 +1,16 @@
 import type { AppContext } from "@/app/context-types";
-import { objectTypeSchema } from "@sentry/junior-plugin-api";
+import {
+  findTag,
+  objectTypeSchema,
+  startsWithTag,
+} from "@sentry/junior-plugin-api";
 import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
 import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import {
+  AGENT_MESSAGE_EVENT_TYPE,
+  AGENT_UPDATE_EVENT_TYPE,
+  TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE,
+} from "@/chat/child-agents/result-event-type";
 import { isRuntimeInputText } from "@/chat/input-tags";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { readMessageCardRefs } from "@/conversations/cards";
@@ -160,15 +168,25 @@ function reportMessageActorIdentity(
   return Object.keys(actorIdentity).length > 0 ? actorIdentity : undefined;
 }
 
-// An earlier core release stored an agent's update to a parent as a user
-// message with no meta, under the Identity of the person whose child sent
-// it. Main stores it as an Event, so these rows read as one too.
+// An earlier core release stored an agent's input to a Conversation as a
+// user message with no meta, under the Identity of the person whose child
+// sent it. Main stores it as an Event, so these rows read as one too. A
+// child's update while it still works is also an `<agent-message>`, so it
+// reads as the child's message, which the dashboard keeps visible.
 function legacyAgentInputEventType(
   data: Extract<ConversationEvent["data"], { type: "message" }>,
 ): string | undefined {
-  return data.role === "user" && !data.meta && isRuntimeInputText(data.text)
-    ? AGENT_UPDATE_EVENT_TYPE
-    : undefined;
+  if (data.role !== "user" || data.meta || !isRuntimeInputText(data.text)) {
+    return undefined;
+  }
+  if (!startsWithTag(data.text, ["agent-message"])) {
+    return AGENT_UPDATE_EVENT_TYPE;
+  }
+  return findTag(data.text, "agent-message")?.opening.includes(
+    'source="top_level_agent"',
+  )
+    ? TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE
+    : AGENT_MESSAGE_EVENT_TYPE;
 }
 
 /**
