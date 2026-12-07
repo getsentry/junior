@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { guardianAppDeps } from "../../fixtures/guardian-gate";
+import {
+  guardianAppDeps,
+  proposalGuardian,
+  type ProposalReviewer,
+} from "../../fixtures/guardian-gate";
 import { PluginAuthorizationPauseError } from "@/chat/services/plugin-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
   createToolActionReview,
   type ToolActionReview,
 } from "@/chat/guardian/gate";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { createReportProgressTool } from "@/chat/tools/runtime/report-progress";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
@@ -29,7 +31,7 @@ const githubSkill: Skill = {
 };
 
 function actionReview(
-  reviewer: ToolActionReviewer,
+  reviewer: ProposalReviewer,
   userIntent: string,
   onFatal = vi.fn(),
 ): ToolActionReview {
@@ -51,7 +53,7 @@ function actionReview(
     },
     onDecision: vi.fn(async () => undefined),
     onFatal,
-    guardian: (batch) => createCurrentGuardian(reviewer, batch),
+    guardian: (batch) => proposalGuardian(reviewer, batch),
   });
 }
 
@@ -365,11 +367,9 @@ describe("Pi tool adapter", () => {
   it("reviews validated actions immediately before execution", async () => {
     const sandbox = new SkillSandbox([], []);
     const execute = vi.fn(async () => ({ ok: true }));
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The action matches the request.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
     }));
     const [demoTool] = createPiAgentTools(
       testApp(),
@@ -427,11 +427,9 @@ describe("Pi tool adapter", () => {
       execute,
     };
     const activeTools = [managedTool];
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The user explicitly requested this deletion.",
-      riskLevel: "high" as const,
-      userAuthorization: "high" as const,
     }));
     const callMcpTool = createCallMcpToolTool({
       getResolvedActiveTools: () => activeTools,
@@ -486,11 +484,9 @@ describe("Pi tool adapter", () => {
   it("reviews semantic env without exposing hook-injected env", async () => {
     const sandbox = new SkillSandbox([], []);
     const execute = vi.fn(async () => ({ ok: true }));
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The action matches the request.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
     }));
     const pluginHooks = {
       afterMcpTool: vi.fn(async () => []),
@@ -554,11 +550,9 @@ describe("Pi tool adapter", () => {
     const sandbox = new SkillSandbox([], []);
     const execute = vi.fn(async () => ({ ok: true }));
     const onToolResult = vi.fn();
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "ask",
       reason: "Recurring work should be confirmed.",
-      riskLevel: "medium",
-      userAuthorization: "low",
     }));
     const reviewState = actionReview(
       { review },

@@ -6,7 +6,6 @@ import { pathToFileURL } from "node:url";
 const API_URL = "https://evals.sentry.dev";
 const SUITES = [
   "behavioral",
-  "guardian",
   // The agent Guardian arm of the Guardian evals.
   "guardian-agent",
   "classifiers",
@@ -248,7 +247,7 @@ async function uploadScenarios(runId, scenarios, apiKey) {
 export async function reportEvals(suite, files, env = process.env) {
   if (!SUITES.includes(suite) || files.length === 0) {
     throw new Error(
-      "Usage: report.mjs <behavioral|guardian|guardian-agent|classifiers> <results.json> [...]",
+      "Usage: report.mjs <behavioral|guardian-agent|classifiers> <results.json> [...]",
     );
   }
   const apiKey = env.SENTRY_EVALS_API_KEY?.trim();

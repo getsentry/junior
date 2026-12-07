@@ -69,7 +69,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
         child: disabled(
           "- `createAutomation`, `searchAutomations`, `updateAutomation`, `deleteAutomation`, `runAutomationNow`, `listAutomationVersions`, `activateAutomationVersion`: It needs a Turn that a person started.",
           SLACK_SEARCH,
-          "- `addReaction`: It needs a Slack message in this Turn to react to.",
           "- `askUserQuestion`, `searchInboxItems`, `updateInboxItem`: A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.",
           "- `memory_createMemory`, `memory_archiveMemory`, `memory_restoreMemory`: Only a person&apos;s message in a public Conversation can write memory.",
         ),

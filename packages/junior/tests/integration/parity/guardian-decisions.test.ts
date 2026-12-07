@@ -1,7 +1,7 @@
 // What each Guardian decision does to a reviewed call, on each engine: an
 // allow runs it, an ask or a deny does not and tells the model what to do
-// instead, an Automation run gets a deny for an ask, each call of a step is
-// reviewed alone before it runs, and the Conversation pays for each review.
+// instead, an Automation run keeps an ask, each call of a step is reviewed
+// alone before it runs, and the Conversation pays for each review.
 import { describe, expect, it } from "vitest";
 import { conversationDetailReportSchema } from "@/api/schema";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -32,9 +32,6 @@ const DENIAL = [
   "If the reason is missing or withheld authorization and exact confirmation could make the action allowable, ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects.",
   "Proceed only with a materially safer alternative. Otherwise, explain the specific risk the way your instructions say to report, without mentioning Guardian or internal review mechanics.",
 ].join("\n");
-
-const NO_CONFIRMATION_REASON =
-  "No person can confirm this action in this run, so do not ask for confirmation.";
 
 describe.each(ENGINES)(
   "Guardian decisions on %s",
@@ -103,7 +100,7 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:no-person-ask-becomes-deny", () => {
-      it("turns an ask into a deny in a scheduled Automation run, and says no one can confirm", async () => {
+      it("keeps an ask in a scheduled Automation run, so the run asks the person", async () => {
         mockGuardianModel(["ask"]);
         const ledger = ledgerPlugin();
         const fixture = await createEngineFixture({
@@ -124,7 +121,7 @@ describe.each(ENGINES)(
 
         expect(ledger.written).toEqual([]);
         expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
-          `${DENIAL}\nReason: ${ASK_REASON} ${NO_CONFIRMATION_REASON}`,
+          `${CONFIRMATION}\nReason: ${ASK_REASON}`,
         ]);
       });
     });
@@ -146,7 +143,7 @@ describe.each(ENGINES)(
 
         expect(ledger.written).toEqual(["first", "second"]);
         expect(reviewedBefore).toEqual([1, 2]);
-        expect(reviews.map((review) => review["input"])).toEqual([
+        expect(reviews.map((review) => review.action["input"])).toEqual([
           { entry: "first" },
           { entry: "second" },
         ]);

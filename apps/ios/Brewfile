@@ -4,3 +4,5 @@ brew "xcodegen"
 brew "xcbeautify"
 brew "jq"
 brew "rbenv"
+# `make promote` runs the promotion workflow with it.
+brew "gh"

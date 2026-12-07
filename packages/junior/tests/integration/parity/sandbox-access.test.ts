@@ -110,7 +110,7 @@ describe.each(ENGINES)(
           { error: string },
         ];
         expect(denied.error).toContain(`Reason: ${DENIED_REASON}`);
-        expect(reviews.map((review) => review["input"])).toEqual([
+        expect(reviews.map((review) => review.action["input"])).toEqual([
           { port: 3000 },
           { port: 4000 },
         ]);
@@ -126,7 +126,7 @@ describe.each(ENGINES)(
       // A resumed Sandbox's Previews are recorded for the person whose Turn
       // resumed it (src/chat/agent/tools.ts:183-191).
       it("records a Preview for the person whose later Turn reopens its Sandbox", async () => {
-        mockGuardianModel(["allow"]);
+        mockGuardianModel(["allow", "allow"]);
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply(
           createPreview(3000),

@@ -77,14 +77,9 @@ export interface ToolActionReviewContext {
   evidence?: () => ToolActionEvidence;
   /** Read the Run's own Conversation when an action needs review. */
   rootConversation?: () => Promise<RootConversation>;
-  /** The agent Guardian reviews, so it also reviews `AGENT_REVIEWED_TOOLS`. */
-  agentReviews?: boolean;
-  /** The Watch that started the Turn. Set for the agent Guardian only. */
+  /** The Watch that started the Turn. */
   watch?: TurnWatch | undefined;
-  /**
-   * The repositories of the active Workspace. Set for the agent Guardian,
-   * which reads the plugins' `guardian.context`.
-   */
+  /** The repositories of the active Workspace, for `guardian.context`. */
   workspaceRepos?: () => Promise<Array<{ provider: string; repo: string }>>;
 }
 
@@ -407,7 +402,7 @@ function boundedScript(
 
 const MAX_VISIBLE_DENIAL_INPUT_CHARS = 4_000;
 const MAX_CONSECUTIVE_REJECTIONS = 3;
-/** The agent Guardian also stops a Turn after this many (`deny-limit`). */
+/** Guardian also stops a Turn after this many (`deny-limit`). */
 const MAX_TURN_REJECTIONS = 20;
 
 function canonicalJson(value: unknown): unknown {
@@ -512,7 +507,7 @@ function toolDenial(action: Action): Review | undefined {
     : undefined;
 }
 
-/** The plugins' facts about one call, for the agent Guardian. */
+/** The plugins' facts about one call. */
 async function callContext(
   action: ToolAction,
   tool: string,
@@ -548,12 +543,12 @@ interface PreparedReview {
 }
 
 /**
- * Tools with no approval mode that only the agent Guardian reviews: each
- * shell command (getsentry/junior#4550), setting a Watch or messaging
- * another agent, which hands work on (`handoff-check`), and configuration
- * changes and maintainer reports, which main does not review.
+ * Tools with no approval mode that Guardian always reviews: each shell
+ * command (getsentry/junior#4550), setting a Watch or messaging another
+ * agent, which hands work on (`handoff-check`), and configuration changes
+ * and maintainer reports.
  */
-export const AGENT_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
+export const ALWAYS_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
   "bash",
   "messageAgent",
   "setConfiguration",
@@ -563,13 +558,10 @@ export const AGENT_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether the gate reviews this call, before its metadata resolves. */
-function mayReviewCall(
-  action: ToolAction,
-  context: ToolActionReviewContext,
-): boolean {
-  return AGENT_REVIEWED_TOOLS.has(action.toolName)
-    ? context.agentReviews === true
-    : mayNeedReview(action.tool);
+function mayReviewCall(action: ToolAction): boolean {
+  return (
+    ALWAYS_REVIEWED_TOOLS.has(action.toolName) || mayNeedReview(action.tool)
+  );
 }
 
 /** Prepare the exact action that Guardian must review, when it must. */
@@ -579,22 +571,18 @@ async function prepareToolActionReview(
   priorRejections: ToolActionPriorRejection[],
 ): Promise<PreparedReview | undefined> {
   const { tool, input } = action;
-  if (!mayReviewCall(action, context)) {
+  if (!mayReviewCall(action)) {
     return;
   }
   const resolved = await tool.resolveApprovalMetadata?.(input);
   if (
-    !AGENT_REVIEWED_TOOLS.has(action.toolName) &&
+    !ALWAYS_REVIEWED_TOOLS.has(action.toolName) &&
     !toolActionNeedsReview(tool, resolved)
   ) {
     return;
   }
   assertAuthoritativeContext(context);
-  // Plugin Guardian hooks feed only the agent Guardian. With it off, no hook
-  // runs: the current Guardian gets the core proposal text, and no provider
-  // read happens on the review path.
-  const agentReviews = context.agentReviews === true;
-  const described = agentReviews ? await tool.guardian?.(input) : undefined;
+  const described = await tool.guardian?.(input);
   const proposal = buildProposal(
     action.toolName,
     tool,
@@ -611,10 +599,8 @@ async function prepareToolActionReview(
     action: {
       tool: proposal.tool.name,
       input,
-      ...(agentReviews
-        ? (described ??
-          (await undescribedAction(action.toolName, resolved, input, context)))
-        : undefined),
+      ...(described ??
+        (await undescribedAction(action.toolName, resolved, input, context))),
       summary:
         described?.summary ??
         proposal.tool.proposalDescription ??
@@ -681,9 +667,6 @@ export function createToolActionReview(options: {
   const counts = {
     ...(options.rejectionCounts ?? { consecutive: 0, turn: 0 }),
   };
-  const maxTurnRejections = options.context.agentReviews
-    ? MAX_TURN_REJECTIONS
-    : Infinity;
   /**
    * Rejection state of each attempt, so an attempt counts only once. Pi runs
    * a `codemode` call alone, so no other attempt changes the count while
@@ -859,7 +842,7 @@ export function createToolActionReview(options: {
       }
       if (
         counts.consecutive < MAX_CONSECUTIVE_REJECTIONS &&
-        counts.turn < maxTurnRejections
+        counts.turn < MAX_TURN_REJECTIONS
       ) {
         continue;
       }
@@ -917,7 +900,7 @@ export function createToolActionReview(options: {
   };
 
   return {
-    mayReview: (action) => mayReviewCall(action, options.context),
+    mayReview: mayReviewCall,
     async review(actions, signal) {
       // One span per batch. Each review sets `app.guardian.proposal.chars`
       // and, when its model call aborts, `app.guardian.review.aborted_by`

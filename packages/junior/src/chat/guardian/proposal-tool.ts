@@ -1,5 +1,5 @@
 /**
- * The `tool` field of a proposal and the current Guardian's line for it.
+ * The `tool` field of a proposal and the summary line of its call.
  */
 import type {
   ActionDescription,
@@ -9,9 +9,8 @@ import type {
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 
 /**
- * The current Guardian's line for one call: the summary of the tool's
- * `guardian`, else the tool's own `describeProposal`, as on main. Other
- * calls get no line, as on main.
+ * The summary line of one call: the summary of the tool's `guardian`, else
+ * the tool's own `describeProposal`. Other calls get no line.
  */
 export function describedProposal(
   described: ActionDescription | undefined,
@@ -47,7 +46,6 @@ export function proposalTool(
   const annotations = resolved?.serverHints ?? tool.annotations;
   const catalogSource = resolved?.source ?? tool.source;
   return {
-    // The current Guardian reads a remote server's marks as `annotations`.
     ...(annotations ? { annotations } : undefined),
     description: resolved?.description ?? tool.description,
     ...(name !== toolName ? { dispatcherName: toolName } : undefined),

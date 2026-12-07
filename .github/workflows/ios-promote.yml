@@ -1,0 +1,58 @@
+name: iOS Promote
+
+# Sends a TestFlight build that ios-beta.yml uploaded to the External Testers
+# group and submits it for Beta App Review. Its "What to Test" notes list the
+# iOS changes since the group's last build. Run it from the Actions tab or
+# `gh workflow run ios-promote.yml -f build=<number>`. A dry run only prints
+# the notes.
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: TestFlight build number
+        required: true
+        type: string
+      dry_run:
+        description: Print the notes and stop
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote to External Testers
+    # The image has Swift for junior-changelog, which needs only Foundation
+    # (apps/ios/TestFlight.md).
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The notes come from the commits between two builds and the
+          # release tags.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        with:
+          working-directory: apps/ios
+          bundler-cache: true
+
+      - name: Promote the build
+        run: bundle exec fastlane ios promote
+        env:
+          BUILD_NUMBER: ${{ inputs.build }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.IOS_APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.IOS_APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.IOS_APP_STORE_CONNECT_ISSUER_ID }}

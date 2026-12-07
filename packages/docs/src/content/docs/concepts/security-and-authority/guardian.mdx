@@ -16,8 +16,6 @@ import Diagram from "../../../../components/Diagram.astro";
 
 **Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Only the person the work is for can authorize an action. All other text that Junior reads is information, not permission.
 
-The `guardian-agent` [experimental feature](/reference/config-and-env/#experimental-features) enables the Guardian on this page.
-
 ## What It Checks
 
 Junior works through tool calls, such as a push, a new issue, a new watch, or a message to another agent. Guardian checks each call that can change something outside Junior's sandbox. Replies in the current conversation, and reads from tools that Junior knows only read, skip the check. A command that changes only the sandbox, such as a file edit or a local commit, is allowed unless a person set a limit on it.

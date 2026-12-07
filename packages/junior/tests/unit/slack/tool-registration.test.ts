@@ -2,7 +2,11 @@ import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import {
+  promptModeTurnTools,
+  turnBehavior,
+} from "@/conversations/kind-behavior";
+import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   createEventSource,
   createLocalSource,
@@ -205,6 +209,79 @@ describe("Slack tool registration", () => {
     expect(tools["stopWatchingResources"]?.exposure).toBe("deferred");
     expect(tools["listWatches"]?.exposure).toBe("deferred");
   });
+
+  // The Slack tools that write only to a target that the call names, such
+  // as a canvas or a list by ID. They never post to the Turn's Location, so
+  // a child keeps them. A new Slack write tool fails here until it is one.
+  const NAMED_TARGET_SLACK_WRITES = [
+    "slackCanvasEdit",
+    "slackCanvasWrite",
+    "slackChannelJoin",
+    "slackListAddItems",
+    "slackListCreate",
+    "slackListUpdateItem",
+  ];
+  const slackWrites = (tools: ReturnType<typeof createTools>) =>
+    Object.entries(tools)
+      .filter(
+        ([, tool]) =>
+          tool.source?.id === "slack" &&
+          tool.annotations?.readOnlyHint === false,
+      )
+      .map(([name]) => name)
+      .sort();
+
+  it.each([
+    { kind: "task", personInput: false, mode: "child_agent" },
+    { kind: "thread", personInput: false, mode: "thread" },
+    { kind: "thread", personInput: true, mode: "thread" },
+  ] as const)(
+    "keeps a $kind child's Slack reads but no tool that posts to its root's Location (person: $personInput)",
+    ({ kind, personInput, mode }) => {
+      const root = createTools(
+        [],
+        {},
+        {
+          ...ctx(testApp(), "C12345"),
+          attachmentStorage: createMemoryAttachmentStorage(),
+        },
+        { toolState: createToolState() },
+      );
+      const child = createTools(
+        [],
+        {},
+        {
+          ...ctx(testApp(), "C12345"),
+          attachmentStorage: createMemoryAttachmentStorage(),
+          parentConversationId: "slack:C12345:1700000000.100000",
+          turnTools: turnBehavior({ kind, hasParent: true, personInput }).tools,
+          listedTools: promptModeTurnTools(mode),
+        },
+        { toolState: createToolState() },
+      );
+
+      for (const read of [
+        "slackThreadRead",
+        "slackChannelListMessages",
+        "userLookup",
+      ]) {
+        expect(child).toHaveProperty(read);
+      }
+      expect(slackWrites(root)).toEqual(
+        [
+          ...NAMED_TARGET_SLACK_WRITES,
+          "addReaction",
+          "slackCanvasCreate",
+        ].sort(),
+      );
+      expect(slackWrites(child)).toEqual(NAMED_TARGET_SLACK_WRITES);
+      // The child's sendFiles keeps the files in its own Conversation.
+      expect(root["sendFiles"]?.description).toContain("Slack");
+      expect(child["sendFiles"]?.description).toBe(
+        "Attach one or more sandbox files to the active conversation. Files use the conversation's access rules; this does not publish public URLs.",
+      );
+    },
+  );
 
   it("still registers public search without an action token", () => {
     const context = ctx(testApp(), "C12345");

@@ -4,7 +4,7 @@
  */
 import { automationOperations } from "../automations/operations";
 import { cacheWarmingOperations } from "./cache-warming/operations";
-import { connectionOperations } from "./connections/operations";
+import { connectionOperations } from "../connections/operations";
 import { codeOperations } from "./code/operations";
 import { conversationOperations } from "../conversations/operations";
 import { todoOperations } from "../chat/todos/operations";

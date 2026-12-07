@@ -370,6 +370,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
         isError: true,
       });
       expect(await reviewedTools(fixture)).toEqual([
+        "bash",
         "publishImage",
         "unpublishImage",
         "unpublishImage",

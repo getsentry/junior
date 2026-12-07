@@ -230,9 +230,6 @@ const { app } = await createApp({
     // with the updateUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
-    // The tiered Guardian that reviews tool actions in place of the current
-    // one. It is under evaluation and is not a stable default.
-    "guardian-agent": true,
   },
 });
 ```
@@ -241,6 +238,9 @@ Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
 `experimental.subagents` was removed; remove it from your config, because
 Junior rejects unknown experimental keys.
+
+Guardian is always on. `experimental["guardian-agent"]` was removed; remove it
+from your config, because Junior rejects unknown experimental keys.
 
 A child agent is a Task by default: only its parent gives it work. The model
 can start a Thread instead, a child agent that people can open and message
