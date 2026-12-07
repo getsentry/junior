@@ -112,15 +112,15 @@ export type StepTools = {
   ): Promise<SilentEndContinuation[]>;
   /**
    * Before the step's model request: a wait that the Turn needs first, such
-   * as a sign-in that the step's tools need, or undefined. On a wait, the
-   * step reads no input and saves nothing.
+   * as access that the step's tools need, or undefined. On a wait, the step
+   * reads no input and saves nothing.
    */
   waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
   /**
    * After each model reply: a text reply, or the tool batch of a reply with
    * tool calls. Gets the messages so far, and gives host messages that the
    * step commits after them. A tool batch that the deadline cut off commits
-   * without it, as on main.
+   * without it.
    */
   afterReply(messages: Message[], signal: AbortSignal): Promise<UserMessage[]>;
   close(): void | Promise<void>;
@@ -198,9 +198,9 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
   isError?: boolean;
   /**
    * Hint that the Turn should end after the current tool batch, such as when
-   * the user must sign in first. The Turn ends only when every result in the
-   * batch sets this to true. Otherwise the Turn continues and the model sees
-   * every result. Same rule as pi-agent-core's `terminate`.
+   * the user must grant access first. The Turn ends only when every result
+   * in the batch sets this to true. Otherwise the Turn continues and the
+   * model sees every result. Same rule as pi-agent-core's `terminate`.
    */
   endsTurn?: boolean;
   /**

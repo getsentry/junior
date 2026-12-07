@@ -228,9 +228,8 @@ type ModelOutcome = {
   dropped: AssistantMessage[];
 };
 
-// As main (chat/agent/index.ts:1703), a refused request gets one more try on
-// the refusal fallback model, and the refused reply is dropped. Main keeps
-// the fallback for the rest of its run (index.ts:1713), core for the Turn.
+// A refused request gets one more try on the refusal fallback model, and the
+// refused reply is dropped. The fallback stays for the rest of the Turn.
 async function requestWithFallback(
   request: StepRequest<unknown>,
   input: ModelInput & Pick<StepInput<unknown>, "log">,
@@ -288,9 +287,8 @@ async function afterTextReply(
   return after;
 }
 
-// As main skips its update after a batch that the deadline aborted
-// (`chat/agent/index.ts:1131`), a batch past the deadline gets no hook. The
-// results must commit, so the step does not wait for the hook past it.
+// A batch past the deadline gets no hook. The results must commit, so the
+// step does not wait for the hook past it.
 async function afterBatch(
   result: StepResult,
   input: ToolBatchInput,
@@ -330,8 +328,7 @@ async function continueSilentBatch(
 }
 
 // The first of the host's continuations after a silent end whose key no
-// continuation in the Turn answered yet, as main allows each once per run
-// (index.ts:1586).
+// continuation in the Turn answered yet, so each runs once per Turn.
 async function silentEndFact(
   messages: Message[],
   { onSilentEnd, facts, signal }: ModelInput,
@@ -555,8 +552,8 @@ async function runInOrder(
   return outcomes;
 }
 
-// Pi's text for a call that has no result, which main's model gets for a
-// call after the one that aborted its run.
+// Pi's text for a call that has no result, which the model gets for a call
+// after one that aborted.
 function noResult(
   { call }: CheckedToolCall,
   status: ToolCallStatus,
@@ -735,8 +732,8 @@ function replaced(
 
 // The start of a parallel batch's calls: they start together once every
 // call's before hook ended, as Pi starts a batch's calls after it prepared
-// all of them. Two calls that connect the same MCP provider then share one
-// connect, as on main.
+// all of them. Two calls that need the same connection then share one
+// connect.
 type BatchStart = { hookEnded: () => void; started: Promise<void> };
 
 function batchStart(count: number): BatchStart {

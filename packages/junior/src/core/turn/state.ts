@@ -756,8 +756,7 @@ async function commitOutcome(
     return opensToolBatch(step) ? "batch" : "superseded";
   }
   // A final reply that missed an input commits with its outbox row, and the
-  // next step answers the input, as main posts the reply and then steers the
-  // input into its Turn (src/chat/agent/index.ts:1011-1028, :1164).
+  // next step answers the input.
   return "continue";
 }
 

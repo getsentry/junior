@@ -63,7 +63,7 @@ export type PlacementRules = {
   ): Promise<void>;
   /**
    * True when a new Turn of `input` ends `waiting`, a waiting Turn that the
-   * input does not join, as when new input replaces a wait for a sign-in.
+   * input does not join, as when new input replaces a wait for a person.
    */
   endsWait(input: WaitingInput, waiting: OpenTurn): boolean;
 };
@@ -103,9 +103,8 @@ function assignTurn(
       };
     }
   }
-  // As main's attempts, a Turn takes interrupts or deferred input, not both,
-  // and waiting interrupts run first
-  // (src/chat/task-execution/attempt-selection.ts:135).
+  // A Turn takes interrupts or deferred input, not both, and waiting
+  // interrupts run first.
   const interrupt = input.delivery !== "defer";
   // An interrupt's Turn can go ahead of Turns of deferred input, so the
   // last Turn of its kind need not be the last in line.

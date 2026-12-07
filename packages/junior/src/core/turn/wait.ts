@@ -1,7 +1,8 @@
 // A waiting Turn stays open with no lease while other Turns run. It waits on
-// opaque host reasons, such as a sign-in. When one clears, or an input of its
-// group joins it, it queues again, and a claim runs its next step from the
-// stored history. Past `wait_until`, it ends `cancelled` with `wait_expired`.
+// opaque host reasons, such as a person's answer. When one clears, or an
+// input of its group joins it, it queues again, and a claim runs its next
+// step from the stored history. Past `wait_until`, it ends `cancelled` with
+// `wait_expired`.
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/core/queue-sign";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import type { EngineContext } from "@/core/engine-context";

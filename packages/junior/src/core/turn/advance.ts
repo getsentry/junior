@@ -67,8 +67,7 @@ import { readEventCursor } from "@/conversation-events/store";
 /**
  * How long before its lease ends an invocation stops its step: the time it
  * keeps to commit what the step has and send the next wake before the host
- * stops it. It is main's `FUNCTION_TIMEOUT_BUFFER_SECONDS`, the time
- * main keeps for the same work: abort, save, and schedule the continuation.
+ * stops it: abort, save, and schedule the continuation.
  */
 export const STEP_DEADLINE_BUFFER_MS = 20_000;
 
@@ -205,7 +204,7 @@ export type Wake = { conversationId: string };
 /**
  * The wake that a step runs in. `startSeq` is the seq of the Conversation's
  * next Event when the wake started, so a step can read the Events of its
- * own wake, as main's run reads the state of its own slice.
+ * own wake.
  */
 export type StepWake = { startSeq: number };
 
@@ -458,8 +457,7 @@ export async function runNextStep(
     try {
       const released = await releaseTurn({ executor }, claim);
       // The step reported the error. A new wake retries the queued Turn now,
-      // as main's worker does, and not when the visibility timeout of this
-      // wake ends.
+      // and not when the visibility timeout of this wake ends.
       if (released === "queued") {
         await publishWake(ctx, conversationId, {
           idempotencyKey: `retry:${claim.turnId}:${claim.leaseEpoch}`,
@@ -523,8 +521,8 @@ async function runClaimedStep(
     "gen_ai.conversation.id": claim.conversationId,
   });
   // The step's assembled prompt. A failure in compaction comes before the
-  // save, so the end commit writes it, as main saves its input before it
-  // compacts. After the save, its idempotency keys make that write a no-op.
+  // save, so the end commit writes it and keeps the input. After the save,
+  // its idempotency keys make that write a no-op.
   let assembledPrompt: PromptMessage[] = [];
   const step = await endTurnOnTurnFailedError(
     ctx,
@@ -938,7 +936,7 @@ function findTurnFailedError(error: unknown): TurnFailedError | undefined {
   return undefined;
 }
 
-// Main's provider backoff: 2 s, 4 s, 8 s, before jitter. With jitter, the
+// The provider backoff: 2 s, 4 s, 8 s, before jitter. With jitter, the
 // longest wait is 90 s, well inside the sweep's stale window.
 const MODEL_RETRY_BASE_DELAY_MS = 2_000;
 const MODEL_RETRY_MAX_DELAY_MS = 60_000;

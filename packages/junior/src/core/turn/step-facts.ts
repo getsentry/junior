@@ -1,8 +1,6 @@
 // The facts that a Turn's steps commit about the Turn itself, such as a
 // continuation that answered an ask, so later steps and tries read them from
-// history instead of from memory. Main keeps the same facts as flags of one
-// run (chat/agent/index.ts:1586-1590). Core has no runs, so a fact lasts for
-// the Turn.
+// history instead of from memory. A fact lasts for the Turn.
 import { and, asc, eq } from "drizzle-orm";
 import * as z from "zod";
 import type { EngineContext } from "@/core/engine-context";
@@ -23,7 +21,7 @@ const stepFactSchema = z.discriminatedUnion("kind", [
   // Later requests of the Turn go to `modelId` after a refusal.
   z.object({ kind: z.literal("refusal_fallback"), modelId: z.string() }),
   // The visible text of the failed model reply that ended the Turn, which
-  // the host can show, as main shows a reply cut off by a provider error.
+  // the host can show.
   z.object({ kind: z.literal("failed_reply"), text: z.string().min(1) }),
   // The error text of the failed model reply that ended the Turn, as the
   // provider sent it, which the host can pass on to the agent that asked.

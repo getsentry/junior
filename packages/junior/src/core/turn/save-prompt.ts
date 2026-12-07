@@ -10,9 +10,9 @@ import { holdsLease, type TurnLease } from "@/core/turn/state";
 
 /**
  * Saves a model request's new messages, with the inputs it read and the
- * host events of its fragments, to history before the model call, as main
- * saves its prompt. A Turn that then fails or stops keeps its input for the
- * next Turn. False, with no write, when the lease is lost.
+ * host events of its fragments, to history before the model call. A Turn
+ * that then fails or stops keeps its input for the next Turn. False, with no
+ * write, when the lease is lost.
  */
 export async function savePrompt(
   { executor }: Pick<EngineContext, "executor">,

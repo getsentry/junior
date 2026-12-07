@@ -13,7 +13,7 @@ type EventRow = typeof juniorConversationEvents.$inferSelect;
 
 // History from before the `noReply` tool ends some Turns with these markers,
 // and a model that reads it can copy one as its whole reply. Remove them when
-// no Conversation has main-era history left.
+// no Conversation has such history left.
 const LEGACY_NO_REPLY_MARKERS: readonly string[] = [
   "[[NO_REPLY]]",
   "[[QUIET]]",

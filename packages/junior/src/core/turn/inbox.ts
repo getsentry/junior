@@ -60,15 +60,15 @@ export type TurnInput = {
   destination: TurnDestination | null;
   /**
    * The host's key for the exact place that `destination` names, such as one
-   * Slack thread, set whenever `destination` is. Core copies it to the outbox
-   * rows and does not read it.
+   * thread, set whenever `destination` is. Core copies it to the outbox rows
+   * and does not read it.
    */
   destinationKey: string | null;
   payload: Record<string, unknown>;
   /**
    * The same key on every delivery of this input, so a redelivery writes
-   * nothing. The Source gives it, for example the Slack message id or the
-   * `idempotencyKey` that a web or MCP client sends with a message.
+   * nothing. The Source gives it, for example a platform's message id or
+   * the `idempotencyKey` that a client sends with a message.
    */
   idempotencyKey: string;
   sentAt: Date;
@@ -118,9 +118,9 @@ export async function hasInput(
 
 /**
  * Finds the inputs of a Conversation that wait for a Turn and did not drop,
- * in sent order. The idempotency key breaks ties, as main's
- * message order does. `nowMs` is the database's time of the read, so the
- * time an input arrived and the time placement decides share one clock.
+ * in sent order. The idempotency key breaks ties. `nowMs` is the database's
+ * time of the read, so the time an input arrived and the time placement
+ * decides share one clock.
  */
 export async function findWaitingInputs(
   { executor }: Pick<EngineContext, "executor">,
@@ -725,8 +725,8 @@ export async function setUnreadInputDestination(
 
 /**
  * Drops the unread inputs of Turns that ended while they waited. Only a Turn
- * that waits before its request has any, and as main's paused Turn, nothing
- * answers them. Call it under the Conversation lock.
+ * that waits before its request has any, and nothing answers them. Call it
+ * under the Conversation lock.
  */
 export async function dropUnreadInputs(
   { executor }: Pick<EngineContext, "executor">,
