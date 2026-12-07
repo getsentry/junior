@@ -11,7 +11,7 @@ const testApp = useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1700000000.000400";
 
-describe("renameConversation MCP tool", () => {
+describe("updateConversation MCP tool", () => {
   it("renames a Conversation and returns the stored title", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
@@ -20,7 +20,7 @@ describe("renameConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const renamed = await call("renameConversation", {
+    const renamed = await call("updateConversation", {
       conversationId: CONVERSATION_ID,
       title: "  Checkout fix  ",
     });
@@ -42,7 +42,7 @@ describe("renameConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("renameConversation", {
+    const result = await call("updateConversation", {
       conversationId: CONVERSATION_ID,
       title: "Taken",
     });

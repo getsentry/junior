@@ -10,10 +10,6 @@ import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-p
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { postSlackDetachNotice } from "@/chat/slack/detach-notice";
 import { throwApiError } from "@/api/http";
-import type {
-  ConversationDeliveryBody,
-  ConversationDeliveryResponse,
-} from "./schema/delivery";
 import { readConversationAccessFromSql } from "./access";
 
 /**
@@ -35,8 +31,8 @@ export async function setConversationDeliveryForViewer(
   >,
   viewer: User,
   conversationId: string,
-  body: ConversationDeliveryBody,
-): Promise<ConversationDeliveryResponse> {
+  body: { paused: boolean },
+): Promise<{ paused: boolean }> {
   const access = await readConversationAccessFromSql(
     app.sql.db(),
     [conversationId],

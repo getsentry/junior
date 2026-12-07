@@ -15,14 +15,10 @@ import {
   archiveConversationsResponseSchema,
   pinConversationBodySchema,
   pinConversationResponseSchema,
-  conversationDeliveryBodySchema,
-  conversationDeliveryResponseSchema,
   conversationSubscriptionBodySchema,
   conversationSubscriptionResponseSchema,
   reorderPinnedConversationsBodySchema,
   reorderPinnedConversationsResponseSchema,
-  renameConversationBodySchema,
-  renameConversationResponseSchema,
   conversationAutoArchiveSchema,
   conversationChildAgentsReportSchema,
   conversationDetailQuerySchema,
@@ -67,6 +63,9 @@ import {
   notificationScheduleSchema,
   notificationSettingsSchema,
   type NotificationSchedule,
+  updateConversationBodySchema,
+  updateConversationResponseSchema,
+  type UpdateConversationResponse,
 } from "@sentry/junior/api/schema";
 import { mockChartPng } from "./chart-png";
 import { errorResponse } from "./errors";
@@ -128,6 +127,7 @@ import {
   mockSpaceForWork,
   startMockConversationInSpace,
   withMockSpace,
+  moveMockConversationToSpace,
 } from "./spaces";
 
 function viewerIdentity(viewer: User) {
@@ -630,39 +630,41 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(conversationSubscriptionResponseSchema, result)
       : errorResponse("Conversation not found.", 404);
   });
-  app.patch("/conversations/:conversationId/delivery", async (c) => {
+  app.patch("/conversations/:conversationId", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const body = conversationDeliveryBodySchema.safeParse(await c.req.json());
+    const body = updateConversationBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = setMockConversationDeliveryPaused(
-      params.data.conversationId,
-      body.data.paused,
-    );
-    if (!result) return errorResponse("Conversation not found.", 404);
-    if ("error" in result) return errorResponse(result.error, 409);
-    return jsonResponse(conversationDeliveryResponseSchema, result);
-  });
-  app.patch("/conversations/:conversationId/title", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
+    const { conversationId } = params.data;
+    const update = body.data;
+    if (update.spaceRoot !== undefined) {
+      return errorResponse("The mock does not make Space roots.", 400);
     }
-    const body = renameConversationBodySchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
+    const response: UpdateConversationResponse = {};
+    if (update.title !== undefined) {
+      const renamed = setMockConversationTitle(conversationId, update.title);
+      if (!renamed) return errorResponse("Conversation not found.", 404);
+      response.title = renamed.title;
     }
-    const result = setMockConversationTitle(
-      params.data.conversationId,
-      body.data.title,
-    );
-    return result
-      ? jsonResponse(renameConversationResponseSchema, result)
-      : errorResponse("Conversation not found.", 404);
+    if (update.spaceId !== undefined) {
+      const moved = moveMockConversationToSpace(conversationId, update.spaceId);
+      if ("error" in moved) return errorResponse(moved.error, moved.status);
+      response.space = moved.space;
+    }
+    if (update.deliveryPaused !== undefined) {
+      const delivery = setMockConversationDeliveryPaused(
+        conversationId,
+        update.deliveryPaused,
+      );
+      if (!delivery) return errorResponse("Conversation not found.", 404);
+      if ("error" in delivery) return errorResponse(delivery.error, 409);
+      response.deliveryPaused = delivery.paused;
+    }
+    return jsonResponse(updateConversationResponseSchema, response);
   });
   app.put("/conversations/pin-order", async (c) => {
     const body = reorderPinnedConversationsBodySchema.safeParse(

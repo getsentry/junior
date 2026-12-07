@@ -16,11 +16,7 @@ import {
 import { makeSpaceRoot, removeSpaceFromRoot } from "@/chat/spaces/space-root";
 import { readSpace, type Space } from "@/chat/spaces/store";
 import { throwApiError } from "@/api/http";
-import type {
-  SetConversationSpaceBody,
-  SetConversationSpaceResponse,
-  SetConversationSpaceRootBody,
-} from "./schema/space";
+import type { SpaceRefReport } from "@/api/schema/space";
 import { readConversationAccessFromSql } from "./access";
 
 /**
@@ -54,8 +50,8 @@ export async function setConversationSpaceForViewer(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
-  body: SetConversationSpaceBody,
-): Promise<SetConversationSpaceResponse> {
+  body: { spaceId: string | null },
+): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
     app.stores.conversations.get({ conversationId }),
     readConversationAccessFromSql(app.sql.db(), [conversationId], viewer).then(
@@ -133,8 +129,8 @@ export async function setConversationSpaceRootForViewer(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
-  body: SetConversationSpaceRootBody,
-): Promise<SetConversationSpaceResponse> {
+  body: { spaceRoot: boolean; name?: string | undefined },
+): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
     app.stores.conversations.get({ conversationId }),
     readConversationAccessFromSql(app.sql.db(), [conversationId], viewer).then(
