@@ -62,6 +62,9 @@ export async function compat__writeHeldInputs(
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
       const payload = turnInputPayloadSchema.parse(row.payload);
+      const authorIdentityId = payload.compat__message
+        ? payload.compat__message.authorIdentityId
+        : row.actorIdentityId;
       return {
         idempotencyKey: `message:${messageId}`,
         createdAtMs: row.sentAt.getTime(),
@@ -70,9 +73,7 @@ export async function compat__writeHeldInputs(
           messageId,
           role: "user" as const,
           text: normalizeConversationText(payload.text),
-          ...(row.actorIdentityId
-            ? { authorIdentityId: row.actorIdentityId }
-            : undefined),
+          ...(authorIdentityId ? { authorIdentityId } : undefined),
           // Only Events are held, and ingress gives each one main's meta.
           meta: {
             ...heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),

@@ -60,32 +60,7 @@ export function createSlackDispatchTurnRunner(
     });
     // TODO(dcramer): Remove this synthetic Slack Message and Thread after
     // dispatch work supplies Slack Delivery to the shared Turn path.
-    const message = new Message({
-      id: getDispatchInputMessageId(dispatch.id),
-      threadId: slackThreadId,
-      text: dispatch.input,
-      attachments: [],
-      formatted: { type: "root", children: [] },
-      metadata: {
-        dateSent: new Date(dispatch.createdAtMs),
-        edited: false,
-      },
-      raw: {
-        channel: dispatch.destination.channelId,
-        team: dispatch.destination.teamId,
-        ...(dispatch.destination.threadTs
-          ? { thread_ts: dispatch.destination.threadTs }
-          : undefined),
-      },
-      author: {
-        userId: dispatch.actor.name,
-        userName: dispatch.actor.name,
-        fullName: dispatch.actor.name,
-        isBot: true,
-        isMe: false,
-      },
-    });
-    message.isMention = true;
+    const message = dispatchInputMessage(dispatch, slackThreadId);
     const thread = new ThreadImpl({
       adapter,
       stateAdapter: state,
@@ -139,4 +114,41 @@ export function createSlackDispatchTurnRunner(
     }
     return outcome;
   };
+}
+
+/**
+ * The synthetic Slack Message that a dispatch Turn reads as its input: the
+ * Automation's request, by its system Actor, as a mention.
+ */
+export function dispatchInputMessage(
+  dispatch: DispatchRecord,
+  threadId: string,
+): Message {
+  const message = new Message({
+    id: getDispatchInputMessageId(dispatch.id),
+    threadId,
+    text: dispatch.input,
+    attachments: [],
+    formatted: { type: "root", children: [] },
+    metadata: {
+      dateSent: new Date(dispatch.createdAtMs),
+      edited: false,
+    },
+    raw: {
+      channel: dispatch.destination.channelId,
+      team: dispatch.destination.teamId,
+      ...(dispatch.destination.threadTs
+        ? { thread_ts: dispatch.destination.threadTs }
+        : undefined),
+    },
+    author: {
+      userId: dispatch.actor.name,
+      userName: dispatch.actor.name,
+      fullName: dispatch.actor.name,
+      isBot: true,
+      isMe: false,
+    },
+  });
+  message.isMention = true;
+  return message;
 }

@@ -79,9 +79,12 @@ import {
   compat__writeInput,
 } from "./compat__input-progress";
 import {
+  compat__dispatchMessage,
   compat__isExplicitSlackMention,
-  compat__slackMessageMeta,
+  compat__parentMessage,
+  compat__slackMessage,
   compat__webMessage,
+  type CompatVisibleMessage,
 } from "./compat__input-message";
 import {
   compat__withMainSavedKeys,
@@ -125,7 +128,11 @@ type InputFacts = {
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
   agentUpdate?: TurnInputPayload["agentUpdate"];
-  compat__messageMeta?: TurnInputPayload["compat__messageMeta"];
+  /**
+   * Main's meta and author Identity of the input's visible message. Each
+   * input kind gives it, so main's readers see the row that main stores.
+   */
+  compat__message: CompatVisibleMessage;
   compat__heldMessageMeta?: TurnInputPayload["compat__heldMessageMeta"];
   compat__messageId?: TurnInputPayload["compat__messageId"];
   compat__slackText?: TurnInputPayload["compat__slackText"];
@@ -240,8 +247,9 @@ async function slackFacts(
     ...(saved.sealedActionToken
       ? { slackActionToken: saved.sealedActionToken }
       : undefined),
-    compat__messageMeta: compat__slackMessageMeta(slackMessage, {
+    compat__message: compat__slackMessage(slackMessage, {
       actor,
+      authorIdentityId: message.input.authorIdentityId,
       explicitMention: compat__isExplicitSlackMention(
         saved.route,
         slackMessage,
@@ -359,7 +367,7 @@ async function webFacts(
   return {
     actor,
     compat__messageId: visible.id,
-    compat__messageMeta: visible.meta,
+    compat__message: visible.message,
     actorIdentityId: message.input.authorIdentityId,
     // The dashboard reads the answer from the Conversation history.
     destination: null,
@@ -390,7 +398,7 @@ async function eventFacts(
   const [
     { readEventTaskFacts, timerWatchCredentialSubject },
     { childInputActor },
-    { compat__eventMessageMeta, compat__heldEventMessageMeta },
+    { compat__eventMessage, compat__heldEventMessageMeta },
   ] = await Promise.all([
     import("@/chat/events/notification"),
     import("@/chat/child-agents/sender-actors"),
@@ -423,7 +431,7 @@ async function eventFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
-    compat__messageMeta: compat__eventMessageMeta(message),
+    compat__message: compat__eventMessage(message),
     compat__heldMessageMeta: compat__heldEventMessageMeta(message),
     ...(creator && task ? { watch: { creator, task } } : undefined),
     ...(saved
@@ -474,6 +482,7 @@ async function dispatchFacts(
     ...(dispatch.replyAttribution
       ? { replyAttribution: dispatch.replyAttribution }
       : undefined),
+    compat__message: compat__dispatchMessage(dispatch),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -510,6 +519,10 @@ async function parentMessageFacts(
         ? { credentialContext: parentMessage.credentialContext }
         : undefined),
     },
+    compat__message: compat__parentMessage(
+      parentMessage.parentConversationId,
+      message.input.text,
+    ),
     source: {
       kind: "parent_message",
       parentConversationId: parentMessage.parentConversationId,
@@ -617,9 +630,7 @@ async function coreInput(
         ? { parentMessage: facts.parentMessage }
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
-      ...(facts.compat__messageMeta
-        ? { compat__messageMeta: facts.compat__messageMeta }
-        : undefined),
+      compat__message: facts.compat__message,
       ...(facts.compat__heldMessageMeta
         ? { compat__heldMessageMeta: facts.compat__heldMessageMeta }
         : undefined),
@@ -877,7 +888,7 @@ async function agentInputFacts(
   }
   const [
     { destination, answerDestinations },
-    { compat__heldEventMessageMeta },
+    { compat__eventMessage, compat__heldEventMessageMeta },
   ] = await Promise.all([
     eventDestinations(app.stores.conversations, message.conversationId),
     import("./compat__event-message"),
@@ -895,6 +906,8 @@ async function agentInputFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
+    // As main's Event Turn, its visible message is an Event by the system.
+    compat__message: compat__eventMessage(message),
     compat__heldMessageMeta: compat__heldEventMessageMeta(message),
   };
 }

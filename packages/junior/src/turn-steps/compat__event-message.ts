@@ -6,26 +6,33 @@ import { STOPPED_CONVERSATION_SKIP_REASON } from "@/conversations/held-input";
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
 import { eventBatchMessageMeta } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/state";
+import {
+  compat__visibleMessage,
+  type CompatVisibleMessage,
+} from "./compat__input-message";
 
 /**
- * Compat: main's visible message meta for one Event input, as its Event Turn
+ * Compat: main's visible message for one Event input, as its Event Turn
  * saves the Message of a batch that holds only this input.
  */
-export function compat__eventMessageMeta(
+export function compat__eventMessage(
   message: InboundMessage,
-): Record<string, unknown> | undefined {
-  return toStoredConversationMessage({
+): CompatVisibleMessage {
+  return compat__visibleMessage({
     id: message.inboundMessageId,
     role: "user",
     text: message.input.text,
     createdAtMs: message.createdAtMs,
     author: EVENT_MESSAGE_AUTHOR,
+    ...(message.input.authorIdentityId
+      ? { authorIdentityId: message.input.authorIdentityId }
+      : undefined),
     meta: {
       explicitMention: true,
       replied: false,
       ...eventBatchMessageMeta([message]),
     },
-  }).meta;
+  });
 }
 
 /**

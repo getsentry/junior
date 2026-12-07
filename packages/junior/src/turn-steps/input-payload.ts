@@ -141,8 +141,18 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
-    // Compat: main's visible message meta for a person's input, which main's
-    // builders give at intake. Only `compat__inputs-read.ts` reads it.
+    // Compat: main's meta and author Identity of the input's visible
+    // message, which main's builders give at intake. Only
+    // `compat__inputs-read.ts` and `compat__held-input.ts` read it.
+    compat__message: z
+      .object({
+        authorIdentityId: z.string().min(1).optional(),
+        meta: z.record(z.string(), z.unknown()).optional(),
+      })
+      .strict()
+      .optional(),
+    // Compat: the meta of an input written before `compat__message`, which
+    // named no author Identity of its own.
     compat__messageMeta: z.record(z.string(), z.unknown()).optional(),
     // Compat: main's meta of an Event input's skipped message when a stop or
     // the limit holds it. Only `compat__held-input.ts` reads it.
