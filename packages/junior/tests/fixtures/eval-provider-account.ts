@@ -14,8 +14,10 @@ import type { AppContext } from "@/app/context";
  */
 export async function createEvalProviderAccountApp(
   account: PluginProviderAccount,
-  name = "eval-oauth",
-  dashboard?: JuniorDashboardOptions,
+  {
+    name = "eval-oauth",
+    dashboard,
+  }: { name?: string; dashboard?: JuniorDashboardOptions } = {},
 ): Promise<AppContext> {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context } = await createApp({

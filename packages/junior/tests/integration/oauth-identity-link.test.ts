@@ -177,7 +177,7 @@ describe("oauth identity link", () => {
   it("does not link a plugin OAuth account as a native Google identity", async () => {
     const configured = await createEvalProviderAccountApp(
       { id: "google-sub-1", verifiedEmails: ["person@example.com"] },
-      "google",
+      { name: "google" },
     );
     await resolveViewerUser(configured, "person@example.com");
     queueSlackApiResponse("users.info", {
