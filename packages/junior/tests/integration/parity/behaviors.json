@@ -1972,6 +1972,33 @@
     "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). So #4622's note that parent messages bypass the engine switch is stale. The parity test checks the child's Actor and its agent type on a second Turn. Credential grants and the parent_message source stay main-only."
   },
   {
+    "id": "agent-teams:spawn-child-identity",
+    "domain": "agent-teams",
+    "area": "authority",
+    "behavior": "A child agent's stored Actor is the Identity that its first Turn runs as, such as the root's person, so its dashboard detail names that person as its actor, participant, and author. Its task's saved Message is the child model's input in <parent-agent-task>, from the system Identity, a mention that the Turn saves unreplied, with the parent's own words as its request text.",
+    "sources": [
+      "src/chat/conversations/sql/store.ts:recordExecution (mergeActor)",
+      "src/chat/task-execution/conversation-turn.ts (parent batch Message)",
+      "src/chat/child-agents/sender-actors.ts:withSenderActors (requestText)",
+      "src/turn-steps/compat__inputs-read.ts:compat__inputMessageEvent, compat__setChildActor"
+    ],
+    "entryPoints": [
+      "startAgent tool",
+      "child Turn",
+      "dashboard Conversation detail"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-spawns.test.ts",
+        "line": 247,
+        "name": "stores a child as the parent's person, with its task as the parent's Message",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/child-agent-spawns.test.ts, with shared asserts on both engines. Main sets the child's actor_identity_id from its first Turn's Actor in its execution write (mergeActor) and saves the parent batch as one Message. Core sets the column once at the step that reads the child's first inputs (compat__setChildActor), and writes main's Message shape for each parent message input (compat__inputMessageEvent). Not driven: a batch of several parent messages, which main saves as one Message and core as one per input, and a child whose first Turn runs as the Event system Actor."
+  },
+  {
     "id": "agent-teams:spawn-agent-type",
     "domain": "agent-teams",
     "area": "spawn",
@@ -2363,7 +2390,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-spawns.test.ts",
-        "line": 394,
+        "line": 476,
         "name": "drops a spawn's task when the spawn's transaction rolls back, and runs it once on the retry",
         "path": "switchable"
       }

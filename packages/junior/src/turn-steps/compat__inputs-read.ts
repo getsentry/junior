@@ -3,7 +3,10 @@
 // status, ACP and the eval fixture read the visible messages and Turn
 // lifecycle events. This writes them when a core Turn reads inputs, with main's
 // shapes and idempotency keys.
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { compat__recordCoreProgress } from "@/chat/conversations/sql/compat__core-work";
+import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { juniorConversations } from "@/db/schema";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
@@ -15,7 +18,11 @@ import {
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
+import {
+  parentMessageAuthor,
+  parentTaskText,
+} from "@/chat/child-agents/parent-message";
+import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { parentMessageSender } from "@/chat/conversations/kind-behavior";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { inputSource } from "./input-source";
@@ -83,7 +90,34 @@ export async function compat__writeTurnStarted(
       turn.conversationId,
       started.createdAtMs,
     );
+    await compat__setChildActor({ executor }, turn.conversationId, inputs[0]);
   });
+}
+
+// As main's first Turn of a child agent, the child's Actor is the Identity
+// that its first Turn runs as, such as the root's person. Set once.
+async function compat__setChildActor(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  input: Pick<UnreadInput, "actorIdentityId"> | undefined,
+): Promise<void> {
+  if (!input?.actorIdentityId) {
+    return;
+  }
+  await executor
+    .db()
+    .update(juniorConversations)
+    .set({
+      actorIdentityId: input.actorIdentityId,
+      detailVersion: nextDetailVersion,
+    })
+    .where(
+      and(
+        eq(juniorConversations.conversationId, conversationId),
+        isNotNull(juniorConversations.parentConversationId),
+        isNull(juniorConversations.actorIdentityId),
+      ),
+    );
 }
 
 // Main saves a Message's text with normalized line ends, and a Slack
@@ -117,19 +151,51 @@ export function compat__inputMessageEvent(
       type: "message" as const,
       messageId,
       role: "user" as const,
-      text: compat__visibleText(payload),
+      text: sender
+        ? compat__parentMessageText(payload)
+        : compat__visibleText(payload),
       // As main's `toConversationMessage`, a bot's message names no author
       // until it gets its own bot Identity (getsentry/junior#2439).
       // Guardian and activity reads count a message with one as a person's.
-      // A parent message names main's parent agent author instead.
       ...(sender
-        ? { meta: { author: parentMessageAuthor(sender) } }
+        ? compat__parentMessageFields(payload, sender, firstOfTurn)
         : {
             ...(meta ? { meta } : undefined),
             ...(payload.authorIsBot || !input.actorIdentityId
               ? undefined
               : { authorIdentityId: input.actorIdentityId }),
           }),
+    },
+  };
+}
+
+// As main's parent batch Message, the child model's input with the parent's
+// own words as its request text.
+function compat__parentMessageText(payload: TurnInputPayload): string {
+  return normalizeConversationText(
+    parentTaskText({
+      agentType: payload.parentMessage?.agentType,
+      fork: payload.parentMessage?.fork,
+      text: payload.text,
+    }),
+  );
+}
+
+// Main's parent batch Message names main's parent agent author and the
+// system Identity, and is a mention that the Turn saves unreplied.
+function compat__parentMessageFields(
+  payload: TurnInputPayload,
+  sender: string,
+  firstOfTurn: boolean,
+) {
+  const requestText = payload.text.trim();
+  return {
+    authorIdentityId: SYSTEM_IDENTITY_ID,
+    meta: {
+      author: parentMessageAuthor(sender),
+      explicitMention: true,
+      ...(firstOfTurn ? { replied: false } : undefined),
+      ...(requestText ? { requestText } : undefined),
     },
   };
 }

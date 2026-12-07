@@ -1,10 +1,13 @@
 // What startAgent refuses or replays, and what a spawned child gets from
 // its parent: the active-child cap, the depth limit, replays of one call, a
-// stopped parent, titles, the parent's Actor and agent config, and a spawn
-// whose transaction rolls back, on each engine.
-import { eq } from "drizzle-orm";
+// stopped parent, titles, the parent's Actor and agent config, the child's
+// stored person and task Message, and a spawn whose transaction rolls back,
+// on each engine.
+import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { conversationDetailReportSchema } from "@/api/schema";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
 import { juniorConversations } from "@/db/schema/conversations";
 import {
   PERSON_TEXT,
@@ -237,6 +240,85 @@ describe.each(ENGINES)(
         expect(messageTexts(promptWith(prompts, "MORE-SCOUT")!).at(-1)).toMatch(
           /^<parent-agent-task>\nYou are an explore agent\. [^\n]+\n\nMORE-SCOUT\n<\/parent-agent-task>$/,
         );
+      });
+    });
+
+    describe("agent-teams:spawn-child-identity", () => {
+      it("stores a child as the parent's person, with its task as the parent's Message", async () => {
+        const { fixture, run } = await delegate(
+          engine,
+          calls(
+            startAgent({
+              task: "TASK-WHO.",
+              name: "who",
+              agent_type: "explore",
+            }),
+          ),
+        );
+        fixture.model.replyIn("TASK-WHO", "Who done.", ...SPARE_STEPS);
+        const prompts = await run();
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+        const childId: string = JSON.parse(
+          rootResults(prompts, 1)[0]!,
+        ).conversation_id;
+
+        const actorOf = async (conversationId: string) =>
+          (
+            await testApp()
+              .sql.db()
+              .select({ id: juniorConversations.actorIdentityId })
+              .from(juniorConversations)
+              .where(eq(juniorConversations.conversationId, conversationId))
+          )[0]!.id;
+        const personId = await actorOf(fixture.conversationId(THREAD_TS));
+        expect(personId).not.toBeNull();
+        expect(await actorOf(childId)).toBe(personId);
+        const person = { email: "testuser@example.com", slackUserId: "U0TEST" };
+        expect(
+          conversationDetailReportSchema.parse(
+            await (
+              await fixture.dashboardRequest(
+                "testuser@example.com",
+                `/api/conversations/${encodeURIComponent(childId)}`,
+              )
+            ).json(),
+          ),
+        ).toMatchObject({
+          actorIdentity: person,
+          participants: [person],
+          authors: { [personId!]: person },
+        });
+        // Main's Message of a parent task: the child model's input, a
+        // mention that the Turn saves unreplied, from the system Identity.
+        const [task] = await testApp()
+          .sql.db()
+          .select({
+            actorIdentityId: juniorConversationEvents.actorIdentityId,
+            payload: juniorConversationEvents.payload,
+          })
+          .from(juniorConversationEvents)
+          .where(
+            and(
+              eq(juniorConversationEvents.conversationId, childId),
+              eq(juniorConversationEvents.type, "message"),
+            ),
+          )
+          .orderBy(asc(juniorConversationEvents.seq))
+          .limit(1);
+        expect(task).toMatchObject({
+          actorIdentityId: "system",
+          payload: {
+            text: expect.stringMatching(
+              /^<parent-agent-task>\nYou are an explore agent\. [^\n]+\n\nTASK-WHO\.\n<\/parent-agent-task>$/,
+            ),
+            meta: {
+              explicitMention: true,
+              replied: false,
+              requestText: "TASK-WHO.",
+            },
+          },
+        });
       });
     });
 
