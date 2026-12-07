@@ -110,16 +110,16 @@ describe.each(ENGINES)(
       it("runs a mention in a channel set to the other engine there, and a mention in another channel on the install's engine", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
         await setChannelEngine(testApp(), TEST_CHANNEL_ID, other);
-        fixture.model.replyIn("SET-ASK", "SET-DONE");
-        fixture.model.replyIn("UNSET-ASK", "UNSET-DONE");
+        fixture.model.replyIn("MOVED-ASK", "MOVED-DONE");
+        fixture.model.replyIn("STAYED-ASK", "STAYED-DONE");
 
-        await fixture.mention({ text: "SET-ASK", ts: THREAD_TS });
+        await fixture.mention({ text: "MOVED-ASK", ts: THREAD_TS });
         await fixture.slackEvent(
-          mentionIn(OTHER_CHANNEL_ID, "UNSET-ASK", fixture.slackTs(OTHER_TS)),
+          mentionIn(OTHER_CHANNEL_ID, "STAYED-ASK", fixture.slackTs(OTHER_TS)),
         );
         await fixture.drain();
 
-        expect(fixture.slackPosts(THREAD_TS)).toEqual(["SET-DONE"]);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["MOVED-DONE"]);
         expect(
           await turnEngines(testApp(), fixture.conversationId(THREAD_TS)),
         ).toEqual([other]);
