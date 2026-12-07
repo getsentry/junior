@@ -274,6 +274,27 @@
     "note": "Proven on both engines with shared asserts: parity/child-agent-turn-rules.test.ts:104. The child's call gets the missing-authorization result at once, no sign-in waits or links, and the child's result reaches the parent. Main disables interactive-auth for a child (src/chat/task-execution/conversation-turn.ts:390-393; src/chat/services/mcp-auth-orchestration.ts:218). Core's auth gate never lets a child agent's Turn wait (src/turn-steps/auth-gate.ts:79-95)."
   },
   {
+    "id": "agent-teams:child-on-root-engine",
+    "domain": "agent-teams",
+    "area": "spawn",
+    "behavior": "A child agent runs on its root's engine, and its result reaches the root on that engine.",
+    "sources": [
+      "packages/junior/src/turn-steps/compat__agent-intake.ts:compat__spawnOnTargetEngine",
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor"
+    ],
+    "entryPoints": ["startAgent"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places-teams.test.ts",
+        "line": 57,
+        "name": "runs a child of a root in a channel on the other engine there, and its result reaches the root",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case runs with each engine as the install's engine and the other engine on the root's channel."
+  },
+  {
     "id": "agent-teams:child-own-timer",
     "domain": "agent-teams",
     "area": "watches",
@@ -375,6 +396,27 @@
       }
     ],
     "note": "The parity cases run with each engine as the old one."
+  },
+  {
+    "id": "agent-teams:message-on-target-engine",
+    "domain": "agent-teams",
+    "area": "messageAgent",
+    "behavior": "An agent message goes to the intake of its target's engine, which the target's root sets, not the sender's.",
+    "sources": [
+      "packages/junior/src/turn-steps/compat__agent-intake.ts:compat__messageOnTargetEngine",
+      "packages/junior/src/delivery/conversation.ts:deliverToConversation"
+    ],
+    "entryPoints": ["messageAgent to another top-level agent"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places-teams.test.ts",
+        "line": 86,
+        "name": "runs a message from a root on one engine to a root on the other on the target's engine",
+        "path": "switchable"
+      }
+    ],
+    "note": "The binding finds the target as bindMessageAgent does: the parent, a child, or another top-level agent. A child's update to its parent goes to the parent's engine. The parity case runs with each engine as the install's engine."
   },
   {
     "id": "agent-teams:team-across-flip",
@@ -2858,6 +2900,29 @@
     "note": "On both engines the dashboard refuses a person's web message to a Task with 409 \"Conversation does not accept web messages.\", and no Turn runs."
   },
   {
+    "id": "agent-teams:thread-in-space-engine",
+    "domain": "agent-teams",
+    "area": "spawn",
+    "behavior": "A Conversation in a Space that sets `turn.engine` runs on that engine, and so does a Thread that it starts.",
+    "sources": [
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor"
+    ],
+    "entryPoints": [
+      "a dashboard Conversation in a Space",
+      "startAgent kind thread"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places-teams.test.ts",
+        "line": 117,
+        "name": "runs a Thread that a Conversation in a Space on the other engine starts there",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case runs with each engine as the install's engine and the other engine on the Space."
+  },
+  {
     "id": "agent-teams:thread-summary-not-task",
     "domain": "agent-teams",
     "area": "spawn",
@@ -3856,6 +3921,27 @@
       }
     ],
     "note": "Core keeps facts about a Turn as turn_step_fact rows (core/turn/step-facts.ts), which only core writes and reads. Every other event that core writes has a type and schema that main knows. Main's readers that read every event type are the history projection and the raw event tools (searchConversationEvents without a query, readConversationEvent), which show a step fact as an unknown event. The parity case runs with each engine as the old one."
+  },
+  {
+    "id": "intake:watch-event-engine",
+    "domain": "intake",
+    "area": "watches",
+    "behavior": "A Watch Event runs on the engine that its Conversation's root's place sets when the Event arrives, not on the engine of the Conversation's earlier Turns.",
+    "sources": [
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor",
+      "packages/junior/src/conversations/session-stop.ts:enqueueAutomatedInput"
+    ],
+    "entryPoints": ["a timer Watch that fires"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
+        "line": 310,
+        "name": "runs a Watch Event on the engine that its Conversation's channel now sets",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case runs with each engine as the install's engine."
   },
   {
     "id": "model-prompt:kept-system-prompt-across-flip",
@@ -12194,6 +12280,26 @@
     "note": "The parity test in tests/integration/parity/automation-run.test.ts checks on both engines that an Automation run's model request lists the Automation tools as disabled with 'It needs a Turn that a person started.', and that a call to one in the run returns that refusal. Parity case: parity/automation-run.test.ts:325, with shared asserts on both engines."
   },
   {
+    "id": "product-features:automation-engine-of-destination",
+    "domain": "product-features",
+    "area": "automations",
+    "behavior": "A Scheduled automation's run runs on the engine of the channel that it posts to.",
+    "sources": [
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor"
+    ],
+    "entryPoints": ["a due Scheduled automation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
+        "line": 286,
+        "name": "runs a Scheduled automation on the engine of the channel that it posts to",
+        "path": "switchable"
+      }
+    ],
+    "note": "The run's Conversation stores the channel, or its input names it. The parity case runs with each engine as the install's engine."
+  },
+  {
     "id": "product-features:inbox-agent-change-refusals",
     "domain": "product-features",
     "area": "inbox-agent-changes",
@@ -15596,6 +15702,27 @@
     "note": "The parity test in tests/integration/parity/sandbox-run-options.test.ts writes a file, moves time 21 h, and reads it in the next Turn: one session stop, one Sandbox, and the file is kept, on both engines. Core replaces the session only on a Turn's first step (step_seq 0) that no wait clear resumed."
   },
   {
+    "id": "tools-guardian:turn-engine-values",
+    "domain": "tools-guardian",
+    "area": "tool-results",
+    "behavior": "setConfiguration knows `turn.engine` with no plugin, and refuses a value other than `main` or `core`. A stored value that names no engine is skipped with a `turn.engine.config_invalid` warning, and the next layer sets the engine.",
+    "sources": [
+      "packages/junior/src/chat/configuration/validation.ts:validateConfigValue",
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor"
+    ],
+    "entryPoints": ["setConfiguration turn.engine"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
+        "line": 173,
+        "name": "refuses a turn.engine that names no engine, and runs on the install's engine when a stored value names none",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case runs with each engine as the install's engine."
+  },
+  {
     "id": "tools-guardian:view-image-after-refusal-fallback",
     "domain": "tools-guardian",
     "area": "sandbox-tools",
@@ -18752,6 +18879,77 @@
     "note": "Covered on both engines in queued-messages.test.ts: the pending text for the composer, and the cancel by id leaves the original unread. Parity case: parity/queued-messages.test.ts:264, with shared asserts on both engines."
   },
   {
+    "id": "turn-lifecycle:engine-per-place",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "A Slack channel or a Space can set `turn.engine` to `main` or `core`. Each input runs on the engine of its Conversation's root: the root's Space value, then the root's channel value, then the install default, then `JUNIOR_TURN_ENGINE`. Other places stay on the install's engine.",
+    "sources": [
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor",
+      "packages/junior/src/chat/task-execution/store.ts:appendAndEnqueueInboundMessage",
+      "packages/junior/src/chat/ingress/slack-message-input.ts:persistSlackMessage"
+    ],
+    "entryPoints": ["setConfiguration turn.engine", "Slack mention"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
+        "line": 110,
+        "name": "runs a mention in a channel set to the other engine there, and a mention in another channel on the install's engine",
+        "path": "switchable"
+      }
+    ],
+    "note": "Both engines' queues run in every install. The parity case runs with each engine as the install's engine and the other engine on the channel."
+  },
+  {
+    "id": "turn-lifecycle:engine-setting-queued-input",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "When a place moves to the other engine while a Turn runs or waits for sign-in, the old engine's work runs on. The Conversation's next input goes to the new engine, which starts nothing until the old engine's Turn ends. A person's new message ends a sign-in wait of the old engine, and the new engine answers it.",
+    "sources": [
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor",
+      "packages/junior/src/chat/task-execution/compat__core-exclusion.ts",
+      "packages/junior/src/turn-steps/compat__main-exclusion.ts"
+    ],
+    "entryPoints": ["setConfiguration turn.engine while a Turn runs or waits"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
+        "line": 217,
+        "name": "runs input that a Conversation gets after its place moves on the new engine, once the old engine's Turn ends",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
+        "line": 242,
+        "name": "ends a sign-in pause of the old engine at the person's next message, which the new engine answers",
+        "path": "switchable"
+      }
+    ],
+    "note": "The same exclusion as a flip of JUNIOR_TURN_ENGINE (turn-lifecycle:engine-exclusive-across-flip), for one place. The parity cases run with each engine as the install's engine."
+  },
+  {
+    "id": "turn-lifecycle:engine-setting-round-trip",
+    "domain": "turn-lifecycle",
+    "area": "mailbox-and-wake",
+    "behavior": "The engine is not stored on the Conversation. Each new input reads it again, so one Conversation moves to the other engine and back as `turn.engine` is set, removed and set again.",
+    "sources": [
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor"
+    ],
+    "entryPoints": ["setConfiguration turn.engine"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
+        "line": 136,
+        "name": "moves one Conversation to the other engine and back as setConfiguration sets, removes and sets the key",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case runs with each engine as the install's engine."
+  },
+  {
     "id": "turn-lifecycle:event-burst-window",
     "domain": "turn-lifecycle",
     "area": "grouping-and-batching",
@@ -19031,6 +19229,27 @@
       }
     ],
     "note": "parity/turn-recovery.test.ts:91 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverConversationWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
+  },
+  {
+    "id": "turn-lifecycle:tree-stop-across-engines",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A person's stop of a root stops each running child, also when the children run on different engines because the root's place moved between their starts.",
+    "sources": [
+      "packages/junior/src/conversations/session-stop.ts",
+      "packages/junior/src/chat/configuration/compat__turn-engine.ts:compat__engineFor"
+    ],
+    "entryPoints": ["Slack stop button"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places-teams.test.ts",
+        "line": 168,
+        "name": "stops a tree whose children run on both engines after its channel moves",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case runs with each engine as the install's engine."
   },
   {
     "id": "turn-lifecycle:wake-send-failure-notice",

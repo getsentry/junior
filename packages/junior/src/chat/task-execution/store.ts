@@ -11,6 +11,10 @@ import {
 } from "./compat__core-exclusion";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
 import {
+  compat__engineFor,
+  type TurnEngine,
+} from "@/chat/configuration/compat__turn-engine";
+import {
   appendCoreInboundMessage,
   appendExclusiveCoreInboundMessage,
 } from "@/turn-steps/ingress";
@@ -414,6 +418,20 @@ export async function isInboundMessageSaved(
   );
 }
 
+// Compat: the engine of the input's Conversation, as its root's Space or
+// channel sets it.
+async function inputEngine(
+  app: Pick<AppContext, "config" | "sql">,
+  args: { message: InboundMessage; turnEngine?: TurnEngine | undefined },
+): Promise<TurnEngine> {
+  return (
+    args.turnEngine ??
+    (await compat__engineFor(app, args.message.conversationId, {
+      destination: args.message.destination,
+    }))
+  );
+}
+
 /**
  * Persist inbound work and ensure a worker wake-up. On the core Turn engine,
  * append it as a core input instead.
@@ -438,9 +456,11 @@ export async function appendAndEnqueueInboundMessage(
     /** Core settles the Slack receipt of a message that is not a mention. */
     slackReceipt?: true;
     state: StateAdapter;
+    /** The engine that the caller resolved for this input, if it did. */
+    turnEngine?: TurnEngine;
   },
 ): Promise<AppendAndEnqueueInboundMessageResult> {
-  if (app.config.turnEngine === "core") {
+  if ((await inputEngine(app, args)) === "core") {
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
@@ -482,7 +502,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
     state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
-  if (app.config.turnEngine === "core") {
+  if ((await inputEngine(app, args)) === "core") {
     return await appendExclusiveCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
     });

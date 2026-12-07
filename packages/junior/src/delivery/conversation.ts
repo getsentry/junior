@@ -1,13 +1,14 @@
 // Delivery of an outbox row to another Conversation's core inbox: a child
 // agent's update to its parent. It writes the input in the row's
 // transaction, and the caller wakes the target after the commit. Compat:
-// while the configured engine is main, main's intake takes it and wakes it.
+// while the parent's engine is main, main's intake takes it and wakes it.
 import type { AppContext } from "@/app/context-types";
 import { readChildConversationSender } from "@/chat/child-agents/child-input";
 import { getChildAgentLockName } from "@/chat/child-agents/ids";
 import { starterUpdateInput } from "@/chat/child-agents/result";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
+import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
 import { compat__enqueueUpdateOnMain } from "@/turn-steps/compat__agent-intake";
 import { writeCoreAgentInput } from "@/turn-steps/ingress";
 
@@ -62,7 +63,8 @@ export async function deliverToConversation(
         update: { status: update.status, text: update.text },
       });
       if (!input) return undefined;
-      if (app.config.turnEngine === "main") {
+      // The parent's engine takes the update.
+      if ((await compat__engineFor(app, input.conversationId)) === "main") {
         await compat__enqueueUpdateOnMain(app, input, compat__mainWorkQueue);
         return { wake: undefined };
       }

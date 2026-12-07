@@ -4,11 +4,9 @@
 import { and, asc, eq } from "drizzle-orm";
 import * as z from "zod";
 import type { EngineContext } from "@/core/engine-context";
+import { STEP_FACT_EVENT_TYPE } from "@/core/history/host-event-types";
 import type { HostEvent } from "@/core/history/write";
 import { juniorConversationEvents } from "@/db/schema/conversation-events";
-
-/** The event type of a step fact, which only core reads. */
-export const STEP_FACT_EVENT_TYPE = "turn_step_fact";
 
 const stepFactSchema = z.discriminatedUnion("kind", [
   // One more step that answers `answers`, a key that the host picks, such as

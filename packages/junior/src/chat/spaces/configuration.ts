@@ -64,7 +64,8 @@ export async function setSpaceConfiguration(
     value: ConfigValue;
   },
 ): Promise<string | undefined> {
-  const error = validateConfigKey(args.key) ?? validateConfigValue(args.value);
+  const error =
+    validateConfigKey(args.key) ?? validateConfigValue(args.key, args.value);
   if (error) return error;
   const values = {
     value: JSON.stringify(args.value),

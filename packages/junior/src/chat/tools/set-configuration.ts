@@ -5,6 +5,7 @@ import {
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
+import { compat__TURN_ENGINE_KEY } from "@/chat/configuration/compat__turn-engine";
 import {
   listSpaceConfiguration,
   readConversationSpace,
@@ -111,7 +112,7 @@ export function createSetConfigurationTool(
       }
       const error =
         validateConfigKey(key) ??
-        (value === null ? undefined : validateConfigValue(value));
+        (value === null ? undefined : validateConfigValue(key, value));
       if (error) throw new ToolInputError(error);
       const space = spaceId
         ? await readMemberSpace(context, spaceId)
@@ -185,9 +186,13 @@ function unknownKeyWarning(
   app: Pick<AppContext, "catalog">,
   key: string,
 ): string | undefined {
-  const knownKeys = app.catalog
-    .getProviders()
-    .flatMap((plugin) => [...plugin.manifest.configKeys]);
+  // The runtime reads `turn.engine` itself.
+  const knownKeys = [
+    compat__TURN_ENGINE_KEY,
+    ...app.catalog
+      .getProviders()
+      .flatMap((plugin) => [...plugin.manifest.configKeys]),
+  ];
   if (knownKeys.includes(key)) return undefined;
   const prefix = key.includes(".") ? key.slice(0, key.indexOf(".") + 1) : "";
   const suggestions = prefix

@@ -71,7 +71,8 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import {
   compat__coreChildInbox,
-  compat__onConfiguredEngine,
+  compat__messageOnTargetEngine,
+  compat__spawnOnTargetEngine,
 } from "@/turn-steps/compat__agent-intake";
 import {
   createVercelPluginTaskCallback,
@@ -571,10 +572,10 @@ async function mountApp({
     app: context,
     attachmentStorage,
     backgroundCompactionQueue,
-    // Compat: while the configured engine is core, a Run's agent inputs go
-    // to core's inbox.
+    // Compat: a Run's agent inputs go to the intake of their target's
+    // engine.
     bindMessageAgent: (request) =>
-      compat__onConfiguredEngine(context, {
+      compat__messageOnTargetEngine(context, request.conversationId, {
         core: bindMessageAgent(context, request, {
           queue: conversationWorkQueue,
           turnInbox: compat__coreChildInbox(context),
@@ -584,7 +585,7 @@ async function mountApp({
         }),
       }),
     bindSpawnAgent: (request) =>
-      compat__onConfiguredEngine(context, {
+      compat__spawnOnTargetEngine(context, request.conversationId, {
         core: bindSpawnAgent(context, request, {
           maxAgentDepth: config.bot.maxAgentDepth,
           turnInbox: compat__coreChildInbox(context),
@@ -639,7 +640,7 @@ async function mountApp({
           : undefined),
         conversations: createAcpConversations(context, {
           conversationStore: work.conversationStore,
-          coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
+          coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
           queue: conversationWorkQueue,
@@ -818,7 +819,6 @@ async function mountApp({
   let pluginTaskPOST:
     | ReturnType<typeof createVercelPluginTaskCallback>
     | undefined;
-  const chatConfig = context.config;
   const engineCtx = createEngineContext(context, {
     backgroundCompaction: { app: context, queue: backgroundCompactionQueue },
   });
