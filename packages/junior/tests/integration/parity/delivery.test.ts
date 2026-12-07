@@ -412,6 +412,60 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:failure-notice-mailbox-turn-silent", () => {
+    it("posts and stores no failure notice for a timer Event whose run throws on each try", async () => {
+      const tools = { failures: 0 };
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin(tools)],
+      });
+      fixture.model.reply("I'll check the deploy in an hour.");
+      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
+      await fixture.drain();
+      tools.failures = Infinity;
+
+      fixture.model.reply("The deploy finished.");
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await fixture.timerFires({ conversationId, intent: "Check the deploy." });
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "I'll check the deploy in an hour.",
+      ]);
+      const events = await fixture.events(conversationId);
+      expect(
+        assistantMessages(events).map((event) => event.payload["text"]),
+      ).toEqual(["I'll check the deploy in an hour."]);
+      expect(events.filter((event) => event.type === "turn_failed")).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({ failureCode: "agent_run_failed" }),
+        }),
+      ]);
+    });
+
+    it("stores no failure notice for a web message whose run throws on each try", async () => {
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [brokenToolsPlugin()],
+      });
+      fixture.model.reply("The deploy finished.");
+
+      const conversationId = await fixture.webMessage({
+        text: "is the deploy done?",
+      });
+      await fixture.drain();
+
+      const events = await fixture.events(conversationId);
+      expect(assistantMessages(events)).toEqual([]);
+      expect(events.filter((event) => event.type === "turn_failed")).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({ failureCode: "agent_run_failed" }),
+        }),
+      ]);
+    });
+  });
+
   describe("delivery:failure-notice-empty-reply", () => {
     // The emulator sends no reply without an event, so a space stands for
     // an empty reply.

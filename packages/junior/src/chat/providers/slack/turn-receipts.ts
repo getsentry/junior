@@ -93,7 +93,10 @@ async function settleTurnReceipts(
   // As main, the reaction changes after the Turn's replies and notice.
   if (turn.state === "completed") {
     await settledTurnReplies(engineCtx, turnId);
-  } else if (getsFailureNotice(turn) && turn.failureEventId) {
+  } else if (
+    turn.failureEventId &&
+    (await getsFailureNotice(engineCtx, turn))
+  ) {
     if (!(await compat__hasFailureNotice(engineCtx, turn))) {
       throw new TurnRepliesPendingError(turnId);
     }

@@ -17,13 +17,14 @@ import {
 } from "@/chat/services/turn-failure-response";
 import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
 import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
-import { findTurnPlace } from "@/core/turn/inbox";
+import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { inputSource } from "./input-source";
 import type { HostEngineContext } from "./engine-context";
 
 /**
@@ -31,14 +32,33 @@ import type { HostEngineContext } from "./engine-context";
  * also needs a Sentry event id for its Reference. A Turn that failed for a
  * refused reply has the notice of that refusal, or none, as on main.
  */
-export function getsFailureNotice(
-  turn: Pick<TurnRecord, "state" | "startedAt" | "failureReason">,
-): boolean {
-  return (
-    turn.state === "failed" &&
-    turn.startedAt !== null &&
-    turn.failureReason !== REPLY_REFUSED_FAILURE_REASON
-  );
+export async function getsFailureNotice(
+  engineCtx: Pick<HostEngineContext, "executor">,
+  turn: Pick<
+    TurnRecord,
+    "turnId" | "state" | "startedAt" | "failureCode" | "failureReason"
+  >,
+): Promise<boolean> {
+  if (
+    turn.state !== "failed" ||
+    turn.startedAt === null ||
+    turn.failureReason === REPLY_REFUSED_FAILURE_REASON
+  ) {
+    return false;
+  }
+  // A step that threw on each try. Only main's Slack runner posts a notice
+  // for that (chat/providers/slack/runtime.ts
+  // postFallbackErrorReplyWithLogging). Main's mailbox Turns, such as a web
+  // message or an Event, end with none (chat/task-execution/
+  // conversation-turn.ts:880-911).
+  const threw =
+    turn.failureCode === "attempts_exhausted" &&
+    turn.failureReason !== TIME_LIMIT_FAILURE_REASON;
+  if (!threw) {
+    return true;
+  }
+  const source = await findTurnSource(engineCtx, turn.turnId);
+  return source !== undefined && inputSource(source).kind === "slack";
 }
 
 /**
@@ -53,7 +73,7 @@ export async function recordFailureNotice(
 ): Promise<void> {
   const bot = app.config.bot;
   const turn = await findTurn(engineCtx, message.turnId);
-  if (!turn || !getsFailureNotice(turn)) {
+  if (!turn || !(await getsFailureNotice(engineCtx, turn))) {
     return;
   }
   const eventId =

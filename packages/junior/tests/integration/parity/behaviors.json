@@ -3284,6 +3284,35 @@
     "note": "Covered on both engines in delivery.test.ts: a run that throws on its first two attempts and then answers posts only its reply and ends with no turn_failed. Main posts the notice only on the final mailbox attempt (src/chat/providers/slack/runtime.ts postFallbackErrorReplyWithLogging); core posts it only when the Turn ends failed, after maxAttempts. Parity case: parity/delivery.test.ts:388, with shared asserts on both engines."
   },
   {
+    "id": "delivery:failure-notice-mailbox-turn-silent",
+    "domain": "delivery",
+    "area": "failure-notices",
+    "behavior": "A Turn that is not a Slack person's, such as a timer Event in a Slack thread or a web message, and whose run throws on its final try, ends failed with no failure notice: nothing posts to Slack and the transcript stores none. A failed model request still gets its provider notice.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/conversation-turn.ts:880-911",
+      "packages/junior/src/chat/task-execution/turn-failure.ts:failConversationTurn",
+      "packages/junior/src/turn-steps/failure-notice.ts:getsFailureNotice"
+    ],
+    "entryPoints": ["timer Event", "dashboard message"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery.test.ts",
+        "line": 416,
+        "name": "posts and stores no failure notice for a timer Event whose run throws on each try",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery.test.ts",
+        "line": 447,
+        "name": "stores no failure notice for a web message whose run throws on each try",
+        "path": "switchable"
+      }
+    ],
+    "note": "Proven on both engines in parity/delivery.test.ts. Main's mailbox Turn writes turn_failed and posts nothing when its run throws on the final attempt (src/chat/task-execution/conversation-turn.ts:880-911); only main's Slack runner posts a fallback notice for a thrown run (delivery:failure-notice-runtime-failure). Core posted and stored 'I ran into an internal error' for every failed Turn that ran. turn-steps/failure-notice.ts getsFailureNotice now gives no notice to an attempts_exhausted Turn whose first input is not from Slack. Time-limit failures and model failures keep their notice, as main delivers its failed reply's text (conversation-turn.ts:745-746). Without the check, both core cases fail with the notice in the transcript."
+  },
+  {
     "id": "delivery:failure-notice-empty-reply",
     "domain": "delivery",
     "area": "failure-notices",
@@ -3304,7 +3333,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 418,
+        "line": 472,
         "name": "names the provider in the failure notice of a model reply with no text",
         "path": "switchable"
       }
@@ -4662,7 +4691,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 524,
+        "line": 578,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
