@@ -7,6 +7,7 @@ import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
+import { isStopCancelled } from "@/core/turn/cancel";
 import type { Actor } from "@/chat/actor";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
@@ -250,6 +251,13 @@ async function isStoppedInTurn(
   const runId = (await getConversationWorkState({ conversationId, state }))
     ?.execution.runId;
   if (runId && (await hasConversationStop({ conversationId, runId, state }))) {
+    return true;
+  }
+  // A stop of a core Turn writes no run stop request. It cancels the Turn.
+  if (
+    app.config.turnEngine === "core" &&
+    (await isStopCancelled({ executor: app.sql }, turnId))
+  ) {
     return true;
   }
   const stoppedAtMs = await getConversationStoppedAtMs(app, conversationId);

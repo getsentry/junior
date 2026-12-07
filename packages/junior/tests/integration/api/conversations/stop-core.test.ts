@@ -40,7 +40,6 @@ import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/conversation-stop";
 import { useAppContext } from "../../../fixtures/app-context";
-import { deferred } from "../../../fixtures/conversation-work";
 import { spawnInput } from "../../../fixtures/child-agents";
 import { createRecordingDelivery } from "../../../fixtures/recording-delivery";
 
@@ -534,10 +533,10 @@ describe("conversation stop API on the core Turn engine", () => {
     });
   });
 
-  // Parity case for the step that a stop cuts:
-  // parity/child-agent-stop-trees.test.ts. Only an injected fault makes
-  // the wake throw after a spawn, so this failure path is core-only.
-  it("stops a child agent that a cut step spawned after the stop, also when its wake then throws", async () => {
+  // Core-only: a spawn that a stop cancelled is refused, so only an injected
+  // stop between the spawn's check and its create, and an injected fault
+  // that makes the wake throw, reach this path.
+  it("stops a child agent that a stop's tree missed, also when its wake then throws", async () => {
     const configured = patchConfig(testApp(), {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
@@ -560,18 +559,29 @@ describe("conversation stop API on the core Turn engine", () => {
       .select({ sentAt: juniorTurnInbox.sentAt })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, created.conversationId));
-    const started = deferred();
-    const release = deferred();
+    const stoppedAtMs = input!.sentAt.getTime();
+    // A stop that lands after the spawn's stop check and before it creates
+    // the child, so the stop's tree misses the child.
+    const createChild = configured.stores.conversations.createChild;
+    const create = vi
+      .spyOn(configured.stores.conversations, "createChild")
+      .mockImplementation(async (...args) => {
+        await stopConversationTree(configured, [created.conversationId], {
+          queue,
+          state,
+          stoppedAtMs,
+        });
+        return createChild.apply(configured.stores.conversations, args);
+      });
+    onTestFinished(() => create.mockRestore());
     let childId = "";
-    // The step's tool waits for the stop, then spawns as `startAgent` does.
+    // The step's tool spawns as `startAgent` does.
     const spawnTool = (turnId: string): ToolDefinition => ({
       name: "spawn",
       description: "Spawns a child agent.",
       parameters: { type: "object", properties: {} },
       replay: "never",
       execute: async () => {
-        started.resolve();
-        await release.promise;
         ({ childConversationId: childId } = await spawnChildAgent(
           configured,
           {
@@ -615,16 +625,6 @@ describe("conversation stop API on the core Turn engine", () => {
       messageId: "core-late-spawn-wake",
       topicName: TURN_WAKE_TOPIC,
     });
-    await started.promise;
-    // A stop sent before the Turn started, as a late Slack stop is, so the
-    // spawn's own stop check lets the spawn through.
-    const stoppedAtMs = input!.sentAt.getTime();
-    await stopConversationTree(configured, [created.conversationId], {
-      queue,
-      state,
-      stoppedAtMs,
-    });
-    release.resolve();
 
     await expect(step).rejects.toThrow("close failed");
     await expect(getConversationStoppedAtMs(configured, childId)).resolves.toBe(

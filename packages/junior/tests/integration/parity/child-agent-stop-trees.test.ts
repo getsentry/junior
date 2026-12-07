@@ -1,6 +1,7 @@
-// A person's stop of a tree of child agents, a grandchild's message that
-// the stop skipped, and a parent's input to a Thread while a person's Turn
-// runs or waits for sign-in there, on each engine.
+// A person's stop of a tree of child agents, a root's spawn and message
+// after a late stop, a grandchild's message that the stop skipped, and a
+// parent's input to a Thread while a person's Turn runs or waits for
+// sign-in there, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, vi } from "vitest";
@@ -34,6 +35,7 @@ import {
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const STOP_TS = "1712345.000200";
+const ASK_TS = "1712345.000150";
 // The Slack person that the fixture mentions as, in the dashboard.
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
@@ -69,10 +71,10 @@ async function status(fixture: Fixture, conversationId: string) {
 }
 
 /**
- * A plugin whose hook holds each `startAgent` call until `release`, so a
- * stop can come between the call's start and its spawn.
+ * A plugin whose hook holds each call of `toolName` until `release`, so a
+ * stop can come between the call's start and its work.
  */
-function spawnGate() {
+function spawnGate(toolName = "startAgent") {
   let held!: () => void;
   const spawnHeld = new Promise<void>((resolve) => {
     held = resolve;
@@ -85,7 +87,7 @@ function spawnGate() {
     manifest: { name: "gate", displayName: "Gate", description: "Gate" },
     hooks: {
       beforeToolExecute: async ({ tool }) => {
-        if (tool.name !== "startAgent") return;
+        if (tool.name !== toolName) return;
         held();
         await released;
       },
@@ -190,17 +192,19 @@ describe.each(ENGINES)(
         expect(await status(fixture, childId)).toBe("stopped");
         expect(await status(fixture, grandchildId)).toBe("stopped");
       });
+    });
 
-      it("stops a child agent that the stopped root's step spawns after the stop", async () => {
+    describe("agent-teams:spawn-stopped-parent-refused", () => {
+      it("refuses a spawn after a late stop of the root's Turn", async () => {
         const gate = spawnGate();
         const fixture = await createEngineFixture({
           engine,
           plugins: [gate.plugin],
         });
         // The stop was sent before the root's Turn started, as a late Slack
-        // event is, so core's spawn check lets the spawn through, and only
-        // the stop at the step's end reaches the child. Main's check sees
-        // the stop on its run and refuses the spawn.
+        // event is, but arrives while the Turn runs. Main's check sees the
+        // stop on its run, and core's sees that the stop cancelled the Turn,
+        // so both refuse the spawn.
         fixture.pinSlackTs(THREAD_TS, "1700000000.000100");
         fixture.pinSlackTs(STOP_TS, "1700000000.000200");
         const late = heldReply("LATE-DONE");
@@ -229,8 +233,65 @@ describe.each(ENGINES)(
             )
           ).json(),
         );
-        expect(agents.map((agent) => agent.status)).toEqual(
-          engine === "core" ? ["stopped"] : [],
+        expect(agents).toEqual([]);
+      });
+    });
+
+    describe("agent-teams:message-stopped-parent-noted", () => {
+      it("leaves a message that the root sends after a late stop as a note on the child", async () => {
+        const gate = spawnGate("messageAgent");
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [gate.plugin],
+        });
+        // The stop was sent before the root's second Turn started, but
+        // arrives while that Turn's messageAgent call waits.
+        fixture.pinSlackTs(THREAD_TS, "1700000000.000100");
+        fixture.pinSlackTs(ASK_TS, "1700000000.000150");
+        fixture.pinSlackTs(STOP_TS, "1700000000.000200");
+        fixture.model.replyIn(
+          "ASK-FOR-MORE",
+          calls(messageAgent("helper", "MORE-WORK")),
+          ...SPARE_STEPS,
+        );
+        fixture.model.replyIn("TASK-NOTED", "Helper done.", ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-NOTED.", name: "helper" })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await settle(fixture);
+        const childId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id as string;
+        const childRequests = requestsWith(
+          fixture.model.agentPrompts(),
+          "TASK-NOTED",
+        );
+
+        await fixture.mention({
+          text: "ASK-FOR-MORE",
+          ts: ASK_TS,
+          threadTs: THREAD_TS,
+        });
+        await gate.spawnHeld;
+        await fixture.threadMessage({
+          text: "stop",
+          ts: STOP_TS,
+          threadTs: THREAD_TS,
+        });
+        gate.release();
+        await settle(fixture);
+
+        const notes = (await fixture.events(childId)).filter((event) =>
+          JSON.stringify(event.payload).includes(
+            "Your parent agent sent this message while it was stopped, so it started no work: MORE-WORK",
+          ),
+        );
+        expect(notes).toHaveLength(1);
+        expect(requestsWith(fixture.model.agentPrompts(), "TASK-NOTED")).toBe(
+          childRequests,
         );
       });
     });

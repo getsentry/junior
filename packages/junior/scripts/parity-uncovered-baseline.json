@@ -1,6 +1,5 @@
 [
   "agent-teams:ancestor-grant-not-inherited",
-  "agent-teams:message-stopped-parent-noted",
   "agent-teams:wait-for-waiting-on",
   "delivery:failure-after-delivery-no-second-reply",
   "delivery:reply-lost-end-message-swept",

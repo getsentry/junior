@@ -1,5 +1,5 @@
 // A stop's end of a Conversation's open Turns, whatever their state.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { runOrder } from "@/core/turn/run-order";
 import { endTurns, LEASE_ENDED } from "@/core/turn/state";
@@ -54,4 +54,26 @@ export async function cancelTurns(
     },
     handedBack,
   );
+}
+
+/**
+ * Whether a stop cancelled the Turn: `cancelTurns` ends it with no reason,
+ * unlike every other cancel, such as a supersede.
+ */
+export async function isStopCancelled(
+  { executor }: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<boolean> {
+  const [turn] = await executor
+    .db()
+    .select({ id: juniorTurns.id })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.id, turnId),
+        eq(juniorTurns.state, "cancelled"),
+        isNull(juniorTurns.endReason),
+      ),
+    );
+  return turn !== undefined;
 }

@@ -925,6 +925,7 @@
     "behavior": "While the parent is stopped, its messageAgent to a child returns delivery \"noted\": the child gets a Conversation note that its next Turn shows, no work starts, and the child's stop does not end.",
     "sources": [
       "src/chat/child-agents/create.ts:messageChildAgent (noted)",
+      "src/core/turn/cancel.ts:isStopCancelled",
       "design/agent-teams.md stopped-parent",
       "packages/docs/src/content/docs/reference/config-and-env.md:239-240"
     ],
@@ -950,10 +951,16 @@
         "line": 869,
         "name": "counts a parent as stopped while its run has a stop request, after a person resumes it",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
+        "line": 241,
+        "name": "leaves a message that the root sends after a late stop as a note on the child",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Remaining gap. What would prove it: a fixture that holds main's 500 ms stop poll (src/chat/task-execution/worker.ts:57) and core's 1 s lease check (src/core/turn/advance.ts:75) so messageAgent runs after the stop is stored and before the parent's run sees it. Core Turns get messageAgent (src/turn-steps/tool-context.ts:agentToolsFor). No parity test yet."
+    "note": "Parity case: parity/child-agent-stop-trees.test.ts holds the root's messageAgent call in a plugin's beforeToolExecute hook while a Slack stop, sent before the root's Turn started, arrives. On both engines the call leaves the child a Conversation note and starts no child Turn. Main sees the stop request on its run. Core's stop writes no run stop request, so isStoppedInTurn (src/chat/child-agents/create.ts) also counts a core Turn that a stop cancelled (src/core/turn/cancel.ts:isStopCancelled)."
   },
   {
     "id": "agent-teams:message-text-limit",
@@ -1119,14 +1126,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 239,
+        "line": 300,
         "name": "runs a parent's message to a Thread after the person's running Turn, in a Turn of its own",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 284,
+        "line": 345,
         "name": "ends a person's sign-in pause in a Thread when the parent's message arrives",
         "path": "switchable"
       }
@@ -2428,6 +2435,7 @@
     "behavior": "A stopped Conversation (a stop request on its run, or a stop at or after its Turn started) cannot start a child: startAgent fails with a tool input error that says to end the Turn, and nothing is enqueued.",
     "sources": [
       "src/chat/child-agents/create.ts:isStoppedInTurn, assertCanGiveChildWork",
+      "src/core/turn/cancel.ts:isStopCancelled",
       "design/agent-teams.md stopped-parent \"it cannot start a child\"",
       "packages/docs/src/content/docs/reference/config-and-env.md:239-240"
     ],
@@ -2474,9 +2482,16 @@
         "line": 402,
         "name": "stops every child agent below the child and holds their results",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
+        "line": 198,
+        "name": "refuses a spawn after a late stop of the root's Turn",
+        "path": "switchable"
       }
     ],
-    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). On both engines a stop aborts the parent's model request, so its spawn never runs, and the parity test checks that no child starts. Not exercised: a spawn that runs after the stop, where isStoppedInTurn decides. The survey read core's stopTurns as writing no main run stop request (src/chat/conversations/session-stop.ts:219-232)."
+    "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). On both engines a stop aborts the parent's model request, so its spawn never runs, and the parity test checks that no child starts. A spawn that runs after a stop that was sent before the parent's Turn started, but arrives while it runs, is refused on both engines too (parity/child-agent-stop-trees.test.ts, with a beforeToolExecute gate): main sees the stop request on its run, and core, whose stop writes no run stop request, sees that the stop cancelled the Turn (src/core/turn/cancel.ts:isStopCancelled)."
   },
   {
     "id": "agent-teams:spawn-title",
@@ -2583,7 +2598,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 337,
+        "line": 398,
         "name": "does not run a grandchild's message that a tree stop skipped once new work ends the stop",
         "path": "switchable"
       }
@@ -20744,27 +20759,20 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 141,
+        "line": 143,
         "name": "stops each running child agent below a root that a person stops",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/parity/child-agent-stop-trees.test.ts",
-        "line": 194,
-        "name": "stops a child agent that the stopped root's step spawns after the stop",
-        "path": "switchable"
-      },
-      {
-        "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/stop-core.test.ts",
-        "line": 540,
-        "name": "stops a child agent that a cut step spawned after the stop, also when its wake then throws",
+        "line": 539,
+        "name": "stops a child agent that a stop's tree missed, also when its wake then throws",
         "path": "core-only"
       }
     ],
     "mergedIds": ["agent-teams:stop-root-cascades"],
-    "note": "Parity cases: parity/child-agent-stop-trees.test.ts, with shared asserts on both engines. A person's dashboard stop of a root ends the next step of its running child and grandchild, and both read stopped. On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:stopCoreTurns), and child work runs in core inboxes (src/turn-steps/tool-context.ts). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:isStoppedInTurn). A child that a stopped parent's step spawns after the stop's tree read is stopped too: the second parity case holds the root's startAgent call in a plugin's beforeToolExecute hook while a Slack stop, sent before the root's Turn started, arrives, and every child of the root then reads stopped. Core's spawn check lets that spawn through, and the consumer stops the late child in a finally after any wake that ran a step (src/turn-steps/consumer.ts calls stopChildAgentsOf), as main's run does when it sees its stop late, also on its failure path (src/chat/app/conversation-work.ts). Main's spawn check sees the stop request on its run and refuses that spawn, so main's own late-child stop is proven by its main-only cases (api/conversations/stop.test.ts:525, 573). Core's failure path, where the wake throws after the spawn, is core-only (api/conversations/stop-core.test.ts): only an injected fault, tools that fail to close, makes the wake throw there."
+    "note": "Parity cases: parity/child-agent-stop-trees.test.ts, with shared asserts on both engines. A person's dashboard stop of a root ends the next step of its running child and grandchild, and both read stopped. On core a stop cancels the open Turns of every Conversation in the tree (src/chat/conversations/session-stop.ts:stopCoreTurns), and child work runs in core inboxes (src/turn-steps/tool-context.ts). A stopped parent cannot spawn after its Turn sees the stop (src/chat/child-agents/create.ts:isStoppedInTurn). A child that a stopped parent's step spawns after the stop's tree read is stopped too: core's consumer stops the late child in a finally after any wake that ran a step (src/turn-steps/consumer.ts calls stopChildAgentsOf), as main's run does when it sees its stop late, also on its failure path (src/chat/app/conversation-work.ts). Neither engine reaches that path from a late Slack stop any more, because both spawn checks refuse it (agent-teams:spawn-stopped-parent-refused), so main's late-child stop is proven by its main-only cases (api/conversations/stop.test.ts:525, 573). Core's path is core-only (api/conversations/stop-core.test.ts): an injected stop lands between the spawn's stop check and the child's create, and an injected fault, tools that fail to close, makes the wake throw."
   },
   {
     "id": "turn-lifecycle:turn-continues-past-time-limit",
