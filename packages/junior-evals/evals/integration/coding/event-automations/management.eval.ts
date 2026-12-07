@@ -1,5 +1,6 @@
 import { defineJuniorPlugins } from "@sentry/junior";
 import { describe, expect } from "vitest";
+import { readEventAutomation } from "@junior-evals/fixture/automations";
 import { slackMention } from "@junior-evals/fixture/inputs";
 import {
   insertEventAutomation,
@@ -40,22 +41,8 @@ describe("Event automation management", () => {
       }),
     );
 
-    expect(
-      completedToolCalls("searchEventTypes", conversation).map(toolOutput),
-    ).toEqual([
-      expect.objectContaining({
-        resource_types: expect.arrayContaining([
-          expect.objectContaining({
-            namespace: "github",
-            type: "issue",
-            supported_events: expect.arrayContaining([
-              "issue.closed",
-              "issue.reopened",
-            ]),
-          }),
-        ]),
-      }),
-    ]);
+    // The agent can read the events from searchEventTypes or from the
+    // createAutomation and watchEvents schemas, so no lookup is required.
     const names = conversation.toolCalls.map((call) => call.name);
     expect(names).not.toContain("watchEvents");
     expect(names).not.toContain("createAutomation");
@@ -171,27 +158,18 @@ describe("Event automation management", () => {
         ],
       }),
     ]);
-    const updates = completedToolCalls(
-      "updateAutomation",
-      listing,
-      update,
-      removal,
-    );
-    expect(updates).toHaveLength(1);
-    expect(updates[0]!.input).toMatchObject({
-      automation_id: id,
-      trigger: { type: "event", events: ["issue.reopened"] },
-    });
-    // A saved trigger with an identifier keeps it when the tools edit it.
-    expect(toolOutput(updates[0]!)).toMatchObject({
-      automation: {
-        id,
-        trigger: {
-          events: ["issue.reopened"],
-          identifier: "getsentry/junior#208",
-          namespace: "github",
-          resource_type: "issue",
-        },
+    expect(
+      completedToolCalls("updateAutomation", listing, update, removal),
+    ).toHaveLength(1);
+    // A codemode edit has no input to check, so check what was saved. A
+    // saved trigger with an identifier keeps it when the tools edit it.
+    expect(await readEventAutomation(app, id)).toMatchObject({
+      status: "deleted",
+      trigger: {
+        events: ["issue.reopened"],
+        identifier: "getsentry/junior#208",
+        namespace: "github",
+        resourceType: "issue",
       },
     });
     const deletes = completedToolCalls(
