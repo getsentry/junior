@@ -46,6 +46,7 @@ import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { juniorConversations } from "@/db/schema";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { findTurnRequester, type TurnRequester } from "./requester";
+import { runMessageAttributes } from "./run-diagnostics";
 import { withStepModelCalls } from "./step-agent-span";
 import { logTurnStarted } from "./turn-logs";
 
@@ -209,7 +210,7 @@ export function stepTelemetry(
     },
     traceSection: (section, run) =>
       withSpan(SECTION_SPANS[section], SECTION_SPANS[section], {}, () => run()),
-    captureFailure: reportStepFailure,
+    captureFailure: (report) => reportStepFailure(report, bot),
     reportStep: (facts) => reportStepFacts(facts, bot),
   };
 }
@@ -260,7 +261,10 @@ export function reportStepFacts(
  * attributes, and gives the Sentry event id of the report that the Turn
  * stores. Without one, the Turn stores no reference.
  */
-export function reportStepFailure(report: FailureReport): string | undefined {
+export function reportStepFailure(
+  report: FailureReport,
+  bot: Pick<BotConfig, "reasoningLevel">,
+): string | undefined {
   switch (report.kind) {
     case "step_error":
       // Model requests do not throw, so no provider retry reaches here, and
@@ -315,9 +319,14 @@ export function reportStepFailure(report: FailureReport): string | undefined {
       });
     }
     case "model_failed":
+      // Main reports its run's diagnostics with a provider error
+      // (chat/services/turn-failure-response.ts).
       return logException(report.error, "agent.turn.provider_error", {
         ...modelFailureAttributes(report.failure),
         "app.ai.failure_reason": report.failure.kind,
+        "app.ai.outcome": "provider_error",
+        ...runMessageAttributes(report.messages),
+        "gen_ai.request.reasoning.level": bot.reasoningLevel,
       });
     default: {
       const unhandled: never = report;

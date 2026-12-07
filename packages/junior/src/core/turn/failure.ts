@@ -1,3 +1,4 @@
+import type { Message } from "@earendil-works/pi-ai";
 import type { ModelFailure } from "@/core/model/failure";
 import type { TurnFailure } from "@/core/turn/state";
 
@@ -51,6 +52,8 @@ export type FailureReport =
       error: Error;
       turnId: string;
       failure: ModelFailure;
+      /** The Turn's messages, with the failed reply last. */
+      messages: Message[];
     };
 
 /**

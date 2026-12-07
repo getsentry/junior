@@ -4,7 +4,6 @@
 // each run or resume. A core Turn gets one, from its first claim to its end,
 // so its waits count.
 import { asc, eq } from "drizzle-orm";
-import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { logContextToAttributes, type LogAttributes } from "@/chat/log-context";
@@ -20,6 +19,7 @@ import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
+import { runMessageAttributes } from "./run-diagnostics";
 import { findRootConversationId, requesterLogContext } from "./step-telemetry";
 import {
   logDeadLetteredInputs,
@@ -206,12 +206,6 @@ function replyAttributes(
   report: TurnEndReport,
   history: PiMessage[],
 ): LogAttributes {
-  const assistant = history.filter(
-    (message): message is AssistantMessage => message.role === "assistant",
-  );
-  const toolResults = history.filter(
-    (message) => message.role === "toolResult",
-  );
   const failureCode = report.failureCode
     ? compat__turnFailureLabels(report).failureCode
     : undefined;
@@ -223,16 +217,16 @@ function replyAttributes(
           ? "provider_error"
           : "execution_failure"
         : undefined;
+  const { "gen_ai.response.finish_reasons": finishReasons, ...counts } =
+    runMessageAttributes(history);
   return {
     ...(outcome ? { "app.ai.outcome": outcome } : undefined),
     ...(failureCode ? { "app.ai.failure_code": failureCode } : undefined),
-    "app.ai.assistant_messages": assistant.length,
-    "app.ai.tool_call_count": assistant.flatMap((message) =>
-      message.content.filter((part) => part.type === "toolCall"),
-    ).length,
-    "app.ai.tool_results": toolResults.length,
-    "app.ai.tool_error_results": toolResults.filter(
-      (message) => message.role === "toolResult" && message.isError,
-    ).length,
+    ...counts,
+    // Core keeps a failed reply out of the history, so the last stored stop
+    // reason is not the failed request's.
+    ...(finishReasons && outcome !== "provider_error"
+      ? { "gen_ai.response.finish_reasons": finishReasons }
+      : undefined),
   };
 }

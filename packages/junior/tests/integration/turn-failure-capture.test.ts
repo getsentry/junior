@@ -137,6 +137,40 @@ describe("the failure reports of a core Turn's steps", () => {
     );
   });
 
+  it("reports a model failure with main's diagnostics of the Turn's messages", async () => {
+    harness = await createTurnHarness(testApp(), {
+      tools: staticTools([sendTool([])]),
+    });
+    await setModelReplies([
+      sendCallReply(),
+      { error: { status: 400, message: "Invalid request" } },
+    ]);
+
+    const { turnId } = await harness.send({ text: "Send it." });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "model_failed",
+    });
+    // The earlier step's call and result count, with the failed reply.
+    expect(recordsNamed("agent.turn.provider_error")).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          ...stepContext(harness.conversationId, turnId),
+          "app.ai.outcome": "provider_error",
+          "app.ai.assistant_messages": 2,
+          "app.ai.tool_call_count": 1,
+          "app.ai.tool_results": 1,
+          "app.ai.tool_error_results": 0,
+          "app.ai.used_primary_text": false,
+          "gen_ai.request.reasoning.level": testApp().config.bot.reasoningLevel,
+          "gen_ai.response.finish_reasons": ["error"],
+        }),
+      }),
+    ]);
+  });
+
   it("runs each step in main's agent span, with prompt assembly in its own span", async () => {
     harness = await createTurnHarness(testApp(), {
       tools: staticTools([sendTool([])]),
@@ -438,6 +472,8 @@ describe("the end spans of a core Turn", () => {
           "app.ai.tool_call_count": 1,
           "app.ai.tool_results": 1,
           "app.ai.tool_error_results": 0,
+          "app.ai.used_primary_text": true,
+          "gen_ai.response.finish_reasons": ["stop"],
         }),
       }),
     ]);

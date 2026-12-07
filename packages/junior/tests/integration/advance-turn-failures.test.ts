@@ -174,6 +174,9 @@ describe("advanceTurn when a step fails", () => {
         error: expect.any(ModelRequestError),
         turnId,
         failure: expect.objectContaining({ retryable: false }),
+        messages: [
+          expect.objectContaining({ role: "assistant", stopReason: "error" }),
+        ],
       },
     ]);
     await expect(engine.readTurn()).resolves.toMatchObject({

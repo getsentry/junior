@@ -12,7 +12,11 @@
 // retry. After a Turn ends, it sends the Turn-ended message and goes on to
 // the next Turn. A Turn that waits gets the wake that its stored state calls
 // for.
-import { toToolDeclaration, type Tool } from "@earendil-works/pi-ai";
+import {
+  toToolDeclaration,
+  type Message,
+  type Tool,
+} from "@earendil-works/pi-ai";
 import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
@@ -752,6 +756,12 @@ async function runClaimedStep(
       const failure = captureModelFailure(
         claim,
         result.failure,
+        [
+          ...history.entries
+            .filter((entry) => entry.turnId === claim.turnId)
+            .map((entry) => entry.message),
+          result.reply,
+        ],
         captureFailure,
       );
       // Text that the output limit cut off is no reply, so nobody sees it.
@@ -889,6 +899,7 @@ function captureAttemptsExhausted(
 function captureModelFailure(
   claim: ClaimedTurn,
   failure: ModelFailure,
+  messages: Message[],
   captureFailure: CaptureFailure | undefined,
 ): TurnFailure {
   return withReference(
@@ -898,6 +909,7 @@ function captureModelFailure(
       error: new ModelRequestError(failure),
       turnId: claim.turnId,
       failure,
+      messages,
     }),
   );
 }
