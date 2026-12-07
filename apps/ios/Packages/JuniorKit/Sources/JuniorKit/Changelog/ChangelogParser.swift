@@ -1,3 +1,4 @@
+import ChangelogFormat
 import Foundation
 
 // The section parser and the What's New rule are ported from armcknight/pippin
@@ -28,9 +29,9 @@ import Foundation
 public enum ChangelogParser {
   /// Parse Craft's changelog into its releases, newest first, as the file
   /// orders them, with only the iOS entries: the ones under `#### Ios`, and
-  /// the ones with the `(ios)` scope. Releases without iOS entries, and the
-  /// categories that app users do not see (Internal Changes, Documentation),
-  /// are left out.
+  /// the ones with the `(ios)` scope. Releases without iOS entries are left
+  /// out. Every category shows, so the app lists what the TestFlight notes
+  /// list (`apps/ios/TestFlight.md`).
   public static func parse(from markdown: String) -> [ChangelogRelease] {
     var releases: [ChangelogRelease] = []
     var version: String?
@@ -58,7 +59,7 @@ public enum ChangelogParser {
         scope = nil
       } else if let header = trimmed.headerText("### ") {
         finishGroup()
-        category = hiddenCategories.contains { header.hasPrefix($0) } ? nil : header
+        category = header
         scope = nil
       } else if let header = trimmed.headerText("#### ") {
         scope = header
@@ -69,8 +70,6 @@ public enum ChangelogParser {
     finishRelease()
     return releases
   }
-
-  private static let hiddenCategories = ["Internal Changes", "Documentation"]
 
   /// The entry as app users read it, or `nil` for an entry of another area.
   /// It drops the `(ios)` scope and the authors, and keeps the pull request
@@ -100,10 +99,6 @@ public enum ChangelogParser {
     }
   }
 
-  /// The section that a TestFlight beta adds on top, with the iOS entries
-  /// since the previous beta (`fastlane/Fastfile`).
-  public static let upcoming = "Upcoming"
-
   /// What's New after an update: the Upcoming section and the releases since
   /// the version that the person last saw. A version can end in `+commit`
   /// (`0.313.0+abc1234`), so each beta shows its Upcoming section once. Empty
@@ -114,7 +109,7 @@ public enum ChangelogParser {
   ) -> [ChangelogRelease] {
     guard let lastSeenVersion, lastSeenVersion != currentVersion else { return [] }
     func release(_ version: String) -> String { String(version.prefix { $0 != "+" }) }
-    return releases.filter { $0.version == upcoming }
+    return releases.filter { $0.version == upcomingRelease }
       + self.releases(since: release(lastSeenVersion), upTo: release(currentVersion), from: releases)
   }
 }

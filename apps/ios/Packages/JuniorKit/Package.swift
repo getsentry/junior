@@ -9,10 +9,13 @@ let package = Package(
   platforms: [.iOS(.v18), .macOS(.v15)],
   products: [.library(name: "JuniorKit", targets: ["JuniorKit"])],
   targets: [
-    .target(name: "JuniorKit", resources: [.copy("Demo/demo-data.json")]),
-    // The TestFlight lane writes the beta notes and the bundled changelog with it.
-    .executableTarget(name: "junior-changelog", dependencies: ["JuniorKit"]),
+    .target(name: "JuniorKit", dependencies: ["ChangelogFormat"], resources: [.copy("Demo/demo-data.json")]),
+    // Foundation only, so junior-changelog also builds on Linux.
+    .target(name: "ChangelogFormat"),
+    // The TestFlight lanes write the notes and the bundled changelog with it.
+    .executableTarget(name: "junior-changelog", dependencies: ["ChangelogFormat"]),
     .testTarget(
-      name: "JuniorKitTests", dependencies: ["JuniorKit", "junior-changelog"], resources: [.copy("Fixtures")]),
+      name: "JuniorKitTests", dependencies: ["JuniorKit", "ChangelogFormat", "junior-changelog"],
+      resources: [.copy("Fixtures")]),
   ]
 )
