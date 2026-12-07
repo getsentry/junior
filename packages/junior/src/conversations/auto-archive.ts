@@ -32,7 +32,7 @@ import {
 import { setArchivedAt } from "@/conversations/sql/conversation-tree";
 import type { ArchiveConversationsResponse } from "./schema/archive";
 import { resolveRootConversationId } from "@/conversations/sql/participants";
-import { isSpaceRoot } from "@/chat/spaces/tree-space";
+import { isSpaceRoot } from "@/spaces/tree-space";
 import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
 import {
   juniorConversationParticipants,

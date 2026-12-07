@@ -1,8 +1,8 @@
 import { HTTPException } from "hono/http-exception";
 import * as z from "zod";
 import { setConversationSpaceRootForViewer } from "@/conversations/space";
-import { SPACE_NAME_MAX_CHARS, spaceNameSchema } from "@/api/schema/space";
-import { SPACES_TOOL_SOURCE } from "@/chat/spaces/tool-source";
+import { SPACE_NAME_MAX_CHARS, spaceNameSchema } from "@/spaces/schema/space";
+import { SPACES_TOOL_SOURCE } from "@/spaces/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";

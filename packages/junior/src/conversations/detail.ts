@@ -1,7 +1,7 @@
 import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Conversation } from "@/conversations/store";
-import type { SpaceRef } from "@/chat/spaces/conversations";
+import type { SpaceRef } from "@/spaces/conversations";
 import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryConversationUrl } from "@/chat/sentry-links";

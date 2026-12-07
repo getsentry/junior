@@ -27,7 +27,7 @@ import {
 import {
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   spaceInstructionsRegistration,
-} from "@/chat/spaces/registration";
+} from "@/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
 import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 

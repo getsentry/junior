@@ -18,7 +18,7 @@ import {
   conversationSubtree,
   conversationSubtreeColumns,
 } from "@/conversations/sql/subtree";
-import { isSpaceRoot, rootSpaceIdSql } from "@/chat/spaces/tree-space";
+import { isSpaceRoot, rootSpaceIdSql } from "@/spaces/tree-space";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations } from "@/db/schema";
 

@@ -16,7 +16,7 @@ import { peopleOperations } from "./people/operations";
 import { serviceAccountOperations } from "./service-accounts/operations";
 import { personalTokenOperations } from "./personal-tokens/operations";
 import { searchOperations } from "./search/operations";
-import { spaceOperations } from "./spaces/operations";
+import { spaceOperations } from "../spaces/operations";
 import { systemOperations } from "./system/operations";
 import { userCustomizationOperations } from "./user-customization/operations";
 import { userPageOperations } from "./user-pages/operations";

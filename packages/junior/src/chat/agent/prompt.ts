@@ -55,7 +55,7 @@ import {
   startsWithTag,
 } from "@sentry/junior-plugin-api";
 import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
-import type { ConversationSpace } from "@/chat/spaces/configuration";
+import type { ConversationSpace } from "@/spaces/configuration";
 import { listWorkspaces } from "@/chat/workspaces/store";
 import type { Workspace } from "@/chat/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";

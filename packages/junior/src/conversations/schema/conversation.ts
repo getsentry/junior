@@ -5,7 +5,7 @@ import * as z from "zod";
 import { conversationReadPositionSchema } from "./read-position";
 import { conversationKindSchema } from "./kind";
 import { conversationReportStatusSchema } from "./status";
-import { spaceRefSchema } from "@/api/schema/space";
+import { spaceRefSchema } from "@/spaces/schema/space";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import {
   conversationTurnFailureCodeSchema,

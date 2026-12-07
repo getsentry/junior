@@ -657,7 +657,7 @@
     "domain": "agent-teams",
     "area": "lead",
     "behavior": "Each Space has exactly one root Conversation, of any kind (a new Space gets a `thread` root), public or private as the Space, named for the Space, and it follows a rename. A Lead is a root of kind `lead`, which nothing creates by default.",
-    "sources": ["src/chat/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
+    "sources": ["src/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
     "entryPoints": ["create Space", "rename Space"],
     "mainCases": [
       {
@@ -13632,7 +13632,7 @@
     "behavior": "A Turn's configuration resolves explicit target, then the Space, then the Slack channel, then install defaults, and members can set a Space's configuration with setConfiguration in a person's Turn.",
     "sources": [
       "packages/junior/src/chat/configuration/conversation.ts:18",
-      "packages/junior/src/chat/spaces/configuration.ts",
+      "packages/junior/src/spaces/configuration.ts",
       "packages/junior/src/chat/tools/set-configuration.ts",
       "design/spaces.md: \"They resolve in this order: an explicit target in the request, the Space, the Slack channel, then the install-wide defaults.\""
     ],
@@ -13724,7 +13724,7 @@
     "area": "spaces",
     "behavior": "In a person's Turn, updateSpace renames the Space of its Conversation or changes its instructions, with the dashboard's member check; the Space keeps its ID, and a Conversation in no Space gets a tool error.",
     "sources": [
-      "packages/junior/src/api/spaces/operations.ts:updateSpaceOperation",
+      "packages/junior/src/spaces/operations/update-space.ts:updateSpaceOperation",
       "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.updateSpace"
     ],
     "entryPoints": ["updateSpace tool"],
@@ -13737,7 +13737,7 @@
     "area": "spaces",
     "behavior": "A Slack Conversation that moves into a Space drops its own Location and Destination for its Lead's, and its thread is told once. A later mention in the thread still gets its reply in the thread, on both engines.",
     "sources": [
-      "packages/junior/src/chat/spaces/conversations.ts:setConversationSpace",
+      "packages/junior/src/spaces/conversations.ts:setConversationSpace",
       "design/spaces.md: \"It drops its own Destination and Location and uses its Lead's, so a Slack thread no longer gets its replies in Slack.\"",
       "packages/junior/src/chat/slack/detach-notice.ts:postSlackMovedNotice",
       "packages/junior/src/conversations/space.ts"
@@ -13766,7 +13766,7 @@
     ],
     "engineNeutral": true,
     "mergedIds": ["delivery:moved-to-space-notice"],
-    "note": "The move is an API write (src/chat/spaces/conversations.ts:setConversationSpace), so it is engine-neutral. design/spaces.md says that a moved Slack thread no longer gets its replies in Slack, but a reply goes to the Destination of the input it answers on both engines, so a later Slack mention in the thread gets its reply there. No case checks the moved notice post. [delivery:moved-to-space-notice]"
+    "note": "The move is an API write (src/spaces/conversations.ts:setConversationSpace), so it is engine-neutral. design/spaces.md says that a moved Slack thread no longer gets its replies in Slack, but a reply goes to the Destination of the input it answers on both engines, so a later Slack mention in the thread gets its reply there. No case checks the moved notice post. [delivery:moved-to-space-notice]"
   },
   {
     "id": "product-features:space-private-items-for-members",
@@ -14069,7 +14069,7 @@
     "area": "spaces",
     "behavior": "Each Conversation in a Space, its root and every child agent, gets the instructions that members saved on its first Turn and after compaction drops them. After members change or remove them, the next Turn gets the new text, or a note to stop following the earlier ones.",
     "sources": [
-      "packages/junior/src/chat/spaces/registration.ts:spaceInstructionsRegistration (userPrompt hook)"
+      "packages/junior/src/spaces/registration.ts:spaceInstructionsRegistration (userPrompt hook)"
     ],
     "entryPoints": ["any Turn in a Space Conversation"],
     "mainCases": [

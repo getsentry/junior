@@ -23,7 +23,7 @@ import type {
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getSpaceRoot } from "@/chat/spaces/root";
+import { getSpaceRoot } from "@/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";

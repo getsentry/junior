@@ -23,7 +23,7 @@ import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
-import { readConversationSpace } from "@/chat/spaces/configuration";
+import { readConversationSpace } from "@/spaces/configuration";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";

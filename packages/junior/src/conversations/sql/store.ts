@@ -6,7 +6,7 @@ import {
   assertConversationTakesDestination,
   keepsStoredDestination,
 } from "../destination-rule";
-import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
+import { rootSpaceIdSql } from "@/spaces/tree-space";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { recordConversationParticipant } from "./participants";
 import {

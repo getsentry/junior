@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
-import { readSpace, type Space } from "@/chat/spaces/store";
-import { throwApiError } from "../http";
-import type { SpaceReport } from "../schema/space";
+import { readSpace, type Space } from "@/spaces/store";
+import { throwApiError } from "@/api/http";
+import type { SpaceReport } from "./schema/space";
 
 /** Write one Space as the API reports it. */
 export function spaceReport(space: Space): SpaceReport {
