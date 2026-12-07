@@ -5893,7 +5893,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 737,
+        "line": 729,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
@@ -6447,7 +6447,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-access.test.ts",
-        "line": 85,
+        "line": 84,
         "name": "lets anyone in a public channel answer its question",
         "path": "engine-neutral"
       }
@@ -6477,7 +6477,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 202,
+        "line": 201,
         "name": "records a click in the Automation run that owns the card thread",
         "path": "main-only"
       }
@@ -12506,7 +12506,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 202,
+        "line": 201,
         "name": "records a click in the Automation run that owns the card thread",
         "path": "main-only"
       },
@@ -12906,7 +12906,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 393,
+        "line": 390,
         "name": "posts no card in a detached thread until it attaches again",
         "path": "main-only"
       }
@@ -12962,7 +12962,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 260,
+        "line": 258,
         "name": "gives a click on a plugin kind's action to the plugin, with no Turn",
         "path": "main-only"
       }
@@ -13068,42 +13068,42 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 426,
+        "line": 422,
         "name": "shows each question of a card with its own choices",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 472,
+        "line": 467,
         "name": "lists the related links that a stored item has below its body",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 543,
+        "line": 538,
         "name": "orders a card Dismiss, Snooze, then the answer, with Snooze in the dashboard",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 578,
+        "line": 572,
         "name": "keeps a long answer inside the Slack limits of a card",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 614,
+        "line": 607,
         "name": "shortens the body of a long item to fit Slack's markdown limit",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 347,
+        "line": 345,
         "name": "posts one card in a thread that a linked child agent shares",
         "path": "main-only"
       },
@@ -13194,14 +13194,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 645,
+        "line": 637,
         "name": "keeps a question open when the person who replies may not answer it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 737,
+        "line": 729,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
