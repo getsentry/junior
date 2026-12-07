@@ -53,7 +53,7 @@ async function restOnRow(head: Locator) {
         last = now;
         return settled;
       },
-      // Longer than the focus intent, so the row has started to move.
+      // Longer than the card transition, so a moving row shows as moving.
       { intervals: [250] },
     )
     .toBe(true);
