@@ -7827,7 +7827,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 427,
+        "line": 457,
         "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
@@ -9037,7 +9037,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in model-prompt-context.test.ts: escaped Slack text that tries to close the tag, with author and slack_ts, and a dashboard message with its author. Parity case: parity/model-prompt-context.test.ts:121, with shared asserts on both engines."
+    "note": "Covered on both engines in model-prompt-context.test.ts: escaped Slack text that tries to close the tag, with author and slack_ts, and a dashboard message with its author. Parity case: parity/model-prompt-context.test.ts:121, with shared asserts on both engines. A steering message that arrives in a step the time limit cuts off names its author on both engines: main reads it at the start of its next slice, and core reads it in the step that runs again (src/turn-steps/steered-inputs.ts). Parity case: parity/continuation.test.ts, model-prompt:person-words-in-current-instruction."
   },
   {
     "id": "model-prompt:platform-prompt-choice",
@@ -9397,7 +9397,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 257,
+        "line": 287,
         "name": "stops a retried model request at the time limit that the first request started",
         "path": "switchable"
       }
@@ -19881,7 +19881,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 394,
+        "line": 424,
         "name": "fails the Turn, with no reply, when its last slice runs out of time",
         "path": "switchable"
       }
@@ -20908,21 +20908,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 319,
+        "line": 349,
         "name": "gives the model a timed-out result for a tool that the time limit stopped",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 342,
+        "line": 372,
         "name": "gives a later call of a sequential batch no result when the time limit stops the call before it",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 372,
+        "line": 402,
         "name": "continues in a new slice and posts one reply",
         "path": "switchable"
       }
@@ -20943,7 +20943,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 290,
+        "line": 320,
         "name": "names the tool in main's timed-out result for a plugin call that throws after the time limit",
         "path": "switchable"
       }

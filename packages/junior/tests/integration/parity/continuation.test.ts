@@ -253,6 +253,36 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("model-prompt:person-words-in-current-instruction", () => {
+      it("names the author of a steering message that arrives in a step the time limit cuts off", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          limits: { turnTimeoutMs: 1_500 },
+        });
+        // The first request outlives the time limit, so the step runs again.
+        const step = heldReply(REPLY);
+        fixture.model.reply(step, REPLY);
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await step.requested;
+        await fixture.mention({
+          text: STEER,
+          ts: "1712345.000200",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(fixture.model.agentRequests()).toBe(2);
+        // Main reads it at the start of its next slice, with the author's
+        // profile, not as a steering message.
+        expect(messageTexts(fixture.model.agentPrompts()[1]!).at(-1)).toMatch(
+          new RegExp(
+            `^<current-instruction author_id="U0TEST" author_name="Test User" slack_ts="[\\d.]+">\\n${STEER}\\n`,
+          ),
+        );
+      });
+    });
+
     describe("model-prompt:provider-retry-shared-deadline", () => {
       it("stops a retried model request at the time limit that the first request started", async () => {
         const fixture = await createEngineFixture({
