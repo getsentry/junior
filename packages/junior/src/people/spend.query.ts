@@ -6,7 +6,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import type { PersonalSpendReport } from "../schema/person";
+import type { PersonalSpendReport } from "./schema/person";
 import {
   normalizeEmail,
   turnMetricColumns,

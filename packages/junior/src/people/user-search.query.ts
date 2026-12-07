@@ -16,7 +16,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { slackPersonPredicate } from "@/db/schema/identities";
-import type { UserSearchResult } from "../schema/user-search";
+import type { UserSearchResult } from "./schema/user-search";
 
 // More words only narrow the match further.
 const USER_SEARCH_TERMS = 4;

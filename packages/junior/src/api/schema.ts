@@ -289,7 +289,7 @@ export {
   personCardReportSchema,
   personalSpendReportSchema,
   personParamsSchema,
-} from "./schema/person";
+} from "../people/schema/person";
 export {
   locationActivityDayReportSchema,
   locationDetailReportSchema,
@@ -318,7 +318,7 @@ export type {
   PersonalSpendReport,
   PersonCardReport,
   PersonParams,
-} from "./schema/person";
+} from "../people/schema/person";
 export { apiErrorSchema, CONTENT_VERSION_HEADER } from "./schema/response";
 export type { ApiError } from "./schema/response";
 export {
@@ -397,12 +397,12 @@ export {
   userSearchQuerySchema,
   userSearchReportSchema,
   userSearchResultSchema,
-} from "./schema/user-search";
+} from "../people/schema/user-search";
 export type {
   UserSearchQuery,
   UserSearchReport,
   UserSearchResult,
-} from "./schema/user-search";
+} from "../people/schema/user-search";
 export {
   spaceConfigEntrySchema,
   spaceConfigurationSchema,

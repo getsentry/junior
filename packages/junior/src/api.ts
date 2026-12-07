@@ -19,7 +19,7 @@ import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
 import { createImageRoutes } from "./api/images/routes";
-import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
+import { createPeopleRoutes, PEOPLE_API_PATH } from "./people/routes";
 import {
   createServiceAccountRoutes,
   SERVICE_ACCOUNTS_API_PATH,

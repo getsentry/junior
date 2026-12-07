@@ -14,14 +14,14 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { readPersonMergedChanges } from "../code/overview";
+import { readPersonMergedChanges } from "@/api/code/overview";
 import { readConversationAccessFromSql } from "@/conversations/access";
 import { summaryFromRow } from "@/conversations/reporting";
-import { resolvePersonLink } from "../objects/person";
+import { resolvePersonLink } from "@/api/objects/person";
 import {
   PERSON_CARD_RECENT_LIMIT,
   type PersonCardReport,
-} from "../schema/person";
+} from "./schema/person";
 import { normalizeEmail, verifiedActorWhere } from "./person-report";
 
 // The card finds the last Turn and the recent Conversations in the last

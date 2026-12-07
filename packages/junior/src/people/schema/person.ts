@@ -4,7 +4,7 @@ import {
   actorIdentitySchema,
   conversationSummaryReportSchema,
 } from "@/conversations/schema/conversation";
-import { codeChangeSummaryReportSchema } from "./code";
+import { codeChangeSummaryReportSchema } from "@/api/schema/code";
 import { conversationStatsItemSchema } from "@/conversations/schema/stats";
 
 /** The `:email` route param, which an operation input extends. */

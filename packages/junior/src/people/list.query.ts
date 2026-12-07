@@ -13,7 +13,7 @@ import type {
   ActorSummaryReport,
   ActorWindowMetrics,
   PeopleActivityDayReport,
-} from "../schema/person";
+} from "./schema/person";
 import { conversationRootId, verifiedActorWhere } from "./person-report";
 import {
   DAY_MS,
@@ -25,7 +25,7 @@ import {
   trailingUtcDayWindow,
   trailingUtcHourWindow,
   trailingUtcSixHourWindow,
-} from "../reporting-window";
+} from "@/api/reporting-window";
 
 const DIRECTORY_ACTIVITY_DAYS = 90;
 
