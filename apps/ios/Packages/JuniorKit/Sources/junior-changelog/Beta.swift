@@ -1,5 +1,5 @@
+import ChangelogFormat
 import Foundation
-import JuniorKit
 
 /// TestFlight's limit for a build's "What to Test" text.
 let whatToTestLimit = 4000
@@ -72,7 +72,7 @@ func changelog(_ markdown: String, upcoming commits: [IOSCommit]) -> String {
   guard !commits.isEmpty else { return markdown }
   var categories: [String] = []
   for commit in commits where !categories.contains(commit.category) { categories.append(commit.category) }
-  var section = "## \(ChangelogParser.upcoming)\n"
+  var section = "## \(upcomingRelease)\n"
   for category in categories {
     section += "\n### \(category)\n\n"
     for commit in commits where commit.category == category { section += "- (ios) \(linked(commit.title))\n" }

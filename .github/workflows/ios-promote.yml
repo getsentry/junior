@@ -28,8 +28,9 @@ concurrency:
 jobs:
   promote:
     name: Promote to External Testers
-    # It runs swift for the changelog tool (Packages/JuniorKit).
-    runs-on: xcode-27
+    # The image has Swift for junior-changelog, which needs only Foundation
+    # (apps/ios/TestFlight.md).
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     defaults:
       run:

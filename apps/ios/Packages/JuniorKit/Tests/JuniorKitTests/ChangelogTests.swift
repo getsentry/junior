@@ -3,6 +3,7 @@
 // under the MIT License. Copyright (c) 2016 Andrew McKnight. The full license
 // text is in Sources/JuniorKit/Changelog/ChangelogParser.swift.
 
+import ChangelogFormat
 import Testing
 
 @testable import JuniorKit
@@ -123,7 +124,7 @@ private let pull = "https://github.com/getsentry/junior/pull"
   }
 
   @Test func eachBetaShowsItsUpcomingSectionOnce() {
-    let all = [ChangelogRelease(version: ChangelogParser.upcoming, groups: [])] + releases
+    let all = [ChangelogRelease(version: upcomingRelease, groups: [])] + releases
     func whatsNew(_ last: String, _ current: String) -> [String] {
       ChangelogParser.whatsNew(in: all, lastSeenVersion: last, currentVersion: current).map(\.version)
     }

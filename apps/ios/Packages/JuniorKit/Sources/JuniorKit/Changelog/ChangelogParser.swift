@@ -1,3 +1,4 @@
+import ChangelogFormat
 import Foundation
 
 // The section parser and the What's New rule are ported from armcknight/pippin
@@ -100,10 +101,6 @@ public enum ChangelogParser {
     }
   }
 
-  /// The section that a TestFlight beta adds on top, with the iOS entries
-  /// since the latest release (`fastlane/Fastfile`).
-  public static let upcoming = "Upcoming"
-
   /// What's New after an update: the Upcoming section and the releases since
   /// the version that the person last saw. A version can end in `+commit`
   /// (`0.313.0+abc1234`), so each beta shows its Upcoming section once. Empty
@@ -114,7 +111,7 @@ public enum ChangelogParser {
   ) -> [ChangelogRelease] {
     guard let lastSeenVersion, lastSeenVersion != currentVersion else { return [] }
     func release(_ version: String) -> String { String(version.prefix { $0 != "+" }) }
-    return releases.filter { $0.version == upcoming }
+    return releases.filter { $0.version == upcomingRelease }
       + self.releases(since: release(lastSeenVersion), upTo: release(currentVersion), from: releases)
   }
 }
