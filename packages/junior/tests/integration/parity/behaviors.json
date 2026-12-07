@@ -16311,7 +16311,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 502,
+        "line": 503,
         "name": "leaves out the MCP tools when the deployment has no MCP provider",
         "path": "main-only"
       },
@@ -17200,7 +17200,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 483,
+        "line": 484,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
