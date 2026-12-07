@@ -107,11 +107,10 @@ const deployPlugin = defineJuniorPlugin({
 });
 
 const QUESTION = "Write the notes?";
-const askToWrite = (assignees?: string[]) =>
+const askToWrite = () =>
   calls({
     name: "askUserQuestion",
     arguments: {
-      ...(assignees ? { assignees } : undefined),
       questions: [
         {
           question: QUESTION,
@@ -131,7 +130,7 @@ const askToWrite = (assignees?: string[]) =>
  */
 async function answeredInInbox(fixture: Fixture, email: string) {
   fixture.model.reply(
-    askToWrite(email === WRITER ? undefined : ["everyone"]),
+    askToWrite(),
     calls({ name: "noReply", arguments: {} }),
     writeEntries("notes"),
     DONE,

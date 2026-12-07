@@ -259,7 +259,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 203,
+        "line": 204,
         "name": "continues a named child with a message and supplies its completed history",
         "path": "main-only"
       },
@@ -308,7 +308,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 435,
+        "line": 436,
         "name": "wakes a child with its own timer by the same rules as a root Conversation",
         "path": "main-only"
       },
@@ -556,7 +556,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 698,
+        "line": 699,
         "name": "gives a child the answer to its own question, tied to its ask",
         "path": "main-only"
       },
@@ -870,7 +870,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 336,
+        "line": 337,
         "name": "keeps a successful parallel child independent from a failing sibling",
         "path": "main-only"
       },
@@ -920,7 +920,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 203,
+        "line": 204,
         "name": "continues a named child with a message and supplies its completed history",
         "path": "main-only"
       },
@@ -1728,14 +1728,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 272,
+        "line": 273,
         "name": "runs different named children in parallel without sharing history",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 336,
+        "line": 337,
         "name": "keeps a successful parallel child independent from a failing sibling",
         "path": "main-only"
       }
@@ -2103,7 +2103,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 203,
+        "line": 204,
         "name": "continues a named child with a message and supplies its completed history",
         "path": "main-only"
       },
@@ -2338,7 +2338,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 172,
+        "line": 173,
         "name": "gives each unnamed child a fresh Conversation without inherited history",
         "path": "main-only"
       },
@@ -5866,7 +5866,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       },
@@ -10026,7 +10026,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       }
@@ -12391,7 +12391,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 302,
+        "line": 317,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       },
@@ -12427,7 +12427,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 595,
+        "line": 596,
         "name": "lets an agent close an item once, with a reason",
         "path": "main-only"
       },
@@ -12462,7 +12462,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       },
@@ -12571,7 +12571,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 302,
+        "line": 317,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       }
@@ -12582,7 +12582,7 @@
     "id": "product-features:inbox-ask-default-assignees",
     "domain": "product-features",
     "area": "inbox-ask",
-    "behavior": "With no assignees named, the item goes to the Turn person's User, else the Automation creator, else the Conversation's active Participants (minus the app user); a Slack Actor with no Junior User gets an unassigned item that anyone in the thread can answer.",
+    "behavior": "askUserQuestion assigns the item to the Turn person's User, else the Automation creator, else the Conversation's active Participants (minus the app user); a Slack Actor with no Junior User gets an unassigned item that anyone in the thread can answer.",
     "sources": [
       "packages/junior/src/inbox/tools/ask-user-question.ts:defaultAssignees",
       "design/inbox.md: \"With no assignees named, the item goes to the person in the Turn, else the Automation creator, else the Conversation's active Participants.\""
@@ -12592,14 +12592,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 506,
+        "line": 512,
         "name": "assigns the active Participants when a Turn without a person asks",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 390,
+        "line": 405,
         "name": "keeps the people of a private Automation item in later runs",
         "path": "main-only"
       }
@@ -12685,7 +12685,7 @@
     "id": "product-features:inbox-ask-refused-without-any-assignee",
     "domain": "product-features",
     "area": "inbox-ask",
-    "behavior": "A Turn with no person whose default assignees resolve to nobody gets a tool error telling it to set assignees or reply in text, and no item is added.",
+    "behavior": "A Turn with no person whose assignees resolve to nobody gets a tool error telling it to reply in text, and no item is added.",
     "sources": [
       "packages/junior/src/inbox/tools/ask-user-question.ts:createAskUserQuestionTool ('Only people answer questions, and this one would have none')"
     ],
@@ -12844,21 +12844,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 267,
+        "line": 273,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 267,
+        "line": 273,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "engine-neutral"
       }
@@ -12975,7 +12975,7 @@
     "id": "product-features:inbox-push-new-ask-once",
     "domain": "product-features",
     "area": "inbox-push",
-    "behavior": "A new ask pushes once to each assigned User (not to Everyone items or notices), a changed plugin ask pushes again, and a closed item's push is cleared by the next push.",
+    "behavior": "A new ask pushes once to each assigned User (not to notices), a changed plugin ask pushes again, and a closed item's push is cleared by the next push.",
     "sources": [
       "packages/junior/src/inbox/deliveries.ts:claimInboxItemPush",
       "design/inbox.md: \"A push goes to each User assigned to an open action, once per item.\"",
@@ -12986,14 +12986,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 294,
+        "line": 293,
         "name": "pushes a new ask to its assignee once, and closes it with the next push",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 371,
+        "line": 356,
         "name": "pushes a plugin item again on the same item when its ask changes",
         "path": "main-only"
       }
@@ -13014,14 +13014,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 567,
+        "line": 552,
         "name": "pushes an item that Slack shows only to an assignee who is away in Slack 5 minutes later",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 664,
+        "line": 649,
         "name": "pushes an item that Slack shows at once when its Conversation detaches from or attaches to Slack",
         "path": "main-only"
       },
@@ -13155,14 +13155,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 267,
+        "line": 273,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 86,
+        "line": 87,
         "name": "is up for grabs like an item for Everyone, so To do and its count match",
         "path": "engine-neutral",
         "note": "Covered on both engines in inbox-asks.test.ts: a person takes an Everyone ask from the dashboard, becomes its only assignee, the take is saved as a Message with a taken change, and no Turn starts (no model request)."
@@ -13241,7 +13241,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 126,
+        "line": 138,
         "name": "changes a question of an earlier run by its id",
         "path": "main-only"
       },
@@ -13782,7 +13782,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 216,
+        "line": 222,
         "name": "is up for grabs for the Space's members, not for a member who left it",
         "path": "engine-neutral",
         "note": "Visibility is a SQL read."
@@ -13790,7 +13790,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 142,
+        "line": 143,
         "name": "cannot go to Everyone yet, and is only for the people who can see the Conversation",
         "path": "engine-neutral",
         "note": "Same."
@@ -13853,7 +13853,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 497,
+        "line": 482,
         "name": "pushes a To-do for a person to each new assignee once, and closes it when it moves on",
         "path": "main-only"
       }
@@ -14510,7 +14510,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 578,
+        "line": 577,
         "name": "gives a child's Guardian its parent's task as the user's instruction",
         "path": "switchable"
       }
@@ -15468,35 +15468,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 194,
+        "line": 193,
         "name": "gives Guardian the Actor, credential, Source and tool that Junior's code knows",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 228,
+        "line": 227,
         "name": "names the MCP tool behind callMcpTool, with its server's marks",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 272,
+        "line": 271,
         "name": "marks a call of a Space's Lead",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 298,
+        "line": 297,
         "name": "gives Guardian the channel of a thread reply as its Destination",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 325,
+        "line": 324,
         "name": "gives a plugin the channel of a thread reply as its Destination",
         "path": "switchable"
       }
@@ -15873,14 +15873,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 495,
+        "line": 494,
         "name": "reads the Slack person's Inbox answer on the web as theirs, since its Identity links to their User",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 511,
+        "line": 510,
         "name": "reads another person's Inbox answer as theirs, and the Slack person's line as another person's",
         "path": "switchable"
       }
@@ -16581,7 +16581,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 438,
+        "line": 437,
         "name": "labels the requester's earlier lines as the user's and another person's as context, in order",
         "path": "switchable"
       }
@@ -16801,14 +16801,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 383,
+        "line": 382,
         "name": "shows a later review the Turn's earlier rejection, and not the call under review",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 410,
+        "line": 409,
         "name": "keeps the rejection when the Turn goes on in a new worker",
         "path": "switchable"
       }
@@ -17767,14 +17767,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 531,
+        "line": 530,
         "name": "gives an Event Turn's review the system Actor and no root lines",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 560,
+        "line": 559,
         "name": "keeps the person's earlier lines in an Event Turn's evidence",
         "path": "switchable"
       }
@@ -18587,7 +18587,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 435,
+        "line": 436,
         "name": "wakes a child with its own timer by the same rules as a root Conversation",
         "path": "main-only"
       }

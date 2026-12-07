@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
@@ -160,22 +161,24 @@ describe("inbox item in a private Conversation", () => {
         rootConversationId: privateId,
         userId: ana.id,
       });
-    const add = createAskUserQuestionTool(
-      {
-        app: testApp(),
-        conversationId: privateId,
-        resolveActorIdentity: async () => ({
-          identity: { id: `identity:${ana.id}` } as any,
-          user: ana,
-        }),
-        source: { kind: "slack" } as any,
-      },
-      createSlackInboxItemToolServices(testApp(), () => fixture.queue),
-    ) as any;
-    const ask = (assignees?: string[]) =>
+    const context = {
+      app: testApp(),
+      conversationId: privateId,
+      resolveActorIdentity: async () => ({
+        identity: { id: `identity:${ana.id}` } as any,
+        user: ana,
+      }),
+      source: { kind: "slack" } as any,
+    };
+    const services = createSlackInboxItemToolServices(
+      testApp(),
+      () => fixture.queue,
+    );
+    const add = createAskUserQuestionTool(context, services) as any;
+    const update = createUpdateInboxItemTool(context, services) as any;
+    const ask = () =>
       add.execute(
         add.prepareArguments({
-          ...(assignees ? { assignees } : undefined),
           questions: [
             {
               question: "Which day should the deploy roll out?",
@@ -189,15 +192,18 @@ describe("inbox item in a private Conversation", () => {
         }),
         {} as any,
       );
-    // The old visibility check stays for the release before this one, so a
-    // private item cannot name Everyone yet.
-    await expect(ask(["everyone"])).rejects.toThrow(
-      "cannot be assigned to Everyone",
-    );
     const added = await ask();
     expect(added.item).toMatchObject({ visibility: "private" });
+    // The old visibility check stays for the release before this one, so a
+    // private item cannot go to Everyone yet.
+    await expect(
+      update.execute(
+        update.prepareArguments({ id: added.item.id, assignees: ["everyone"] }),
+        {} as any,
+      ),
+    ).rejects.toThrow("cannot be assigned to Everyone");
 
-    // With no assignees named, the item goes to Ana, who asked.
+    // The item goes to Ana, who asked.
     const anas = await api(fixture, ana)("?for=viewer&sort=waiting");
     expect(anas.items).toMatchObject([{ id: added.item.id, canAct: true }]);
     expect(await api(fixture, ana)(`/${added.item.id}`)).toMatchObject({

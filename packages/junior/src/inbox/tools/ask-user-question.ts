@@ -15,7 +15,6 @@ import {
 import {
   activeParticipantUserIds,
   automationCreatorUserId,
-  resolveAssignees,
   type ResolvedAssignees,
 } from "@/inbox/assignees";
 import {
@@ -28,7 +27,6 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
-  assigneesSchema,
   itemResult,
   inboxItemDelivery,
   questionContent,
@@ -43,8 +41,8 @@ import {
 const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The answer arrives in a later Turn as a \`<question-answer>\` with the id of this call; a dismiss comes as a note. Do not guess the answer. If your next step needs it, end the Turn now with \`${NO_REPLY_TOOL_NAME}\` and no text: the card is your reply. Otherwise, finish the work that does not need it, then end the Turn.`;
 
 /**
- * Pick the assignees when the agent names none: the Actor's User, else the
- * Automation's creator, else the Conversation's active Participants. A Slack
+ * Pick who is asked: the Actor's User, else the Automation's creator, else
+ * the Conversation's active Participants. A Slack
  * Actor without a Junior User gets no assignees, so the agent can still ask
  * and any person in the thread can answer on the card.
  */
@@ -82,12 +80,6 @@ export const askUserQuestionToolDefinition = zodToolDefinition({
   inputSchema: z
     .object({
       questions: questionsSchema,
-      assignees: assigneesSchema
-        .nullable()
-        .optional()
-        .describe(
-          "Who is asked. Omit for the person in this Turn, else the Automation creator in an Automation run, else the Participants who have not left the Conversation.",
-        ),
     })
     .strict(),
   outputSchema: juniorToolOutputSchema,
@@ -124,15 +116,11 @@ export function createAskUserQuestionTool(
         tenant: scope.tenant,
         visibility,
       });
-      const assignees = input.assignees
-        ? await resolveAssignees(
-            context.app,
-            db,
-            input.assignees,
-            scope.tenant,
-            services.findMentionedUserId,
-          )
-        : await defaultAssignees(context.app, scope, context.conversationId);
+      const assignees = await defaultAssignees(
+        context.app,
+        scope,
+        context.conversationId,
+      );
       // Only an assignee gets the item in their Inbox count. A Turn
       // without a person, such as one that an app asked for, has nobody to
       // show it to, so it needs an assignee.
@@ -142,7 +130,7 @@ export function createAskUserQuestionTool(
         !scope.actorIsPerson
       ) {
         throw new ToolInputError(
-          "Only people answer questions, and this one would have none: this Turn has no person, and no default assignee has a User. Set `assignees` to the person who should answer, or reply in text.",
+          "Only people answer questions, and this Turn has nobody to ask: it has no person, and no Automation creator or Participant has a User. Reply in text instead.",
         );
       }
       await requireInboxItemAssignees(context.app, {

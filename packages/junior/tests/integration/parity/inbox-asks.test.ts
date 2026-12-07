@@ -373,14 +373,25 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
   describe("product-features:inbox-take-everyone-item", () => {
     it("makes the person who takes an Everyone item its only assignee, with no Turn", async () => {
       const fixture = await createEngineFixture({ engine });
+      // The agent asks, then opens the question to Everyone.
+      const askedId = (prompt: Parameters<typeof toolResults>[0]) =>
+        z
+          .object({ item: z.object({ id: z.string() }) })
+          .parse(JSON.parse(String(toolResults(prompt)[0]))).item.id;
       fixture.model.reply(
         {
           text: "",
           toolCalls: [
-            {
-              name: "askUserQuestion",
-              arguments: { questions: QUESTIONS, assignees: ["everyone"] },
-            },
+            { name: "askUserQuestion", arguments: { questions: QUESTIONS } },
+          ],
+        },
+        {
+          text: "",
+          toolCalls: [
+            executeTool("updateInboxItem", (prompt) => ({
+              id: askedId(prompt),
+              assignees: ["everyone"],
+            })),
           ],
         },
         NO_REPLY,

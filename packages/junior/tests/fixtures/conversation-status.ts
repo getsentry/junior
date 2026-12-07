@@ -1,7 +1,7 @@
 /** Shared setup for the Conversation status and tree state tests. */
 import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
-import { ask } from "./questions";
+import { actorAs, ask } from "./questions";
 import { eq, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { expect } from "vitest";
@@ -53,10 +53,7 @@ export const REQUEST = {
   ],
 };
 
-export const ACTION_ITEM = {
-  assignees: [webTestActor.email],
-  questions: ask("Ship the release?"),
-};
+export const ACTION_ITEM = { questions: ask("Ship the release?") };
 
 // Injected fault: the agent runner throws on each delivery, so the final
 // attempt fails the Turn.
@@ -275,7 +272,8 @@ export async function addItem(
     {
       app: app,
       conversationId,
-      resolveActorIdentity: async () => undefined,
+      // The web test person asks, so the question goes to them.
+      resolveActorIdentity: actorAs(app, webTestActor.email),
       source: { kind: "scheduled_automation" },
     },
     createSlackInboxItemToolServices(
