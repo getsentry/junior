@@ -218,6 +218,46 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("product-features:auto-skill-param-lists-skills", () => {
+      it("lists each installed skill in the skill input of createAutomation", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          skills: [
+            {
+              name: "weekly-digest",
+              description: "Post the weekly digest.",
+              body: "Steps.",
+            },
+            {
+              name: "manual-digest",
+              description: "Post the manual digest.",
+              body: "Steps.",
+              disableModelInvocation: true,
+            },
+          ],
+        });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [
+              {
+                name: "searchTools",
+                arguments: { query: "createAutomation" },
+              },
+            ],
+          },
+          "Done.",
+        );
+        await fixture.mention({ text: "set up the digest", ts: THREAD_TS });
+        await fixture.drain();
+
+        // The first result has the tool's full input schema.
+        const found = firstResult(fixture.model.agentPrompts()[1]!)!.content;
+        expect(found).toContain('"tool_name":"createAutomation"');
+        expect(found).toContain("manual-digest (manual only), weekly-digest.");
+      });
+    });
+
     describe("product-features:user-customization-tool", () => {
       it("saves the person's own customization from their dashboard Turn", async () => {
         const fixture = await createEngineFixture({

@@ -11604,6 +11604,27 @@
     "note": "Covered on both engines in automation-tools.test.ts: a structured weekly schedule, and the errors for a malformed date, an hourly frequency and weekly without weekdays. Relative one-offs and removed top-level fields are not exercised. Parity case: parity/automation-tools.test.ts:77, with shared asserts on both engines."
   },
   {
+    "id": "product-features:auto-skill-param-lists-skills",
+    "domain": "product-features",
+    "area": "automations-manage",
+    "behavior": "The skill input of createAutomation and updateAutomation lists every installed skill, and marks the manual-only ones.",
+    "sources": [
+      "packages/junior/src/automations/tool-support.ts:automationSkillToolSchema",
+      "packages/junior/src/chat/agent/tools.ts (automationSkills: args.availableSkills)",
+      "packages/junior/src/turn-steps/tools.ts:turnTools (core)"
+    ],
+    "entryPoints": ["createAutomation / updateAutomation"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/automation-tools.test.ts",
+        "line": 222,
+        "name": "lists each installed skill in the skill input of createAutomation",
+        "path": "switchable"
+      }
+    ]
+  },
+  {
     "id": "product-features:auto-skill-run",
     "domain": "product-features",
     "area": "automations-runs",
@@ -12287,7 +12308,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Passes trivially on core only because core has no Inbox tool.",
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core gives the agent askUserQuestion too (parity/inbox-asks.test.ts), so the core eval tests the same choice.",
     "proof": "eval"
   },
   {
@@ -15627,9 +15648,16 @@
         "line": 502,
         "name": "leaves out the MCP tools when the deployment has no MCP provider",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
+        "line": 84,
+        "name": "lists no MCP tools when the deployment has no MCP provider",
+        "path": "switchable"
       }
     ],
-    "note": "core lists no MCP tools in any deployment yet; the with-providers case is in the mcp rows"
+    "note": "Both engines list the MCP tools only when the deployment has an MCP provider; the with-providers cases are in the mcp rows (parity/mcp.test.ts)."
   },
   {
     "id": "tools-guardian:no-person-ask-becomes-deny",
@@ -16604,7 +16632,16 @@
       "packages/junior/src/turn-steps/tools.ts:turnTools (\"the sandbox starts only on the first sandbox call\")"
     ],
     "entryPoints": ["bash", "readFile", "writeFile", "editFile"],
-    "note": "core shares main's createAgentSandbox and persists sandboxRef where main does (turn-steps/tools.ts); no core case"
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/sandbox-tools.test.ts",
+        "line": 108,
+        "name": "makes no Sandbox for a Turn without sandbox tools, and keeps the first one for later Turns",
+        "path": "switchable"
+      }
+    ],
+    "note": "core shares main's createAgentSandbox and persists sandboxRef where main does (turn-steps/tools.ts)."
   },
   {
     "id": "tools-guardian:sandbox-preparing-message",

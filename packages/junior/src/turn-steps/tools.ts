@@ -425,6 +425,7 @@ async function turnTools(
     },
     toolContext,
     {
+      automationSkills: skills.available,
       pluginSandbox: createPluginToolSandbox(sandbox, {
         handleAuthSignal: async (details) => throwSandboxAuthRequired(details),
       }),
