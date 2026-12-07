@@ -17,7 +17,8 @@ import {
   toolInvocation,
 } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
-import type { JsonObject, JsonValue } from "@earendil-works/pi-ai";
+import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
+import { CODEMODE_TOOL_NAME, codeModeAttemptId } from "@/chat/codemode/result";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";
@@ -32,13 +33,19 @@ type StatusTarget = { teamId: string; channelId: string; threadTs: string };
 
 /** The status of one step, which the step releases when it ends. */
 type StepStatus = {
-  /** Shows a call's progress, and clears the status when its Turn waits. */
-  afterCall(
-    call: { name: string; arguments: Record<string, unknown> },
-    result: Pick<ToolResult, "waits">,
-  ): Promise<void>;
+  /**
+   * Shows a call's progress, and clears the status when its Turn waits.
+   * Gives the call's result, which keeps its script's last progress.
+   */
+  afterCall(call: ToolCall, result: ToolResult): Promise<ToolResult>;
+  /** Shows the progress of a call that a script ran. */
+  afterScriptCall(call: ToolCall, result: ToolResult): Promise<void>;
   release(): Promise<void>;
 };
+
+// A script's `reportProgress` calls are in no model reply, so the `codemode`
+// result keeps the last one's message, for the steps after it.
+const SCRIPT_PROGRESS_FIELD = "reportedProgress";
 
 /**
  * The thread of the Turn's newest Slack input, by main's rule: a channel
@@ -98,24 +105,47 @@ export async function showStepStatus(
     // Main clears the status when its Turn pauses. The calls after one that
     // waits are skipped, and they show no progress.
     let waited = false;
+    // The last progress that each `codemode` call's script reported.
+    const scriptProgress = new Map<string, string>();
+    const showProgress = (call: ToolCall) => {
+      const { toolName, params } = toolInvocation(call.name, call.arguments);
+      const status =
+        toolName === "reportProgress"
+          ? buildReportedProgressStatus(params)
+          : undefined;
+      if (status) session.update(status);
+      return status;
+    };
     return {
       async afterCall(call, result) {
         try {
-          if (waited) return;
+          if (waited) return result;
           if (result.waits) {
             waited = true;
             await session.clear();
-            return;
+            return result;
           }
-          const { toolName, params } = toolInvocation(
-            call.name,
-            call.arguments,
-          );
-          const status =
-            toolName === "reportProgress"
-              ? buildReportedProgressStatus(params)
-              : undefined;
-          if (status) session.update(status);
+          showProgress(call);
+          const progress = scriptProgress.get(call.id);
+          const details = isJsonObject(result.details) ? result.details : {};
+          return progress
+            ? {
+                ...result,
+                details: { ...details, [SCRIPT_PROGRESS_FIELD]: progress },
+              }
+            : result;
+        } catch (error) {
+          logException(error, "turn.slack_status.failed");
+          return result;
+        }
+      },
+      async afterScriptCall(call, result) {
+        try {
+          if (waited || result.waits) return;
+          const status = showProgress(call);
+          if (status) {
+            scriptProgress.set(codeModeAttemptId(call.id), status.text);
+          }
         } catch (error) {
           logException(error, "turn.slack_status.failed");
         }
@@ -145,14 +175,14 @@ function isJsonObject(value: JsonValue | undefined): value is JsonObject {
 }
 
 // Main's resume reads the last direct `reportProgress` call. A core step
-// starts from the last one that ran, direct or through `executeTool`, so
-// main's function gets only the calls that ran, each named as the tool that
-// it ran. A step's own calls have not run when it starts.
+// starts from the last one that ran, direct, through `executeTool`, or from a
+// script, so main's function gets only the calls that ran, each named as the
+// tool that it ran. A step's own calls have not run when it starts.
 function stepProgressStatus(messages: PiMessage[]) {
-  const ran = new Set(
+  const ran = new Map(
     messages.flatMap((message) =>
       message.role === "toolResult" && !message.isError
-        ? [message.toolCallId]
+        ? [[message.toolCallId, message] as const]
         : [],
     ),
   );
@@ -163,7 +193,23 @@ function stepProgressStatus(messages: PiMessage[]) {
             ...message,
             content: message.content.flatMap((part): (typeof part)[] => {
               if (part.type !== "toolCall") return [part];
-              if (!ran.has(part.id)) return [];
+              const result = ran.get(part.id);
+              if (!result) return [];
+              if (part.name === CODEMODE_TOOL_NAME) {
+                const details: JsonValue | undefined = result.details;
+                const scripted = isJsonObject(details)
+                  ? details[SCRIPT_PROGRESS_FIELD]
+                  : undefined;
+                return typeof scripted === "string"
+                  ? [
+                      {
+                        ...part,
+                        name: "reportProgress",
+                        arguments: { message: scripted },
+                      },
+                    ]
+                  : [part];
+              }
               const { tool_name: name, arguments: args } = part.arguments;
               const catalog =
                 part.name === EXECUTE_TOOL_NAME &&

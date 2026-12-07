@@ -13894,8 +13894,23 @@
       "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:callFromScript"
     ],
     "entryPoints": ["codemode"],
-    "mainCases": [],
-    "note": "On core, a script call whose plugin needs a sign-in stops the script, and the Turn waits with that call's result (ScriptCallWait in src/turn-steps/script-pipeline.ts). MCP tools are not on core yet. Parity: tests/integration/parity/codemode.test.ts. The thread notice is delivery:auth-pause-thread-notice."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/codemode.test.ts",
+        "line": 289,
+        "name": "stops a script whose call needs a sign-in, and the Turn waits",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/codemode.test.ts",
+        "line": 310,
+        "name": "stops a script whose MCP call needs a sign-in, and the Turn waits",
+        "path": "switchable"
+      }
+    ],
+    "note": "On core, a script call whose plugin or MCP provider needs a sign-in stops the script, and the Turn waits with that call's result (ScriptCallWait in src/turn-steps/script-pipeline.ts). Script calls run the step's own tools, so MCP calls take the same withMcpAuthGate as direct ones (src/turn-steps/tools.ts). The thread notice is delivery:auth-pause-thread-notice."
   },
   {
     "id": "tools-guardian:codemode-batch-limit",
@@ -16170,12 +16185,15 @@
     "id": "tools-guardian:report-progress-status",
     "domain": "tools-guardian",
     "area": "tool-results",
-    "behavior": "reportProgress, directly or through executeTool, sets the assistant status that the person sees.",
+    "behavior": "reportProgress, directly, through executeTool, or from a codemode script, sets the assistant status that the person sees, and the status stays while later tool calls run.",
     "sources": [
       "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:reportStatus",
-      "packages/junior/src/chat/tools/runtime/report-progress.ts"
+      "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:callFromScript",
+      "packages/junior/src/chat/tools/runtime/report-progress.ts",
+      "packages/junior/src/chat/providers/slack/turn-status.ts:showStepStatus (core)",
+      "packages/junior/src/turn-steps/script-pipeline.ts:ScriptCallObserver (core)"
     ],
-    "entryPoints": ["reportProgress"],
+    "entryPoints": ["reportProgress", "executeTool", "codemode"],
     "mainCases": [
       {
         "kind": "component-test",
@@ -16183,8 +16201,23 @@
         "line": 59,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/progress-status.test.ts",
+        "line": 114,
+        "name": "shows the progress that reportProgress reports (%s)",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/progress-status.test.ts",
+        "line": 133,
+        "name": "keeps the progress while later tool calls run (%s)",
+        "path": "switchable"
       }
-    ]
+    ],
+    "note": "Core passes each script call to the step's ScriptCallObserver, which shows a script's reportProgress at once. The codemode result keeps the script's last progress (details.reportedProgress), so a later step starts from it."
   },
   {
     "id": "tools-guardian:result-cap",

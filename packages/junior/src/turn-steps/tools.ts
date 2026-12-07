@@ -73,6 +73,7 @@ import { findTurnRequester, inputProvenance } from "./requester";
 import {
   ScriptCallWait,
   scriptPipeline,
+  type ScriptCallObserver,
   type StepToolRun,
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
@@ -272,8 +273,8 @@ export function createTurnTools(
   deps: TurnToolDeps,
   limits: TurnLimits,
 ): TurnToolsBuilder {
-  return (turn, _inputs, wake, client) =>
-    turnTools(deps, turn, wake, limits, client);
+  return (turn, _inputs, wake, client, afterScriptCall) =>
+    turnTools(deps, turn, wake, limits, client, afterScriptCall);
 }
 
 /**
@@ -287,6 +288,7 @@ async function turnTools(
   wake: ToolsWake,
   limits: TurnLimits,
   client: ModelClient,
+  afterScriptCall: ScriptCallObserver = async () => {},
 ): Promise<StepTools> {
   const [sandboxRef, toolState, place, facts, { requester, review, skills }] =
     await Promise.all([
@@ -523,6 +525,7 @@ async function turnTools(
         prepareCall: pluginHooks.prepareCall,
         takeRun: pluginHooks.takeRun,
         deadlineAtMs,
+        afterScriptCall,
       }),
       scriptTools: plan.scriptTools,
     });

@@ -66,6 +66,7 @@ import {
   turnPromptLayout,
 } from "./prompt";
 import type { HostEngineContext } from "./engine-context";
+import type { ScriptCallObserver } from "./script-pipeline";
 import { engineTracer } from "./tracer";
 
 // A step that fails this many times fails its Turn. A try that throws and a
@@ -187,8 +188,19 @@ export async function turnWakeConsumer(
           // it.
           await queueAssistantThreadTitle(engineCtx, turn, inputs);
           const warming = await cacheWarming.turn(turn);
-          const built = await tools(turn, inputs, wake, warming.client);
-          const status = await showStepStatus(app, engineCtx, {
+          // The status starts after the tools are built, and before any
+          // script runs, so it sees each script call.
+          let status: Awaited<ReturnType<typeof showStepStatus>>;
+          const built = await tools(
+            turn,
+            inputs,
+            wake,
+            warming.client,
+            async (call, result) => {
+              await status?.afterScriptCall(call, result);
+            },
+          );
+          status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
             inputs,
             loadingMessages: bot.loadingMessages,
@@ -199,10 +211,15 @@ export async function turnWakeConsumer(
             hooks: withToolPayloadAttributes({
               ...built.hooks,
               afterCall: async (input) => {
-                const end = built.hooks?.afterCall
+                const ended = built.hooks?.afterCall
                   ? await built.hooks.afterCall(input)
                   : { result: input.result };
-                await status?.afterCall(input.call, end.result);
+                const end = status
+                  ? {
+                      ...ended,
+                      result: await status.afterCall(input.call, ended.result),
+                    }
+                  : ended;
                 warming.afterCall(input, end);
                 return end;
               },
@@ -304,5 +321,9 @@ export async function turnWakeConsumer(
  * the consumer wraps for cache warming.
  */
 export type TurnToolsBuilder = (
-  ...args: [...Parameters<AdvanceTurnOptions["tools"]>, client: ModelClient]
+  ...args: [
+    ...Parameters<AdvanceTurnOptions["tools"]>,
+    client: ModelClient,
+    afterScriptCall?: ScriptCallObserver,
+  ]
 ) => ReturnType<AdvanceTurnOptions["tools"]>;

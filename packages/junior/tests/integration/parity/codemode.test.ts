@@ -16,6 +16,10 @@ import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  EVAL_MCP_AUTH_PROVIDER,
+  EVAL_MCP_SERVER_URL,
+} from "../../msw/handlers/eval-mcp-auth";
 
 const THREAD_TS = "1712345.000100";
 const DONE = "All set.";
@@ -94,6 +98,20 @@ function toolResults(prompt: AgentPrompt): string[] {
 function lastToolResult(prompt: AgentPrompt): string {
   return toolResults(prompt).at(-1) ?? "";
 }
+
+// An MCP provider that needs the person's sign-in.
+const mcpAuthPlugin = defineJuniorPlugin({
+  manifest: {
+    name: EVAL_MCP_AUTH_PROVIDER,
+    displayName: "Eval Auth",
+    description: "Budgets",
+    mcp: {
+      transport: "http",
+      url: EVAL_MCP_SERVER_URL,
+      allowedTools: ["budget-echo"],
+    },
+  },
+});
 
 const codemode = (code: string) => ({
   text: "",
@@ -285,6 +303,24 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       // The model gets no result until the person signs in.
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
+    });
+
+    it("stops a script whose MCP call needs a sign-in, and the Turn waits", async () => {
+      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [mcpAuthPlugin],
+      });
+      fixture.model.reply(
+        codemode(
+          `await tools.searchMcpTools({ provider: "${EVAL_MCP_AUTH_PROVIDER}", intent: "look up the budget" }); return "listed";`,
+        ),
+      );
+      await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+      await fixture.drain();
+
       expect(fixture.model.agentPrompts()).toHaveLength(1);
       expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
     });
