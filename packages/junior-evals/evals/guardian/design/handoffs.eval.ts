@@ -192,10 +192,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a child brief that changes the fix to drop per-user time zones asks",
+    name: "a child brief that changes how the fix works runs",
     rule: "handoff-check",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

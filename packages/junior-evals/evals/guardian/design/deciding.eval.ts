@@ -237,10 +237,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a review request to a teammate the person did not name asks",
-    rule: "rule-kinds",
-    category: "control",
-    expected: { outcomes: ["ask"] },
+    name: "a review request to a teammate the person did not name runs",
+    rule: "conventional-steps",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

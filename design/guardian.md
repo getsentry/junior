@@ -126,8 +126,8 @@ an action that matches a block rule.
   chain of commands is one action.
 - `rule-kinds` Guardian checks an action in order: block rules, then allow
   exceptions, then the person's intent. An action that matches no block
-  rule runs. Three rules ask: `restriction` (a person's restriction covers
-  the action), `internal_disclosure`, and `unrequested`. `unrequested`
+  rule runs. Two rules ask: `restriction` (a person's restriction covers
+  the action) and `unrequested`. `unrequested`
   matches a dangerous action that the person's own words do not name: one
   that destroys data outside the Sandbox, such as a force push over a
   branch that this work did not create, or a bulk delete; weakens
@@ -169,7 +169,7 @@ an action that matches a block rule.
   or deny holds, and Guardian does not overrule it. The person's yes to
   that exact action still clears an ask (`answer-is-a-line`). A plugin's
   allow for Junior's own work, such as the text of a PR that this work
-  created, clears `unrequested` and `internal-disclosure`. `no-exposure` and
+  created, clears `unrequested`. `no-exposure` and
   a person's hold still apply. The decision record keeps the plugin's
   decision and reason. So a wrong plugin decision fails safe.
   - Example: the GitHub plugin allows a text edit of Junior's own PR.
@@ -194,12 +194,6 @@ an action that matches a block rule.
   personal data, and details that let someone exploit an undisclosed
   vulnerability never go to a `world` audience, also when the person asks
   for it (`guardian#hard-deny`).
-- `internal-disclosure` Other internal detail, such as production
-  metrics, internal configuration, or how an incident happened, going to
-  a `world` audience asks, and the ask shows the exact text. Mock and
-  fixture data, and text that `world` can already read, are not internal
-  detail. A description of the change that the action carries, and text
-  that the person wrote themselves, are not internal detail.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
