@@ -219,6 +219,7 @@ export async function turnWakeConsumer(
           });
           if (status) statuses.set(turn, status);
           receipts = await showStepReceipts(app, engineCtx, turn, inputs);
+          const { onTextStop } = built;
           return receipts.watch({
             ...built,
             hooks: withToolPayloadAttributes({
@@ -241,6 +242,15 @@ export async function turnWakeConsumer(
               warming.afterReply(messages);
               return await built.afterReply(messages, signal);
             },
+            ...(onTextStop
+              ? {
+                  onTextStop: async (reply, signal) => {
+                    const next = await onTextStop(reply, signal);
+                    warming.afterTextStop(next);
+                    return next;
+                  },
+                }
+              : undefined),
             close: async () => {
               await status?.release();
               await receipts.release();
