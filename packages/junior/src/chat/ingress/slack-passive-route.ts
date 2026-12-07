@@ -6,6 +6,8 @@
 import { Message } from "chat";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import { ensureSlackMessageActorIdentity } from "@/chat/services/message-actor-identity";
+import { lookupSlackUser } from "@/chat/slack/user";
 import { mapBounded } from "@/chat/fan-out";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { recordSubscribedReplyRoute } from "@/chat/conversations/projection";
@@ -402,12 +404,23 @@ async function applyDecision(
 }
 
 async function skipBatch(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "slackUsers" | "stores">,
   conversationId: string,
   batch: readonly HeldMessage[],
   decision: SubscribedReplyDecision,
 ): Promise<void> {
   for (const entry of batch) {
+    // As main's worker, the skipped Message names its author with their
+    // Slack profile.
+    const { destination } = entry.inbound;
+    if (destination?.platform === "slack" && entry.message.author.userId) {
+      // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
+      await ensureSlackMessageActorIdentity(
+        entry.message,
+        destination.teamId,
+        (teamId, userId) => lookupSlackUser(app, teamId, userId),
+      );
+    }
     // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
     await saveSkippedSlackMessage(app, {
       conversationId,

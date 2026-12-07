@@ -529,8 +529,8 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
   describe("turn-lifecycle:new-input-supersedes-open-turn", () => {
     // Main's next Turn reads the failed Turn's message from the thread, as
     // not answered. Core's Turn failed before it saved a model request, so
-    // only the thread's Messages hold the input. Core also shows its stored
-    // failure notice, which main's Slack fallback post does not store.
+    // only the thread's Messages hold the input. Neither shows the failure
+    // notice: main's Slack fallback post does not store it.
     describe("model-prompt:failed-turn-input-kept", () => {
       it("answers a new message in its own Turn after a run that failed before the model, and shows it the failed message", async () => {
         const tools = { failures: Infinity };
@@ -560,6 +560,11 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
             "is the deploy done? (assistant skipped: reply failed; explicit mention)",
           ),
         ]);
+        expect(
+          messageTexts(prompts[0]!).filter((text) =>
+            text.includes("I ran into an internal error"),
+          ),
+        ).toEqual([]);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           expect.stringMatching(/^I ran into an internal error/),
           "The deploy finished.",

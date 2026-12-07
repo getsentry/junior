@@ -190,6 +190,14 @@ export async function compat__bindReplyThread(
 const failureNoticeMessageId = (turnId: string) =>
   `${turnId}:assistant:failure`;
 
+/**
+ * Compat: whether a Message is a failed Turn's notice. Main's Slack fallback
+ * post for a run that failed before the model stores none, so a thread
+ * context leaves the notice out, as main's does.
+ */
+export const compat__isFailureNoticeMessageId = (messageId: string) =>
+  messageId.endsWith(":assistant:failure");
+
 const failureNoticePayloadSchema = z.object({
   messageId: z.string().endsWith(":assistant:failure"),
   role: z.literal("assistant"),

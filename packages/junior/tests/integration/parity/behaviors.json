@@ -4726,7 +4726,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 601,
+        "line": 606,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -6734,7 +6734,7 @@
       }
     ],
     "decision": "Parked 2026-11-30 (Lead): passive routing is off in prod, so core does not build the classifier yet. Core joins the Slack thread of its Slack inputs (getsentry/junior#4824), so with passive-routing on, every reply with no mention in that thread would start a core Turn. Cutover check: passive-routing stays off, or this row is covered first.",
-    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). The acknowledgment skip is not tested."
+    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). A skipped held message names its author with their Slack profile in later thread contexts, as main's worker binds it (src/chat/task-execution/slack-work.ts bindSlackActorIdentities); the case that decides messages held during a Turn checks it. The acknowledgment skip is not tested."
   },
   {
     "id": "intake:slack-reaction-events-ignored",
@@ -8622,7 +8622,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1432-1446). Core saves the model request's prompt, with the inputs it read, before the model call too (src/core/turn/state.ts:savePrompt, from src/core/turn/step.ts:runStep), so the next Turn sees it. Parity test: tests/integration/parity/turn-rows.test.ts."
+    "note": "Main checkpoints the prompt into history before the model call (src/chat/agent/index.ts:1432-1446). Core saves the model request's prompt, with the inputs it read, before the model call too (src/core/turn/state.ts:savePrompt, from src/core/turn/step.ts:runStep), so the next Turn sees it. Parity test: tests/integration/parity/turn-rows.test.ts. After a Turn that failed before the model, the next Turn's thread context shows the failed message on both engines and not the failure notice: main's Slack fallback post stores none, and core leaves the stored notice out (src/turn-steps/thread-context.ts, compat__isFailureNoticeMessageId). Parity case: parity/delivery.test.ts, model-prompt:failed-turn-input-kept."
   },
   {
     "id": "model-prompt:stopped-turn-input-kept",

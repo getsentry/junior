@@ -226,9 +226,15 @@ describe.each(ENGINES)(
           "Checked the deploy.",
           "Checked the logs too.",
         ]);
-        expect(
-          messageTexts(fixture.model.agentPrompts()[2]!).join("\n"),
-        ).toContain("also check the logs");
+        const prompt = messageTexts(fixture.model.agentPrompts()[2]!).join(
+          "\n",
+        );
+        expect(prompt).toContain("also check the logs");
+        // As main's worker, a skipped message names its author with their
+        // Slack profile in the thread context.
+        expect(prompt).toContain(
+          `author_id="${OTHER_USER}" author_name="Test User"`,
+        );
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(REPLY_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual(COMPLETED);
