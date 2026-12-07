@@ -327,7 +327,7 @@ export {
   connectionSchema,
   disconnectConnectionResponseSchema,
   startConnectionResponseSchema,
-} from "./schema/connection";
+} from "../connections/schema/connection";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
