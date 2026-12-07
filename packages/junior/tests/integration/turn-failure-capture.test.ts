@@ -4,7 +4,7 @@ import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { TurnFailedError } from "@/core/turn/failure";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { reportStepFacts } from "@/turn-steps/step-telemetry";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -518,8 +518,11 @@ describe("the end spans of a core Turn", () => {
       createAssistantMessage({ type: "text", text: "Done again." }),
     ]);
     const db = harness.engineCtx.executor.db();
-    /** Sends an input that ingress received `lagMs` after its send. */
-    async function sendReceivedAfter(lagMs: number) {
+    /**
+     * Sends an input that ingress received `lagMs` after its send. Gives
+     * its Turn's wait from that receipt to its start.
+     */
+    async function sendReceivedAfter(lagMs: number): Promise<number> {
       const sent = await harness.send({ text: "Summarize it." });
       const [row] = await db
         .select({
@@ -538,11 +541,16 @@ describe("the end spans of a core Turn", () => {
         })
         .where(eq(juniorTurnInbox.id, sent.inputId));
       await harness.runUntilIdle();
+      const [turn] = await db
+        .select({ startedAt: juniorTurns.startedAt })
+        .from(juniorTurns)
+        .where(eq(juniorTurns.id, sent.turnId));
+      return turn!.startedAt!.getTime() - (row!.sentAt.getTime() + lagMs);
     }
 
     await sendReceivedAfter(250);
     // A clock that runs behind gives a negative lag.
-    await sendReceivedAfter(-1_000);
+    const skewedWaitMs = await sendReceivedAfter(-1_000);
 
     const [lagged, skewed] = spansOf("chat.turn");
     expect(lagged?.attributes).toMatchObject({
@@ -550,9 +558,9 @@ describe("the end spans of a core Turn", () => {
     });
     expect(skewed?.attributes).toBeDefined();
     expect(skewed?.attributes).not.toHaveProperty("app.turn.delivery_lag_ms");
-    // Its wait from ingress to the first claim is then over a second.
-    expect(skewed?.attributes?.["app.turn.wait_ms"]).toBeGreaterThanOrEqual(
-      1_000,
+    // Its wait still runs from ingress's receipt to the Turn's start.
+    expect(skewed?.attributes?.["app.turn.wait_ms"]).toBe(
+      Math.round(skewedWaitMs),
     );
   });
 
