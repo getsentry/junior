@@ -52,8 +52,12 @@ export async function recordTurnMetrics(
       runId: message.turnId,
       occurredAtMs: startedAt.getTime(),
       updatedAtMs: endedAt.getTime(),
-      // Sign-in, retry and queue waits do not count, as in main's Runs.
-      durationMs: turn.activeMs,
+      // Sign-in, retry and queue waits do not count, as in main's Runs. A
+      // Turn whose steps recorded no active time counts its wall time.
+      durationMs:
+        turn.activeMs > 0
+          ? turn.activeMs
+          : endedAt.getTime() - startedAt.getTime(),
       usage,
     }),
   );

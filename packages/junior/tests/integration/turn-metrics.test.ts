@@ -4,7 +4,11 @@ import { readConversationRunMetrics } from "@/chat/conversations/metrics";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { stopTurns } from "@/core/turn/schedule";
 import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
-import { juniorConversationMetrics, juniorTurnInbox } from "@/db/schema";
+import {
+  juniorConversationMetrics,
+  juniorTurnInbox,
+  juniorTurns,
+} from "@/db/schema";
 import {
   replyCutOff,
   setModelReplies,
@@ -14,6 +18,7 @@ import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
+import { recordTurnMetrics } from "@/turn-steps/metrics";
 
 const testApp = useAppContext();
 
@@ -22,6 +27,8 @@ const testApp = useAppContext();
 
 // Longer than the longest model retry backoff, so every retry is due.
 const AFTER_EVERY_BACKOFF_SECONDS = 60;
+// Longer than any step of these tests runs.
+const WALL_TIME_MS = 60_000;
 
 let harness: TurnHarness;
 
@@ -110,6 +117,31 @@ describe("Turn metrics", () => {
 
     await expect(runMetrics(turnId)).resolves.toEqual(metrics);
     await expect(metricRows()).resolves.toEqual(rows);
+  });
+
+  it("records a Turn's wall time when no step recorded its active time", async () => {
+    await setModelReplies([reply("Three.")]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+    const { endedAt } = await harness.turn(turnId);
+    // The Turn's steps recorded no active time.
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurns)
+      .set({
+        activeMs: 0,
+        startedAt: new Date(endedAt!.getTime() - WALL_TIME_MS),
+      })
+      .where(eq(juniorTurns.id, turnId));
+
+    await recordTurnMetrics(harness.engineCtx, {
+      conversationId: harness.conversationId,
+      turnId,
+    });
+
+    await expect(runMetrics(turnId)).resolves.toMatchObject({
+      durationMs: WALL_TIME_MS,
+    });
   });
 
   it("records a failed Turn with the reply that it dropped", async () => {
