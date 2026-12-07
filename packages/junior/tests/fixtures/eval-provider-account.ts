@@ -12,10 +12,12 @@ import type { AppContext } from "@/app/context";
  * Pass `name` to register the same provider under another plugin name, and
  * `dashboard` to set the host dashboard options. Returns the app's context.
  */
-export async function createEvalOAuthAccountApp(
+export async function createEvalProviderAccountApp(
   account: PluginProviderAccount,
-  name = "eval-oauth",
-  dashboard?: JuniorDashboardOptions,
+  {
+    name = "eval-oauth",
+    dashboard,
+  }: { name?: string; dashboard?: JuniorDashboardOptions } = {},
 ): Promise<AppContext> {
   const { createApp, defineJuniorPlugins } = await import("@/app");
   const { context } = await createApp({
