@@ -3213,11 +3213,19 @@
     "area": "failure-notices",
     "behavior": "An error after the reply was delivered (state save, completion callbacks) is logged and never posts a second, failure reply; the completed reaction still runs.",
     "sources": [
-      "packages/junior/src/chat/providers/slack/turn.ts (runState settled)",
-      "packages/junior/src/chat/providers/slack/turn.ts saveResult (persistence_failed)"
+      "packages/junior/src/chat/providers/slack/turn.ts:935-962",
+      "packages/junior/src/chat/services/persist-retry.ts:persistWithRetry",
+      "packages/junior/src/delivery/deliver.ts:sendNextRow"
     ],
     "entryPoints": ["Slack Turn"],
     "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery.test.ts",
+        "line": 417,
+        "name": "posts a reply once when the write after its post fails",
+        "path": "switchable"
+      },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/providers/slack/resume.test.ts",
@@ -3226,7 +3234,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Remaining gap. What would prove it: a fault hook that fails the write after Slack accepts the reply, on both engines."
+    "note": "Proven on both engines in parity/delivery.test.ts with a database fault that refuses the first assistant `message` event, the write after Slack takes the post. Main tries commitAcceptedReply with persistWithRetry and logs a final failure (src/chat/providers/slack/turn.ts:935-962). Core ran that write in the send's transaction, so the failure rolled the outbox row back to pending and the retry posted the reply again. delivery/deliver.ts now marks the row sent, then tries the thread binding and the settled message in a savepoint with persistWithRetry and logs turn.delivery.settle_failed. Without the fix, core posts the reply twice. A failed commit of the send's transaction itself still leaves the row pending."
   },
   {
     "id": "delivery:failure-delivery-rejected-fails-turn",
@@ -3298,14 +3306,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 416,
+        "line": 439,
         "name": "posts and stores no failure notice for a timer Event whose run throws on each try",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 447,
+        "line": 470,
         "name": "stores no failure notice for a web message whose run throws on each try",
         "path": "switchable"
       }
@@ -3333,7 +3341,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 472,
+        "line": 495,
         "name": "names the provider in the failure notice of a model reply with no text",
         "path": "switchable"
       }
@@ -4691,7 +4699,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 578,
+        "line": 601,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -20661,7 +20669,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 331,
+        "line": 332,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       }

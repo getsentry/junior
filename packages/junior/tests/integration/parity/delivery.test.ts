@@ -14,6 +14,7 @@ import { heldReply } from "../../fixtures/ai-gateway";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
+import { failFirstEventInsert } from "../../fixtures/event-insert-fault";
 import { useLogRecords } from "../../fixtures/logging";
 import {
   createEngineFixture,
@@ -409,6 +410,28 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       // Each retry runs at once, as on main, so the notice does not wait
       // for a visibility timeout per try.
       expect(fixture.wakesRetriedByQueue()).toBe(0);
+    });
+  });
+
+  describe("delivery:failure-after-delivery-no-second-reply", () => {
+    it("posts a reply once when the write after its post fails", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("The deploy finished.");
+      await failFirstEventInsert(
+        testApp().sql,
+        `new.type = 'message' and new.payload->>'role' = 'assistant'`,
+      );
+
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      expect(fixture.slackReactions(THREAD_TS)).toContain("white_check_mark");
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(
+        assistantMessages(events).map((event) => event.payload["text"]),
+      ).toEqual(["The deploy finished."]);
+      expect(events.map((event) => event.type)).toContain("turn_completed");
     });
   });
 

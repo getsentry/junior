@@ -10,6 +10,7 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { mapBounded } from "@/chat/fan-out";
 import { logException } from "@/chat/logging";
+import { persistWithRetry } from "@/chat/services/persist-retry";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { findTurnSource } from "@/core/turn/inbox";
 import { wakeForInput } from "@/core/turn/schedule";
@@ -587,7 +588,6 @@ async function sendNextRow(
     await writeSettled(Date.now());
     return { kind: "settled", turnId: row.turnId };
   }
-  // A failed write after the send is not a failed send, so it is not caught.
   const now = new Date();
   await db
     .update(juniorTurnOutbox)
@@ -599,17 +599,32 @@ async function sendNextRow(
       providerMessageId: result.providerMessageId ?? null,
     })
     .where(eq(juniorTurnOutbox.id, row.id));
-  if (result.providerConversationId) {
-    await compat__bindReplyThread(
-      { executor, state },
-      {
-        conversationId,
-        destination,
-        providerConversationId: result.providerConversationId,
-      },
+  // A write that fails after the send must not roll the row back to
+  // pending, or a retry posts the reply again. As main, it is tried a few
+  // times, then logged (src/chat/providers/slack/turn.ts:935-962). Each try
+  // is a savepoint, so its failure leaves this transaction usable.
+  try {
+    await persistWithRetry(() =>
+      executor.transaction(async () => {
+        if (result.providerConversationId) {
+          await compat__bindReplyThread(
+            { executor, state },
+            {
+              conversationId,
+              destination,
+              providerConversationId: result.providerConversationId,
+            },
+          );
+        }
+        await writeSettled(now.getTime());
+      }),
     );
+  } catch (error) {
+    logException(error, "turn.delivery.settle_failed", {
+      "app.turn.id": row.turnId,
+      "gen_ai.conversation.id": conversationId,
+    });
   }
-  await writeSettled(now.getTime());
   return { kind: "settled", turnId: row.turnId };
 }
 
