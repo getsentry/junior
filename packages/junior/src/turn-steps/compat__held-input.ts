@@ -62,8 +62,9 @@ export async function compat__writeHeldInputs(
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
       const payload = turnInputPayloadSchema.parse(row.payload);
-      const authorIdentityId =
-        payload.compat__messageAuthorIdentityId ?? row.actorIdentityId;
+      const authorIdentityId = payload.compat__message
+        ? payload.compat__message.authorIdentityId
+        : row.actorIdentityId;
       return {
         idempotencyKey: `message:${messageId}`,
         createdAtMs: row.sentAt.getTime(),

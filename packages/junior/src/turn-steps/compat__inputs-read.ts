@@ -18,15 +18,15 @@ import {
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import {
-  parentMessageAuthor,
-  parentTaskText,
-} from "@/chat/child-agents/parent-message";
-import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
+import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { parentMessageSender } from "@/conversations/kind-behavior";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { inputSource } from "./input-source";
 import { compat__personMessageId } from "./compat__message-id";
+import {
+  compat__parentMessage,
+  type CompatVisibleMessage,
+} from "./compat__input-message";
 import { readsFirstTurnInputs } from "./requester";
 import type { HostEngineContext } from "./engine-context";
 
@@ -138,11 +138,13 @@ export function compat__inputMessageEvent(
   const messageId = compat__personMessageId(input);
   const payload = turnInputPayloadSchema.parse(input.payload);
   const sender = parentMessageSender(inputSource(input.source));
-  const authorIdentityId =
-    payload.compat__messageAuthorIdentityId ?? input.actorIdentityId;
-  const meta = payload.compat__messageMeta && {
-    ...payload.compat__messageMeta,
-    ...(firstOfTurn && payload.actor.platform === "web"
+  const visible =
+    payload.compat__message ?? compat__queuedMessage(input, payload, sender);
+  // As main, a Turn saves its first web input and a parent message unreplied.
+  // `message_handled` records the reply.
+  const meta = visible.meta && {
+    ...visible.meta,
+    ...(firstOfTurn && (sender || payload.actor.platform === "web")
       ? { replied: false }
       : undefined),
   };
@@ -156,18 +158,30 @@ export function compat__inputMessageEvent(
       text: sender
         ? compat__parentMessageText(payload)
         : compat__visibleText(payload),
-      // As main's `toConversationMessage`, a bot's message names no author
-      // until it gets its own bot Identity (getsentry/junior#2439).
-      // Guardian and activity reads count a message with one as a person's.
-      ...(sender
-        ? compat__parentMessageFields(payload, sender, firstOfTurn)
-        : {
-            ...(meta ? { meta } : undefined),
-            ...(payload.authorIsBot || !authorIdentityId
-              ? undefined
-              : { authorIdentityId }),
-          }),
+      ...(meta ? { meta } : undefined),
+      ...(visible.authorIdentityId
+        ? { authorIdentityId: visible.authorIdentityId }
+        : undefined),
     },
+  };
+}
+
+// An input written before `compat__message` has only main's meta, or none.
+// As main's `toConversationMessage`, a bot's message names no author until
+// it gets its own bot Identity (getsentry/junior#2439).
+function compat__queuedMessage(
+  input: Pick<UnreadInput, "actorIdentityId">,
+  payload: TurnInputPayload,
+  sender: string | undefined,
+): CompatVisibleMessage {
+  if (sender) return compat__parentMessage(sender, payload.text);
+  return {
+    ...(payload.compat__messageMeta
+      ? { meta: payload.compat__messageMeta }
+      : undefined),
+    ...(payload.authorIsBot || !input.actorIdentityId
+      ? undefined
+      : { authorIdentityId: input.actorIdentityId }),
   };
 }
 
@@ -181,25 +195,6 @@ function compat__parentMessageText(payload: TurnInputPayload): string {
       text: payload.text,
     }),
   );
-}
-
-// Main's parent batch Message names main's parent agent author and the
-// system Identity, and is a mention that the Turn saves unreplied.
-function compat__parentMessageFields(
-  payload: TurnInputPayload,
-  sender: string,
-  firstOfTurn: boolean,
-) {
-  const requestText = payload.text.trim();
-  return {
-    authorIdentityId: SYSTEM_IDENTITY_ID,
-    meta: {
-      author: parentMessageAuthor(sender),
-      explicitMention: true,
-      ...(firstOfTurn ? { replied: false } : undefined),
-      ...(requestText ? { requestText } : undefined),
-    },
-  };
 }
 
 // Main's cursor of the Messages that a Turn's thread context covers: the

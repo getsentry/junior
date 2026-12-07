@@ -207,21 +207,25 @@ describe("Slack webhook Turn engine switch", () => {
           // Ingress added the processing reaction, and the Turn's end
           // settles it.
           slackReceipt: true,
-          // Main's visible message meta, which the dashboard reads.
-          compat__messageMeta: {
-            attachmentCount: 0,
-            author: {
-              fullName: "Test User",
-              isBot: false,
-              userId: "U123",
-              userName: "testuser",
+          // Main's visible message meta and author, which the dashboard
+          // reads.
+          compat__message: {
+            authorIdentityId: expect.any(String),
+            meta: {
+              attachmentCount: 0,
+              author: {
+                fullName: "Test User",
+                isBot: false,
+                userId: "U123",
+                userName: "testuser",
+              },
+              explicitMention: true,
+              imagesHydrated: true,
+              slackFileIds: [],
+              slackTs: "1712345.0001",
+              source: "slack",
+              trustedAuthor: true,
             },
-            explicitMention: true,
-            imagesHydrated: true,
-            slackFileIds: [],
-            slackTs: "1712345.0001",
-            source: "slack",
-            trustedAuthor: true,
           },
         },
         destination: {

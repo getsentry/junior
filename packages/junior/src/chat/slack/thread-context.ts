@@ -2,11 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { isHeldInputMessage } from "@/conversations/held-input";
 import { loadThreadContextCursor } from "@/conversations/thread-context";
 import { isEventConversationMessage } from "@/chat/events/actor";
-import {
-  authorAttrs,
-  isRuntimeInputText,
-  renderThreadContext,
-} from "@/chat/input-tags";
+import { authorAttrs, renderThreadContext } from "@/chat/input-tags";
 import { setSpanAttributes } from "@/chat/logging";
 import {
   conversationAuthorDisplayName,
@@ -83,15 +79,12 @@ function renderThreadContextMessage(
 }
 
 // A Message that the agent history does not hold: no mention, no Event, and
-// not Turn input. Backfilled Messages have no mention, so they count. Only
-// the runtime writes a runtime input tag, such as a child's update that an
-// earlier release stored with no meta, so such a Message is Turn input.
+// not Turn input. Backfilled Messages have no mention, so they count.
 function isUntaggedThreadMessage(message: ConversationMessage): boolean {
   return (
     message.role === "user" &&
     !message.meta?.explicitMention &&
-    !isEventConversationMessage(message) &&
-    !isRuntimeInputText(message.text)
+    !isEventConversationMessage(message)
   );
 }
 

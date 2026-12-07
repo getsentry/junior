@@ -1399,7 +1399,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate). As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only. Parity case: parity/child-agent-results.test.ts:341, with shared asserts on both engines."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate). As on main, a cancelled Turn reports nothing. The parity test stops a child with stopAgent; a replaced Turn stays main-only. Parity case: parity/child-agent-results.test.ts:309, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:result-cards-with-parent-reply",
@@ -1514,24 +1514,49 @@
     "id": "agent-teams:result-stored-as-event",
     "domain": "agent-teams",
     "area": "results",
-    "behavior": "A child's result or message is stored in the parent as an Event message by the system, so the dashboard, the next Turn's thread context, and the metadata transcript do not show it as the person's words. Rows that an earlier core release stored with no meta read the same way.",
+    "behavior": "A child's result is stored in the parent as an Event message by the system, so the dashboard and the next Turn's thread context do not show it as the person's words.",
     "sources": [
       "src/chat/task-execution/conversation-turn.ts (Event batch Message with eventBatchMessageMeta)",
-      "packages/junior/src/turn-steps/ingress.ts:agentInputFacts (core)",
-      "packages/junior/src/conversations/events.ts:legacyAgentInputEventType",
-      "packages/junior/src/chat/slack/thread-context.ts:isUntaggedThreadMessage"
+      "packages/junior/src/turn-steps/ingress.ts:agentInputFacts (core)"
     ],
     "entryPoints": ["parent Turn"],
     "mainCases": [
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 370,
-        "name": "stores a child's result as an Event, not as the person's message",
+        "file": "packages/junior/tests/integration/parity/visible-input-messages.test.ts",
+        "line": 237,
+        "name": "shows a child's result as an Event, not as the person's message",
         "path": "switchable"
       }
     ],
-    "note": "Core gives an agent input main's Event meta and system author Identity. The parity test checks the stored row, the dashboard projection, and the next Turn's thread context, and the same reads of a row in the old shape."
+    "note": "Core gives an agent input main's Event meta and no person author Identity. The parity test checks the dashboard projection and the next Turn's thread context."
+  },
+  {
+    "id": "intake:visible-message-shape",
+    "domain": "intake",
+    "area": "messages",
+    "behavior": "Each input kind that shows a message (Slack, web, parent message, agent message, child result, Watch Event, Automation run) stores it with main's meta and author.",
+    "sources": [
+      "src/chat/task-execution/slack-work.ts, conversation-turn.ts, chat/slack/dispatch-turn.ts (main)",
+      "packages/junior/src/turn-steps/ingress.ts:InputFacts.compat__message (core)"
+    ],
+    "entryPoints": [
+      "Slack mention",
+      "web message",
+      "parent Turn",
+      "Automation run",
+      "Watch Event"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/visible-input-messages.test.ts",
+        "line": 182,
+        "name": "stores each input kind's visible message with main's meta and author",
+        "path": "switchable"
+      }
+    ],
+    "note": "Each core input kind's facts builder must give compat__message, built with main's own builders, so a new input kind cannot leave it out. The parity test compares each stored row's writer, meta keys and author with main's."
   },
   {
     "id": "agent-teams:result-is-context",
@@ -2620,7 +2645,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 251,
+        "line": 220,
         "name": "gives the starter a child's result after any Watch would expire",
         "path": "switchable"
       }
@@ -20194,7 +20219,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 374,
+        "line": 378,
         "name": "cancels the running core Turn when the thread stops on the core Turn engine",
         "path": "switchable"
       }
@@ -20254,7 +20279,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-turn-engine-switch.test.ts",
-        "line": 374,
+        "line": 378,
         "name": "cancels the running core Turn when the thread stops on the core Turn engine",
         "path": "switchable"
       }
