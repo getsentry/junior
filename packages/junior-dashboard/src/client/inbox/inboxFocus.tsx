@@ -221,9 +221,12 @@ export function useInboxFocus(
       grows && point
         ? lensListOf(document.elementFromPoint(point.x, point.y))
         : undefined;
+    // A folded stack hides its rows past the fold. They take no room, so
+    // they have no place in the lens.
     const cards = list
       ? [...list.children].filter(
-          (child): child is HTMLElement => child instanceof HTMLLIElement,
+          (child): child is HTMLElement =>
+            child instanceof HTMLLIElement && child.offsetParent !== null,
         )
       : [];
     for (const card of scaled.current) if (!cards.includes(card)) unscale(card);
