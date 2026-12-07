@@ -74,6 +74,7 @@ import {
   compat__messageOnTargetEngine,
   compat__spawnOnTargetEngine,
 } from "@/turn-steps/compat__agent-intake";
+import { appendCoreAgentInput } from "@/turn-steps/ingress";
 import {
   createVercelPluginTaskCallback,
   createVercelPluginTaskSender,
@@ -577,6 +578,11 @@ async function mountApp({
     bindMessageAgent: (request) =>
       compat__messageOnTargetEngine(context, request.conversationId, {
         core: bindMessageAgent(context, request, {
+          agentInbox: async (message, childActor) =>
+            await appendCoreAgentInput(context, message, {
+              childActor,
+              senderTurnId: request.turnId,
+            }),
           queue: conversationWorkQueue,
           turnInbox: compat__coreChildInbox(context),
         }),

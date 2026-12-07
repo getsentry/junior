@@ -419,6 +419,27 @@
     "note": "The binding finds the target as bindMessageAgent does: the parent, a child, or another top-level agent. A child's update to its parent goes to the parent's engine. The parity case runs with each engine as the install's engine."
   },
   {
+    "id": "agent-teams:child-message-after-root-moves",
+    "domain": "agent-teams",
+    "area": "messageAgent",
+    "behavior": "A child Turn that runs on the old engine after its root's channel or Space moves sends its message to the parent through the parent's new engine.",
+    "sources": [
+      "packages/junior/src/app.ts:mountApp",
+      "packages/junior/src/turn-steps/compat__agent-intake.ts:compat__messageOnTargetEngine"
+    ],
+    "entryPoints": ["messageAgent to the parent"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/engine-places-teams.test.ts",
+        "line": 117,
+        "name": "sends a running child's message to its root on the root's new engine",
+        "path": "switchable"
+      }
+    ],
+    "note": "A main Turn's core binding appends the message as a core agent input with its sending Turn, as a core Turn's binding does. The parity case runs with each engine as the install's engine."
+  },
+  {
     "id": "agent-teams:team-across-flip",
     "domain": "agent-teams",
     "area": "spawn",
@@ -2915,7 +2936,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places-teams.test.ts",
-        "line": 117,
+        "line": 154,
         "name": "runs a Thread that a Conversation in a Space on the other engine starts there",
         "path": "switchable"
       }
@@ -19244,7 +19265,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places-teams.test.ts",
-        "line": 168,
+        "line": 205,
         "name": "stops a tree whose children run on both engines after its channel moves",
         "path": "switchable"
       }

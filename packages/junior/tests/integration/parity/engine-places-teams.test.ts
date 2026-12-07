@@ -113,6 +113,43 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("agent-teams:child-message-after-root-moves", () => {
+      it("sends a running child's message to its root on the root's new engine", async () => {
+        const fixture = await createEngineFixture({ engine, flippable: true });
+        const held = heldReply(calls(listAgents));
+        fixture.model.replyIn(
+          "TASK-CHILD",
+          held.step,
+          calls(messageAgent("parent", "UP-NOTE")),
+          "Child done.",
+          ...SPARE_STEPS,
+        );
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-CHILD." })),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+        await held.requested;
+        await fixture.settleNewWork(async () => {});
+
+        await setChannelEngine(testApp(), TEST_CHANNEL_ID, other);
+        held.release();
+        await settle(fixture);
+        await settle(fixture);
+
+        const prompts = fixture.model.agentPrompts();
+        expect(promptWith(prompts, "UP-NOTE\n</agent-message>")).toBeDefined();
+        const root = fixture.conversationId(THREAD_TS);
+        expect((await turnEngines(testApp(), root)).slice(1)).not.toContain(
+          engine,
+        );
+        expect(await turnEngines(testApp(), childOf(fixture, 1))).toEqual([
+          engine,
+        ]);
+      });
+    });
+
     describe("agent-teams:thread-in-space-engine", () => {
       it("runs a Thread that a Conversation in a Space on the other engine starts there", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
